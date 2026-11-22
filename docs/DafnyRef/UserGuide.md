@@ -371,6 +371,17 @@ Various options control the verification process, in addition to all those descr
   `--standard-libraries` cannot pass them yet, because the library refuses
   `--boogie` options other than its own.
 
+- `--boogie "/typeEncoding:m /monomorphicSharedLiterals:1"` opts into preserving
+  Boogie's shared Boolean constants during monomorphization
+  ([#281](https://github.com/erniecohen/dafny/issues/281)). This lets joins recognize
+  equal definite-assignment tracker values and avoids redundant proof contexts.
+  The policy defaults to 0; it adds no axiom or assumption, but proof costs can
+  move in either direction. The arguments encoding (Dafny's default) and the
+  predicates encoding ignore this policy. Use `/monomorphicSharedLiterals:0` to
+  select the existing cloning behavior explicitly. As with other checked
+  `--boogie` arguments, a precompiled library must have matching build options;
+  use library sources when comparing different type encodings.
+
 - What is verified
    - `--verify-included-files` (when enabled, all included files are verified, except library files, otherwise just those files on the command-line)
    - `--relax-definite-assignment`
@@ -2865,6 +2876,13 @@ and what information it produces about the verification process.
   assignment-compatible and the destination constraints must verify. Disabled by
   default; use `datatype-subset-conversions = true` in a project file's `[options]`.
 * `--consistent-obligation-checks` - prepare and check matching implicit obligations once using the existing local assertion machinery and fuel rules (experimental, disabled by default; also a project-file option).
+
+When a visible newtype constraint is checked on a boxed value, this lowering
+checks membership in its base type before checking the constraint on the unboxed
+value. The hidden `--legacy-boxed-newtype-obligations` switch restores the old
+lowering, which omitted boxed base membership and could produce a type error
+for trait receivers in constraints or member invariants. It is for comparison
+and migration only.
 
 Native-result map read-over-write axioms require canonical stored payloads in
 the arguments type encoding. The hidden `--legacy-noncanonical-map-payloads`
