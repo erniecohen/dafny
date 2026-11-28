@@ -1,6 +1,6 @@
 # Recursive module compilation (issue 466, stage 7)
 
-The executable targets admitted for recursive module groups are C#, Java, Go, JavaScript, Python and Rust.
+The executable targets admitted for recursive module groups are C#, Java, Go, JavaScript, Python, Rust and C++.
 The feature remains behind the hidden, experimental `--recursive-modules`
 option and its existing prerequisites. Other executable targets are rejected
 before code generation, with the target named in the diagnostic. Library
@@ -29,7 +29,7 @@ Executable admission is in
 as allowed targets. There is no verifier change, added fact, axiom or trusted
 assumption. Java was still rejected by the C# milestone, so admitting it is an
 opt-in feature extension and needs no soundness opt-out. Programs without a group
-take the same compilation path as before.
+take the same compilation path as before, except for the explicitly opt-in C++ lowering described below.
 
 ## Controls
 
@@ -47,7 +47,7 @@ remain in the issue's regression suite. The original resolver continues to
 reject the feature's member-invariant prerequisite.
 
 `git-issue-466-stage7-targets.dfy` checks the explicit rejection for
-C++ and resolved Dafny (`dfy`) without invoking a native compiler. Restoring the blanket executable rejection must break the C# positive test; admitting
+resolved Dafny (`dfy`) without invoking a native compiler. Restoring the blanket executable rejection must break the C# positive test; admitting
 an unqualified target must break its rejection control. These mutations change only the target
 admission site and are built and run separately.
 
@@ -441,7 +441,7 @@ source parses or compiles.
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
 through it https://github.com/erniecohen/dafny/pull/533, and through that
 https://github.com/erniecohen/dafny/pull/529. Python foreign linkage is described
-above. C++ and resolved Dafny remain rejected for the capability reasons below.
+above. Resolved Dafny remains rejected for the capability reasons below.
 This milestone does not complete issue 466.
 
 
@@ -647,40 +647,58 @@ rejected. Functions and constructors with bodies naming a foreign enclosing path
 remain explicitly rejected, as do compiled fields and mixed trait implementations.
 This changes no verifier rule, fact or assumption.
 
-## C++ qualification boundary
+## C++ group emission
 
-C++ remains rejected for every recursive module group, including function-only
-groups. This is a limitation of the current backend, not a claim that C++ cannot
-express mutually recursive modules. Its existing feature coverage cannot qualify
-the complete runtime matrix above.
+C++ joins the executable targets under `--recursive-modules`. The ordinary C++
+backend retains its existing feature limits when the option is off. The opt-in
+requires a C++17 compiler and GMP development headers and libraries (`gmpxx` and
+`gmp`). On macOS the compiler also queries `brew --prefix gmp` for the package
+include and library directories.
 
-`CppCodeGenerator.CreateModule` emits namespaces, with separate forward-declaration,
-datatype and class passes. Forward declarations alone do not fix the datatype
-layout: `IsRecursiveConstructor` recognizes only a field of the very same datatype.
-`DeclareDatatype` adds pointer indirection for that case, but emits a sibling's
-datatype field by value. In the native-bitvector probe, `A.Left.Next` contains a
-`B.Right` by value and `B.Right` contains `A.Left` by value. The generated header
-fails on incomplete fields; ordering the namespaces cannot give both types a
-finite layout. `CreateTrait` also explicitly rejects traits. The backend does
-not support the unbounded integers and runtime type descriptors used by the
-shared matrix. Replacing those cases with native arithmetic or removing traits
-would qualify a different, smaller feature set.
+Namespace declarations precede every value wrapper. Each inductive datatype
+wrapper holds one shared pointer to a const payload; payloads are defined only
+after all wrappers and classes are complete. Every datatype edge therefore has
+finite native layout, including edges between different members and edges through
+single-constructor records. Factories construct the selected payload directly,
+without first evaluating a default. Equality and hashing inspect the constructor
+and fields, so sharing does not turn value equality into reference equality.
+Defaults follow the resolver's grounding constructor, and invariant-bearing
+datatypes call their checked witness. Wrapper erasure and destructor emission
+use the same erasure decision.
 
-The native layout probe is conditional: an unrelated `DafnySet<T>.disjoint`
-lookup, `other.find(elt)`, first prevented compilation of an ordinary program.
-With only that lookup corrected to `other.set.find(elt)` in a copied runtime
-header, the function-only three-member cycle compiles and reaches execution,
-while the mutual-datatype probe still fails on incomplete fields. This narrower
-result is not runtime qualification. No runtime correction or C++ group
-lowering is included here. A future milestone needs group-wide recursive datatype
-indirection and the missing matrix features before executable admission.
+Class declarations are emitted after their trait ancestors, including crossing
+ancestor edges between siblings. Trait calls use virtual methods and virtual
+inheritance. Initialized constants and compiled subset witnesses are methods;
+their bodies follow the completed declarations. Constant chains are evaluated
+on use rather than in native static-initialization order. Refinement retains
+its original sibling identities, as in the other qualified targets.
 
-`git-issue-466-stage7-targets.dfy` checks the specific C++ diagnostic.
-`git-issue-466-cpp-dfy-rejected.dfy` checks function-only and mutual-datatype
-source groups and a complete archive input. Its acyclic trait control confirms
-that traits fail independently of recursive-module admission. Its archive producer
-and C# client execute the existing recursion, constants, datatypes, defaults,
-witnesses, traits and refinement fixture as a positive control.
+Unbounded integers use `mpz_class`. Literals are constructed from their decimal
+text, without a machine-integer intermediate. Division uses a nonnegative
+Euclidean remainder and the exact quotient `(a - remainder) / b`, including
+negative divisors; see the [GMP division contract](https://gmplib.org/manual/Integer-Division).
+Native array lengths and indices are checked for nonnegativity and `size_t`
+representability before direct word export (without an unsigned-long intermediate). Array initialization preserves the element's compiled witness.
+A failed runtime `expect` or checked conversion returns a failure exit status.
+
+This qualifies the shared recursion, constants, mutually recursive datatypes,
+defaults, witnesses, traits, refinement and complete-library matrix, with wrapper
+erasure enabled and disabled. `git-issue-466-cpp-groups.dfy` compares independent
+C# and C++ execution for source and archive inputs, audits fresh/cold/warm/cache-check
+verdicts and per-VC resources, and asserts warm translation/result hits. Additional
+controls exercise structural hashing, crossing trait ancestors, large integer
+arithmetic, signed division, array witnesses and native error propagation.
+Wrong-result and reachable-false controls must fail before native emission.
+
+The backend still rejects runtime type descriptors and its other pre-existing
+unsupported features. In particular, constrained generic actuals that need a
+witness descriptor and native newtype witnesses are rejected explicitly rather
+than silently replacing a required witness with a raw default. This qualification
+does not add support for higher-order values, codatatypes, external classes,
+multidimensional arrays, ordinals or real arithmetic. It changes no verification
+rule, axiom or assumption. The unrelated ordinary-runtime set-disjointness lookup
+is corrected from `other.find` to `other.set.find`; both overlapping and disjoint
+sets are runtime controls.
 
 ## Resolved-Dafny qualification boundary
 
