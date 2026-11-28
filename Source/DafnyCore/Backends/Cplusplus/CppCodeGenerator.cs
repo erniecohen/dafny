@@ -694,11 +694,18 @@ namespace Microsoft.Dafny.Compilers {
       var w = cw.MethodDeclWriter;
 
       if (sst.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-        var witness = new ConcreteSyntaxTree(w.RelativeIndentLevel);
-        witness.Append(Expr(sst.Witness, false, w));
         if (RecursiveCompilation) {
-          w.NewBlock("static " + TypeName(sst.Rhs, w, sst.Origin) + " Witness()").WriteLine("return {0};", witness);
-        } else { DeclareField(className, sst.TypeArgs, "Witness", true, true, sst.Rhs, sst.Origin, witness.ToString(), w, wr); }
+          var witnessType = TypeName(sst.Rhs, w, sst.Origin);
+          w.WriteLine("static {0} Witness();", witnessType);
+          wr.WriteLine(DeclareTemplate(sst.TypeArgs));
+          var body = wr.NewBlock(witnessType + " " + className + InstantiateTemplate(sst.TypeArgs) + "::Witness()");
+          var witness = Expr(sst.Witness, false, body);
+          body.WriteLine("return {0};", witness);
+        } else {
+          var witness = new ConcreteSyntaxTree(w.RelativeIndentLevel);
+          witness.Append(Expr(sst.Witness, false, w));
+          DeclareField(className, sst.TypeArgs, "Witness", true, true, sst.Rhs, sst.Origin, witness.ToString(), w, wr);
+        }
       }
 
       var wDefault = w.NewBlock(String.Format("static {0}{1} get_Default()", IdName(sst), InstantiateTemplate(sst.TypeArgs)));

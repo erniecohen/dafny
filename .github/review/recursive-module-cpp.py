@@ -181,7 +181,7 @@ text, _, _ = run('native-witness', [native], expected=3)
 assert 'native newtype witnesses require a default-value descriptor' in text, text
 # The shared runtime lookup repair also compiles under the ordinary backend.
 ordinary = directory / 'ordinary.dfy'
-ordinary.write_text('method Main() { var x: bv32 := 40; print x + 2, "\\n"; }\n')
+ordinary.write_text('method Main() { var x: bv32 := 40; assert x + 2 == 42; print x + 2, "\\n"; }\n')
 text, _, _ = run('ordinary', [ordinary], recursive=False)
 assert text == '42', text
 # macOS queries Homebrew before invoking the native compiler. Exercise each

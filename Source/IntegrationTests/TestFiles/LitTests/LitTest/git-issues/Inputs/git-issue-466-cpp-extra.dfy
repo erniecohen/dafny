@@ -8,6 +8,7 @@ module CppLeft {
     witness Positive(17)
   }
   function Value(t: Left): int { match t case Leaf(n) => n case Link(r) => match r case Right(inner) => Value(inner) }
+  type PositiveInteger = n: int | n > 0 witness CppRight.Middle + 15
   trait Counter { function Read(): int }
   class Implementation extends CppRight.Counter {
     constructor() { }
@@ -30,7 +31,6 @@ module CppExtra {
   import A
   import CppLeft
   import CppRight
-  type PositiveInteger = n: int | n > 0 witness 23
   method Checks() {
     var huge := 12345678901234567890123456789012345678901234567890;
     var x := CppLeft.Link(CppRight.Right(CppLeft.Leaf(huge)));
@@ -47,7 +47,7 @@ module CppExtra {
       case Leaf(p) => print p.n, "\n";
       case Node(_) => print -1, "\n";
     }
-    var integers := new PositiveInteger[1];
+    var integers := new CppLeft.PositiveInteger[1];
     print integers[0], "\n";
     print {x} !! {z}, " ", {x} !! {y}, "\n";
     print CppLeft.Value(x) == huge, "\n";
