@@ -1213,7 +1213,9 @@ that a later stage would have to reject:
   defaults and the backend's trait restrictions remain unsupported.
   Go groups support extern members and types. Extern module names continue to
   select foreign Go packages; generated declarations of the group share a separate
-  package. See [Go extern linkage](../Compilation/Go.md#recursive-module-groups)
+  package unless a member specifies `{:goGroupPackage "Foreign"}` to place the group
+  in that native owner. This permits native callbacks to generated siblings and
+  generated methods on partial extern classes owned by the selected package. See [Go extern linkage](../Compilation/Go.md#recursive-module-groups)
   for names and foreign source-file conventions.
   JavaScript groups support preloaded extern module objects, CommonJS libraries
   named by two-argument module externs, extern types in those modules, and

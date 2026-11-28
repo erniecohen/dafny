@@ -151,18 +151,25 @@ also repeats with additional axioms and scheduled resolution. As in the Rust
 extern matrix, the archive uses a concrete counter because arbitrary extern
 contracts cannot form a modular termination certificate.
 
-The remaining foreign-package boundaries are Go language constraints, not an
-ordering restriction that group emission can lift. A foreign package imported by
-the generated shared package cannot import that package back: Go rejects the
-import cycle. A partial extern class owned by a foreign package cannot receive
-generated methods in the shared package. The compiler now diagnoses that ownership
-conflict before emission, including an explicitly qualified foreign class in an
-ordinary group member. A non-extern group member can instead declare a partial
-class completed in the shared package. `git-issue-466-extern-boundaries.dfy` checks
-both ownership errors and the native import-cycle error; the runtime matrix is
-the positive control for the supported ownership arrangement. The source comparison
-also covers disabled datatype-wrapper erasure. No foreign source
-is moved between package identities to circumvent Go's rules.
+Go's package ownership rules remain in force. `{:goGroupPackage "Foreign"}` on
+a group member explicitly places the generated group in that native package.
+Foreign sources retain their own package declarations and can refer directly to
+generated siblings; the compiler suppresses the now-local import and selectors.
+Partial extern classes owned by that package receive generated methods there.
+Without the annotation, the existing separate generated package remains unchanged.
+Separate packages cannot import each other cyclically or attach methods to each
+other's types: the unannotated rejection controls remain in
+`git-issue-466-extern-boundaries.dfy`.
+
+`git-issue-466-go-package.dfy` compares independent C# and Go execution of the
+complete foreign runtime matrix, including native callbacks into generated
+siblings, generated members on a native-owner class, generic native function
+values, refinement and complete archives. Both wrapper-erasure modes, scheduled
+resolution, additional axioms and fresh/cold/warm/audit verdict/resource checks
+are covered. Invalid, conflicting and colliding owner annotations are rejected;
+incorrect results, invalid invariants and a reachable false assertion remain
+errors. No native source is moved between package identities, and no verifier
+rule, fact, axiom or assumption is changed.
 
 This is an opt-in compilation feature. It adds no verification condition, axiom,
 trusted assumption or verifier-lowering site. With recursive modules off, the
