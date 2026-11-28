@@ -32,6 +32,7 @@ namespace Microsoft.Dafny.Compilers {
         ? Defs.SyncType.create_Sync()
         : Defs.SyncType.create_NoSync();
       c.__ctor(charType, pointerType, rootType, syncType);
+      c.recursiveForeign = Program?.CompileModules.Any(module => module.RecursiveGroup != null) == true;
       return c;
     }
 
@@ -76,12 +77,18 @@ namespace Microsoft.Dafny.Compilers {
         for (var ancestor = module.Implements?.Target.Def; ancestor != null; ancestor = ancestor.Implements?.Target.Def) {
           refinesGroup |= ancestor.RecursiveGroup != null;
         }
-        if (refinesGroup) {
-          var classes = module.TopLevelDecls.Where(declaration => RustBackend.IsImportedRefinementClass(declaration, Options))
-            .Select(declaration => RustPath(declaration.GetCompileName(Options))).ToList();
-          if (classes.Count != 0) {
-            importedClasses.Add(RustPath(module.GetCompileName(Options)), classes);
+        var classes = new List<string>();
+        foreach (var declaration in module.TopLevelDecls.Where(declaration =>
+                   RustBackend.IsImportedRefinementClass(declaration, Options))) {
+          declaration.IsExtern(Options, out var enclosing, out var name);
+          if (enclosing != null || refinesGroup) {
+            var typeName = enclosing == null ? RustPath(declaration.GetCompileName(Options)) : name;
+            classes.Add((enclosing == null ? RustPath(module.GetCompileName(Options)) :
+              enclosing.Replace(".", "::")) + "::" + typeName);
           }
+        }
+        if (classes.Count != 0) {
+          importedClasses.Add(RustPath(module.GetCompileName(Options)), classes);
         }
       }
       var byName = modules.Elements.ToDictionary(module => module.dtor_name.ToVerbatimString(false));
@@ -127,12 +134,13 @@ namespace Microsoft.Dafny.Compilers {
           body.Add(RAST.ModDecl.create_UseDecl(RAST.Use.create(RAST.Visibility.create_PUB(),
             importPath.MSel(Sequence<Rune>.UnicodeFromString("*")))));
         }
-        if (importedClasses.TryGetValue(path, out var classes)) {
+        var sourcePath = facades.FirstOrDefault(entry => entry.Value == path).Key ?? path;
+        if (importedClasses.TryGetValue(sourcePath, out var classes)) {
           // Refinement gives each imported type a new foreign identity. Import
           // from that namespace, rather than copying the ancestor's type or impls.
           foreach (var name in classes) {
             var importPath = root.MSel(Sequence<Rune>.UnicodeFromString("_dafny_externs"));
-            foreach (var segment in (path + "::" + name).Split("::")) {
+            foreach (var segment in name.Split("::")) {
               importPath = importPath.MSel(Sequence<Rune>.UnicodeFromString(segment));
             }
             body.Add(RAST.ModDecl.create_UseDecl(RAST.Use.create(RAST.Visibility.create_PUB(), importPath)));
