@@ -317,9 +317,173 @@ invalid-caller rejection, or fail contract well-formedness when the guard define
 a later premise (the count/divisor guards in `RightArithmetic` and `LeftArithmetic`). Exhaustion never counts as a control or mutation pass.
 The proof/control ceilings remain 2,000,000/200,000 resource units per scope.
 
-Remaining native equations include multiplication, unsigned
-division/remainder, ordering, rotations and population count. General word APIs
-at other widths and runtime lowering of integer-newtype operators also remain.
+
+## Checked native modular multiplication
+
+Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeMultiplication.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeMultiplication8`,
+`16`, `32` and `64` provide `Times(x,y)`, specifying
+`(x*y) as int == (x as int*y as int) % 2^N`. This is the unsigned
+observation of the wrapped native product, including overflow. Bounded integer
+clients first use the existing checked conversion round trips. No runtime
+integer-newtype multiplication or new globally installed fact is introduced.
+The optional companion is outside the packaged standard-library inputs.
+
+For M=2^N, the native `Step` identity writes `x*y` as `x*(y-1)+x` modulo M.
+`TimesWitness` names the native result under a checked equality premise and
+inducts on the unsigned integer observation of y. At zero, the result is zero.
+At positive y, the existing checked successor lemma gives
+U(y-1)=U(y)-1, both proving that the recursive call decreases and identifying
+its integer product. Checked modular addition combines the preceding native
+product with x. The integer-only `Reduce` helper then uses the existing
+modular-shift law to obtain (U(x)*U(y)) mod M. Its positive-modulus and two
+remainder-equation premises are explicit. Every declaration has a proof body;
+no axiom, assumption, verification exemption or compiler rule is added.
+
+Qualification requires the included proof closure and symbolic native and
+bounded integer clients under both resolvers, with additional axioms off/on.
+The regression covers zero, identity, both operand orders, maximum values,
+high-bit overflow and maximum-by-maximum wraparound. Wrong-result equations,
+inhabited false assertions after every new rule, incorrect witness results,
+invalid conversions and incorrect arithmetic premises must be rejected.
+Serial mutation mode negates every new postcondition and removes each new
+premise separately. Each fact mutation adds a concrete inhabiting premise, so
+a negated postcondition is refuted rather than proved vacuously. Resource
+exhaustion and timeout never count as successful controls; the proof/control
+ceilings are 2,000,000/200,000 resource units per scope.
+
+The new multiplication bodies are checked with the default bitvector engine of
+the pinned solver. The induction works on an opaque product, so the native
+multiplier never enters its integer reasoning, and each step uses one native
+addition. Body runs, and the negative and vacuity controls beside them, select
+Z3's own case-split heuristic (`--solver-option O:smt.case_split=1`) in place of
+Boogie's relevancy-based one, which makes the bit-blasted step identities cheap;
+this changes only the search order, adds no Dafny axiom and leaves every
+theory solver at its default. The integer-based engine (`smt.bv.solver=2`) is
+not used: it can report unsatisfiable for satisfiable queries
+(https://github.com/erniecohen/dafny/issues/618). The included bitwise and
+shift proof closure and all clients are checked with Boogie's settings. A
+successful body run alone is insufficient qualification. This solver setting
+belongs to the explicit proof gate and does not change compiler or verifier defaults.
+
+
+## Checked native bit-sequence views
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeViews.dfy`
+with `--integer-bitwise`. The modules
+`Std.Arithmetic.IntegerBitwiseNativeViews8`, `16`, `32` and `64` provide the
+native-word sequence interface requested in
+[issue 193](https://github.com/erniecohen/dafny/issues/193).
+This is an explicitly included ghost proof API, independent of
+`--additional-axioms`. It changes no compiler, packaged library or runtime code.
+
+`Bits(x)` is an opaque little-endian Boolean sequence of exactly N digits.
+`Word(s)` is its opaque inverse and requires exactly N digits: short and long
+sequences are rejected rather than padded or truncated. `Observe` proves
+`value(Bits(x)) == x as int`; `Build` proves
+`Word(s) as int == value(s)`. `WordRoundTrip` and `SequenceRoundTrip` prove
+both inverse laws. `Equality` reduces word equality to equality of bit views.
+`Digit` observes digit i as `(U(x)/P(i))%2 == 1`. `Boolean` gives the five
+pointwise native Boolean laws; `Shifts` gives zero-filled left/right shift views
+for `k <= N`, including counts zero and N. Digit indices satisfy `i < N`.
+No native rotation is used.
+
+### Model and checked derivation
+
+Interpret the native word by its unsigned weighted binary sum U. Define
+`Bits(x) = bitsNat(N,U(x))` using the existing ordinary integer reference, and
+`Word(s) = value(s) as bvN`. The existing `ValueBound` theorem puts a length-N
+sequence's value below 2^N, so that cast is in range. `BitsValue` and normalization
+identity prove `Observe`; the existing checked native `RoundTrip` proves `Build`.
+The checked native inverse then identifies `Word(Bits(x))` with x, and
+`ValueBits` proves the sequence inverse. Applying the word inverse to both
+operands proves equality reflection. `BitAt` proves the digit formula.
+The existing native Boolean/shift bridges and compiler-to-reference agreement
+lemmas transport the ordinary `BooleanBits` and `ShiftBits` laws to the native
+sequence API. Every new function and lemma has a checked body; there is no
+assumption, axiom or verification exemption. The issue-284 backend qualification
+above still applies.
+
+The regression checks the complete included closure, symbolic words and
+sequences, composed bounded-integer callers, low/high digits, all-ones words,
+and zero/width shift endpoints with both resolvers and additional axioms off/on.
+Negative controls reject invalid lengths, indices, counts, casts and equations.
+An inhabited false assertion follows each lemma, the two functions and all
+lemmas together; these controls run with the default bitvector engine. Serial mutation
+mode negates every postcondition, removes every explicit precondition, and
+changes each function definition, requiring a clean baseline for each mutation.
+The proof/control ceilings are 2,000,000/200,000 resource units per scope;
+exhaustion does not pass. A mutant exceeding three times its clean baseline
+(with a five-second minimum) is stopped by its own process group and recorded
+separately.
+
+This supplies a native view API rather than runtime lowering. Native arithmetic,
+ordering, bit tests and population count have separate milestones. Rotations,
+general word APIs at other widths and integer-newtype runtime lowering remain
+outside this milestone.
+
+## Checked native unsigned equality and order
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeOrder.dfy`
+with `--integer-bitwise`. Modules `Std.Arithmetic.IntegerBitwiseNativeOrder8`,
+`16`, `32` and `64` provide `Equal(x,y)`, `Less(x,y)` and `LessEqual(x,y)`.
+They establish, respectively:
+
+```dafny
+(x==y) == (x as int==y as int)
+(x<y) == (x as int<y as int)
+(x<=y) == (x as int<=y as int)
+```
+
+These facts are unconditional, including zero, equal operands and maximum words.
+Swap the operands to obtain greater-than and greater-or-equal, and negate the
+`Equal` result to obtain inequality. Bounded integer clients compose the facts
+with the existing checked round trips. For example, a pair can be sorted using a
+native comparison while proving the resulting bounded integers are ordered and
+preserve the two input values. This companion adds no runtime lowering of
+integer-newtype operators.
+
+### Model and checked proof boundary
+
+Interpret a word by its unsigned little-endian weighted sum U in [0,2^N).
+Uniqueness of the finite binary expansion makes U injective, giving equality
+in both directions. For unequal words, consider the greatest position at which
+the digits differ. Its weight is greater than the sum of all lower weights;
+therefore the unsigned word comparison and the comparison of U have the same
+sign. Non-strict order additionally includes equal words. This argument uses
+unsigned order throughout, including operands with their high bit set.
+
+All lemmas have checked bodies, on pinned Z3's default bitvector engine. Order
+inducts on the unsigned observations: the checked digit split identifies the
+native high digit and low bit with the integer quotient and remainder by two,
+a bit-level lemma compares two words by those digits, and an integer lemma
+compares two naturals the same way. Body runs, and the controls beside them,
+select Z3's own case-split heuristic (`--solver-option O:smt.case_split=1`) in
+place of Boogie's relevancy-based one, which makes the bit-blasted digit
+comparison cheap. This is a proof-search setting: it adds no Dafny axiom and
+leaves every theory solver at its default. The integer-based engine
+(`smt.bv.solver=2`) is not used: it can report unsatisfiable for satisfiable
+queries (https://github.com/erniecohen/dafny/issues/618). The existing
+Boolean/conversion proof closure and ordinary clients are checked with Boogie's
+settings. Including the companion is explicit; existing compiler, packaged-library and
+optional proof inputs remain unchanged.
+
+Qualification checks the full body closure and symbolic native and composed
+bounded-integer clients under both resolvers, with additional axioms off/on.
+Witnesses cover each truth value, zero, one, equal and unequal operands, maximum
+words, and both directions across the high-bit boundary. Wrong equality, strict
+and non-strict order, signed interpretations, invalid round trips and invalid
+word conversions have designated negative controls. Reachable false assertions
+follow each rule separately and all three together, with and without the body
+search setting.
+All rejections must be conclusive; timeout and exhaustion never count as a pass.
+
+Serial mutation mode negates each postcondition on concrete inhabited operands,
+(5,13) for the native lemmas, the base case (0,13) for the recursive order
+lemma and (5,13) with their digits for the integer lemma, and removes each
+digit premise of the integer lemma. Each mutated body must fail its
+postcondition. There are no new caller preconditions to mutate. Body/client and negative-control
+ceilings are 2,000,000 and 200,000 resource units per scope, respectively.
 
 
 ## Checked native single-bit access
