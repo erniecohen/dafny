@@ -185,6 +185,10 @@ namespace Microsoft.Dafny.Compilers {
     protected override IClassWriter CreateClass(string moduleName, bool isExtern, string/*?*/ fullPrintName,
       List<TypeParameter> typeParameters, TopLevelDecl cls, List<Type>/*?*/ superClasses, IOrigin tok, ConcreteSyntaxTree wr) {
       var name = IdName(cls);
+      var nativeArguments = isExtern && IsRecursiveGroupContext(cls.EnclosingModuleDefinition) &&
+        cls is ClassDecl nativeClass && nativeClass.Members.OfType<Constructor>().Any(constructor =>
+          !constructor.IsGhost && IsExternallyImported(constructor))
+        ? ProtectedFreshId("_nativeArguments") : null;
       var w = wr.NewBlock(string.Format("$module.{0} = class {0}" + (isExtern ? " extends $module.{0}" : ""), name), ";");
       w.Write("constructor (");
       var sep = "";
@@ -194,13 +198,24 @@ namespace Microsoft.Dafny.Compilers {
       if (cls is NewtypeDecl { Traits: { } parentTraits } && parentTraits.Count > 0) {
         w.Write($"{sep}value");
       }
+      if (nativeArguments != null) {
+        w.Write($"{sep}...{nativeArguments}");
+      }
       var fieldWriter = w.NewBlock(")");
       if (isExtern) {
         fieldWriter.Write("super(");
+        var nativeSeparator = "";
         if (typeParameters != null) {
           // Group refinements use the same native base class convention as their members.
           var descriptorWriter = IsRecursiveGroupContext(cls.EnclosingModuleDefinition) ? fieldWriter : w;
-          WriteRuntimeTypeDescriptorsFormals(typeParameters, false, descriptorWriter);
+          if (WriteRuntimeTypeDescriptorsFormals(typeParameters, false, descriptorWriter) > 0) {
+            nativeSeparator = ", ";
+          }
+        }
+        if (nativeArguments != null) {
+          // Allocation already erases ghost actuals and evaluates native arguments
+          // once. Forward that suffix after the descriptors, including refinements.
+          fieldWriter.Write($"{nativeSeparator}...{nativeArguments}");
         }
         fieldWriter.WriteLine(");");
       }
