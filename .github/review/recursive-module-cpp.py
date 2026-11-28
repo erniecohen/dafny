@@ -130,8 +130,9 @@ for label, variant in [('erased', []), ('unerased', ['--optimize-erasable-dataty
             # --no-verify suppresses the verification footer, so extract the program output directly.
             assert actual.strip() == 'Dafny program verifier did not attempt verification\n' + oracle, (case, phase, actual, oracle)
             if phase == 'fresh':
-                counters = [e for e in events if e.get('ev') == 'result-cache']
-                assert len(counters) == 1 and counters[0]['solverStarts'] > 0, counters
+                summaries = [e for e in events if e.get('ev') == 'summary' and e.get('reason') == 'verify']
+                assert len(summaries) == 1 and summaries[0]['tasksCompleted'] == len(resources), summaries
+                assert summaries[0]['tasksCached'] == 0 and summaries[0]['tasksUnfinished'] == 0, summaries
             if phase == 'warm':
                 counters = [e for e in events if e.get('ev') == 'result-cache']
                 modules = [e for e in events if e.get('ev') == 'persistent-module']
