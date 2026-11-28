@@ -126,9 +126,13 @@ for label, variant in [('erased', []), ('unerased', ['--optimize-erasable-dataty
                 cache=None if phase == 'fresh' else directory / (case + '-cache'), audit=phase == 'audit')
             assert resources == costs, (case, phase, resources, costs)
             cache_vc_records += len(resources)
-            actual, _, _ = run(case + '-' + phase + '-runtime', files, flags=flags, no_verify=True)
-            # --no-verify suppresses the verification footer, so extract the program output directly.
-            assert actual.strip() == 'Dafny program verifier did not attempt verification\n' + oracle, (case, phase, actual, oracle)
+            actual, native_resources, _ = run(case + '-' + phase + '-runtime', files,
+                flags=flags, no_verify=phase != 'fresh')
+            if phase == 'fresh':
+                assert native_resources == costs and actual == oracle, (case, native_resources, costs, actual, oracle)
+            else:
+                # Cache verification and native execution are separate command paths.
+                assert actual.strip() == 'Dafny program verifier did not attempt verification\n' + oracle, (case, phase, actual, oracle)
             if phase == 'fresh':
                 summaries = [e for e in events if e.get('ev') == 'summary' and e.get('reason') == 'verify']
                 assert len(summaries) == 1 and summaries[0]['tasksCompleted'] == len(resources), summaries
