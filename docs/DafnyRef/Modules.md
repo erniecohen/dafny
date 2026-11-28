@@ -1229,9 +1229,10 @@ that a later stage would have to reject:
   imported and partial extern classes when each concrete module supplies its own
   preloaded extern object or CommonJS library. A required concrete refinement
   extends that library's exported object, preserving its native constructors and
-  trait identities; abstract intermediates emit no loader. Fully imported extern traits with fully imported extern
-  ancestors retain their runtime identities in groups and concrete refinements,
-  including ancestors in acyclic modules emitted with the group. Those acyclic
+  trait identities; abstract intermediates emit no loader. Imported extern traits
+  retain their runtime identities in groups and concrete refinements, including
+  traits with generated members or generated ancestors in acyclic modules emitted
+  with the group. Those acyclic
   owners may be preloaded objects or CommonJS libraries; their selected imported
   trait identities are preserved while unrelated traits retain ordinary emission. An ancestor supplied
   only through `--library` must be linked by a producer containing the group.
@@ -1246,10 +1247,20 @@ that a later stage would have to reject:
   generated members until initialization completes. Generated instance storage
   (including inherited compiled fields, even when marked `extern`) and mixing
   native constructors with Dafny constructor bodies remain unsupported.
-  Two-argument extern type qualifiers, unqualified imported members without an extern
-  owner, qualified instance methods or fields, and refinements containing extern
-  traits with generated members or generated ancestors, or other extern type kinds,
-  remain unsupported. Selected acyclic ancestors obey the same linkage restrictions.
+  Generated trait companion members extend the native trait object without
+  replacing its identity or prototype. Native trait objects must permit generated
+  companion properties. Native implementations provide forwarding
+  members and the complete runtime ancestor list; callbacks into generated ancestors
+  must wait until generated initialization completes. Two-argument extern type
+  owners select the named native object, including fully imported classes and
+  traits with generated companions. These owner paths must exist before generated
+  initialization. For extern instance methods and fields,
+  linkage uses the receiver and the second extern name; the first argument does
+  not select a different receiver. Extern functions retain their existing qualified
+  call convention. Qualified partial classes requiring generated material,
+  qualified constructor members or static fields, imported receiver members without
+  an extern owner, and refinements containing other extern type kinds remain
+  unsupported. Selected acyclic ancestors obey the same linkage restrictions.
   See the
   [compilation design](../dev/recursive-module-compilation.md#javascript-group-emission)
   for the linkage restrictions and qualification tests.
