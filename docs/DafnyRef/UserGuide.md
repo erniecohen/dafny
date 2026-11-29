@@ -3011,6 +3011,10 @@ and what information it produces about the verification process.
 
   `IntegerBitwiseNativeSubtraction.dfy` adds checked modular-subtraction equations
   at the same widths, including borrow and wraparound.
+  `IntegerBitwiseNativeRotations.dfy` adds checked rotate-left/right bridges at
+  those widths for natural counts `0 <= k <= N`, including identity at zero and N.
+  These native bridges do not extend integer-newtype rotation syntax or justify
+  using a carrier whose rotation width differs from the semantic width.
   Set `integer-bitwise = true` in the project file's `[options]` section;
   an enabled `.doo` library requires enabled clients. Declarations in an off-built
   library cannot use this compiler interface merely because the client enables
