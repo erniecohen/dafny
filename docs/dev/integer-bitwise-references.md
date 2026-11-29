@@ -317,8 +317,376 @@ invalid-caller rejection, or fail contract well-formedness when the guard define
 a later premise (the count/divisor guards in `RightArithmetic` and `LeftArithmetic`). Exhaustion never counts as a control or mutation pass.
 The proof/control ceilings remain 2,000,000/200,000 resource units per scope.
 
-Further native equations and their qualification are described in the later
-milestones below. General word APIs at other widths remain separate work.
+
+## Checked native modular multiplication
+
+Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeMultiplication.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeMultiplication8`,
+`16`, `32` and `64` provide `Times(x,y)`, specifying
+`(x*y) as int == (x as int*y as int) % 2^N`. This is the unsigned
+observation of the wrapped native product, including overflow. Bounded integer
+clients first use the existing checked conversion round trips. No runtime
+integer-newtype multiplication or new globally installed fact is introduced.
+The optional companion is outside the packaged standard-library inputs.
+
+For M=2^N, the native `Step` identity writes `x*y` as `x*(y-1)+x` modulo M.
+`TimesWitness` names the native result under a checked equality premise and
+inducts on the unsigned integer observation of y. At zero, the result is zero.
+At positive y, the existing checked successor lemma gives
+U(y-1)=U(y)-1, both proving that the recursive call decreases and identifying
+its integer product. Checked modular addition combines the preceding native
+product with x. The integer-only `Reduce` helper then uses the existing
+modular-shift law to obtain (U(x)*U(y)) mod M. Its positive-modulus and two
+remainder-equation premises are explicit. Every declaration has a proof body;
+no axiom, assumption, verification exemption or compiler rule is added.
+
+Qualification requires the included proof closure and symbolic native and
+bounded integer clients under both resolvers, with additional axioms off/on.
+The regression covers zero, identity, both operand orders, maximum values,
+high-bit overflow and maximum-by-maximum wraparound. Wrong-result equations,
+inhabited false assertions after every new rule, incorrect witness results,
+invalid conversions and incorrect arithmetic premises must be rejected.
+Serial mutation mode negates every new postcondition and removes each new
+premise separately. Each fact mutation adds a concrete inhabiting premise, so
+a negated postcondition is refuted rather than proved vacuously. Resource
+exhaustion and timeout never count as successful controls; the proof/control
+ceilings are 2,000,000/200,000 resource units per scope.
+
+The new multiplication bodies are checked with the default bitvector engine of
+the pinned solver. The induction works on an opaque product, so the native
+multiplier never enters its integer reasoning, and each step uses one native
+addition. Body runs, and the negative and vacuity controls beside them, select
+Z3's own case-split heuristic (`--solver-option O:smt.case_split=1`) in place of
+Boogie's relevancy-based one, which makes the bit-blasted step identities cheap;
+this changes only the search order, adds no Dafny axiom and leaves every
+theory solver at its default. The integer-based engine (`smt.bv.solver=2`) is
+not used: it can report unsatisfiable for satisfiable queries
+(https://github.com/erniecohen/dafny/issues/618). The included bitwise and
+shift proof closure and all clients are checked with Boogie's settings. A
+successful body run alone is insufficient qualification. This solver setting
+belongs to the explicit proof gate and does not change compiler or verifier defaults.
+
+
+## Checked native bit-sequence views
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeViews.dfy`
+with `--integer-bitwise`. The modules
+`Std.Arithmetic.IntegerBitwiseNativeViews8`, `16`, `32` and `64` provide the
+native-word sequence interface requested in
+[issue 193](https://github.com/erniecohen/dafny/issues/193).
+This is an explicitly included ghost proof API, independent of
+`--additional-axioms`. It changes no compiler, packaged library or runtime code.
+
+`Bits(x)` is an opaque little-endian Boolean sequence of exactly N digits.
+`Word(s)` is its opaque inverse and requires exactly N digits: short and long
+sequences are rejected rather than padded or truncated. `Observe` proves
+`value(Bits(x)) == x as int`; `Build` proves
+`Word(s) as int == value(s)`. `WordRoundTrip` and `SequenceRoundTrip` prove
+both inverse laws. `Equality` reduces word equality to equality of bit views.
+`Digit` observes digit i as `(U(x)/P(i))%2 == 1`. `Boolean` gives the five
+pointwise native Boolean laws; `Shifts` gives zero-filled left/right shift views
+for `k <= N`, including counts zero and N. Digit indices satisfy `i < N`.
+No native rotation is used.
+
+### Model and checked derivation
+
+Interpret the native word by its unsigned weighted binary sum U. Define
+`Bits(x) = bitsNat(N,U(x))` using the existing ordinary integer reference, and
+`Word(s) = value(s) as bvN`. The existing `ValueBound` theorem puts a length-N
+sequence's value below 2^N, so that cast is in range. `BitsValue` and normalization
+identity prove `Observe`; the existing checked native `RoundTrip` proves `Build`.
+The checked native inverse then identifies `Word(Bits(x))` with x, and
+`ValueBits` proves the sequence inverse. Applying the word inverse to both
+operands proves equality reflection. `BitAt` proves the digit formula.
+The existing native Boolean/shift bridges and compiler-to-reference agreement
+lemmas transport the ordinary `BooleanBits` and `ShiftBits` laws to the native
+sequence API. Every new function and lemma has a checked body; there is no
+assumption, axiom or verification exemption. The issue-284 backend qualification
+above still applies.
+
+The regression checks the complete included closure, symbolic words and
+sequences, composed bounded-integer callers, low/high digits, all-ones words,
+and zero/width shift endpoints with both resolvers and additional axioms off/on.
+Negative controls reject invalid lengths, indices, counts, casts and equations.
+An inhabited false assertion follows each lemma, the two functions and all
+lemmas together; these controls run with the default bitvector engine. Serial mutation
+mode negates every postcondition, removes every explicit precondition, and
+changes each function definition, requiring a clean baseline for each mutation.
+The proof/control ceilings are 2,000,000/200,000 resource units per scope;
+exhaustion does not pass. A mutant exceeding three times its clean baseline
+(with a five-second minimum) is stopped by its own process group and recorded
+separately.
+
+This supplies a native view API rather than runtime lowering. Native arithmetic,
+ordering, bit tests and population count have separate milestones. Rotations,
+general word APIs at other widths and integer-newtype runtime lowering remain
+outside this milestone.
+
+## Checked native unsigned equality and order
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeOrder.dfy`
+with `--integer-bitwise`. Modules `Std.Arithmetic.IntegerBitwiseNativeOrder8`,
+`16`, `32` and `64` provide `Equal(x,y)`, `Less(x,y)` and `LessEqual(x,y)`.
+They establish, respectively:
+
+```dafny
+(x==y) == (x as int==y as int)
+(x<y) == (x as int<y as int)
+(x<=y) == (x as int<=y as int)
+```
+
+These facts are unconditional, including zero, equal operands and maximum words.
+Swap the operands to obtain greater-than and greater-or-equal, and negate the
+`Equal` result to obtain inequality. Bounded integer clients compose the facts
+with the existing checked round trips. For example, a pair can be sorted using a
+native comparison while proving the resulting bounded integers are ordered and
+preserve the two input values. This companion adds no runtime lowering of
+integer-newtype operators.
+
+### Model and checked proof boundary
+
+Interpret a word by its unsigned little-endian weighted sum U in [0,2^N).
+Uniqueness of the finite binary expansion makes U injective, giving equality
+in both directions. For unequal words, consider the greatest position at which
+the digits differ. Its weight is greater than the sum of all lower weights;
+therefore the unsigned word comparison and the comparison of U have the same
+sign. Non-strict order additionally includes equal words. This argument uses
+unsigned order throughout, including operands with their high bit set.
+
+All lemmas have checked bodies, on pinned Z3's default bitvector engine. Order
+inducts on the unsigned observations: the checked digit split identifies the
+native high digit and low bit with the integer quotient and remainder by two,
+a bit-level lemma compares two words by those digits, and an integer lemma
+compares two naturals the same way. Body runs, and the controls beside them,
+select Z3's own case-split heuristic (`--solver-option O:smt.case_split=1`) in
+place of Boogie's relevancy-based one, which makes the bit-blasted digit
+comparison cheap. This is a proof-search setting: it adds no Dafny axiom and
+leaves every theory solver at its default. The integer-based engine
+(`smt.bv.solver=2`) is not used: it can report unsatisfiable for satisfiable
+queries (https://github.com/erniecohen/dafny/issues/618). The existing
+Boolean/conversion proof closure and ordinary clients are checked with Boogie's
+settings. Including the companion is explicit; existing compiler, packaged-library and
+optional proof inputs remain unchanged.
+
+Qualification checks the full body closure and symbolic native and composed
+bounded-integer clients under both resolvers, with additional axioms off/on.
+Witnesses cover each truth value, zero, one, equal and unequal operands, maximum
+words, and both directions across the high-bit boundary. Wrong equality, strict
+and non-strict order, signed interpretations, invalid round trips and invalid
+word conversions have designated negative controls. Reachable false assertions
+follow each rule separately and all three together, with and without the body
+search setting.
+All rejections must be conclusive; timeout and exhaustion never count as a pass.
+
+Serial mutation mode negates each postcondition on concrete inhabited operands,
+(5,13) for the native lemmas, the base case (0,13) for the recursive order
+lemma and (5,13) with their digits for the integer lemma, and removes each
+digit premise of the integer lemma. Each mutated body must fail its
+postcondition. There are no new caller preconditions to mutate. Body/client and negative-control
+ceilings are 2,000,000 and 200,000 resource units per scope, respectively.
+
+
+## Checked native single-bit access
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeBits.dfy`
+with `--integer-bitwise`. Modules `Std.Arithmetic.IntegerBitwiseNativeBits8`,
+`16`, `32` and `64` provide `NativeBit(x,i)` and `BitTest(x,i)` for natural
+indices `i < N`. The first establishes the arithmetic digit equation
+`((x>>i)&1) as int == ((x as int)/P(i))%2`, where `P` is the checked reference
+power function. The second establishes
+`(((x>>i)&1)==1) == Std.Arithmetic.IntegerBitwiseCompiler.bit(N,x as int,i)`.
+Index zero selects the least significant bit; index `N-1` selects the high bit.
+The index equal to the word width is excluded, even though shifting by the
+width is legal. It is not a position in the N-digit bit view.
+
+Bounded integer clients compose these facts with the existing checked round
+trips. A client can return the native test's Boolean result while specifying it
+using the integer bit view. Both the source conversion and the index bounds
+remain checked. This companion adds no runtime lowering of integer-newtype
+operators and introduces no native rotation or population-count implementation.
+
+### Model and checked proof boundary
+
+Interpret the word by its unsigned little-endian weighted digit sum U. The
+existing right-shift bridge gives `U(x>>i) = U(x)/2^i`. Its checked low-digit
+split gives `U((x>>i)&1) = (U(x)/2^i)%2`, proving `NativeBit`. The masked native
+word is either zero or one, so comparing it with one agrees with comparing its
+integer observation with one. The existing checked `BitAt` theorem identifies
+that digit with the indexed integer bit view, proving `BitTest`. The premise
+`i < N` supplies both shift well-formedness and the bit-view index check.
+
+All eight new lemmas and their entire shift/reference include closure are
+checked with the default solver engine, with additional axioms off/on and both
+resolvers. No assumption, added axiom, verification exemption, trusted emitter
+or compiler change is introduced. The companion is explicitly included, and
+existing compiler, packaged-library and optional proof inputs remain unchanged.
+
+Qualification checks symbolic words and composed bounded integers, a Boolean
+returning client, zero and maximum words, low and high bits, and alternating-bit
+witnesses. Negative controls reject set/clear inversions, reversed endianness,
+wrong digit values, out-of-range and negative indices, and invalid conversions.
+Reachable false assertions follow each rule separately and both together under
+the default bitvector engine. Each designated rejection must
+be conclusive; exhaustion and timeout never count as a pass.
+
+Serial mutation mode negates each of the eight postconditions on inhabited
+operands (zero word, zero index), and removes each of the eight index premises.
+A removed premise must fail the contract's shift or indexed-function
+well-formedness check. Every site is run separately under both resolvers and
+additional-axiom modes. Body/client and negative-control ceilings are 2,000,000
+and 200,000 resource units per scope, respectively.
+
+The single-bit qualification runner uses the default engine for every body,
+client, negative control and mutation. No accepted single-bit body depended on
+the alternative engine implicated in https://github.com/erniecohen/dafny/issues/618.
+
+## Checked signed word interpretation
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeSigned.dfy`
+with `--integer-bitwise`. Modules `Std.Arithmetic.IntegerBitwiseNativeSigned8`,
+`16`, `32` and `64` provide ghost functions `Encode(a)` and `Decode(x)`, and
+checked lemmas `Range`, `RoundTrip`, `Inverse` and `SignBit`.
+
+For width N, let M=2^N and H=M/2. `Encode` requires `-H <= a < H` and converts
+`a+M` when a is negative, or a otherwise. `Decode` takes the existing unsigned
+integer observation U and returns U below H, or U-M otherwise. `Range` bounds
+the decoded result by `-H <= Decode(x) < H`. `RoundTrip` proves
+`Decode(Encode(a)) == a`; `Inverse` proves `Encode(Decode(x)) == x`. `SignBit`
+relates `((x>>(N-1))&1)==1` to `Decode(x)<0`.
+
+The existing `x as int` observation remains unsigned. These are explicit proof
+interfaces for a signed interpretation; they do not add signed arithmetic or
+change integer-newtype operators, division/remainder conventions, direct cast
+checks, or runtime lowering. A client can specify a native high-bit test using
+the signed interpretation, or compose the two inverses at a bounded signed
+integer newtype.
+
+### Model and qualification boundary
+
+Interpret each native word as its unsigned little-endian weighted digit sum U,
+with `0 <= U < M`. Subtracting M on the upper half maps the word bijectively to
+`[-H,H)`. Negative a encodes as `a+M` in `[H,M)` and nonnegative a encodes
+unchanged in `[0,H)`. Both conversions therefore use an in-range unsigned
+carrier, and the existing checked unsigned round trip and inverse prove the
+two signed inverse laws. The high digit is `floor(U/H)`, which is zero below H
+and one at or above H; the checked right-shift and low-digit rules identify it
+with the native shift-and-mask test. No assumption, added axiom, exemption or
+compiler change is introduced.
+
+The new functions and lemmas, their dependency closure and every control are
+checked with pinned Z3 5.1.0 and the default bitvector engine. Both resolver and
+additional-axiom modes are qualified. The sign-bit proofs fix the power of two
+for the high digit once, then combine two helpers per width: the native high
+digit equals its own low bit, and an integer's quotient by H is one exactly on
+`[H,M)`. The integer-based engine
+(`smt.bv.solver=2`) is not used: it can report unsatisfiable for satisfiable
+queries (https://github.com/erniecohen/dafny/issues/618).
+
+Positive controls cover symbolic native words and bounded signed integers,
+a Boolean-returning native sign-test client, minimum and maximum signed values,
+minus one, zero and the high-bit boundary. Negative controls reject the two
+signed bounds, wrong encodings and unsigned interpretations, wrong signs and
+invalid direct conversions. Reachable false assertions follow each lemma
+separately and all four together; controls must reject conclusively.
+
+Serial mutations negate every lemma's postcondition, remove each explicit
+encoding/round-trip premise, and perturb both conversion definitions. Every
+mutation first checks its corresponding unmodified baseline on the same
+inhabited inputs. A mutation that hangs is killed only through its own process
+group after approximately three times that clean baseline, with a five-second
+minimum. Such a kill is recorded separately from a failed proof; no timeout or
+resource exhaustion qualifies a baseline or control. Body/client and
+negative-control ceilings remain 2,000,000 and 200,000 resource units per scope.
+
+
+## Checked arithmetic right shifts
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeSignedShifts.dfy`
+with `--integer-bitwise`. The modules
+`Std.Arithmetic.IntegerBitwiseNativeSignedShifts8`, `16`, `32` and `64`
+extend [the signed interpretation milestone](https://github.com/erniecohen/dafny/pull/611).
+Their executable opaque function `Right(x,k)` requires `k <= N` and proves
+`Decode(Right(x,k)) == Decode(x) / P(k)`. Division here is Euclidean floor
+division by the positive power, so shifting -3 once yields -2. Count zero
+preserves the word; count N yields zero for nonnegative words and all ones
+(signed -1) for negative words. Existing native `bvN` shifts remain logical.
+This API does not change integer-newtype operator lowering.
+
+### Model and checked derivation
+
+Put M=2^N, H=M/2 and U=`x as int`. A nonnegative word has U<H, and the
+existing checked logical-shift bridge gives U/P(k); its value remains below H.
+For a negative word put a=M-1-U, so a<H and `Decode(x)=-a-1`. Complement the
+word, shift it logically, and complement the result. The existing checked
+complement and logical-shift bridges give unsigned result M-1-a/P(k). Its
+signed value is -1-a/P(k). `NegativeQuotient` proves this equals
+(-a-1)/P(k) by constructing quotient -1-a/P(k) and remainder
+P(k)-1-a%P(k), then invoking checked quotient uniqueness. The remainder is
+nonnegative and below P(k). The identity holds for every integer a and
+positive divisor, including endpoint powers. `SignDecision` checks that the
+native unsigned comparison with H selects the decoded sign; `Observe` checks
+the native result expression, and `Right` constructs that result and calls
+`Observe`. `Shrink`, from the product sign rule `NonNegative`, bounds a
+quotient of a natural by a positive divisor between zero and the dividend, so both observed results stay in their signed
+half. Every function and lemma has a checked body. No axiom, assumption,
+verification exemption or compiler fact is added.
+
+The new bodies, the signed-interpretation dependency, the complete existing
+logical-shift and conversion closure, symbolic word/signed-integer clients and
+endpoint/concrete clients are all checked with Z3 5.1.0's default bitvector
+engine. The integer-based engine (`smt.bv.solver=2`) is not used: it can
+report unsatisfiable for satisfiable queries
+(https://github.com/erniecohen/dafny/issues/618). Both resolvers and
+additional-axiom settings are required for qualification. The existing issue-284
+backend consistency qualification remains applicable.
+
+Negative controls reject invalid counts, incorrect result witnesses, invalid
+casts, wrong rounding/direction/sign results and nonpositive arithmetic
+divisors. Reachable false assertions follow both sign cases, each rule,
+zero/full-width function calls and the rules together; negative and vacuity
+controls use literal result words for the reachable calls. Serial mutation mode negates each
+postcondition and removes each explicit precondition, and separately changes
+the branch, sign boundary, positive shift direction, negative sign extension,
+inner complement and count in each executable function. Every mutant requires
+a passing baseline. A mutant exceeding three times that baseline (with a
+five-second minimum) is stopped by its own process group and recorded
+separately; no baseline/control exhaustion or timeout passes.
+
+Runtime qualification compares C# and JavaScript with an independent signed
+integer oracle. It exhausts all 8-bit inputs, exercises structured and seeded
+wider words, and tests every count from zero through N for every selected word.
+The proof/control ceilings are 2,000,000/200,000 resource units per scope.
+This adds a source-level native-word helper; rotations, signed division and
+remainder conventions, arbitrary-width APIs and runtime lowering of bounded
+integer-newtype operators remain separate work.
+
+## Checked native modular subtraction
+
+Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeSubtraction.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeSubtraction8`,
+`16`, `32` and `64` provide `Minus(x,y)`, proving
+`(x-y) as int == (x as int-y as int) % 2^N`. The result is the unsigned
+observation of modular subtraction; it includes borrow and wraparound.
+
+For M=2^N, the checked native `ComplementSum` identity expresses subtraction as
+`x+!y+1`. Checked complement gives U(!y)=M-1-U(y). Two checked modular additions
+and the integer-only `Reduce` lemma then give (U(x)-U(y)) mod M. The helper names the intermediate and final integer
+observations, with checked
+positive-modulus and remainder-equation premises. `MinusWitness` similarly names
+the native result under its checked subtraction-equality premise. These interfaces
+keep the mixed integer/native obligations local. Every declaration has a proof
+body; no axiom, assumption, verification exemption or compiler fact is added.
+The companion remains outside the packaged standard-library inputs.
+
+The regression checks included proof bodies and symbolic native and bounded
+integer-newtype clients with both resolvers, independently of additional axioms.
+Concrete controls cover no borrow, borrow, zero, maximum values and self
+subtraction. Wrong-result equations and inhabited false assertions must fail;
+invalid conversion bounds, incorrect witness results, incorrect intermediate
+observations and a zero modulus must be rejected. Serial mutations
+negate every new postcondition and remove each new premise separately.
+Resource exhaustion or timeout is never accepted as a successful control. The existing proof/control
+ceilings are 2,000,000/200,000 resource units per scope.
 
 ## Checked native rotation bridges
 
@@ -369,31 +737,3 @@ including endpoint bits and all ones. Their oracle uses integer arithmetic,
 with exact case-key coverage to detect missing executions. Additional-axiom
 qualification is available separately. No rejected bitvector engine is used;
 the proof/client ceilings remain 2,000,000/200,000 resource units per scope.
-
-## Checked native modular subtraction
-
-Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeSubtraction.dfy`
-with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeSubtraction8`,
-`16`, `32` and `64` provide `Minus(x,y)`, proving
-`(x-y) as int == (x as int-y as int) % 2^N`. The result is the unsigned
-observation of modular subtraction; it includes borrow and wraparound.
-
-For M=2^N, the checked native `ComplementSum` identity expresses subtraction as
-`x+!y+1`. Checked complement gives U(!y)=M-1-U(y). Two checked modular additions
-and the integer-only `Reduce` lemma then give (U(x)-U(y)) mod M. The helper names the intermediate and final integer
-observations, with checked
-positive-modulus and remainder-equation premises. `MinusWitness` similarly names
-the native result under its checked subtraction-equality premise. These interfaces
-keep the mixed integer/native obligations local. Every declaration has a proof
-body; no axiom, assumption, verification exemption or compiler fact is added.
-The companion remains outside the packaged standard-library inputs.
-
-The regression checks included proof bodies and symbolic native and bounded
-integer-newtype clients with both resolvers, independently of additional axioms.
-Concrete controls cover no borrow, borrow, zero, maximum values and self
-subtraction. Wrong-result equations and inhabited false assertions must fail;
-invalid conversion bounds, incorrect witness results, incorrect intermediate
-observations and a zero modulus must be rejected. Serial mutations
-negate every new postcondition and remove each new premise separately.
-Resource exhaustion or timeout is never accepted as a successful control. The existing proof/control
-ceilings are 2,000,000/200,000 resource units per scope.
