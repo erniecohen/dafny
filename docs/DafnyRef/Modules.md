@@ -1253,13 +1253,19 @@ that a later stage would have to reject:
   members and the complete runtime ancestor list; callbacks into generated ancestors
   must wait until generated initialization completes. Two-argument extern type
   owners select the named native object, including fully imported classes and
-  traits with generated companions. These owner paths must exist before generated
-  initialization. For extern instance methods and fields,
+  traits with generated companions. Partial classes extend that qualified native
+  base with a generated subclass in each concrete Dafny module. Allocations,
+  generated static members and runtime type tests use that subclass; the qualified
+  native base remains unchanged. Native and generated owners must be distinct
+  objects. Qualified partial-class owners within a generated group or refinement
+  module namespace remain unsupported.
+  An imported factory returning a partial class must construct its generated
+  subclass. These owner paths must exist before generated initialization.
+  For extern instance methods and fields,
   linkage uses the receiver and the second extern name; the first argument does
   not select a different receiver. Extern functions retain their existing qualified
-  call convention. Qualified partial classes requiring generated material,
-  qualified constructor members or static fields, imported receiver members without
-  an extern owner, and refinements containing other extern type kinds remain
+  call convention. Qualified constructor members or static fields, imported
+  receiver members without an extern owner, and refinements containing other extern type kinds remain
   unsupported. Selected acyclic ancestors obey the same linkage restrictions.
   See the
   [compilation design](../dev/recursive-module-compilation.md#javascript-group-emission)

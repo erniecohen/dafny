@@ -66,7 +66,7 @@ namespace Microsoft.Dafny.Compilers {
           declaration.IsExtern(Options, out _, out _) || declaration is TopLevelDeclWithMembers type &&
           type.Members.Any(m => m.IsExtern(Options, out _, out _))));
 
-    private string ModuleName(ModuleDefinition module) =>
+    internal string ModuleName(ModuleDefinition module) =>
       IdProtect((module.RecursiveGroup == null || UsesForeignModuleObjects(module)
         ? module : GroupMembers(module.RecursiveGroup).First()).GetCompileName(Options));
 
@@ -81,10 +81,23 @@ namespace Microsoft.Dafny.Compilers {
        declaration is TraitDecl trait && ImportedTraitAncestors.Contains(trait)) &&
       declaration.IsExtern(Options, out var qualifier, out _) && qualifier != null;
 
-    private string FullDeclarationName(TopLevelDecl declaration) =>
-      HasQualifiedForeignOwner(declaration) || declaration.EnclosingModuleDefinition.RecursiveGroup == null
+    internal string GeneratedClassName(TopLevelDecl declaration) =>
+      ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
+
+    private string FullDeclarationName(TopLevelDecl declaration) {
+      if (HasQualifiedForeignOwner(declaration)) {
+        // A partial class has a distinct generated subclass in each concrete
+        // module, including refinements. Its qualified owner names the native
+        // base, which must not be replaced by one module's generated wrapper.
+        return declaration is ClassDecl cls && cls.Members.Any(member =>
+          !member.IsGhost && !IsExternallyImported(member))
+          ? GeneratedClassName(declaration)
+          : declaration.GetFullCompileName(Options);
+      }
+      return declaration.EnclosingModuleDefinition.RecursiveGroup == null
         ? declaration.GetFullCompileName(Options)
         : ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
+    }
 
     public JavaScriptCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
     }
@@ -196,7 +209,8 @@ namespace Microsoft.Dafny.Compilers {
         cls is ClassDecl nativeClass && nativeClass.Members.OfType<Constructor>().Any(constructor =>
           !constructor.IsGhost && IsExternallyImported(constructor))
         ? ProtectedFreshId("_nativeArguments") : null;
-      var w = wr.NewBlock(string.Format("$module.{0} = class {0}" + (isExtern ? " extends $module.{0}" : ""), name), ";");
+      var nativeBase = HasQualifiedForeignOwner(cls) ? cls.GetFullCompileName(Options) : "$module." + name;
+      var w = wr.NewBlock($"$module.{name} = class {name}" + (isExtern ? $" extends {nativeBase}" : ""), ";");
       w.Write("constructor (");
       var sep = "";
       if (typeParameters != null && WriteRuntimeTypeDescriptorsFormals(typeParameters, false, w) > 0) {
