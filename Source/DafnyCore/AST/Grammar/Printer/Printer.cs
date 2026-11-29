@@ -1190,8 +1190,10 @@ NoGhost - disable printing of functions, ghost methods, and proof
     }
 
     private bool PrintModeSkipGeneral(DafnyProject project, IOrigin tok) {
+      // Legacy translation does not create a project. Its explicit roots still distinguish
+      // command-line sources from included files and --library dependencies.
       return (printMode == PrintModes.NoIncludes || printMode == PrintModes.NoGhostOrIncludes)
-             && tok.Uri != null && !project.ContainsSourceFile(tok.Uri);
+             && tok.Uri != null && !(project?.ContainsSourceFile(tok.Uri) ?? options.CliRootSourceUris.Contains(tok.Uri));
     }
 
     public void PrintMethod(MethodOrConstructor method, int indent, bool printSignatureOnly) {
