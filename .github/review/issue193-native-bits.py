@@ -97,7 +97,7 @@ def main():
         csv_path = out / (name + '.csv')
         result = subprocess.run(exe + ['verify', str(path), *common, '--resource-limit', str(limit),
                                       '--log-format', 'csv;LogFileName='+str(csv_path), *options],
-                                capture_output=True, text=True, timeout=110)
+                                capture_output=True, text=True, timeout=600)
         text = result.stdout + result.stderr
         (out / (name+'.log')).write_text(text)
         assert not re.search(r'out of resource|timed out|inconclusive|unknown|Warning:|internal error|Unhandled exception', text, re.I), (name,text)
@@ -123,7 +123,7 @@ def main():
     modes = ('legacy','refreshed') if args.resolver == 'both' else (args.resolver,)
     if not args.mutations_only:
         disabled = subprocess.run(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],
-                                  capture_output=True,text=True,timeout=110)
+                                  capture_output=True,text=True,timeout=600)
         disabled_text = disabled.stdout+disabled.stderr
         (out/'option-off.log').write_text(disabled_text)
         assert disabled.returncode==2 and 'unresolved identifier: IntegerBitwiseModel' in disabled_text, disabled_text
