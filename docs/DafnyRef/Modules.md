@@ -1238,8 +1238,15 @@ that a later stage would have to reject:
   Ghost members remain erased. Fully imported extern classes in a group or its
   concrete refinements support native constructors: generated calls pass type
   descriptors followed by non-ghost arguments. This includes require-based group
-  members. Partial extern classes use generated subclasses and require a Dafny
-  constructor body. Two-argument extern type qualifiers, unqualified imported members without an extern
+  members. Partial extern classes use generated subclasses. They may use Dafny
+  constructor bodies, or native constructors when their compiled instance
+  fields are declared directly and imported. Native constructors receive type
+  descriptors followed by non-ghost arguments; the generated subclass forwards those arguments to its
+  native base and supplies generated methods. Native bases must defer calls into
+  generated members until initialization completes. Generated instance storage
+  (including inherited compiled fields, even when marked `extern`) and mixing
+  native constructors with Dafny constructor bodies remain unsupported.
+  Two-argument extern type qualifiers, unqualified imported members without an extern
   owner, qualified instance methods or fields, and refinements containing extern
   traits with generated members or generated ancestors, or other extern type kinds,
   remain unsupported. Selected acyclic ancestors obey the same linkage restrictions.

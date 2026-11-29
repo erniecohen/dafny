@@ -1,1 +1,1 @@
-// CHECK: JavaScript recursive groups require extern constructors on fully imported classes; partial classes must use a Dafny constructor body
+// CHECK: JavaScript recursive groups' native constructors require imported instance fields; generated instance storage is not yet supported
