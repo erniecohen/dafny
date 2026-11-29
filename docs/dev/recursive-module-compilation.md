@@ -225,13 +225,25 @@ its prefix tree, including an owner that has both its own exports and foreign
 children. An ordinary acyclic owner sharing that prefix retains its exports. An
 implicit prefix reports absent attributes without importing a nonexistent module.
 
-Deferring imports allows foreign initialization to call generated siblings when
-the first export use happens inside a generated callable, after the group's
-implementation and wrapper exports have been defined. It does not invent values
-for unfinished declarations. If defining a generated class first needs a foreign
-base, and initializing that base demands the unfinished class or wrapper, foreign
-code must defer that callback itself. This remains a foreign-code initialization
-requirement, not an extra verifier assumption.
+Groups with foreign members emit module-level function companions before other
+declarations. Their bodies defer references until invocation. Generated wrappers
+install a module attribute lookup before entering the implementation file, then
+bind every export already present when that import returns. When the group
+finishes, it publishes the remaining ordinary bindings to wrappers already loaded;
+it does not import new wrappers to do so. A wrapper reentered
+during native class initialization can therefore expose a completed companion or
+class without demanding every other export. Datatype constructor aliases use the
+same mapping. Unknown names raise `AttributeError`; a known but unfinished class
+also fails through the implementation module's ordinary attribute lookup.
+
+This admits foreign initialization callbacks that use completed declarations,
+including functions that do not depend on the unfinished class. It does not
+invent values for unfinished declarations, replay foreign initialization, change
+class bases, or substitute temporary classes. If defining a generated class needs
+a foreign base whose initialization demands that same unfinished class, foreign
+code must still defer the callback. This is a foreign-code initialization
+requirement, not an extra verifier assumption. Groups without foreign members
+retain their previous declaration order and eager export emission.
 
 Ordinary builds copy foreign files supplied with `--input` using the existing
 backend convention. For package translation, place those files in the generated
@@ -276,6 +288,18 @@ an early class-definition cycle, an absent namespace attribute and option-off
 cycles retain negative controls. A full foreign hierarchy still cannot receive a
 modular-termination library certificate; archive comparisons use its concrete
 variant and retain that certificate rejection. No library admission rule changes.
+
+`git-issue-466-python-early-exports.dfy` qualifies a foreign module that calls a
+generated companion while supplying a generated class's native base. Independent
+C# comparisons cover wrapper erasure, scheduled resolution, refinements and
+package execution. Foreign subclass hooks and runtime identity checks require
+the actual generated classes, constructor aliases and companions. Incorrect
+results and reachable false assertions fail with additional axioms off and on;
+a callback requesting the unfinished class and an unknown export still fail.
+The existing foreign-trait certificate rejection remains tested. Concrete archive
+and separately packaged client variants qualify linkage without that hierarchy;
+the early class-definition callback is qualified by source and direct-package
+execution. No library admission or verifier rule changes.
 
 This extends an opt-in compilation feature. It changes no verifier rule,
 verification condition, axiom, trusted assumption or obligation producer.
