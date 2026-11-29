@@ -255,10 +255,10 @@ well-formed is checked directly in that rule's verification. Positive
 construction has a 2,000,000-RU scope ceiling; live negative and vacuity controls must finish within
 200,000 RU. Exhaustion never passes.
 
-This is a checked Boolean/conversion sub-milestone, depending on PR 538 and
-through it PR 532. Shift, modular arithmetic, order, rotation and population-count
-native bridges remain separate proof work. It implements no trusted emitter and
-no runtime lowering.
+This checked Boolean/conversion companion depends on PR 538 and, through it,
+PR 532. Checked shift, modular-arithmetic, order, rotation and population-count
+companions are documented in their own sections below. This companion adds no
+trusted emitter or runtime lowering.
 
 
 ## Checked native shifts and modular addition
@@ -480,10 +480,11 @@ exhaustion does not pass. A mutant exceeding three times its clean baseline
 (with a five-second minimum) is stopped by its own process group and recorded
 separately.
 
-This supplies a native view API rather than runtime lowering. Native arithmetic,
-ordering, bit tests and population count have separate milestones. Rotations,
-general word APIs at other widths and integer-newtype runtime lowering remain
-outside this milestone.
+This companion supplies the native view API. Checked arithmetic, order,
+bit-test, population-count and rotation APIs are provided by separate
+companions described in this document. The runtime-lowering sections describe
+compilation of integer-newtype source operations. These view lemmas are
+qualified at native widths 8, 16, 32 and 64.
 
 ## Checked native unsigned equality and order
 
@@ -722,8 +723,9 @@ The proof/control ceilings are 2,000,000/200,000 resource units per scope.
 This companion adds a source-level native-word helper. Other native equations
 are documented in their own companion sections. Signed division and remainder
 conventions, arbitrary-width APIs and integer-newtype runtime lowering are
-outside this companion. Population counting has the checked loop below;
-a hardware-popcount intrinsic remains unimplemented.
+outside this companion. Native-word population counting uses the checked loop
+below. The separate source `PopCount()` member has the backend-specific lowering
+described in its source-member and runtime sections.
 
 ## Checked native population count
 
@@ -834,11 +836,9 @@ inferred from the carrier. These rules refine the weighted-digit reference:
 masking is remainder modulo a power of two, complement flips exactly those
 digits, and the two shifts move their indices with zero fill.
 
-Python compilation is described below. Other targets report an explicit
-unsupported-feature diagnostic. The fixed
-reference interface remains ghost-only. Other target implementations, native
-rotation bridges and rotation/bit/population-count source surface were separate work.
-The rotation and bit-query source extension is described below.
+The fixed reference interface remains ghost-only. Compiled source expressions
+use backend-specific lowering; each runtime section documents its coverage and
+restrictions. Checked native bridges are separate proof companions.
 
 `issue193-runtime-csharp.py` checks complete generated programs (including the
 runtime drivers), symbolic reference contracts, both resolvers and axiom modes,
@@ -849,6 +849,56 @@ widths 4/5/8/12/16/31/32/63/64 and nonnative 80/128-bit cases cover masks, signs
 counts, ghost operands and unsupported targets are rejected. Generated-code
 inspection, clone/substitution unit tests, serial mutations and paired
 option-off/code/verdict/resource comparisons qualify the compilation boundary.
+
+## Checked native rotation bridges
+
+Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeRotations.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeRotations8`,
+`16`, `32` and `64` provide `LeftRotate(x,k)` and `RightRotate(x,k)` for a native
+word and a natural count `k <= N`. They identify the unsigned native result with
+the compiler-owned `IntegerBitwiseModel.rolNat(N,x as int,k)` or `rorNat`
+reference. Both count zero and count N preserve the word. The API is explicitly
+included and adds checked lemmas, with no compiler change, axiom or assumption.
+
+### Model and checked derivation
+
+Put M=2^N, a=U(x), and t=k mod N. The left result is
+`(a*P(t)) % M + a/P(N-t)`, and the right result is
+`a/P(t) + (a % P(t))*P(N-t)`. Euclidean decomposition bounds these sums below M.
+The integer-only `Parts`, `LeftMeaning` and `RightMeaning` lemmas derive the
+equations from the existing power, quotient and modular-product theorems.
+`Finish` removes the final modulus using the sum's proved range. Count N is
+handled separately because the native decomposition uses N while the reference
+normalizes it to zero.
+
+The native proof uses the same small count widths as the existing shift
+rewriter: 4, 5, 6 and 7 bits. `WideCount` and `EmbedCount` check exact widening
+and conversion to the native rotate count. `ComplementCount` checks N-k.
+`NativeLeft` and `NativeRight` enumerate the finite legal count domain and
+check the native identities `rol(x,k) == (x<<k)+(x>>(N-k))` and
+`ror(x,k) == (x>>k)+(x<<(N-k))`. These are ordinary verified assertions at each
+count, not trusted tables. The existing checked shift and modular-addition
+witnesses then connect the unsigned observations. Finally the checked foundation
+transports the independently defined integer rotation to the compiler reference.
+
+These widths are powers of two. This does not justify using a larger native
+carrier's rotation at a different semantic width: the regression retains the
+12-bit-value/8-bit-carrier counterexample. It also does not close the separate
+[backend consistency qualification](https://github.com/erniecohen/dafny/issues/284).
+The runtime control checks the C# backend against integer arithmetic; it does
+not claim coverage of every backend.
+
+The regression checks every included proof body, symbolic native and integer
+input clients, individual bit meanings, inverse rotations and endpoints with
+both resolvers. Every new lemma has an inhabited `assert false` control;
+out-of-domain calls and wrong observations must fail at their designated lines.
+Serial mutation mode negates each postcondition and removes each domain guard
+as a unit, checking that the proof fails or invalid callers lose a rejection.
+Runtime controls exhaust byte inputs and legal counts, and sample wider words
+including endpoint bits and all ones. Their oracle uses integer arithmetic,
+with exact case-key coverage to detect missing executions. Additional-axiom
+qualification is available separately. No rejected bitvector engine is used;
+the proof/client ceilings remain 2,000,000/200,000 resource units per scope.
 
 
 ## Rotation and bit-query source members
@@ -890,7 +940,7 @@ wrong results, live false controls, stricter result predicates, ghost arguments,
 malformed calls and member collisions must fail conclusively. Paired ordinary
 and ghost definitions, resolution-cache checks, clone/substitution coverage,
 serial mutations and baseline Boogie/verdict/resource comparisons qualify the
-elaboration boundary. Population-count source support is the following M6b item.
+elaboration boundary. The `PopCount()` source member and its proof companion are described in the next section.
 
 
 ## Population-count source member
@@ -924,7 +974,8 @@ shrinks; it allocates no byte array and does not truncate to the storage width
 or the first chunk. The result is a BigInteger natural, and the source receiver
 is evaluated once through the existing static binding. Narrow native storage
 for larger semantic widths remains valid because all stored high bits are zero.
-Python compilation is described below; other targets reject compiled source calls explicitly.
+Backend-specific implementations are documented in their runtime sections.
+Targets without this lowering reject compiled source calls explicitly.
 
 `issue193-popcount-source.py` checks generic reference/sequence agreement, bounds,
 zero/all-ones/high-bit/power-of-two laws, complete compiled drivers and independent
@@ -976,5 +1027,5 @@ predicates, and inspects single operand evaluation and Python 3.8 syntax.
 The same wrong-result, invalid-count and live-false controls must fail under
 both resolvers and additional-axiom settings. Serial backend mutations and
 paired parent Boogie/verdict/per-VC resource and option-off generated-source
-comparisons cover the compilation boundary. C# remains qualified separately;
-other targets retain an explicit unsupported-feature diagnostic.
+comparisons cover the Python compilation boundary. Other backend implementations
+have their own qualification sections.
