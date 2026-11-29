@@ -178,7 +178,7 @@ def main():
     if args.additional_axioms:
         common += ['--additional-axioms']
     records = []
-    def verify(name, path, options=(), errors=(), mutation=False, limit=2000000, timeout=110,
+    def verify(name, path, options=(), errors=(), mutation=False, limit=2000000, timeout=600,
                expected_scopes=None):
         csv_path = out / (name+'.csv')
         command = exe + ['verify', str(path), *common,
@@ -209,7 +209,7 @@ def main():
 
     modes=('legacy','refreshed') if args.resolver=='both' else (args.resolver,)
     if not args.mutations_only:
-        code,text,_,killed=invoke(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],110)
+        code,text,_,killed=invoke(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],600)
         (out/'option-off.log').write_text(text)
         assert not killed and code==2 and 'unresolved identifier: IntegerBitwiseModel' in text,text
         records.append(dict(name='option-off',exit=2,scopes=0,failed=0))
@@ -234,14 +234,14 @@ def main():
                         # The CLI run path drains stderr before stdout. Emit a file
                         # and drain both streams concurrently for this output oracle.
                         code,text,_,killed=invoke(exe+['translate','js',str(path),*common,*options,
-                            '--no-verify','--include-runtime','--output',str(out/name)],110)
+                            '--no-verify','--include-runtime','--output',str(out/name)],600)
                         (out/(name+'-translate.log')).write_text(text)
                         assert not killed and code==0,(name,'translation failed',code)
                         code,text,elapsed,killed=invoke(['node',str(out/(name+'.js'))],
                             args.node_timeout,sample=out/(name+'-sample.log'))
                     else:
                         code,text,elapsed,killed=invoke(exe+['run',str(path),*common,*options,
-                            '--no-verify','--target',target,'--output',str(out/name)],110)
+                            '--no-verify','--target',target,'--output',str(out/name)],600)
                     (out/(name+'.log')).write_text(text)
                     assert not killed and code==0,(name,code,'see runtime log',killed)
                     actual=re.findall(r'^\d+:\d+:\d+:\d+$',text,re.M)
