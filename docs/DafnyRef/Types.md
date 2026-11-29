@@ -1841,6 +1841,14 @@ outside the common precondition. Finite/infinite sets and maps are supported.
 Source lambdas requiring full-domain facts still need `--heap-free-lambda-facts`.
 See the [encoding argument](../dev/additional-axioms.md#collection-valued-partial-function-results).
 
+The hidden, default-off `--set-comprehension-emptiness` option, together with
+`--additional-axioms`, can translate equality of a supported set comprehension
+and an empty set as absence of a range witness. This can establish equivalent
+universal or existential partial-function preconditions. Finite witness bounds
+are required for finite sets, and the existing allocation-independent binder
+rules apply. The original image/range definedness and finiteness checks remain.
+See the [derivation and scope](../dev/additional-axioms.md#empty-set-comprehension-preconditions).
+
 For heap-reading arrows (`~>`), the opt-in source library
 `function-domains/Heap.dfy` supplies `Std.HeapFunctionDomains.Arity0` through
 `Arity4` under `--additional-axioms`. Its `Pointwise(f, g)` predicate compares
