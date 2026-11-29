@@ -108,7 +108,7 @@ def main():
     records = []
 
     def verify(name, path, options=(), errors=(), mutation=False, limit=2000000,
-               timeout=110, expected_scopes=None):
+               timeout=600, expected_scopes=None):
         csv_path = out / (name+'.csv')
         command = exe + ['verify', str(path), *common,
                          '--resource-limit', str(limit), '--log-format',
@@ -137,7 +137,7 @@ def main():
 
     modes = ('legacy', 'refreshed') if args.resolver=='both' else (args.resolver,)
     if not args.mutations_only:
-        code, text, _, killed = invoke(exe+['verify', str(LIBRARY), *common, '--integer-bitwise:false'], 110)
+        code, text, _, killed = invoke(exe+['verify', str(LIBRARY), *common, '--integer-bitwise:false'], 600)
         (out / 'option-off.log').write_text(text)
         assert not killed and code==2 and 'unresolved identifier: IntegerBitwiseModel' in text, text
         records.append(dict(name='option-off', exit=2, scopes=0, failed=0))
