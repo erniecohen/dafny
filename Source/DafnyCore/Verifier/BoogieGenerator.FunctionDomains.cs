@@ -296,6 +296,32 @@ public partial class BoogieGenerator {
       new Bpl.Trigger(tok, true, [fx], new Bpl.Trigger(tok, true, [gx])))), BplImp(inDomain, agreement));
   }
 
+  // A sufficient condition over ALL heaps, not just the current heap or heaps
+  // where both closures are allocated. Omitting either preconditions or reads
+  // would identify values whose existing selectors can distinguish them.
+  private Bpl.Expr HeapAgreement(IOrigin tok, int arity, List<Bpl.Expr> types,
+    Bpl.Expr f, Bpl.Expr g) {
+    var vars = new List<Bpl.Variable>();
+    var heap = BplBoundVar("heap", Predef.HeapType, vars);
+    var boxes = Map(Enumerable.Range(0, arity), i => BplBoundVar("bx" + i, Predef.BoxType, vars));
+    Bpl.Expr Select(string selector, Bpl.Type result, Bpl.Expr handle) =>
+      FunctionCall(tok, selector, result, Concat(types, Cons(heap, Cons(handle, boxes))));
+    var fp = Select(Requires(arity), Bpl.Type.Bool, f);
+    var gp = Select(Requires(arity), Bpl.Type.Bool, g);
+    var fx = Select(Apply(arity), Predef.BoxType, f);
+    var gx = Select(Apply(arity), Predef.BoxType, g);
+    var setType = TrType(program.SystemModuleManager.ObjectSetType());
+    var fr = Select(Reads(arity), setType, f);
+    var gr = Select(Reads(arity), setType, g);
+    var inDomain = BplAnd(boxes.Zip(types.Take(arity), (bx, a) => MkIs(bx, a, true)));
+    var agreement = BplAnd(BplIff(fp, gp),
+      BplAnd(FunctionCall(tok, BuiltinFunction.SetEqual, null, fr, gr), BplImp(fp, Bpl.Expr.Eq(fx, gx))));
+    return BplForall(vars, new Bpl.Trigger(tok, true, [fp], new Bpl.Trigger(tok, true, [gp],
+      new Bpl.Trigger(tok, true, [fr], new Bpl.Trigger(tok, true, [gr],
+        new Bpl.Trigger(tok, true, [fx], new Bpl.Trigger(tok, true, [gx])))))),
+      BplImp(inDomain, agreement));
+  }
+
   /// <summary>
   /// With --function-extensionality-axiom, an equality between heap-independent arrows is FunEqN
   /// at the left operand's type arguments; otherwise null.
@@ -342,19 +368,25 @@ public partial class BoogieGenerator {
     }
     string kind = args.Count == 1 && args[0] is StringLiteralExpr { Value: string s } ? s : null;
     var partial = kind is "partialRestrict" or "partialExactDom" or "partialEqual" or "partialPointwise";
+    var heapReading = kind is "heapExactDom" or "heapEqual" or "heapPointwise";
+    if (heapReading && !options.Get(CommonOptionBag.AdditionalAxioms)) {
+      return null;
+    }
     var operation = kind switch {
-      "partialRestrict" => "restrict", "partialExactDom" => "exactDom", "partialEqual" => "equal", "partialPointwise" => "pointwise", _ => kind
+      "partialRestrict" => "restrict", "partialExactDom" or "heapExactDom" => "exactDom",
+      "partialEqual" or "heapEqual" => "equal", "partialPointwise" or "heapPointwise" => "pointwise", _ => kind
     };
     var pair = operation is "equal" or "pointwise";
     var signature = (operation is "restrict" or "exactDom" or "equal" or "pointwise") &&
                     f.Req.Count == 0 && f.Ens.Count == 0 && f.Reads.Expressions.Count == 0 &&
                     f.IsGhost && f.IsStatic && f.EnclosingClass is DefaultClassDecl &&
                     f.TypeArgs.Count >= 1 && f.Ins.Count == (pair ? 2 : 1) &&
-                    (!(partial || kind == "pointwise") || f.Ins.All(p => !p.IsOlder)) &&
-                    (operation == "restrict" || !(partial || kind == "pointwise") || f.ResultType.NormalizeExpandKeepConstraints() is BoolType) &&
+                    (!(partial || heapReading || kind == "pointwise") || f.Ins.All(p => !p.IsOlder)) &&
+                    (operation == "restrict" || !(partial || heapReading || kind == "pointwise") || f.ResultType.NormalizeExpandKeepConstraints() is BoolType) &&
                     !f.IsFuelAware() && !f.IsOpaque && !f.IsMadeImplicitlyOpaque(options) &&
                     f is not TwoStateFunction &&
-                    f.Ins.All(p => partial ? IsPartialArrowOver(p.Type, f.TypeArgs) : IsTotalArrowOver(p.Type, f.TypeArgs)) &&
+                    f.Ins.All(p => heapReading ? IsHeapArrowOver(p.Type, f.TypeArgs)
+                      : partial ? IsPartialArrowOver(p.Type, f.TypeArgs) : IsTotalArrowOver(p.Type, f.TypeArgs)) &&
                     (operation == "restrict" ? (partial ? IsPartialArrowOver(f.ResultType, f.TypeArgs) : IsTotalArrowOver(f.ResultType, f.TypeArgs)) : f.ResultType.IsBoolType);
     var body = signature && (operation switch {
       "restrict" => partial ? IsPartialRestrictionBody(f) : f.Body == null || IsRestrictionBody(f),
@@ -370,6 +402,11 @@ public partial class BoogieGenerator {
             "<A1, ..., An, B>, argument (f: (A1, ..., An) --> B), matching partial-arrow result, " +
             "no older parameters or other specification, and body " +
             "(x1: A1, ..., xn: An) requires f.requires(x1, ..., xn) => f(x1, ..., xn)"
+          : heapReading
+          ? "{:functionDomain \"" + kind + "\"} expects a static ghost predicate with type parameters " +
+            "<A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, " +
+            "no older parameters or other specification, and " +
+            (operation == "equal" ? "body f == g" : "no body")
           : partial
           ? "{:functionDomain \"" + kind + "\"} expects a static ghost predicate with type parameters " +
             "<A1, ..., An, B>, matching arguments of type (A1, ..., An) --> B, plain bool result, " +
@@ -408,6 +445,11 @@ public partial class BoogieGenerator {
            udt.TypeArgs.Zip(parameters, (actual, formal) => actual.AsTypeParameter == formal).All(x => x);
   }
 
+  private static bool IsHeapArrowOver(Type t, List<TypeParameter> parameters) {
+    return t is ArrowType arrow && arrow.Arity == parameters.Count - 1 &&
+           arrow.TypeArgs.Zip(parameters, (actual, formal) => actual.AsTypeParameter == formal).All(x => x);
+  }
+
   private static bool IsRestrictionBody(Function f) {
     return f.Body.Resolved is LambdaExpr lambda && lambda.Range == null &&
            lambda.Reads.Expressions.Count == 0 && lambda.BoundVars.Count == f.TypeArgs.Count - 1 &&
@@ -444,8 +486,10 @@ public partial class BoogieGenerator {
       return;
     }
     var partial = kind is "partialRestrict" or "partialExactDom" or "partialEqual" or "partialPointwise";
+    var heapReading = kind is "heapExactDom" or "heapEqual" or "heapPointwise";
     kind = kind switch {
-      "partialRestrict" => "restrict", "partialExactDom" => "exactDom", "partialEqual" => "equal", "partialPointwise" => "pointwise", _ => kind
+      "partialRestrict" => "restrict", "partialExactDom" or "heapExactDom" => "exactDom",
+      "partialEqual" or "heapEqual" => "equal", "partialPointwise" or "heapPointwise" => "pointwise", _ => kind
     };
     var tok = f.Origin;
     var name = f.FullSanitizedName;
@@ -497,7 +541,8 @@ public partial class BoogieGenerator {
     } else {
       var g = BplBoundVar("g", Predef.HandleType, bvars);
       var call = FunctionCall(tok, name, Bpl.Type.Bool, Snoc(callArgs, g));
-      var arrow = ClassTyCon(partial ? program.SystemModuleManager.PartialArrowTypeDecls[arity]
+      var arrow = ClassTyCon(heapReading ? program.SystemModuleManager.ArrowTypeDecls[arity]
+        : partial ? program.SystemModuleManager.PartialArrowTypeDecls[arity]
         : program.SystemModuleManager.TotalArrowTypeDecls[arity], types);
       var boxVars = new List<Bpl.Variable>();
       var boxes = Map(Enumerable.Range(0, arity), i => BplBoundVar("bx" + i, Predef.BoxType, boxVars));
@@ -505,7 +550,8 @@ public partial class BoogieGenerator {
       var fx = FunctionCall(tok, Apply(arity), Predef.BoxType, Concat(types, Cons(heap, Cons(fn, boxes))));
       var gx = FunctionCall(tok, Apply(arity), Predef.BoxType, Concat(types, Cons(heap, Cons(g, boxes))));
       var inDomain = BplAnd(boxes.Zip(domains, (bx, a) => MkIs(bx, a, true)));
-      var pointwise = partial ? PartialAgreement(tok, arity, types, fn, g)
+      var pointwise = heapReading ? HeapAgreement(tok, arity, types, fn, g)
+        : partial ? PartialAgreement(tok, arity, types, fn, g)
         : BplForall(boxVars, new Bpl.Trigger(tok, true, [fx], new Bpl.Trigger(tok, true, [gx])),
           BplImp(inDomain, Bpl.Expr.Eq(fx, gx)));
       if (kind == "pointwise") {

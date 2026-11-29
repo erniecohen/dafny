@@ -1,0 +1,146 @@
+
+Dafny program verifier finished with 15 verified, 0 errors
+
+Dafny program verifier finished with 10 verified, 0 errors
+git-issue-374-heap.dfy(27,2): Error: assertion might not hold
+git-issue-374-heap.dfy(28,36): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(28,36): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(43,41): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(43,41): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(43,41): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(50,47): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(71,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(50,47): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(71,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(50,47): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(72,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(88,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(88,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(89,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(63,0): Error: a postcondition could not be proved on this return path
+git-issue-374-heap.dfy(61,24): Related location: this is the postcondition that could not be proved
+git-issue-374-heap.dfy(63,0): Error: a postcondition could not be proved on this return path
+git-issue-374-heap.dfy(62,39): Related location: this is the postcondition that could not be proved
+git-issue-374-heap.dfy(63,0): Error: a postcondition could not be proved on this return path
+git-issue-374-heap.dfy(62,61): Related location: this is the postcondition that could not be proved
+git-issue-374-heap.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap-decls.dfy(24,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(41,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(58,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(75,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(92,6): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 26 errors
+git-issue-374-heap.dfy(27,2): Error: assertion might not hold
+git-issue-374-heap.dfy(28,36): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(28,36): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(43,41): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(43,41): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(43,41): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(50,47): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(71,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(50,47): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(71,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(50,47): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(72,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(88,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(88,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(89,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(63,0): Error: a postcondition could not be proved on this return path
+git-issue-374-heap.dfy(61,24): Related location: this is the postcondition that could not be proved
+git-issue-374-heap.dfy(63,0): Error: a postcondition could not be proved on this return path
+git-issue-374-heap.dfy(62,39): Related location: this is the postcondition that could not be proved
+git-issue-374-heap.dfy(63,0): Error: a postcondition could not be proved on this return path
+git-issue-374-heap.dfy(62,61): Related location: this is the postcondition that could not be proved
+git-issue-374-heap.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-heap.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-heap-decls.dfy(24,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(41,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(58,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(75,6): Error: assertion might not hold
+git-issue-374-heap-decls.dfy(92,6): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 26 errors
+git-issue-374-heap-negative.dfy(11,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(17,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(25,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(31,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(38,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(48,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(54,9): Error: function precondition could not be proved
+git-issue-374-heap-negative.dfy(62,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 8 errors
+git-issue-374-heap-negative.dfy(11,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(17,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(25,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(31,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(38,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(48,2): Error: assertion might not hold
+git-issue-374-heap-negative.dfy(54,9): Error: function precondition could not be proved
+git-issue-374-heap-negative.dfy(62,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 8 errors
+git-issue-374-heap-malformed.dfy(2,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(3,52): Error: {:functionDomain "heapPointwise"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and no body
+git-issue-374-heap-malformed.dfy(4,51): Error: {:functionDomain "heapExactDom"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and no body
+git-issue-374-heap-malformed.dfy(5,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(6,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(7,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(8,52): Error: {:functionDomain "heapPointwise"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and no body
+
+Dafny program verifier finished with 1 verified, 0 errors
+git-issue-374-heap-malformed.dfy(2,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(3,52): Error: {:functionDomain "heapPointwise"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and no body
+git-issue-374-heap-malformed.dfy(4,51): Error: {:functionDomain "heapExactDom"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and no body
+git-issue-374-heap-malformed.dfy(5,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(6,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(7,48): Error: {:functionDomain "heapEqual"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and body f == g
+git-issue-374-heap-malformed.dfy(8,52): Error: {:functionDomain "heapPointwise"} expects a static ghost predicate with type parameters <A1, ..., An, B>, matching arguments of type (A1, ..., An) ~> B, plain bool result, no older parameters or other specification, and no body
+
+Dafny program verifier finished with 1 verified, 0 errors
+
+Dafny program verifier did not attempt verification
+4 4
+9 9
+
+Dafny program verifier did not attempt verification
+4 4
+9 9

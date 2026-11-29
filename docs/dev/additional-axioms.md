@@ -837,7 +837,20 @@ constructs are:
 - a mutable field, an array element, or a heap-reading or two-state function;
 - an arrow with read effects, applied, or as the initializer of `seq(n, f)`;
 - a statement expression;
-- a quantifier, a comprehension, a nested lambda, or an assign-such-that `var x :| ...`.
+- a quantifier or set/map comprehension binding a type that may contain references,
+  a nested lambda, or an assign-such-that `var x :| ...`.
+
+Quantifiers and set/map comprehensions whose bound types cannot contain references
+can be selected recursively: their ranges, terms (including map keys) and
+attributes must also observe neither the heap nor allocation. This includes
+`forall` and `exists`, nested quantifiers, datatypes without references and
+type parameters declared `(!new)`. It does not classify
+a quantifier as independent of allocation merely because its source range is
+finite. Selection also requires recognized bounds metadata preserving the
+original bound type: allocation-free and collection pools retain that source
+type, while Boolean, character, integer and finite-datatype pools retain their
+source kind. Unknown pools and expression-only bounds remain excluded. The
+lambda's own parameter types may contain references.
 
 For a selected lambda:
 
@@ -1392,8 +1405,8 @@ whole product, not only currently allocated arguments.
 The compiler hooks support arbitrary arities; the convenience source modules
 cover zero through four. The full M1/M2 trial over the suite, standard library
 and documentation, including resource-unit comparisons, remains open. Partial
-and heap-reading extensionality remain separate work. This stage does not
-establish default-on readiness.
+and heap-reading extensionality use the separate explicit interfaces described
+below. This stage does not establish default-on readiness.
 
 `git-issues/git-issue-374-arities.dfy` covers arbitrary nullary and binary
 values, a four-argument function using every basic type, subset lambdas,
@@ -1631,7 +1644,8 @@ Compatibility with the existing encoding is checked component by component:
 This establishes the new explicit-call fact in the representation, rather than
 assuming a generic extensionality theorem in the source library. A `~>` value
 can retain a nonempty reads map or heap-dependent precondition, so the tuple
-identification above does not apply to it.
+identification above does not apply to it. The later heap-reading interface
+below instead compares all three selector maps across every translated heap.
 
 #### Controls and limits
 
@@ -1720,9 +1734,173 @@ arity. It has live vacuity, non-identity, non-totality, differing-precondition,
 invalid-call and malformed-intrinsic controls. Existing partial probes continue
 to exercise undefined applications without adding a constraint on old symbols.
 
-Stronger source introduction rules for reference-containing preconditions,
-precompiled-library packaging and the M1/M2 resource-unit trial remain open.
-Heap-reading extensionality is separate work. Concrete lambda precondition
+Precompiled-library packaging and the M1/M2 resource-unit trial remain open.
+Heap-reading extensionality is described below. Concrete lambda precondition
 introduction still uses the existing additional-axioms and heap-free-lambda
 options where those are needed; the automatic equality rule itself does not
 change those introduction rules.
+
+### Quantified preconditions over reference-containing argument types
+
+The next source-introduction slice of
+https://github.com/erniecohen/dafny/issues/374 extends the existing
+`--heap-free-lambda-facts` selector, rather than adding an extensionality axiom.
+For example, partial functions over `seq<Cell?>` can express equivalent
+preconditions using `forall i: int | 0 <= i < |xs| :: xs[i] != null` and
+`!(exists i: int | 0 <= i < |xs| :: xs[i] == null)`. With both
+`--additional-axioms` and `--heap-free-lambda-facts`, their full-domain agreement
+can now be established and the existing explicit partial extensionality lemma
+can be called. The same selection applies to quantifiers in a lambda's body.
+
+The justification is the existing stronger well-formedness check, not a new
+unchecked premise. A quantifier over a type for which `MayShowReferences` is
+false has the same typed domain in every heap: its values are allocated in
+every heap, so its allocation antecedent cannot change that domain. Recursing
+through its range, term and attributes excludes heap observations inside it.
+The lambda is consequently checked in an arbitrary good heap with only its
+formals' type membership, including when those formals contain references.
+The permissions exported by the existing rule use exactly these premises.
+Necessary precondition facts still use their existing capture guards, and
+partial-arrow framing transports the fact to `$OneHeap`. No arrow-domain,
+selector, extensionality or restriction axiom is changed. The established
+domain-and-graph model and all its guards therefore continue to apply.
+
+The existing `LambdaFactsInEveryHeap` decision is used by both checking and
+export. The bounds metadata prevents an unrestricted type parameter from
+gaining eligibility merely because a substituted copy uses `int`: the original
+lambda did not receive the stronger check. `Substituter` preserves the source
+types of allocation-free and collection pools, and preserves the recognized
+scalar pool kinds. Unsupported pools are rejected conservatively rather than
+inferring provenance from their substituted expressions. Substitution can only
+lose eligibility. Both options remain
+default-off. With `--heap-free-lambda-facts` off the generated verification
+program is unchanged, including under the other function-domain options.
+Reference-containing bound types, heap observations, nested lambdas and
+statement expressions remain outside this stronger rule.
+This is not heap-reading extensionality or automatic default-on readiness.
+
+`git-issue-374-reference-preconditions.dfy` covers universal, existential and
+nested quantifiers, captured references, datatype and `(!new)` binders,
+calls inside quantifiers, and quantifiers in the body. Both resolvers check
+the positives and negative controls; disabling the stronger option retains
+the missing proofs. The negatives reject different preconditions, different
+results, a missing explicit equality call, an invalid application and the
+still-excluded reference-containing binder. Live partial and total equalities
+retain failing `assert false` controls with an inhabited reference argument.
+Independent C# and JavaScript execution checks the compiled quantified
+precondition as well.
+
+`FunctionDomainQuantifierTests` resolves generic quantified preconditions with
+both resolvers, then applies the real type substituter. Instantiation preserves
+eligibility for `(!new)` parameters and cannot grant it to an unrestricted
+parameter whose original bound type remains in a collection pool.
+
+### Allocation-independent collection comprehensions in lambdas
+
+The same opt-in stronger source rule now selects `set`, `iset`, `map` and
+`imap` comprehensions with recognized allocation-independent bound types.
+For example, partial functions on `seq<Cell?>` can use equivalent preconditions
+`(set i: int | 0 <= i < |xs| && xs[i] == null :: i) == {}` and
+`{} == (set j: int | j < |xs| && 0 <= j && xs[j] == null :: j)` before calling
+the checked explicit partial extensionality interface. Lambdas returning sets
+of sequence elements can also establish full-domain agreement. The option is
+still `--heap-free-lambda-facts`, default false; the explicit function-domain
+interface still additionally needs `--additional-axioms`.
+
+The soundness derivation is unchanged: binding a type whose values cannot
+contain references has the same typed domain in every heap. Selection requires
+the same preserved source-bound types or scalar kinds as for quantifiers;
+a substituted unrestricted type parameter cannot gain an unchecked permission.
+The recursive scan includes range, terms, attributes and both sides of a general
+map comprehension. Nested lambdas and heap/allocation observations remain
+excluded. This only broadens the selection of lambdas receiving the stronger
+well-formedness check. Collection finiteness, child definedness, map key-collision
+checks and result typing remain checked by the ordinary source translation,
+now under the selected lambda's arbitrary good heap and without formal
+allocation assumptions. Their existing checked facts justify the permissions
+exported under those same premises. No collection, selector, framing, domain,
+extensionality or restriction axiom changes.
+
+`git-issue-374-comprehensions.dfy` checks finite and infinite set/map and general-map
+preconditions, set-valued and map-using Boolean bodies, captured references and `(!new)`
+binders with both resolvers. The negative controls retain different domains,
+different results, missing explicit equality, invalid application, reference
+binders and conflicting map keys. Three live total and partial equalities
+retain failing `assert false` controls with inhabited reference arguments,
+including a general-map body. C# and
+JavaScript independently execute finite set/map comprehensions against a fixed
+expected result. The real-substitution unit tests cover all three binder kinds
+with both resolvers and both generic type characteristics.
+
+Selection does not make all collection equivalences automatic. In particular,
+proving an empty comprehension equivalent to a differently expressed universal
+condition, or full-domain equality of some map-valued/infinite-set-valued
+lambdas, may still need facts unavailable to the current interface. Those
+proof-introduction and collection-encoding questions, precompiled API packaging
+and the full M1/M2 qualification remain separate. Heap-reading extensionality is
+described below.
+
+### Explicit heap-reading extensionality (issue 374)
+
+`function-domains/Heap.dfy` supplies `Std.HeapFunctionDomains.Arity0` through
+`Arity4`. The `heapExactDom`, `heapPointwise` and `heapEqual` intrinsics support
+all arities, with the same checked static-ghost signature discipline as the
+partial-arrow intrinsics, using matching generic `~>` arguments. Only
+`--additional-axioms` enables these facts. The separate automatic
+`--function-extensionality-axiom` option is not extended to heap-reading arrows.
+No source body-less lemma or source axiom is introduced; the convenience
+`Extensionality` lemmas are checked from `Pointwise`, exactness and `Equal`, whose
+ordinary body is `f == g`.
+
+For types `A_1, ..., A_n, B`, `Pointwise(f,g)` means, for **every Boogie heap**
+`H` and every boxed tuple `x` satisfying the allocation-independent argument
+membership tests:
+
+- `Requires(H,f,x) <==> Requires(H,g,x)`;
+- `Set#Equal(Reads(H,f,x), Reads(H,g,x))`, including outside the precondition;
+- `Requires(H,f,x) ==> Apply(H,f,x) == Apply(H,g,x)`.
+
+There is no good-heap, allocated-capture, allocated-argument or successor-heap
+antecedent. It is intentionally a strong sufficient condition; it makes no
+claim that agreement only in observable states implies equality. In particular,
+existing guarded source-lambda precondition facts are not strengthened to
+arbitrary heaps. Some valid source-level equivalences therefore remain beyond
+this interface. A current-heap quantifier cannot replace this premise: a closure
+reading `c.value` and one returning a captured snapshot can agree now, with the
+same declared reads set, and disagree after a write.
+
+**Model and compatibility.** Extend the partial-arrow tuple model above to
+`(D,P,R,V)`, with `P(H,x)` and `R(H,x)` indexed by every translated heap on `D`,
+and `V(H,x)` stored only where `P(H,x)` holds. Use the same fixed extensions
+outside `D` and outside defined applications. Exactness supplies the same `D`;
+the new agreement premise supplies equal maps, so the tuples are equal. This is
+Leibniz equality, independent of the static arrow view, not a new equality
+relation. Results do not acquire a tag, so result covariance is unchanged.
+
+The tagged/basic constructors and named-handle projections are compatible for
+the same reasons as in the partial model: no constructor injectivity or
+source-identity disequality is asserted, `Requires` construction is sufficient,
+`Reads` is projected throughout the declared domain, and application equations
+are guarded by `Requires`. The selector triple is now compared in every heap,
+so no transport from `$OneHeap` or empty-reads premise is needed. Existing frame
+axioms compare these same selector maps across successive good heaps and hence
+respect tuple equality. `$Is` still checks result membership where the
+precondition holds; contravariance only changes the visible included argument
+product and preserves `D`. `$IsAlloc` is not defined by the reads set: capture
+allocation remains a sufficient fact with the existing reads/result allocation
+consequences. Identifying equal full selector graphs preserves those
+consequences, including when one construction has an unused capture; no
+allocation fact is inferred merely from agreement on a subset of heaps.
+As above, this model concerns translator-generated, well-formed function values,
+not arbitrary inconsistent raw-map arguments supplied directly to Boogie.
+
+**Controls.** `git-issue-374-heap.dfy` checks mutable captured and argument reads,
+arities zero through four, generic exact-domain use, selector projection and
+equality preserved across an update, under both resolvers. Negative controls
+retain different results, preconditions, reads sets and domains, current-heap
+snapshot agreement, and a forbidden application. Live `assert false` controls
+follow successful heap-reading extensionality and applications. Malformed
+intrinsics remain rejected. Runtime comparisons use independent C# and
+JavaScript closures before and after an update. The ordinary option-off
+translation is unchanged because intrinsic recognition and these facts remain
+inside the existing `AdditionalAxioms` gate.

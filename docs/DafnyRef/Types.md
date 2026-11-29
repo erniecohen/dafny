@@ -1833,6 +1833,19 @@ Equality does not authorize a call outside the common precondition. See the
 [source-library guide](../../Source/DafnyStandardLibraries/function-domains/README.md)
 for the checked interface and its scope.
 
+For heap-reading arrows (`~>`), the opt-in source library
+`function-domains/Heap.dfy` supplies `Std.HeapFunctionDomains.Arity0` through
+`Arity4` under `--additional-axioms`. Its `Pointwise(f, g)` predicate compares
+preconditions and reads sets at every correctly typed argument in **every
+translated heap**, including unallocated states, and compares results wherever
+the common precondition holds. With matching exact domains, this is sufficient
+for the checked `Extensionality` lemma to prove Leibniz equality. Agreement only
+in the current heap, only where both closures are allocated, or only of results
+is insufficient. This explicit interface does not change automatic equality
+or supply a heap-reading restriction operation. The premise is deliberately
+stronger than agreement in source-accessible states; a failure to prove it does
+not establish inequality.
+
 The built-in total arrow type is defined as follows (here shown
 for arrows with arity 1):
 <!-- %no-check -->
