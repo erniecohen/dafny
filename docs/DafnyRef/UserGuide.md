@@ -2990,6 +2990,7 @@ and what information it produces about the verification process.
   `IntegerBitwiseNativeSignedShifts.dfy` adds checked executable arithmetic
   right shifts at those widths. `Right(x,k)` agrees with signed floor division
   by `P(k)` for `0 <= k <= N`, preserving the sign even at the width endpoint.
+
   `IntegerBitwiseNativeSubtraction.dfy` adds checked modular-subtraction equations
   at the same widths, including borrow and wraparound.
   Set `integer-bitwise = true` in the project file's `[options]` section;
