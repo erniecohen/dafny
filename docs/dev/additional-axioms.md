@@ -1897,11 +1897,10 @@ JavaScript independently execute finite set/map comprehensions against a fixed
 expected result. The real-substitution unit tests cover all three binder kinds
 with both resolvers and both generic type characteristics.
 
-Selection does not make all collection equivalences automatic. In particular,
-proving an empty comprehension equivalent to a differently expressed universal
-condition may still require source proof steps. Collection-valued results have
-an additional, separately selected encoding described below. Precompiled API
-packaging and the full M1/M2 qualification remain separate.
+Selection alone does not make all collection equivalences automatic. Empty
+set-comprehension preconditions and collection-valued results have additional,
+separately selected encodings described below. Precompiled API packaging and
+the full M1/M2 qualification remain separate.
 
 ### Collection-valued partial-function results
 
@@ -1947,5 +1946,71 @@ controls distinguish values, keys, sets and preconditions; two live equalities
 retain failing `assert false` controls. Independent C# and JavaScript runs check
 finite results. This does not make arbitrary logically equivalent
 comprehensions automatic, nor remove the need to establish the full-domain
-premise. The empty-comprehension/universal-condition precondition example
-remains unsupported by automatic proof introduction.
+premise. Empty-comprehension preconditions use a separate selector below.
+
+
+### Empty set-comprehension preconditions
+
+The hidden, default-off `--set-comprehension-emptiness` option, together with
+`--additional-axioms`, translates a supported set comprehension compared with
+an empty set directly as absence of a range witness. For example,
+
+```text
+(set i: int | 0 <= i < |xs| && xs[i] == null :: i) == {}
+```
+
+can establish the same partial-function precondition as
+`forall i: int | 0 <= i < |xs| :: xs[i] != null`, even when `xs` contains
+references. The existing `--heap-free-lambda-facts` option is still needed for
+these lambdas' full-domain facts. Finite and infinite sets, image terms,
+multiple binders, either operand order, and equality/disequality are covered.
+The rewrite also applies outside lambdas. It adds no axiom and does not change
+function equality, domain tags or the source well-formedness rule.
+
+**Derivation and scope.** In a well-formed comprehension `S = set x | R :: T`,
+membership is `y in S <==> exists x :: D(x) && R(x) && y == T(x)`, where `D`
+is precisely the translator's existing bound-variable type/allocation domain.
+A range witness supplies a defined value `T(x)` and therefore a member.
+Conversely, a member supplies a range witness. Thus
+
+```text
+S == {} <==> forall x :: D(x) ==> !R(x)
+```
+
+and disequality is the negation. The translator uses the original bounds,
+type restrictions, allocation-independence flags, attributes and triggers.
+It retains the original AST for `CheckWellformed` and `CanCallAssumption`, so
+image definedness, range definedness and finiteness obligations remain checked.
+An unused image term in the resulting Boolean formula is not permission to
+skip its source checks.
+
+Selection reuses `HasHeapIndependentComprehensionDomain`, including preserved
+source-bound provenance. Reference-containing binders retain their old encoding;
+substitution cannot newly enable a binder that lacked the stronger source
+check. Finite comprehensions additionally require finite witness bounds.
+Consequently their checked source facts establish the finite image without
+an extra allocation-carrier premise. Finite images with unbounded witness
+domains retain their existing representation, even when the image itself has
+a finite carrier. Infinite sets need no finite-image materialization. This is
+a bounded consequence of existing collection definitions, not a new admission
+rule for arbitrary characteristic maps. Disabled or ineligible cases take the
+old translation path before generating fresh variables.
+
+`git-issue-374-emptiness.dfy` exercises equivalent universal/existential
+preconditions, captured inputs, both polarities and operand orders, subtype
+bounds, multiple binders and a vacuous image call. Negative controls retain
+nonempty ranges, mismatching nonempty displays, different preconditions, invalid
+image/range calls, and two live false assertions after successful extensionality
+and inhabited applications. Both resolvers are covered. Independent C# and
+JavaScript runs compare the compiled conditions and valid function calls.
+Boogie oracles check that the option is inert without additional axioms, and
+that the excluded binder/finite-image shapes retain their old encoding.
+
+This does not strengthen heap-reading source introduction. Its child permissions
+still depend on the source's checked argument-allocation and formation-heap
+premises, and necessary range facts retain capture guards. The all-heaps
+`Pointwise` condition deliberately covers states where those premises do not
+hold. Removing such guards would export facts that the existing source check
+did not establish. A separate stronger check and matching capture/permission
+rules are needed before that boundary can be extended; agreement over only
+allocated or reachable heaps is not a substitute for the existing interface.
