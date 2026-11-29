@@ -1182,11 +1182,15 @@ that a later stage would have to reject:
   Rust groups support extern modules, types and members using the ordinary Rust
   linkage paths. Foreign implementations use the public member namespaces, including
   for sibling types and generated classes, without naming the group container.
-  The existing Rust restrictions on two-argument module and class externs and
-  mixed foreign/generated implementations of a trait still apply. Abstract
+  With recursive groups enabled, two-argument module externs select the public name
+  and foreign namespace, and two-argument class externs select the foreign namespace
+  and type name. Mixed foreign/generated trait implementations forward foreign slots
+  to native inherent methods with unqualified extern names. Wholly foreign parents
+  continue to supply their own trait implementations and upcast support. Abstract
   refinements with extern types emit no code and are allowed. Concrete refinements
-  may inherit, extend or introduce extern classes with at most one extern argument
-  and no compiled fields, including fields inherited from traits. Executable members
+  may inherit, extend or introduce extern classes with native-owned storage using
+  the ordinary Rust layout (`dafny_runtime::Field<T>` for mutable fields). Fields inherited from traits still
+  require getter/setter lowering and are rejected. Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename
   itself, but may not name a different foreign enclosing path. Generic classes and

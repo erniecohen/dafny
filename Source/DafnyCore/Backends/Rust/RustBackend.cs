@@ -61,6 +61,14 @@ public class RustBackend : DafnyExecutableBackend {
       bool preventShadowing, bool canEmitUncompilableCode)
       : base(options, reporter, fieldPrefix, preventShadowing, canEmitUncompilableCode) { }
 
+    protected override bool IncludeExternallyImportedMembers => HasRecursiveGroups;
+
+    protected override string GetMethodDeclarationName(MemberDecl member, string name) =>
+      HasRecursiveGroups && member is (Function { Body: null } or MethodOrConstructor { Body: null }) &&
+      member.IsExtern(Options) &&
+      GetTopMostOverriddenMemberDeclIfDifferent(member) is { } overridden
+        ? overridden.GetCompileName(Options) : name;
+
     protected override bool UseExternalConstructorArguments(Constructor constructor) =>
       // A constructor body runs after allocation and receives its arguments then.
       // Only a bodiless foreign constructor passes arguments to the allocation hook.
@@ -105,7 +113,7 @@ public class RustBackend : DafnyExecutableBackend {
             !IsImportedRefinementClass(declaration, Options)) is { } externType) {
         Reporter.Error(MessageSource.Compiler, externType.Origin,
           $"Rust cannot compile extern type '{externType.Name}' in refining module '{module.FullDafnyName}' above a recursive module group: " +
-          "supported extern classes have no compiled fields (including inherited fields), at most one extern argument, and either bodiless foreign members or implemented functions, methods or constructors without a foreign enclosing path");
+          "supported extern classes have native-owned fields and allocation, no inherited trait fields, and either bodiless foreign members or implemented functions, methods or constructors without a foreign enclosing path");
         return;
       }
     }
@@ -120,12 +128,12 @@ public class RustBackend : DafnyExecutableBackend {
 
   // Import the refining foreign type once, then let ordinary class lowering
   // generate its inherent members and ordinary trait implementations. Foreign
-  // types still supply allocation; own and inherited fields require layout rules.
+  // types supply allocation and ordinary Rust storage for fields carried through refinement.
   internal static bool IsImportedRefinementClass(TopLevelDecl declaration, DafnyOptions options) {
     return declaration is ClassDecl cl &&
-      cl.IsExtern(options, out var enclosing, out _) && enclosing == null &&
+      cl.IsExtern(options, out _, out _) &&
       cl.InheritedMembers.All(member => member.IsGhost || member is not Field) &&
-      cl.Members.All(member => member.IsGhost ||
+      cl.Members.All(member => member.IsGhost || member is Field ||
         (member.IsExtern(options, out _, out _) &&
          member is Function { Body: null } or MethodOrConstructor { Body: null }) ||
         (member is Function { Body: not null } or MethodOrConstructor { Body: not null } &&
