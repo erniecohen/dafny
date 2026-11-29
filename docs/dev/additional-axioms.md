@@ -1899,7 +1899,53 @@ with both resolvers and both generic type characteristics.
 
 Selection does not make all collection equivalences automatic. In particular,
 proving an empty comprehension equivalent to a differently expressed universal
-condition, or full-domain equality of some map-valued/infinite-set-valued
-lambdas, may still need facts unavailable to the current interface. Those
-proof-introduction and collection-encoding questions, heap-reading extensionality,
-precompiled API packaging and the full M1/M2 qualification remain separate.
+condition may still require source proof steps. Collection-valued results have
+an additional, separately selected encoding described below. Precompiled API
+packaging and the full M1/M2 qualification remain separate.
+
+### Collection-valued partial-function results
+
+The hidden, default-off `--function-collection-results` option, together with
+`--additional-axioms`, exposes native collection equality when checking the
+explicit heap-independent partial-function `Pointwise` premise. The existing
+`--heap-free-lambda-facts` option is still needed for source lambdas whose
+full-domain well-formedness uses reference-containing inputs. Neither option
+weakens that well-formedness obligation. For example, reordered finite-map
+comprehensions and an image set unioned with the empty set can establish the
+same result at every input without a separate source quantifier supplying
+collection selectors. Finite/infinite sets and maps are covered. This option
+does not change automatic total-function extensionality or heap-reading
+`Pointwise` translation.
+
+**Conservative encoding argument.** For each arrow arity, a fresh predicate
+`$FunctionResultEqN(x, y)` is defined to be boxed Leibniz equality `x == y`.
+Each native collection representation `C` receives this guarded instance:
+
+```text
+x == Box(UnboxC(x)) && y == Box(UnboxC(y)) ==>
+  (FunctionResultEqN(x, y) <==> CollectionEqualC(UnboxC(x), UnboxC(y)))
+```
+
+The collection equality on the right is the existing set/map extensional
+equality. If `x == y`, the unboxed values are identical and collection equality
+is reflexive. Conversely, the existing native extensionality axiom turns
+collection equality into native equality; congruence of boxing and the two
+round-trip premises then give `x == y`. Every old model therefore extends by
+interpreting the fresh predicate as equality. The guards avoid imposing any
+condition on wrong-representation unboxing. All source-domain, precondition,
+allocation and heap premises remain unchanged, and results are compared only
+where the common precondition holds. No result fact is supplied at undefined
+applications. The encoding only introduces selector terms and triggerable
+instances of existing facts. It is opt-in because these terms can affect proof
+costs, even though the instances are already theorems.
+
+With the option off, the translator emits the previous boxed equality and no
+new predicate or instances. With `--additional-axioms` off, the new option has
+no effect. The regression has successful finite/infinite set/map equalities,
+a binary captured-input case and a genuinely partial precondition. Negative
+controls distinguish values, keys, sets and preconditions; two live equalities
+retain failing `assert false` controls. Independent C# and JavaScript runs check
+finite results. This does not make arbitrary logically equivalent
+comprehensions automatic, nor remove the need to establish the full-domain
+premise. The empty-comprehension/universal-condition precondition example
+remains unsupported by automatic proof introduction.
