@@ -960,7 +960,7 @@
     "Family": "definition-consequence-axioms",
     "Count": 2,
     "Hash": "C26D0B538DD916BB7B407F8FA8E236A41AD087927FEF18A0C32A4F1CA9163BF6",
-    "FileHash": "C72BCBCDF7FDD758A9C436681CC0DBD5BC37933BA57E2A59F169998ABF9B4C9E"
+    "FileHash": "FB7E151234ED60279779711890179C8932238273A1BA6392040F92DFAE90B26E"
   },
   {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.FunctionDomains.cs",
@@ -969,7 +969,16 @@
     "Family": "definition-consequence-axioms",
     "Count": 2,
     "Hash": "C26D0B538DD916BB7B407F8FA8E236A41AD087927FEF18A0C32A4F1CA9163BF6",
-    "FileHash": "C72BCBCDF7FDD758A9C436681CC0DBD5BC37933BA57E2A59F169998ABF9B4C9E"
+    "FileHash": "FB7E151234ED60279779711890179C8932238273A1BA6392040F92DFAE90B26E"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.FunctionDomains.cs",
+    "Member": "HeapAgreement/5",
+    "Producer": "Requires",
+    "Family": "definition-consequence-axioms",
+    "Count": 2,
+    "Hash": "C26D0B538DD916BB7B407F8FA8E236A41AD087927FEF18A0C32A4F1CA9163BF6",
+    "FileHash": "FB7E151234ED60279779711890179C8932238273A1BA6392040F92DFAE90B26E"
   },
   {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.FunctionDomains.cs",
@@ -978,7 +987,7 @@
     "Family": "definition-consequence-axioms",
     "Count": 2,
     "Hash": "C26D0B538DD916BB7B407F8FA8E236A41AD087927FEF18A0C32A4F1CA9163BF6",
-    "FileHash": "C72BCBCDF7FDD758A9C436681CC0DBD5BC37933BA57E2A59F169998ABF9B4C9E"
+    "FileHash": "FB7E151234ED60279779711890179C8932238273A1BA6392040F92DFAE90B26E"
   },
   {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.Functions.cs",
