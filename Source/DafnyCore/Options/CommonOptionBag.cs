@@ -381,7 +381,7 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Give function values domain tags, as --additional-axioms does, and make two heap-independent functions of the same arity and exact domain equal when their preconditions and defined results agree on it, at each equality between them. May change verification performance. Disabled by default.");
 
   public static readonly Option<bool> HeapFreeLambdaFacts = new("--heap-free-lambda-facts", () => false,
-    "Check a lambda without a reads clause, whose body observes neither the heap nor allocation, in every heap and without assuming its parameters allocated, and let the calls in its body unfold wherever it is applied. May change verification performance. Disabled by default.");
+    "Check a lambda without a reads clause, whose body and precondition observe neither the heap nor allocation, in every heap and without assuming its parameters allocated, and let the calls in its body unfold wherever it is applied. Quantifiers and set/map comprehensions over types that cannot contain references are supported. May change verification performance. Disabled by default.");
 
   public static readonly Option<bool> DetectWitnessMatchingLoops = new("--detect-witness-matching-loops", () => false,
     "In the matching-loop detection of automatically selected triggers, treat a variable bound by a nested existential, whose witness is a new term at each instance of the enclosing quantifier, as a new term, so that 'forall q | q in s :: exists p :: p in s && q < p' is reported as a matching loop, and another trigger is preferred where one exists. May change the selected triggers. Disabled by default.");

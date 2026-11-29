@@ -4098,8 +4098,16 @@ namespace Microsoft.Dafny {
       switch (expr) {
         case null:
           return false;
-        // Previous heaps, statements (lemma calls) and binders, whose reference-typed bound variables
-        // range over the allocated values of the heap at hand.  A nested lambda has its own rules.
+        // Binding a reference-free type does not observe allocation. Still
+        // inspect the range, terms and attributes for heap-dependent expressions.
+        // Reference-containing binders range over the allocated values of the heap
+        // at hand, so they retain the conservative comprehension case below.
+        case ComprehensionExpr comprehension when
+          comprehension is QuantifierExpr or SetComprehension or MapComprehension &&
+          HasHeapIndependentComprehensionDomain(comprehension):
+          break;
+        // Previous heaps, statements (lemma calls), other binders and nested lambdas
+        // retain their own rules.
         case OldExpr or UnchangedExpr or StmtExpr or ComprehensionExpr or FieldLocation or IndexFieldLocation:
           return true;
         case LetExpr { Exact: false }:
@@ -4120,6 +4128,25 @@ namespace Microsoft.Dafny {
           return true;
       }
       return expr.SubExpressions.Any(ObservesHeapOrAllocation);
+    }
+
+    internal static bool HasHeapIndependentComprehensionDomain(ComprehensionExpr comprehension) {
+      if (comprehension.Bounds == null || comprehension.Bounds.Count != comprehension.BoundVars.Count) {
+        return false;
+      }
+      return comprehension.BoundVars.Zip(comprehension.Bounds, (variable, bound) =>
+        !variable.Type.MayShowReferences && (bound switch {
+          // Substituter preserves these source types. An unrestricted parameter
+          // becoming int at an instantiation must not enable permissions whose
+          // original lambda was not checked without formal allocation.
+          AllocFreeBoundedPool pool => !pool.Type.MayShowReferences,
+          CollectionBoundedPool pool => !pool.BoundVariableType.MayShowReferences,
+          // These pools can only originate at a type already known not to show
+          // references. Substitution preserves their kinds.
+          BoolBoundedPool or CharBoundedPool or IntBoundedPool or DatatypeBoundedPool or
+            AssignSuchThatStmt.WiggleWaggleBound => true,
+          _ => false
+        })).All(independent => independent);
     }
 
     Dictionary<IVariable, Expression> SetupBoundVarsAsLocals(List<BoundVar> boundVars, out Bpl.Expr typeAntecedent,

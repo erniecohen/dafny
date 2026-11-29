@@ -1,0 +1,51 @@
+
+Dafny program verifier finished with 12 verified, 0 errors
+
+Dafny program verifier finished with 10 verified, 0 errors
+git-issue-374-comprehensions.dfy(15,2): Error: assertion might not hold
+git-issue-374-comprehensions.dfy(22,2): Error: assertion might not hold
+git-issue-374-comprehensions.dfy(29,2): Error: assertion might not hold
+git-issue-374-comprehensions.dfy(36,48): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-comprehensions.dfy(43,37): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-comprehensions.dfy(51,46): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-comprehensions.dfy(59,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-comprehensions.dfy(65,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-comprehensions.dfy(71,42): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 9 errors
+git-issue-374-comprehensions-negative.dfy(6,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(11,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(16,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(20,8): Error: function precondition could not be proved
+git-issue-374-comprehensions-negative.dfy(27,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(35,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(40,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(45,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(48,91): Error: key expressions might be referring to the same value
+git-issue-374-comprehensions-negative.dfy(56,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 10 errors
+git-issue-374-comprehensions-negative.dfy(6,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(11,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(16,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(20,8): Error: function precondition could not be proved
+git-issue-374-comprehensions-negative.dfy(27,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(35,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(40,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(45,1): Error: assertion might not hold
+git-issue-374-comprehensions-negative.dfy(48,91): Error: key expressions might be referring to the same value
+git-issue-374-comprehensions-negative.dfy(56,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 10 errors
+
+Dafny program verifier did not attempt verification
+2 3
+
+Dafny program verifier did not attempt verification
+2 3
