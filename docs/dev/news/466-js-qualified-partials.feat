@@ -1,0 +1,3 @@
+With `--recursive-modules`, JavaScript partial extern classes can extend a
+two-argument qualified native type owner. Generated wrappers remain local to each
+concrete module or refinement and leave the qualified native base unchanged.
