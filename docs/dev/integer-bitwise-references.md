@@ -719,15 +719,11 @@ Runtime qualification compares C# and JavaScript with an independent signed
 integer oracle. It exhausts all 8-bit inputs, exercises structured and seeded
 wider words, and tests every count from zero through N for every selected word.
 The proof/control ceilings are 2,000,000/200,000 resource units per scope.
-This adds a source-level native-word helper; rotations, signed division and
-remainder conventions, arbitrary-width APIs and runtime lowering of bounded
-integer-newtype operators remain separate work.
-
-Other native equations, including subtraction, multiplication, unsigned
-division/remainder, ordering and rotations, remain separate companion work,
-as do general word APIs at other widths and integer-newtype runtime lowering.
-Population counting has the checked loop below; a hardware-popcount intrinsic
-remains unimplemented.
+This companion adds a source-level native-word helper. Other native equations
+are documented in their own companion sections. Signed division and remainder
+conventions, arbitrary-width APIs and integer-newtype runtime lowering are
+outside this companion. Population counting has the checked loop below;
+a hardware-popcount intrinsic remains unimplemented.
 
 ## Checked native population count
 
@@ -851,3 +847,53 @@ widths 4/5/8/12/16/31/32/63/64 and nonnative 80/128-bit cases cover masks, signs
 counts, ghost operands and unsupported targets are rejected. Generated-code
 inspection, clone/substitution unit tests, serial mutations and paired
 option-off/code/verdict/resource comparisons qualify the compilation boundary.
+
+## Checked native rotation bridges
+
+Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeRotations.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeRotations8`,
+`16`, `32` and `64` provide `LeftRotate(x,k)` and `RightRotate(x,k)` for a native
+word and a natural count `k <= N`. They identify the unsigned native result with
+the compiler-owned `IntegerBitwiseModel.rolNat(N,x as int,k)` or `rorNat`
+reference. Both count zero and count N preserve the word. The API is explicitly
+included and adds checked lemmas, with no compiler change, axiom or assumption.
+
+### Model and checked derivation
+
+Put M=2^N, a=U(x), and t=k mod N. The left result is
+`(a*P(t)) % M + a/P(N-t)`, and the right result is
+`a/P(t) + (a % P(t))*P(N-t)`. Euclidean decomposition bounds these sums below M.
+The integer-only `Parts`, `LeftMeaning` and `RightMeaning` lemmas derive the
+equations from the existing power, quotient and modular-product theorems.
+`Finish` removes the final modulus using the sum's proved range. Count N is
+handled separately because the native decomposition uses N while the reference
+normalizes it to zero.
+
+The native proof uses the same small count widths as the existing shift
+rewriter: 4, 5, 6 and 7 bits. `WideCount` and `EmbedCount` check exact widening
+and conversion to the native rotate count. `ComplementCount` checks N-k.
+`NativeLeft` and `NativeRight` enumerate the finite legal count domain and
+check the native identities `rol(x,k) == (x<<k)+(x>>(N-k))` and
+`ror(x,k) == (x>>k)+(x<<(N-k))`. These are ordinary verified assertions at each
+count, not trusted tables. The existing checked shift and modular-addition
+witnesses then connect the unsigned observations. Finally the checked foundation
+transports the independently defined integer rotation to the compiler reference.
+
+These widths are powers of two. This does not justify using a larger native
+carrier's rotation at a different semantic width: the regression retains the
+12-bit-value/8-bit-carrier counterexample. It also does not close the separate
+[backend consistency qualification](https://github.com/erniecohen/dafny/issues/284).
+The runtime control checks the C# backend against integer arithmetic; it does
+not claim coverage of every backend.
+
+The regression checks every included proof body, symbolic native and integer
+input clients, individual bit meanings, inverse rotations and endpoints with
+both resolvers. Every new lemma has an inhabited `assert false` control;
+out-of-domain calls and wrong observations must fail at their designated lines.
+Serial mutation mode negates each postcondition and removes each domain guard
+as a unit, checking that the proof fails or invalid callers lose a rejection.
+Runtime controls exhaust byte inputs and legal counts, and sample wider words
+including endpoint bits and all ones. Their oracle uses integer arithmetic,
+with exact case-key coverage to detect missing executions. Additional-axiom
+qualification is available separately. No rejected bitvector engine is used;
+the proof/client ceilings remain 2,000,000/200,000 resource units per scope.
