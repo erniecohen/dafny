@@ -865,6 +865,7 @@ public static class ModularTerminationRecords {
     // its warnings, so --allow-warnings cannot hide one; recording it keeps the record faithful.
     CommonOptionBag.AllowWarnings,
     CommonOptionBag.MapComprehensionDomainTriggers,
+    CommonOptionBag.FunctionCollectionResults,
     CommonOptionBag.HeapFreeLambdaFacts,
     CommonOptionBag.FunctionExtensionalityAxiom,
     CommonOptionBag.InlinedBodyCallPermissions,
