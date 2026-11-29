@@ -318,6 +318,67 @@ a later premise (the count/divisor guards in `RightArithmetic` and `LeftArithmet
 The proof/control ceilings remain 2,000,000/200,000 resource units per scope.
 
 
+## Checked native unsigned division and remainder
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeDivision.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeDivision8`,
+`16`, `32` and `64` provide `Divide(x,y)` and `Remainder(x,y)`. Both require
+`y != 0` and establish the unsigned observations
+`(x/y) as int == (x as int)/(y as int)` and
+`(x%y) as int == (x as int)%(y as int)`, respectively. Bounded integer clients
+compose these facts with the existing checked round trips. A result cast still
+checks the complete destination predicate, including stricter predicates that
+exclude zero. This companion adds no runtime lowering of integer-newtype operators.
+
+### Model and checked proof boundary
+
+Interpret a word by its unsigned value U in [0,2^N). For a nonzero divisor y,
+let d=U(y)>0, q=floor(U(x)/d) and r=U(x)-q*d. Euclidean division gives
+U(x)=q*d+r and 0<=r<d. Also q<=U(x)<2^N and r<d<2^N, so both results fit
+without wrapping. SMT unsigned division and remainder denote these same words;
+their unsigned integer observations are q and r. The nonzero premise excludes
+SMT's totalized zero-divisor case and satisfies Dafny's source-level checks.
+
+The eight public equations are proved by long-division induction on the
+unsigned dividend. Opaque quotient and remainder functions keep native division
+out of the integer argument. A recursive call handles the high digits `x >> 1`;
+the next trial remainder is twice its remainder plus the low digit `x & 1`.
+The checked bounds make these additions exact. Comparing the trial remainder
+with the divisor determines the next quotient digit and whether to subtract.
+Euclidean uniqueness then proves the integer quotient and remainder equations.
+The recursion explicitly decreases the unsigned dividend; automatic induction
+is disabled.
+
+The native recurrence is checked separately for each possible leading divisor
+bit, written as a literal one followed by a narrower word. A chain of checked
+dispatchers covers every nonzero divisor. Masking precedes narrowing, so every
+cast is checked. These native bodies use the default bitvector engine with
+`--solver-option O:smt.case_split=1`; there is no integer-blasting engine or new
+axiom. The existing Boolean, conversion and modular-addition dependencies are
+checked separately under their existing default search. Ordinary clients retain
+their default solver settings. Including the companion remains explicit, with
+no compiler or packaged-library change.
+
+Qualification checks every proof declaration and the complete dependency
+closure, symbolic native and composed integer clients, under both resolvers
+with additional axioms off/on. Concrete witnesses inhabit every helper's
+premises. Boundary clients cover zero numerators, divisor one, equal operands,
+exact and inexact division, smaller numerators, maximum words and high-bit
+divisors. Wrong results, signed interpretations, omitted remainders, zero
+divisors, invalid conversions and stricter result predicates have designated
+negative controls. Reachable false assertions follow every helper and the two
+public rules together. Controls run with default search and the body's native
+case split; they must be conclusively rejected, without exhaustion or timeout.
+
+Serial mutations negate a fact from every proof declaration on concrete
+inhabited inputs, alter each opaque quotient/remainder definition, and remove
+each public nonzero premise. Removed premises must fail division-by-zero
+well-formedness checks. Each mutant has its own process group and an explicit
+wall limit of three times the clean body baseline (at least three seconds).
+A mutant timeout counts as killed; the clean baseline and ordinary controls
+must complete conclusively. Body/client and negative-control ceilings remain
+2,000,000 and 200,000 resource units per scope, respectively.
+
 ## Checked native modular multiplication
 
 Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeMultiplication.dfy`
@@ -656,9 +717,67 @@ Runtime qualification compares C# and JavaScript with an independent signed
 integer oracle. It exhausts all 8-bit inputs, exercises structured and seeded
 wider words, and tests every count from zero through N for every selected word.
 The proof/control ceilings are 2,000,000/200,000 resource units per scope.
-This adds a source-level native-word helper; rotations, signed division and
-remainder conventions, arbitrary-width APIs and runtime lowering of bounded
-integer-newtype operators remain separate work.
+This companion adds a source-level native-word helper. Other native equations
+are documented in their own companion sections. Signed division and remainder
+conventions, arbitrary-width APIs and integer-newtype runtime lowering are
+outside this companion. Population counting has the checked loop below;
+a hardware-popcount intrinsic remains unimplemented.
+
+## Checked native population count
+
+Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativePopulation.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativePopulation8`,
+`16`, `32` and `64` provide an executable `Count(x)` method returning `bv8`.
+Its integer observation equals both `IntegerBitwiseModel.popNat(N,x as int)`
+and the number of true digits in `IntegerBitwise.bitsNat(N,x as int)`, and is
+at most N. The result fits a byte for every supported width.
+
+`Step(n,x)` requires positive n and proves the recurrence relating the
+population of the low n digits to the native low digit plus the population of
+`x>>1` at n-1. This follows from the existing checked digit split and one local
+unfolding of the integer population reference.
+
+### Model and executable proof
+
+Interpret the input as its unsigned weighted digit sum U. The loop maintains
+`count + popNat(N-index,rest) == popNat(N,U)`. It adds one precisely when the
+low digit is set, shifts the remaining word right by one, and advances the
+index. The checked digit split and `Step` preserve that equation. The count is
+at most the index, which is at most N, so neither byte increment overflows.
+The natural measure N-index decreases by one. At exit the remaining population
+has width zero and is zero. The existing checked foundation and bit-view
+agreement give the two reference postconditions.
+
+The executable state consists of the native input word and two byte counters.
+Proof calls, integer observations and the bit-sequence specification are ghost
+code. This is a verified shift-and-test algorithm, not a new hardware-popcount
+intrinsic or a change to integer-newtype operator lowering. No compiler fact,
+axiom, assumption or verification exemption is added. Existing compiler and
+packaged library inputs are unchanged, and the companion is explicitly included.
+
+The regression checks the complete included proof closure, symbolic native and
+bounded-integer clients, zero/one/high-bit witnesses and exact negative/vacuity
+controls with both resolvers and additional axioms off/on. False assertions
+follow `Step`, `Count` and their composition. Invalid zero-width recurrence
+calls and out-of-range input casts remain rejected. Wrong counts and bounds
+must also fail conclusively. Bodies, clients and controls all use the default
+bitvector engine.
+
+Runtime comparisons use an independent binary-digit oracle: every 8-bit value,
+all single-bit and single-cleared-bit wider values, boundaries, alternating
+patterns and deterministic wider samples. Both C# and JavaScript execute the
+same checked counting method. These comparisons exercise the algorithm and
+existing backend operations; they do not establish whole-theory consistency
+of the erased backend discussed under issue 284.
+
+Serial mutations negate each postcondition, remove each explicit recurrence
+guard, and perturb executable initializations, the low-bit test, increments,
+right shift and loop progress. Every mutant first checks a clean baseline on
+the same inhabited input. A hung mutant is killed only through its own process
+group after approximately three times that baseline, with a five-second minimum;
+a kill is recorded separately from a proof failure. Baselines and controls must
+never time out or exhaust resources. The proof/control limits remain
+2,000,000/200,000 resource units per scope.
 
 ## Checked native modular subtraction
 
