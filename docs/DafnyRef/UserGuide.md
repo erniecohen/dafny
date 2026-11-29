@@ -3014,6 +3014,11 @@ and what information it produces about the verification process.
 
   `IntegerBitwiseNativeSubtraction.dfy` adds checked modular-subtraction equations
   at the same widths, including borrow and wraparound.
+  `IntegerBitwiseNativeRotations.dfy` adds checked rotate-left/right bridges at
+  those widths for natural counts `0 <= k <= N`, including identity at zero and N.
+  These native bridges do not extend integer-newtype rotation syntax or justify
+  using a carrier whose rotation width differs from the semantic width.
+
   C++ supports all ten operations on native integer newtypes at semantic widths
   1 through 64, including narrower native carriers. Wider widths and nonnative
   word storage are compilation errors. Counts must be integer constants or native
