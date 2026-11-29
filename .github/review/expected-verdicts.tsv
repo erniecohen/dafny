@@ -868,7 +868,15 @@ git-issues/git-issue-1875.dfy	0	5 verified, 0 errors
 git-issues/git-issue-1887.dfy	2		6,11
 git-issues/git-issue-1903.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-1909.dfy	0	1 verified, 0 errors	
+git-issues/git-issue-193-bootstrap.dfy	0	4 verified, 0 errors
+git-issues/git-issue-193-native-bits.dfy	0	8 verified, 0 errors
+git-issues/git-issue-193-native-multiplication.dfy	0	8 verified, 0 errors
+git-issues/git-issue-193-native-order.dfy	0	4 verified, 0 errors
 git-issues/git-issue-193-native-population.dfy	0	4 verified, 0 errors
+git-issues/git-issue-193-native-signed-shifts.dfy	0	8 verified, 0 errors
+git-issues/git-issue-193-native-signed.dfy	0	8 verified, 0 errors
+git-issues/git-issue-193-native-subtraction.dfy	0	8 verified, 0 errors
+git-issues/git-issue-193-native-views.dfy	0	4 verified, 0 errors
 git-issues/git-issue-193-reference-laws.dfy	0	6 verified, 0 errors	
 git-issues/git-issue-1957.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-1958.dfy	4	6 verified, 12 errors	13,18,32,36,56,61,65,70,77,81,104,167
@@ -1175,10 +1183,10 @@ git-issues/git-issue-5283.dfy	0	0 verified, 0 errors
 git-issues/git-issue-5285.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-532.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-5469.dfy	0	0 verified, 0 errors	
-git-issues/git-issue-549.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-549-invariant-hints-controls.dfy	4	8 verified, 1 error	48
 git-issues/git-issue-549-invariant-hints.dfy	2		18,28,38,51,63,74,88,102,113
 git-issues/git-issue-549-legacy.dfy	2		23,33,43,56,67
+git-issues/git-issue-549.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-550-trait-downcast-controls.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-550-trait-downcast.dfy	4	0 verified, 3 errors	16,20,26
 git-issues/git-issue-551.dfy	2		27
@@ -1193,6 +1201,7 @@ git-issues/git-issue-5597.dfy	0	5 verified, 0 errors
 git-issues/git-issue-5642.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-5643.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-5647.dfy	0	3 verified, 0 errors	
+git-issues/git-issue-569.dfy	4	5 verified, 4 errors	33,36,37,38
 git-issues/git-issue-5719.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-572.dfy	4	3 verified, 3 errors	37,44,53
 git-issues/git-issue-5726a.dfy	2		20,42
@@ -1357,9 +1366,9 @@ git-issues/github-issue-23-lambda.dfy	4	1 verified, 1 error	11
 git-issues/github-issue-23-ordinal-subset.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-23-ordinal-undefined.dfy	4	0 verified, 2 errors	8,9
 git-issues/github-issue-241-batch-gc.dfy	4	2 verified, 1 error	25
-git-issues/github-issue-241-server-gc.dfy	4	2 verified, 1 error	30
 git-issues/github-issue-241-cache-background.dfy	4	29 verified, 4 errors	39,57,75,80
 git-issues/github-issue-241-release-verified-modules.dfy	4	24 verified, 1 error	69
+git-issues/github-issue-241-server-gc.dfy	4	2 verified, 1 error	30
 git-issues/github-issue-241-translation-workers.dfy	4	18 verified, 1 error	112,117
 git-issues/github-issue-2563.dfy	4	0 verified, 0 errors	
 git-issues/github-issue-26-ten.dfy	0	0 verified, 0 errors	
@@ -1404,9 +1413,9 @@ git-issues/github-issue-431.dfy	4	11 verified, 6 errors	24,33,41,48,66,68
 git-issues/github-issue-4483.dfy	0	2 verified, 0 errors	
 git-issues/github-issue-457.dfy	2		21,28,32,37,44,48
 git-issues/github-issue-4804.dfy	4	3 verified, 0 errors, 1 out of resource; 2 out of resource	19
+git-issues/github-issue-492.dfy	0	0 verified, 0 errors	
 git-issues/github-issue-493.dfy	4	9 verified, 1 error	18
 git-issues/github-issue-495.dfy	4	4 verified, 8 errors	22,31,35,39,43,47,55
-git-issues/github-issue-492.dfy	0	0 verified, 0 errors	
 git-issues/github-issue-5029.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-569-witness-race.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-5814.dfy	0	3 verified, 0 errors	
@@ -1420,11 +1429,6 @@ git-issues/github-issue-88-value-types.dfy	4	20 verified, 9 errors	68,76,85,106,
 git-issues/github-issue-88.dfy	4	46 verified, 17 errors	51,83,113,121,122,139,140,184,190,199,234,245,292,332,352,373,410
 git-issues/github-issue-89.dfy	4	60 verified, 20 errors	50,64,65,98,100,101,102,103,115,133,134,149,171,188,189,193,215,224,232,242
 git-issues/github-issue-90.dfy	4	9 verified, 1 error	23
-git-issues/git-issue-193-bootstrap.dfy	0	4 verified, 0 errors
-git-issues/git-issue-193-native-bits.dfy	0	8 verified, 0 errors
-git-issues/git-issue-193-native-multiplication.dfy	0	8 verified, 0 errors
-git-issues/git-issue-193-native-order.dfy	0	4 verified, 0 errors
-git-issues/git-issue-193-native-signed.dfy	0	8 verified, 0 errors
 hofs/Apply.dfy	4	7 verified, 7 errors	46,48,57,58,61,93,95
 hofs/ArrowTypeOptimizations.dfy	4	10 verified, 3 errors	10,16
 hofs/Classes.dfy	4	4 verified, 2 errors	33,60
@@ -1451,7 +1455,3 @@ hofs/Types.dfy	2		9,14,18,26
 hofs/Underspecified.dfy	2		6,7,8
 hofs/VectorUpdate.dfy	0	8 verified, 0 errors	
 hofs/WhileLoop.dfy	0	4 verified, 0 errors	
-git-issues/git-issue-569.dfy	4	5 verified, 4 errors	33,36,37,38
-git-issues/git-issue-193-native-signed-shifts.dfy	0	8 verified, 0 errors
-git-issues/git-issue-193-native-views.dfy	0	4 verified, 0 errors
-git-issues/git-issue-193-native-subtraction.dfy	0	8 verified, 0 errors
