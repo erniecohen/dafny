@@ -1861,9 +1861,10 @@ membership tests:
 There is no good-heap, allocated-capture, allocated-argument or successor-heap
 antecedent. It is intentionally a strong sufficient condition; it makes no
 claim that agreement only in observable states implies equality. In particular,
-existing guarded source-lambda precondition facts are not strengthened to
-arbitrary heaps. Some valid source-level equivalences therefore remain beyond
-this interface. A current-heap quantifier cannot replace this premise: a closure
+the original guarded source-lambda precondition facts alone do not cover
+arbitrary heaps. The checked all-heaps source-introduction rule below supplies
+a bounded extension; other valid source-level equivalences remain beyond this
+interface. A current-heap quantifier cannot replace this premise: a closure
 reading `c.value` and one returning a captured snapshot can agree now, with the
 same declared reads set, and disagree after a write.
 
@@ -2006,7 +2007,8 @@ JavaScript runs compare the compiled conditions and valid function calls.
 Boogie oracles check that the option is inert without additional axioms, and
 that the excluded binder/finite-image shapes retain their old encoding.
 
-This does not strengthen heap-reading source introduction. Its child permissions
+The emptiness rewrite itself does not strengthen heap-reading source introduction.
+Without the separate checked all-heaps rule below, child permissions
 still depend on the source's checked argument-allocation and formation-heap
 premises, and necessary range facts retain capture guards. The all-heaps
 `Pointwise` condition deliberately covers states where those premises do not
@@ -2014,3 +2016,68 @@ hold. Removing such guards would export facts that the existing source check
 did not establish. A separate stronger check and matching capture/permission
 rules are needed before that boundary can be extended; agreement over only
 allocated or reachable heaps is not a substitute for the existing interface.
+
+
+### Checked all-heaps source introduction (issue 374)
+
+The missing premise is `CanCall(range)[H,x]`, together with the permissions of
+reads expressions and of the body under the range, for **every** translated heap
+`H` and typed argument tuple `x`. The old source check establishes these only
+for good successor heaps and allocated arguments. Necessary range recovery
+additionally assumes allocated captures. Those premises cannot establish the
+unrestricted `HeapFunctionDomains.Pointwise` condition above.
+
+The stronger rule uses the existing opt-in `--heap-free-lambda-facts` together
+with `--additional-axioms`. For an eligible source lambda, havoc an arbitrary
+heap without assuming goodness, succession, or argument allocation. Check the
+reads expressions, range, body under the range, and result constraints,
+all in that same arbitrary heap,
+retaining the formation context and the captured values' heap-independent type
+facts. Export the checked child permissions under argument type membership
+alone. Reads permissions and the finite footprint view are checked before the
+range and exported even where it is false, as `Pointwise` requires. Recover the
+declared range under those same premises and the captures'
+type membership, without a capture-allocation premise. Family equality, layer
+and selector indices remain unchanged.
+
+Derivation: the check proves `C(H,x)` and `R(H,x) ==> C_body(H,x)` for arbitrary
+`H,x` under precisely these remaining premises. Interpret the source handle's
+precondition map as `Types(x) && (C(H,x) ==> R(H,x))`. The checked permission
+makes this equal to `R(H,x)` on the declared domain. Its reads map and defined
+body map are the existing source translations, so two such lambdas can prove
+all three conjuncts of `Pointwise` in the existing domain/precondition/reads/
+defined-results tuple model. This introduces checked local permissions and a
+source range equation, not an assertion that arbitrary heaps are good or that
+captures or arguments are allocated. It does not replace the all-heaps premise
+by agreement in observable states.
+
+Selection is deliberately conservative. Reads clauses are limited to references
+and finite sets. Infinite reference sets and function-valued frames can need a
+finite allocation universe, which arbitrary non-good heaps do not supply.
+Sequence frames retain their existing collection-to-footprint treatment; its
+stronger source checks are not extended here. Plain `int`, `real` and `bool` mutable
+fields have total native unboxings even in a non-good heap; refined or
+reference-bearing fields do not supply source membership there. Heap-independent
+static calls are eligible only with reference-free source signatures and actual
+arguments, so their existing argument-allocation assumptions are trivial.
+Old/labeled heaps, allocation observations, nested lambdas, comprehensions,
+statement expressions, higher-order applications and other calls retain the
+old rule. Source types as well as instantiated types are inspected so generic
+substitution cannot newly license a check that the original lambda never had.
+
+The exclusions matter: a `nat` field can contain a negative raw integer in a
+non-good heap, and an unallocated reference is not an allocated captured value.
+Exporting ordinary source type or allocation consequences at those states
+would not be justified. No such consequence is added by this rule. A lambda
+whose body needs only a current-state invariant must prove that condition again
+in the arbitrary heap, or fail its stronger source check.
+
+The regression `git-issues/git-issue-374-all-heaps.dfy` proves captured,
+argument-dependent, nullable, binary, receiver, real and boolean cases under
+both type-system settings, and exercises the compiled lambdas independently in
+C# and JavaScript. Its negative input rejects invalid range/body/result checks,
+different preconditions, reads and results, a refined-field claim, and a claim
+based only on a current-state snapshot. Two live `assert false` controls follow
+successful extensionality and application. Translation controls inspect the
+checked heap and compare option-off and excluded source shapes. Resolver unit
+tests also check that generic substitution does not broaden eligibility.

@@ -4094,6 +4094,52 @@ namespace Microsoft.Dafny {
       return (e.Range == null || !ObservesHeapOrAllocation(e.Range)) && !ObservesHeapOrAllocation(e.Body);
     }
 
+    // Unlike LambdaFactsInEveryHeap, this check covers non-good heaps too.
+    // Keep source and instantiated signature types: substitution must not grant
+    // a permission whose source lambda never received the stronger check.
+    internal bool LambdaFactsInArbitraryHeap(LambdaExpr e) {
+      return options.Get(CommonOptionBag.AdditionalAxioms) &&
+        options.Get(CommonOptionBag.HeapFreeLambdaFacts) && HasArbitraryHeapLambdaShape(e);
+    }
+
+    internal static bool HasArbitraryHeapLambdaShape(LambdaExpr e) {
+      return e.Reads.Expressions.Count != 0 &&
+        e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression) &&
+        e.Reads.Expressions.All(frame => frame.E.Type.IsRefType ||
+          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true });
+    }
+
+    private static bool IsUnrefinedHeapScalar(Type type) {
+      return type.NormalizeExpandKeepConstraints() is IntType or RealType or BoolType;
+    }
+
+    private static bool SupportsArbitraryHeapLambdaExpression(Expression expression) {
+      var e = expression.Resolved;
+      switch (e) {
+        case LiteralExpr or IdentifierExpr or ThisExpr or StaticReceiverExpr or BoogieWrapper:
+          return true;
+        case MemberSelectExpr { Member: Field { IsMutable: true } field } select
+          when IsUnrefinedHeapScalar(field.Type) && IsUnrefinedHeapScalar(select.Type):
+          break;
+        case FunctionCallExpr call when call.Function is { IsStatic: true, ReadsHeap: false } function &&
+          function is not TwoStateFunction && !function.ResultType.MayShowReferences &&
+          function.Ins.All(formal => !formal.Type.MayShowReferences) &&
+          !call.Type.MayShowReferences && call.Args.All(argument => !argument.Type.MayShowReferences):
+          break;
+        case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
+          break;
+        case UnaryOpExpr { Op: UnaryOpExpr.Opcode.Not or UnaryOpExpr.Opcode.Cardinality or UnaryOpExpr.Opcode.Lit }:
+          break;
+        case SeqSelectExpr select when !select.Seq.Type.IsArrayType:
+          break;
+        default:
+          // In particular: old/labeled heaps, allocation, refined or generic
+          // fields, binders, nested lambdas, higher-order and reference calls.
+          return false;
+      }
+      return e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression);
+    }
+
     private static bool ObservesHeapOrAllocation(Expression expr) {
       switch (expr) {
         case null:
