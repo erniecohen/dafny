@@ -1,4 +1,4 @@
-// RUN: %verify --member-invariants --recursive-modules "%s" > "%t"
+// RUN: %verify --type-system-refresh --member-invariants --recursive-modules "%s" > "%t"
 // RUN: %diff "%s.expect" "%t"
 // RUN: python3 "%repositoryRoot/.github/review/recursive-module-dfy-source.py" "%binaryDir/Dafny.dll" "%review-z3" "%s" "%t-work" > "%t-check"
 // RUN: %OutputCheck --file-to-check "%t-check" "%s"
