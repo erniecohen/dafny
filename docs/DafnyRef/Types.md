@@ -1835,8 +1835,8 @@ for the checked interface and its scope.
 
 The hidden, default-off `--function-collection-results` option, together with
 `--additional-axioms`, can expose existing set/map equality rules while checking
-this heap-independent partial-function `Pointwise` premise. It preserves boxed
-Leibniz equality, exact domains and preconditions; it does not authorize calls
+the heap-independent partial-function or heap-reading `Pointwise` premise. It
+preserves boxed Leibniz equality, exact domains and preconditions; it does not authorize calls
 outside the common precondition. Finite/infinite sets and maps are supported.
 Source lambdas requiring full-domain facts still need `--heap-free-lambda-facts`.
 See the [encoding argument](../dev/additional-axioms.md#collection-valued-partial-function-results).
