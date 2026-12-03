@@ -1482,7 +1482,9 @@ jobs:
         continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.review_followup_probe && startsWith(github.ref, 'refs/heads/scratch/') }}
         env:
           DAFNY_INTEGRATION_TESTS_ONLY_COMPILERS: cs
-        timeout-minutes: 90
+        # The named regressions grow with every merged fix: the step took about 65 minutes in late November and
+        # 75-85 minutes by December, so 90 minutes timed out whenever another job shared the runner host.
+        timeout-minutes: 180
         run: |
           filter=$(python3 .github/review/regression-filter.py portable)
           if [ -z "$filter" ]; then echo "no tests named"; exit 0; fi
