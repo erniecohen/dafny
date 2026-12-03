@@ -3092,6 +3092,15 @@ and what information it produces about the verification process.
   obligations. Recognized bounds must preserve the original bound type or scalar kind; unknown and
   expression-only bounds keep the conservative treatment even if a generic
   instantiation uses a type without references.
+  With `--additional-axioms`, a separate bounded rule also checks supported
+  field-reading lambdas in an arbitrary translated heap, without assuming
+  goodness, succession or argument allocation. It supports plain `int`, `real`
+  and `bool` fields, reads frames given by references or finite sets,
+  and heap-independent static calls with reference-free
+  source signatures and actual arguments. The checked facts can establish the
+  full `Std.HeapFunctionDomains.Pointwise` premise. Refined fields, previous
+  heaps, allocation observations, binders and higher-order or reference-bearing
+  calls retain their old guards in this field-reading rule.
   Disabled by default; `heap-free-lambda-facts = true` in a project
   file's `[options]` section. It has its own option, not `--additional-axioms`,
   because it can change proof costs. See

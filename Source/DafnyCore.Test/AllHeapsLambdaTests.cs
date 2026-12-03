@@ -1,0 +1,59 @@
+// Copyright by the contributors to the Dafny Project
+// SPDX-License-Identifier: MIT
+
+using DafnyCore.Test.Resolver.Cardinality;
+using Microsoft.Dafny;
+using DafnyType = Microsoft.Dafny.Type;
+
+namespace DafnyCore.Test;
+
+[Collection("Cardinality resolution")]
+public class AllHeapsLambdaTests {
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task EligibilityRetainsSourceSignatures(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> { var x: int
+        var n: nat
+        var value: T
+        constructor(v: T) { value := v; } }
+      function Scalar(n: int): int { n+1 }
+      function Identity<T>(t: T): T { t }
+      function Consume<T>(t: T): int { 0 }
+      function PureReference(c: Cell<int>): int { 0 }
+      function Heap(c: Cell<int>): int reads c { c.x }
+      function Plain(c: Cell<int>): () ~> int { () reads c => Scalar(c.x) }
+      function Refined(c: Cell<int>): () ~> int { () reads c => c.n }
+      function Reference(c: Cell<int>): () ~> int { () reads c => Heap(c) }
+      function GenericField<T>(c: Cell<T>): () ~> T { () reads c => c.value }
+      function GenericCall<T>(c: Cell<int>, t: T): () ~> T { () reads c => Identity(t) }
+      function GenericFormal<T>(c: Cell<int>): T ~> int { (t: T) reads c => Consume(t) }
+      function ReferenceSignature(c: Cell<int>): () ~> int { () reads c => PureReference(c) }
+      function InfiniteReads(): iset<Cell<int>> ~> int { (cs: iset<Cell<int>>) reads cs => 0 }
+      function FiniteReads(): set<Cell<int>> ~> int { (cs: set<Cell<int>>) reads cs => 0 }
+      function SequenceReads(): seq<Cell<int>> ~> int { (cs: seq<Cell<int>>) reads cs => 0 }
+      ghost function Binder(c: Cell<int>): () ~> bool { () reads c => forall i: int :: i == i }
+      function Higher(c: Cell<int>, f: int -> int): () ~> int { () reads c => f(c.x) }
+      twostate function Previous(c: Cell<int>): () ~> int { () reads c => old(c.x) }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    foreach (var function in functions) {
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(function.Name is "Plain" or "FiniteReads", BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count == 0) {
+        continue;
+      }
+      // Instantiating T with int must not newly enable generic fields or calls.
+      var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+        new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+      var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
+      Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+    }
+    Assert.Equal(13, functions.Count);
+  }
+}
