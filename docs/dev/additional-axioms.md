@@ -2081,3 +2081,51 @@ based only on a current-state snapshot. Two live `assert false` controls follow
 successful extensionality and application. Translation controls inspect the
 checked heap and compare option-off and excluded source shapes. Resolver unit
 tests also check that generic substitution does not broaden eligibility.
+
+### Allocation-independent quantifiers in all-heaps source introduction (issue 374)
+
+The scalar-field rule above previously excluded every quantifier, so it could
+not recover a lambda's declared quantified precondition at arbitrary heaps.
+For example, `forall i | 0 <= i < |xs| :: xs[i] > c.x` and the negation of
+the corresponding existential express the same precondition, but their source
+permissions and necessary range equations retained good-heap/allocation guards.
+Those guarded equations do not establish all-heaps `Pointwise`.
+
+The extension admits only universal and existential quantifiers whose resolved
+bounds pass the existing allocation-independent domain check. That check
+requires both the instantiated bound type and the preserved source-bound type
+to be reference-free, or a bound kind that can originate only at such a type.
+The range, term, attributes and split quantifiers must recursively satisfy the
+same arbitrary-heap expression restrictions as the surrounding lambda.
+Comprehensions, reference-containing binders and unknown bound metadata remain
+excluded.
+
+Derivation: the quantifier's typed domain is independent of allocation, so its
+ordinary bound-variable allocation premise is trivial, even when the heap is
+not good. Its range and term are checked by the existing quantifier
+well-formedness rule in the enclosing lambda's arbitrary heap. Their checked
+permissions therefore hold for every typed bound value in that same heap;
+universal introduction supplies exactly the quantifier's child permissions.
+The enclosing lambda then recovers its range by the existing checked rule,
+with no additional good-heap, heap-succession or capture-allocation premise.
+No assertion that an arbitrary heap is good and no new global axiom is needed.
+Source-bound provenance prevents substitution from granting permissions that
+the original generic lambda never checked.
+
+The regression `git-issues/git-issue-374-all-heaps-quantifiers.dfy` checks
+universal/existential duals in preconditions and boolean results, captured
+reference sequences indexed by integers, guarded calls, multiple binders,
+binary arrows and boolean domains under both resolvers. Its negative input
+retains invalid quantified calls, missing frames, different preconditions,
+reads and results, refined fields, snapshots and result constraints. Two live
+`assert false` controls follow proved equality and valid applications.
+C# and JavaScript independently exercise the compiled finite quantifiers
+before and after field updates. Translation controls retain both option gates,
+excluded-shape identity and the unrestricted checked heap domain.
+
+This selection does not make arbitrary quantified equivalences automatic.
+Every source and split quantifier must retain recognized bound metadata;
+otherwise the previous rule is kept. Alternating nested quantifier proofs can
+still require further encoding work. Collection comprehensions, broader call
+and field admission, automatic heap-reading equality/restriction, precompiled
+API packaging and the full M1/M2 qualification remain separate.

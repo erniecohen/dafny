@@ -34,6 +34,12 @@ public class AllHeapsLambdaTests {
       function FiniteReads(): set<Cell<int>> ~> int { (cs: set<Cell<int>>) reads cs => 0 }
       function SequenceReads(): seq<Cell<int>> ~> int { (cs: seq<Cell<int>>) reads cs => 0 }
       ghost function Binder(c: Cell<int>): () ~> bool { () reads c => forall i: int :: i == i }
+      ghost function RefinedBinder(c: Cell<int>, xs: seq<int>): () ~> bool {
+        () reads c => forall i | 0 <= i < |xs| :: xs[i] >= c.n
+      }
+      ghost function HeapCallBinder(c: Cell<int>, xs: seq<int>): () ~> bool {
+        () reads c => forall i | 0 <= i < |xs| :: xs[i] >= Heap(c)
+      }
       function Higher(c: Cell<int>, f: int -> int): () ~> int { () reads c => f(c.x) }
       twostate function Previous(c: Cell<int>): () ~> int { () reads c => old(c.x) }
       """, refresh);
@@ -44,7 +50,7 @@ public class AllHeapsLambdaTests {
       .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
     foreach (var function in functions) {
       var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
-      Assert.Equal(function.Name is "Plain" or "FiniteReads", BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      Assert.Equal(function.Name is "Plain" or "FiniteReads" or "Binder", BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
       if (function.TypeArgs.Count == 0) {
         continue;
       }
@@ -54,6 +60,46 @@ public class AllHeapsLambdaTests {
       var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
       Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
     }
-    Assert.Equal(13, functions.Count);
+    Assert.Equal(15, functions.Count);
+  }
+
+  [Theory]
+  [InlineData(false, false, false)]
+  [InlineData(false, false, true)]
+  [InlineData(false, true, false)]
+  [InlineData(false, true, true)]
+  [InlineData(true, false, false)]
+  [InlineData(true, false, true)]
+  [InlineData(true, true, false)]
+  [InlineData(true, true, true)]
+  public async Task QuantifiersRetainSourceBounds(bool refresh, bool noReferences, bool existential) {
+    var characteristic = noReferences ? "(!new)" : "";
+    var kind = existential ? "exists" : "forall";
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync($$"""
+      class Cell { var x: int }
+      ghost function F<T{{characteristic}}>(c: Cell, values: seq<T>): () ~> bool {
+        () reads c => {{kind}} t: T | t in values :: c.x > 0
+      }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var function = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>().Single();
+    var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+    Assert.Equal(noReferences, BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+    var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+      new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+    var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
+    // Substituting int for an unrestricted T cannot grant an unchecked permission.
+    Assert.Equal(noReferences, BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+    var quantifier = Assert.IsAssignableFrom<QuantifierExpr>(instantiated.Body.Resolved);
+    Assert.Same(DafnyType.Int, quantifier.BoundVars.Single().Type);
+    // Missing or incomplete metadata is not a proof of allocation independence.
+    var bounds = quantifier.Bounds;
+    quantifier.Bounds = null;
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+    quantifier.Bounds = [];
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+    quantifier.Bounds = bounds;
   }
 }
