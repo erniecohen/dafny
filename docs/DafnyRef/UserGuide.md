@@ -2971,13 +2971,27 @@ and what information it produces about the verification process.
 * `--integer-bitwise` - enable the compiler-owned ghost class
   `IntegerBitwiseModel` and its explicit one-step definition-unfold lemmas for
   powers, normalization, Boolean operations, shifts, rotations and population
-  count. It also enables `&`, `|`, `^`, `!`, `<<` and `>>` in ghost code on
+  count. It also enables `&`, `|`, `^`, `!`, `<<` and `>>` on
   revealed integer newtypes annotated with `{:bitWidth N}`. The positive literal
   width is independent of native storage. Recognizable bounds must establish
   `0 <= value < 2^N`; every result must satisfy the entire newtype predicate.
   Binary operands have the same newtype, and shift counts satisfy `0 <= k <= N`.
-  Disabled by default. Runtime operators, rotations, population-count syntax and
-  the remaining native arithmetic/order/rotation bridges remain later work. Include
+  Disabled by default. These six operators compile to C# using native integer
+  operators for native newtypes and BigInteger otherwise. Other targets reject
+  compiled uses. The members `x.RotateLeft(k)` and `x.RotateRight(k)` return the
+  same newtype after checking its entire predicate; their integer count must
+  satisfy `0 <= k <= N`. Both endpoints return x. The query `x.bit(i)` returns
+  bool, requires an integer index `0 <= i < N`, and does not require any
+  intermediate value to satisfy the newtype predicate. These members compile
+  to C# at the declared semantic width, including when native storage is
+  narrower. They are direct calls, not first-class function values. Their names
+  are reserved on enabled width declarations; collisions with user members are
+  errors. Opaque exports expose no such members. `x.PopCount()` takes no
+  arguments and returns `nat`, independent of the receiver predicate. C# uses a
+  native popcount intrinsic or counts 64-bit chunks of a BigInteger. Include
+  the optional `IntegerBitwisePopulation.dfy` and call its checked `View(N,x as int)`
+  lemma to establish the ordinary natural-result conversion and the upper bound
+  N; its `AllOnes(N)` lemma proves the all-ones case. No range fact is assumed. Include
   the optional `IntegerBitwiseCompiler.dfy` companion for checked range and algebra
   contracts. `IntegerBitwiseNative.dfy` provides checked native conversion and
   Boolean bridges at widths 8, 16, 32 and 64, independently of additional axioms.
@@ -2993,6 +3007,10 @@ and what information it produces about the verification process.
 
   `IntegerBitwiseNativeSubtraction.dfy` adds checked modular-subtraction equations
   at the same widths, including borrow and wraparound.
+  `IntegerBitwiseNativeRotations.dfy` adds checked rotate-left/right bridges at
+  those widths for natural counts `0 <= k <= N`, including identity at zero and N.
+  These native bridges do not extend integer-newtype rotation syntax or justify
+  using a carrier whose rotation width differs from the semantic width.
   Set `integer-bitwise = true` in the project file's `[options]` section;
   an enabled `.doo` library requires enabled clients. Declarations in an off-built
   library cannot use this compiler interface merely because the client enables
