@@ -38,6 +38,23 @@ function memoryPolicy(env = process.env) {
     }
     policy[name] = value;
   }
+  // Optional night reserve: used only when both inputs are set (blank or absent leaves day policy).
+  const nightReserve = env['INPUT_NIGHT-RESERVE-MB'], nightHours = env['INPUT_NIGHT-HOURS'];
+  if (nightReserve !== undefined && nightReserve.trim() !== '' && nightHours !== undefined && nightHours.trim() !== '') {
+    let reserve, hours;
+    try { reserve = JSON.parse(nightReserve); hours = JSON.parse(nightHours); } catch {
+      throw new Error('night_reserve_mb and night_hours must be valid JSON');
+    }
+    const hour = h => Number.isSafeInteger(h) && h >= 0 && h <= 23;
+    if (typeof reserve !== 'number' || !Number.isFinite(reserve) || reserve <= 0) {
+      throw new Error('night_reserve_mb must be positive and finite');
+    }
+    if (!Array.isArray(hours) || hours.length !== 2 || !hours.every(hour) || hours[0] === hours[1]) {
+      throw new Error('night_hours must be [start, end] distinct integer hours 0-23');
+    }
+    policy.night_reserve_mb = reserve;
+    policy.night_hours = hours;
+  }
   return policy;
 }
 function callerPeak(env = process.env) {
