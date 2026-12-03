@@ -175,6 +175,17 @@ for (const bad of ['0', '-1', 'true', 'null', '"2"', '1e999']) {
 }
 assert.equal(admissionArgs('/cache', '/ready', {pid: 1, identity: 'w'}, 1,
   {...env, INPUT_KIND: '', GITHUB_WORKFLOW: 'Review'})[7], 'ci:Review');
+const night = memoryPolicy({...env, 'INPUT_NIGHT-RESERVE-MB': '4096', 'INPUT_NIGHT-HOURS': '[23,7]'});
+assert.equal(night.night_reserve_mb, 4096); assert.deepEqual(night.night_hours, [23, 7]);
+for (const partial of [{'INPUT_NIGHT-RESERVE-MB': '4096'}, {'INPUT_NIGHT-HOURS': '[23,7]'},
+  {'INPUT_NIGHT-RESERVE-MB': '', 'INPUT_NIGHT-HOURS': '[23,7]'}, {'INPUT_NIGHT-RESERVE-MB': '4096', 'INPUT_NIGHT-HOURS': ' '}]) {
+  const p = memoryPolicy({...env, ...partial});
+  assert.equal(p.night_reserve_mb, undefined); assert.equal(p.night_hours, undefined);
+}
+for (const [r, h] of [['0', '[23,7]'], ['true', '[23,7]'], ['oops', '[23,7]'], ['4096', '[23]'],
+  ['4096', '[5,5]'], ['4096', '[23,24]'], ['4096', '[23.5,7]'], ['4096', '"23,7"']]) {
+  assert.throws(() => memoryPolicy({...env, 'INPUT_NIGHT-RESERVE-MB': r, 'INPUT_NIGHT-HOURS': h}), r + h);
+}
 """
         subprocess.run([node, '-e', script, str(ACTION / 'index.cjs')], check=True, timeout=5)
 
