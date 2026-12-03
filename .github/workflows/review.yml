@@ -13,8 +13,10 @@ on:
     branches: ['review/**', 'dev']
     tags: ['v*']
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: ['review/**', 'dev', 'codex/284-a-repairs', 'codex/241-verification-cache']
+    # Not synchronize: GitHub throttles a fork's Actions by run count, and draft
+    # pushes made most of ours. Re-run after a push by converting to draft and back.
+    types: [reopened, ready_for_review]
+    branches: ['review/**', 'dev']
   workflow_dispatch:
     inputs:
       binaries:

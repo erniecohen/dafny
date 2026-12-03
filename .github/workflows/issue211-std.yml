@@ -4,7 +4,7 @@ name: Certified standard-library core
 # Produce the checked catalog, then validate its clients, embedding and compilation.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [reopened, ready_for_review]
     branches: ['review/**']
     paths:
       - 'Source/DafnyStandardLibraries/**'
