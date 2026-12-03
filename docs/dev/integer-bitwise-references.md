@@ -255,10 +255,10 @@ well-formed is checked directly in that rule's verification. Positive
 construction has a 2,000,000-RU scope ceiling; live negative and vacuity controls must finish within
 200,000 RU. Exhaustion never passes.
 
-This is a checked Boolean/conversion sub-milestone, depending on PR 538 and
-through it PR 532. Shift, modular arithmetic, order, rotation and population-count
-native bridges remain separate proof work. It implements no trusted emitter and
-no runtime lowering.
+This checked Boolean/conversion companion depends on PR 538 and, through it,
+PR 532. Checked shift, modular-arithmetic, order, rotation and population-count
+companions are documented in their own sections below. This companion adds no
+trusted emitter or runtime lowering.
 
 
 ## Checked native shifts and modular addition
@@ -480,10 +480,11 @@ exhaustion does not pass. A mutant exceeding three times its clean baseline
 (with a five-second minimum) is stopped by its own process group and recorded
 separately.
 
-This supplies a native view API rather than runtime lowering. Native arithmetic,
-ordering, bit tests and population count have separate milestones. Rotations,
-general word APIs at other widths and integer-newtype runtime lowering remain
-outside this milestone.
+This companion supplies the native view API. Checked arithmetic, order,
+bit-test, population-count and rotation APIs are provided by separate
+companions described in this document. The runtime-lowering sections describe
+compilation of integer-newtype source operations. These view lemmas are
+qualified at native widths 8, 16, 32 and 64.
 
 ## Checked native unsigned equality and order
 
@@ -834,9 +835,9 @@ inferred from the carrier. These rules refine the weighted-digit reference:
 masking is remainder modulo a power of two, complement flips exactly those
 digits, and the two shifts move their indices with zero fill.
 
-Other targets report an explicit unsupported-feature diagnostic. The fixed
-reference interface remains ghost-only. Other target implementations, native
-rotation bridges and rotation/bit/population-count source surface remain open.
+The fixed reference interface remains ghost-only. Compiled source expressions
+use backend-specific lowering; each runtime section documents its coverage and
+restrictions. Checked native bridges are separate proof companions.
 
 `issue193-runtime-csharp.py` checks complete generated programs (including the
 runtime drivers), symbolic reference contracts, both resolvers and axiom modes,
@@ -897,3 +898,45 @@ including endpoint bits and all ones. Their oracle uses integer arithmetic,
 with exact case-key coverage to detect missing executions. Additional-axiom
 qualification is available separately. No rejected bitvector engine is used;
 the proof/client ceilings remain 2,000,000/200,000 resource units per scope.
+
+
+## Rotation and bit-query source members
+
+The M6a source surface stacks on https://github.com/erniecohen/dafny/pull/621.
+With `--integer-bitwise`, a revealed descriptor `newtype {:bitWidth N} T`
+supports `x.RotateLeft(k)`, `x.RotateRight(k)` and `x.bit(i)`. Both resolvers
+elaborate actual member calls; method values and opaque descriptors do not gain
+this capability. These names are reserved on enabled width declarations, so a
+user member cannot silently take the compiler-owned meaning. Count arguments
+have type int (named `k` for rotations and `i` for bit queries).
+
+**Definitional argument.** A rotation is exactly the existing compiler-owned
+`rolNat(N,x as int,k)` or `rorNat(N,x as int,k)`, followed by the ordinary checked
+conversion to T. The ordinary assertion checks `0 <= k <= N`. A bit query checks
+`0 <= i < N` and returns `shrNat(N,x as int,i) % 2 == 1`; it never converts the
+intermediate shift result to T. Thus its proof meaning is the unsigned reference
+bit at i. Rotation endpoints zero and N are identities by the existing model.
+Nested source calls retain each full result-predicate obligation. No axioms,
+closure contracts, native-BV conversions or compiler identities are added.
+Existing foundation agreement lemmas connect these expressions to the checked
+integer model, independently of `--additional-axioms` and of native bridge PRs
+https://github.com/erniecohen/dafny/pull/610,
+https://github.com/erniecohen/dafny/pull/615 and
+https://github.com/erniecohen/dafny/pull/622.
+
+C# evaluates receiver and count once, in source order. Rotations use semantic N,
+with guarded endpoints before any host shift masking. A native carrier is used
+only when it can hold the N-bit intermediates; wider semantic widths use
+BigInteger intermediates and cast only the final result. In particular a
+12-bit semantic word stored in a byte rotates 16 left by eight to 1. Bit queries
+use the existing guarded right shift followed by parity. Unsupported compilation
+targets retain the explicit diagnostic from the C# runtime milestone.
+
+`issue193-rotation-bit-source.py` checks symbolic reference contracts, legal
+endpoints, exact runtime-case identities and an independent quotient/remainder
+oracle, including non-power-of-two and nonnative widths. Invalid counts/indices,
+wrong results, live false controls, stricter result predicates, ghost arguments,
+malformed calls and member collisions must fail conclusively. Paired ordinary
+and ghost definitions, resolution-cache checks, clone/substitution coverage,
+serial mutations and baseline Boogie/verdict/resource comparisons qualify the
+elaboration boundary. Population-count source support is the following M6b item.

@@ -880,6 +880,8 @@ git-issues/git-issue-193-native-signed.dfy	0	8 verified, 0 errors
 git-issues/git-issue-193-native-subtraction.dfy	0	8 verified, 0 errors
 git-issues/git-issue-193-native-views.dfy	0	4 verified, 0 errors
 git-issues/git-issue-193-reference-laws.dfy	0	6 verified, 0 errors	
+git-issues/git-issue-193-rotation-bit-source.dfy	0	27 verified, 0 errors
+git-issues/git-issue-193-runtime-csharp.dfy	0	25 verified, 0 errors
 git-issues/git-issue-1957.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-1958.dfy	4	6 verified, 12 errors	13,18,32,36,56,61,65,70,77,81,104,167
 git-issues/git-issue-1963a.dfy	2		12
@@ -1456,4 +1458,3 @@ hofs/Types.dfy	2		9,14,18,26
 hofs/Underspecified.dfy	2		6,7,8
 hofs/VectorUpdate.dfy	0	8 verified, 0 errors	
 hofs/WhileLoop.dfy	0	4 verified, 0 errors	
-git-issues/git-issue-193-runtime-csharp.dfy	0	25 verified, 0 errors
