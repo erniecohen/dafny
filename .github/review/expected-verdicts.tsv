@@ -1245,6 +1245,7 @@ git-issues/git-issue-6329.dfy	2		5
 git-issues/git-issue-6366.dfy	4	4 verified, 2 errors	26
 git-issues/git-issue-643.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-643a.dfy	0	0 verified, 0 errors	
+git-issues/git-issue-645-rprint-no-ghost.dfy	0	0 verified, 0 errors
 git-issues/git-issue-6531.dfy	4	4 verified, 1 error	25
 git-issues/git-issue-6532.dfy	4	2 verified, 2 errors	21,31
 git-issues/git-issue-6533.dfy	4	1 verified, 1 error	15
