@@ -50,7 +50,7 @@ public class AllHeapsLambdaTests {
       .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
     foreach (var function in functions) {
       var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
-      Assert.Equal(function.Name is "Plain" or "FiniteReads" or "Binder", BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      Assert.Equal(function.Name is "Plain" or "FiniteReads" or "SequenceReads" or "Binder", BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
       if (function.TypeArgs.Count == 0) {
         continue;
       }
@@ -156,6 +156,48 @@ public class AllHeapsLambdaTests {
     comprehension.Bounds = bounds;
     Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
       Assert.IsType<LambdaExpr>(functions.Single(function => function.Name == "Refined").Body!.Resolved)));
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task SequenceFramesRetainChildRestrictions(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> { var x: int
+        var n: nat
+        var value: T
+        var objects: seq<Cell<T>>
+        constructor(v: T) { value := v; } }
+      function Identity<T>(t: T): T { t }
+      function Sequence(): seq<Cell<int>> ~> int { (cs: seq<Cell<int>>) reads cs => 0 }
+      function Display(c: Cell<int>): () ~> int { () reads [c] => c.x }
+      function Slice(c: Cell<int>): () ~> int { () reads [c][..1] => c.x }
+      function Conditional(c: Cell<int>, d: Cell<int>, b: bool): () ~> int {
+        () reads (if b then [c] else [d]) => if b then c.x else d.x
+      }
+      function Refined(c: Cell<int>): () ~> int { () reads [c] => c.n }
+      function MutableFrame(c: Cell<int>): () ~> int { () reads c.objects => 0 }
+      function GenericField<T>(c: Cell<T>): () ~> T { () reads [c] => c.value }
+      function GenericCall<T>(cs: seq<Cell<T>>, t: T): () ~> T { () reads cs => Identity(t) }
+      ghost function Infinite(): iset<Cell<int>> ~> int { (cs: iset<Cell<int>>) reads cs => 0 }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    Assert.Equal(9, functions.Count);
+    foreach (var function in functions) {
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(function.Name is "Sequence" or "Display" or "Slice" or "Conditional",
+        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+        Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
+          Assert.IsType<LambdaExpr>(substituter.Substitute(lambda))));
+      }
+    }
   }
 
 }
