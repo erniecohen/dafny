@@ -2031,6 +2031,21 @@ included by default and must be explicitly requested using `--include-runtime`. 
 To be compilable to an executable program, a Dafny program must contain a `Main` entry point, as described [here](#sec-user-guide-main).
 
 
+The experimental hidden target `dfy-source` emits proof-preserving Dafny source:
+`dafny translate dfy-source --type-system-refresh --member-invariants --recursive-modules input.dfy --output printed`.
+The output is `printed-DafnySource/printed.dfy`. Re-verify that file with the same
+language/verification options, then execute it using an executable target, for example
+`dafny run --target cs --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy`.
+It retains contracts, ghost proofs, module/export/refinement structure and all parsed
+modules, including library modules and modules marked `{:compile false}`. It uses source
+serialization before resolution rather than compiled code lowering; it neither resolves
+proofs away nor carries a library verification certificate. The emitted file must be
+checked afresh. Supply the same feature options and external dependencies when loading it;
+when standard-library source was included, disable automatic standard-library loading to
+avoid duplicate modules. Compilation ownership options (`--outer-module` and translation
+records) and direct execution of this source-only target are rejected.
+The existing internal `dfy` target remains a separate compiled-DAST target.
+
 ### 13.8.1.1 Built-in declarations {#sec-compilation-built-ins}
 
 Dafny includes several built-in types such as tuples, arrays, arrows (functions), and the `nat` subset type.
