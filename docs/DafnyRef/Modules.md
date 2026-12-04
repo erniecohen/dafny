@@ -1269,16 +1269,20 @@ a static function qualifier uses an underscore before the member. For example,
 `{:extern "Members.ForeignOps", "other"}` on a function calls
 `Members.ForeignOps_other(...)`.
 
-Foreign modules may be imported before generated siblings have initialized.
-Callbacks must import those siblings inside the callable, after initialization,
-rather than reading their declarations at foreign-module import time. With
-`--python-module-name`, foreign files reside in that package and callbacks use
-package-relative imports. A separate client uses the complete library archive,
-the producer's translation record, and its Python package. An omitted module
-inherits the package recorded for a compiled sibling. Package translation of a
-group with every module marked `{:compile false}` is rejected because no member
-would record that package. Dotted extern module names retain the existing
-restriction against combining them with `--python-module-name`.
+Foreign group imports are deferred until an export is used. When that first use
+occurs inside a generated callable, generated siblings have initialized and
+foreign-module initialization may call them. An import needed to define a class
+can still form an initialization cycle: foreign code must defer any callback that
+demands a generated declaration which is still being defined.
+
+With `--python-module-name`, place foreign files inside the producer's package.
+Dotted foreign group names retain their public spelling and resolve relative to
+that package; generated bindings preserve the actual exported classes and
+callables. A separate client uses a complete library archive, the producer's
+translation record and its Python package. Wholly omitted group members record their producer's package even when
+no sibling emits code. A client does not record those members again as its own
+package. Ordinary dotted extern modules outside recursive groups retain their
+existing package restriction.
 
 A `.doo` library built with `--recursive-modules` requires its client to enable
 the option too; one built without it records nothing. A group is retained as a

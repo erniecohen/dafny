@@ -29,8 +29,8 @@
 // RUN: %OutputCheck --file-to-check "%t-dotted-py.out" "%S/Inputs/git-issue-466-python-foreign-dotted.check"
 // RUN: %run --no-verify --target cs --member-invariants --recursive-modules "%S/Inputs/git-issue-466-python-foreign-dotted.dfy" --output "%t-dotted/cs" > "%t-dotted-cs.out"
 // RUN: %diff "%t-dotted-cs.out" "%t-dotted-py.out"
-// RUN: %exits-with 1 %translate py %trargs --no-verify --member-invariants --recursive-modules --python-module-name ForeignPackage "%S/Inputs/git-issue-466-python-foreign-dotted.dfy" --output "%t-dotted/package" &> "%t-dotted-package.out"
-// RUN: %OutputCheck --file-to-check "%t-dotted-package.out" "%S/Inputs/git-issue-466-python-foreign-dotted-package.check"
+// RUN: %translate py %trargs --no-verify --member-invariants --recursive-modules --python-module-name ForeignPackage "%S/Inputs/git-issue-466-python-foreign-dotted.dfy" --output "%t-dotted/package" > "%t-dotted-package.out"
+// RUN: %OutputCheck --file-to-check "%t-dotted/package-py/_dafny_group_B.py" "%S/Inputs/git-issue-466-python-foreign-dotted-package.check"
 // Foreign types may inherit lower generated traits without importing higher foreign siblings there.
 // RUN: %run --no-verify --target py --member-invariants --recursive-modules "%S/Inputs/git-issue-466-python-foreign-lower.dfy" --input "%S/Inputs/git-issue-466-python-foreign-lower.py" --input "%S/Inputs/git-issue-466-python-foreign-lower-second.py" --output "%t-lower/py" > "%t-lower-py.out"
 // RUN: %OutputCheck --file-to-check "%t-lower-py.out" "%S/Inputs/git-issue-466-python-foreign-lower.check"
