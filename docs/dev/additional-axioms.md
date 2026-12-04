@@ -2193,3 +2193,36 @@ round trips and equal unboxings, boxed equality must verify. With unequal boxes
 but equal wrong-representation unboxings, `assert false` must fail. These cases
 use the actual emitted prelude and function axioms, with both native families;
 they exercise states that typed source function results cannot directly express.
+
+### Collection-valued results in explicit total agreement (issue 374)
+
+The explicit total-arrow `Pointwise` and `Equal` intrinsics still compared
+applications by raw boxed equality, while partial and heap-reading agreement
+already used `FunctionResultEqN`. Thus equivalent set, map, sequence or multiset
+results could fail to establish total `Pointwise`, even though the existing
+partial interface could establish their agreement.
+
+Reuse the same definitional alias at the explicit total comparison site, only
+under `--additional-axioms --function-collection-results`. For every pair of
+boxes, `FunctionResultEqN(x,y) <==> x == y`; substitution under the existing
+full-domain universal quantifier preserves that formula exactly. The guarded
+native collection instances described above are already theorems of the boxing
+and collection definitions. Total-arrow typing still supplies totality and empty
+reads, and exact domains remain mandatory for explicit extensionality. No
+allocation guard, argument domain, selector equation or extensionality premise
+changes. There is no new global axiom or source-introduction permission.
+
+The rule covers both introduction and projection of total `Pointwise`, and the
+pointwise premise supplying explicit `Equal`. With either option disabled, the
+previous boxed comparison is emitted. The automatic total-arrow equality rule
+is unchanged; heap-reading restriction, broader source admission, precompiled
+API packaging and the full M1/M2 qualification remain separate.
+
+`git-issue-374-total-collection-results.dfy` checks all six native collection
+families, captured reference inputs, arities zero, one, two and five, and
+projection from `Pointwise` back to application equality. Its source interface
+lemmas are checked too. Negative controls retain distinctions in set membership,
+map keys and values, sequence order and length, multiset multiplicity, exact
+domains, and the need for an explicit equality call. Three live `assert false`
+controls follow established equality and valid applications. Independent C# and
+JavaScript executions compare concrete results with fixed expected values.
