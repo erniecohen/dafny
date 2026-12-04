@@ -226,12 +226,30 @@ class default__:
         destination = early_output / (name.replace(".", "/") + ".py")
         destination.parent.mkdir(parents=True, exist_ok=True)
         text = path.read_text()
+        if name == "Foreign.__init__":
+            # Python's AttributeError prose varies across versions. Check the
+            # actual unavailable export and initialization state in the callback.
+            text = text.replace("_captured = _peer.default__", """try:
+    _captured = _peer.default__
+except AttributeError as error:
+    assert _peer.__name__ == 'Peer' and 'default__' not in vars(_peer), error
+    assert _peer.__spec__._initializing, error
+    raise RuntimeError('checked early callback before Peer.default__ export') from error
+""")
         if name == "Foreign.Nested":
             text = text.replace("class Box", "class Marker: pass\nclass Box")
-            text = text.replace("_captured = _peer.default__", "_unready = _peer.Unready\n_captured = _peer.default__")
+            text = text.replace("_captured = _peer.default__", """try:
+    _unready = _peer.Unready
+except AttributeError as error:
+    assert _peer.__name__ == 'Peer' and 'Unready' not in vars(_peer), error
+    assert _peer.__spec__._initializing, error
+    assert _peer.default__.Base() == 41, error
+    raise RuntimeError('checked early callback before Peer.Unready export') from error
+_captured = _peer.default__
+""")
         destination.write_text(text)
     errors = execute("early-cycle-runtime", early_output, directory / "link", 1)
-    assert "AttributeError:" in errors and "has no attribute" in errors and "Unready" in errors, errors
+    assert "RuntimeError: checked early callback before Peer.Unready export" in errors, errors
 
     # A dotted binding's implicit parent reports an absent attribute normally;
     # it must not try to import a nonexistent parent or a different package.

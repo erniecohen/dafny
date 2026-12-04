@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check native single-bit bodies, clients, live controls and serial mutations."""
 import argparse
+from native_test_shards import WidthShard, add_widths
 import csv
 import json
 from pathlib import Path
@@ -81,9 +82,11 @@ def main():
     parser.add_argument('--mutations-only', action='store_true')
     parser.add_argument('--resolver', choices=('legacy','refreshed','both'), default='both')
     parser.add_argument('--additional-axioms', action='store_true')
+    add_widths(parser)
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    shard = WidthShard(Path(__file__).stem, args.widths, out)
     exe = ['dotnet', str(args.dafny.resolve())] if args.dafny.suffix == '.dll' else [str(args.dafny.resolve())]
     common = ['--integer-bitwise', '--solver-path', str(args.z3.resolve()), '--cores', '2',
               '--standard-libraries:false', '--allow-warnings:false', '--show-snippets:false',
@@ -94,6 +97,8 @@ def main():
     records = []
 
     def verify(name, path, options=(), errors=(), mutation=False, wellformed=False, limit=2000000, expected_scopes=None):
+        options, errors = shard.prepare(name, path, options, errors)
+        expected_scopes = shard.expected(name, expected_scopes)
         csv_path = out / (name + '.csv')
         result = subprocess.run(exe + ['verify', str(path), *common, '--resource-limit', str(limit),
                                       '--log-format', 'csv;LogFileName='+str(csv_path), *options],
@@ -109,6 +114,7 @@ def main():
             assert actual == set(errors), (name,actual,errors,text)
         with csv_path.open(encoding='utf-8-sig') as stream:
             rows = list(csv.DictReader(stream))
+        shard.record(name, path, rows)
         assert rows and all(r['TestResult.Outcome'] in ('Passed','Failed') for r in rows), (name,rows)
         if wellformed:
             assert re.search(r'shift amount must not exceed|function precondition could not be proved',text), (name,text)
@@ -122,12 +128,13 @@ def main():
 
     modes = ('legacy','refreshed') if args.resolver == 'both' else (args.resolver,)
     if not args.mutations_only:
-        disabled = subprocess.run(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],
-                                  capture_output=True,text=True,timeout=600)
-        disabled_text = disabled.stdout+disabled.stderr
-        (out/'option-off.log').write_text(disabled_text)
-        assert disabled.returncode==2 and 'unresolved identifier: IntegerBitwiseModel' in disabled_text, disabled_text
-        records.append(dict(name='option-off',exit=2,scopes=0,failed=0))
+        if 8 in args.widths:
+            disabled = subprocess.run(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],
+                                      capture_output=True,text=True,timeout=600)
+            disabled_text = disabled.stdout+disabled.stderr
+            (out/'option-off.log').write_text(disabled_text)
+            assert disabled.returncode==2 and 'unresolved identifier: IntegerBitwiseModel' in disabled_text, disabled_text
+            records.append(dict(name='option-off',exit=2,scopes=0,failed=0))
         for mode in modes:
             options = ['--type-system-refresh:'+str(mode=='refreshed').lower()]
             verify(mode+'-bodies', LIBRARY, [*options,'--verify-included-files'], expected_scopes=1348)
@@ -147,6 +154,8 @@ def main():
             for i, header in enumerate(headers):
                 module = re.findall(r'module Std.Arithmetic.(\w+) \{',original[:header.start()])[-1]
                 name = header[1]
+                if not shard.owns(module):
+                    continue
                 end = headers[i+1].start() if i+1<len(headers) else len(original)
                 section = original[header.end():end]
                 for contract in re.finditer(r'^    (ensures|requires) (.+)$',section,re.M):
@@ -169,7 +178,7 @@ def main():
                         # Check that boundary without exploring the ill-formed body.
                         verify(site,path,[*options,'--boogie','/proc:*well-formedness*'],
                                wellformed=True)
-        assert len(records)==16*len(modes)
+        assert len(records)==4*len(args.widths)*len(modes)
     (out/'summary.json').write_text(json.dumps(records,indent=2)+'\n')
     print('Native bit-test checks passed')
 
