@@ -1057,6 +1057,7 @@ git-issues/git-issue-374-heap.dfy	0	15 verified, 0 errors
 git-issues/git-issue-374-partial-equality.dfy	0	17 verified, 0 errors
 git-issues/git-issue-374-pointwise-intrinsic.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-374-reference-preconditions.dfy	0	9 verified, 0 errors
+git-issues/git-issue-374-sequence-reads.dfy	0	15 verified, 0 errors
 git-issues/git-issue-374.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-3792.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-3804.dfy	4	2 verified, 6 errors	9,20,22,31,48,69
