@@ -913,6 +913,7 @@ git-issues/git-issue-193-popcount-source.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-reference-laws.dfy	0	6 verified, 0 errors	
 git-issues/git-issue-193-rotation-bit-source.dfy	0	27 verified, 0 errors
 git-issues/git-issue-193-runtime-csharp.dfy	0	25 verified, 0 errors
+git-issues/git-issue-193-runtime-java.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-runtime-python.dfy	0	15 verified, 0 errors
 git-issues/git-issue-1957.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-1958.dfy	4	6 verified, 12 errors	13,18,32,36,56,61,65,70,77,81,104,167
@@ -1288,6 +1289,7 @@ git-issues/git-issue-6537.dfy	0	2 verified, 0 errors
 git-issues/git-issue-659.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-659b.dfy	2		19,36
 git-issues/git-issue-659e.dfy	2		17,30
+git-issues/git-issue-663-bitvector-lambda.dfy	0	9 verified, 0 errors
 git-issues/git-issue-663.dfy	1		
 git-issues/git-issue-664.dfy	4	0 verified, 4 errors	13,15,17,19
 git-issues/git-issue-666.dfy	2		67
