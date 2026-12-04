@@ -2081,6 +2081,33 @@ successful extensionality and application. Translation controls inspect the
 checked heap and compare option-off and excluded source shapes. Resolver unit
 tests also check that generic substitution does not broaden eligibility.
 
+### Bitvector fields in all-heaps source introduction (issue 374)
+
+The existing all-heaps check admits unrefined `int`, `real` and `bool` mutable
+fields because their native unboxing is total even when the heap is not good.
+An unrefined `bvW` field has the same property: for positive widths its unboxing
+has the native Boogie bitvector sort, whose every value is a member of `bvW`;
+the existing bitvector membership and allocation axioms have no heap-goodness
+premise. No new membership axiom is needed. Width zero is excluded: `Bv0` is
+represented by Boogie `int`, so total native bitvector unboxing does not justify
+its singleton source semantics in an arbitrary heap.
+
+It is therefore sound to admit an unrefined bitvector field to the same stronger
+source check. That check still proves reads, range, guarded body and result
+well-formedness in an arbitrary heap before exporting any permissions or range
+equation. In particular, division, shift, conversion, null-dereference and
+result constraints must still be proved there. No arbitrary raw heap box is
+asserted to equal the boxing of its unboxing. The rule is about the native
+field value, not representation canonicity.
+
+Both the field declaration's original type and the selected expression's type
+must normalize, retaining constraints, to an actual positive-width
+`BitvectorType`. A subset type or newtype over bitvectors does not qualify; nor does a generic field that
+becomes a bitvector after substitution. A non-good heap need not satisfy such
+source refinements. This admission remains gated by both `--additional-axioms`
+and `--heap-free-lambda-facts`, and adds no automatic equality rule or change to
+the full all-heaps `Pointwise` premise.
+
 ### Collection-valued heap-reading results (issue 374)
 
 The heap-reading `Pointwise` premise previously compared defined results with

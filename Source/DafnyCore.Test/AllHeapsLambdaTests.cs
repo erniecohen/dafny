@@ -12,6 +12,57 @@ public class AllHeapsLambdaTests {
   [Theory]
   [InlineData(false)]
   [InlineData(true)]
+  public async Task BitvectorEligibilityRetainsRefinementsAndOriginalFieldTypes(bool refresh) {
+    var source = """
+      type Byte = bv8
+      type Nonzero = n: bv8 | n != 0 witness 1
+      newtype Wrapped = n: bv8 | n != 0 witness 1
+      class Bits<T> {
+        var plain: bv8
+        var zero: bv0
+        var alias: Byte
+        var refined: Nonzero
+        var wrapped: Wrapped
+        var generic: T
+        constructor(v: T) { generic := v; }
+      }
+      function Plain(c: Bits<bv8>): () ~> bv8 { () reads c => c.plain + 1 }
+      function Zero(c: Bits<bv8>): () ~> bv0 { () reads c => c.zero + 0 }
+      function Alias(c: Bits<bv8>): () ~> bv8 { () reads c => c.alias + 1 }
+      function Refined(c: Bits<bv8>): () ~> bv8 { () reads c => c.refined + 1 }
+      function WrappedField(c: Bits<bv8>): () ~> Wrapped { () reads c => c.wrapped }
+      function Instantiated(c: Bits<bv8>): () ~> bv8 { () reads c => c.generic + 1 }
+      function Generic<T>(c: Bits<T>): () ~> T { () reads c => c.generic }
+      """;
+    // The legacy resolver only supports numeric newtype bases.
+    if (!refresh) {
+      source = source.Replace("newtype Wrapped = n: bv8", "newtype Wrapped = n: int");
+    }
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync(source, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    foreach (var function in functions) {
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(function.Name is "Plain" or "Alias",
+        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> {
+            [function.TypeArgs.Single()] = new BitvectorType(program.Options, 8)
+          });
+        var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
+        Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+      }
+    }
+    Assert.Equal(7, functions.Count);
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
   public async Task EligibilityRetainsSourceSignatures(bool refresh) {
     var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
       class Cell<T> { var x: int
