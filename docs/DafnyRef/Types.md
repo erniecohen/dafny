@@ -1863,9 +1863,11 @@ stronger than agreement in source-accessible states; a failure to prove it does
 not establish inequality. Supported source lambdas can additionally use
 `--heap-free-lambda-facts` with `--additional-axioms`: the verifier checks them
 under the unrestricted heap domain before exporting the corresponding facts.
-Universal and existential quantifiers and set/map comprehensions over
-allocation-independent domains and sequence reads frames are supported; source-bound provenance keeps reference-containing generic binders
-excluded even after instantiation.
+Supported constructs include universal and existential quantifiers and set/map
+comprehensions over allocation-independent domains, sequence and multiset reads
+frames, and formation of multisets from finite sets or sequences. Source-bound
+provenance keeps reference-containing generic binders excluded even after
+instantiation.
 See [the checked introduction rule](../dev/additional-axioms.md#checked-all-heaps-source-introduction-issue-374)
 for its conservative expression and call restrictions.
 
