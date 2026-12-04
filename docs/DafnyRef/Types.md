@@ -1835,7 +1835,7 @@ for the checked interface and its scope.
 
 The hidden, default-off `--function-collection-results` option, together with
 `--additional-axioms`, can expose existing collection equality rules while checking
-the heap-independent partial-function or heap-reading `Pointwise` premise. It
+the explicit total, heap-independent partial-function or heap-reading `Pointwise` premise. It
 preserves boxed Leibniz equality, exact domains and preconditions; it does not authorize calls
 outside the common precondition. Finite/infinite sets and maps, sequences and
 multisets are supported.

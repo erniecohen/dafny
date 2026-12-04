@@ -124,6 +124,12 @@ definitions are known only in allocated or reachable heaps may not establish
 this stronger premise. There is no heap-reading `Restrict` helper and no new
 automatic equality rule.
 
+For total arrows, `--additional-axioms --function-collection-results` also
+exposes the existing native collection equalities in explicit `Pointwise` and
+`Equal`. Exact domains and agreement at every correctly typed argument remain
+required. This does not change the automatic total-arrow equality rule. See
+[the total-agreement derivation](../../../docs/dev/additional-axioms.md#collection-valued-results-in-explicit-total-agreement-issue-374).
+
 With `--additional-axioms`, the hidden `--function-collection-results` option
 also exposes native finite/infinite set/map, sequence and multiset equality
 while proving heap-reading `Pointwise`. It preserves the same all-heaps
