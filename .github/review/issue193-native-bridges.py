@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check native Boolean bridges, included proofs, and live controls."""
 import argparse
+from native_test_shards import WidthShard, add_widths
 import csv
 import json
 from pathlib import Path
@@ -97,9 +98,11 @@ def main():
     parser.add_argument('--mutations', action='store_true')
     parser.add_argument('--mutations-only', action='store_true')
     parser.add_argument('--mutation-filter', default='')
+    add_widths(parser)
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    shard = WidthShard(Path(__file__).stem, args.widths, out)
     exe = ['dotnet', str(args.dafny.resolve())] if args.dafny.suffix == '.dll' else [str(args.dafny.resolve())]
     common = ['--integer-bitwise', '--solver-path', str(args.z3.resolve()), '--cores', '2',
               '--standard-libraries:false', '--allow-warnings:false', '--show-snippets:false',
@@ -110,6 +113,7 @@ def main():
     records = []
 
     def verify(name, path, extra=(), expected_lines=(), mutation=False, guard=False, limit=200000):
+        extra, expected_lines = shard.prepare(name, path, extra, expected_lines)
         log = out / (name + '.csv')
         result = subprocess.run(exe + ['verify', str(path), *common, '--resource-limit', str(limit),
                                      '--log-format', 'csv;LogFileName=' + str(log), *extra],
@@ -129,6 +133,7 @@ def main():
             assert actual == set(expected_lines), (name, actual, expected_lines, text)
         with log.open(encoding='utf-8-sig') as stream:
             rows = list(csv.DictReader(stream))
+        shard.record(name, path, rows)
         assert rows and all(r['TestResult.Outcome'] in ('Passed', 'Failed') for r in rows), (name, rows)
         record = dict(name=name, exit=result.returncode, scopes=len(rows),
                       failed=sum(r['TestResult.Outcome'] == 'Failed' for r in rows))
@@ -157,6 +162,8 @@ def main():
         path = out / 'mutation.dfy'
         for i, header in enumerate(headers):
             width, name = rules[i]
+            if not shard.owns(width):
+                continue
             end = headers[i+1].start() if i+1 < len(headers) else len(original)
             section = original[header.start():end]
             contracts = list(re.finditer(r'^    (ensures|requires) (.+)$', section, re.M))
