@@ -3095,7 +3095,8 @@ and what information it produces about the verification process.
   With `--additional-axioms`, a separate bounded rule also checks supported
   field-reading lambdas in an arbitrary translated heap, without assuming
   goodness, succession or argument allocation. It supports plain `int`, `real`
-  and `bool` fields, reads frames given by references or finite sets,
+  and `bool` fields and unrefined positive-width bitvector fields, reads frames
+  given by references or finite sets,
   and heap-independent static calls with reference-free
   source signatures and actual arguments. The checked facts can establish the
   full `Std.HeapFunctionDomains.Pointwise` premise. Refined fields, previous
