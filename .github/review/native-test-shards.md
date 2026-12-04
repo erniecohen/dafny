@@ -12,7 +12,8 @@ also runs there once. Included proof bodies are partitioned along with clients;
 merely partitioning the callers would leave most of the repeated work intact.
 Generated control files keep their original declarations and line numbers.
 Boogie's repeated `/proc` filters select their bodies without rewriting proofs
-or changing any contracts. Each shard checks its exact error-line set and its
+or changing any contracts. `/noProc` exclusions remove indexed-name prefix
+overlaps; a guard rejects exclusions that could remove a selected member. Each shard checks its exact error-line set and its
 passed/failed scope counts by width. The catalog fingerprints the input closure
 so an input change requires an explicit recount. Runtime scaffolding is generated
 per width; its arithmetic oracle vectors are unchanged.

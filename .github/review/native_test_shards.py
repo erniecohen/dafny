@@ -5,6 +5,7 @@ Common support belongs to width 8; a native module belongs to its named width.
 The default remains the original, unfiltered qualification run.
 """
 import argparse
+from fnmatch import fnmatchcase
 from collections import Counter
 import hashlib
 import json
@@ -141,6 +142,14 @@ class WidthShard:
         modules(path, '--verify-included-files' in options)
         assert patterns, (self.driver, name, self.widths)
         filters = [v for pattern in sorted(patterns) for v in ('--boogie', '/proc:'+pattern)]
+        # Indexed witness names may be prefixes of other widths' witnesses.
+        # Exclude only actual overmatches, and check that no selected member
+        # could be excluded in turn. Counts below check the verifier's result.
+        excluded = {'*'+n+'*' for n, w, _, _ in members if w not in self.widths
+                    and any(fnmatchcase(n+' (correctness)', p) for p in patterns)}
+        assert not any(fnmatchcase(n+' (correctness)', p) for n in selected for p in excluded), \
+            (self.driver, name, 'ambiguous control-name prefixes')
+        filters += [v for pattern in sorted(excluded) for v in ('--boogie', '/noProc:'+pattern)]
         selected_errors = {line for line in errors
                            if any(start <= line < end and member in selected
                                   for member, _, start, end in members)}

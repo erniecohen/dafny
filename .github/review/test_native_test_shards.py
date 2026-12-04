@@ -41,6 +41,26 @@ class NativeWidthShardTests(unittest.TestCase):
                             'lemma False16() { T16.WordRoundTrip(0); assert false; }\n')
             self.assertEqual(source_members(path)[0][:2], ('False16', 64))
 
+    def test_indexed_witness_prefix_does_not_select_other_widths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'clients.dfy'
+            path.write_text('import C1 = Std.Arithmetic.IntegerBitwiseNativeDivision8\n'
+                            'import C10 = Std.Arithmetic.IntegerBitwiseNativeDivision16\n'
+                            'lemma Witness1() { C1.Divide(1,1); }\n'
+                            'lemma Witness10() { C10.Divide(1,1); }\n')
+            shard = WidthShard('issue193-native-division', (8,), tmp)
+            shard.catalog = {'case': {'source_hash': source_hash(path),
+                                      'counts': {'8': {'Passed': 1}, '16': {'Passed': 1}}}}
+            options, _ = shard.prepare('case', path, [], [])
+            self.assertIn('/proc:*Witness1*', options)
+            self.assertIn('/noProc:*Witness10*', options)
+            path.write_text(path.read_text()+
+                            'import C100 = Std.Arithmetic.IntegerBitwiseNativeDivision8\n'
+                            'lemma Witness100() { C100.Divide(1,1); }\n')
+            shard.catalog['case']['source_hash'] = source_hash(path)
+            with self.assertRaisesRegex(AssertionError, 'ambiguous control-name prefixes'):
+                shard.prepare('case', path, [], [])
+
     def test_missing_extra_and_changed_input_checks_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'clients.dfy'
