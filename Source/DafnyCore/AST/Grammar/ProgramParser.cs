@@ -124,10 +124,10 @@ public class ProgramParser {
       DafnyMain.MaybePrintProgram(program, options.DafnyPrintFile, false);
 
       // Capture the original program text before resolution
-      // if we're building a .doo file.
+      // for a .doo or proof-preserving source output.
       // See comment on LibraryBackend.DooFile.
       // Also under a modular termination trust list, whose premise digests need the retained text.
-      if (program.Options.Backend is LibraryBackend ||
+      if (program.Options.Backend is LibraryBackend or DafnySourceBackend ||
           DafnyCore.ModularTerminationTrustList.Selected(program.Options) != null) {
         program.AfterParsingClone = new Program(new Cloner(true), program);
       }

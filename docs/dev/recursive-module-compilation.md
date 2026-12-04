@@ -466,8 +466,9 @@ through it https://github.com/erniecohen/dafny/pull/533, and through that
 https://github.com/erniecohen/dafny/pull/529. Python foreign linkage is described
 above. Its remaining foreign-initialization boundary is an import that demands a
 generated declaration still being defined; ordinary dotted extern dependencies
-outside groups retain their package restriction. C++ and resolved Dafny remain
-rejected for the capability reasons below.
+outside groups retain their package restriction. C++ and the compiled-DAST `dfy`
+target remain rejected for the capability reasons below. The separate
+proof-preserving `dfy-source` mode is qualified below.
 This milestone does not complete issue 466.
 
 
@@ -721,12 +722,53 @@ program or execution pipeline on which to compare the required runtime behavior.
 
 The regression checks a specific group diagnostic for both source and archive
 inputs, and an acyclic control checks the current printer-placeholder failure.
-Implementing a real printer and defining an executable round trip that preserves
-group identities, defaults, refinement and archive references must precede
-qualification. Neither a successful DAST construction nor the inherited runner's
+Its compiled-DAST printer remains unimplemented. The separate proof-preserving
+source mode below qualifies a source round trip without changing that target. Neither a successful DAST construction nor the inherited runner's
 success status would establish a runtime comparison.
 
 Both decisions retain the existing admission check before target emission and
 native compilation. Unknown targets retain the generic diagnostic. No verifier
 rule, fact, axiom, trusted assumption or obligation producer changes. With the
 option off, the existing emission and diagnostics remain unchanged.
+
+
+## Proof-preserving Dafny source output
+
+The experimental hidden `translate dfy-source` subcommand is a separate opt-in
+mode. It serializes the pre-resolution source snapshot using the existing source
+printer, retaining contracts, ghost statements, loop specifications, subset
+constraints, export sets and refinements. All parsed modules are retained,
+including `{:compile false}` proof dependencies and modules loaded from libraries.
+No DAST lowering, main wrapper, verification suppression or new proof fact is used.
+
+For example:
+
+```text
+dafny translate dfy-source --type-system-refresh --member-invariants --recursive-modules input.dfy --output printed
+dafny verify --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy
+dafny run --target cs --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy
+```
+
+The output directory prevents the default output name from overwriting its input.
+`build --target dfy-source` also emits source; `run --target dfy-source` rejects
+direct execution. Re-verify and run the emitted file explicitly. Use the same
+language and verification options and any external dependencies on each pass.
+Source output does not retain an archive's trust status or manifest: included
+library bodies are checked again as source. If standard-library modules were
+expanded, use `--standard-libraries:false` on the next pass to avoid duplicates.
+Native compilation ownership options (`--outer-module` and translation records)
+are rejected rather than changing source identities. The existing `dfy` target
+and its placeholder/admission diagnostics are unchanged.
+
+The source round-trip regression covers three-member function recursion,
+out-of-order constants, mutually recursive datatypes, defaults and witnesses,
+traits, refinements, abstract groups, archive inputs and library dependencies.
+Its additional fixture retains pre/postconditions, a subset constraint, loop
+invariants/decreases, an export view and a non-compilable ghost proof module.
+Original and emitted programs are verified and executed independently; the
+runtime matrix also uses Go as an independent backend. Fresh/cold/warm/oracle
+verification compares per-VC outcomes and resource counts, and repeated emission
+under the resolution oracle must remain byte-identical. Incorrect-result and
+reachable-false assertions survive deliberate unverified emission. A manually
+contract-erased division example fails re-verification, demonstrating why the
+compiled-DAST target cannot substitute for source preservation.
