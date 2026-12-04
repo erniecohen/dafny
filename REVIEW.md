@@ -1631,3 +1631,24 @@ constraint is true. The release
 note is `docs/dev/news/516.fix`. `git-issue-516-member-invariants.dfy` covers
 inherited and local member invariants, a round-trip witness, and failing
 downcasts, constraints, invariants and a reachable false assertion.
+
+## Implementation resource totals
+
+The repair for https://github.com/erniecohen/dafny/issues/659 widens Dafny's
+implementation log entries and live/cached IDE aggregates to 64-bit integers.
+JSON and text logs, CLI performance summaries (including rounding), and
+`measure-complexity` sum per-batch counts in that type too. Per-batch counts,
+verification conditions, outcomes and output field names are unchanged.
+Synthetic-statistic unit and IDE tests cross `int.MaxValue` without requiring
+billions of solver steps. Driving the overflow with a real-solver lit test
+would require a costly and solver-sensitive workload, so the boundary cases
+are unit tests of the aggregation and reporting paths. Real-verifier controls
+separately retain successful proofs and rejection of `assert false`.
+
+Dependency adoption is a separate prerequisite to completing this repair:
+Boogie's implementation-total fix must be released on `review/3.5.5`, then this
+change must update the package version in `Source/DafnyCore/DafnyCore.csproj`
+and `dotnet-tools.json`, the release URL in `Scripts/fetch-boogie-packages.sh`,
+and `Scripts/boogie-packages.sha256` from that release's published `SHA256SUMS`.
+Until those assets exist, the existing checksum-pinned release remains selected;
+no locally built package checksum substitutes for a published release artifact.
