@@ -883,6 +883,7 @@ git-issues/git-issue-193-popcount-source.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-reference-laws.dfy	0	6 verified, 0 errors	
 git-issues/git-issue-193-rotation-bit-source.dfy	0	27 verified, 0 errors
 git-issues/git-issue-193-runtime-csharp.dfy	0	25 verified, 0 errors
+git-issues/git-issue-193-runtime-python.dfy	0	15 verified, 0 errors
 git-issues/git-issue-1957.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-1958.dfy	4	6 verified, 12 errors	13,18,32,36,56,61,65,70,77,81,104,167
 git-issues/git-issue-1963a.dfy	2		12
