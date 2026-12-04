@@ -200,12 +200,19 @@ module Controls {
 
     # A real class-definition cycle still cannot return an unfinished class.
     unready = write('unready.py', native_text.replace('_companion = _peer.default__',
-                                                     '_unready = _peer.Ready\n_companion = _peer.default__'))
+                                                     '''try:
+    _unready = _peer.Ready
+except AttributeError as error:
+    assert _peer.__name__ == 'Peer' and 'Ready' not in vars(_peer), error
+    assert _peer.__spec__._initializing, error
+    assert _peer.default__.Seed() == 41, error
+    raise RuntimeError('checked early callback before Peer.Ready export') from error
+_companion = _peer.default__'''))
     run('unready', ['translate', 'py'], [source], ['--no-verify', '--include-runtime',
         '--output', directory / 'unready'])
     shutil.copyfile(unready, directory / 'unready-py/Foreign.py')
     output = invoke('unready-runtime', [sys.executable, directory / 'unready-py'], 1)
-    assert 'AttributeError:' in output and 'has no attribute' in output and 'Ready' in output, output
+    assert 'RuntimeError: checked early callback before Peer.Ready export' in output, output
     print('Completed Python exports retain class, constructor and companion identities during native initialization.')
     print('Independent C# source, archive and separate-package runtime comparisons passed.')
     print('8 negative/vacuity assertions, unfinished-class, missing-export and option-off controls passed.')
