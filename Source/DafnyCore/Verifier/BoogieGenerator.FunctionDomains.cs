@@ -310,7 +310,8 @@ public partial class BoogieGenerator {
       BplForall(vars, BplTrigger(eq), BplIff(eq, Bpl.Expr.Eq(x, y))), "boxed function result equality"));
     foreach (var (type, equality) in new[] {
                (Predef.SetType, BuiltinFunction.SetEqual), (Predef.ISetType, BuiltinFunction.ISetEqual),
-               (Predef.MapType, BuiltinFunction.MapEqual), (Predef.IMapType, BuiltinFunction.IMapEqual)
+               (Predef.MapType, BuiltinFunction.MapEqual), (Predef.IMapType, BuiltinFunction.IMapEqual),
+               (Predef.SeqType, BuiltinFunction.SeqEqual), (Predef.MultiSetType, BuiltinFunction.MultiSetEqual)
              }) {
       var cx = ApplyUnbox(tok, x, type);
       var cy = ApplyUnbox(tok, y, type);
