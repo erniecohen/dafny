@@ -9,6 +9,7 @@ ghost function GenericBinder<T>(c: Cell, xs: seq<T>): () ~> bool {
 function RefinedField(c: Cell, xs: seq<int>): () ~> bool {
   () reads c => forall i | 0 <= i < |xs| :: c.n >= 0
 }
+// Refined fields remain excluded inside comprehensions.
 function Comprehension(c: Cell, xs: seq<int>): () ~> set<int> {
-  () reads c => set i | 0 <= i < |xs| :: c.x + xs[i]
+  () reads c => set i | 0 <= i < |xs| :: c.n + xs[i]
 }

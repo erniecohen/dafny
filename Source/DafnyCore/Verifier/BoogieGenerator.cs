@@ -4126,9 +4126,11 @@ namespace Microsoft.Dafny {
           function.Ins.All(formal => !formal.Type.MayShowReferences) &&
           !call.Type.MayShowReferences && call.Args.All(argument => !argument.Type.MayShowReferences):
           break;
-        case QuantifierExpr quantifier when HasHeapIndependentComprehensionDomain(quantifier):
+        case ComprehensionExpr comprehension when
+          comprehension is QuantifierExpr or SetComprehension or MapComprehension &&
+          HasHeapIndependentComprehensionDomain(comprehension):
           // The source and instantiated bound domains do not observe allocation.
-          // Check all children (including attributes and split quantifiers) below
+          // Check all children (including map keys, attributes and split quantifiers) below
           // in the same arbitrary heap as the enclosing lambda.
           break;
         case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
