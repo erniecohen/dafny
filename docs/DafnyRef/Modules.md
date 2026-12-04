@@ -1269,11 +1269,14 @@ a static function qualifier uses an underscore before the member. For example,
 `{:extern "Members.ForeignOps", "other"}` on a function calls
 `Members.ForeignOps_other(...)`.
 
-Foreign group imports are deferred until an export is used. When that first use
-occurs inside a generated callable, generated siblings have initialized and
-foreign-module initialization may call them. An import needed to define a class
-can still form an initialization cycle: foreign code must defer any callback that
-demands a generated declaration which is still being defined.
+Foreign group imports are deferred until an export is used. Generated group
+wrappers expose declarations that have finished initialization, including during
+a foreign import needed to define a class. Module-level function companions are
+defined before classes, so foreign initialization may call their ready functions.
+The called function must not demand another declaration that is still unfinished.
+Such a genuine class-definition cycle still requires foreign code to defer its
+callback. Export lookup returns the actual generated class or callable; it does
+not substitute temporary classes or change native bases.
 
 With `--python-module-name`, place foreign files inside the producer's package.
 Dotted foreign group names retain their public spelling and resolve relative to

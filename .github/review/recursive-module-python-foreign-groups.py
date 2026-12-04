@@ -156,6 +156,8 @@ class default__:
     def install(package, output, files):
         target = directory / "link" / package.replace(".", "/")
         target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            shutil.rmtree(target)
         shutil.move(str(output) + "-py", target)
         for name, path in files.items():
             destination = target / (name.replace(".", "/") + ".py")
@@ -236,9 +238,18 @@ except AttributeError as error:
 """)
         if name == "Foreign.Nested":
             text = text.replace("class Box", "class Marker: pass\nclass Box")
+            text = text.replace("_captured = _peer.default__", """try:
+    _unready = _peer.Unready
+except AttributeError as error:
+    assert _peer.__name__ == 'Peer' and 'Unready' not in vars(_peer), error
+    assert _peer.__spec__._initializing, error
+    assert _peer.default__.Base() == 41, error
+    raise RuntimeError('checked early callback before Peer.Unready export') from error
+_captured = _peer.default__
+""")
         destination.write_text(text)
     errors = execute("early-cycle-runtime", early_output, directory / "link", 1)
-    assert "RuntimeError: checked early callback before Peer.default__ export" in errors, errors
+    assert "RuntimeError: checked early callback before Peer.Unready export" in errors, errors
 
     # A dotted binding's implicit parent reports an absent attribute normally;
     # it must not try to import a nonexistent parent or a different package.
