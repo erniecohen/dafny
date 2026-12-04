@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using DafnyCore.Backends.Python;
 using DafnyCore.Options;
 using JetBrains.Annotations;
@@ -67,9 +68,18 @@ namespace Microsoft.Dafny.Compilers {
 
     // Key: Fully-qualified module name with python-module-name/outer-module
     // Value: Dafny-generated Python module name without python-module-name/outer-module
-    // This separation is used to identify nested extern modules,
-    //   which currently cannot be used with python-module-name/outer-module.
+    // Ordinary dotted extern imports retain their package restriction. Foreign
+    // recursive-group bindings instead use the separately qualified lazy tree.
     private readonly Dictionary<string, string> Imports = new Dictionary<string, string>();
+    private readonly HashSet<string> ForeignImports = new();
+
+    private sealed class ForeignImport {
+      public string Path;
+      public readonly SortedDictionary<string, ForeignImport> Children = new(StringComparer.Ordinal);
+
+      public string Expression() => $"_dafny_lazy_module({(Path == null ? "None" : JsonSerializer.Serialize(Path))}, " +
+        "{" + string.Join(", ", Children.Select(child => $"{JsonSerializer.Serialize(child.Key)}: {child.Value.Expression()}")) + "})";
+    }
 
     private sealed class GroupEmission {
       public ConcreteSyntaxTree File;
@@ -218,14 +228,6 @@ namespace Microsoft.Dafny.Compilers {
     };
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
       HasRecursiveGroups = program.RawModules().Any(module => module.RecursiveGroup != null);
-      if (PythonModuleMode) {
-        foreach (var group in program.CompileModules.Select(module => module.RecursiveGroup).OfType<RecursiveModuleGroup>().Distinct()) {
-          if (GroupMembers(group).All(module => !ProgramResolver.ShouldCompile(module))) {
-            Reporter.Error(MessageSource.Compiler, GroupMembers(group).First().Origin,
-              "Python package translation of a recursive module group with every member marked '{:compile false}' is not yet supported");
-          }
-        }
-      }
       wr.WriteLine($"# Dafny program {program.Name} compiled into Python");
       if (Options.IncludeRuntime) {
         EmitRuntimeSource("DafnyRuntimePython", wr);
@@ -367,8 +369,8 @@ namespace Microsoft.Dafny.Compilers {
       var translatedRecord = program.Compilation.AlreadyTranslatedRecord;
       translatedRecord.OptionsByModule.TryGetValue(module.FullDafnyName, out var moduleOptions);
       if (moduleOptions == null && IsForeignGroupModule(module)) {
-        // A wholly omitted module has no translation-record row of its own.
-        // Its complete producer group still records the package at a compiled sibling.
+        // Older producer records omit wholly foreign members. Recover their package
+        // from a compiled sibling when that record has no dedicated row.
         moduleOptions = GroupMembers(module.RecursiveGroup)
           .Select(sibling => translatedRecord.OptionsByModule.GetValueOrDefault(sibling.FullDafnyName))
           .FirstOrDefault(options => options != null);
@@ -390,7 +392,10 @@ namespace Microsoft.Dafny.Compilers {
         if (program.Compilation.UrisToCompile.Contains(module.Origin.Uri)) {
           dependencyPythonModuleName = PythonModuleMode ? PythonModuleName + "." : "";
         }
-        Imports.TryAdd(dependencyPythonModuleName + dependencyCompileName, dependencyCompileName);
+        var importPath = dependencyPythonModuleName + module.GetCompileName(Options);
+        var localName = string.Join('.', module.GetCompileName(Options).Split('.').Select(PublicModuleIdProtect));
+        Imports.TryAdd(importPath, localName);
+        ForeignImports.Add(importPath);
         return;
       }
       // Don't import an empty module.
@@ -415,6 +420,9 @@ namespace Microsoft.Dafny.Compilers {
         wr.WriteLine($"import {(PythonModuleMode ? PythonModuleName + "." + DafnyDefaultModule : DafnyDefaultModule)} as {DafnyDefaultModule}");
       }
       foreach (var module in Imports) {
+        if (ForeignImports.Contains(module.Key)) {
+          continue;
+        }
         if (module.Value.Contains(".")) {
           // This code branch only applies to extern modules. (ex. module {:extern "a.b.c"})
           // If module.Value has `.`s in it, it is a nested extern module.
@@ -466,6 +474,47 @@ namespace Microsoft.Dafny.Compilers {
           // non-nested extern module `E` ==> `import X.Y.E as E` (outer-module prefix not applied to externs)
           // nested extern modules not supported with python-module-name/outer-module prefixes.
           wr.WriteLine($"import {module.Key} as {module.Value}");
+        }
+      }
+      var foreignRoots = new ForeignImport();
+      foreach (var module in Imports.Where(module => ForeignImports.Contains(module.Key))) {
+        var node = foreignRoots;
+        foreach (var segment in module.Value.Split('.')) {
+          if (!node.Children.TryGetValue(segment, out var child)) {
+            child = new ForeignImport();
+            node.Children.Add(segment, child);
+          }
+          node = child;
+        }
+        node.Path = module.Key;
+      }
+      // An ordinary acyclic owner can share a namespace prefix with foreign
+      // group children. Preserve its exports when replacing that prefix binding.
+      foreach (var module in Imports.Where(module => !ForeignImports.Contains(module.Key))) {
+        var node = foreignRoots;
+        foreach (var segment in module.Value.Split('.')) {
+          if (!node.Children.TryGetValue(segment, out node)) {
+            break;
+          }
+        }
+        if (node != null) {
+          node.Path ??= module.Key;
+        }
+      }
+      if (foreignRoots.Children.Count > 0) {
+        // Resolve foreign exports on first use, after generated class definitions
+        // and wrapper exports are available. Native module objects remain cached by
+        // Python's ordinary importer; exported classes and callables are not copied.
+        var factory = wr.NewBlockPy("def _dafny_lazy_module(path, children):");
+        var proxy = factory.NewBlockPy("class Module:");
+        var lookup = proxy.NewBlockPy("def __getattribute__(self, name):");
+        lookup.NewBlockPy("if name in children:").WriteLine("return children[name]");
+        lookup.NewBlockPy("if path is None:").WriteLine("raise AttributeError(name)");
+        lookup.WriteLine("from importlib import import_module");
+        lookup.WriteLine("return getattr(import_module(path), name)");
+        factory.WriteLine("return Module()");
+        foreach (var root in foreignRoots.Children) {
+          wr.WriteLine($"{root.Key} = {root.Value.Expression()}");
         }
       }
       if (moduleName != null) {

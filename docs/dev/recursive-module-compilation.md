@@ -215,22 +215,34 @@ functions with a two-argument extern qualifier retain Python's underscore
 separator, while static methods retain the dot separator.
 
 A group's foreign interfaces are registered before its implementation file's
-imports are emitted, after lower dependencies have been generated. This is necessary even when the foreign member appears
-later in compilation order. Generated siblings use module-qualified references
-to foreign declarations and datatype constructors. Foreign files must defer
-imports of generated siblings until their callables execute: importing a wrapper
-and reading its classes during foreign-module initialization can re-enter a
-partially initialized implementation. This is a foreign-code initialization
+imports are emitted, after lower dependencies have been generated. This is
+necessary even when the foreign member appears later in compilation order.
+Generated siblings use module-qualified references to foreign declarations and
+datatype constructors. Foreign imports are resolved on first export use through
+private bindings. Python's ordinary importer caches the actual module; its
+exported classes and callables are returned unchanged. A dotted binding preserves
+its prefix tree, including an owner that has both its own exports and foreign
+children. An ordinary acyclic owner sharing that prefix retains its exports. An
+implicit prefix reports absent attributes without importing a nonexistent module.
+
+Deferring imports allows foreign initialization to call generated siblings when
+the first export use happens inside a generated callable, after the group's
+implementation and wrapper exports have been defined. It does not invent values
+for unfinished declarations. If defining a generated class first needs a foreign
+base, and initializing that base demands the unfinished class or wrapper, foreign
+code must defer that callback itself. This remains a foreign-code initialization
 requirement, not an extra verifier assumption.
 
 Ordinary builds copy foreign files supplied with `--input` using the existing
 backend convention. For package translation, place those files in the generated
-package. Package-mode source compilation imports them in the current package.
-A separate client imports the package recorded by the producer. A wholly
-omitted module has no record row, so its compiled sibling supplies the group's
-package. Package translation of a wholly omitted group remains explicitly
-unsupported, as do the existing dotted extern names in package mode. Ordinary
-foreign dependencies below a group keep their existing lowering.
+package. Dotted foreign group owners use package-qualified import paths while
+retaining their ordinary names inside generated code. A separate client uses the
+producer's translation record. The Python backend records translation options for
+omitted group members in the current source scope, including groups with no
+generated sibling. Already translated library members are excluded from that
+record, so a packaged client cannot claim its producer's foreign modules.
+Ordinary foreign dependencies outside groups keep their existing lowering and
+package restrictions.
 
 `git-issue-466-python.dfy` compares Python with C# for every runtime case of the
 Java fixture: source execution, both wrapper-erasure settings, scheduled
@@ -251,8 +263,19 @@ foreign-module execution with C#, constructs a foreign datatype, tests renamed
 classes and members and explicit static qualifiers, exercises callbacks through
 each group, inherits a lower generated trait in two foreign modules, and runs
 both a complete archive input and a separately translated
-client using the producer's package and translation record. Its negative control
-rejects a wholly omitted group in package mode.
+client using the producer's package and translation record.
+`git-issue-466-python-foreign-groups.dfy` qualifies wholly omitted producers,
+dotted foreign owners with shared prefixes, and callbacks executed during native
+module initialization. Independent C# comparisons cover source builds, both
+wrapper settings, scheduled resolution, refinements, foreign class/trait identity,
+complete archive inputs and separate packages. A package containing only a wholly
+omitted group is linked through its own translation record. The consumer's record
+must not claim the producer's omitted modules. Incorrect-result and reachable
+false assertions fail with additional axioms off and on. Wrong package metadata,
+an early class-definition cycle, an absent namespace attribute and option-off
+cycles retain negative controls. A full foreign hierarchy still cannot receive a
+modular-termination library certificate; archive comparisons use its concrete
+variant and retain that certificate rejection. No library admission rule changes.
 
 This extends an opt-in compilation feature. It changes no verifier rule,
 verification condition, axiom, trusted assumption or obligation producer.
@@ -441,8 +464,11 @@ source parses or compiles.
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
 through it https://github.com/erniecohen/dafny/pull/533, and through that
 https://github.com/erniecohen/dafny/pull/529. Python foreign linkage is described
-above. C++ and the compiled-DAST `dfy` target remain rejected for the capability
-reasons below. The separate proof-preserving `dfy-source` mode is qualified below.
+above. Its remaining foreign-initialization boundary is an import that demands a
+generated declaration still being defined; ordinary dotted extern dependencies
+outside groups retain their package restriction. C++ and the compiled-DAST `dfy`
+target remain rejected for the capability reasons below. The separate
+proof-preserving `dfy-source` mode is qualified below.
 This milestone does not complete issue 466.
 
 
