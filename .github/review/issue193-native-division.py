@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check native unsigned division/remainder bodies, clients and live controls."""
 import argparse
+from native_test_shards import WidthShard, add_widths
 import csv
 import json
 from pathlib import Path
@@ -176,9 +177,11 @@ def main():
     parser.add_argument('--mutations-only', action='store_true')
     parser.add_argument('--resolver', choices=('legacy','refreshed','both'), default='both')
     parser.add_argument('--additional-axioms', action='store_true')
+    add_widths(parser)
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    shard = WidthShard(Path(__file__).stem, args.widths, out)
     exe = ['dotnet', str(args.dafny.resolve())] if args.dafny.suffix == '.dll' else [str(args.dafny.resolve())]
     common = ['--integer-bitwise', '--solver-path', str(args.z3.resolve()), '--cores', '2',
               '--standard-libraries:false', '--allow-warnings:false', '--show-snippets:false',
@@ -189,6 +192,8 @@ def main():
     records = []
 
     def verify(name, path, options=(), errors=(), mutation=False, wellformed=False, limit=2000000, body_search=False, expected_scopes=None, timeout=300):
+        options, errors = shard.prepare(name, path, options, errors)
+        expected_scopes = shard.expected(name, expected_scopes)
         csv_path = out / (name + '.csv')
         search_common = common
         if body_search:
@@ -215,6 +220,7 @@ def main():
             assert actual == set(errors), (name,actual,errors,text)
         with csv_path.open(encoding='utf-8-sig') as stream:
             rows = list(csv.DictReader(stream))
+        shard.record(name, path, rows)
         assert rows and all(r['TestResult.Outcome'] in ('Passed','Failed') for r in rows), (name,rows)
         if wellformed:
             assert 'possible division by zero' in text, (name,text)
@@ -229,12 +235,13 @@ def main():
         records.append(dict(name=name,exit=code,scopes=len(rows),failed=failed,elapsed=elapsed))
 
     if not args.mutations_only:
-        disabled = subprocess.run(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],
-                                  capture_output=True,text=True,timeout=110)
-        disabled_text = disabled.stdout+disabled.stderr
-        (out/'option-off.log').write_text(disabled_text)
-        assert disabled.returncode==2 and 'unresolved identifier: IntegerBitwiseModel' in disabled_text, disabled_text
-        records.append(dict(name='option-off',exit=2,scopes=0,failed=0))
+        if 8 in args.widths:
+            disabled = subprocess.run(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],
+                                      capture_output=True,text=True,timeout=110)
+            disabled_text = disabled.stdout+disabled.stderr
+            (out/'option-off.log').write_text(disabled_text)
+            assert disabled.returncode==2 and 'unresolved identifier: IntegerBitwiseModel' in disabled_text, disabled_text
+            records.append(dict(name='option-off',exit=2,scopes=0,failed=0))
         modes = ('legacy','refreshed') if args.resolver == 'both' else (args.resolver,)
         for mode in modes:
             options = ['--type-system-refresh:'+str(mode=='refreshed').lower()]
@@ -246,6 +253,8 @@ def main():
             body_rows = list(csv.DictReader((out/(mode+'-bodies.csv')).open(encoding='utf-8-sig')))
             checked = {r['TestResult.DisplayName'].split(' (',1)[0] for r in body_rows}
             for module,header,_,_ in declarations(LIBRARY.read_text()):
+                if not shard.owns(module):
+                    continue
                 assert module+'.'+header[1] in checked, (mode,module,header[1])
             for kind, lines in zip(('clients','negative'), fixtures()):
                 path = out / (mode+'-'+kind+'.dfy')
@@ -281,10 +290,12 @@ def main():
             site = module+'.'+name
             assert site not in seen
             seen.add(site)
+            if not shard.owns(module):
+                continue
             verify(site,path,['--type-system-refresh:true','--filter-symbol',site+'.'],
                    mutation=True,body_search=True,timeout=mutant_timeout)
         assert len(seen)==290, len(seen)
-        for w in WIDTHS:
+        for w in args.widths:
             module = f'Std.Arithmetic.IntegerBitwiseNativeDivision{w}'
             for function,operation in (('Q','/'),('R','%')):
                 pattern = rf'(opaque function {function}\(x:bv{w},y:bv{w}\):bv{w}\n +)\{{ if y==0 then 0 else x{re.escape(operation)}y \}}'
