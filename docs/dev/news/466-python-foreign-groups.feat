@@ -1,0 +1,6 @@
+With the hidden experimental `--recursive-modules` option, Python foreign group
+interfaces support dotted package owners and package translation of wholly
+omitted groups. Foreign imports are deferred until an export is used, allowing
+initialization callbacks into generated siblings once their definitions are ready.
+Cycles that demand a generated type while it is being defined still require
+foreign code to defer that demand.
