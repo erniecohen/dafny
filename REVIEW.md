@@ -322,8 +322,8 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch builds against that fork's release `v3.5.5+review.76ad65b4`, whose
-packages have the version `3.5.5-review.76ad65b4`.  The release carries them with
+This branch builds against that fork's release `v3.5.5+review.1f559969`, whose
+packages have the version `3.5.5-review.1f559969`.  The release carries them with
 their sha256 sums, and its `REVIEW.md` says what the fork changes and how its
 version is computed.  Besides that fix, it brings:
 
@@ -384,10 +384,10 @@ version is computed.  Besides that fix, it brings:
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.76ad65b4`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.1f559969`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.76ad65b4`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.1f559969`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -1645,10 +1645,20 @@ would require a costly and solver-sensitive workload, so the boundary cases
 are unit tests of the aggregation and reporting paths. Real-verifier controls
 separately retain successful proofs and rejection of `assert false`.
 
-Dependency adoption is a separate prerequisite to completing this repair:
-Boogie's implementation-total fix must be released on `review/3.5.5`, then this
-change must update the package version in `Source/DafnyCore/DafnyCore.csproj`
-and `dotnet-tools.json`, the release URL in `Scripts/fetch-boogie-packages.sh`,
-and `Scripts/boogie-packages.sha256` from that release's published `SHA256SUMS`.
-Until those assets exist, the existing checksum-pinned release remains selected;
-no locally built package checksum substitutes for a published release artifact.
+This line adopts [the released Boogie fix](https://github.com/erniecohen/boogie/releases/tag/v3.5.5%2Breview.1f559969),
+from [the companion pull request](https://github.com/erniecohen/boogie/pull/17).
+The move from `76ad65b4` to `1f559969` widens Boogie's task and sequential
+implementation totals, including their text/XML consumers. Per-batch resource
+counts and solver commands retain their existing types and meanings. The
+14 package digests in `Scripts/boogie-packages.sha256` are the release's
+published `SHA256SUMS`; the fetch script checks the downloaded packages against
+them. `Source/DafnyCore/DafnyCore.csproj` and `dotnet-tools.json` select
+`3.5.5-review.1f559969`.
+
+The release tag contains `a996d624` (job admission, CI only), `86f643c0`
+(the resource-total repair and its tests), and `11a0df7b` (job time limits,
+CI only), after the preceding release.
+
+The dependency changes no command-line or prover option input. The provenance
+comment in `docs/dev/design/241-option-audit.tsv` records the adopted version;
+the complete option-inventory test checks that all classifications still match.
