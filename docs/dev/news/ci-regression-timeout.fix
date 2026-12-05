@@ -1,0 +1,1 @@
+The review workflow allows the named-regression step 180 minutes instead of 90; the growing regression list had brought its usual run to 75-85 minutes, so any shared load timed it out.

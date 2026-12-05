@@ -1,0 +1,12 @@
+// RUN: %verify --standard-libraries:false --integer-bitwise --additional-axioms:false "%repositoryRoot/Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-193-native-order-w8.dfy" > "%t"
+// RUN: %diff "%s.expect" "%t"
+// RUN: python3 "%repositoryRoot/.github/review/issue193-native-order.py" --dafny "%repositoryRoot/Binaries/net10.0/DafnyDriver.dll" --z3 "%review-z3" --output "%t.dir" --widths 8 > "%t.controls"
+// RUN: %diff "%s.controls.expect" "%t.controls"
+// https://github.com/erniecohen/dafny/issues/193
+include "../../../../../DafnyStandardLibraries/optional/IntegerBitwiseNativeOrder.dfy"
+import N8 = Std.Arithmetic.IntegerBitwiseNativeOrder8
+lemma {:induction false} UnsignedComparison8(x:bv8,y:bv8)
+ ensures (x==y)==(x as int==y as int)
+ ensures (x<y)==(x as int<y as int)
+ ensures (x<=y)==(x as int<=y as int)
+{ N8.Equal(x,y); N8.Less(x,y); N8.LessEqual(x,y); }
