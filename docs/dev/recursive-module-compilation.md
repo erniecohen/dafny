@@ -160,6 +160,9 @@ Without the annotation, the existing separate generated package remains unchange
 Separate packages cannot import each other cyclically or attach methods to each
 other's types: the unannotated rejection controls remain in
 `git-issue-466-extern-boundaries.dfy`.
+The [separate-package design note](recursive-module-go-separate-packages.md)
+explains this boundary. GOPATH builds and runs of recursive groups diagnose the
+actual cycle using Go's package loader; acyclic foreign packages stay separate.
 
 `git-issue-466-go-package.dfy` compares independent C# and Go execution of the
 complete foreign runtime matrix, including native callbacks into generated
@@ -170,6 +173,23 @@ are covered. Invalid, conflicting and colliding owner annotations are rejected;
 incorrect results, invalid invariants and a reachable false assertion remain
 errors. No native source is moved between package identities, and no verifier
 rule, fact, axiom or assumption is changed.
+
+`git-issue-466-go-module-groups.dfy` repeats the package-owner matrix in Go
+module mode. The attribute still names a package identifier; its generated
+import path is the `--go-module-name` prefix followed by that identifier. A bare
+foreign owner and an explicit matching module-qualified import path refer to
+the same local package. A different foreign import path remains a different
+owner, even when its final component has the same spelling. Separate clients
+use the producer's module name from the translation record, rather than
+rebinding the native owner under the client module.
+
+The gate supplies local `go.mod` files and the ordinary external Go runtime
+module, then executes the emitted module with Go directly. It compares source,
+archive and separate-module execution with independent C#, checks both wrapper
+erasure modes, and retains cache-hit, wrong-result, invalid-invariant and
+reachable-false controls. This does not change the backend's existing policy of
+skipping native build/run in module mode, or qualify `--include-runtime`'s
+embedded GOPATH runtime for module emission.
 
 This is an opt-in compilation feature. It adds no verification condition, axiom,
 trusted assumption or verifier-lowering site. With recursive modules off, the

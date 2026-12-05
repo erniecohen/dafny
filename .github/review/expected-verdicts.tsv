@@ -1156,7 +1156,9 @@ git-issues/git-issue-452a.dfy	2		20,25
 git-issues/git-issue-452b.dfy	2		13
 git-issues/git-issue-452c.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-466-dfy-source.dfy	0	8 verified, 0 errors
+git-issues/git-issue-466-go-module-groups.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-go-package.dfy	0	1 verified, 0 errors
+git-issues/git-issue-466-go-separate-packages.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors
@@ -1290,6 +1292,7 @@ git-issues/git-issue-6534.dfy	4	2 verified, 1 error	63
 git-issues/git-issue-6535.dfy	4	1 verified, 1 error	11
 git-issues/git-issue-6536.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-6537.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-659-resource-totals.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-659.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-659b.dfy	2		19,36
 git-issues/git-issue-659e.dfy	2		17,30

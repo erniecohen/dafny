@@ -595,15 +595,30 @@ whose package declaration is `Foreign`. Generated declarations keep their stable
 values directly, without importing another package for the group. Generated
 methods on a partial extern class in that package are legal Go methods. Explicit
 type qualifiers must select that same owner; a class owned by another package
-retains its rejection. Complete `.doo` inputs retain the annotation. This co-location mode currently
-requires GOPATH emission; combining it with `--go-module-name` is rejected.
+retains its rejection. Complete `.doo` inputs retain the annotation.
+This co-location mode supports both GOPATH emission and `--go-module-name`. In module mode, the
+attribute continues to name a package identifier, while generated imports use
+`<go-module-name>/<owner>`. A bare foreign owner is resolved to this path;
+an explicitly specified foreign path must match it to count as local. An
+unrelated module's package with the same final name is not the same owner.
+Separate translation records preserve the producer's module prefix for clients.
+
+As with ordinary Go module output, provide a `go.mod` file and the external
+`github.com/dafny-lang/DafnyRuntimeGo/v4` runtime module, then build or run the
+emitted module with Go. The backend's native build/run skip in module mode is
+unchanged. The embedded `--include-runtime` GOPATH runtime is not qualified for
+this module-mode path.
 
 This co-location preserves the native package identity and never rewrites or moves
 native source to another package. Native sources must use local names for local
 siblings; an import of the old separate group package does not become an alias.
 Foreign dependencies that remain separate still obey Go's import-cycle and method
-ownership rules. Without the annotation, the existing separate-package layout
-and its diagnostics are unchanged. A partial extern class can also retain the
+ownership rules. Without the annotation, the separate-package layout is retained.
+For recursive groups, GOPATH builds and runs use Go's package loader to report an
+actual import cycle and its package chain before native compilation or execution.
+Translation alone and module-mode translation retain their external build
+workflow. See [the separate-package design note](../dev/recursive-module-go-separate-packages.md)
+for the checked boundary and alternatives. A partial extern class can also retain the
 existing supported arrangement: declare it in a non-extern group member and
 complete it in the shared generated package.
 
