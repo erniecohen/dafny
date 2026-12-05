@@ -574,15 +574,38 @@ order, so several files can contribute to a package without replacing each other
 or its generated source. With the option off, the historical `<package>.go`
 layout is unchanged.
 
-Foreign Go packages remain subject to Go's import-cycle restriction. In
-particular, a foreign package imported by the shared package cannot import that
-shared package back. A partial extern class that needs generated methods should
-be declared in a non-extern group member and completed in the shared package;
-methods cannot be added to a type owned by a separate Go package. A partial
-extern class in an extern module, or one with an explicit foreign type qualifier,
-is rejected before emission when it belongs to a recursive group. Ordinary
-non-extern classes in an extern module still belong to the generated shared
-package. The import-cycle restriction is checked by the Go compiler.
+#### Selecting a foreign owner
+
+A group can instead select one package for its generated and native declarations:
+
+```dafny
+module {:goGroupPackage "Foreign"} A { import B }
+module {:extern "Foreign"} B { import A }
+```
+
+`{:goGroupPackage "Name"}` is a Go-specific module attribute, available only for
+recursive groups with `--recursive-modules`. One member may specify it; repeated
+attributes on different members must agree. The name must be a non-reserved ASCII
+Go package identifier. Two groups, or a group and an ordinary generated module,
+cannot claim the same package. Other backends ignore this placement attribute.
+
+The generated group file now belongs to `Foreign`, alongside native input files
+whose package declaration is `Foreign`. Generated declarations keep their stable
+`G<i>_` prefixes. Foreign code can call generated siblings and exchange their
+values directly, without importing another package for the group. Generated
+methods on a partial extern class in that package are legal Go methods. Explicit
+type qualifiers must select that same owner; a class owned by another package
+retains its rejection. Complete `.doo` inputs retain the annotation. This co-location mode currently
+requires GOPATH emission; combining it with `--go-module-name` is rejected.
+
+This co-location preserves the native package identity and never rewrites or moves
+native source to another package. Native sources must use local names for local
+siblings; an import of the old separate group package does not become an alias.
+Foreign dependencies that remain separate still obey Go's import-cycle and method
+ownership rules. Without the annotation, the existing separate-package layout
+and its diagnostics are unchanged. A partial extern class can also retain the
+existing supported arrangement: declare it in a non-extern group member and
+complete it in the shared generated package.
 
 TODO
 ----

@@ -4,7 +4,7 @@
 `IntegerBitwiseModel` and its explicit one-step unfold lemmas. It also enables the six basic bitwise operators on
 explicitly width-qualified integer newtypes. The optional native companion below
 provides checked conversion and Boolean bridges. The six source operators
-compile to C# and Python; runtime support for other targets remains later work. The independent
+compile to C#, Go, Java and Python; runtime support for other targets remains later work. The independent
 `--additional-axioms` option does not expose this public interface.
 
 Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseCompiler.dfy` for
@@ -180,7 +180,7 @@ declarations. Off-built files cannot acquire the surface or width capability
 from an enabled client, including in the merged default module. No source name
 or attribute can replace the compiler-owned target. The reference call remains
 the verifier meaning in compiled contexts as well.
-C# and Python compilation of these six operators is described below; other targets reject
+C#, Go, Java and Python compilation of these six operators is described below; other targets reject
 compiled uses explicitly.
 
 `issue193-newtype-operators.py` verifies actual source clients against M1 at widths
@@ -1029,3 +1029,79 @@ both resolvers and additional-axiom settings. Serial backend mutations and
 paired parent Boogie/verdict/per-VC resource and option-off generated-source
 comparisons cover the Python compilation boundary. Other backend implementations
 have their own qualification sections.
+
+
+## Java runtime lowering for integer newtypes
+
+This opt-in runtime milestone stacks on https://github.com/erniecohen/dafny/pull/625.
+Java compiles the same integer-newtype Boolean, shift, rotation, bit-query and
+population-count surface. Resolution and verification remain the checked
+compiler-reference path. No axiom, assumption, count check or result predicate
+changes.
+
+The backend reuses the existing beta-redex emitter to bind operands once,
+left to right, outside a lambda, and unbox its parameters inside the body.
+Native carriers at semantic widths up to 64 use long intermediates. Unsigned
+bytes, shorts and ints are widened without sign extension; unsigned longs keep
+their complete bit pattern. A mask retains the low N digits after complement
+or left shift. Right shift uses `>>>`, and full-width shifts and rotation
+endpoints are guarded before Java can mask a host count. The same weighted-digit
+argument as for C# applies: truncation modulo `2^64` commutes with reduction
+modulo `2^N` for N at most 64. Rotation parts occupy disjoint digit positions.
+
+Nonnative values and wider semantic words use BigInteger operations and an
+N-bit mask. A native value entering that path is observed through the existing
+unsigned conversion helper where needed. Only the final result is converted
+back to its checked native carrier. Native population count uses Long.bitCount;
+BigInteger.bitCount counts nonnegative arbitrary-precision values. Both counts
+become BigInteger naturals. Bit queries reuse the source right-shift/parity
+elaboration. These APIs are available within the backend's existing Java target;
+no runtime-version requirement changes.
+
+`issue193-runtime-java.py` uses the Python gate's shared runner with the same C#
+program generators and independent arithmetic-digit oracles. It verifies complete
+drivers, checks exact runtime case identities, both source resolvers and axiom
+settings, unsigned carrier boundaries, strict predicates and single argument
+evaluation. An extra 80-bit semantic word on an unsigned 64-bit carrier checks
+both endpoints and a high-bit wrap that distinguishes unsigned BigInteger
+observation from sign extension. The same negative and live-false controls,
+parent Boogie/verdict/resource comparisons, cache checks, and serial backend
+mutations qualify the boundary. The original Python entry point retains its
+existing CLI, programs, oracle checks and Python 3.8 syntax inspection.
+
+
+## Go runtime lowering for integer newtypes
+
+This opt-in milestone stacks on https://github.com/erniecohen/dafny/pull/626.
+Go compiles the same Boolean, shift, rotation, bit-query and population-count
+surface. The checked compiler references remain the verifier meaning; no axiom,
+assumption, count obligation or complete result predicate changes.
+
+The existing beta-redex emitter binds arguments once, left to right, outside
+the function body. Native carriers at semantic widths up to 64 use uint64
+intermediates. Masking after complement and left shift retains the N low
+digits. Go shifts never mask their counts: a shift by the full carrier width
+yields zero. Thus full-width source shifts and both rotation endpoints have
+their checked meanings without a host-count adjustment. Rotation parts occupy
+disjoint digit positions. Truncation modulo 2^64 commutes with the N-bit mask
+for N at most 64, as in the C# native argument.
+
+Nonnative words and wider semantic widths use the existing immutable Int
+runtime operations with an N-bit mask. Native inputs enter that path as
+unsigned mathematical observations, including a 64-bit carrier at width 80.
+Only a final result proved to satisfy its complete native predicate is narrowed
+back to that carrier. Bit queries reuse right shift and parity elaboration.
+Population count repeatedly replaces a nonzero nonnegative value x with
+x AND (x-1), removing exactly its least set digit. The count starts at zero,
+increases by one per removed digit and ends at the weighted-digit reference
+cardinality. Native counts are at most 64; nonnative counts use Int throughout.
+No runtime helper or target version requirement changes.
+
+`issue193-runtime-go.py` reuses the shared checked program generators and
+independent arithmetic-digit oracles, including the Java milestone's wide
+unsigned carrier and interior native/wide count controls. It checks exact case
+identities, both resolvers and axiom modes, strict predicates, native high bits,
+wide masks, endpoint counts and single argument evaluation. Generated Go is
+also inspected for single evaluation outside the function body. Live-false and
+wrong-result controls, serial backend mutations, paired parent proof/resource
+comparisons and fresh/cold/warm/audit equality checks qualify this boundary.
