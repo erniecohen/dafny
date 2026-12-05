@@ -52,6 +52,23 @@ public class PythonBackend : ExecutableBackend {
     return new PythonCodeGenerator(Options, Reporter);
   }
 
+  protected override TranslationRecord CreateTranslationRecord(Program program) {
+    var record = base.CreateTranslationRecord(program);
+    if (Options.Get(CommonOptionBag.RecursiveModules) && Options.Get(PythonModuleNameCliOption) != null) {
+      foreach (var module in program.CompileModules.Where(module => module.RecursiveGroup != null && module.CanCompile() &&
+                 !ProgramResolver.ShouldCompile(module) && program.Compilation.UrisToCompile.Contains(module.Origin.Uri))) {
+        // Omitted group members are supplied by the producer's foreign package even
+        // when there is no generated sibling from which to recover its identity.
+        var recordedOptions = new Dictionary<string, object>();
+        foreach (var option in OptionRegistry.TranslationOptions) {
+          recordedOptions.Add(option.Name, program.Options.Get((dynamic)option));
+        }
+        record.OptionsByModule.Add(module.FullDafnyName, recordedOptions);
+      }
+    }
+    return record;
+  }
+
   private static readonly Regex ModuleLine = new(@"^\s*#\s*Module:\s+([a-zA-Z0-9_]+(.[a-zA-Z0-9_]+)*)\s*$");
 
   private static string FindModuleName(string externFilename) {

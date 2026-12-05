@@ -382,6 +382,16 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write(TypeName_Companion(type, surrounding, tok, member));
     }
 
+    protected virtual void EmitCompanionPrefix(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl member) {
+      EmitTypeName_Companion(type, wr, wr, tok, member);
+      wr.Write(StaticClassAccessor);
+    }
+
+    protected virtual void EmitExternPrefix(string qualifier, string separator, ConcreteSyntaxTree wr) {
+      EmitStaticExternMethodQualifier(qualifier, wr);
+      wr.Write(separator);
+    }
+
     internal string TypeName_Companion(TopLevelDecl cls, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(cls != null);
       Contract.Requires(wr != null);
@@ -4570,8 +4580,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         var protectedName = receiverReplacement == null && customReceiver ? CompanionMemberIdName(s.Method) : IdName(s.Method);
         if (customReceiver) {
-          EmitTypeName_Companion(s.Receiver.Type, wr, wr, s.Origin, s.Method);
-          wr.Write(StaticClassAccessor);
+          EmitCompanionPrefix(s.Receiver.Type, wr, s.Origin, s.Method);
         } else if (receiverReplacement != null) {
           EmitIdentifier(IdProtect(receiverReplacement), wr);
           wr.Write(InstanceClassAccessor);
@@ -4584,12 +4593,10 @@ namespace Microsoft.Dafny.Compilers {
           EmitExpr(s.Receiver, false, wReceiver, wStmts);
           wr.Write($"){InstanceClassAccessor}");
         } else if (s.Method.IsExtern(Options, out var qual, out var compileName) && qual != null) {
-          EmitStaticExternMethodQualifier(qual, wr);
-          wr.Write("{0}", StaticClassAccessor);
+          EmitExternPrefix(qual, StaticClassAccessor, wr);
           protectedName = compileName;
         } else {
-          EmitTypeName_Companion(s.Receiver.Type, wr, wr, s.Origin, s.Method);
-          wr.Write(StaticClassAccessor);
+          EmitCompanionPrefix(s.Receiver.Type, wr, s.Origin, s.Method);
         }
         var typeArgs = CombineAllTypeArguments(s.Method, s.MethodSelect.TypeApplicationAtEnclosingClass, s.MethodSelect.TypeApplicationJustMember);
         var firstReceiverArg = receiverReplacement != null ?
@@ -5374,8 +5381,7 @@ namespace Microsoft.Dafny.Compilers {
 
       var customReceiver = NeedsCustomReceiverNotTrait(f);
       if (f.Body == null && f.IsExtern(Options, out var qual, out var compileName) && qual != null) {
-        EmitStaticExternMethodQualifier(qual, wr);
-        wr.Write("{1}", qual, ModuleSeparator);
+        EmitExternPrefix(qual, ModuleSeparator, wr);
       } else if (f.IsStatic || customReceiver) {
         wr.Write("{0}{1}", TypeName_Companion(e.Receiver.Type, wr, e.Origin, f), StaticClassAccessor);
         compileName = customReceiver ? CompanionMemberIdName(f) : IdName(f);
