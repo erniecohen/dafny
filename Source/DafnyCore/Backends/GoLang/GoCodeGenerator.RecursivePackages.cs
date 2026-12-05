@@ -11,6 +11,8 @@ partial class GoCodeGenerator {
   private readonly Dictionary<RecursiveModuleGroup, string> GroupOwners = new();
   private string LocalGroupPackage => CurrentModule?.RecursiveGroup is { } group
     ? GroupOwners.GetValueOrDefault(group) : null;
+  private string LocalGroupImportPath => LocalGroupPackage is { } owner
+    ? (GoModuleMode ? GoModuleName + "/" : "") + owner : null;
 
   private void RegisterGroupOwners(Program program) {
     var owners = new Dictionary<string, RecursiveModuleGroup>(StringComparer.Ordinal);
@@ -25,10 +27,6 @@ partial class GoCodeGenerator {
           !Regex.IsMatch(owner, @"\A[A-Za-z][A-Za-z0-9_]*\z") || owner == "main" || owner == "dafny" ||
           PublicModuleIdProtect(owner) != owner) {
         Reporter.Error(MessageSource.Compiler, module.Origin, "goGroupPackage requires one non-reserved Go package identifier");
-        continue;
-      }
-      if (GoModuleMode) {
-        Reporter.Error(MessageSource.Compiler, module.Origin, "goGroupPackage currently requires GOPATH mode (omit --go-module-name)");
         continue;
       }
       var group = module.RecursiveGroup;
@@ -54,7 +52,7 @@ partial class GoCodeGenerator {
   }
 
   private bool IsLocalForeignModule(ModuleDefinition module) {
-    return LocalGroupPackage is { } owner && ExternModuleImports.TryGetValue(module, out var import) &&
+    return LocalGroupImportPath is { } owner && ExternModuleImports.TryGetValue(module, out var import) &&
       import.Path == owner;
   }
 

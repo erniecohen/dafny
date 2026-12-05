@@ -595,8 +595,19 @@ whose package declaration is `Foreign`. Generated declarations keep their stable
 values directly, without importing another package for the group. Generated
 methods on a partial extern class in that package are legal Go methods. Explicit
 type qualifiers must select that same owner; a class owned by another package
-retains its rejection. Complete `.doo` inputs retain the annotation. This co-location mode currently
-requires GOPATH emission; combining it with `--go-module-name` is rejected.
+retains its rejection. Complete `.doo` inputs retain the annotation.
+This co-location mode supports both GOPATH emission and `--go-module-name`. In module mode, the
+attribute continues to name a package identifier, while generated imports use
+`<go-module-name>/<owner>`. A bare foreign owner is resolved to this path;
+an explicitly specified foreign path must match it to count as local. An
+unrelated module's package with the same final name is not the same owner.
+Separate translation records preserve the producer's module prefix for clients.
+
+As with ordinary Go module output, provide a `go.mod` file and the external
+`github.com/dafny-lang/DafnyRuntimeGo/v4` runtime module, then build or run the
+emitted module with Go. The backend's native build/run skip in module mode is
+unchanged. The embedded `--include-runtime` GOPATH runtime is not qualified for
+this module-mode path.
 
 This co-location preserves the native package identity and never rewrites or moves
 native source to another package. Native sources must use local names for local

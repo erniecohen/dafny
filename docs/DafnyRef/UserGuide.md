@@ -2031,6 +2031,21 @@ included by default and must be explicitly requested using `--include-runtime`. 
 To be compilable to an executable program, a Dafny program must contain a `Main` entry point, as described [here](#sec-user-guide-main).
 
 
+The experimental hidden target `dfy-source` emits proof-preserving Dafny source:
+`dafny translate dfy-source --type-system-refresh --member-invariants --recursive-modules input.dfy --output printed`.
+The output is `printed-DafnySource/printed.dfy`. Re-verify that file with the same
+language/verification options, then execute it using an executable target, for example
+`dafny run --target cs --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy`.
+It retains contracts, ghost proofs, module/export/refinement structure and all parsed
+modules, including library modules and modules marked `{:compile false}`. It uses source
+serialization before resolution rather than compiled code lowering; it neither resolves
+proofs away nor carries a library verification certificate. The emitted file must be
+checked afresh. Supply the same feature options and external dependencies when loading it;
+when standard-library source was included, disable automatic standard-library loading to
+avoid duplicate modules. Compilation ownership options (`--outer-module` and translation
+records) and direct execution of this source-only target are rejected.
+The existing internal `dfy` target remains a separate compiled-DAST target.
+
 ### 13.8.1.1 Built-in declarations {#sec-compilation-built-ins}
 
 Dafny includes several built-in types such as tuples, arrays, arrows (functions), and the `nat` subset type.
@@ -2971,13 +2986,33 @@ and what information it produces about the verification process.
 * `--integer-bitwise` - enable the compiler-owned ghost class
   `IntegerBitwiseModel` and its explicit one-step definition-unfold lemmas for
   powers, normalization, Boolean operations, shifts, rotations and population
-  count. It also enables `&`, `|`, `^`, `!`, `<<` and `>>` in ghost code on
+  count. It also enables `&`, `|`, `^`, `!`, `<<` and `>>` on
   revealed integer newtypes annotated with `{:bitWidth N}`. The positive literal
   width is independent of native storage. Recognizable bounds must establish
   `0 <= value < 2^N`; every result must satisfy the entire newtype predicate.
   Binary operands have the same newtype, and shift counts satisfy `0 <= k <= N`.
-  Disabled by default. Runtime operators, rotations, population-count syntax and
-  the remaining native arithmetic/order/rotation bridges remain later work. Include
+  Disabled by default. These six operators compile to C# using native integer
+  operators for native newtypes and BigInteger otherwise, and to Go, Java and Python using
+  semantic-width integer operators. Go uses unsigned native intermediates or its
+  arbitrary-precision Int runtime. Java uses unsigned long intermediates or
+  BigInteger; Python uses arbitrary-precision integers. Other targets reject
+  compiled uses. The members `x.RotateLeft(k)` and `x.RotateRight(k)` return the
+  same newtype after checking its entire predicate; their integer count must
+  satisfy `0 <= k <= N`. Both endpoints return x. The query `x.bit(i)` returns
+  bool, requires an integer index `0 <= i < N`, and does not require any
+  intermediate value to satisfy the newtype predicate. These members compile
+  to C#, Go, Java and Python at the declared semantic width, including when native storage is
+  narrower. They are direct calls, not first-class function values. Their names
+  are reserved on enabled width declarations; collisions with user members are
+  errors. Opaque exports expose no such members. `x.PopCount()` takes no
+  arguments and returns `nat`, independent of the receiver predicate. C# uses a
+  native popcount intrinsic or counts 64-bit chunks of a BigInteger. Python
+  counts the set binary digits without narrowing, including on Python 3.8. Java
+  uses Long.bitCount or BigInteger.bitCount and returns an arbitrary-precision natural.
+  Go repeatedly clears the lowest set digit and returns an arbitrary-precision natural. Include
+  the optional `IntegerBitwisePopulation.dfy` and call its checked `View(N,x as int)`
+  lemma to establish the ordinary natural-result conversion and the upper bound
+  N; its `AllOnes(N)` lemma proves the all-ones case. No range fact is assumed. Include
   the optional `IntegerBitwiseCompiler.dfy` companion for checked range and algebra
   contracts. `IntegerBitwiseNative.dfy` provides checked native conversion and
   Boolean bridges at widths 8, 16, 32 and 64, independently of additional axioms.
@@ -2993,6 +3028,10 @@ and what information it produces about the verification process.
 
   `IntegerBitwiseNativeSubtraction.dfy` adds checked modular-subtraction equations
   at the same widths, including borrow and wraparound.
+  `IntegerBitwiseNativeRotations.dfy` adds checked rotate-left/right bridges at
+  those widths for natural counts `0 <= k <= N`, including identity at zero and N.
+  These native bridges do not extend integer-newtype rotation syntax or justify
+  using a carrier whose rotation width differs from the semantic width.
   Set `integer-bitwise = true` in the project file's `[options]` section;
   an enabled `.doo` library requires enabled clients. Declarations in an off-built
   library cannot use this compiler interface merely because the client enables

@@ -174,6 +174,23 @@ incorrect results, invalid invariants and a reachable false assertion remain
 errors. No native source is moved between package identities, and no verifier
 rule, fact, axiom or assumption is changed.
 
+`git-issue-466-go-module-groups.dfy` repeats the package-owner matrix in Go
+module mode. The attribute still names a package identifier; its generated
+import path is the `--go-module-name` prefix followed by that identifier. A bare
+foreign owner and an explicit matching module-qualified import path refer to
+the same local package. A different foreign import path remains a different
+owner, even when its final component has the same spelling. Separate clients
+use the producer's module name from the translation record, rather than
+rebinding the native owner under the client module.
+
+The gate supplies local `go.mod` files and the ordinary external Go runtime
+module, then executes the emitted module with Go directly. It compares source,
+archive and separate-module execution with independent C#, checks both wrapper
+erasure modes, and retains cache-hit, wrong-result, invalid-invariant and
+reachable-false controls. This does not change the backend's existing policy of
+skipping native build/run in module mode, or qualify `--include-runtime`'s
+embedded GOPATH runtime for module emission.
+
 This is an opt-in compilation feature. It adds no verification condition, axiom,
 trusted assumption or verifier-lowering site. With recursive modules off, the
 existing Go emission paths are unchanged.
@@ -225,22 +242,46 @@ functions with a two-argument extern qualifier retain Python's underscore
 separator, while static methods retain the dot separator.
 
 A group's foreign interfaces are registered before its implementation file's
-imports are emitted, after lower dependencies have been generated. This is necessary even when the foreign member appears
-later in compilation order. Generated siblings use module-qualified references
-to foreign declarations and datatype constructors. Foreign files must defer
-imports of generated siblings until their callables execute: importing a wrapper
-and reading its classes during foreign-module initialization can re-enter a
-partially initialized implementation. This is a foreign-code initialization
-requirement, not an extra verifier assumption.
+imports are emitted, after lower dependencies have been generated. This is
+necessary even when the foreign member appears later in compilation order.
+Generated siblings use module-qualified references to foreign declarations and
+datatype constructors. Foreign imports are resolved on first export use through
+private bindings. Python's ordinary importer caches the actual module; its
+exported classes and callables are returned unchanged. A dotted binding preserves
+its prefix tree, including an owner that has both its own exports and foreign
+children. An ordinary acyclic owner sharing that prefix retains its exports. An
+implicit prefix reports absent attributes without importing a nonexistent module.
+
+Groups with foreign members emit module-level function companions before other
+declarations. Their bodies defer references until invocation. Generated wrappers
+install a module attribute lookup before entering the implementation file, then
+bind every export already present when that import returns. When the group
+finishes, it publishes the remaining ordinary bindings to wrappers already loaded;
+it does not import new wrappers to do so. A wrapper reentered
+during native class initialization can therefore expose a completed companion or
+class without demanding every other export. Datatype constructor aliases use the
+same mapping. Unknown names raise `AttributeError`; a known but unfinished class
+also fails through the implementation module's ordinary attribute lookup.
+
+This admits foreign initialization callbacks that use completed declarations,
+including functions that do not depend on the unfinished class. It does not
+invent values for unfinished declarations, replay foreign initialization, change
+class bases, or substitute temporary classes. If defining a generated class needs
+a foreign base whose initialization demands that same unfinished class, foreign
+code must still defer the callback. This is a foreign-code initialization
+requirement, not an extra verifier assumption. Groups without foreign members
+retain their previous declaration order and eager export emission.
 
 Ordinary builds copy foreign files supplied with `--input` using the existing
 backend convention. For package translation, place those files in the generated
-package. Package-mode source compilation imports them in the current package.
-A separate client imports the package recorded by the producer. A wholly
-omitted module has no record row, so its compiled sibling supplies the group's
-package. Package translation of a wholly omitted group remains explicitly
-unsupported, as do the existing dotted extern names in package mode. Ordinary
-foreign dependencies below a group keep their existing lowering.
+package. Dotted foreign group owners use package-qualified import paths while
+retaining their ordinary names inside generated code. A separate client uses the
+producer's translation record. The Python backend records translation options for
+omitted group members in the current source scope, including groups with no
+generated sibling. Already translated library members are excluded from that
+record, so a packaged client cannot claim its producer's foreign modules.
+Ordinary foreign dependencies outside groups keep their existing lowering and
+package restrictions.
 
 `git-issue-466-python.dfy` compares Python with C# for every runtime case of the
 Java fixture: source execution, both wrapper-erasure settings, scheduled
@@ -261,8 +302,31 @@ foreign-module execution with C#, constructs a foreign datatype, tests renamed
 classes and members and explicit static qualifiers, exercises callbacks through
 each group, inherits a lower generated trait in two foreign modules, and runs
 both a complete archive input and a separately translated
-client using the producer's package and translation record. Its negative control
-rejects a wholly omitted group in package mode.
+client using the producer's package and translation record.
+`git-issue-466-python-foreign-groups.dfy` qualifies wholly omitted producers,
+dotted foreign owners with shared prefixes, and callbacks executed during native
+module initialization. Independent C# comparisons cover source builds, both
+wrapper settings, scheduled resolution, refinements, foreign class/trait identity,
+complete archive inputs and separate packages. A package containing only a wholly
+omitted group is linked through its own translation record. The consumer's record
+must not claim the producer's omitted modules. Incorrect-result and reachable
+false assertions fail with additional axioms off and on. Wrong package metadata,
+an early class-definition cycle, an absent namespace attribute and option-off
+cycles retain negative controls. A full foreign hierarchy still cannot receive a
+modular-termination library certificate; archive comparisons use its concrete
+variant and retain that certificate rejection. No library admission rule changes.
+
+`git-issue-466-python-early-exports.dfy` qualifies a foreign module that calls a
+generated companion while supplying a generated class's native base. Independent
+C# comparisons cover wrapper erasure, scheduled resolution, refinements and
+package execution. Foreign subclass hooks and runtime identity checks require
+the actual generated classes, constructor aliases and companions. Incorrect
+results and reachable false assertions fail with additional axioms off and on;
+a callback requesting the unfinished class and an unknown export still fail.
+The existing foreign-trait certificate rejection remains tested. Concrete archive
+and separately packaged client variants qualify linkage without that hierarchy;
+the early class-definition callback is qualified by source and direct-package
+execution. No library admission or verifier rule changes.
 
 This extends an opt-in compilation feature. It changes no verifier rule,
 verification condition, axiom, trusted assumption or obligation producer.
@@ -451,7 +515,11 @@ source parses or compiles.
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
 through it https://github.com/erniecohen/dafny/pull/533, and through that
 https://github.com/erniecohen/dafny/pull/529. Python foreign linkage is described
-above. C++ and resolved Dafny remain rejected for the capability reasons below.
+above. Its remaining foreign-initialization boundary is an import that demands a
+generated declaration still being defined; ordinary dotted extern dependencies
+outside groups retain their package restriction. C++ and the compiled-DAST `dfy`
+target remain rejected for the capability reasons below. The separate
+proof-preserving `dfy-source` mode is qualified below.
 This milestone does not complete issue 466.
 
 
@@ -705,12 +773,53 @@ program or execution pipeline on which to compare the required runtime behavior.
 
 The regression checks a specific group diagnostic for both source and archive
 inputs, and an acyclic control checks the current printer-placeholder failure.
-Implementing a real printer and defining an executable round trip that preserves
-group identities, defaults, refinement and archive references must precede
-qualification. Neither a successful DAST construction nor the inherited runner's
+Its compiled-DAST printer remains unimplemented. The separate proof-preserving
+source mode below qualifies a source round trip without changing that target. Neither a successful DAST construction nor the inherited runner's
 success status would establish a runtime comparison.
 
 Both decisions retain the existing admission check before target emission and
 native compilation. Unknown targets retain the generic diagnostic. No verifier
 rule, fact, axiom, trusted assumption or obligation producer changes. With the
 option off, the existing emission and diagnostics remain unchanged.
+
+
+## Proof-preserving Dafny source output
+
+The experimental hidden `translate dfy-source` subcommand is a separate opt-in
+mode. It serializes the pre-resolution source snapshot using the existing source
+printer, retaining contracts, ghost statements, loop specifications, subset
+constraints, export sets and refinements. All parsed modules are retained,
+including `{:compile false}` proof dependencies and modules loaded from libraries.
+No DAST lowering, main wrapper, verification suppression or new proof fact is used.
+
+For example:
+
+```text
+dafny translate dfy-source --type-system-refresh --member-invariants --recursive-modules input.dfy --output printed
+dafny verify --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy
+dafny run --target cs --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy
+```
+
+The output directory prevents the default output name from overwriting its input.
+`build --target dfy-source` also emits source; `run --target dfy-source` rejects
+direct execution. Re-verify and run the emitted file explicitly. Use the same
+language and verification options and any external dependencies on each pass.
+Source output does not retain an archive's trust status or manifest: included
+library bodies are checked again as source. If standard-library modules were
+expanded, use `--standard-libraries:false` on the next pass to avoid duplicates.
+Native compilation ownership options (`--outer-module` and translation records)
+are rejected rather than changing source identities. The existing `dfy` target
+and its placeholder/admission diagnostics are unchanged.
+
+The source round-trip regression covers three-member function recursion,
+out-of-order constants, mutually recursive datatypes, defaults and witnesses,
+traits, refinements, abstract groups, archive inputs and library dependencies.
+Its additional fixture retains pre/postconditions, a subset constraint, loop
+invariants/decreases, an export view and a non-compilable ghost proof module.
+Original and emitted programs are verified and executed independently; the
+runtime matrix also uses Go as an independent backend. Fresh/cold/warm/oracle
+verification compares per-VC outcomes and resource counts, and repeated emission
+under the resolution oracle must remain byte-identical. Incorrect-result and
+reachable-false assertions survive deliberate unverified emission. A manually
+contract-erased division example fails re-verification, demonstrating why the
+compiled-DAST target cannot substitute for source preservation.
