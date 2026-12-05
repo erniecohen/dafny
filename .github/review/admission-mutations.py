@@ -11,6 +11,12 @@ ACTION = HERE.parent / 'actions/self-hosted-job'
 # Each replacement removes or corrupts one decision. A selected assertion must fail,
 # rather than treating a syntax/import error or timeout as a detected mutation.
 MUTATIONS = [
+    ('night reserve branch', 'admit.py', "return policy['night_reserve_mb'] if night else policy['reserve_mb']", "return policy['reserve_mb']", 'PolicyTests.test_night_reserve_window_and_validation'),
+    ('night window wrap', 'admit.py', '(hour >= start or hour < end)', '(hour >= start and hour < end)', 'PolicyTests.test_night_reserve_window_and_validation'),
+    ('night window end exclusive', 'admit.py', 'start <= hour < end if', 'start <= hour <= end if', 'PolicyTests.test_night_reserve_window_and_validation'),
+    ('night reserve in health check', 'admit.py', '>= reserve)', ">= policy['reserve_mb'])", 'PolicyTests.test_night_reserve_window_and_validation'),
+    ('night inputs paired', 'admit.py', "if ('night_reserve_mb' in policy) != ('night_hours' in policy):", 'if False:', 'PolicyTests.test_night_reserve_window_and_validation'),
+    ('night hours distinct', 'admit.py', 'or hours[0] == hours[1]', '', 'PolicyTests.test_night_reserve_window_and_validation'),
     ('waiting client admission guard', 'admit.py', 'if waiting:', 'if False:', 'test_admission_budget.WaitingClientTests.test_live_waiter_blocks_new_ci_only_and_removal_admits'),
     ('waiting client liveness', 'admit.py', 'since > now or not pid_alive(pid)', 'since > now', 'test_admission_budget.WaitingClientTests.test_dead_malformed_and_nonpositive_announcements_are_ignored_not_deleted'),
     ('waiting client future time', 'admit.py', 'since > now or not pid_alive(pid)', 'not pid_alive(pid)', 'test_admission_budget.WaitingClientTests.test_dead_malformed_and_nonpositive_announcements_are_ignored_not_deleted'),
@@ -31,8 +37,8 @@ MUTATIONS = [
     ('waiting client JS default', 'index.cjs', "? '14400' : raw", "? '1' : raw", 'js'),
     ('waiting client JS policy forwarding', 'index.cjs', 'policy[name] = value;', "if (name !== 'heavy_wait_max_s') policy[name] = value;", 'js'),
     ('waiting client input metadata', 'action.yml', "default: '14400'", "default: '1'", 'test_self_hosted_job.CapacityInputTests.test_waiting_input_metadata_has_four_hour_default'),
-    ('reserve equality', 'admit.py', ">= policy['reserve_mb']", "> policy['reserve_mb']", 'HeadroomTests.test_exact_reserve_boundary_and_one_mib_below'),
-    ('reserve deficit', 'admit.py', "available - expected_mb - outstanding_mb >= policy['reserve_mb']", 'True', 'HeadroomTests.test_exact_reserve_boundary_and_one_mib_below'),
+    ('reserve equality', 'admit.py', ">= reserve)", "> reserve)", 'HeadroomTests.test_exact_reserve_boundary_and_one_mib_below'),
+    ('reserve deficit', 'admit.py', "available - expected_mb - outstanding_mb >= reserve", 'True', 'HeadroomTests.test_exact_reserve_boundary_and_one_mib_below'),
     ('critical pressure', 'admit.py', 'level in (1, 2)', 'level in (1, 2, 4)', 'HeadroomTests.test_normal_and_warn_admit_critical_and_unknown_refuse'),
     ('unknown pressure', 'admit.py', 'level in (1, 2)', 'True', 'HeadroomTests.test_normal_and_warn_admit_critical_and_unknown_refuse'),
     ('warn pressure', 'admit.py', 'level in (1, 2)', 'level == 1', 'HeadroomTests.test_normal_and_warn_admit_critical_and_unknown_refuse'),

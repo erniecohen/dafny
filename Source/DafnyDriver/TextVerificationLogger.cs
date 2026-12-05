@@ -38,7 +38,7 @@ public class TextVerificationLogger : IVerificationResultFormatLogger {
     if (scopeResult.Results.Any(r => r.Task is Caching.IReplayedVerificationTask { IsReplayed: true })) {
       textWriter.WriteLine("  Timing replayed: true");
     }
-    textWriter.WriteLine($"  Overall resource count: {results.Sum(r => r.ResourceCount)}");
+    textWriter.WriteLine($"  Overall resource count: {results.Sum(r => (long)r.ResourceCount)}");
     // It doesn't seem possible to get a result with zero VCResults, but being careful with nulls just in case :)
     var maximumTime = results.MaxBy(r => r.RunTime).RunTime.ToString() ?? "N/A";
     var maximumResourceCount = results.MaxBy(r => r.ResourceCount).ResourceCount.ToString() ?? "N/A";

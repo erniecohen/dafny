@@ -1,0 +1,1 @@
+Fixes resolved printing with NoIncludes or NoGhostOrIncludes during translation without a project, retaining explicit roots while filtering included and library sources.

@@ -18,12 +18,12 @@
 // RUN: %OutputCheck --file-to-check "%t-interface/omitted-type-py/_dafny_group_B.py" "%s"
 // RUN: %build --no-verify --target py --member-invariants --recursive-modules "%S/Inputs/git-issue-466-python-omitted-member.dfy" --output "%t-interface/omitted-member" >> "%t"
 // RUN: %OutputCheck --file-to-check "%t-interface/omitted-member-py/_dafny_group_B.py" "%s"
-// RUN: %exits-with 3 %translate py %trargs --no-verify --member-invariants --recursive-modules --python-module-name ForeignPackage "%S/Inputs/git-issue-466-python-all-omitted.dfy" --output "%t-omitted-package" >> "%t"
+// RUN: %translate py %trargs --no-verify --member-invariants --recursive-modules --python-module-name ForeignPackage "%S/Inputs/git-issue-466-python-all-omitted.dfy" --output "%t-omitted-package" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 module {:extern} A { import B function F(): int { 1 } }
 module B { import A function G(): int { A.F() } }
 // The foreign member has no generated declarations; its sibling still does.
 // CHECK-NOT: class _module0_
-// CHECK: import A as A
+// CHECK: A = _dafny_lazy_module\("A", \{\}\)
 // CHECK: class _module1_default__
 // CHECK-NOT: class _module0_
