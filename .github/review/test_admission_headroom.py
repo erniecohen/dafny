@@ -57,6 +57,34 @@ class PolicyTests(unittest.TestCase):
                 self.assertFalse((root / 'ready').exists())
                 self.assertFalse((root / 'lock.0').exists())
 
+    def test_night_reserve_window_and_validation(self):
+        import time
+        night = dict(POLICY, night_reserve_mb=7, night_hours=[23, 7])
+        self.assertEqual(admission.validate_policy(night), night)
+        at = lambda hour: time.mktime((2026, 12, 3, hour, 30, 0, 0, 0, -1))
+        for hour, expected in ((22, POLICY['reserve_mb']), (23, 7), (0, 7), (6, 7), (7, POLICY['reserve_mb'])):
+            with self.subTest(hour=hour):
+                self.assertEqual(admission.reserve_mb(night, at(hour)), expected)
+        day = dict(POLICY, night_reserve_mb=7, night_hours=[1, 5])
+        for hour, expected in ((0, POLICY['reserve_mb']), (1, 7), (4, 7), (5, POLICY['reserve_mb'])):
+            with self.subTest(hour=hour):
+                self.assertEqual(admission.reserve_mb(day, at(hour)), expected)
+        self.assertEqual(admission.reserve_mb(POLICY, at(0)), POLICY['reserve_mb'])
+        for bad in (dict(POLICY, night_reserve_mb=7), dict(POLICY, night_hours=[23, 7]),
+                    dict(night, night_reserve_mb=0), dict(night, night_reserve_mb=True),
+                    dict(night, night_hours=[23]), dict(night, night_hours=[5, 5]),
+                    dict(night, night_hours=[23, 24]), dict(night, night_hours=[23.0, 7]),
+                    dict(night, night_hours='23,7')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                admission.validate_policy(bad)
+        # memory_healthy uses the reserve for the given time: one boundary admits only at night.
+        with patch.object(admission, 'free_percent', return_value=100), \
+                patch.object(admission, 'physical_mb', return_value=POLICY['reserve_mb'] + 10), \
+                patch.object(admission, 'pressure_level', return_value=1):
+            self.assertTrue(admission.memory_healthy(night, 11, 0, at(0))[0])
+            self.assertIn('reserve_mb=7', admission.memory_healthy(night, 11, 0, at(0))[1])
+            self.assertFalse(admission.memory_healthy(night, 11, 0, at(12))[0])
+
     def test_invalid_policy_and_caller_fail_before_owner_check(self):
         for policy, peak in (({}, None), (POLICY, 0), (POLICY, True)):
             with self.assertRaises(ValueError):

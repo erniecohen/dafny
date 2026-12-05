@@ -708,12 +708,12 @@ namespace Microsoft.Dafny {
       var oldErrorCount = dafnyProgram.Reporter.Count(ErrorLevel.Error);
       var options = dafnyProgram.Options;
 
-      if (options.Backend is not (LibraryBackend or CsharpBackend or JavaBackend or GoBackend or JavaScriptBackend or PythonBackend or RustBackend) &&
+      if (options.Backend is not (LibraryBackend or DafnySourceBackend or CsharpBackend or JavaBackend or GoBackend or JavaScriptBackend or PythonBackend or RustBackend) &&
           dafnyProgram.Modules().FirstOrDefault(module => module.RecursiveGroup != null) is { } groupMember) {
         // C# namespaces and Java packages can refer to each other; Go, JavaScript, Python and Rust emit groups together.
         // C++ and resolved Dafny cannot yet qualify the runtime matrix; other targets
         // still need their own module and initialization-order checks.
-        // The library backend retains and records the complete group instead.
+        // The library and source backends retain the complete group instead.
         var reason = options.Backend switch {
           CppBackend => "recursive module groups are not supported for target 'cpp': " +
                         "cross-module recursive datatype layouts require indirection that this backend does not emit, and traits are unsupported",
