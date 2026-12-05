@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the native rotation proof closure, clients and inhabited controls."""
 import argparse
+from native_test_shards import WidthShard, add_widths
 import csv
 import json
 from pathlib import Path
@@ -131,9 +132,9 @@ def invoke(command, timeout=1200):
     return process.returncode, text, time.monotonic()-start
 
 
-def runtime_fixture():
+def runtime_fixture(widths=(8,16,32,64)):
     lines=[f'include "{LIBRARY.as_posix()}"']
-    for n in (8,16,32,64):
+    for n in widths:
         lines += [f'import H{n}=Std.Arithmetic.IntegerBitwiseNativeRotations{n}']
         for direction,ref in [('Left','rolNat'),('Right','rorNat')]:
             lines += [f'function {direction}{n}(x:bv{n},k:nat):bv{n}',
@@ -141,7 +142,7 @@ def runtime_fixture():
                       f' ensures {direction}{n}(x,k) as int==IntegerBitwiseModel.{ref}({n},x as int,k)',
                       f'{{ H{n}.{direction}Rotate(x,k); x.Rotate{direction}(k) }}']
     lines += ['method Main() {']
-    for n in (8,16,32,64):
+    for n in widths:
         # Exhaust the byte domain, sample larger words with an exactly defined
         # native recurrence, and include zero, all ones and both endpoint bits.
         lines += [' {', f' var x:bv{n}:=0; var j:=0;',
@@ -157,9 +158,9 @@ def runtime_fixture():
     return '\n'.join(lines+['}'])+'\n'
 
 
-def runtime_check(exe,common,out,mode):
+def runtime_check(exe,common,out,mode,widths):
     path=out/(mode+'-runtime.dfy')
-    path.write_text(runtime_fixture())
+    path.write_text(runtime_fixture(widths))
     option=['--type-system-refresh:'+str(mode=='refreshed').lower()]
     log=out/(mode+'-runtime.csv')
     rc,text,_=invoke(exe+['verify',str(path),*common,*option,'--resource-limit','200000',
@@ -202,7 +203,7 @@ def runtime_check(exe,common,out,mode):
         assert key not in actual,(mode,key)
         actual[key]=(x,left,right)
     expected={}
-    for n in (8,16,32,64):
+    for n in widths:
         m=2**n
         x=0
         for j in range(260):
@@ -223,9 +224,11 @@ def main():
     parser.add_argument('--additional-axioms', action='store_true')
     parser.add_argument('--mutations-only', action='store_true')
     parser.add_argument('--runtime', action='store_true')
+    add_widths(parser)
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    shard = WidthShard(Path(__file__).stem, args.widths, out)
     exe = ['dotnet', str(args.dafny.resolve())] if args.dafny.suffix == '.dll' else [str(args.dafny.resolve())]
     common = ['--integer-bitwise', '--solver-path', str(args.z3.resolve()), '--cores', '2',
               '--standard-libraries:false', '--allow-warnings:false', '--show-snippets:false',
@@ -243,6 +246,7 @@ def main():
             cases.append((kind, path, [], {i for i,line in enumerate(lines,1) if '// ERROR' in line}, 200000))
         for kind, path, extra, expected, limit in cases:
             name = mode+'-'+kind
+            extra, expected = shard.prepare(name, path, extra, expected)
             log = out / (name+'.csv')
             rc, text, elapsed = invoke(exe+['verify', str(path), *common, *option, *extra,
                                         '--resource-limit', str(limit), '--log-format',
@@ -254,11 +258,12 @@ def main():
             assert actual==expected, (name,actual,expected,text)
             with log.open(encoding='utf-8-sig') as stream:
                 rows=list(csv.DictReader(stream))
+            shard.record(name, path, rows)
             assert rows and all(r['TestResult.Outcome'] in ('Passed','Failed') for r in rows), (name,rows)
             assert sum(r['TestResult.Outcome']=='Failed' for r in rows)>=len(expected), (name,rows)
             records.append(dict(name=name,exit=rc,scopes=len(rows),failed=sum(r['TestResult.Outcome']=='Failed' for r in rows),rejected_lines=len(expected),seconds=elapsed))
         if args.runtime:
-            records.append(runtime_check(exe,common,out,mode))
+            records.append(runtime_check(exe,common,out,mode,args.widths))
     if args.mutations_only:
         original = LIBRARY.read_text()
         headers = list(re.finditer(r'^[ \t]*lemma (?:\{:[^}]+\}\s*)*(\w+)\(',original,re.M))
@@ -277,6 +282,8 @@ def main():
             return rc,text,elapsed,log
         for i,header in enumerate(headers):
             module,name=rules[i]
+            if not shard.owns(module):
+                continue
             end=headers[i+1].start() if i+1<len(headers) else len(original)
             section=original[header.start():end]
             # Concrete inhabited inputs avoid any accidental inconsistent context.

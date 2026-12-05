@@ -40,6 +40,8 @@ All memory quantities are MiB (1024 squared bytes).
 | `probe-timeout-s` | `SELF_HOSTED_JOB_PROBE_TIMEOUT_S` |
 | `slot-poll-s` | `SELF_HOSTED_JOB_SLOT_POLL_S` |
 | `memory-backoff-s` | `SELF_HOSTED_JOB_MEMORY_BACKOFF_S` |
+| `night-reserve-mb` (optional) | `SELF_HOSTED_JOB_NIGHT_RESERVE_MB` |
+| `night-hours` (optional) | `SELF_HOSTED_JOB_NIGHT_HOURS` |
 
 Sizes and times must be positive finite numbers. Slots and the minimum sample
 count must be positive integers. Backoff is a nonempty JSON array of positive
@@ -102,6 +104,13 @@ available_mb = free_percent / 100 * physical_bytes / 1048576
 outstanding_j = max(0, expected_mb_j - current_tree_rss_mb_j)
 available_mb - expected_peak_mb - sum(outstanding_j) >= reserve_mb
 ```
+
+`reserve_mb` is `night-reserve-mb` when the host's local hour lies in
+`night-hours`, a JSON `[start, end]` of distinct integer hours read as the
+half-open window `[start, end)` that wraps midnight when `start > end`; otherwise
+it is `reserve-mb`. The night inputs take effect only together: when either is
+blank or absent the day reserve applies at every hour, and an invalid value fails
+at startup.
 
 Equality admits; critical (4), unknown pressure and unreadable probes refuse.
 Free memory already accounts for current RSS. Charging only outstanding growth
