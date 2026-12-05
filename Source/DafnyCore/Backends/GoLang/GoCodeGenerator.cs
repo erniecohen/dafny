@@ -100,7 +100,7 @@ namespace Microsoft.Dafny.Compilers {
       foreach (var (module, import) in imports) {
         var name = module.GetCompileName(Options);
         if (qualifier == name || qualifier.StartsWith(name + ".", StringComparison.Ordinal)) {
-          if (LocalGroupPackage == import.Path) {
+          if (LocalGroupImportPath == import.Path) {
             return qualifier == name ? "" : qualifier.Substring(name.Length + 1);
           }
           return import.Name + qualifier.Substring(name.Length);
@@ -209,12 +209,17 @@ namespace Microsoft.Dafny.Compilers {
         : PublicModuleIdProtect(first.GetCompileName(Options));
     }
 
-    private void RegisterGroupExterns(RecursiveModuleGroup group) {
+    private void RegisterGroupExterns(RecursiveModuleGroup group, string goModulePrefix) {
       foreach (var member in GroupMembers(group)) {
         if (!ExternModuleImports.ContainsKey(member) && member.IsExtern(Options, out _, out _)) {
           var args = Attributes.FindExpressions(member.Attributes, "extern");
           var library = args.Count == 2 ? (args[1] as StringLiteralExpr)?.Value as string : null;
           var import = CreateImport(PublicModuleIdProtect(member.GetCompileName(Options)), member, library);
+          if (GoModuleMode && GroupOwners.TryGetValue(group, out var owner) && import.Path == owner) {
+            // A bare owner names the package generated alongside this group.
+            // Separate clients must use the producer's recorded module prefix.
+            import.Path = goModulePrefix + owner;
+          }
           if (import.Path == "") {
             // An empty extern module names Go's built-in scope.
             import.Name = "";
@@ -300,7 +305,7 @@ namespace Microsoft.Dafny.Compilers {
       importDummyWriter = wr.Fork();
       if (ModuleName != "dafny") {
         foreach (var import in ImportsNotFromDafnyModules.Concat(ModuleImports.Values).Concat(ExternModuleImports.Values)) {
-          if (LocalGroupPackage is { } owner &&
+          if (LocalGroupImportPath is { } owner &&
               import.Path == owner) { continue; }
           EmitImport(import, importWriter, importDummyWriter);
         }
@@ -394,7 +399,7 @@ namespace Microsoft.Dafny.Compilers {
         if (GroupWriters.TryGetValue(group, out var groupWriter)) {
           return groupWriter;
         }
-        RegisterGroupExterns(group);
+        RegisterGroupExterns(group, goModuleName);
         var groupImport = CreateImport(ModuleName, null, null);
         groupWriter = wr.NewFile($"{groupImport.Path}/{groupImport.Path}.go");
         EmitModuleHeader(groupWriter);
@@ -453,7 +458,7 @@ namespace Microsoft.Dafny.Compilers {
       var publicModuleName = module.RecursiveGroup == null
         ? PublicModuleIdProtect(module.GetCompileName(Options)) : GroupPackage(module);
       if (module.RecursiveGroup is { } group) {
-        RegisterGroupExterns(group);
+        RegisterGroupExterns(group, goModuleName);
         externModule = null;
         libraryName = null;
       }
