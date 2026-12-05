@@ -918,6 +918,7 @@ git-issues/git-issue-193-runtime-go.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-runtime-java.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-runtime-javascript.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-runtime-python.dfy	0	15 verified, 0 errors
+git-issues/git-issue-193-runtime-rust.dfy	0	15 verified, 0 errors
 git-issues/git-issue-1957.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-1958.dfy	4	6 verified, 12 errors	13,18,32,36,56,61,65,70,77,81,104,167
 git-issues/git-issue-1963a.dfy	2		12
