@@ -1,6 +1,6 @@
 # Recursive module compilation (issue 466, stage 7)
 
-The executable targets admitted for recursive module groups are C#, Java, Go, JavaScript, Python and Rust.
+The executable targets admitted for recursive module groups are C#, Java, Go, JavaScript, Python, Rust and C++.
 The feature remains behind the hidden, experimental `--recursive-modules`
 option and its existing prerequisites. Other executable targets are rejected
 before code generation, with the target named in the diagnostic. Library
@@ -29,7 +29,7 @@ Executable admission is in
 as allowed targets. There is no verifier change, added fact, axiom or trusted
 assumption. Java was still rejected by the C# milestone, so admitting it is an
 opt-in feature extension and needs no soundness opt-out. Programs without a group
-take the same compilation path as before.
+take the same compilation path as before, except for the explicitly opt-in C++ lowering described below.
 
 ## Controls
 
@@ -47,7 +47,7 @@ remain in the issue's regression suite. The original resolver continues to
 reject the feature's member-invariant prerequisite.
 
 `git-issue-466-stage7-targets.dfy` checks the explicit rejection for
-C++ and resolved Dafny (`dfy`) without invoking a native compiler. Restoring the blanket executable rejection must break the C# positive test; admitting
+resolved Dafny (`dfy`) without invoking a native compiler. Restoring the blanket executable rejection must break the C# positive test; admitting
 an unqualified target must break its rejection control. These mutations change only the target
 admission site and are built and run separately.
 
@@ -151,18 +151,45 @@ also repeats with additional axioms and scheduled resolution. As in the Rust
 extern matrix, the archive uses a concrete counter because arbitrary extern
 contracts cannot form a modular termination certificate.
 
-The remaining foreign-package boundaries are Go language constraints, not an
-ordering restriction that group emission can lift. A foreign package imported by
-the generated shared package cannot import that package back: Go rejects the
-import cycle. A partial extern class owned by a foreign package cannot receive
-generated methods in the shared package. The compiler now diagnoses that ownership
-conflict before emission, including an explicitly qualified foreign class in an
-ordinary group member. A non-extern group member can instead declare a partial
-class completed in the shared package. `git-issue-466-extern-boundaries.dfy` checks
-both ownership errors and the native import-cycle error; the runtime matrix is
-the positive control for the supported ownership arrangement. The source comparison
-also covers disabled datatype-wrapper erasure. No foreign source
-is moved between package identities to circumvent Go's rules.
+Go's package ownership rules remain in force. `{:goGroupPackage "Foreign"}` on
+a group member explicitly places the generated group in that native package.
+Foreign sources retain their own package declarations and can refer directly to
+generated siblings; the compiler suppresses the now-local import and selectors.
+Partial extern classes owned by that package receive generated methods there.
+Without the annotation, the existing separate generated package remains unchanged.
+Separate packages cannot import each other cyclically or attach methods to each
+other's types: the unannotated rejection controls remain in
+`git-issue-466-extern-boundaries.dfy`.
+The [separate-package design note](recursive-module-go-separate-packages.md)
+explains this boundary. GOPATH builds and runs of recursive groups diagnose the
+actual cycle using Go's package loader; acyclic foreign packages stay separate.
+
+`git-issue-466-go-package.dfy` compares independent C# and Go execution of the
+complete foreign runtime matrix, including native callbacks into generated
+siblings, generated members on a native-owner class, generic native function
+values, refinement and complete archives. Both wrapper-erasure modes, scheduled
+resolution, additional axioms and fresh/cold/warm/audit verdict/resource checks
+are covered. Invalid, conflicting and colliding owner annotations are rejected;
+incorrect results, invalid invariants and a reachable false assertion remain
+errors. No native source is moved between package identities, and no verifier
+rule, fact, axiom or assumption is changed.
+
+`git-issue-466-go-module-groups.dfy` repeats the package-owner matrix in Go
+module mode. The attribute still names a package identifier; its generated
+import path is the `--go-module-name` prefix followed by that identifier. A bare
+foreign owner and an explicit matching module-qualified import path refer to
+the same local package. A different foreign import path remains a different
+owner, even when its final component has the same spelling. Separate clients
+use the producer's module name from the translation record, rather than
+rebinding the native owner under the client module.
+
+The gate supplies local `go.mod` files and the ordinary external Go runtime
+module, then executes the emitted module with Go directly. It compares source,
+archive and separate-module execution with independent C#, checks both wrapper
+erasure modes, and retains cache-hit, wrong-result, invalid-invariant and
+reachable-false controls. This does not change the backend's existing policy of
+skipping native build/run in module mode, or qualify `--include-runtime`'s
+embedded GOPATH runtime for module emission.
 
 This is an opt-in compilation feature. It adds no verification condition, axiom,
 trusted assumption or verifier-lowering site. With recursive modules off, the
@@ -215,22 +242,46 @@ functions with a two-argument extern qualifier retain Python's underscore
 separator, while static methods retain the dot separator.
 
 A group's foreign interfaces are registered before its implementation file's
-imports are emitted, after lower dependencies have been generated. This is necessary even when the foreign member appears
-later in compilation order. Generated siblings use module-qualified references
-to foreign declarations and datatype constructors. Foreign files must defer
-imports of generated siblings until their callables execute: importing a wrapper
-and reading its classes during foreign-module initialization can re-enter a
-partially initialized implementation. This is a foreign-code initialization
-requirement, not an extra verifier assumption.
+imports are emitted, after lower dependencies have been generated. This is
+necessary even when the foreign member appears later in compilation order.
+Generated siblings use module-qualified references to foreign declarations and
+datatype constructors. Foreign imports are resolved on first export use through
+private bindings. Python's ordinary importer caches the actual module; its
+exported classes and callables are returned unchanged. A dotted binding preserves
+its prefix tree, including an owner that has both its own exports and foreign
+children. An ordinary acyclic owner sharing that prefix retains its exports. An
+implicit prefix reports absent attributes without importing a nonexistent module.
+
+Groups with foreign members emit module-level function companions before other
+declarations. Their bodies defer references until invocation. Generated wrappers
+install a module attribute lookup before entering the implementation file, then
+bind every export already present when that import returns. When the group
+finishes, it publishes the remaining ordinary bindings to wrappers already loaded;
+it does not import new wrappers to do so. A wrapper reentered
+during native class initialization can therefore expose a completed companion or
+class without demanding every other export. Datatype constructor aliases use the
+same mapping. Unknown names raise `AttributeError`; a known but unfinished class
+also fails through the implementation module's ordinary attribute lookup.
+
+This admits foreign initialization callbacks that use completed declarations,
+including functions that do not depend on the unfinished class. It does not
+invent values for unfinished declarations, replay foreign initialization, change
+class bases, or substitute temporary classes. If defining a generated class needs
+a foreign base whose initialization demands that same unfinished class, foreign
+code must still defer the callback. This is a foreign-code initialization
+requirement, not an extra verifier assumption. Groups without foreign members
+retain their previous declaration order and eager export emission.
 
 Ordinary builds copy foreign files supplied with `--input` using the existing
 backend convention. For package translation, place those files in the generated
-package. Package-mode source compilation imports them in the current package.
-A separate client imports the package recorded by the producer. A wholly
-omitted module has no record row, so its compiled sibling supplies the group's
-package. Package translation of a wholly omitted group remains explicitly
-unsupported, as do the existing dotted extern names in package mode. Ordinary
-foreign dependencies below a group keep their existing lowering.
+package. Dotted foreign group owners use package-qualified import paths while
+retaining their ordinary names inside generated code. A separate client uses the
+producer's translation record. The Python backend records translation options for
+omitted group members in the current source scope, including groups with no
+generated sibling. Already translated library members are excluded from that
+record, so a packaged client cannot claim its producer's foreign modules.
+Ordinary foreign dependencies outside groups keep their existing lowering and
+package restrictions.
 
 `git-issue-466-python.dfy` compares Python with C# for every runtime case of the
 Java fixture: source execution, both wrapper-erasure settings, scheduled
@@ -251,8 +302,31 @@ foreign-module execution with C#, constructs a foreign datatype, tests renamed
 classes and members and explicit static qualifiers, exercises callbacks through
 each group, inherits a lower generated trait in two foreign modules, and runs
 both a complete archive input and a separately translated
-client using the producer's package and translation record. Its negative control
-rejects a wholly omitted group in package mode.
+client using the producer's package and translation record.
+`git-issue-466-python-foreign-groups.dfy` qualifies wholly omitted producers,
+dotted foreign owners with shared prefixes, and callbacks executed during native
+module initialization. Independent C# comparisons cover source builds, both
+wrapper settings, scheduled resolution, refinements, foreign class/trait identity,
+complete archive inputs and separate packages. A package containing only a wholly
+omitted group is linked through its own translation record. The consumer's record
+must not claim the producer's omitted modules. Incorrect-result and reachable
+false assertions fail with additional axioms off and on. Wrong package metadata,
+an early class-definition cycle, an absent namespace attribute and option-off
+cycles retain negative controls. A full foreign hierarchy still cannot receive a
+modular-termination library certificate; archive comparisons use its concrete
+variant and retain that certificate rejection. No library admission rule changes.
+
+`git-issue-466-python-early-exports.dfy` qualifies a foreign module that calls a
+generated companion while supplying a generated class's native base. Independent
+C# comparisons cover wrapper erasure, scheduled resolution, refinements and
+package execution. Foreign subclass hooks and runtime identity checks require
+the actual generated classes, constructor aliases and companions. Incorrect
+results and reachable false assertions fail with additional axioms off and on;
+a callback requesting the unfinished class and an unknown export still fail.
+The existing foreign-trait certificate rejection remains tested. Concrete archive
+and separately packaged client variants qualify linkage without that hierarchy;
+the early class-definition callback is qualified by source and direct-package
+execution. No library admission or verifier rule changes.
 
 This extends an opt-in compilation feature. It changes no verifier rule,
 verification condition, axiom, trusted assumption or obligation producer.
@@ -305,10 +379,14 @@ extern type or, for module-level members, an extern module. Two-argument member
 qualifiers are supported only for functions and static methods; instance methods
 and fields retain receiver-based linkage. Concrete refinements of group members
 may contain fully imported or partial extern classes, including through abstract
-refinements. Each concrete refinement must name its own preloaded extern module
-object; inherited classes use that object's public type names. Require-based refinements
-and require-based imported ancestor modules remain rejected until their loading
-and identity behavior is qualified. Fully imported
+refinements. Each concrete refinement must name its own preloaded or require-based
+extern module object; inherited classes use that object's public type names. A
+require-based refinement loads its library once, then extends that exact exports
+object with inherited and generated declarations, preserving native class and
+trait identities. Concrete descendants of abstract refinements use their own
+required namespace; the abstract intermediate emits nothing. Require-based
+imported ancestor modules outside recursive groups remain rejected until their
+loading and identity behavior is qualified. Fully imported
 classes emit no
 generated class layout. Partial classes use the ordinary JavaScript lowering: a
 generated subclass extends the concrete module's foreign class, forwards its type
@@ -363,12 +441,27 @@ to populate it breaks execution. The test also checks that each required object
 is bound once outside the group closure. Dotted, empty and punctuated required
 module names, unescaped keywords and runtime binding collisions are rejected.
 Generic native constructors in required group members check descriptor-backed
-defaults and ghost erasure against C#. Require-based direct refinements, concrete
-descendants of abstract refinements and partial native constructors retain explicit
-negative controls. Incorrect-result and inhabited false
+defaults and ghost erasure against C#. Partial native constructors retain explicit
+negative controls. Require-based refinements are qualified separately below.
+Incorrect-result and inhabited false
 assertions fail with additional axioms off and on. The existing certificate
 restriction for arbitrary extern contracts remains a negative control. Ordinary
 acyclic require-based and preloaded extern tests provide option-off comparisons.
+`git-issue-466-js-require-refinements.dfy` checks direct concrete refinements and
+concrete descendants of abstract refinements against independent C# compilation.
+It repeats the full runtime matrix with native generic constructors, partial
+classes and imported ordinary, generic and diamond-shaped trait hierarchies.
+Both wrapper-erasure modes, scheduled resolution with additional axioms,
+relocated complete archives and separately translated producers and clients are
+covered. Real CommonJS loaders retain each exported owner and native trait
+identities; native callbacks call generated recursive functions through those
+captured owners, so extending a copy fails at runtime. Incorrect results and
+reachable false assertions after native calls, construction, generated field
+initialization and trait dispatch fail with additional axioms off and on.
+Malformed required names, partial native constructors, foreign-contract
+certificates and require-based acyclic ancestor owners remain rejected.
+Only the refinement-owner admission check changes; no verifier rule, obligation,
+axiom or assumption changes. Ordinary emission with the option off is unchanged.
 `git-issue-466-js-constructors.dfy` repeats that runtime matrix with generic native
 constructors, ghost parameters, descriptor-backed defaults and observable argument
 order. Source builds, both wrapper-erasure settings, archives rebuilt from relocated
@@ -431,17 +524,32 @@ group and groups without extern declarations use their existing emission paths.
 
 ## Remaining compilation work
 
-Qualify the other backends one at a time. Each needs runtime comparisons for
-three-member function recursion, constants whose dependencies follow no module
-order, mutually recursive datatypes, defaults and witnesses, traits, refinement
-and library inputs. Targets that forbid cyclic imports need group emission as
-one target-language unit. No backend is admitted merely because its generated
-source parses or compiles.
+The six admitted targets have runtime comparisons for three-member function
+recursion, constants whose dependencies follow no module order, mutually recursive
+datatypes, defaults and witnesses, traits, refinement and library inputs. C++ and
+resolved Dafny remain unqualified for the reasons below. Further foreign-linkage
+qualification must preserve the same matrix; parsing or native compilation alone
+does not establish support.
+
+The remaining group-specific or foreign-interface boundaries include:
+
+| Target | Remaining boundary |
+| --- | --- |
+| Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
+| Python | Package translation of wholly omitted groups and dotted extern package names; foreign initialization must defer callbacks into generated siblings. |
+| JavaScript | Require-based acyclic imported ancestor owners; native constructors on partial classes; imported traits requiring generated members or generated ancestors; qualified type owners and qualified instance members. |
+| Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
+| C++ | Group-wide datatype indirection and the missing matrix features described below. |
+| Resolved Dafny | An implemented printer and executable round trip. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
 through it https://github.com/erniecohen/dafny/pull/533, and through that
 https://github.com/erniecohen/dafny/pull/529. Python foreign linkage is described
-above. C++ and resolved Dafny remain rejected for the capability reasons below.
+above. Its remaining foreign-initialization boundary is an import that demands a
+generated declaration still being defined; ordinary dotted extern dependencies
+outside groups retain their package restriction. The compiled-DAST `dfy` target
+remains rejected for the capability reasons below. C++ group emission and the
+separate proof-preserving `dfy-source` mode are qualified below.
 This milestone does not complete issue 466.
 
 
@@ -647,40 +755,58 @@ rejected. Functions and constructors with bodies naming a foreign enclosing path
 remain explicitly rejected, as do compiled fields and mixed trait implementations.
 This changes no verifier rule, fact or assumption.
 
-## C++ qualification boundary
+## C++ group emission
 
-C++ remains rejected for every recursive module group, including function-only
-groups. This is a limitation of the current backend, not a claim that C++ cannot
-express mutually recursive modules. Its existing feature coverage cannot qualify
-the complete runtime matrix above.
+C++ joins the executable targets under `--recursive-modules`. The ordinary C++
+backend retains its existing feature limits when the option is off. The opt-in
+requires a C++17 compiler and GMP development headers and libraries (`gmpxx` and
+`gmp`). On macOS the compiler also queries `brew --prefix gmp` for the package
+include and library directories.
 
-`CppCodeGenerator.CreateModule` emits namespaces, with separate forward-declaration,
-datatype and class passes. Forward declarations alone do not fix the datatype
-layout: `IsRecursiveConstructor` recognizes only a field of the very same datatype.
-`DeclareDatatype` adds pointer indirection for that case, but emits a sibling's
-datatype field by value. In the native-bitvector probe, `A.Left.Next` contains a
-`B.Right` by value and `B.Right` contains `A.Left` by value. The generated header
-fails on incomplete fields; ordering the namespaces cannot give both types a
-finite layout. `CreateTrait` also explicitly rejects traits. The backend does
-not support the unbounded integers and runtime type descriptors used by the
-shared matrix. Replacing those cases with native arithmetic or removing traits
-would qualify a different, smaller feature set.
+Namespace declarations precede every value wrapper. Each inductive datatype
+wrapper holds one shared pointer to a const payload; payloads are defined only
+after all wrappers and classes are complete. Every datatype edge therefore has
+finite native layout, including edges between different members and edges through
+single-constructor records. Factories construct the selected payload directly,
+without first evaluating a default. Equality and hashing inspect the constructor
+and fields, so sharing does not turn value equality into reference equality.
+Defaults follow the resolver's grounding constructor, and invariant-bearing
+datatypes call their checked witness. Wrapper erasure and destructor emission
+use the same erasure decision.
 
-The native layout probe is conditional: an unrelated `DafnySet<T>.disjoint`
-lookup, `other.find(elt)`, first prevented compilation of an ordinary program.
-With only that lookup corrected to `other.set.find(elt)` in a copied runtime
-header, the function-only three-member cycle compiles and reaches execution,
-while the mutual-datatype probe still fails on incomplete fields. This narrower
-result is not runtime qualification. No runtime correction or C++ group
-lowering is included here. A future milestone needs group-wide recursive datatype
-indirection and the missing matrix features before executable admission.
+Class declarations are emitted after their trait ancestors, including crossing
+ancestor edges between siblings. Trait calls use virtual methods and virtual
+inheritance. Initialized constants and compiled subset witnesses are methods;
+their bodies follow the completed declarations. Constant chains are evaluated
+on use rather than in native static-initialization order. Refinement retains
+its original sibling identities, as in the other qualified targets.
 
-`git-issue-466-stage7-targets.dfy` checks the specific C++ diagnostic.
-`git-issue-466-cpp-dfy-rejected.dfy` checks function-only and mutual-datatype
-source groups and a complete archive input. Its acyclic trait control confirms
-that traits fail independently of recursive-module admission. Its archive producer
-and C# client execute the existing recursion, constants, datatypes, defaults,
-witnesses, traits and refinement fixture as a positive control.
+Unbounded integers use `mpz_class`. Literals are constructed from their decimal
+text, without a machine-integer intermediate. Division uses a nonnegative
+Euclidean remainder and the exact quotient `(a - remainder) / b`, including
+negative divisors; see the [GMP division contract](https://gmplib.org/manual/Integer-Division).
+Native array lengths and indices are checked for nonnegativity and `size_t`
+representability before direct word export (without an unsigned-long intermediate). Array initialization preserves the element's compiled witness.
+A failed runtime `expect` or checked conversion returns a failure exit status.
+
+This qualifies the shared recursion, constants, mutually recursive datatypes,
+defaults, witnesses, traits, refinement and complete-library matrix, with wrapper
+erasure enabled and disabled. `git-issue-466-cpp-groups.dfy` compares independent
+C# and C++ execution for source and archive inputs, audits fresh/cold/warm/cache-check
+verdicts and per-VC resources, and asserts warm translation/result hits. Additional
+controls exercise structural hashing, crossing trait ancestors, large integer
+arithmetic, signed division, array witnesses and native error propagation.
+Wrong-result and reachable-false controls must fail before native emission.
+
+The backend still rejects runtime type descriptors and its other pre-existing
+unsupported features. In particular, constrained generic actuals that need a
+witness descriptor and native newtype witnesses are rejected explicitly rather
+than silently replacing a required witness with a raw default. This qualification
+does not add support for higher-order values, codatatypes, external classes,
+multidimensional arrays, ordinals or real arithmetic. It changes no verification
+rule, axiom or assumption. The unrelated ordinary-runtime set-disjointness lookup
+is corrected from `other.find` to `other.set.find`; both overlapping and disjoint
+sets are runtime controls.
 
 ## Resolved-Dafny qualification boundary
 
@@ -695,12 +821,53 @@ program or execution pipeline on which to compare the required runtime behavior.
 
 The regression checks a specific group diagnostic for both source and archive
 inputs, and an acyclic control checks the current printer-placeholder failure.
-Implementing a real printer and defining an executable round trip that preserves
-group identities, defaults, refinement and archive references must precede
-qualification. Neither a successful DAST construction nor the inherited runner's
+Its compiled-DAST printer remains unimplemented. The separate proof-preserving
+source mode below qualifies a source round trip without changing that target. Neither a successful DAST construction nor the inherited runner's
 success status would establish a runtime comparison.
 
 Both decisions retain the existing admission check before target emission and
 native compilation. Unknown targets retain the generic diagnostic. No verifier
 rule, fact, axiom, trusted assumption or obligation producer changes. With the
 option off, the existing emission and diagnostics remain unchanged.
+
+
+## Proof-preserving Dafny source output
+
+The experimental hidden `translate dfy-source` subcommand is a separate opt-in
+mode. It serializes the pre-resolution source snapshot using the existing source
+printer, retaining contracts, ghost statements, loop specifications, subset
+constraints, export sets and refinements. All parsed modules are retained,
+including `{:compile false}` proof dependencies and modules loaded from libraries.
+No DAST lowering, main wrapper, verification suppression or new proof fact is used.
+
+For example:
+
+```text
+dafny translate dfy-source --type-system-refresh --member-invariants --recursive-modules input.dfy --output printed
+dafny verify --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy
+dafny run --target cs --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy
+```
+
+The output directory prevents the default output name from overwriting its input.
+`build --target dfy-source` also emits source; `run --target dfy-source` rejects
+direct execution. Re-verify and run the emitted file explicitly. Use the same
+language and verification options and any external dependencies on each pass.
+Source output does not retain an archive's trust status or manifest: included
+library bodies are checked again as source. If standard-library modules were
+expanded, use `--standard-libraries:false` on the next pass to avoid duplicates.
+Native compilation ownership options (`--outer-module` and translation records)
+are rejected rather than changing source identities. The existing `dfy` target
+and its placeholder/admission diagnostics are unchanged.
+
+The source round-trip regression covers three-member function recursion,
+out-of-order constants, mutually recursive datatypes, defaults and witnesses,
+traits, refinements, abstract groups, archive inputs and library dependencies.
+Its additional fixture retains pre/postconditions, a subset constraint, loop
+invariants/decreases, an export view and a non-compilable ghost proof module.
+Original and emitted programs are verified and executed independently; the
+runtime matrix also uses Go as an independent backend. Fresh/cold/warm/oracle
+verification compares per-VC outcomes and resource counts, and repeated emission
+under the resolution oracle must remain byte-identical. Incorrect-result and
+reachable-false assertions survive deliberate unverified emission. A manually
+contract-erased division example fails re-verification, demonstrating why the
+compiled-DAST target cannot substitute for source preservation.

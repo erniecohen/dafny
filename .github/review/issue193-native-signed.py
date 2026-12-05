@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Qualify checked signed-word conversions, sign tests and serial mutations."""
 import argparse
+from native_test_shards import WidthShard, add_widths
 import csv
 import json
 import os
@@ -95,9 +96,11 @@ def main():
     parser.add_argument('--mutations-only', action='store_true')
     parser.add_argument('--resolver', choices=('legacy', 'refreshed', 'both'), default='both')
     parser.add_argument('--additional-axioms', action='store_true')
+    add_widths(parser)
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    shard = WidthShard(Path(__file__).stem, args.widths, out)
     exe = ['dotnet', str(args.dafny.resolve())] if args.dafny.suffix == '.dll' else [str(args.dafny.resolve())]
     common = ['--integer-bitwise', '--solver-path', str(args.z3.resolve()), '--cores', '2',
               '--standard-libraries:false', '--allow-warnings:false', '--show-snippets:false',
@@ -109,6 +112,8 @@ def main():
 
     def verify(name, path, options=(), errors=(), mutation=False, limit=2000000,
                timeout=600, expected_scopes=None):
+        options, errors = shard.prepare(name, path, options, errors)
+        expected_scopes = shard.expected(name, expected_scopes)
         csv_path = out / (name+'.csv')
         command = exe + ['verify', str(path), *common,
                          '--resource-limit', str(limit), '--log-format',
@@ -127,6 +132,7 @@ def main():
             assert re.search(r'postcondition could not be proved|precondition could not be proved|value to be converted might not fit', text), (name, text)
         with csv_path.open(encoding='utf-8-sig') as stream:
             rows = list(csv.DictReader(stream))
+        shard.record(name, path, rows)
         assert rows and all(r['TestResult.Outcome'] in ('Passed', 'Failed') for r in rows), (name, rows)
         failed = sum(r['TestResult.Outcome']=='Failed' for r in rows)
         assert failed == (1 if mutation else len(errors)), (name, failed, errors)
@@ -137,10 +143,11 @@ def main():
 
     modes = ('legacy', 'refreshed') if args.resolver=='both' else (args.resolver,)
     if not args.mutations_only:
-        code, text, _, killed = invoke(exe+['verify', str(LIBRARY), *common, '--integer-bitwise:false'], 600)
-        (out / 'option-off.log').write_text(text)
-        assert not killed and code==2 and 'unresolved identifier: IntegerBitwiseModel' in text, text
-        records.append(dict(name='option-off', exit=2, scopes=0, failed=0))
+        if 8 in args.widths:
+            code, text, _, killed = invoke(exe+['verify', str(LIBRARY), *common, '--integer-bitwise:false'], 600)
+            (out / 'option-off.log').write_text(text)
+            assert not killed and code==2 and 'unresolved identifier: IntegerBitwiseModel' in text, text
+            records.append(dict(name='option-off', exit=2, scopes=0, failed=0))
         for mode in modes:
             options = ['--type-system-refresh:'+str(mode=='refreshed').lower()]
             records.append(verify(mode+'-dependencies', DEPENDENCY, [*options, '--verify-included-files'], expected_scopes=1176))
@@ -191,6 +198,7 @@ def main():
                 sites.append((f'{module}.{name}.definition', baseline, mutant,
                               ['--filter-symbol', f'{module}.RoundTrip.']))
         assert len(sites)==40, len(sites)
+        sites = [site for site in sites if shard.owns(site[0])]
         for mode in modes:
             for site, baseline, mutant, options in sites:
                 options = ['--type-system-refresh:'+str(mode=='refreshed').lower(), *options]
@@ -203,7 +211,7 @@ def main():
                                 timeout=max(5, 3*clean['elapsed']))
                 result['baseline'] = clean
                 records.append(result)
-        assert len(records)==40*len(modes)
+        assert len(records)==len(sites)*len(modes)
     (out / 'summary.json').write_text(json.dumps(records, indent=2)+'\n')
     print('Native signed bridge checks passed')
 

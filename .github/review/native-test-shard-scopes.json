@@ -1,0 +1,1674 @@
+{
+ "issue193-native-bits": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 196
+    },
+    "32": {
+     "Passed": 196
+    },
+    "64": {
+     "Passed": 237
+    },
+    "8": {
+     "Passed": 719
+    }
+   },
+   "source_hash": "92fd787e91b0e93ffa0e78f70925f38929e8c13ee0d8399fbed4131324520828"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 241
+    },
+    "32": {
+     "Passed": 241
+    },
+    "64": {
+     "Passed": 241
+    },
+    "8": {
+     "Passed": 241
+    }
+   },
+   "source_hash": "4b897d1070949833024caa61a9e77e1a6e10930ed96713091a7b9ed6b1fbc00d"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 17
+    },
+    "32": {
+     "Failed": 17
+    },
+    "64": {
+     "Failed": 17
+    },
+    "8": {
+     "Failed": 17
+    }
+   },
+   "source_hash": "1a658b8ad4543fcc55b0a539dce7f272cd80993256d84f1a12fcd37288437f70"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 196
+    },
+    "32": {
+     "Passed": 196
+    },
+    "64": {
+     "Passed": 237
+    },
+    "8": {
+     "Passed": 719
+    }
+   },
+   "source_hash": "92fd787e91b0e93ffa0e78f70925f38929e8c13ee0d8399fbed4131324520828"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 241
+    },
+    "32": {
+     "Passed": 241
+    },
+    "64": {
+     "Passed": 241
+    },
+    "8": {
+     "Passed": 241
+    }
+   },
+   "source_hash": "69a3636a985132e20781727e4a80783af35366084e89f978b2b503532e9bb22a"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 17
+    },
+    "32": {
+     "Failed": 17
+    },
+    "64": {
+     "Failed": 17
+    },
+    "8": {
+     "Failed": 17
+    }
+   },
+   "source_hash": "36ea55d754d6f7f20da202d01d0c21373df68b436f78af76c6e7a365c25ebcf8"
+  }
+ },
+ "issue193-native-bridges": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 74
+    },
+    "32": {
+     "Passed": 74
+    },
+    "64": {
+     "Passed": 115
+    },
+    "8": {
+     "Passed": 357
+    }
+   },
+   "source_hash": "d49fc3bae173bc3c97ce532a4d94350aee4e219fa18e024b39d89f5ee952813d"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 59
+    },
+    "32": {
+     "Passed": 59
+    },
+    "64": {
+     "Passed": 59
+    },
+    "8": {
+     "Passed": 59
+    }
+   },
+   "source_hash": "45783b15b38c25ecc90cbef57c1145ce5af5ed8a8f5c1806e9a5b9c094dfcc4e"
+  },
+  "legacy-false": {
+   "counts": {
+    "16": {
+     "Failed": 22
+    },
+    "32": {
+     "Failed": 22
+    },
+    "64": {
+     "Failed": 25
+    },
+    "8": {
+     "Failed": 22
+    }
+   },
+   "source_hash": "772f1f67142061b0c023c5b31a7fb1beb441c1421ece045582995440ce72af7a"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 7
+    },
+    "32": {
+     "Failed": 7
+    },
+    "64": {
+     "Failed": 12
+    },
+    "8": {
+     "Failed": 7
+    }
+   },
+   "source_hash": "151b65714dd0e80fc3c34ba377b4f89cd36b4432de923d7c637e07af8d28483d"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 74
+    },
+    "32": {
+     "Passed": 74
+    },
+    "64": {
+     "Passed": 115
+    },
+    "8": {
+     "Passed": 357
+    }
+   },
+   "source_hash": "d49fc3bae173bc3c97ce532a4d94350aee4e219fa18e024b39d89f5ee952813d"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 59
+    },
+    "32": {
+     "Passed": 59
+    },
+    "64": {
+     "Passed": 59
+    },
+    "8": {
+     "Passed": 59
+    }
+   },
+   "source_hash": "ed63b802d7fa2956ae1722ca281da6404b9a6e2d47c1a94e9b5bb3cdc658107d"
+  },
+  "refreshed-false": {
+   "counts": {
+    "16": {
+     "Failed": 22
+    },
+    "32": {
+     "Failed": 22
+    },
+    "64": {
+     "Failed": 25
+    },
+    "8": {
+     "Failed": 22
+    }
+   },
+   "source_hash": "3c950ddc0f0428804eb80cf0a505ebb9e01d6b974a84349fe232b064ff049c17"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 7
+    },
+    "32": {
+     "Failed": 7
+    },
+    "64": {
+     "Failed": 12
+    },
+    "8": {
+     "Failed": 7
+    }
+   },
+   "source_hash": "b786a3ed17882730d8a5c5c31f3ab256ee40aaa998b4ef7290cbdbaa7319fd9e"
+  }
+ },
+ "issue193-native-division": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 863
+    },
+    "32": {
+     "Passed": 1631
+    },
+    "64": {
+     "Passed": 3168
+    },
+    "8": {
+     "Passed": 545
+    }
+   },
+   "source_hash": "dac19028edcc9c4f489cc2f8c5df5f481413d956a6c599b21f504ff8144440df"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 203
+    },
+    "32": {
+     "Passed": 235
+    },
+    "64": {
+     "Passed": 299
+    },
+    "8": {
+     "Passed": 195
+    }
+   },
+   "source_hash": "3fa5c11a82c4e4875871200987841ec63777b5df6e78775989cc14faa5831293"
+  },
+  "legacy-included-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 60,
+     "Passed": 1
+    },
+    "32": {
+     "Failed": 92,
+     "Passed": 1
+    },
+    "64": {
+     "Failed": 156,
+     "Passed": 1
+    },
+    "8": {
+     "Failed": 50,
+     "Passed": 3
+    }
+   },
+   "source_hash": "2d2d9a4efd12c638b3db0ae1fd75b5502c925ed13730f4450355085102e06988"
+  },
+  "legacy-negative-bodies": {
+   "counts": {
+    "16": {
+     "Failed": 60,
+     "Passed": 1
+    },
+    "32": {
+     "Failed": 92,
+     "Passed": 1
+    },
+    "64": {
+     "Failed": 156,
+     "Passed": 1
+    },
+    "8": {
+     "Failed": 50,
+     "Passed": 3
+    }
+   },
+   "source_hash": "2d2d9a4efd12c638b3db0ae1fd75b5502c925ed13730f4450355085102e06988"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 863
+    },
+    "32": {
+     "Passed": 1631
+    },
+    "64": {
+     "Passed": 3168
+    },
+    "8": {
+     "Passed": 545
+    }
+   },
+   "source_hash": "dac19028edcc9c4f489cc2f8c5df5f481413d956a6c599b21f504ff8144440df"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 203
+    },
+    "32": {
+     "Passed": 235
+    },
+    "64": {
+     "Passed": 299
+    },
+    "8": {
+     "Passed": 195
+    }
+   },
+   "source_hash": "960a22df925ea8f6f9fbf005f241155ed966396e7296667b1f3bfe8891823e1b"
+  },
+  "refreshed-included-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 60,
+     "Passed": 1
+    },
+    "32": {
+     "Failed": 92,
+     "Passed": 1
+    },
+    "64": {
+     "Failed": 156,
+     "Passed": 1
+    },
+    "8": {
+     "Failed": 50,
+     "Passed": 3
+    }
+   },
+   "source_hash": "afa18cf40de71d7ca83a34cc46a6de76e6b0983b514967e260f5eb6e1b509853"
+  },
+  "refreshed-negative-bodies": {
+   "counts": {
+    "16": {
+     "Failed": 60,
+     "Passed": 1
+    },
+    "32": {
+     "Failed": 92,
+     "Passed": 1
+    },
+    "64": {
+     "Failed": 156,
+     "Passed": 1
+    },
+    "8": {
+     "Failed": 50,
+     "Passed": 3
+    }
+   },
+   "source_hash": "afa18cf40de71d7ca83a34cc46a6de76e6b0983b514967e260f5eb6e1b509853"
+  }
+ },
+ "issue193-native-multiplication": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 23
+    },
+    "32": {
+     "Passed": 23
+    },
+    "64": {
+     "Passed": 23
+    },
+    "8": {
+     "Passed": 25
+    }
+   },
+   "source_hash": "592c2d281be173771d32aa67b95a8072cbba313f24455c21f3374fa6d99b04b0"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 15
+    },
+    "32": {
+     "Passed": 15
+    },
+    "64": {
+     "Passed": 15
+    },
+    "8": {
+     "Passed": 16
+    }
+   },
+   "source_hash": "552e5f8257bf5e0a782759190dcbb0ae8285b9a794510944a13703c265951a2f"
+  },
+  "legacy-included-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 9
+    },
+    "32": {
+     "Failed": 9
+    },
+    "64": {
+     "Failed": 9
+    },
+    "8": {
+     "Failed": 13
+    }
+   },
+   "source_hash": "3f35ac34858df82d835afdec477bc8585d6cb43116133df4cfda868d88dcc5be"
+  },
+  "legacy-negative-bodies": {
+   "counts": {
+    "16": {
+     "Failed": 9
+    },
+    "32": {
+     "Failed": 9
+    },
+    "64": {
+     "Failed": 9
+    },
+    "8": {
+     "Failed": 13
+    }
+   },
+   "source_hash": "3f35ac34858df82d835afdec477bc8585d6cb43116133df4cfda868d88dcc5be"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 23
+    },
+    "32": {
+     "Passed": 23
+    },
+    "64": {
+     "Passed": 23
+    },
+    "8": {
+     "Passed": 25
+    }
+   },
+   "source_hash": "592c2d281be173771d32aa67b95a8072cbba313f24455c21f3374fa6d99b04b0"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 15
+    },
+    "32": {
+     "Passed": 15
+    },
+    "64": {
+     "Passed": 15
+    },
+    "8": {
+     "Passed": 16
+    }
+   },
+   "source_hash": "ab2911473d2a45cc7ae3a4925278e61dae4cca0fd41b29111c42944a2e1c40b2"
+  },
+  "refreshed-included-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 9
+    },
+    "32": {
+     "Failed": 9
+    },
+    "64": {
+     "Failed": 9
+    },
+    "8": {
+     "Failed": 13
+    }
+   },
+   "source_hash": "940eadb7e90d99f87f11b0f173cc9740d367dbe3ea0be0de109dd48843f58c4c"
+  },
+  "refreshed-negative-bodies": {
+   "counts": {
+    "16": {
+     "Failed": 9
+    },
+    "32": {
+     "Failed": 9
+    },
+    "64": {
+     "Failed": 9
+    },
+    "8": {
+     "Failed": 13
+    }
+   },
+   "source_hash": "940eadb7e90d99f87f11b0f173cc9740d367dbe3ea0be0de109dd48843f58c4c"
+  }
+ },
+ "issue193-native-order": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 29
+    },
+    "32": {
+     "Passed": 29
+    },
+    "64": {
+     "Passed": 29
+    },
+    "8": {
+     "Passed": 31
+    }
+   },
+   "source_hash": "086dfa7199331436d8fcc3f678a1c7b2e4dd9fc378d6211bc33a4f6f7aaf632c"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 135
+    },
+    "32": {
+     "Passed": 135
+    },
+    "64": {
+     "Passed": 135
+    },
+    "8": {
+     "Passed": 135
+    }
+   },
+   "source_hash": "4470fa8d5d909f84ca40e8f1cd56019a18a095262feb76f70ea368c139886ee3"
+  },
+  "legacy-included-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 74
+    },
+    "32": {
+     "Passed": 74
+    },
+    "64": {
+     "Passed": 115
+    },
+    "8": {
+     "Passed": 357
+    }
+   },
+   "source_hash": "d49fc3bae173bc3c97ce532a4d94350aee4e219fa18e024b39d89f5ee952813d"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 11
+    },
+    "32": {
+     "Failed": 11
+    },
+    "64": {
+     "Failed": 11
+    },
+    "8": {
+     "Failed": 11
+    }
+   },
+   "source_hash": "aba43459deab05b069b302af1dba275977d2b4031effcb9931025e2df4951c34"
+  },
+  "legacy-negative-bodies": {
+   "counts": {
+    "16": {
+     "Failed": 11
+    },
+    "32": {
+     "Failed": 11
+    },
+    "64": {
+     "Failed": 11
+    },
+    "8": {
+     "Failed": 11
+    }
+   },
+   "source_hash": "aba43459deab05b069b302af1dba275977d2b4031effcb9931025e2df4951c34"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 29
+    },
+    "32": {
+     "Passed": 29
+    },
+    "64": {
+     "Passed": 29
+    },
+    "8": {
+     "Passed": 31
+    }
+   },
+   "source_hash": "086dfa7199331436d8fcc3f678a1c7b2e4dd9fc378d6211bc33a4f6f7aaf632c"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 135
+    },
+    "32": {
+     "Passed": 135
+    },
+    "64": {
+     "Passed": 135
+    },
+    "8": {
+     "Passed": 135
+    }
+   },
+   "source_hash": "23989befefff3881ed6545b4f75495e289e8484f9c73a509cedfe6dee7b3a054"
+  },
+  "refreshed-included-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 74
+    },
+    "32": {
+     "Passed": 74
+    },
+    "64": {
+     "Passed": 115
+    },
+    "8": {
+     "Passed": 357
+    }
+   },
+   "source_hash": "d49fc3bae173bc3c97ce532a4d94350aee4e219fa18e024b39d89f5ee952813d"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 11
+    },
+    "32": {
+     "Failed": 11
+    },
+    "64": {
+     "Failed": 11
+    },
+    "8": {
+     "Failed": 11
+    }
+   },
+   "source_hash": "633b93521d622067a5682ac43753a956e38195a4e4466c4c8eb6d315bdb40450"
+  },
+  "refreshed-negative-bodies": {
+   "counts": {
+    "16": {
+     "Failed": 11
+    },
+    "32": {
+     "Failed": 11
+    },
+    "64": {
+     "Failed": 11
+    },
+    "8": {
+     "Failed": 11
+    }
+   },
+   "source_hash": "633b93521d622067a5682ac43753a956e38195a4e4466c4c8eb6d315bdb40450"
+  }
+ },
+ "issue193-native-population": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 106
+    },
+    "32": {
+     "Passed": 106
+    },
+    "64": {
+     "Passed": 147
+    },
+    "8": {
+     "Passed": 389
+    }
+   },
+   "source_hash": "2f59d67550172c4b6dc40079894f1325b51ac294bbd5b9278af03b44c8f983a2"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 10
+    },
+    "32": {
+     "Passed": 10
+    },
+    "64": {
+     "Passed": 10
+    },
+    "8": {
+     "Passed": 10
+    }
+   },
+   "source_hash": "275e4b9913ee13d9a6333f244d9fe7fcc290844905532eebc432ce0508c1346f"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 10
+    },
+    "32": {
+     "Failed": 10
+    },
+    "64": {
+     "Failed": 10
+    },
+    "8": {
+     "Failed": 10
+    }
+   },
+   "source_hash": "62376a47a816755274e18feae502562ad8447f1435fd8565a6a962b547198caa"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 106
+    },
+    "32": {
+     "Passed": 106
+    },
+    "64": {
+     "Passed": 147
+    },
+    "8": {
+     "Passed": 389
+    }
+   },
+   "source_hash": "2f59d67550172c4b6dc40079894f1325b51ac294bbd5b9278af03b44c8f983a2"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 10
+    },
+    "32": {
+     "Passed": 10
+    },
+    "64": {
+     "Passed": 10
+    },
+    "8": {
+     "Passed": 10
+    }
+   },
+   "source_hash": "dfbeea75286523fc70f205e8c364ec89e9fd68dabf93dd8e31a99f6e6de3ab2d"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 10
+    },
+    "32": {
+     "Failed": 10
+    },
+    "64": {
+     "Failed": 10
+    },
+    "8": {
+     "Failed": 10
+    }
+   },
+   "source_hash": "f9b88319e8318ec5d0bc08908efd0dfd1a01510d124445c35ecf6e1a7389b51d"
+  }
+ },
+ "issue193-native-rotations": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 592
+    },
+    "32": {
+     "Passed": 848
+    },
+    "64": {
+     "Passed": 1401
+    },
+    "8": {
+     "Passed": 923
+    }
+   },
+   "source_hash": "5c119931a421f08eaa0383dda8720b9effbc33174944c0f558cd20efab09024f"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 76
+    },
+    "32": {
+     "Passed": 76
+    },
+    "64": {
+     "Passed": 76
+    },
+    "8": {
+     "Passed": 77
+    }
+   },
+   "source_hash": "209ecfdeea1aa3d844ffc072ecde8786d450e5ec829bfd41fdbf3224ec0d89ab"
+  },
+  "legacy-false": {
+   "counts": {
+    "16": {
+     "Failed": 12
+    },
+    "32": {
+     "Failed": 12
+    },
+    "64": {
+     "Failed": 12
+    },
+    "8": {
+     "Failed": 17
+    }
+   },
+   "source_hash": "62d44e266990fbd7ce3ccc05da5a66430d111a54bff83d1fa65827d6f13c8184"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 11
+    },
+    "32": {
+     "Failed": 11
+    },
+    "64": {
+     "Failed": 11
+    },
+    "8": {
+     "Failed": 28
+    }
+   },
+   "source_hash": "0a324afe6176ff9745b9ca569824ff026d389e2709e2b0f6e2d55fc59d42ed8f"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 592
+    },
+    "32": {
+     "Passed": 848
+    },
+    "64": {
+     "Passed": 1401
+    },
+    "8": {
+     "Passed": 923
+    }
+   },
+   "source_hash": "5c119931a421f08eaa0383dda8720b9effbc33174944c0f558cd20efab09024f"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 76
+    },
+    "32": {
+     "Passed": 76
+    },
+    "64": {
+     "Passed": 76
+    },
+    "8": {
+     "Passed": 77
+    }
+   },
+   "source_hash": "440b23c865d8cb707da4204b2c8c07c2bbf0ccf66e6c108ac6a34f1b5460a640"
+  },
+  "refreshed-false": {
+   "counts": {
+    "16": {
+     "Failed": 12
+    },
+    "32": {
+     "Failed": 12
+    },
+    "64": {
+     "Failed": 12
+    },
+    "8": {
+     "Failed": 17
+    }
+   },
+   "source_hash": "6f7db1308e581a57be703558f32a736a111a15554aced6b38eafb3895419dd5a"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 11
+    },
+    "32": {
+     "Failed": 11
+    },
+    "64": {
+     "Failed": 11
+    },
+    "8": {
+     "Failed": 28
+    }
+   },
+   "source_hash": "76fe69af5ba3c315e29abf71c24c79ec6100e7eadea19809f46394e6fa96e566"
+  }
+ },
+ "issue193-native-shifts": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 80
+    },
+    "32": {
+     "Passed": 80
+    },
+    "64": {
+     "Passed": 80
+    },
+    "8": {
+     "Passed": 80
+    }
+   },
+   "source_hash": "c9daa21fc0a7a1cf5941cbe91371efa7d8d93741f74a0d96ea76b090a88c00bb"
+  },
+  "legacy-false": {
+   "counts": {
+    "16": {
+     "Failed": 16
+    },
+    "32": {
+     "Failed": 16
+    },
+    "64": {
+     "Failed": 16
+    },
+    "8": {
+     "Failed": 46
+    }
+   },
+   "source_hash": "e5898daac96a9140cc7d4023b1ee851dbf8f861e4f8e50996def44702b72ca12"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 17
+    },
+    "32": {
+     "Failed": 17
+    },
+    "64": {
+     "Failed": 17
+    },
+    "8": {
+     "Failed": 52
+    }
+   },
+   "source_hash": "23c4bf1e659abcc7b05c13bfbfe6d9565580d3160b63506f77a8c6bbb28109bd"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 80
+    },
+    "32": {
+     "Passed": 80
+    },
+    "64": {
+     "Passed": 80
+    },
+    "8": {
+     "Passed": 80
+    }
+   },
+   "source_hash": "25f4e1a69fcae16105a652ac3da06c209662247da17ae80eb2028ed082f884fe"
+  },
+  "refreshed-false": {
+   "counts": {
+    "16": {
+     "Failed": 16
+    },
+    "32": {
+     "Failed": 16
+    },
+    "64": {
+     "Failed": 16
+    },
+    "8": {
+     "Failed": 46
+    }
+   },
+   "source_hash": "46b22beb7f81a1625958ef12090eafb04dfbf436337ad278d40eb30aec26a3ea"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 17
+    },
+    "32": {
+     "Failed": 17
+    },
+    "64": {
+     "Failed": 17
+    },
+    "8": {
+     "Failed": 52
+    }
+   },
+   "source_hash": "f7c8f86c3cd9e86afd5259343ff2c4f7dfeaad78dabe7cd014f112e753175b02"
+  }
+ },
+ "issue193-native-signed": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 23
+    },
+    "32": {
+     "Passed": 23
+    },
+    "64": {
+     "Passed": 23
+    },
+    "8": {
+     "Passed": 23
+    }
+   },
+   "source_hash": "ce7f0e2249000820b6b6b14a1100a1a6b1489767c165f1e7869f0492895d2885"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 144
+    },
+    "32": {
+     "Passed": 144
+    },
+    "64": {
+     "Passed": 144
+    },
+    "8": {
+     "Passed": 144
+    }
+   },
+   "source_hash": "78d760d2ee1f20a22dc590e0532fa8dde5c3de4988172f983759b4bd5cdf0e75"
+  },
+  "legacy-dependencies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 17
+    },
+    "32": {
+     "Failed": 17
+    },
+    "64": {
+     "Failed": 17
+    },
+    "8": {
+     "Failed": 17
+    }
+   },
+   "source_hash": "31a591754e67f7de14f47a8cf3e4b0123b10c81ca14584b5aac27bae63a0444e"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 23
+    },
+    "32": {
+     "Passed": 23
+    },
+    "64": {
+     "Passed": 23
+    },
+    "8": {
+     "Passed": 23
+    }
+   },
+   "source_hash": "ce7f0e2249000820b6b6b14a1100a1a6b1489767c165f1e7869f0492895d2885"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 144
+    },
+    "32": {
+     "Passed": 144
+    },
+    "64": {
+     "Passed": 144
+    },
+    "8": {
+     "Passed": 144
+    }
+   },
+   "source_hash": "a0d43ac174d85ad6fb3a165a30b3773fc8eee5ced5f8eaaea858ec1ae3f3cf4e"
+  },
+  "refreshed-dependencies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 17
+    },
+    "32": {
+     "Failed": 17
+    },
+    "64": {
+     "Failed": 17
+    },
+    "8": {
+     "Failed": 17
+    }
+   },
+   "source_hash": "565a78612f8502490e7b12877174a8d0a603f2a0e264a62c15563f60e04996d6"
+  }
+ },
+ "issue193-native-signed-shifts": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 31
+    },
+    "32": {
+     "Passed": 31
+    },
+    "64": {
+     "Passed": 31
+    },
+    "8": {
+     "Passed": 48
+    }
+   },
+   "source_hash": "1b6c641ec7056be83c4053f93b23a20e02802b84a750e3ef226f07579055daeb"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 16
+    },
+    "32": {
+     "Passed": 16
+    },
+    "64": {
+     "Passed": 16
+    },
+    "8": {
+     "Passed": 18
+    }
+   },
+   "source_hash": "8ea6bfa05e3bfe552838df3ce8ea3eda1c3177333ec86e16414b98e77e8550c3"
+  },
+  "legacy-dependencies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 24
+    },
+    "32": {
+     "Failed": 24
+    },
+    "64": {
+     "Failed": 24
+    },
+    "8": {
+     "Failed": 28
+    }
+   },
+   "source_hash": "e4f8d6aa20be36bc79b093e89121fe2ee7c4d922899bc79496bf97359decdf7b"
+  },
+  "legacy-signed": {
+   "counts": {
+    "16": {
+     "Passed": 23
+    },
+    "32": {
+     "Passed": 23
+    },
+    "64": {
+     "Passed": 23
+    },
+    "8": {
+     "Passed": 23
+    }
+   },
+   "source_hash": "ce7f0e2249000820b6b6b14a1100a1a6b1489767c165f1e7869f0492895d2885"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 31
+    },
+    "32": {
+     "Passed": 31
+    },
+    "64": {
+     "Passed": 31
+    },
+    "8": {
+     "Passed": 48
+    }
+   },
+   "source_hash": "1b6c641ec7056be83c4053f93b23a20e02802b84a750e3ef226f07579055daeb"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 16
+    },
+    "32": {
+     "Passed": 16
+    },
+    "64": {
+     "Passed": 16
+    },
+    "8": {
+     "Passed": 18
+    }
+   },
+   "source_hash": "d34e90f4d712856abd68c08ca71243a9660b3744b0a9830bf300a942cb20d0f1"
+  },
+  "refreshed-dependencies": {
+   "counts": {
+    "16": {
+     "Passed": 192
+    },
+    "32": {
+     "Passed": 192
+    },
+    "64": {
+     "Passed": 233
+    },
+    "8": {
+     "Passed": 559
+    }
+   },
+   "source_hash": "c6ea6f5eea2891e739728bf98fb45a828f66ca3f696616572bbdf7cc63603c0c"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 24
+    },
+    "32": {
+     "Failed": 24
+    },
+    "64": {
+     "Failed": 24
+    },
+    "8": {
+     "Failed": 28
+    }
+   },
+   "source_hash": "96d80e7e13989fa6e075265dd06cb6dd11b82a79c6c8534357c165713a422e1e"
+  },
+  "refreshed-signed": {
+   "counts": {
+    "16": {
+     "Passed": 23
+    },
+    "32": {
+     "Passed": 23
+    },
+    "64": {
+     "Passed": 23
+    },
+    "8": {
+     "Passed": 23
+    }
+   },
+   "source_hash": "ce7f0e2249000820b6b6b14a1100a1a6b1489767c165f1e7869f0492895d2885"
+  }
+ },
+ "issue193-native-subtraction": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 202
+    },
+    "32": {
+     "Passed": 202
+    },
+    "64": {
+     "Passed": 243
+    },
+    "8": {
+     "Passed": 571
+    }
+   },
+   "source_hash": "34694e67d580abc0ee6a92a133edfc75f6dd8ccb4924e5fc4b877a780d16f478"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 15
+    },
+    "32": {
+     "Passed": 15
+    },
+    "64": {
+     "Passed": 15
+    },
+    "8": {
+     "Passed": 16
+    }
+   },
+   "source_hash": "517c3e3309364343b4e983aad745c5eb502cafd1f8496133d894286c37f1f096"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 9
+    },
+    "32": {
+     "Failed": 9
+    },
+    "64": {
+     "Failed": 9
+    },
+    "8": {
+     "Failed": 13
+    }
+   },
+   "source_hash": "53201031d03cf584ff3ff7ed10a000bef7bc13f728d99faaaa5a4b53c1a95d51"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 202
+    },
+    "32": {
+     "Passed": 202
+    },
+    "64": {
+     "Passed": 243
+    },
+    "8": {
+     "Passed": 571
+    }
+   },
+   "source_hash": "34694e67d580abc0ee6a92a133edfc75f6dd8ccb4924e5fc4b877a780d16f478"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 15
+    },
+    "32": {
+     "Passed": 15
+    },
+    "64": {
+     "Passed": 15
+    },
+    "8": {
+     "Passed": 16
+    }
+   },
+   "source_hash": "0f756b664c73a1d6019c84674f772637d96af61ad759b229a189b3f2eaa59fc4"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 9
+    },
+    "32": {
+     "Failed": 9
+    },
+    "64": {
+     "Failed": 9
+    },
+    "8": {
+     "Failed": 13
+    }
+   },
+   "source_hash": "a019563db7a3b8761e8e35c8da28268513d4004531a4ed07503ab85adc0ef73a"
+  }
+ },
+ "issue193-native-views": {
+  "legacy-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 247
+    },
+    "32": {
+     "Passed": 247
+    },
+    "64": {
+     "Passed": 288
+    },
+    "8": {
+     "Passed": 614
+    }
+   },
+   "source_hash": "1218174d96f18b8f20b0defed7eee3a29b73302fd268cd5af194604677e23ed3"
+  },
+  "legacy-clients": {
+   "counts": {
+    "16": {
+     "Passed": 7
+    },
+    "32": {
+     "Passed": 7
+    },
+    "64": {
+     "Passed": 7
+    },
+    "8": {
+     "Passed": 7
+    }
+   },
+   "source_hash": "ba03ea18404a1bc8aa4a20c5ec4cd4959594afd0698480db15041cf21e222d19"
+  },
+  "legacy-negative": {
+   "counts": {
+    "16": {
+     "Failed": 27
+    },
+    "32": {
+     "Failed": 27
+    },
+    "64": {
+     "Failed": 27
+    },
+    "8": {
+     "Failed": 27
+    }
+   },
+   "source_hash": "8441720ba39009351757502eaf0a8446c3776460601b1439b4ddb09a4431af2e"
+  },
+  "refreshed-bodies": {
+   "counts": {
+    "16": {
+     "Passed": 247
+    },
+    "32": {
+     "Passed": 247
+    },
+    "64": {
+     "Passed": 288
+    },
+    "8": {
+     "Passed": 614
+    }
+   },
+   "source_hash": "1218174d96f18b8f20b0defed7eee3a29b73302fd268cd5af194604677e23ed3"
+  },
+  "refreshed-clients": {
+   "counts": {
+    "16": {
+     "Passed": 7
+    },
+    "32": {
+     "Passed": 7
+    },
+    "64": {
+     "Passed": 7
+    },
+    "8": {
+     "Passed": 7
+    }
+   },
+   "source_hash": "77d75fd3529175c61781ba1839b292c3a6b07270eb1e1a8c54854a5c5165bf04"
+  },
+  "refreshed-negative": {
+   "counts": {
+    "16": {
+     "Failed": 27
+    },
+    "32": {
+     "Failed": 27
+    },
+    "64": {
+     "Failed": 27
+    },
+    "8": {
+     "Failed": 27
+    }
+   },
+   "source_hash": "7850c25f8529cc7e198bd44f52643193e8aa838fd6b0dd82e5a63ed0b107648f"
+  }
+ }
+}
