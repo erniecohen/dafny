@@ -1,4 +1,4 @@
-// RUN: %verify --solver-path "%review-z3" --member-invariants --recursive-modules "%s" > "%t"
+// RUN: %verify --solver-path "%review-z3" --type-system-refresh --member-invariants --recursive-modules "%s" > "%t"
 // RUN: python3 "%repositoryRoot/.github/review/recursive-module-cpp.py" "%binaryDir/Dafny.dll" "%review-z3" "%S/Inputs" "%t-cpp" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 // NONUNIFORM: C++ runtime qualification uses independently compiled C# as its oracle.
