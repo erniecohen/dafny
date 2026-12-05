@@ -1,11 +1,13 @@
 # Integer bitwise references and newtype frontend (issue 193)
 
 `--integer-bitwise` is disabled by default. It installs the ghost class
-`IntegerBitwiseModel` and its explicit one-step unfold lemmas. It also enables the six basic bitwise operators in ghost code on
-explicitly width-qualified integer newtypes. The optional native companion below
-provides checked conversion and Boolean bridges; runtime operators remain later
-milestones. The independent
-`--additional-axioms` option does not expose this public interface.
+`IntegerBitwiseModel` and its explicit one-step unfold lemmas. On explicitly
+width-qualified integer newtypes it enables the six basic bitwise operators,
+`RotateLeft`, `RotateRight`, `bit` and `PopCount`. The optional native companions
+supply checked conversion, Boolean, arithmetic, shift, rotation, bit-query and
+population-count bridges. Runtime coverage and target-specific restrictions are
+described in the backend sections below. The independent `--additional-axioms`
+option does not expose this public interface.
 
 Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseCompiler.dfy` for
 `Std.Arithmetic.IntegerBitwiseCompiler`, the checked consumer interface. This
@@ -178,14 +180,16 @@ call remains opaque. Clones use the standard resolved-child/type substitution;
 source and `.doo` reload rebuild the selection from recorded options and visible
 declarations. Off-built files cannot acquire the surface or width capability
 from an enabled client, including in the merged default module. No source name
-or attribute can replace the compiler-owned target. Compiled uses receive the
-ordinary ghost-function diagnostic; backend lowering is explicitly deferred.
+or attribute can replace the compiler-owned target. The reference call remains
+the verifier meaning in compiled contexts as well.
+These six source operators use the backend-specific lowerings documented below.
+Targets without an integer-newtype lowering reject compiled uses explicitly.
 
 `issue193-newtype-operators.py` verifies actual source clients against M1 at widths
 8, 16, 32 and 64, checks live false assertions with every definition active, and
 rejects missing range proofs, strict-predicate violations, invalid counts,
-invalid width declarations, mixed nominal types, opaque capability and compiled
-uses. It preserves existing BV and Boolean intrinsics. Negative controls must
+invalid width declarations, mixed nominal types and opaque capability. It
+preserves existing BV and Boolean intrinsics. Negative controls must
 finish within 200,000 RU; exhaustion is never accepted. The existing M2
 foundation/emission controls remain separate gates.
 
@@ -253,10 +257,10 @@ well-formed is checked directly in that rule's verification. Positive
 construction has a 2,000,000-RU scope ceiling; live negative and vacuity controls must finish within
 200,000 RU. Exhaustion never passes.
 
-This is a checked Boolean/conversion sub-milestone, depending on PR 538 and
-through it PR 532. Shift, modular arithmetic, order, rotation and population-count
-native bridges remain separate proof work. It implements no trusted emitter and
-no runtime lowering.
+This checked Boolean/conversion companion depends on PR 538 and, through it,
+PR 532. Checked shift, modular-arithmetic, order, rotation and population-count
+companions are documented in their own sections below. This companion adds no
+trusted emitter or runtime lowering.
 
 
 ## Checked native shifts and modular addition
@@ -478,10 +482,11 @@ exhaustion does not pass. A mutant exceeding three times its clean baseline
 (with a five-second minimum) is stopped by its own process group and recorded
 separately.
 
-This supplies a native view API rather than runtime lowering. Native arithmetic,
-ordering, bit tests and population count have separate milestones. Rotations,
-general word APIs at other widths and integer-newtype runtime lowering remain
-outside this milestone.
+This companion supplies the native view API. Checked arithmetic, order,
+bit-test, population-count and rotation APIs are provided by separate
+companions described in this document. The runtime-lowering sections describe
+compilation of integer-newtype source operations. These view lemmas are
+qualified at native widths 8, 16, 32 and 64.
 
 ## Checked native unsigned equality and order
 
@@ -597,6 +602,10 @@ well-formedness check. Every site is run separately under both resolvers and
 additional-axiom modes. Body/client and negative-control ceilings are 2,000,000
 and 200,000 resource units per scope, respectively.
 
+The single-bit qualification runner uses the default engine for every body,
+client, negative control and mutation. No accepted single-bit body depended on
+the alternative engine implicated in https://github.com/erniecohen/dafny/issues/618.
+
 ## Checked signed word interpretation
 
 Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeSigned.dfy`
@@ -655,6 +664,7 @@ minimum. Such a kill is recorded separately from a failed proof; no timeout or
 resource exhaustion qualifies a baseline or control. Body/client and
 negative-control ceilings remain 2,000,000 and 200,000 resource units per scope.
 
+
 ## Checked arithmetic right shifts
 
 Include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeSignedShifts.dfy`
@@ -712,15 +722,12 @@ Runtime qualification compares C# and JavaScript with an independent signed
 integer oracle. It exhausts all 8-bit inputs, exercises structured and seeded
 wider words, and tests every count from zero through N for every selected word.
 The proof/control ceilings are 2,000,000/200,000 resource units per scope.
-This adds a source-level native-word helper; rotations, signed division and
-remainder conventions, arbitrary-width APIs and runtime lowering of bounded
-integer-newtype operators remain separate work.
-
-Other native equations, including subtraction, multiplication, unsigned
-division/remainder, ordering and rotations, remain separate companion work,
-as do general word APIs at other widths and integer-newtype runtime lowering.
-Population counting has the checked loop below; a hardware-popcount intrinsic
-remains unimplemented.
+This companion adds a source-level native-word helper. Other native equations
+are documented in their own companion sections. Signed division and remainder
+conventions, arbitrary-width APIs and integer-newtype runtime lowering are
+outside this companion. Native-word population counting uses the checked loop
+below. The separate source `PopCount()` member has the backend-specific lowering
+described in its source-member and runtime sections.
 
 ## Checked native population count
 
@@ -806,6 +813,332 @@ negate every new postcondition and remove each new premise separately.
 Resource exhaustion or timeout is never accepted as a successful control. The existing proof/control
 ceilings are 2,000,000/200,000 resource units per scope.
 
-The single-bit qualification runner uses the default engine for every body,
-client, negative control and mutation. No accepted single-bit body depended on
-the alternative engine implicated in https://github.com/erniecohen/dafny/issues/618.
+## C# runtime lowering for integer newtypes
+
+With `--integer-bitwise`, the six existing source operators compile to C#.
+The resolved result conversion retains its ordinary compiler-owned reference
+call as its verifier meaning. An internal width marker selects runtime emission
+and survives resolved cloning and substitution. Compilability examines exactly
+the source operands: a ghost operand remains forbidden, and a direct call to a
+ghost reference function remains forbidden. The existing count assertion and
+full result-newtype membership checks are unchanged. No axiom or new verifier
+fact is introduced.
+
+C# binds operands once, from left to right. A native newtype uses unsigned
+machine operations and converts the checked result to its original carrier;
+other newtypes use BigInteger operators. AND, OR and XOR preserve the finite
+unsigned domain. Complement is masked to the semantic width; left shift is
+masked after shifting; right shift is logical because operands are nonnegative.
+A count at least the semantic width returns zero. Native intermediates also
+return zero for counts at least 64, avoiding C# count masking. For a semantic
+width larger than a native carrier, the existing result predicate must still
+prove representability: any discarded high bits are zero in a verified result.
+No bitvector or sequence conversion is executed. Semantic width is never
+inferred from the carrier. These rules refine the weighted-digit reference:
+masking is remainder modulo a power of two, complement flips exactly those
+digits, and the two shifts move their indices with zero fill.
+
+The fixed reference interface remains ghost-only. Compiled source expressions
+use backend-specific lowering; each runtime section documents its coverage and
+restrictions. Checked native bridges are separate proof companions.
+
+`issue193-runtime-csharp.py` checks complete generated programs (including the
+runtime drivers), symbolic reference contracts, both resolvers and axiom modes,
+and an independent arithmetic-digit runtime oracle. It exhausts small-word
+binary inputs, exercises wide structured/seeded inputs, and checks exact runtime
+case identities as a vacuity control. Unsigned and signed native carriers at
+widths 4/5/8/12/16/31/32/63/64 and nonnative 80/128-bit cases cover masks, signs and count endpoints. Wrong results, invalid
+counts, ghost operands and unsupported targets are rejected. Generated-code
+inspection, clone/substitution unit tests, serial mutations and paired
+option-off/code/verdict/resource comparisons qualify the compilation boundary.
+
+## Checked native rotation bridges
+
+Explicitly include `Source/DafnyStandardLibraries/optional/IntegerBitwiseNativeRotations.dfy`
+with `--integer-bitwise`. The modules `Std.Arithmetic.IntegerBitwiseNativeRotations8`,
+`16`, `32` and `64` provide `LeftRotate(x,k)` and `RightRotate(x,k)` for a native
+word and a natural count `k <= N`. They identify the unsigned native result with
+the compiler-owned `IntegerBitwiseModel.rolNat(N,x as int,k)` or `rorNat`
+reference. Both count zero and count N preserve the word. The API is explicitly
+included and adds checked lemmas, with no compiler change, axiom or assumption.
+
+### Model and checked derivation
+
+Put M=2^N, a=U(x), and t=k mod N. The left result is
+`(a*P(t)) % M + a/P(N-t)`, and the right result is
+`a/P(t) + (a % P(t))*P(N-t)`. Euclidean decomposition bounds these sums below M.
+The integer-only `Parts`, `LeftMeaning` and `RightMeaning` lemmas derive the
+equations from the existing power, quotient and modular-product theorems.
+`Finish` removes the final modulus using the sum's proved range. Count N is
+handled separately because the native decomposition uses N while the reference
+normalizes it to zero.
+
+The native proof uses the same small count widths as the existing shift
+rewriter: 4, 5, 6 and 7 bits. `WideCount` and `EmbedCount` check exact widening
+and conversion to the native rotate count. `ComplementCount` checks N-k.
+`NativeLeft` and `NativeRight` enumerate the finite legal count domain and
+check the native identities `rol(x,k) == (x<<k)+(x>>(N-k))` and
+`ror(x,k) == (x>>k)+(x<<(N-k))`. These are ordinary verified assertions at each
+count, not trusted tables. The existing checked shift and modular-addition
+witnesses then connect the unsigned observations. Finally the checked foundation
+transports the independently defined integer rotation to the compiler reference.
+
+These widths are powers of two. This does not justify using a larger native
+carrier's rotation at a different semantic width: the regression retains the
+12-bit-value/8-bit-carrier counterexample. It also does not close the separate
+[backend consistency qualification](https://github.com/erniecohen/dafny/issues/284).
+The runtime control checks the C# backend against integer arithmetic; it does
+not claim coverage of every backend.
+
+The regression checks every included proof body, symbolic native and integer
+input clients, individual bit meanings, inverse rotations and endpoints with
+both resolvers. Every new lemma has an inhabited `assert false` control;
+out-of-domain calls and wrong observations must fail at their designated lines.
+Serial mutation mode negates each postcondition and removes each domain guard
+as a unit, checking that the proof fails or invalid callers lose a rejection.
+Runtime controls exhaust byte inputs and legal counts, and sample wider words
+including endpoint bits and all ones. Their oracle uses integer arithmetic,
+with exact case-key coverage to detect missing executions. Additional-axiom
+qualification is available separately. No rejected bitvector engine is used;
+the proof/client ceilings remain 2,000,000/200,000 resource units per scope.
+
+
+## Rotation and bit-query source members
+
+The M6a source surface stacks on https://github.com/erniecohen/dafny/pull/621.
+With `--integer-bitwise`, a revealed descriptor `newtype {:bitWidth N} T`
+supports `x.RotateLeft(k)`, `x.RotateRight(k)` and `x.bit(i)`. Both resolvers
+elaborate actual member calls; method values and opaque descriptors do not gain
+this capability. These names are reserved on enabled width declarations, so a
+user member cannot silently take the compiler-owned meaning. Count arguments
+have type int (named `k` for rotations and `i` for bit queries).
+
+**Definitional argument.** A rotation is exactly the existing compiler-owned
+`rolNat(N,x as int,k)` or `rorNat(N,x as int,k)`, followed by the ordinary checked
+conversion to T. The ordinary assertion checks `0 <= k <= N`. A bit query checks
+`0 <= i < N` and returns `shrNat(N,x as int,i) % 2 == 1`; it never converts the
+intermediate shift result to T. Thus its proof meaning is the unsigned reference
+bit at i. Rotation endpoints zero and N are identities by the existing model.
+Nested source calls retain each full result-predicate obligation. No axioms,
+closure contracts, native-BV conversions or compiler identities are added.
+Existing foundation agreement lemmas connect these expressions to the checked
+integer model, independently of `--additional-axioms` and of native bridge PRs
+https://github.com/erniecohen/dafny/pull/610,
+https://github.com/erniecohen/dafny/pull/615 and
+https://github.com/erniecohen/dafny/pull/622.
+
+C# evaluates receiver and count once, in source order. Rotations use semantic N,
+with guarded endpoints before any host shift masking. A native carrier is used
+only when it can hold the N-bit intermediates; wider semantic widths use
+BigInteger intermediates and cast only the final result. In particular a
+12-bit semantic word stored in a byte rotates 16 left by eight to 1. Bit queries
+use the existing guarded right shift followed by parity. Unsupported compilation
+targets retain the explicit diagnostic from the C# runtime milestone.
+
+`issue193-rotation-bit-source.py` checks symbolic reference contracts, legal
+endpoints, exact runtime-case identities and an independent quotient/remainder
+oracle, including non-power-of-two and nonnative widths. Invalid counts/indices,
+wrong results, live false controls, stricter result predicates, ghost arguments,
+malformed calls and member collisions must fail conclusively. Paired ordinary
+and ghost definitions, resolution-cache checks, clone/substitution coverage,
+serial mutations and baseline Boogie/verdict/resource comparisons qualify the
+elaboration boundary. The `PopCount()` source member and its proof companion are described in the next section.
+
+
+## Population-count source member
+
+The M6b source extension stacks on https://github.com/erniecohen/dafny/pull/623,
+which in turn stacks on https://github.com/erniecohen/dafny/pull/621. With
+`--integer-bitwise`, a revealed `{:bitWidth N}` integer newtype supports the
+direct call `x.PopCount()`. It takes no value or type arguments, has result
+type `nat`, and reserves that member name on enabled width declarations.
+Opaque exports, first-class member selection and @-labels do not acquire this
+capability. Both resolvers retain the use-site and recorded declaration-mode
+checks. Other source members and the option-off path retain their prior behavior.
+
+Elaboration is a compiler-identity reference call `IntegerBitwiseModel.popNat(N,
+x as int)` followed by an ordinary conversion to `nat`. No receiver-predicate
+check applies to the count, and no range theorem or new axiom is injected.
+Explicitly include `optional/IntegerBitwisePopulation.dfy`; its checked `View`
+lemma transports the existing foundation agreement and sequence-count theorem,
+establishing `0 <= popNat(N,x) <= N` for all integers x and natural N, including
+zero width in the mathematical API. Call that lemma before source expressions
+that need its bounds; source contracts can refer to a verified wrapper function.
+The new `AllOnes` proof unfolds the existing recurrence and power equation and
+inducts on N; zero and single-bit/power cases reuse the existing checked laws.
+
+C# native carriers use `System.Numerics.BitOperations.PopCount` on their
+nonnegative unsigned observation. Arbitrary-precision values are split into
+disjoint 64-bit chunks: each low chunk contributes its native count, then a
+logical shift on the nonnegative BigInteger exposes the next chunk. The chunk
+weights do not affect the number of set bits. This loop terminates as the value
+shrinks; it allocates no byte array and does not truncate to the storage width
+or the first chunk. The result is a BigInteger natural, and the source receiver
+is evaluated once through the existing static binding. Narrow native storage
+for larger semantic widths remains valid because all stored high bits are zero.
+Backend-specific implementations are documented in their runtime sections.
+Targets without this lowering reject compiled source calls explicitly.
+
+`issue193-popcount-source.py` checks generic reference/sequence agreement, bounds,
+zero/all-ones/high-bit/power-of-two laws, complete compiled drivers and independent
+arithmetic-digit execution. It exhausts small words and tests structured/seeded
+inputs crossing chunk boundaries through width 256. Live false/wrong-count and
+missing-range-proof controls, strict predicates, malformed calls, ghostness,
+opacity, collisions, recorded library modes, reloads, refinement, recursive
+resolution, equality/cache controls and serial mutations qualify the boundary.
+Consumer/control scopes retain the 200,000-RU ceiling; dependency closure uses
+2,000,000. Exhaustion is never accepted as a proved theorem or failing control.
+No alternate bitvector solver engine is used.
+
+Other runtime backends and the final cumulative acceptance matrix remain
+separate milestones for https://github.com/erniecohen/dafny/issues/193.
+
+
+## Python runtime lowering for integer newtypes
+
+The opt-in source surface also compiles to Python: `&`, `|`, `^`, `!`, `<<`,
+`>>`, `RotateLeft`, `RotateRight`, `bit` and `PopCount`. This milestone stacks on
+https://github.com/erniecohen/dafny/pull/624. It changes no resolved reference,
+verification obligation, result-membership check or added-axiom setting.
+
+Python represents both native-hinted and nonnative integer newtypes with
+arbitrary-precision integers. The backend binds source operands once, left to
+right, as arguments to a lambda with fresh parameters. Complement and left
+shift are masked with `2^N-1`; a full-width shift returns zero. Right shift is
+logical because the source operand is nonnegative. Rotations combine the two
+shifted parts at the declared semantic width, with identity cases at zero and
+N. Bit queries reuse the checked right-shift and parity elaboration.
+Population count uses `bin(value).count('1')`, which counts every significant
+bit and is available on Python 3.8; it does not require `int.bit_count`.
+Native storage hints never truncate a Python intermediate or determine its
+semantic width. The already checked complete result predicate still applies.
+
+These operations refine the existing weighted-digit model: AND, OR and XOR
+act on corresponding nonnegative binary digits; masking takes the remainder
+modulo `2^N`; complement flips precisely those N digits; shifts move digits
+with zero fill. The disjoint shifted parts of a rotation partition the N
+positions, and counting the binary ones equals the sum of the individual
+digits. Leading zeros change none of those sums. No runtime reference body,
+bitvector conversion, new axiom or assumed range fact is introduced.
+
+`issue193-runtime-python.py` reuses the C# program generators and independent
+arithmetic-digit oracles. It checks the complete drivers before executing them,
+compares exact case identities and all outputs, exercises native and wide
+carriers, narrow-storage/wide-semantic words, both count endpoints and strict
+predicates, and inspects single operand evaluation and Python 3.8 syntax.
+The same wrong-result, invalid-count and live-false controls must fail under
+both resolvers and additional-axiom settings. Serial backend mutations and
+paired parent Boogie/verdict/per-VC resource and option-off generated-source
+comparisons cover the Python compilation boundary. Other backend implementations
+have their own qualification sections.
+
+
+## Java runtime lowering for integer newtypes
+
+This opt-in runtime milestone stacks on https://github.com/erniecohen/dafny/pull/625.
+Java compiles the same integer-newtype Boolean, shift, rotation, bit-query and
+population-count surface. Resolution and verification remain the checked
+compiler-reference path. No axiom, assumption, count check or result predicate
+changes.
+
+The backend reuses the existing beta-redex emitter to bind operands once,
+left to right, outside a lambda, and unbox its parameters inside the body.
+Native carriers at semantic widths up to 64 use long intermediates. Unsigned
+bytes, shorts and ints are widened without sign extension; unsigned longs keep
+their complete bit pattern. A mask retains the low N digits after complement
+or left shift. Right shift uses `>>>`, and full-width shifts and rotation
+endpoints are guarded before Java can mask a host count. The same weighted-digit
+argument as for C# applies: truncation modulo `2^64` commutes with reduction
+modulo `2^N` for N at most 64. Rotation parts occupy disjoint digit positions.
+
+Nonnative values and wider semantic words use BigInteger operations and an
+N-bit mask. A native value entering that path is observed through the existing
+unsigned conversion helper where needed. Only the final result is converted
+back to its checked native carrier. Native population count uses Long.bitCount;
+BigInteger.bitCount counts nonnegative arbitrary-precision values. Both counts
+become BigInteger naturals. Bit queries reuse the source right-shift/parity
+elaboration. These APIs are available within the backend's existing Java target;
+no runtime-version requirement changes.
+
+`issue193-runtime-java.py` uses the Python gate's shared runner with the same C#
+program generators and independent arithmetic-digit oracles. It verifies complete
+drivers, checks exact runtime case identities, both source resolvers and axiom
+settings, unsigned carrier boundaries, strict predicates and single argument
+evaluation. An extra 80-bit semantic word on an unsigned 64-bit carrier checks
+both endpoints and a high-bit wrap that distinguishes unsigned BigInteger
+observation from sign extension. The same negative and live-false controls,
+parent Boogie/verdict/resource comparisons, cache checks, and serial backend
+mutations qualify the boundary. The original Python entry point retains its
+existing CLI, programs, oracle checks and Python 3.8 syntax inspection.
+
+
+## Go runtime lowering for integer newtypes
+
+This opt-in milestone stacks on https://github.com/erniecohen/dafny/pull/626.
+Go compiles the same Boolean, shift, rotation, bit-query and population-count
+surface. The checked compiler references remain the verifier meaning; no axiom,
+assumption, count obligation or complete result predicate changes.
+
+The existing beta-redex emitter binds arguments once, left to right, outside
+the function body. Native carriers at semantic widths up to 64 use uint64
+intermediates. Masking after complement and left shift retains the N low
+digits. Go shifts never mask their counts: a shift by the full carrier width
+yields zero. Thus full-width source shifts and both rotation endpoints have
+their checked meanings without a host-count adjustment. Rotation parts occupy
+disjoint digit positions. Truncation modulo 2^64 commutes with the N-bit mask
+for N at most 64, as in the C# native argument.
+
+Nonnative words and wider semantic widths use the existing immutable Int
+runtime operations with an N-bit mask. Native inputs enter that path as
+unsigned mathematical observations, including a 64-bit carrier at width 80.
+Only a final result proved to satisfy its complete native predicate is narrowed
+back to that carrier. Bit queries reuse right shift and parity elaboration.
+Population count repeatedly replaces a nonzero nonnegative value x with
+x AND (x-1), removing exactly its least set digit. The count starts at zero,
+increases by one per removed digit and ends at the weighted-digit reference
+cardinality. Native counts are at most 64; nonnative counts use Int throughout.
+No runtime helper or target version requirement changes.
+
+`issue193-runtime-go.py` reuses the shared checked program generators and
+independent arithmetic-digit oracles, including the Java milestone's wide
+unsigned carrier and interior native/wide count controls. It checks exact case
+identities, both resolvers and axiom modes, strict predicates, native high bits,
+wide masks, endpoint counts and single argument evaluation. Generated Go is
+also inspected for single evaluation outside the function body. Live-false and
+wrong-result controls, serial backend mutations, paired parent proof/resource
+comparisons and fresh/cold/warm/audit equality checks qualify this boundary.
+
+
+## Bounded C++ runtime lowering
+
+With `--integer-bitwise`, the C++ target compiles the six Boolean/shift operators,
+rotation members, `bit(i)` and `PopCount()` on native integer newtypes with semantic
+widths 1 through 64. Widths above 64 and nonnative word storage receive compiler
+errors. Native carrier width does not replace semantic width: intermediates are
+unsigned 64-bit values and results still require the complete source predicate.
+
+C++ has no unbounded-integer runtime. Counts must be integer constants or native
+integers; rotation and bit-query calls use `count as int` to meet their source
+signatures. The compiler consumes that exact widening without materializing an
+unbounded integer. Pure constant count arithmetic is folded before emission, so
+`x << (32 + 32)` at width 64 needs no unbounded arithmetic runtime. `PopCount()` is a natural number independent of the receiver
+predicate. It can be printed directly or explicitly converted to native storage
+whose predicate must be proved. Ordinary unbounded `int`/`nat` storage is rejected
+by the existing backend restriction. Compilation requires `--unicode-char:false`.
+
+The lowering sequences operand declarations in an immediately invoked lambda,
+once each and left to right. Unsigned intermediates avoid promotion and signed
+shift issues. Explicit endpoint branches prevent shifts by 64: shifts at N yield
+zero; rotations at 0 or N are identities. Complement, left shift and the wrapped
+rotation portion are masked at N. Population count repeatedly clears the lowest
+set digit. The bounded intermediate in `bit(i)` uses unsigned remainder by two.
+No new axioms or verifier facts are introduced.
+
+`issue193-runtime-cpp.py` verifies the source wrappers, then executes generated
+C++ functions through a native consumer and compares every row against independent
+arithmetic oracles. It covers signed/unsigned native carriers, endpoint counts,
+non-power-of-two widths, narrow storage, single operand evaluation, and explicit
+width/count/storage rejection. `--sanitize` also checks C++ undefined behavior.
+The shared wrong-result, invalid-count and `assert false` controls remain failures.
+A pre-existing runtime-header lookup error in set disjointness is corrected from
+`other.find` to `other.set.find`; disjoint and overlapping sets are executed too.
