@@ -30,6 +30,71 @@ namespace Microsoft.Dafny.Compilers {
     public CsharpCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
     }
 
+    protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
+      ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var width = expression.IntegerBitwiseWidth.Value;
+      var name = ((FunctionCallExpr)expression.E.Resolved).Function.Name;
+      var operands = expression.IntegerBitwiseOperands.ToList();
+      var rotation = name is "rolNat" or "rorNat";
+      // Rotation uses semantic width, including when the carrier is narrower.
+      var native = operands[0].Type.AsNativeType() != null && (!rotation || width <= 64);
+      var typeName = TypeName(expression.Type, wr, expression.Origin);
+      var shift = name is "shlNat" or "shrNat";
+      var binding = ProtectedFreshId("_integerBitwise");
+      var types = operands.Select(operand => TypeName(operand.Type, wr, operand.Origin)).ToList();
+      var inputType = operands.Count == 1 ? types[0] : $"({string.Join(", ", types)})";
+      var variables = operands.Count == 1 ? new List<string> { binding }
+        : new List<string> { binding + ".Item1", binding + ".Item2" };
+      // The tuple evaluates operands once, in source order, outside the lambda.
+      // A static lambda captures neither out parameters nor caller state.
+      wr.Write($"Dafny.Helpers.Let<{inputType}, {typeName}>(");
+      if (operands.Count == 2) { wr.Write("("); }
+      for (var i = 0; i < operands.Count; i++) {
+        if (i != 0) { wr.Write(", "); }
+        EmitExpr(operands[i], inLetExprBody, wr, wStmts);
+      }
+      if (operands.Count == 2) { wr.Write(")"); }
+      wr.Write($", static {binding} => ");
+      if (name == "popNat") {
+        if (native) {
+          wr.Write($"new BigInteger(System.Numerics.BitOperations.PopCount((ulong){variables[0]})))");
+        } else {
+          // Nonnegative source values need no sign normalization. Count disjoint
+          // 64-bit chunks without allocating a byte array or truncating high bits.
+          var bits = ProtectedFreshId("_integerBitwiseBits");
+          var count = ProtectedFreshId("_integerBitwiseCount");
+          wr.Write($"{{ var {bits} = (BigInteger){variables[0]}; var {count} = BigInteger.Zero; " +
+            $"while ({bits} > BigInteger.Zero) {{ " +
+            $"{count} += System.Numerics.BitOperations.PopCount((ulong)({bits} & ulong.MaxValue)); " +
+            $"{bits} >>= 64; }} return {count}; }})");
+        }
+        return;
+      }
+      var x = native ? $"((ulong){variables[0]})" : $"((BigInteger){variables[0]})";
+      var mask = native ? $"{(width >= 64 ? ulong.MaxValue : (1UL << width) - 1)}UL"
+        : $"((BigInteger.One << {width}) - BigInteger.One)";
+      var y = operands.Count == 2 && native && !shift ? $"((ulong){variables[1]})" : variables.Last();
+      var operation = name switch {
+        "andNat" => $"{x} & {y}",
+        "orNat" => $"{x} | {y}",
+        "xorNat" => $"{x} ^ {y}",
+        "notNat" => $"(~{x}) & {mask}",
+        "shlNat" => $"({x} << (int){variables[1]}) & {mask}",
+        "shrNat" => $"{x} >> (int){variables[1]}",
+        "rolNat" => $"(({x} << (int){variables[1]}) & {mask}) | ({x} >> ({width} - (int){variables[1]}))",
+        "rorNat" => $"({x} >> (int){variables[1]}) | (({x} << ({width} - (int){variables[1]})) & {mask})",
+        _ => throw new InvalidOperationException("unexpected integer bitwise reference")
+      };
+      wr.Write($"unchecked(({typeName})(");
+      // A C# integral shift masks its count; a semantic full-width shift is zero.
+      // Endpoints are identities; guard them before the host masks a shift by 64.
+      if (rotation) { wr.Write($"{variables[1]} == 0 || {variables[1]} == {width} ? {x} : "); }
+      if (shift) { wr.Write($"{variables[1]} >= {Math.Min(width, native ? 64 : int.MaxValue)} ? 0 : "); }
+      wr.Write(operation);
+      wr.Write("))");
+      wr.Write(")");
+    }
+
     private readonly Dictionary<TopLevelDecl, TopLevelDecl> replacementTypes = new();
 
     protected override void OrganizeModules(Program program, out List<ModuleDefinition> modules) {

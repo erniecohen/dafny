@@ -1,0 +1,1 @@
+Keep implementation resource totals in 64-bit integers when logging verification results and publishing live or cached IDE reports, CLI performance statistics, and complexity summaries. Per-assertion-batch resource counts and verification outcomes are unchanged. The companion Boogie fix prevents overflow in its task and sequential implementation totals.

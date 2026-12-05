@@ -1,0 +1,1 @@
+Go recursive groups with an explicit native package owner now support module-qualified imports and separate clients through --go-module-name, behind --recursive-modules.

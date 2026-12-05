@@ -175,6 +175,17 @@ for (const bad of ['0', '-1', 'true', 'null', '"2"', '1e999']) {
 }
 assert.equal(admissionArgs('/cache', '/ready', {pid: 1, identity: 'w'}, 1,
   {...env, INPUT_KIND: '', GITHUB_WORKFLOW: 'Review'})[7], 'ci:Review');
+const night = memoryPolicy({...env, 'INPUT_NIGHT-RESERVE-MB': '4096', 'INPUT_NIGHT-HOURS': '[23,7]'});
+assert.equal(night.night_reserve_mb, 4096); assert.deepEqual(night.night_hours, [23, 7]);
+for (const partial of [{'INPUT_NIGHT-RESERVE-MB': '4096'}, {'INPUT_NIGHT-HOURS': '[23,7]'},
+  {'INPUT_NIGHT-RESERVE-MB': '', 'INPUT_NIGHT-HOURS': '[23,7]'}, {'INPUT_NIGHT-RESERVE-MB': '4096', 'INPUT_NIGHT-HOURS': ' '}]) {
+  const p = memoryPolicy({...env, ...partial});
+  assert.equal(p.night_reserve_mb, undefined); assert.equal(p.night_hours, undefined);
+}
+for (const [r, h] of [['0', '[23,7]'], ['true', '[23,7]'], ['oops', '[23,7]'], ['4096', '[23]'],
+  ['4096', '[5,5]'], ['4096', '[23,24]'], ['4096', '[23.5,7]'], ['4096', '"23,7"']]) {
+  assert.throws(() => memoryPolicy({...env, 'INPUT_NIGHT-RESERVE-MB': r, 'INPUT_NIGHT-HOURS': h}), r + h);
+}
 """
         subprocess.run([node, '-e', script, str(ACTION / 'index.cjs')], check=True, timeout=5)
 
@@ -231,8 +242,9 @@ const root = process.argv[2];
 const source = fs.readFileSync(process.argv[1], 'utf8');
 (async () => {
   for (const failure of ['start', 'workspace', 'state']) {
-    const ready = path.join(root, 'admitted');
-    fs.writeFileSync(ready, 'stale');
+    const stale = path.join(root, 'admitted');
+    fs.writeFileSync(stale, 'stale');
+    let ready;
     let killed = 0;
     const child = new EventEmitter();
     child.pid = 456;
@@ -244,6 +256,8 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
         assert.equal(command, 'python3');
         assert.deepEqual(Array.from(options.stdio), ['ignore', 'inherit', 'inherit']);
         assert.equal(args[1], path.join(root, 'locks', 'active.lock'));
+        ready = args[2];
+        assert.equal(path.dirname(path.dirname(ready)), root);
         assert.equal(fs.existsSync(ready), false);
         assert.deepEqual(Array.from(args.slice(7, 9)), ['ci:Exact key', 'example/repo']);
         if (failure === 'start') setImmediate(() => child.emit('error', new Error('cannot start')));
@@ -260,7 +274,7 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
         'INPUT_PEAK-MIN-SAMPLES': '3', 'INPUT_PEAK-HISTORY-DAYS': '30', 'INPUT_PROBE-TIMEOUT-S': '2',
         'INPUT_SLOT-POLL-S': '1', 'INPUT_MEMORY-BACKOFF-S': '[1,2]',
         INPUT_KIND: 'ci:Exact key', GITHUB_REPOSITORY: 'example/repo',
-        ADMISSION_LOCK_DIR: path.join(root, 'locks'), TMPDIR: root,
+        ADMISSION_LOCK_DIR: path.join(root, 'locks'), TMPDIR: root, RUNNER_TEMP: root,
         GITHUB_STATE: failure === 'state' ? path.join(root, 'missing', 'state') : path.join(root, 'state'),
         GITHUB_ENV: path.join(root, 'env'),
         GITHUB_WORKSPACE: path.join(root, 'repo'), RUNNER_WORKSPACE: path.join(root, 'wrong-parent')
@@ -271,6 +285,8 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
     const pattern = failure === 'start' ? /keeper exited/ : failure === 'state' ? /ENOENT/ : /immediate child/;
     await assert.rejects(sandbox.module.exports.main(), pattern);
     assert.equal(killed, 1);
+    assert.ok(!fs.existsSync(path.dirname(ready)));
+    assert.equal(fs.readFileSync(stale, 'utf8'), 'stale');
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
