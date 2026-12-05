@@ -4,6 +4,22 @@ The action holds a numbered advisory lock for the entire job, including post
 cleanup. It checks the owning job's process identity while waiting and holding.
 Admitted work keeps its reservation until completion or cancellation.
 
+Each action invocation creates a fresh `fork-admission.*` directory beneath
+`RUNNER_TEMP`. Its keeper writes that directory's `admitted` marker only after
+holding a slot and publishing its reservation. The action waits on that exact
+path. Grant signaling never uses `TMPDIR`, so two runners on one host can share
+either temporary root without admitting each other's jobs. The directory is
+recorded in action state and removed by post cleanup, including checkout-cleanup
+failure; admission failure also removes it. Existing job-temp cleanup is separate.
+
+Workflow pins follow the implementation-commit-then-caller-update procedure used
+by https://github.com/erniecohen/dafny/pull/596 and
+https://github.com/erniecohen/dafny/pull/652. Keep the
+`ci/admission-private-ready` branch as a retained reference after squash merge:
+its history contains the pinned implementation commit. Do not delete this branch
+while either fork references that commit. Repository automatic branch deletion is
+disabled, and scheduled scratch cleanup applies only to `scratch/**` branches.
+
 Workspace preparation preserves a usable checkout's tracked files, object store,
 index and shallow boundaries. It restores tracked edits, removes all untracked
 and ignored outputs with `git clean -ffdx`, and drops old ref names to prevent
