@@ -671,7 +671,8 @@ keeps each proof's solver history independent of submission order. Solver concur
 remains bounded by `--cores`, and module admission keeps the same memory budget.
 Captures remain mutually exclusive and precede their own module's preparation; Boogie
 files keep the same names and contents. Results and diagnostics retain module order.
-Batch completion order in JSON logs can vary, including without this option.
+Completed verification results, including JSON logs, retain preparation order
+within each symbol, independently of solver completion order.
 
 
 #### 13.6.1.4. `dafny translate <language>` {#sec-dafny-translate}
