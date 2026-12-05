@@ -160,6 +160,9 @@ Without the annotation, the existing separate generated package remains unchange
 Separate packages cannot import each other cyclically or attach methods to each
 other's types: the unannotated rejection controls remain in
 `git-issue-466-extern-boundaries.dfy`.
+The [separate-package design note](recursive-module-go-separate-packages.md)
+explains this boundary. GOPATH builds and runs of recursive groups diagnose the
+actual cycle using Go's package loader; acyclic foreign packages stay separate.
 
 `git-issue-466-go-package.dfy` compares independent C# and Go execution of the
 complete foreign runtime matrix, including native callbacks into generated

@@ -613,8 +613,12 @@ This co-location preserves the native package identity and never rewrites or mov
 native source to another package. Native sources must use local names for local
 siblings; an import of the old separate group package does not become an alias.
 Foreign dependencies that remain separate still obey Go's import-cycle and method
-ownership rules. Without the annotation, the existing separate-package layout
-and its diagnostics are unchanged. A partial extern class can also retain the
+ownership rules. Without the annotation, the separate-package layout is retained.
+For recursive groups, GOPATH builds and runs use Go's package loader to report an
+actual import cycle and its package chain before native compilation or execution.
+Translation alone and module-mode translation retain their external build
+workflow. See [the separate-package design note](../dev/recursive-module-go-separate-packages.md)
+for the checked boundary and alternatives. A partial extern class can also retain the
 existing supported arrangement: declare it in a non-extern group member and
 complete it in the shared generated package.
 
