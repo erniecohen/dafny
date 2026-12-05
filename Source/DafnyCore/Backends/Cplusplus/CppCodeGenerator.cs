@@ -15,7 +15,7 @@ using System.IO;
 using JetBrains.Annotations;
 
 namespace Microsoft.Dafny.Compilers {
-  class CppCodeGenerator : SinglePassCodeGenerator {
+  partial class CppCodeGenerator : SinglePassCodeGenerator {
 
     protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
       ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
@@ -148,7 +148,7 @@ namespace Microsoft.Dafny.Compilers {
       Feature.RuntimeCoverageReport,
       Feature.StandardLibraries,
       Feature.StandardLibrariesActionsExterns
-    };
+    }.Where(f => !RecursiveCompilation || f is not (Feature.UnboundedIntegers or Feature.Traits)).ToHashSet();
 
     private List<DatatypeDecl> datatypeDecls = [];
     private List<string> classDefaults = [];
@@ -188,7 +188,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       wr.WriteLine("// Dafny program {0} compiled into Cpp", program.Name);
-      wr.WriteLine("#include \"DafnyRuntime.h\"");
+      wr.WriteLine("#include \"{0}\"", RecursiveCompilation ? "DafnyRecursiveRuntime.h" : "DafnyRuntime.h");
       foreach (var header in this.headers) {
         wr.WriteLine("#include \"{0}\"", Path.GetFileName(header));
       }
@@ -203,11 +203,14 @@ namespace Microsoft.Dafny.Compilers {
       var headerFileWr = wr.NewFile(headerFileName);
       headerFileWr.WriteLine("// Dafny program {0} compiled into a Cpp header file", program.Name);
       headerFileWr.WriteLine("#pragma once");
-      headerFileWr.WriteLine("#include \"DafnyRuntime.h\"");
+      headerFileWr.WriteLine("#include \"{0}\"", RecursiveCompilation ? "DafnyRecursiveRuntime.h" : "DafnyRuntime.h");
 
       this.modDeclsWr = headerFileWr.Fork();
       this.dtDeclsWr = headerFileWr.Fork();
       this.classDeclsWr = headerFileWr.Fork();
+      recursiveDefaultWr = headerFileWr.Fork();
+      recursiveHashWr = headerFileWr.Fork();
+      recursiveBodyWr = headerFileWr.Fork();
       this.hashWr = headerFileWr.Fork();
 
       if (Options.IncludeRuntime) {
@@ -216,6 +219,7 @@ namespace Microsoft.Dafny.Compilers {
 
     }
     protected override void EmitFooter(Program program, ConcreteSyntaxTree wr) {
+      FinishRecursiveDeclarations();
       // Define default values for each datatype
       foreach (var dt in this.datatypeDecls) {
         var wd = wr.NewBlock(String.Format("template <{0}>\nstruct get_default<{1}::{2}{3} >",
@@ -242,6 +246,12 @@ namespace Microsoft.Dafny.Compilers {
       tryWr.WriteLine(string.Format("{0}::{1}::{2}(dafny_get_args(argc, argv));", mainMethod.EnclosingClass.EnclosingModuleDefinition.GetCompileName(Options), clName(mainMethod.EnclosingClass), mainMethod.Name));
       var catchWr = w.NewBlock("catch (DafnyHaltException & e)");
       catchWr.WriteLine("std::cout << \"Program halted: \" << e.what() << std::endl;");
+      if (RecursiveCompilation) {
+        catchWr.WriteLine("return 1;");
+        var runtimeError = w.NewBlock("catch (const std::exception& e)");
+        runtimeError.WriteLine("std::cerr << e.what() << std::endl;");
+        runtimeError.WriteLine("return 1;");
+      }
     }
 
     protected override ConcreteSyntaxTree CreateStaticMain(IClassWriter cw, string argsParameterName) {
@@ -318,7 +328,7 @@ namespace Microsoft.Dafny.Compilers {
 
     private string clName(TopLevelDecl cl) {
       var className = IdName(cl);
-      if (cl is ClassDecl || cl is DefaultClassDecl) {
+      if (cl is ClassDecl or DefaultClassDecl || RecursiveCompilation && cl is TraitDecl or DatatypeDecl) {
         return className;
       }
       return "class_" + className;
@@ -329,19 +339,25 @@ namespace Microsoft.Dafny.Compilers {
       if (isExtern) {
         throw new UnsupportedFeatureException(tok, Feature.ExternalClasses, String.Format("extern in class {0}", className));
       }
-      if (superClasses != null && superClasses.Any(trait => !trait.IsObject)) {
+      if (!RecursiveCompilation && superClasses != null && superClasses.Any(trait => !trait.IsObject)) {
         throw new UnsupportedFeatureException(tok, Feature.Traits);
       }
 
       var classDeclWriter = modDeclWr;
       var classDefWriter = this.classDeclWr;
+      if (RecursiveCompilation) {
+        classDefWriter = new ConcreteSyntaxTree();
+        recursiveClasses.Add((cls, superClasses ?? [], classDefWriter));
+      }
 
       if (typeParameters != null && typeParameters.Count > 0) {
         classDeclWriter.WriteLine(DeclareTemplate(typeParameters));
         classDefWriter.WriteLine(DeclareTemplate(typeParameters));
       }
 
-      var methodDeclWriter = classDefWriter.NewBlock(string.Format("class {0}", className), ";");
+      var bases = RecursiveCompilation && superClasses != null
+        ? string.Join(", ", superClasses.Where(t => !t.IsObject).Select(t => "public virtual " + TypeName(t, wr, tok, class_name: true))) : "";
+      var methodDeclWriter = classDefWriter.NewBlock("class " + className + (bases.Length == 0 ? "" : " : " + bases), ";");
       var methodDefWriter = wr;
 
       classDeclWriter.WriteLine("class {0};", className);
@@ -349,6 +365,7 @@ namespace Microsoft.Dafny.Compilers {
       methodDeclWriter.Write("public:\n");
       methodDeclWriter.WriteLine("// Default constructor");
       methodDeclWriter.WriteLine("{0}() {{}}", className);
+      if (RecursiveCompilation && cls is TraitDecl) { methodDeclWriter.WriteLine("virtual ~{0}() = default;", className); }
 
       // Create the code for the specialization of get_default
       var fullName = moduleName + "::" + className;
@@ -372,6 +389,9 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
       TraitDecl trait, List<Type> superClasses /*?*/, IOrigin tok, ConcreteSyntaxTree wr) {
+      if (RecursiveCompilation) {
+        return CreateClass(trait.EnclosingModuleDefinition.GetCompileName(Options), isExtern, null, typeParameters, trait, superClasses, tok, wr);
+      }
       throw new UnsupportedFeatureException(tok, Feature.Traits);
     }
 
@@ -409,7 +429,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override bool DatatypeDeclarationAndMemberCompilationAreSeparate => false;
-    public override bool SupportsDatatypeWrapperErasure => false;
+    public override bool SupportsDatatypeWrapperErasure => RecursiveCompilation;
 
     protected override IClassWriter DeclareDatatype(DatatypeDecl dt, ConcreteSyntaxTree writer) {
       if (dt is TupleTypeDecl) {
@@ -417,6 +437,7 @@ namespace Microsoft.Dafny.Compilers {
         return null;
       }
 
+      if (RecursiveCompilation) { return DeclareRecursiveDatatype(dt, writer); }
       this.datatypeDecls.Add(dt);
 
       string DtT = dt.GetCompileName(Options);
@@ -706,6 +727,10 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override IClassWriter DeclareNewtype(NewtypeDecl nt, ConcreteSyntaxTree wr) {
+      if (RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
+        throw new UnsupportedFeatureException(nt.Origin, Feature.RuntimeTypeDescriptors,
+          "native newtype witnesses require a default-value descriptor");
+      }
       if (nt.NativeType != null) {
         if (nt.NativeType.Name != nt.Name) {
           GetNativeInfo(nt.NativeType.Sel, out var nt_name_def, out var literalSuffice_def, out var needsCastAfterArithmetic_def);
@@ -757,9 +782,18 @@ namespace Microsoft.Dafny.Compilers {
       var w = cw.MethodDeclWriter;
 
       if (sst.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-        var witness = new ConcreteSyntaxTree(w.RelativeIndentLevel);
-        witness.Append(Expr(sst.Witness, false, w));
-        DeclareField(className, sst.TypeArgs, "Witness", true, true, sst.Rhs, sst.Origin, witness.ToString(), w, wr);
+        if (RecursiveCompilation) {
+          var witnessType = TypeName(sst.Rhs, w, sst.Origin);
+          w.WriteLine("static {0} Witness();", witnessType);
+          wr.WriteLine(DeclareTemplate(sst.TypeArgs));
+          var body = wr.NewBlock(witnessType + " " + className + InstantiateTemplate(sst.TypeArgs) + "::Witness()");
+          var witness = Expr(sst.Witness, false, body);
+          body.WriteLine("return {0};", witness);
+        } else {
+          var witness = new ConcreteSyntaxTree(w.RelativeIndentLevel);
+          witness.Append(Expr(sst.Witness, false, w));
+          DeclareField(className, sst.TypeArgs, "Witness", true, true, sst.Rhs, sst.Origin, witness.ToString(), w, wr);
+        }
       }
 
       var wDefault = w.NewBlock(String.Format("static {0}{1} get_Default()", IdName(sst), InstantiateTemplate(sst.TypeArgs)));
@@ -865,6 +899,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (!createBody) {
+        if (RecursiveCompilation) { wdr.WriteLine("virtual {0} {1}({2}) = 0;", targetReturnTypeReplacement ?? "void", IdName(m), DeclareFormals(m.Ins)); }
         return null;
       }
 
@@ -915,6 +950,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected ConcreteSyntaxTree/*?*/ CreateFunction(string className, List<TypeParameter> classArgs, string name, List<TypeArgumentInstantiation>/*?*/ typeArgs, List<Formal> formals, Type resultType, IOrigin tok, bool isStatic, bool createBody, MemberDecl member, ConcreteSyntaxTree wdr, ConcreteSyntaxTree wr, bool lookasideBody) {
       if (!createBody) {
+        if (RecursiveCompilation) { wdr.WriteLine("virtual {0} {1}({2}) = 0;", TypeName(resultType, wr, tok), name, DeclareFormals(formals)); }
         return null;
       }
 
@@ -932,7 +968,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       wdr.Write("{0}{1} {2}",
-        isStatic ? "static " : "",
+        isStatic ? "static " : RecursiveCompilation && member.EnclosingClass is TraitDecl ? "virtual " : "",
         TypeName(resultType, wr, tok),
         name);
       wr.Write("{0} {1}{2}::{3}",
@@ -965,6 +1001,12 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected ConcreteSyntaxTree/*?*/ CreateGetter(string name, TopLevelDecl cls, Type resultType, IOrigin tok, bool isStatic, bool isConst, bool createBody, ConcreteSyntaxTree wdr, ConcreteSyntaxTree wr) {
+      if (RecursiveCompilation) {
+        if (!createBody) { wdr.WriteLine("virtual {0} {1}() = 0;", TypeName(resultType, wr, tok), name); return null; }
+        wdr.WriteLine("{0}{1} {2}();", isStatic ? "static " : "", TypeName(resultType, wr, tok), name);
+        wr.WriteLine(DeclareTemplate(cls.TypeArgs));
+        return wr.NewNamedBlock("{0} {1}{2}::{3}()", TypeName(resultType, wr, tok), clName(cls), InstantiateTemplate(cls.TypeArgs), name);
+      }
       // Compiler insists on using Getter for constants, but we just use the raw variable name to hold the value,
       // because o/w Compiler tries to use the Getter function as an Lvalue in assignments
       // Unfortunately, Compiler doesn't tell us what the initial value is, so we hack around it
@@ -1013,7 +1055,11 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Ensures(Contract.Result<string>() != null);
       Contract.Assume(type != null);  // precondition; this ought to be declared as a Requires in the superclass
 
-      var xType = type.NormalizeExpand();
+      if (RecursiveCompilation && !type.IsArrayType && type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor)) {
+        throw new UnsupportedFeatureException(tok, Feature.RuntimeTypeDescriptors,
+          "constrained generic arguments require a default-value descriptor");
+      }
+      var xType = (RecursiveCompilation ? DatatypeWrapperEraser.SimplifyType(Options, type) : type).NormalizeExpand();
       if (xType is TypeProxy) {
         // unresolved proxy; just treat as ref, since no particular type information is apparently needed for this type
         return "object";
@@ -1023,6 +1069,8 @@ namespace Microsoft.Dafny.Compilers {
         return "bool";
       } else if (xType is CharType) {
         return "char";
+      } else if (RecursiveCompilation && xType is IntType) {
+        return "mpz_class";
       } else if (xType is IntType or BigOrdinalType) {
         UnsupportedFeatureError(tok, Feature.UnboundedIntegers);
         return "BigNumber";
@@ -1096,6 +1144,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok, bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors) {
       var xType = type.NormalizeExpandKeepConstraints();
+      if (RecursiveCompilation && xType is IntType) { return "mpz_class(0)"; }
       if (xType is BoolType) {
         return "false";
       } else if (xType is CharType) {
@@ -1142,7 +1191,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
         if (td.Witness != null) {
-          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) + "::Witness";
+          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) + "::Witness" + (RecursiveCompilation ? "()" : "");
         } else if (td.NativeType != null) {
           return "0";
         } else {
@@ -1151,7 +1200,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) + "::Witness";
+          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) + "::Witness" + (RecursiveCompilation ? "()" : "");
         } else if (td.WitnessKind == SubsetTypeDecl.WKind.Special) {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);
@@ -1529,10 +1578,14 @@ namespace Microsoft.Dafny.Compilers {
     protected override void EmitNewArray(Type elementType, IOrigin tok, List<string> dimensions,
         bool mustInitialize, [CanBeNull] string exampleElement, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var initValue = mustInitialize ? DefaultValue(elementType, wr, tok) : null;
-      // TODO: Handle initValue
-      if (dimensions.Count == 1) {
+        if (dimensions.Count == 1) {
         // handle the common case of 1-dimensional arrays separately
-        wr.Write($"DafnyArray<{TypeName(elementType, wr, tok)}>::New({dimensions[0]})");
+        if (RecursiveCompilation && mustInitialize) {
+          wr.Write("dafny_new_array<{0}>(dafny_native_index({1}), []() {{ return {2}; }})", TypeName(elementType, wr, tok), dimensions[0], initValue);
+        } else {
+          var dimension = RecursiveCompilation ? "dafny_native_index(" + dimensions[0] + ")" : dimensions[0];
+          wr.Write($"DafnyArray<{TypeName(elementType, wr, tok)}>::New({dimension})");
+        }
       } else {
         throw new UnsupportedFeatureException(tok, Feature.MultiDimensionalArrays);
       }
@@ -1569,7 +1622,7 @@ namespace Microsoft.Dafny.Compilers {
     }
     void EmitIntegerLiteral(BigInteger i, ConcreteSyntaxTree wr) {
       Contract.Requires(wr != null);
-      wr.Write(i.ToString());
+      if (RecursiveCompilation) { wr.Write("mpz_class(\"{0}\")", i); } else { wr.Write(i.ToString()); }
     }
 
     protected override void EmitStringLiteral(string str, bool isVerbatim, ConcreteSyntaxTree wr) {
@@ -1791,7 +1844,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (!isCoCall) {
         // Ordinary constructor (that is, one that does not guard any co-recursive calls)
         // Generate:  Dt.create_Ctor(arguments)
-        if (dt.Ctors.Count == 1) {
+        if (dt.Ctors.Count == 1 && !RecursiveCompilation) {
           wr.Write("{3}::{0}{1}({2})",
             dtName,
             InstantiateTemplate(dt.TypeArgs),
@@ -1859,11 +1912,19 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override ILvalue EmitMemberSelect(Action<ConcreteSyntaxTree> obj, Type objType, MemberDecl member, List<TypeArgumentInstantiation> typeArgs, Dictionary<TypeParameter, Type> typeMap,
       Type expectedType, string/*?*/ additionalCustomParameter = null, bool internalAccess = false) {
+      if (RecursiveCompilation && member is DatatypeDestructor erasedDestructor &&
+          DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, (DatatypeDecl)erasedDestructor.EnclosingClass, out var coreDestructor) &&
+          ReferenceEquals(erasedDestructor, coreDestructor)) { return SimpleLvalue(obj); }
+      if (RecursiveCompilation && member is DatatypeDiscriminator erasedQuery &&
+          DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, (DatatypeDecl)erasedQuery.EnclosingClass, out _)) {
+        return StringLvalue("true");
+      }
       if (member.IsStatic && member is ConstantField) {
         // This used to work, but now obj comes in wanting to use TypeName on the class, which results in (std::shared_ptr<_module::MyClass>)::c;
         //return SuffixLvalue(obj, "::{0}", member.CompileName);
         return SimpleLvalue(wr => {
           wr.Write("{0}::{1}::{2}", IdProtect(member.EnclosingClass.EnclosingModuleDefinition.GetCompileName(Options)), IdProtect(clName(member.EnclosingClass)), IdProtect(member.GetCompileName(Options)));
+          if (RecursiveCompilation) { wr.Write("()"); }
         });
       } else if (member is DatatypeDestructor dtor && dtor.EnclosingClass is TupleTypeDecl) {
         return SuffixLvalue(obj, ".get<{0}>()", dtor.Name);
@@ -1883,8 +1944,8 @@ namespace Microsoft.Dafny.Compilers {
 
           var dt = dtor2.EnclosingClass as IndDatatypeDecl;
           return SimpleLvalue(wr => {
-            if (dt.Ctors.Count > 1) {
-              if (dtor2.Type is UserDefinedType udt && udt.ResolvedClass == dt) {
+            if (dt.Ctors.Count > 1 || RecursiveCompilation) {
+              if (!RecursiveCompilation && dtor2.Type is UserDefinedType udt && udt.ResolvedClass == dt) {
                 // This a recursively defined datatype; need to dereference the pointer
                 wr.Write("*");
               }
@@ -1922,9 +1983,9 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree EmitArraySelect(List<Action<ConcreteSyntaxTree>> indices, Type elmtType, ConcreteSyntaxTree wr) {
       var w = wr.Fork();
       foreach (var index in indices) {
-        wr.Write(".at(");
+        wr.Write(RecursiveCompilation ? ".at(dafny_native_index(" : ".at(");
         index(wr);
-        wr.Write(")");
+        wr.Write(RecursiveCompilation ? "))" : ")");
       }
       return w;
     }
@@ -1934,9 +1995,9 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Assert(indices != null && 1 <= indices.Count);  // follows from precondition
       var w = wr.Fork();
       foreach (var index in indices) {
-        wr.Write(".at(");
+        wr.Write(RecursiveCompilation ? ".at(dafny_native_index(" : ".at(");
         wr.Append(Expr(index, inLetExprBody, wStmts));
-        wr.Write(")");
+        wr.Write(RecursiveCompilation ? "))" : ")");
       }
       return w;
     }
@@ -2059,18 +2120,19 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitDestructor(Action<ConcreteSyntaxTree> source, Formal dtor, int formalNonGhostIndex,
       DatatypeCtor ctor, Func<List<Type>> getTypeArgs, Type bvType, ConcreteSyntaxTree wr) {
+      if (RecursiveCompilation && DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, ctor.EnclosingDatatype, out _)) { source(wr); return; }
       if (ctor.EnclosingDatatype is TupleTypeDecl) {
         wr.Write("(");
         source(wr);
         wr.Write(").template get<{0}>()", formalNonGhostIndex);
       } else {
         var dtorName = FormalName(dtor, formalNonGhostIndex);
-        if (dtor.Type is UserDefinedType udt && udt.ResolvedClass == ctor.EnclosingDatatype) {
+        if (!RecursiveCompilation && dtor.Type is UserDefinedType udt && udt.ResolvedClass == ctor.EnclosingDatatype) {
           // Recursively defined datatype requires a dereference here
           wr.Write("*");
         }
 
-        if (ctor.EnclosingDatatype.Ctors.Count > 1) {
+        if (ctor.EnclosingDatatype.Ctors.Count > 1 || RecursiveCompilation) {
           wr.Write("((");
           source(wr);
           wr.Write(").dtor_{0}())", dtorName);
@@ -2261,7 +2323,7 @@ namespace Microsoft.Dafny.Compilers {
           if (resultType.NormalizeToAncestorType().IsBitVectorType) {
             truncateResult = true;
           }
-          if (resultType.IsCharType || AsNativeType(resultType) != null) {
+          if (resultType.IsCharType || AsNativeType(resultType) != null || RecursiveCompilation && resultType.NormalizeToAncestorType() is IntType) {
             opString = "+";
           } else {
             throw new UnsupportedFeatureException(tok, Feature.NonNativeNewtypes,
@@ -2272,7 +2334,7 @@ namespace Microsoft.Dafny.Compilers {
           if (resultType.NormalizeToAncestorType().IsBitVectorType) {
             truncateResult = true;
           }
-          if (resultType.IsCharType || AsNativeType(resultType) != null) {
+          if (resultType.IsCharType || AsNativeType(resultType) != null || RecursiveCompilation && resultType.NormalizeToAncestorType() is IntType) {
             opString = "-";
           } else {
             throw new UnsupportedFeatureException(tok, Feature.NonNativeNewtypes);
@@ -2282,7 +2344,7 @@ namespace Microsoft.Dafny.Compilers {
           if (resultType.NormalizeToAncestorType().IsBitVectorType) {
             truncateResult = true;
           }
-          if (AsNativeType(resultType) != null) {
+          if (AsNativeType(resultType) != null || RecursiveCompilation && resultType.NormalizeToAncestorType() is IntType) {
             opString = "*";
           } else {
             throw new UnsupportedFeatureException(tok, Feature.NonNativeNewtypes);
@@ -2299,7 +2361,7 @@ namespace Microsoft.Dafny.Compilers {
               opString = "/";
             }
           } else {
-            callString = "DivBy";
+            if (RecursiveCompilation && resultType.NormalizeToAncestorType() is IntType) { staticCallString = "dafny_integer_divide"; } else { callString = "DivBy"; }
           }
           break;
         case BinaryExpr.ResolvedOpcode.Mod:
@@ -2313,7 +2375,7 @@ namespace Microsoft.Dafny.Compilers {
               opString = "%";
             }
           } else {
-            callString = "Modulo";
+            if (RecursiveCompilation && resultType.NormalizeToAncestorType() is IntType) { staticCallString = "dafny_integer_modulo"; } else { callString = "Modulo"; }
           }
           break;
         case BinaryExpr.ResolvedOpcode.SetEq:
@@ -2340,7 +2402,7 @@ namespace Microsoft.Dafny.Compilers {
           callString = "IsProperSupersetOf"; break;
         case BinaryExpr.ResolvedOpcode.Disjoint:
         case BinaryExpr.ResolvedOpcode.MultiSetDisjoint:
-          callString = "IsDisjointFrom"; break;
+          callString = RecursiveCompilation ? "disjoint" : "IsDisjointFrom"; break;
         case BinaryExpr.ResolvedOpcode.InSet:
         case BinaryExpr.ResolvedOpcode.InMultiSet:
         case BinaryExpr.ResolvedOpcode.InMap:
