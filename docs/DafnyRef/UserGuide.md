@@ -3158,12 +3158,15 @@ and what information it produces about the verification process.
   assuming its parameters allocated, and let the calls in its body unfold
   wherever it is applied: for example when the lambda is checked against an
   arrow type whose result is a subset type, or applied to a parameter that is a
-  function. Quantifiers in the body or precondition may bind types that cannot
-  contain references, including integer indices into a sequence of references
+  function. Quantifiers and set/map comprehensions in the body or precondition
+  may bind types that cannot contain references, including integer indices
+  into a sequence of references
   and type parameters declared `(!new)`. Their ranges, bodies and attributes
-  must also pass the heap/allocation check. Reference-containing quantifier
-  binders and other comprehensions retain their existing treatment. Recognized
-  bounds must preserve the original bound type or scalar kind; unknown and
+  must also pass the heap/allocation check. Reference-containing
+  binders and nested lambdas retain their existing treatment. Map keys are
+  checked along with the range and value expression. Finite and infinite
+  comprehensions keep their existing finiteness, definedness and key-collision
+  obligations. Recognized bounds must preserve the original bound type or scalar kind; unknown and
   expression-only bounds keep the conservative treatment even if a generic
   instantiation uses a type without references.
   Disabled by default; `heap-free-lambda-facts = true` in a project
