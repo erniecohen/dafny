@@ -837,13 +837,14 @@ constructs are:
 - a mutable field, an array element, or a heap-reading or two-state function;
 - an arrow with read effects, applied, or as the initializer of `seq(n, f)`;
 - a statement expression;
-- a quantifier binding a type that may contain references, any other comprehension,
+- a quantifier or set/map comprehension binding a type that may contain references,
   a nested lambda, or an assign-such-that `var x :| ...`.
 
-Quantifiers whose bound types cannot contain references can be selected recursively:
-their ranges, bodies and attributes must also observe neither the heap nor
-allocation. This includes `forall` and `exists`, nested quantifiers, datatypes
-without references and type parameters declared `(!new)`. It does not classify
+Quantifiers and set/map comprehensions whose bound types cannot contain references
+can be selected recursively: their ranges, terms (including map keys) and
+attributes must also observe neither the heap nor allocation. This includes
+`forall` and `exists`, nested quantifiers, datatypes without references and
+type parameters declared `(!new)`. It does not classify
 a quantifier as independent of allocation merely because its source range is
 finite. Selection also requires recognized bounds metadata preserving the
 original bound type: allocation-free and collection pools retain that source
@@ -1773,8 +1774,8 @@ inferring provenance from their substituted expressions. Substitution can only
 lose eligibility. Both options remain
 default-off. With `--heap-free-lambda-facts` off the generated verification
 program is unchanged, including under the other function-domain options.
-Reference-containing bound types, heap observations, nested lambdas, other
-comprehensions and statement expressions remain outside this stronger rule.
+Reference-containing bound types, heap observations, nested lambdas and
+statement expressions remain outside this stronger rule.
 This is not heap-reading extensionality or automatic default-on readiness.
 
 `git-issue-374-reference-preconditions.dfy` covers universal, existential and
@@ -1792,3 +1793,47 @@ precondition as well.
 both resolvers, then applies the real type substituter. Instantiation preserves
 eligibility for `(!new)` parameters and cannot grant it to an unrestricted
 parameter whose original bound type remains in a collection pool.
+
+### Allocation-independent collection comprehensions in lambdas
+
+The same opt-in stronger source rule now selects `set`, `iset`, `map` and
+`imap` comprehensions with recognized allocation-independent bound types.
+For example, partial functions on `seq<Cell?>` can use equivalent preconditions
+`(set i: int | 0 <= i < |xs| && xs[i] == null :: i) == {}` and
+`{} == (set j: int | j < |xs| && 0 <= j && xs[j] == null :: j)` before calling
+the checked explicit partial extensionality interface. Lambdas returning sets
+of sequence elements can also establish full-domain agreement. The option is
+still `--heap-free-lambda-facts`, default false; the explicit function-domain
+interface still additionally needs `--additional-axioms`.
+
+The soundness derivation is unchanged: binding a type whose values cannot
+contain references has the same typed domain in every heap. Selection requires
+the same preserved source-bound types or scalar kinds as for quantifiers;
+a substituted unrestricted type parameter cannot gain an unchecked permission.
+The recursive scan includes range, terms, attributes and both sides of a general
+map comprehension. Nested lambdas and heap/allocation observations remain
+excluded. This only broadens the selection of lambdas receiving the stronger
+well-formedness check. Collection finiteness, child definedness, map key-collision
+checks and result typing remain checked by the ordinary source translation,
+now under the selected lambda's arbitrary good heap and without formal
+allocation assumptions. Their existing checked facts justify the permissions
+exported under those same premises. No collection, selector, framing, domain,
+extensionality or restriction axiom changes.
+
+`git-issue-374-comprehensions.dfy` checks finite and infinite set/map and general-map
+preconditions, set-valued and map-using Boolean bodies, captured references and `(!new)`
+binders with both resolvers. The negative controls retain different domains,
+different results, missing explicit equality, invalid application, reference
+binders and conflicting map keys. Three live total and partial equalities
+retain failing `assert false` controls with inhabited reference arguments,
+including a general-map body. C# and
+JavaScript independently execute finite set/map comprehensions against a fixed
+expected result. The real-substitution unit tests cover all three binder kinds
+with both resolvers and both generic type characteristics.
+
+Selection does not make all collection equivalences automatic. In particular,
+proving an empty comprehension equivalent to a differently expressed universal
+condition, or full-domain equality of some map-valued/infinite-set-valued
+lambdas, may still need facts unavailable to the current interface. Those
+proof-introduction and collection-encoding questions, heap-reading extensionality,
+precompiled API packaging and the full M1/M2 qualification remain separate.

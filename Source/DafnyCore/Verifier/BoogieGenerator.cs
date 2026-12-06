@@ -4102,11 +4102,13 @@ namespace Microsoft.Dafny {
       switch (expr) {
         case null:
           return false;
-        // Quantifying over a reference-free type does not observe allocation. Still
-        // inspect the range, body and attributes for heap-dependent expressions.
+        // Binding a reference-free type does not observe allocation. Still
+        // inspect the range, terms and attributes for heap-dependent expressions.
         // Reference-containing binders range over the allocated values of the heap
         // at hand, so they retain the conservative comprehension case below.
-        case QuantifierExpr quantifier when HasHeapIndependentQuantifierDomain(quantifier):
+        case ComprehensionExpr comprehension when
+          comprehension is QuantifierExpr or SetComprehension or MapComprehension &&
+          HasHeapIndependentComprehensionDomain(comprehension):
           break;
         // Previous heaps, statements (lemma calls), other binders and nested lambdas
         // retain their own rules.
@@ -4132,11 +4134,11 @@ namespace Microsoft.Dafny {
       return expr.SubExpressions.Any(ObservesHeapOrAllocation);
     }
 
-    internal static bool HasHeapIndependentQuantifierDomain(QuantifierExpr quantifier) {
-      if (quantifier.Bounds == null || quantifier.Bounds.Count != quantifier.BoundVars.Count) {
+    internal static bool HasHeapIndependentComprehensionDomain(ComprehensionExpr comprehension) {
+      if (comprehension.Bounds == null || comprehension.Bounds.Count != comprehension.BoundVars.Count) {
         return false;
       }
-      return quantifier.BoundVars.Zip(quantifier.Bounds, (variable, bound) =>
+      return comprehension.BoundVars.Zip(comprehension.Bounds, (variable, bound) =>
         !variable.Type.MayShowReferences && (bound switch {
           // Substituter preserves these source types. An unrestricted parameter
           // becoming int at an instantiation must not enable permissions whose
