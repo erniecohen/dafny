@@ -918,6 +918,7 @@ git-issues/git-issue-193-runtime-go.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-runtime-java.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-runtime-javascript.dfy	0	15 verified, 0 errors
 git-issues/git-issue-193-runtime-python.dfy	0	15 verified, 0 errors
+git-issues/git-issue-193-runtime-rust.dfy	0	15 verified, 0 errors
 git-issues/git-issue-1957.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-1958.dfy	4	6 verified, 12 errors	13,18,32,36,56,61,65,70,77,81,104,167
 git-issues/git-issue-1963a.dfy	2		12
@@ -1166,6 +1167,7 @@ git-issues/git-issue-466-js-required-ancestors.dfy	0	4 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors
+git-issues/git-issue-466-rust-foreign-groups.dfy	0	19 verified, 0 errors	
 git-issues/git-issue-4684.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-471-controls.dfy	4	0 verified, 5 errors	19,23,27,32,35
 git-issues/git-issue-471.dfy	0	17 verified, 0 errors	
