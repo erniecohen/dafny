@@ -373,11 +373,17 @@ empty names, punctuation, unescaped JavaScript keywords, Node wrapper parameters
 `BigNumber`, `_dafny`, `_System` and `_module` retain a precise rejection. Supporting an external
 namespace path needs an ownership convention for its root object. This restriction
 does not apply to preloaded module paths or to the Node library specifier.
-Extern types must belong to an extern
-module and have no two-argument qualifier. Unqualified imported members require an
-extern type or, for module-level members, an extern module. Two-argument member
-qualifiers are supported only for functions and static methods; instance methods
-and fields retain receiver-based linkage. Concrete refinements of group members
+An unqualified extern type must belong to an extern module. A two-argument
+extern type owner selects the specified native object, independently of the
+module owner. Fully imported classes and imported traits with generated companions
+support this convention; a qualified class requiring generated material remains
+rejected because its layout requires a module-local owner. Unqualified imported
+members require an extern type or, for module-level members, an extern module.
+Instance methods and fields use their receiver and the second extern name,
+ignoring the first argument as in ordinary receiver-based lowering. Functions
+retain their existing qualified-call convention. Native constructor qualifiers
+belong on the type owner; qualified constructor members and static fields remain
+rejected. Concrete refinements of group members
 may contain fully imported or partial extern classes, including through abstract
 refinements. Each concrete refinement must name its own preloaded or require-based
 extern module object; inherited classes use that object's public type names. A
@@ -407,23 +413,28 @@ initialization follows the native base constructor, whereas C# partial-class
 initialization may precede the native constructor body. Mixing native constructors
 with Dafny constructor bodies also remains rejected. Imported fields and members
 retain receiver-based linkage.
-Abstract refinements emit nothing. Fully imported extern traits whose ancestors are
-also fully imported extern traits preserve their preloaded objects, including
-through abstract refinements. These objects are runtime identities: native
-implementations may capture them before generated code runs. Ghost members do not
-require generated trait material. Generated implementations use the same concrete
-namespace's trait object. The native implementation supplies the complete ancestor
-identity list, including generic and diamond-shaped inheritance. Every non-object
-ancestor must also be extern and contain no generated members. Before emission,
+Abstract refinements emit nothing. Imported extern traits preserve their native
+objects, including through abstract refinements and when the trait or an ancestor
+requires generated members. These objects are runtime identities: native
+implementations may capture them before generated code runs. Generated companion
+members are emitted in a temporary class and copied by property descriptor onto
+the native object. Its identity, name and prototype remain unchanged; getters are
+copied without invoking them. The fully imported hierarchy retains its existing
+no-emission fast path. Ghost members remain erased. Generated implementations use
+the same concrete namespace's trait object. The native implementation supplies
+forwarding members and the complete ancestor identity list, including generic and
+diamond-shaped inheritance. Generated ancestors use their ordinary emitted
+identities, so native callbacks into them must wait until initialization completes.
+Before emission,
 the compiler identifies every imported ancestor of a supported group trait,
 including ancestors declared in acyclic modules, and preserves its preloaded
 identity. These selected ancestors undergo the same module, type and member
 linkage checks as declarations in the group. Unrelated acyclic traits retain
 ordinary emission. An ancestor supplied only through `--library` retains a
 diagnostic: its separately emitted producer must contain the group so that
-ancestor preservation occurs there. Complete archive inputs remain supported. Traits
-requiring generated members or generated ancestors, and other extern type kinds in
-refinements, remain rejected with an explicit diagnostic. Fully imported
+ancestor preservation occurs there. Complete archive inputs remain supported.
+Other extern type kinds in refinements remain rejected with an explicit diagnostic.
+Fully imported
 foreign classes declared in a group or its concrete
 refinements support bodiless extern constructors. Allocation passes the ordinary
 type-descriptor prefix followed by
@@ -512,16 +523,16 @@ remain verification errors. The same matrix covers generic ancestors and diamond
 inheritance: native implementations retain every captured ancestor, generated
 implementations list the same concrete namespace's ancestors, and cross-namespace
 casts remain distinct. An ordinary generated parent and a transitive imported
-ancestor with a generated body retain tested rejections in refinements. A fully
+ancestor with a generated body also compile in refinements. A fully
 imported ancestor in an acyclic module is covered by
 `git-issue-466-js-acyclic-ancestors.dfy`, with the same runtime matrix from source
 and with the acyclic ancestor supplied by a complete archive input, including
 generic ancestor identity checks and generated implementations. The existing
 complete-group archive and separately translated producer/client comparisons
 remain covered by the group-local hierarchy. An unrelated imported trait in the
-same module still receives ordinary emission. Unsupported ancestor owners, type
-qualifiers, qualified instance members and library-only
-ancestors have negative controls. Both option settings preserve ordinary emission
+same module still receives ordinary emission. Unsupported ancestor owners and library-only
+ancestors have negative controls; qualified owners and instance members have
+runtime controls below. Both option settings preserve ordinary emission
 when no group uses the hierarchy; option-off output is unchanged.
 `git-issue-466-js-required-ancestors.dfy` combines required acyclic ancestors
 with required group and concrete-refinement owners, including abstract
@@ -535,8 +546,8 @@ that rejection is retained. A native CommonJS cycle captures the
 ancestor owner's exports and its generic and ordinary trait objects before
 generated emission. Native callbacks then call a generated function through the
 captured owner. Wrong results and reachable false assertions remain errors with
-additional axioms off and on. Required-name validation, generated ancestor bodies,
-qualified owners and library-only ancestor producers retain rejection controls.
+additional axioms off and on. Required-name validation and library-only ancestor producers retain rejection
+controls. Generated ancestor bodies also compile.
 Only compiler admission changes; no library, cache, verifier rule or default
 emission path changes.
 `git-issue-466-js-partial-native-constructors.dfy` extends that runtime matrix
@@ -557,6 +568,29 @@ mixed native/Dafny constructors, and native constructors on non-extern classes
 have explicit negative controls.
 Ordinary option-off constructor emission is unchanged. No verifier, library or
 cache rule changes.
+`git-issue-466-js-foreign-members.dfy` covers generated members on imported
+traits, generated imported acyclic ancestors and ordinary generated ancestors,
+generic companion methods, constants, static functions, qualified trait owners,
+fully imported qualified classes, and qualified receiver methods and mutable
+fields. Independent C# runtime adapters use C#'s enclosing-module type convention;
+JavaScript adapters use explicit type owners. The source contracts are identical.
+Captured trait identities, prototypes and names must survive generated extension.
+The matrix includes concrete refinements through an abstract intermediate,
+preloaded and require-based owners, both wrapper modes, scheduled resolution with
+additional axioms, a relocated ancestor-owner archive and separately translated
+producer/client execution. Wrong results and reachable false assertions must fail
+with additional axioms off and on. Qualified partial classes, qualified constructor
+members and static fields, unbound receiver members, missing owners and
+library-only ancestor producers retain explicit rejection controls.
+
+Inherited extern instance fields on partial classes with native constructors
+remain rejected. Suppressing the generated post-`super` backing-field reset would
+preserve a native constructor's writes but would not provide the inherited default
+value before a native constructor reads it. JavaScript cannot initialize `this`
+before `super`, and descriptor fields also arrive after that call. A general fix
+must qualify reads of inherited defaults as well as preservation of native writes;
+this slice retains the existing rejection.
+
 `git-issue-466-js-extern.dfy` checks each group-specific foreign linkage rejection.
 Archives with arbitrary extern contracts still cannot provide the modular
 termination certificate required by cross-module trait implementations; the
@@ -586,7 +620,7 @@ The remaining group-specific or foreign-interface boundaries include:
 | --- | --- |
 | Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
 | Python | Package translation of wholly omitted groups and dotted extern package names; foreign initialization must defer callbacks into generated siblings. |
-| JavaScript | Native constructors with generated instance storage or mixed native/Dafny constructors; imported traits requiring generated members or generated ancestors; qualified type owners and qualified instance members. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial classes requiring generated material; qualified constructor members or static fields; library-only imported ancestor producers. |
 | Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
 | C++ | Group-wide datatype indirection and the missing matrix features described below. |
 | Resolved Dafny | An implemented printer and executable round trip. |
