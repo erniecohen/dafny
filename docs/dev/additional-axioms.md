@@ -837,7 +837,19 @@ constructs are:
 - a mutable field, an array element, or a heap-reading or two-state function;
 - an arrow with read effects, applied, or as the initializer of `seq(n, f)`;
 - a statement expression;
-- a quantifier, a comprehension, a nested lambda, or an assign-such-that `var x :| ...`.
+- a quantifier binding a type that may contain references, any other comprehension,
+  a nested lambda, or an assign-such-that `var x :| ...`.
+
+Quantifiers whose bound types cannot contain references can be selected recursively:
+their ranges, bodies and attributes must also observe neither the heap nor
+allocation. This includes `forall` and `exists`, nested quantifiers, datatypes
+without references and type parameters declared `(!new)`. It does not classify
+a quantifier as independent of allocation merely because its source range is
+finite. Selection also requires recognized bounds metadata preserving the
+original bound type: allocation-free and collection pools retain that source
+type, while Boolean, character, integer and finite-datatype pools retain their
+source kind. Unknown pools and expression-only bounds remain excluded. The
+lambda's own parameter types may contain references.
 
 For a selected lambda:
 
@@ -1720,9 +1732,63 @@ arity. It has live vacuity, non-identity, non-totality, differing-precondition,
 invalid-call and malformed-intrinsic controls. Existing partial probes continue
 to exercise undefined applications without adding a constraint on old symbols.
 
-Stronger source introduction rules for reference-containing preconditions,
-precompiled-library packaging and the M1/M2 resource-unit trial remain open.
+Precompiled-library packaging and the M1/M2 resource-unit trial remain open.
 Heap-reading extensionality is separate work. Concrete lambda precondition
 introduction still uses the existing additional-axioms and heap-free-lambda
 options where those are needed; the automatic equality rule itself does not
 change those introduction rules.
+
+### Quantified preconditions over reference-containing argument types
+
+The next source-introduction slice of
+https://github.com/erniecohen/dafny/issues/374 extends the existing
+`--heap-free-lambda-facts` selector, rather than adding an extensionality axiom.
+For example, partial functions over `seq<Cell?>` can express equivalent
+preconditions using `forall i: int | 0 <= i < |xs| :: xs[i] != null` and
+`!(exists i: int | 0 <= i < |xs| :: xs[i] == null)`. With both
+`--additional-axioms` and `--heap-free-lambda-facts`, their full-domain agreement
+can now be established and the existing explicit partial extensionality lemma
+can be called. The same selection applies to quantifiers in a lambda's body.
+
+The justification is the existing stronger well-formedness check, not a new
+unchecked premise. A quantifier over a type for which `MayShowReferences` is
+false has the same typed domain in every heap: its values are allocated in
+every heap, so its allocation antecedent cannot change that domain. Recursing
+through its range, term and attributes excludes heap observations inside it.
+The lambda is consequently checked in an arbitrary good heap with only its
+formals' type membership, including when those formals contain references.
+The permissions exported by the existing rule use exactly these premises.
+Necessary precondition facts still use their existing capture guards, and
+partial-arrow framing transports the fact to `$OneHeap`. No arrow-domain,
+selector, extensionality or restriction axiom is changed. The established
+domain-and-graph model and all its guards therefore continue to apply.
+
+The existing `LambdaFactsInEveryHeap` decision is used by both checking and
+export. The bounds metadata prevents an unrestricted type parameter from
+gaining eligibility merely because a substituted copy uses `int`: the original
+lambda did not receive the stronger check. `Substituter` preserves the source
+types of allocation-free and collection pools, and preserves the recognized
+scalar pool kinds. Unsupported pools are rejected conservatively rather than
+inferring provenance from their substituted expressions. Substitution can only
+lose eligibility. Both options remain
+default-off. With `--heap-free-lambda-facts` off the generated verification
+program is unchanged, including under the other function-domain options.
+Reference-containing bound types, heap observations, nested lambdas, other
+comprehensions and statement expressions remain outside this stronger rule.
+This is not heap-reading extensionality or automatic default-on readiness.
+
+`git-issue-374-reference-preconditions.dfy` covers universal, existential and
+nested quantifiers, captured references, datatype and `(!new)` binders,
+calls inside quantifiers, and quantifiers in the body. Both resolvers check
+the positives and negative controls; disabling the stronger option retains
+the missing proofs. The negatives reject different preconditions, different
+results, a missing explicit equality call, an invalid application and the
+still-excluded reference-containing binder. Live partial and total equalities
+retain failing `assert false` controls with an inhabited reference argument.
+Independent C# and JavaScript execution checks the compiled quantified
+precondition as well.
+
+`FunctionDomainQuantifierTests` resolves generic quantified preconditions with
+both resolvers, then applies the real type substituter. Instantiation preserves
+eligibility for `(!new)` parameters and cannot grant it to an unrestricted
+parameter whose original bound type remains in a collection pool.
