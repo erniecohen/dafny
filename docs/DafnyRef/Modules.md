@@ -1182,11 +1182,15 @@ that a later stage would have to reject:
   Rust groups support extern modules, types and members using the ordinary Rust
   linkage paths. Foreign implementations use the public member namespaces, including
   for sibling types and generated classes, without naming the group container.
-  The existing Rust restrictions on two-argument module and class externs and
-  mixed foreign/generated implementations of a trait still apply. Abstract
+  With recursive groups enabled, two-argument module externs select the public name
+  and foreign namespace, and two-argument class externs select the foreign namespace
+  and type name. Mixed foreign/generated trait implementations forward foreign slots
+  to native inherent methods with unqualified extern names. Wholly foreign parents
+  continue to supply their own trait implementations and upcast support. Abstract
   refinements with extern types emit no code and are allowed. Concrete refinements
-  may inherit, extend or introduce extern classes with at most one extern argument
-  and no compiled fields, including fields inherited from traits. Executable members
+  may inherit, extend or introduce extern classes with native-owned storage using
+  the ordinary Rust layout (`dafny_runtime::Field<T>` for mutable fields). Fields inherited from traits still
+  require getter/setter lowering and are rejected. Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename
   itself, but may not name a different foreign enclosing path. Generic classes and
@@ -1236,14 +1240,15 @@ that a later stage would have to reject:
   extends that library's exported object, preserving its native constructors and
   trait identities; abstract intermediates emit no loader. Fully imported extern traits with fully imported extern
   ancestors retain their runtime identities in groups and concrete refinements,
-  including ancestors in acyclic modules emitted with the group. An ancestor supplied
+  including ancestors in acyclic modules emitted with the group. Those acyclic
+  owners may be preloaded objects or CommonJS libraries; their selected imported
+  trait identities are preserved while unrelated traits retain ordinary emission. An ancestor supplied
   only through `--library` must be linked by a producer containing the group.
   Ghost members remain erased. Fully imported extern classes in a group or its
   concrete refinements support native constructors: generated calls pass type
   descriptors followed by non-ghost arguments. This includes require-based group
   members. Partial extern classes use generated subclasses and require a Dafny
-  constructor body. Require-based refinements and imported trait ancestor modules,
-  two-argument extern type qualifiers, unqualified imported members without an extern
+  constructor body. Two-argument extern type qualifiers, unqualified imported members without an extern
   owner, qualified instance methods or fields, and refinements containing extern
   traits with generated members or generated ancestors, or other extern type kinds,
   remain unsupported. Selected acyclic ancestors obey the same linkage restrictions.
