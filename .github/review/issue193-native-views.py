@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check native bit-sequence views, live controls and serial mutations."""
 import argparse
+from native_test_shards import WidthShard, add_widths
 import csv
 import json
 import os
@@ -130,9 +131,11 @@ def main():
     parser.add_argument('--resolver', choices=('legacy', 'refreshed', 'both'), default='both')
     parser.add_argument('--additional-axioms', action='store_true')
     parser.add_argument('--mutation-filter', default='')
+    add_widths(parser)
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    shard = WidthShard(Path(__file__).stem, args.widths, out)
     exe = ['dotnet', str(args.dafny.resolve())] if args.dafny.suffix == '.dll' else [str(args.dafny.resolve())]
     common = ['--integer-bitwise', '--solver-path', str(args.z3.resolve()), '--cores', '2',
               '--standard-libraries:false', '--allow-warnings:false', '--show-snippets:false',
@@ -144,6 +147,8 @@ def main():
 
     def verify(name, path, options=(), errors=(), mutation=False, limit=2000000,
                timeout=600, expected_scopes=None):
+        options, errors = shard.prepare(name, path, options, errors)
+        expected_scopes = shard.expected(name, expected_scopes)
         csv_path = out / (name+'.csv')
         command = exe + ['verify', str(path), *common,
                          '--resource-limit', str(limit), '--log-format',
@@ -162,6 +167,7 @@ def main():
             assert re.search(r'postcondition could not be proved|precondition.*could not be proved|value to be converted might not fit|invariant could not be proved|might not decrease|value does not satisfy|must be non-negative|index out of range', text), (name, text)
         with csv_path.open(encoding='utf-8-sig') as stream:
             rows = list(csv.DictReader(stream))
+        shard.record(name, path, rows)
         assert rows and all(r['TestResult.Outcome'] in ('Passed', 'Failed') for r in rows), (name, rows)
         failed = sum(r['TestResult.Outcome']=='Failed' for r in rows)
         assert (failed>=1 if mutation else failed==len(errors)), (name,failed,errors)
@@ -172,10 +178,11 @@ def main():
 
     modes = ('legacy','refreshed') if args.resolver=='both' else (args.resolver,)
     if not args.mutations_only:
-        code,text,_,killed=invoke(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],600)
-        (out/'option-off.log').write_text(text)
-        assert not killed and code==2 and 'unresolved identifier: IntegerBitwiseModel' in text,text
-        records.append(dict(name='option-off',exit=2,scopes=0,failed=0))
+        if 8 in args.widths:
+            code,text,_,killed=invoke(exe+['verify',str(LIBRARY),*common,'--integer-bitwise:false'],600)
+            (out/'option-off.log').write_text(text)
+            assert not killed and code==2 and 'unresolved identifier: IntegerBitwiseModel' in text,text
+            records.append(dict(name='option-off',exit=2,scopes=0,failed=0))
         for mode in modes:
             options=['--type-system-refresh:'+str(mode=='refreshed').lower()]
             records.append(verify(mode+'-bodies',LIBRARY,[*options,'--verify-included-files'],expected_scopes=1396))
@@ -209,7 +216,7 @@ def main():
                 mutant=original[:start]+section.replace(old,new)+original[end:]
                 sites.append((f'{module}.{name}',mutant,['--filter-symbol',module]))
         assert len(sites)==92,len(sites)
-        sites=[s for s in sites if args.mutation_filter in s[0]]
+        sites=[s for s in sites if args.mutation_filter in s[0] and shard.owns(s[0])]
         assert sites
         for mode in modes:
             for site,mutant,options in sites:
