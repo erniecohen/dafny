@@ -1164,6 +1164,7 @@ git-issues/git-issue-466-dfy-source.dfy	0	8 verified, 0 errors
 git-issues/git-issue-466-go-module-groups.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-go-package.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-go-separate-packages.dfy	0	1 verified, 0 errors
+git-issues/git-issue-466-js-partial-native-constructors.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-js-require-refinements.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-js-required-ancestors.dfy	0	4 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors

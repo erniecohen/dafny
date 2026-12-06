@@ -393,7 +393,20 @@ classes emit no
 generated class layout. Partial classes use the ordinary JavaScript lowering: a
 generated subclass extends the concrete module's foreign class, forwards its type
 descriptors to `super`, initializes generated fields, and supplies Dafny constructor
-bodies and members. Imported fields and members retain receiver-based linkage.
+bodies and members. A partial class may instead use native constructors if all
+compiled instance fields are declared directly and imported. Inherited compiled
+fields remain rejected because their lowering can generate backing storage even
+when marked `extern`. The generated
+constructor accepts the type-descriptor prefix and a rest argument suffix, then
+forwards both to the native base. Ghost arguments are erased at allocation and
+actual expressions are evaluated once. Generated methods and ghost fields do not
+change storage ownership. Descriptor fields are installed after `super`; native
+bases must defer calls into generated members until that initialization completes.
+Generated instance storage remains rejected because JavaScript subclass field
+initialization follows the native base constructor, whereas C# partial-class
+initialization may precede the native constructor body. Mixing native constructors
+with Dafny constructor bodies also remains rejected. Imported fields and members
+retain receiver-based linkage.
 Abstract refinements emit nothing. Fully imported extern traits whose ancestors are
 also fully imported extern traits preserve their preloaded objects, including
 through abstract refinements. These objects are runtime identities: native
@@ -416,10 +429,9 @@ refinements support bodiless extern constructors. Allocation passes the ordinary
 type-descriptor prefix followed by
 non-ghost constructor arguments, evaluated once in order. Constructor extern
 names do not select a separate JavaScript member: allocation invokes the class
-itself with `new`. Partial foreign classes still require a Dafny constructor body;
-their generated subclass constructor initializes type descriptors, and does not
-forward native constructor arguments. Adding that forwarding requires a separate
-constructor convention for generated subclasses.
+itself with `new`. The same allocation convention supports partial foreign classes
+with generated methods and directly declared imported instance fields, using the
+forwarding constructor described above.
 
 `git-issue-466-js.dfy` compares the existing group fixtures against C#, including
 wrapper-erasure settings, scheduled resolution, additional axioms, complete
@@ -443,8 +455,9 @@ to populate it breaks execution. The test also checks that each required object
 is bound once outside the group closure. Dotted, empty and punctuated required
 module names, unescaped keywords and runtime binding collisions are rejected.
 Generic native constructors in required group members check descriptor-backed
-defaults and ghost erasure against C#. Partial native constructors retain explicit
-negative controls. Require-based refinements are qualified separately below.
+defaults and ghost erasure against C#. Native constructors with generated
+instance storage retain explicit negative controls. Require-based refinements are
+qualified separately below.
 Incorrect-result and inhabited false
 assertions fail with additional axioms off and on. The existing certificate
 restriction for arbitrary extern contracts remains a negative control. Ordinary
@@ -460,8 +473,8 @@ identities; native callbacks call generated recursive functions through those
 captured owners, so extending a copy fails at runtime. Incorrect results and
 reachable false assertions after native calls, construction, generated field
 initialization and trait dispatch fail with additional axioms off and on.
-Malformed required names, partial native constructors, foreign-contract
-certificates and unsupported ancestor linkage remain rejected.
+Malformed required names, native constructors with generated instance storage,
+foreign-contract certificates and unsupported ancestor linkage remain rejected.
 Only the refinement-owner admission check changes; no verifier rule, obligation,
 axiom or assumption changes. Ordinary emission with the option off is unchanged.
 `git-issue-466-js-constructors.dfy` repeats that runtime matrix with generic native
@@ -469,17 +482,17 @@ constructors, ghost parameters, descriptor-backed defaults and observable argume
 order. Source builds, both wrapper-erasure settings, archives rebuilt from relocated
 source, and separately translated producers and clients agree with C#. Wrong
 constructor results and a reachable false assertion remain verification errors.
-A partial-class constructor retains its explicit rejection, and an acyclic extern
-constructor retains the option-off allocation output.
+A native constructor with generated instance storage retains its explicit
+rejection, and an acyclic extern constructor retains the option-off allocation output.
 `git-issue-466-js-refinement.dfy` repeats the runtime matrix with fully imported
 classes in a direct refinement and a concrete descendant of an abstract refinement.
 Distinct foreign namespaces return different values and print constructor traces,
 so aliasing an ancestor or dropping native arguments changes the result. Source
 builds, both wrapper-erasure settings, relocated archives and separately translated
 clients agree with independently emitted C#. Wrong constructor results and a
-reachable false assertion remain errors. Bodiless native constructors on partial
-classes, traits requiring generated members and refinements without their own
-preloaded extern owner retain tested rejections.
+reachable false assertion remain errors. Bodiless native constructors with
+generated instance storage, traits requiring generated members and refinements
+without their own preloaded extern owner retain tested rejections.
 `git-issue-466-js-partial-refinement.dfy` repeats the matrix with partial classes in
 the group and both refining namespaces. Generic fields, generated constructors,
 updates, descriptor-backed defaults and generated members calling recursive
@@ -526,6 +539,24 @@ additional axioms off and on. Required-name validation, generated ancestor bodie
 qualified owners and library-only ancestor producers retain rejection controls.
 Only compiler admission changes; no library, cache, verifier rule or default
 emission path changes.
+`git-issue-466-js-partial-native-constructors.dfy` extends that runtime matrix
+with native constructors on partial classes. Generic and nongeneric generated
+subclasses forward the descriptor prefix and non-ghost argument suffix to their
+native bases. Generated methods call native functions, access imported fields,
+allocate descriptor-initialized arrays and implement an acyclic ancestor trait.
+The matrix covers required group owners, concrete refinements through abstract
+intermediates, both wrapper modes, scheduled resolution, complete ancestor-owner
+archive inputs and a separately translated client receiving a partial-class native
+object. Independent C# execution agrees. Ghost fields remain erased. Wrong
+results and reachable false assertions fail with additional axioms off/on.
+A native constructor initializes an imported inherited field in the C# reference;
+the JavaScript compiler rejects that partial-class shape because its generated
+backing field would overwrite the native value. An entirely imported class with
+the same hierarchy still compiles. Generated direct and inherited instance storage,
+mixed native/Dafny constructors, and native constructors on non-extern classes
+have explicit negative controls.
+Ordinary option-off constructor emission is unchanged. No verifier, library or
+cache rule changes.
 `git-issue-466-js-extern.dfy` checks each group-specific foreign linkage rejection.
 Archives with arbitrary extern contracts still cannot provide the modular
 termination certificate required by cross-module trait implementations; the
@@ -555,7 +586,7 @@ The remaining group-specific or foreign-interface boundaries include:
 | --- | --- |
 | Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
 | Python | Package translation of wholly omitted groups and dotted extern package names; foreign initialization must defer callbacks into generated siblings. |
-| JavaScript | Native constructors on partial classes; imported traits requiring generated members or generated ancestors; qualified type owners and qualified instance members. |
+| JavaScript | Native constructors with generated instance storage or mixed native/Dafny constructors; imported traits requiring generated members or generated ancestors; qualified type owners and qualified instance members. |
 | Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
 | C++ | Group-wide datatype indirection and the missing matrix features described below. |
 | Resolved Dafny | An implemented printer and executable round trip. |
