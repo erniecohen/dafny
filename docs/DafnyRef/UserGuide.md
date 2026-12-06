@@ -3131,11 +3131,19 @@ and what information it produces about the verification process.
   [the soundness note](../dev/additional-axioms.md).
 
 * `--heap-free-lambda-facts` - check a lambda without a reads clause, whose
-  body observes neither the heap nor allocation, in every heap and without
+  body and precondition observe neither the heap nor allocation, in every heap and without
   assuming its parameters allocated, and let the calls in its body unfold
   wherever it is applied: for example when the lambda is checked against an
   arrow type whose result is a subset type, or applied to a parameter that is a
-  function. Disabled by default; `heap-free-lambda-facts = true` in a project
+  function. Quantifiers in the body or precondition may bind types that cannot
+  contain references, including integer indices into a sequence of references
+  and type parameters declared `(!new)`. Their ranges, bodies and attributes
+  must also pass the heap/allocation check. Reference-containing quantifier
+  binders and other comprehensions retain their existing treatment. Recognized
+  bounds must preserve the original bound type or scalar kind; unknown and
+  expression-only bounds keep the conservative treatment even if a generic
+  instantiation uses a type without references.
+  Disabled by default; `heap-free-lambda-facts = true` in a project
   file's `[options]` section. It has its own option, not `--additional-axioms`,
   because it can change proof costs. See
   [the soundness note](../dev/additional-axioms.md).
