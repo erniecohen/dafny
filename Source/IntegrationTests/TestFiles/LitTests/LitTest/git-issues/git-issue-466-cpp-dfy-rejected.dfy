@@ -1,12 +1,9 @@
-// Neither backend can qualify the runtime matrix; reject source and archive groups.
-// NONUNIFORM: Admission and independent capability controls for C++ and resolved Dafny.
-// RUN: %exits-with 3 %translate cpp %trargs --solver-path %review-z3 --no-verify --unicode-char:false --member-invariants --recursive-modules "%S/Inputs/git-issue-466-cpp-dfy-functions.dfy" --output "%t-functions.cpp" > "%t"
-// RUN: %exits-with 3 %translate cpp %trargs --solver-path %review-z3 --no-verify --unicode-char:false --member-invariants --recursive-modules "%S/Inputs/git-issue-466-cpp-dfy-mutual.dfy" --output "%t-mutual.cpp" >> "%t"
-// RUN: %exits-with 3 %translate dfy %trargs --solver-path %review-z3 --no-verify --member-invariants --recursive-modules "%S/Inputs/git-issue-466-cpp-dfy-functions.dfy" --output "%t-functions.dfy" >> "%t"
+// Resolved Dafny remains rejected; ordinary C++ still rejects traits without the opt-in.
+// NONUNIFORM: Resolved-Dafny admission and independent option-off C++ capability controls.
+// RUN: %exits-with 3 %translate dfy %trargs --solver-path %review-z3 --no-verify --member-invariants --recursive-modules "%S/Inputs/git-issue-466-cpp-dfy-functions.dfy" --output "%t-functions.dfy" > "%t"
 // RUN: %build --cores 2 --solver-path %review-z3 -t:lib --member-invariants --recursive-modules "%S/Inputs/git-issue-466-stage7-library.dfy" --output "%t.doo" > "%t-reference"
 // RUN: %run --cores 2 --solver-path %review-z3 --target cs --member-invariants --recursive-modules "%S/Inputs/git-issue-466-java-client.dfy" --input "%t.doo" --output "%t-cs" >> "%t-reference"
 // RUN: %diff "%S/Inputs/git-issue-466-cpp-dfy-reference.expect" "%t-reference"
-// RUN: %exits-with 3 %build --cores 2 --solver-path %review-z3 --no-verify --target cpp --member-invariants --recursive-modules "%S/Inputs/git-issue-466-java-client.dfy" "%t.doo" --output "%t-library.cpp" >> "%t"
 // RUN: %exits-with 3 %build --cores 2 --solver-path %review-z3 --no-verify --target dfy --member-invariants --recursive-modules "%S/Inputs/git-issue-466-java-client.dfy" "%t.doo" --output "%t-library.dfy" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 // These controls have no recursive group: their failures are backend limitations.

@@ -1,4 +1,5 @@
 # Total option inventory for the pinned producer. Unknown names/types/aliases must fail the drift test.
+# Boogie 3.5.5-review.1f559969: widened implementation totals add no command-line or prover option input.
 # kind	name	aliases	runtime type	stage	coverage
 cli	additional-axioms	--additional-axioms	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	allow-axioms	--allow-axioms	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map

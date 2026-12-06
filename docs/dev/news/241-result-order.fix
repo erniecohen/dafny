@@ -1,0 +1,1 @@
+Report modern CLI verification results in preparation order so concurrent solver completion cannot reorder JSON logs between equivalent runs.
