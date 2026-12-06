@@ -1035,6 +1035,18 @@ persistent report equality rule; they vary between fresh executions. Positive
 proofs, a fresh reachable false assertion, warm replay, independent audit and an
 explicit-false run prevent vacuous cache or identity acceptance.
 
+The recording-lifetime regression pins its baseline to `%review-z3`, the same
+solver passed to the comparison helper. An implicit `%verify` solver selects the
+harness default instead, so comparing its resource counts with the helper can
+fail even when verdicts and assertion reports match. This is a test setup
+correction, not a relaxation of the exact per-VC or cache-payload oracle; no
+recorded resource counts are regenerated. The first RUN line performs only
+verification, so the canonical verdict planner does not strip an output-path
+placeholder while leaving its option without a value. A separate RUN line
+captures the identity baseline. The reachable false assertion remains on source
+line 17, which both verdict tables must record.
+
+
 ---
 
 ## 6. Dependencies and order of work
