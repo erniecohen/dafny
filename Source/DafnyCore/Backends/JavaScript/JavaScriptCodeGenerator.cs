@@ -68,8 +68,9 @@ namespace Microsoft.Dafny.Compilers {
       foreach (var module in program.Modules().Where(module => module.CanCompile() &&
                  module.ShouldCompile(program.Compilation) && IsRecursiveGroupContext(module))) {
         foreach (var trait in module.TopLevelDecls.OfType<TraitDecl>().Where(trait =>
-                   IsExternallyImported(trait) && CanImportTrait(trait, this))) {
-          foreach (var parent in trait.ParentTypeInformation.UniqueParentTraits().Where(parent => !parent.IsObject)) {
+                   IsExternallyImported(trait))) {
+          foreach (var parent in trait.ParentTypeInformation.UniqueParentTraits().Where(parent =>
+                     !parent.IsObject && IsExternallyImported(parent.AsTraitType))) {
             ImportedTraitAncestors.Add(parent.AsTraitType);
           }
         }
@@ -90,11 +91,11 @@ namespace Microsoft.Dafny.Compilers {
       return false;
     }
 
-    internal static bool CanImportTrait(TraitDecl trait, SinglePassCodeGenerator generator) =>
+    private static bool CanSkipImportedTraitCompanion(TraitDecl trait, SinglePassCodeGenerator generator) =>
       // Imported implementations supply the complete ancestor identity list. Every ancestor
       // must also preserve its imported identity, with no generated trait material to lose.
       trait.Traits.All(parent => parent.IsObject || parent.AsTraitType is { } ancestor &&
-        generator.IsExternallyImported(ancestor) && CanImportTrait(ancestor, generator)) &&
+        generator.IsExternallyImported(ancestor) && CanSkipImportedTraitCompanion(ancestor, generator)) &&
       trait.Members.All(member => member.IsGhost || generator.IsExternallyImported(member));
 
     private bool UsesForeignModuleObjects(ModuleDefinition module) =>
@@ -112,8 +113,14 @@ namespace Microsoft.Dafny.Compilers {
         ? $"G{GroupMembers(group).IndexOf(declaration.EnclosingModuleDefinition)}_{base.IdName(declaration)}"
         : base.IdName(declaration);
 
+    private bool HasQualifiedForeignOwner(TopLevelDecl declaration) =>
+      Options.Get(CommonOptionBag.RecursiveModules) &&
+      (IsRecursiveGroupContext(declaration.EnclosingModuleDefinition) ||
+       declaration is TraitDecl trait && ImportedTraitAncestors.Contains(trait)) &&
+      declaration.IsExtern(Options, out var qualifier, out _) && qualifier != null;
+
     private string FullDeclarationName(TopLevelDecl declaration) =>
-      declaration.EnclosingModuleDefinition.RecursiveGroup == null
+      HasQualifiedForeignOwner(declaration) || declaration.EnclosingModuleDefinition.RecursiveGroup == null
         ? declaration.GetFullCompileName(Options)
         : ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
 
@@ -278,9 +285,19 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
       TraitDecl trait, List<Type> superClasses /*?*/, IOrigin tok, ConcreteSyntaxTree wr) {
-      if (isExtern && (IsRecursiveGroupContext(trait.EnclosingModuleDefinition) || ImportedTraitAncestors.Contains(trait)) && CanImportTrait(trait, this)) {
-        // Foreign implementations may retain this object as their runtime trait identity.
-        return new NullClassWriter(this);
+      if (isExtern && (IsRecursiveGroupContext(trait.EnclosingModuleDefinition) || ImportedTraitAncestors.Contains(trait))) {
+        // Keep the native identity captured by foreign implementations. Generated
+        // companion members extend that object without replacing its prototype.
+        if (CanSkipImportedTraitCompanion(trait, this)) {
+          return new NullClassWriter(this);
+        }
+        var nativeOwner = HasQualifiedForeignOwner(trait) ? FullDeclarationName(trait) : "$module." + IdName(trait);
+        var extension = wr.NewBlock("(function($trait)", $")({nativeOwner});");
+        var generated = extension.NewBlock("const $generated = class", ";");
+        var copy = extension.NewBlock("for (const name of Object.getOwnPropertyNames($generated))");
+        copy.NewBlock("if (name !== \"name\" && name !== \"length\" && name !== \"prototype\")")
+          .WriteLine("Object.defineProperty($trait, name, Object.getOwnPropertyDescriptor($generated, name));");
+        return new ClassWriter(this, generated, generated);
       }
       var w = wr.NewBlock(string.Format("$module.{0} = class {0}", trait.EnclosingModuleDefinition.RecursiveGroup == null ? IdProtect(name) : IdName(trait)), ";");
       var fieldWriter = w;  // not used for traits, but we need a value to give to the ClassWriter
@@ -1775,6 +1792,9 @@ namespace Microsoft.Dafny.Compilers {
         return ArrowType.Arrow_FullCompileName;
       }
       var cl = udt.ResolvedClass;
+      if (HasQualifiedForeignOwner(cl)) {
+        return FullDeclarationName(cl);
+      }
       if (cl is TypeParameter) {
         return IdProtect(udt.GetCompileName(Options));
       } else if (cl is DefaultClassDecl && Attributes.Contains(cl.EnclosingModuleDefinition.Attributes, "extern") &&
