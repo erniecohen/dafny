@@ -82,12 +82,28 @@ public class JavaScriptBackend : ExecutableBackend {
           return;
         }
         if (type.Members.OfType<Constructor>().FirstOrDefault(constructor =>
-              !constructor.IsGhost && constructor.Body == null && constructor.IsExtern(Options, out _, out _)) is { } externalConstructor &&
-            (!type.IsExtern(Options, out _, out _) || type.Members.Any(member =>
-              !member.IsGhost && !codeGenerator.IsExternallyImported(member)))) {
-          Reporter.Error(MessageSource.Compiler, externalConstructor.Origin,
-            "JavaScript recursive groups require extern constructors on fully imported classes; partial classes must use a Dafny constructor body");
-          return;
+              !constructor.IsGhost && constructor.Body == null && constructor.IsExtern(Options, out _, out _)) is { } externalConstructor) {
+          if (!type.IsExtern(Options, out _, out _)) {
+            Reporter.Error(MessageSource.Compiler, externalConstructor.Origin,
+              "JavaScript recursive groups require extern constructors in extern classes");
+            return;
+          }
+          if (type.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost && constructor.Body != null)) {
+            Reporter.Error(MessageSource.Compiler, externalConstructor.Origin,
+              "JavaScript recursive groups' native constructors cannot be mixed with Dafny constructor bodies");
+            return;
+          }
+          var hasGeneratedMembers = type.Members.Any(member => !member.IsGhost && !codeGenerator.IsExternallyImported(member));
+          if (hasGeneratedMembers && type.Members.Concat(type.InheritedMembers).OfType<Field>().FirstOrDefault(field =>
+                !field.IsGhost && !field.IsStatic &&
+                (!codeGenerator.IsExternallyImported(field) || type.InheritedMembers.Contains(field))) is { } generatedField) {
+            // Native bases run before generated subclass initialization. Keep ownership
+            // of instance storage native until that ordering has a qualified lowering.
+            // Inherited fields generate backing storage even when marked extern.
+            Reporter.Error(MessageSource.Compiler, generatedField.Origin,
+              "JavaScript recursive groups' native constructors require imported instance fields; generated instance storage is not yet supported");
+            return;
+          }
         }
         if (type.Members.FirstOrDefault(member => !member.IsGhost &&
               member is not Function and not Method { IsStatic: true } and not MethodOrConstructor { Body: not null } &&

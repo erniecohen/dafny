@@ -121,9 +121,9 @@ method Main() { print Native.Same(4, 4), "\\n"; }
             assert "require-based extern module names to be unqualified ASCII identifiers" in rejected
     partial = write("partial-constructor.dfy", library.replace(
         'class {:extern} RequiredCell<T(0)> {',
-        'class {:extern} RequiredCell<T(0)> { function Generated(): int { 0 }'))
+        'class {:extern} RequiredCell<T(0)> { var GeneratedStorage: int'))
     rejected = run("partial-constructor", "translate", [partial], ["--no-verify"], 3)
-    assert "partial classes must use a Dafny constructor body" in rejected
+    assert "native constructors require imported instance fields" in rejected
     # Refinement owners have their own runtime qualification matrix. Keep name
     # validation here as well: the group filter must include concrete descendants.
     # The broader filter must also validate require names in refining namespaces.
