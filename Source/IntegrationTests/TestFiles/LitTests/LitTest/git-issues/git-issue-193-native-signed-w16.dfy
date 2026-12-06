@@ -1,0 +1,10 @@
+// RUN: %verify --standard-libraries:false --integer-bitwise --additional-axioms:false "%repositoryRoot/Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-193-native-signed-w16.dfy" > "%t"
+// RUN: %diff "%s.expect" "%t"
+// RUN: python3 "%repositoryRoot/.github/review/issue193-native-signed.py" --dafny "%repositoryRoot/Binaries/net10.0/DafnyDriver.dll" --z3 "%review-z3" --output "%t.dir" --widths 16 > "%t.controls"
+// RUN: %diff "%s.controls.expect" "%t.controls"
+// https://github.com/erniecohen/dafny/issues/193
+include "../../../../../DafnyStandardLibraries/optional/IntegerBitwiseNativeSigned.dfy"
+import N16=Std.Arithmetic.IntegerBitwiseNativeSigned16
+lemma Sign16(x:bv16)
+ ensures (((x>>15)&1)==1)==(N16.Decode(x)<0)
+{ N16.SignBit(x); }
