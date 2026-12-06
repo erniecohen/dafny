@@ -29,6 +29,9 @@ namespace Microsoft.Dafny.Compilers {
     // by calling the trait implementation in B
     protected override bool InstanceMethodsCanOnlyCallOverridenTraitMethods => true;
 
+    // Backends may keep a trait slot's name distinct from its native entry point.
+    protected virtual string GetMethodDeclarationName(MemberDecl member, string name) => name;
+
     public void Start() {
       if (items != null) {
         throw new InvalidOperationException("");
@@ -651,7 +654,7 @@ namespace Microsoft.Dafny.Compilers {
           overridingTrait != null ? compiler.PathFromTopLevel(overridingTrait) : null,
           compiler.GetDocString(m),
           attributes,
-          m.GetCompileName(compiler.Options),
+          compiler.GetMethodDeclarationName(m, m.GetCompileName(compiler.Options)),
           astTypeArgs, params_, inheritedParams,
           outTypes, outVars);
         methods.Add(builder);
@@ -694,7 +697,7 @@ namespace Microsoft.Dafny.Compilers {
           overridingTrait != null ? compiler.PathFromTopLevel(overridingTrait) : null,
           compiler.GetDocString(member),
           attributes,
-          name,
+          compiler.GetMethodDeclarationName(member, name),
           astTypeArgs, params_, inheritedParams,
           [compiler.GenType(resultType)], null);
         methods.Add(builder);

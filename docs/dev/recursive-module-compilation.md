@@ -575,16 +575,19 @@ as generated declarations. Foreign implementations can therefore name sibling
 types and complete generated classes through the same public paths as in an
 acyclic program; they never name the group container.
 
-The ordinary Rust diagnostics still reject two-argument module and class externs
-and a class that mixes foreign and generated implementations of one trait.
-These forms have rejection controls. Abstract refinements of a group member
+With recursive groups enabled, module externs may specify both their public name
+and foreign namespace, and class externs may specify their foreign namespace and
+type name. A mixed trait implementation forwards its foreign slots to native
+inherent methods while generating its remaining slots. Ordinary acyclic emission
+retains its existing diagnostics. Abstract refinements of a group member
 containing extern types are allowed: they emit no imports or implementations.
 The complete extern runtime matrix includes such an abstract refinement of the
 member containing a fully imported foreign class.
 
-Concrete refinements may inherit, extend or introduce extern classes with at
-most one extern argument and no compiled fields, including fields inherited from
-traits. Trait parents follow the ordinary Rust implementation rules. Executable
+Concrete refinements may inherit, extend or introduce extern classes with
+native-owned storage and allocation. Generated field accesses use the ordinary
+Rust field layout (`dafny_runtime::Field<T>` for mutable fields). Fields inherited from traits still require
+getter/setter lowering and remain rejected. Trait parents follow the ordinary Rust implementation rules. Executable
 members may be bodiless foreign members or implemented functions, methods and
 constructors, including functions with method bodies. An implemented extern member
 may rename itself, but may not name a different foreign enclosing path. A refinement
@@ -605,18 +608,17 @@ arguments directly to the allocation hook. No layout is inferred for the foreign
 type. This also works with renamed generic classes, nested namespaces and separate
 producer/client translation.
 
-Trait implementations retain their ordinary ownership convention: each parent's
-proper methods must be wholly generated or wholly foreign. Foreign source supplies
+Wholly foreign trait parents retain their ordinary ownership convention.
+Mixed parents instead get generated forwarding methods for their foreign slots. Foreign source supplies
 the trait implementations and upcast support for wholly foreign types and parent
 traits not implemented by generated class methods. An empty foreign implementation
 can select a trait's generated default methods. These declarations name the public
 refining namespaces, without referring to the group container.
 
 Other concrete refinements containing extern types remain rejected, with the type,
-refining module and supported class shape named in the diagnostic. Own and inherited
-compiled fields still require additional layout rules; ghost fields remain erased.
-Members with bodies and a foreign enclosing path, and two-argument class externs,
-remain unsupported: a generated body belongs on the refining type. A refinement
+refining module and supported class shape named in the diagnostic. Inherited trait
+fields still require getter/setter lowering; ghost fields remain erased.
+Members with bodies and a foreign enclosing path remain unsupported: a generated body belongs on the refining type. A refinement
 chain through an abstract intermediate module still checks its concrete descendant.
 Inherited bodiless extern members with explicit foreign paths remain supported. No
 new verifier fact or check is involved, and compilation without
@@ -657,7 +659,7 @@ It also tests repeated declaration names, nested groups, Rust keywords, entry-po
 arguments and a separately translated producer/client pair compiled into one crate.
 The facades export constructors through their types; clients do not need the
 private layout of a group container. `git-issue-466-rust-rejected.dfy` supplies
-two-argument module and class extern controls, a mixed trait-implementation control
+module/type extern arity controls and a qualified mixed-slot rejection control
 and a refinement-with-extern-types control.
 
 `git-issue-466-rust-extern.dfy` compares foreign linkage with C#'s independent
@@ -682,9 +684,9 @@ explicit defaults, invariant witnesses, traits, refinement and complete archives
 Distinct foreign return values check the identity of each refining namespace;
 a renamed generic foreign class transports a recursive datatype. A separately
 translated client exercises the producer's foreign imports through the translation
-root. Negative controls retain the rejection of own and inherited compiled fields,
-including fields added by a refinement, and of members whose bodies name a foreign
-enclosing path. A reachable false assertion after foreign construction and a call
+root. Controls cover native-owned class fields, including fields added by a
+refinement, and retain the rejection of inherited trait fields and members whose
+bodies name a foreign enclosing path. A reachable false assertion after foreign construction and a call
 remains rejected. This milestone adds no verifier fact, axiom or assumption, and
 changes no emission with
 `--recursive-modules` disabled.
@@ -721,9 +723,8 @@ types. Foreign setter traces detect skipped, duplicated or reordered execution.
 Incorrect-result assertions for both classes and a reachable false assertion remain
 rejected after construction. A constructor with a body naming a different foreign
 enclosing path has its own explicit rejection control. Allocation remains supplied
-by foreign source, and generated constructors on classes with compiled fields
-remain rejected. No verifier rule,
-fact or assumption changes.
+by foreign source; generated constructors use native-owned ordinary field storage.
+No verifier rule, fact or assumption changes.
 
 `git-issue-466-rust-trait-refinement.dfy` qualifies generated and wholly foreign
 implementations of a generic trait against independent C# emission through the full
@@ -732,9 +733,10 @@ inherits a default method and an erased ghost field. Concrete descendants throug
 an abstract refinement use their own trait and foreign type identities. Calls
 through generic trait objects and parent upcasts preserve recursive datatype values;
 distinct foreign tags check the namespace pairing. Incorrect-result assertions for
-both implementation paths and a reachable false assertion remain rejected. Negative
-controls reject a compiled field inherited through two traits and the ordinary Rust
-mixed-implementation case. This changes no verifier rule or default-option emission.
+both implementation paths and a reachable false assertion remain rejected. A negative
+control rejects a compiled field inherited through two traits. The formerly rejected
+mixed implementation is admitted by the later foreign-groups qualification. This
+changes no verifier rule or default-option emission.
 
 `git-issue-466-rust-body-refinement.dfy` qualifies locally named extern members
 with bodies through the same full C#/Rust runtime matrix, complete archives and
@@ -752,8 +754,24 @@ recursive group; emission without the option remains unchanged.
 Incorrect-result assertions for constructors, functions and function-by-method
 bodies, and a reachable false assertion after a generated method call, remain
 rejected. Functions and constructors with bodies naming a foreign enclosing path
-remain explicitly rejected, as do compiled fields and mixed trait implementations.
+remain explicitly rejected. Fields inherited from traits remain rejected as well.
 This changes no verifier rule, fact or assumption.
+
+`git-issue-466-rust-foreign-groups.dfy` qualifies compiled class fields through
+concrete refinements, qualified module/type imports and mixed trait slots against
+independently compiled C#. Foreign source supplies the field layout and allocator;
+it must not duplicate generated inherent methods, mixed trait impls or upcasts.
+A wholly foreign trait parent still supplies its own impl and upcasts. Foreign
+slots in a mixed parent use unqualified native hook names, including renamed
+hooks, and the ordinary generated signature, borrowing and return-value rules.
+Native layouts and hooks remain extern implementation obligations. Public imports
+and qualified owners start at the translation root, including when separately
+translated clients use `--rust-module-name`.
+
+The regression compares complete source and archive execution with both ordinary
+and scheduled resolution, and audits fresh, cold, warm and checked translation
+and result replay with identical verdicts and per-VC resource counts. It checks
+cache hits explicitly and retains incorrect-result and reachable-false controls.
 
 ## C++ group emission
 
