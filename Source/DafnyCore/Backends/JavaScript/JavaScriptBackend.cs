@@ -59,6 +59,9 @@ public class JavaScriptBackend : ExecutableBackend {
         return;
       }
     }
+    var generatedModuleNames = dafnyProgram.Modules().Where(module => module.CanCompile() &&
+        JavaScriptCodeGenerator.IsRecursiveGroupContext(module))
+      .Select(jsGenerator.ModuleName).ToHashSet(StringComparer.Ordinal);
     foreach (var module in dafnyProgram.Modules().Where(module => module.CanCompile() &&
                (JavaScriptCodeGenerator.IsRecursiveGroupContext(module) ||
                 jsGenerator.ImportedTraitAncestors.Any(ancestor => ancestor.EnclosingModuleDefinition == module)))) {
@@ -80,9 +83,11 @@ public class JavaScriptBackend : ExecutableBackend {
           return;
         }
         if (qualifier != null && type is ClassDecl && type.Members.Any(member =>
-              !member.IsGhost && !codeGenerator.IsExternallyImported(member))) {
+              !member.IsGhost && !codeGenerator.IsExternallyImported(member)) &&
+            generatedModuleNames.Any(name => qualifier == name ||
+              qualifier.StartsWith(name + ".", StringComparison.Ordinal))) {
           Reporter.Error(MessageSource.Compiler, type.Origin,
-            "JavaScript recursive groups require qualified extern classes to be fully imported; generated class material needs a module-local type owner");
+            "JavaScript recursive groups require qualified partial-class bases outside generated module namespaces");
           return;
         }
         if (type.Members.OfType<Constructor>().FirstOrDefault(constructor =>

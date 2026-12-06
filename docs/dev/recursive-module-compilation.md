@@ -376,8 +376,18 @@ does not apply to preloaded module paths or to the Node library specifier.
 An unqualified extern type must belong to an extern module. A two-argument
 extern type owner selects the specified native object, independently of the
 module owner. Fully imported classes and imported traits with generated companions
-support this convention; a qualified class requiring generated material remains
-rejected because its layout requires a module-local owner. Unqualified imported
+support this convention. A qualified partial class instead keeps its generated
+subclass in the concrete Dafny module and extends the explicitly qualified native
+base. Allocations, generated static members and runtime type tests use that
+module-local subclass. Concrete refinements receive distinct subclasses over the
+same native base; no generated wrapper replaces or augments the qualified native
+class. The qualified owner must be outside generated recursive-group module namespaces,
+including concrete refinements; paths into those namespaces remain rejected.
+Native and generated owners must be distinct objects, and foreign code must not
+alias the qualified base slot to a generated class slot.
+An imported factory returning the partial type must construct the generated
+subclass, for example by using `new this(...)` in an inherited static method.
+Unqualified imported
 members require an extern type or, for module-level members, an extern module.
 Instance methods and fields use their receiver and the second extern name,
 ignoring the first argument as in ordinary receiver-based lowering. Functions
@@ -397,7 +407,8 @@ selected imported trait identities before group initialization. Unrelated traits
 in the same owner retain ordinary generated emission. Fully imported
 classes emit no
 generated class layout. Partial classes use the ordinary JavaScript lowering: a
-generated subclass extends the concrete module's foreign class, forwards its type
+generated subclass extends the concrete module's foreign class (or the explicitly
+qualified native base), forwards its type
 descriptors to `super`, initializes generated fields, and supplies Dafny constructor
 bodies and members. A partial class may instead use native constructors if all
 compiled instance fields are declared directly and imported. Inherited compiled
@@ -579,17 +590,43 @@ The matrix includes concrete refinements through an abstract intermediate,
 preloaded and require-based owners, both wrapper modes, scheduled resolution with
 additional axioms, a relocated ancestor-owner archive and separately translated
 producer/client execution. Wrong results and reachable false assertions must fail
-with additional axioms off and on. Qualified partial classes, qualified constructor
-members and static fields, unbound receiver members, missing owners and
+with additional axioms off and on. Native constructors with generated storage,
+qualified constructor members and static fields, unbound receiver members, missing owners and
 library-only ancestor producers retain explicit rejection controls.
 
+`git-issue-466-js-qualified-partials.dfy` qualifies explicit native bases with
+both native and Dafny constructors, generic descriptors, generated fields and
+methods, required and preloaded owners, a group without extern module objects,
+and concrete refinements through an abstract intermediate. Fixed expected output
+and independent C# execution cover source, archive input and a separately emitted
+JavaScript client. Native-side checks retain the base identities, require distinct
+module-local wrappers and reject copying generated material onto the native base.
+Incorrect-value and reachable-`assert false` controls run with and without
+`--additional-axioms`. Native constructors with direct generated storage or
+inherited extern storage, and qualified constructor members, remain rejected.
+Qualified native bases in generated module namespaces also remain rejected; the
+positive native identity checks require separate native and generated owners.
+
+### Initialization boundaries retained
+
 Inherited extern instance fields on partial classes with native constructors
-remain rejected. Suppressing the generated post-`super` backing-field reset would
-preserve a native constructor's writes but would not provide the inherited default
-value before a native constructor reads it. JavaScript cannot initialize `this`
-before `super`, and descriptor fields also arrive after that call. A general fix
-must qualify reads of inherited defaults as well as preservation of native writes;
-this slice retains the existing rejection.
+remain rejected. A native constructor can
+both read the inherited default and write a replacement value. Omitting generated
+initialization repairs only the latter, while moving it before `super` cannot use
+`this` legally. A descriptor-dependent default also needs the descriptors that the
+generated wrapper installs after `super`. This change does not alter the field
+lowering or relax that rejection.
+
+Python's deferred foreign imports, qualified separately in
+https://github.com/erniecohen/dafny/pull/638, allow callbacks after the generated
+classes and public wrappers exist. They cannot resolve an early class-definition
+cycle: defining a generated class needs its foreign base, while initialization of
+that foreign base's module demands the unfinished generated class or wrapper.
+The foreign module must defer that callback itself. Substituting a temporary base
+would change class identity, method resolution, metaclass selection and class
+creation hooks; replaying opaque foreign initialization is not a sound general
+lowering. The early-cycle runtime rejection control in that change remains
+applicable; this JavaScript change adds no Python initialization workaround.
 
 `git-issue-466-js-extern.dfy` checks each group-specific foreign linkage rejection.
 Archives with arbitrary extern contracts still cannot provide the modular
@@ -619,8 +656,8 @@ The remaining group-specific or foreign-interface boundaries include:
 | Target | Remaining boundary |
 | --- | --- |
 | Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
-| Python | Package translation of wholly omitted groups and dotted extern package names; foreign initialization must defer callbacks into generated siblings. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial classes requiring generated material; qualified constructor members or static fields; library-only imported ancestor producers. |
+| Python | Package translation of wholly omitted groups and dotted extern package names is qualified separately in https://github.com/erniecohen/dafny/pull/638; early class-definition cycles still require foreign callbacks to be deferred. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields; library-only imported ancestor producers. |
 | Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
 | C++ | Group-wide datatype indirection and the missing matrix features described below. |
 | Resolved Dafny | An implemented printer and executable round trip. |
