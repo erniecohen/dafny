@@ -25,12 +25,10 @@
 // Acyclic ancestors obey the same owner, qualifier and member linkage checks.
 // RUN: %exits-with 3 %translate js %trargs --no-verify --member-invariants --recursive-modules --allow-external-contracts "%S/Inputs/git-issue-466-js-ancestor-owner.dfy" --output "%t-ancestor-owner.js" > "%t-ancestor-owner.out"
 // RUN: %OutputCheck --file-to-check "%t-ancestor-owner.out" "%S/Inputs/issue466_js_refinement_owner.check"
-// RUN: %exits-with 3 %translate js %trargs --no-verify --member-invariants --recursive-modules --allow-external-contracts "%S/Inputs/git-issue-466-js-ancestor-type.dfy" --output "%t-ancestor-type.js" > "%t-ancestor-type.out"
-// RUN: %OutputCheck --file-to-check "%t-ancestor-type.out" "%S/Inputs/issue466_js_refinement_owner.check"
+// RUN: %translate js %trargs --no-verify --member-invariants --recursive-modules --allow-external-contracts "%S/Inputs/git-issue-466-js-ancestor-type.dfy" --output "%t-ancestor-type.js" > "%t-ancestor-type.out"
 // RUN: %translate js %trargs --no-verify --member-invariants --recursive-modules --allow-external-contracts "%S/Inputs/git-issue-466-js-ancestor-module.dfy" --output "%t-ancestor-module.js" > "%t-ancestor-module.out"
 // RUN: %OutputCheck --file-to-check "%t-ancestor-module.js" "%S/Inputs/issue466_js_ancestor_module.check"
-// RUN: %exits-with 3 %translate js %trargs --no-verify --member-invariants --recursive-modules --allow-external-contracts "%S/Inputs/git-issue-466-js-ancestor-member.dfy" --output "%t-ancestor-member.js" > "%t-ancestor-member.out"
-// RUN: %OutputCheck --file-to-check "%t-ancestor-member.out" "%S/Inputs/issue466_js_ancestor_member.check"
+// RUN: %translate js %trargs --no-verify --member-invariants --recursive-modules --allow-external-contracts "%S/Inputs/git-issue-466-js-ancestor-member.dfy" --output "%t-ancestor-member.js" > "%t-ancestor-member.out"
 // A producer without the group cannot certify preservation of its native identities.
 // RUN: %build --cores 2 -t:lib --member-invariants --recursive-modules --allow-external-contracts --solver-path %review-z3 "%S/Inputs/git-issue-466-js-ancestor-library.dfy" --output "%t-ancestor-library.doo" > "%t-ancestor-library-build.out"
 // RUN: %exits-with 3 %translate js %trargs --no-verify --member-invariants --recursive-modules --allow-external-contracts --library "%t-ancestor-library.doo" "%S/Inputs/git-issue-466-js-ancestor-library-client.dfy" --output "%t-ancestor-library.js" > "%t-ancestor-library.out"

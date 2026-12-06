@@ -339,16 +339,14 @@ module Negative {
         assert message in errors, errors
     outside = run("ancestor-owner", "translate", [inputs / "git-issue-466-js-ancestor-owner.dfy"],
                   ["--no-verify"], 3)
-    assert "extern types in an extern module" in outside, outside
+    assert "an extern module or a two-argument type owner" in outside, outside
     if required_ancestors:
-        for label, text, message in [
-                ("ancestor-name", library.replace('"ForeignOutside",', '"bad-name",'),
-                 "require-based extern module names to be unqualified ASCII identifiers"),
-                ("generated-ancestor", library.replace('trait {:extern "NativeOutsideRoot"} OutsideRoot extends object {',
-                    'trait {:extern "NativeOutsideRoot"} OutsideRoot extends object { function Body(): int { 1 }'),
-                 "fully imported extern ancestors")]:
-            errors = run(label, "translate", [write(label + ".dfy", text)], ["--no-verify"], 3)
-            assert message in errors, errors
+        invalid_name = write("ancestor-name.dfy", library.replace('"ForeignOutside",', '"bad-name",'))
+        errors = run("ancestor-name", "translate", [invalid_name], ["--no-verify"], 3)
+        assert "require-based extern module names to be unqualified ASCII identifiers" in errors, errors
+        generated = library.replace('trait {:extern "NativeOutsideRoot"} OutsideRoot extends object {',
+            'trait {:extern "NativeOutsideRoot"} OutsideRoot extends object { function Body(): int { 1 }')
+        run("generated-ancestor", "translate", [write("generated-ancestor.dfy", generated)], ["--no-verify"])
         errors = run("library-only-owner", "translate", [archived_group],
                      ["--no-verify", "--library", archive], 3)
         assert "ancestor supplied only as a library" in errors, errors
@@ -395,7 +393,7 @@ method Main() { var p := new M.Partial(); assert p.Get() == 97; print p.Get(), "
                          "ancestor" if required_ancestors else "refinement") +
           " source, archive and separate-link runtime comparisons passed.")
     print("Both wrapper modes, scheduled resolution, constructors, partial classes and trait identities checked.")
-    print(f"{2 * assertion_errors} negative/vacuity assertions and {12 if partial_native else 8 if required_ancestors else 4} rejection controls passed.")
+    print(f"{2 * assertion_errors} negative/vacuity assertions and {11 if partial_native else 7 if required_ancestors else 4} rejection controls passed.")
     print(f"Dafny commands checked: {commands}.")
 
 

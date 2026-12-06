@@ -53,10 +53,9 @@ public class JavaScriptBackend : ExecutableBackend {
       }
       if (refinesGroup && module.TopLevelDecls.FirstOrDefault(declaration =>
             declaration is not ModuleDecl and not DefaultClassDecl && declaration.IsExtern(Options, out _, out _) &&
-            (declaration is not ClassDecl &&
-             (declaration is not TraitDecl trait || !JavaScriptCodeGenerator.CanImportTrait(trait, codeGenerator)))) is { } externType) {
+            declaration is not ClassDecl and not TraitDecl) is { } externType) {
         Reporter.Error(MessageSource.Compiler, externType.Origin,
-          "JavaScript refinements of recursive module groups require extern classes or fully imported extern traits with fully imported extern ancestors; generated traits, generated ancestors and other extern type kinds are not yet supported");
+          "JavaScript refinements of recursive module groups require extern classes or traits; other extern type kinds are not yet supported");
         return;
       }
     }
@@ -75,10 +74,15 @@ public class JavaScriptBackend : ExecutableBackend {
       foreach (var type in module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(type =>
                  JavaScriptCodeGenerator.IsRecursiveGroupContext(module) ||
                  type is TraitDecl trait && jsGenerator.ImportedTraitAncestors.Contains(trait))) {
-        if (type.IsExtern(Options, out var qualifier, out _) &&
-            (qualifier != null || !module.IsExtern(Options, out _, out _))) {
+        if (type.IsExtern(Options, out var qualifier, out _) && qualifier == null && !module.IsExtern(Options, out _, out _)) {
           Reporter.Error(MessageSource.Compiler, type.Origin,
-            "JavaScript recursive groups require extern types in an extern module, without a two-argument type qualifier");
+            "JavaScript recursive groups require an extern module or a two-argument type owner for extern types");
+          return;
+        }
+        if (qualifier != null && type is ClassDecl && type.Members.Any(member =>
+              !member.IsGhost && !codeGenerator.IsExternallyImported(member))) {
+          Reporter.Error(MessageSource.Compiler, type.Origin,
+            "JavaScript recursive groups require qualified extern classes to be fully imported; generated class material needs a module-local type owner");
           return;
         }
         if (type.Members.OfType<Constructor>().FirstOrDefault(constructor =>
@@ -106,18 +110,20 @@ public class JavaScriptBackend : ExecutableBackend {
           }
         }
         if (type.Members.FirstOrDefault(member => !member.IsGhost &&
-              member is not Function and not Method { IsStatic: true } and not MethodOrConstructor { Body: not null } &&
+              (member is Constructor { Body: null } or Field { IsStatic: true }) &&
               member.IsExtern(Options, out var memberQualifier, out _) && memberQualifier != null) is { } qualifiedMember) {
           Reporter.Error(MessageSource.Compiler, qualifiedMember.Origin,
-            "JavaScript recursive groups require qualified extern members to be functions or static methods");
+            qualifiedMember is Constructor
+              ? "JavaScript recursive groups require extern constructor qualifiers on their type owner instead of the constructor"
+              : "JavaScript recursive groups require qualified extern fields to be instance fields");
           return;
         }
         if (type.Members.FirstOrDefault(member => !member.IsGhost &&
               member is not Function { Body: not null } and not MethodOrConstructor { Body: not null } &&
-              member.IsExtern(Options, out var memberQualifier, out _) && memberQualifier == null &&
+              member.IsExtern(Options, out var memberQualifier, out _) && (memberQualifier == null || !member.IsStatic && member is not Function) &&
               !(type is DefaultClassDecl ? module.IsExtern(Options, out _, out _) : type.IsExtern(Options, out _, out _))) is { } unboundMember) {
           Reporter.Error(MessageSource.Compiler, unboundMember.Origin,
-            "JavaScript recursive groups require unqualified extern members in an extern type or module");
+            "JavaScript recursive groups require receiver-based or unqualified extern members in an extern type or module");
           return;
         }
       }
