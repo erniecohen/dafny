@@ -6,7 +6,8 @@ import subprocess
 import sys
 
 
-def main(required_ancestors=False):
+def main(required_ancestors=False, partial_native=False):
+    assert not partial_native or required_ancestors
     dll, solver, inputs, directory = (Path(a).resolve() for a in sys.argv[1:])
     directory.mkdir(parents=True, exist_ok=True)
     commands = 0
@@ -60,6 +61,28 @@ def main(required_ancestors=False):
         library = library.replace(original, f'''module {{:extern "{name}", "./{name}.js"}} {header} refines {parent} {{
   function {{:extern}} RequiredCount(n: nat): (r: nat) ensures r == n
 }}''')
+    if partial_native:
+        library = library.replace('class {:extern "NativeCell"} Cell<T(0)> {', '''class {:extern "NativeCell"} Cell<T(0)> {
+    ghost var Erased: int
+    var {:extern "nativeField"} NativeTag: int
+    function Generated(): T { Read() }
+    function GeneratedTag(): int reads this { NativeTag }
+    method UpdateNativeTag(value: int)
+      modifies this
+      ensures NativeTag == value
+    { NativeTag := value; }
+    method Default() returns (value: T) {
+      var values := new T[1];
+      value := values[0];
+    }''')
+        library = library.replace('ensures Read() == seed && Tag() == tag',
+            'ensures Read() == seed && Tag() == tag && NativeTag == tag')
+        library = library.replace('class {:extern "NativeInt"} IntCell {',
+            '''class {:extern "NativeInt"} IntCell extends Outside.OutsideRoot {
+    function RootValue(): int { Read() }
+    function Generated(): int { Read() + C.Count(3) }''')
+        library = library.replace('class {:extern "NativeZero"} Zero {',
+            'class {:extern "NativeZero"} Zero { function Generated(): int { Read() }')
     producer = write("producer.dfy", library)
     client = (inputs / ("git-issue-466-js-acyclic-ancestors-client.dfy" if required_ancestors
                         else "git-issue-466-js-trait-refinement-client.dfy")).read_text()
@@ -70,6 +93,30 @@ def main(required_ancestors=False):
     client = client.replace("    Client.Main();", '''    Client.Main();
     assert RefinedB.RequiredCount(4) == 4 && Final.RequiredCount(5) == 5;
     print RefinedB.RequiredCount(4), " ", Final.RequiredCount(5), "\\n";''')
+    if partial_native:
+        client = client.replace("    Client.Main();", '''    Client.Main();
+    var partialBase := new B.Cell<int>.Init(99, 17, 19);
+    var partialRefined := new RefinedB.Cell<bool>.Init(99, true, 23);
+    var partialFinal := new Final.Cell<A.Tree<int>>.Init(99, A.Leaf(29), 31);
+    assert partialBase.Generated() == 17 && partialRefined.Generated() && partialFinal.Generated().value == 29;
+    assert partialBase.NativeTag == 19 && partialRefined.NativeTag == 23 && partialFinal.NativeTag == 31;
+    print partialBase.GeneratedTag(), " ", partialRefined.GeneratedTag(), " ", partialFinal.GeneratedTag(), "\\n";
+    partialFinal.UpdateNativeTag(41);
+    assert partialFinal.GeneratedTag() == 41 && partialFinal.Tag() == 31;
+    print partialFinal.GeneratedTag(), " ", partialFinal.Tag(), "\\n";
+    var baseDefault := partialBase.Default();
+    var refinedDefault := partialRefined.Default();
+    var finalDefault := partialFinal.Default();
+    print partialBase.Generated(), " ", partialRefined.Generated(), " ", partialFinal.Generated().value, "\\n";
+    print baseDefault, " ", refinedDefault, " ", finalDefault.Leaf?, "\\n";
+    var native := new Final.IntCell(99, 37);
+    assert native.Generated() == 40 && native.RootValue() == 37;
+    var nativeRoot: Outside.OutsideRoot := native;
+    assert nativeRoot == native;
+    var objectView: object := native;
+    print native.Generated(), " ", objectView is Outside.OutsideRoot, "\\n";
+    var empty := new RefinedB.Zero(99);
+    print empty.Generated(), "\\n";''')
     extra_client = (inputs / "git-issue-466-js-partial-refinement-client.dfy").read_text()
     consumer = write("client.dfy", extra_client + "\n" + client)
     source = write("source.dfy", 'include "producer.dfy"\ninclude "client.dfy"\n')
@@ -86,6 +133,8 @@ globalThis.issue466RefiningOwners = { ForeignRefined, ForeignFinal };
 ''')
     if required_ancestors:
         native = native.replace("let Foreign =", "Foreign =").replace("let NativeOnly =", "NativeOnly =")
+        if partial_native:
+            native = native.replace('this.tag = tag;', 'this.tag = tag;\n    this.nativeField = tag;')
         prelude = write("foreign.js", "let Foreign, NativeOnly;\n{\n" + native + "\n" +
             (inputs / "git-issue-466-js-acyclic-ancestors-foreign.js").read_text() + '''
 ForeignOutside.__default = class {};
@@ -111,6 +160,11 @@ module.exports.Check = n => {
   return captured.__default.Generated(n);
 };
 ''')
+        if partial_native:
+            owner = directory / "ForeignOutside.js"
+            owner.write_text(owner.read_text().replace(
+                'globalThis.issue466RefiningOwners.ForeignFinal.NativeViewer.Make(n)',
+                'new globalThis.issue466RefiningOwners.ForeignFinal.NativeInt(n)'))
     required_owners = ["ForeignRefined", "ForeignFinal"] + (["ForeignB"] if required_ancestors else [])
     for name in required_owners:
         write(name + ".js", f'''// A real CommonJS loader retains this exact object.
@@ -140,6 +194,17 @@ public static System.Numerics.BigInteger Check(System.Numerics.BigInteger n) { r
 public static object NativeObject(System.Numerics.BigInteger n) { return ForeignFinal.NativeViewer<System.Numerics.BigInteger>.Make(n); }
 } }
 ''')
+    if partial_native:
+        cs = cs_native.read_text()
+        for name in ["NativeCell<T>", "NativeInt", "NativeZero"]:
+            cs = cs.replace("public class " + name, "public partial class " + name)
+        cs = cs.replace('private T value;', 'protected Dafny.TypeDescriptor<T> _td_T;\n    private T value;', 1)
+        cs = cs.replace('private BigInteger tag;', 'private BigInteger tag;\n    public BigInteger nativeField;')
+        cs = cs.replace('this.tag = tag;', 'this.tag = tag;\n      this.nativeField = tag;')
+        cs = cs.replace('this.value = seed;', 'this._td_T = rtd;\n      this.value = seed;')
+        cs = cs.replace('return ForeignFinal.NativeViewer<System.Numerics.BigInteger>.Make(n);',
+                        'return new ForeignFinal.NativeInt(n);')
+        cs_native.write_text(cs)
     plain = ["--optimize-erasable-datatype-wrapper:false"]
     common = ["--verify-included-files", "--main-method", "TraitChecks.Main"]
     oracle = run("source-cs", "run", [source], common + plain +
@@ -250,6 +315,15 @@ module Negative {
   method LiveAncestor() { assert Outside.Check(6) == 6; assert false; }
 '''))
         assertion_errors += 2
+    if partial_native:
+        negative.write_text(negative.read_text().replace("module Negative {", '''module Negative {
+  import B
+  method WrongGenerated() { var c := new B.Cell<int>.Init(99, 17, 19); assert c.Generated() == 18; }
+  method LiveGenerated() { var c := new Final.IntCell(99, 37); assert c.Generated() == 40; assert false; }
+  method WrongNativeField() { var c := new RefinedB.Cell<int>.Init(99, 17, 19); c.UpdateNativeTag(41); assert c.GeneratedTag() == 43; }
+  method LiveNativeField() { var c := new Final.Cell<int>.Init(99, 17, 19); c.UpdateNativeTag(41); assert c.GeneratedTag() == 41; assert false; }
+'''))
+        assertion_errors += 4
     for label, flags in [("plain", []), ("axioms", ["--additional-axioms"])]:
         errors = run("negative-" + label, "verify", [negative], flags, 4)
         assert errors.count("Error: assertion might not hold") == assertion_errors, errors
@@ -257,11 +331,11 @@ module Negative {
     for label, before, after in [
             ("name", '"ForeignFinal",', '"bad-name",'),
             ("constructor", 'class {:extern "NativeCell"} Cell<T(0)> {',
-             'class {:extern "NativeCell"} Cell<T(0)> { function Generated(): int { 0 }')]:
+             'class {:extern "NativeCell"} Cell<T(0)> { var GeneratedStorage: int')]:
         invalid = write("invalid-" + label + ".dfy", library.replace(before, after))
         errors = run("invalid-" + label, "translate", [invalid], ["--no-verify"], 3)
         message = ("require-based extern module names to be unqualified ASCII identifiers" if label == "name"
-                   else "partial classes must use a Dafny constructor body")
+                   else "native constructors require imported instance fields")
         assert message in errors, errors
     outside = run("ancestor-owner", "translate", [inputs / "git-issue-466-js-ancestor-owner.dfy"],
                   ["--no-verify"], 3)
@@ -278,10 +352,50 @@ module Negative {
         errors = run("library-only-owner", "translate", [archived_group],
                      ["--no-verify", "--library", archive], 3)
         assert "ancestor supplied only as a library" in errors, errors
-    print("CommonJS " + ("ancestor" if required_ancestors else "refinement") +
+    if partial_native:
+        for label, text, message in [
+                ("mixed-constructors", library.replace('ghost var Erased: int',
+                    'ghost var Erased: int\n    constructor DafnyBody() { }'),
+                 "native constructors cannot be mixed with Dafny constructor bodies"),
+                ("inherited-storage", library.replace('class {:extern "NativeCell"} Cell<T(0)> {',
+                    'trait Storage { var Stored: int }\n  class {:extern "NativeCell"} Cell<T(0)> extends Storage {'),
+                 "native constructors require imported instance fields"),
+                ("nonextern-class", library.replace('class {:extern "NativeInt"} IntCell', 'class IntCell'),
+                 "extern constructors in extern classes")]:
+            errors = run(label, "translate", [write(label + ".dfy", text)], ["--no-verify"], 3)
+            assert message in errors, errors
+        inherited = '''module {:extern "FieldOwner"} M {
+  import B
+  trait {:extern} Storage extends object { var {:extern} Stored: int }
+  class {:extern} Partial extends Storage {
+    constructor {:extern} () ensures Stored == 97
+    function Get(): int reads this { Stored }
+  }
+  function F(): int { 0 }
+}
+module B { import M function G(): int { M.F() } }
+method Main() { var p := new M.Partial(); assert p.Get() == 97; print p.Get(), "\\n"; }
+'''
+        inherited_source = write("inherited-native-storage.dfy", inherited)
+        inherited_cs = write("inherited-native-storage.cs", '''namespace FieldOwner {
+  public partial class Partial { public Partial() { this.Stored = 97; } }
+}
+''')
+        reference = run("inherited-native-storage-cs", "run", [inherited_source],
+            ["--target", "cs", "--input", inherited_cs, "--output", directory / "inherited-cs"])
+        assert reference.endswith("\n97\n"), reference
+        errors = run("inherited-native-storage", "translate", [inherited_source], ["--no-verify"], 3)
+        assert "native constructors require imported instance fields" in errors, errors
+        # An entirely native class emits no subclass or backing storage. Preserve
+        # its existing admission even when its native fields come from a trait.
+        fully_imported = write("fully-imported-inherited.dfy", inherited.replace(
+            "function Get(): int reads this { Stored }", "function {:extern} Get(): int reads this"))
+        run("fully-imported-inherited", "translate", [fully_imported], ["--no-verify"])
+    print("CommonJS " + ("partial native constructor" if partial_native else
+                         "ancestor" if required_ancestors else "refinement") +
           " source, archive and separate-link runtime comparisons passed.")
     print("Both wrapper modes, scheduled resolution, constructors, partial classes and trait identities checked.")
-    print(f"{2 * assertion_errors} negative/vacuity assertions and {8 if required_ancestors else 4} rejection controls passed.")
+    print(f"{2 * assertion_errors} negative/vacuity assertions and {12 if partial_native else 8 if required_ancestors else 4} rejection controls passed.")
     print(f"Dafny commands checked: {commands}.")
 
 
