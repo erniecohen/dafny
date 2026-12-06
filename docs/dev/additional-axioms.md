@@ -1405,8 +1405,8 @@ whole product, not only currently allocated arguments.
 The compiler hooks support arbitrary arities; the convenience source modules
 cover zero through four. The full M1/M2 trial over the suite, standard library
 and documentation, including resource-unit comparisons, remains open. Partial
-and heap-reading extensionality remain separate work. This stage does not
-establish default-on readiness.
+and heap-reading extensionality use the separate explicit interfaces described
+below. This stage does not establish default-on readiness.
 
 `git-issues/git-issue-374-arities.dfy` covers arbitrary nullary and binary
 values, a four-argument function using every basic type, subset lambdas,
@@ -1644,7 +1644,8 @@ Compatibility with the existing encoding is checked component by component:
 This establishes the new explicit-call fact in the representation, rather than
 assuming a generic extensionality theorem in the source library. A `~>` value
 can retain a nonempty reads map or heap-dependent precondition, so the tuple
-identification above does not apply to it.
+identification above does not apply to it. The later heap-reading interface
+below instead compares all three selector maps across every translated heap.
 
 #### Controls and limits
 
@@ -1734,7 +1735,7 @@ invalid-call and malformed-intrinsic controls. Existing partial probes continue
 to exercise undefined applications without adding a constraint on old symbols.
 
 Precompiled-library packaging and the M1/M2 resource-unit trial remain open.
-Heap-reading extensionality is separate work. Concrete lambda precondition
+Heap-reading extensionality is described below. Concrete lambda precondition
 introduction still uses the existing additional-axioms and heap-free-lambda
 options where those are needed; the automatic equality rule itself does not
 change those introduction rules.
@@ -1835,5 +1836,71 @@ Selection does not make all collection equivalences automatic. In particular,
 proving an empty comprehension equivalent to a differently expressed universal
 condition, or full-domain equality of some map-valued/infinite-set-valued
 lambdas, may still need facts unavailable to the current interface. Those
-proof-introduction and collection-encoding questions, heap-reading extensionality,
-precompiled API packaging and the full M1/M2 qualification remain separate.
+proof-introduction and collection-encoding questions, precompiled API packaging
+and the full M1/M2 qualification remain separate. Heap-reading extensionality is
+described below.
+
+### Explicit heap-reading extensionality (issue 374)
+
+`function-domains/Heap.dfy` supplies `Std.HeapFunctionDomains.Arity0` through
+`Arity4`. The `heapExactDom`, `heapPointwise` and `heapEqual` intrinsics support
+all arities, with the same checked static-ghost signature discipline as the
+partial-arrow intrinsics, using matching generic `~>` arguments. Only
+`--additional-axioms` enables these facts. The separate automatic
+`--function-extensionality-axiom` option is not extended to heap-reading arrows.
+No source body-less lemma or source axiom is introduced; the convenience
+`Extensionality` lemmas are checked from `Pointwise`, exactness and `Equal`, whose
+ordinary body is `f == g`.
+
+For types `A_1, ..., A_n, B`, `Pointwise(f,g)` means, for **every Boogie heap**
+`H` and every boxed tuple `x` satisfying the allocation-independent argument
+membership tests:
+
+- `Requires(H,f,x) <==> Requires(H,g,x)`;
+- `Set#Equal(Reads(H,f,x), Reads(H,g,x))`, including outside the precondition;
+- `Requires(H,f,x) ==> Apply(H,f,x) == Apply(H,g,x)`.
+
+There is no good-heap, allocated-capture, allocated-argument or successor-heap
+antecedent. It is intentionally a strong sufficient condition; it makes no
+claim that agreement only in observable states implies equality. In particular,
+existing guarded source-lambda precondition facts are not strengthened to
+arbitrary heaps. Some valid source-level equivalences therefore remain beyond
+this interface. A current-heap quantifier cannot replace this premise: a closure
+reading `c.value` and one returning a captured snapshot can agree now, with the
+same declared reads set, and disagree after a write.
+
+**Model and compatibility.** Extend the partial-arrow tuple model above to
+`(D,P,R,V)`, with `P(H,x)` and `R(H,x)` indexed by every translated heap on `D`,
+and `V(H,x)` stored only where `P(H,x)` holds. Use the same fixed extensions
+outside `D` and outside defined applications. Exactness supplies the same `D`;
+the new agreement premise supplies equal maps, so the tuples are equal. This is
+Leibniz equality, independent of the static arrow view, not a new equality
+relation. Results do not acquire a tag, so result covariance is unchanged.
+
+The tagged/basic constructors and named-handle projections are compatible for
+the same reasons as in the partial model: no constructor injectivity or
+source-identity disequality is asserted, `Requires` construction is sufficient,
+`Reads` is projected throughout the declared domain, and application equations
+are guarded by `Requires`. The selector triple is now compared in every heap,
+so no transport from `$OneHeap` or empty-reads premise is needed. Existing frame
+axioms compare these same selector maps across successive good heaps and hence
+respect tuple equality. `$Is` still checks result membership where the
+precondition holds; contravariance only changes the visible included argument
+product and preserves `D`. `$IsAlloc` is not defined by the reads set: capture
+allocation remains a sufficient fact with the existing reads/result allocation
+consequences. Identifying equal full selector graphs preserves those
+consequences, including when one construction has an unused capture; no
+allocation fact is inferred merely from agreement on a subset of heaps.
+As above, this model concerns translator-generated, well-formed function values,
+not arbitrary inconsistent raw-map arguments supplied directly to Boogie.
+
+**Controls.** `git-issue-374-heap.dfy` checks mutable captured and argument reads,
+arities zero through four, generic exact-domain use, selector projection and
+equality preserved across an update, under both resolvers. Negative controls
+retain different results, preconditions, reads sets and domains, current-heap
+snapshot agreement, and a forbidden application. Live `assert false` controls
+follow successful heap-reading extensionality and applications. Malformed
+intrinsics remain rejected. Runtime comparisons use independent C# and
+JavaScript closures before and after an update. The ordinary option-off
+translation is unchanged because intrinsic recognition and these facts remain
+inside the existing `AdditionalAxioms` gate.

@@ -102,6 +102,28 @@ The full performance trial and automatic embedding of this opt-in source API
 in a precompiled standard-library interface are not claimed here. See
 https://github.com/erniecohen/dafny/issues/374.
 
+For heap-reading arrows, supply `Heap.dfy` with `--additional-axioms` and import
+`Std.HeapFunctionDomains`. `Arity0` through `Arity4` supply `ExactDom`,
+`Pointwise`, `Equal` and the checked `Extensionality` lemma. The compiler
+intrinsics `heapExactDom`, `heapPointwise` and `heapEqual` support every arity.
+Their signatures use matching generic `~>` arrows, plain `bool` results, no
+`older` arguments or other specification, and static ghost declarations.
+`ExactDom` and `Pointwise` have no body; `Equal` has the checked body `f == g`.
+
+`Pointwise` compares preconditions and reads sets throughout the typed product
+in every translated heap, including states where captures or arguments are
+unallocated, and results wherever the common precondition holds. This is a
+strong sufficient condition, not a quotient by source-observable states.
+It can prove, for example, equality of `(c: Cell) reads c => c.value` and
+`(c: Cell) reads c => c.value + 0`, with explicit `Cell` domain arguments to
+`Extensionality`. It does not equate a mutable field-reading closure with a
+snapshot closure that currently returns the same result. Different reads sets
+also remain distinguishable even when results agree. Existing allocation,
+framing and call-permission rules remain in force. Preconditions whose
+definitions are known only in allocated or reachable heaps may not establish
+this stronger premise. There is no heap-reading `Restrict` helper and no new
+automatic equality rule.
+
 For partial arrows, supply `Partial.dfy` with `--additional-axioms` and import
 `Std.PartialFunctionDomains`. `Arity0` through `Arity4` supply `ExactDom`,
 `Pointwise`, `Equal`, the checked `Extensionality` lemma, and `Restrict` and
