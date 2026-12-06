@@ -48,7 +48,7 @@ const check = () => {
   const owners = [ForeignB, ForeignRefined, ForeignFinal];
   if (Qualified.Owner.Box !== originalBox || Qualified.Owner.Cell !== originalCell ||
       Qualified.Owner.RawBox !== originalRawBox ||
-      Object.hasOwn(originalBox, 'Tag') || Object.hasOwn(originalCell.prototype, 'Read')) {
+      Object.prototype.hasOwnProperty.call(originalBox, 'Tag') || Object.prototype.hasOwnProperty.call(originalCell.prototype, 'Read')) {
     throw new Error('qualified native base replaced or extended');
   }
   for (const owner of owners) {
