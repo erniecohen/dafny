@@ -191,7 +191,7 @@ public class CliCompilation {
       if (ev is CanVerifyPartsIdentified canVerifyPartsIdentified) {
         var canVerifyResult = canVerifyResults[canVerifyPartsIdentified.CanVerify];
         foreach (var part in canVerifyPartsIdentified.Parts.Where(canVerifyResult.TaskFilter)) {
-          Interlocked.Increment(ref canVerifyResult.TaskCount);
+          canVerifyResult.RegisterPart(part);
         }
 
         if (canVerifyResult.CompletedParts.Count == canVerifyResult.TaskCount) {
@@ -373,7 +373,7 @@ public class CliCompilation {
         }
 
         yield return new CanVerifyResult(canVerify,
-          results.CompletedParts.Select(c => BoogieVerificationReporting.GetTaskResult(c.Task, c.Result.Result)).ToList()) {
+          results.CompletedInPreparationOrder().Select(c => BoogieVerificationReporting.GetTaskResult(c.Task, c.Result.Result)).ToList()) {
           ProofDependencies = results.ProofDependencies
         };
 
@@ -538,7 +538,7 @@ public class CliCompilation {
           }
 
           yield return new CanVerifyResult(canVerify,
-            results.CompletedParts.Select(c => BoogieVerificationReporting.GetTaskResult(c.Task, c.Result.Result)).ToList()) {
+            results.CompletedInPreparationOrder().Select(c => BoogieVerificationReporting.GetTaskResult(c.Task, c.Result.Result)).ToList()) {
             ProofDependencies = results.ProofDependencies
           };
 
@@ -719,6 +719,6 @@ record VerificationStatistics {
   public int OutOfResourceCount;
   public int OutOfMemoryCount;
   public int SolverExceptionCount;
-  public int TotalResourcesUsed;
+  public long TotalResourcesUsed;
   public int MaxVcResourcesUsed;
 }
