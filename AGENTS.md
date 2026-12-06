@@ -161,9 +161,12 @@ Label its issue `needs-owner-approval` before any pull request upstream.
   does.  The script fetches the fixed Boogie packages and checks their hashes.
 - **Test in this repository's CI.** Actions run only on self-hosted runners,
   never on GitHub-hosted runners. The
-  workflow `review.yml` runs on pushes to `review/**` and `dev`, on pull requests to
-  them, on `v*` tags, and on demand.  To run it on a scratch branch, use
-  `gh workflow run review.yml --ref scratch/<name>/...`.
+  workflow `review.yml` runs on pushes to `review/**` and `dev`, on `v*` tags, on
+  demand, and on a pull request to them when it is marked ready for review or reopened.
+  A push to a pull request starts no run, draft or not: GitHub throttles a fork's
+  Actions by run count, and pushes to drafts once made most of ours.  To run CI again
+  after a push, convert the pull request to a draft and mark it ready.  To run it on a
+  scratch branch, use `gh workflow run review.yml --ref scratch/<name>/...`.
 - **Push to `review/**` or `dev` only a tree whose CI already ran green on a
   scratch branch.**  Then fast-forward.
 - **Never rewrite history.**  GitHub rulesets forbid force-pushing and deleting on

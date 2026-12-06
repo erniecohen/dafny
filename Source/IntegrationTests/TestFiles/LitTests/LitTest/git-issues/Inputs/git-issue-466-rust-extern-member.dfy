@@ -6,7 +6,7 @@ module {:extern "Foreign"} A {
   }
   class {:extern} Native extends T {
     constructor {:extern} ()
-    function {:extern} F(): int
+    function {:extern "Foreign", "F"} F(): int
     function G(): int { B.Value() }
   }
 }
