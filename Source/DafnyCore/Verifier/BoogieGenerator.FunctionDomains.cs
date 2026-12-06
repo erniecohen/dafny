@@ -154,6 +154,9 @@ public partial class BoogieGenerator {
       AddOtherDefinition(GetOrCreateTypeConstructor(ad), new Axiom(tok,
         BplForall(bvars, BplTrigger(dom), BplIff(dom, guard))));
     }
+    if (CollectionResultEquality) {
+      AddCollectionResultEquality(ad);
+    }
     AddExactDomainAxioms(ad);
   }
 
@@ -279,6 +282,46 @@ public partial class BoogieGenerator {
         BplImp(BplAnd(isPartial, basicDomains), exact))));
   }
 
+  // This is a definitional alias for boxed Leibniz equality. The guarded
+  // collection instances follow from existing equality and boxing axioms;
+  // they expose the collection selectors to trigger matching without changing
+  // which results must agree, or giving any fact at an undefined application.
+  private bool CollectionResultEquality => options.Get(CommonOptionBag.AdditionalAxioms) &&
+                                           options.Get(CommonOptionBag.FunctionCollectionResults);
+
+  private static string ResultEqual(int arity) => "$FunctionResultEq" + arity;
+
+  private Bpl.Expr FunctionResultEqual(IOrigin tok, int arity, Bpl.Expr x, Bpl.Expr y) {
+    return CollectionResultEquality
+      ? FunctionCall(tok, ResultEqual(arity), Bpl.Type.Bool, x, y)
+      : Bpl.Expr.Eq(x, y);
+  }
+
+  private void AddCollectionResultEquality(ArrowTypeDecl ad) {
+    var tok = ad.Origin;
+    sink.AddTopLevelDeclaration(new Bpl.Function(Token.NoToken, ResultEqual(ad.Arity),
+      new List<Bpl.Variable> { BplFormalVar(null, Predef.BoxType, true), BplFormalVar(null, Predef.BoxType, true) },
+      BplFormalVar(null, Bpl.Type.Bool, false)));
+    var vars = new List<Bpl.Variable>();
+    var x = BplBoundVar("x", Predef.BoxType, vars);
+    var y = BplBoundVar("y", Predef.BoxType, vars);
+    var eq = FunctionCall(tok, ResultEqual(ad.Arity), Bpl.Type.Bool, x, y);
+    AddOtherDefinition(GetOrCreateTypeConstructor(ad), new Axiom(tok,
+      BplForall(vars, BplTrigger(eq), BplIff(eq, Bpl.Expr.Eq(x, y))), "boxed function result equality"));
+    foreach (var (type, equality) in new[] {
+               (Predef.SetType, BuiltinFunction.SetEqual), (Predef.ISetType, BuiltinFunction.ISetEqual),
+               (Predef.MapType, BuiltinFunction.MapEqual), (Predef.IMapType, BuiltinFunction.IMapEqual)
+             }) {
+      var cx = ApplyUnbox(tok, x, type);
+      var cy = ApplyUnbox(tok, y, type);
+      var guard = BplAnd(Bpl.Expr.Eq(x, ApplyBox(tok, cx)), Bpl.Expr.Eq(y, ApplyBox(tok, cy)));
+      var collections = FunctionCall(tok, equality, null, cx, cy);
+      AddOtherDefinition(GetOrCreateTypeConstructor(ad), new Axiom(tok,
+        BplForall(vars, BplTrigger(eq), BplImp(guard, BplIff(eq, collections))),
+        "collection instance of boxed function result equality"));
+    }
+  }
+
   // Compare preconditions everywhere, and applications only where both are defined.
   // The type guards cover the full mathematical product, without allocation tests.
   private Bpl.Expr PartialAgreement(IOrigin tok, int arity, List<Bpl.Expr> types,
@@ -291,7 +334,7 @@ public partial class BoogieGenerator {
     var fp = FunctionCall(tok, Requires(arity), Bpl.Type.Bool, Concat(types, Cons(heap, Cons(f, boxes))));
     var gp = FunctionCall(tok, Requires(arity), Bpl.Type.Bool, Concat(types, Cons(heap, Cons(g, boxes))));
     var inDomain = BplAnd(boxes.Zip(types.Take(arity), (bx, a) => MkIs(bx, a, true)));
-    var agreement = BplAnd(BplIff(fp, gp), BplImp(fp, Bpl.Expr.Eq(fx, gx)));
+    var agreement = BplAnd(BplIff(fp, gp), BplImp(fp, FunctionResultEqual(tok, arity, fx, gx)));
     return BplForall(boxVars, new Bpl.Trigger(tok, true, [fp], new Bpl.Trigger(tok, true, [gp],
       new Bpl.Trigger(tok, true, [fx], new Bpl.Trigger(tok, true, [gx])))), BplImp(inDomain, agreement));
   }
