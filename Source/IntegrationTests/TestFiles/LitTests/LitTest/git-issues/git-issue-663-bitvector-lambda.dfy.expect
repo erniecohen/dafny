@@ -1,0 +1,36 @@
+
+Dafny program verifier finished with 9 verified, 0 errors
+
+Dafny program verifier finished with 9 verified, 0 errors
+
+Dafny program verifier finished with 9 verified, 0 errors
+git-issue-663-negative.dfy(5,20): Error: value to be converted might not fit in bv1
+git-issue-663-negative.dfy(9,20): Error: shift amount must not exceed the width of the result (8)
+git-issue-663-negative.dfy(13,10): Error: insufficient reads clause to read field; Consider extracting c.x to a local variable before the lambda expression, or adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-663-negative.dfy(18,2): Error: assertion might not hold
+git-issue-663-negative.dfy(23,2): Error: assertion might not hold
+git-issue-663-negative.dfy(28,2): Error: assertion might not hold
+git-issue-663-negative.dfy(36,2): Error: assertion might not hold
+git-issue-663-negative.dfy(42,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 8 errors
+git-issue-663-negative.dfy(5,20): Error: value to be converted might not fit in bv1
+git-issue-663-negative.dfy(9,20): Error: shift amount must not exceed the width of the result (8)
+git-issue-663-negative.dfy(13,10): Error: insufficient reads clause to read field; Consider extracting c.x to a local variable before the lambda expression, or adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-663-negative.dfy(18,2): Error: assertion might not hold
+git-issue-663-negative.dfy(23,2): Error: assertion might not hold
+git-issue-663-negative.dfy(28,2): Error: assertion might not hold
+git-issue-663-negative.dfy(36,2): Error: assertion might not hold
+git-issue-663-negative.dfy(42,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 8 errors
+
+Dafny program verifier did not attempt verification
+1 1 128
+0 1 255
+6
+
+Dafny program verifier did not attempt verification
+1 1 128
+0 1 255
+6

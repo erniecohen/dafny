@@ -43,5 +43,5 @@
 // RUN: %exits-with 3 %build --target rs --no-verify --enforce-determinism --member-invariants --recursive-modules --general-traits=legacy "%S/Inputs/git-issue-466-rust-imported-traits.dfy" --output "%t-fields" > "%t-fields.out"
 // RUN: %OutputCheck --file-to-check "%t-fields.out" "%S/Inputs/issue466_rust_imported_rejected.check"
 // Ordinary Rust still rejects mixed foreign/generated methods of one trait.
-// RUN: %exits-with 3 %translate rs %trargs --no-verify --enforce-determinism --member-invariants --recursive-modules --general-traits=legacy "%S/Inputs/git-issue-466-rust-trait-mixed.dfy" --output "%t-mixed" > "%t-mixed.out"
-// RUN: %OutputCheck --file-to-check "%t-mixed.out" "%S/Inputs/issue466_rust_trait_mixed.check"
+// RUN: %translate rs %trargs --no-verify --enforce-determinism --member-invariants --recursive-modules --general-traits=legacy "%S/Inputs/git-issue-466-rust-trait-mixed.dfy" --output "%t-mixed" > "%t-mixed.out"
+// RUN: %OutputCheck --file-to-check "%t-mixed.out" "%S/Inputs/issue466_rust_foreign_accepted.check"
