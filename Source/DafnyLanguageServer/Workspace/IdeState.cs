@@ -585,7 +585,7 @@ public record IdeState(
       if (verificationUpdate.Status is VerificationWorkCompleted cached) {
         var complete = scopeGroup.All(e => e.Status >= PublishedVerificationStatus.Error);
         var resourceCount = scopeGroup.Select(e => e.RawStatus).OfType<VerificationWorkCompleted>()
-          .Sum(c => BoogieVerificationReporting.GetResult(c.Result).ResourceCount);
+          .Sum(c => (long)BoogieVerificationReporting.GetResult(c.Result).ResourceCount);
         gutterIconManager.ReportCachedBatch(this, verificationUpdate.CanVerify, report,
           BoogieVerificationReporting.GetResult(cached.Result), complete, resourceCount,
           scopeGroup.Select(e => e.RawStatus).OfType<VerificationWorkCompleted>()
@@ -612,7 +612,7 @@ public record IdeState(
           new AssertionBatchResult(BoogieVerificationReporting.GetTask(verificationUpdate.VerificationTask).Split.Implementation, result));
       }
 
-      var resourceCount = results.Sum(e => e.ResourceCount);
+      var resourceCount = results.Sum(e => (long)e.ResourceCount);
       var outcome = results.Select(e => Compilation.GetOutcome(e.Outcome)).Max();
       gutterIconManager.ReportEndVerifyImplementation(this, BoogieVerificationReporting.GetTask(verificationUpdate.VerificationTask).Split.Implementation, resourceCount, outcome);
     }

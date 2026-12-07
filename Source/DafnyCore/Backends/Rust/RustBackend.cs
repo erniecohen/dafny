@@ -61,6 +61,67 @@ public class RustBackend : DafnyExecutableBackend {
       bool preventShadowing, bool canEmitUncompilableCode)
       : base(options, reporter, fieldPrefix, preventShadowing, canEmitUncompilableCode) { }
 
+    protected override bool IncludeExternallyImportedMembers => HasRecursiveGroups;
+
+    protected override string GetMethodDeclarationName(MemberDecl member, string name) =>
+      HasRecursiveGroups && member is (Function { Body: null } or MethodOrConstructor { Body: null }) &&
+      member.IsExtern(Options) &&
+      GetTopMostOverriddenMemberDeclIfDifferent(member) is { } overridden
+        ? overridden.GetCompileName(Options) : name;
+
+    private SubsetTypeDecl integerBitwiseNat;
+
+    protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      integerBitwiseNat = program.SystemModuleManager.NatDecl;
+      base.EmitHeader(program, wr);
+    }
+
+    protected override DAST.Type GenType(Type type) {
+      // The builtin nat is an integer at runtime. In particular, a newtype's
+      // generated constraint check must not retain an unavailable _System alias.
+      // Restrict this normalization to the opt-in interface and builtin identity.
+      if (Options.Get(CommonOptionBag.IntegerBitwise) &&
+          type.NormalizeExpandKeepConstraints() is UserDefinedType { ResolvedClass: var declaration } &&
+          declaration == integerBitwiseNat) {
+        return base.GenType(Type.Int);
+      }
+      return base.GenType(type);
+    }
+
+    protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
+      ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var name = ((FunctionCallExpr)expression.E.Resolved).Function.Name;
+      if (name is not ("andNat" or "orNat" or "xorNat" or "notNat" or "shlNat" or
+          "shrNat" or "rolNat" or "rorNat" or "popNat")) {
+        throw new InvalidOperationException("unexpected integer bitwise reference");
+      }
+      // Widen native operands before entering the runtime and narrow only the
+      // final result. Each source operand occurs once, in source order, among
+      // Rust's left-to-right call arguments. The runtime borrows those values.
+      wr = EmitCoercionIfNecessary(Type.Int, expression.Type, expression.Origin, wr);
+      if (!GetExprConverter(wr, wStmts, out var builder, out var convert)) {
+        throw new InvalidOperationException();
+      }
+      var args = new List<DAST._IExpression> {
+        convert(Expression.CreateIntLiteral(expression.Origin, expression.IntegerBitwiseWidth.Value))
+      };
+      foreach (var operand in expression.IntegerBitwiseOperands) {
+        args.Add(DAST.Expression.create_Convert(convert(operand),
+          GenType(GetRuntimeType(operand.Type)), GenType(Type.Int)));
+      }
+      var path = global::Dafny.Sequence<global::Dafny.ISequence<global::Dafny.Rune>>.FromElements(
+        global::Dafny.Sequence<global::Dafny.Rune>.UnicodeFromString("::dafny_runtime"),
+        global::Dafny.Sequence<global::Dafny.Rune>.UnicodeFromString("integer_bitwise"));
+      var signature = DAST.CallSignature.create_CallSignature(
+        global::Dafny.Sequence<DAST._IFormal>.Empty, global::Dafny.Sequence<DAST._IFormal>.Empty);
+      var call = DAST.CallName.create_CallName(global::Dafny.Sequence<global::Dafny.Rune>.UnicodeFromString(name),
+        Std.Wrappers.Option<DAST.Type>.create_None(),
+        Std.Wrappers.Option<DAST._IFormal>.create_None(), false, signature);
+      builder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_Call(
+        DAST.Expression.create_ExternCompanion(path), call,
+        global::Dafny.Sequence<DAST._IType>.Empty, global::Dafny.Sequence<DAST._IExpression>.FromArray(args.ToArray())));
+    }
+
     protected override bool UseExternalConstructorArguments(Constructor constructor) =>
       // A constructor body runs after allocation and receives its arguments then.
       // Only a bodiless foreign constructor passes arguments to the allocation hook.
@@ -105,7 +166,7 @@ public class RustBackend : DafnyExecutableBackend {
             !IsImportedRefinementClass(declaration, Options)) is { } externType) {
         Reporter.Error(MessageSource.Compiler, externType.Origin,
           $"Rust cannot compile extern type '{externType.Name}' in refining module '{module.FullDafnyName}' above a recursive module group: " +
-          "supported extern classes have no compiled fields (including inherited fields), at most one extern argument, and either bodiless foreign members or implemented functions, methods or constructors without a foreign enclosing path");
+          "supported extern classes have native-owned fields and allocation, no inherited trait fields, and either bodiless foreign members or implemented functions, methods or constructors without a foreign enclosing path");
         return;
       }
     }
@@ -120,12 +181,12 @@ public class RustBackend : DafnyExecutableBackend {
 
   // Import the refining foreign type once, then let ordinary class lowering
   // generate its inherent members and ordinary trait implementations. Foreign
-  // types still supply allocation; own and inherited fields require layout rules.
+  // types supply allocation and ordinary Rust storage for fields carried through refinement.
   internal static bool IsImportedRefinementClass(TopLevelDecl declaration, DafnyOptions options) {
     return declaration is ClassDecl cl &&
-      cl.IsExtern(options, out var enclosing, out _) && enclosing == null &&
+      cl.IsExtern(options, out _, out _) &&
       cl.InheritedMembers.All(member => member.IsGhost || member is not Field) &&
-      cl.Members.All(member => member.IsGhost ||
+      cl.Members.All(member => member.IsGhost || member is Field ||
         (member.IsExtern(options, out _, out _) &&
          member is Function { Body: null } or MethodOrConstructor { Body: null }) ||
         (member is Function { Body: not null } or MethodOrConstructor { Body: not null } &&
