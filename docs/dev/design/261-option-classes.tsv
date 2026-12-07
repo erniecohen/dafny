@@ -53,6 +53,7 @@ filter-position-batch	miss	miss	miss	{dir}/a.dfy | {dir}/b.dfy
 filter-symbol	miss	miss	miss	{dir}/a.dfy | {dir}/b.dfy	
 find-project	miss	miss	miss	false | true	
 force-prune	n/a	n/a	n/a	-	not an option of verify
+function-collection-results	miss	miss	miss	false | true	
 function-extensionality-axiom	miss	miss	miss	false | true	
 function-syntax	miss	miss	miss	3 | 4	
 general-newtypes	miss	miss	miss	false | true	
