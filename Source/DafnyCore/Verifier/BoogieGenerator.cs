@@ -4130,6 +4130,11 @@ namespace Microsoft.Dafny {
           function.Ins.All(formal => !formal.Type.MayShowReferences) &&
           !call.Type.MayShowReferences && call.Args.All(argument => !argument.Type.MayShowReferences):
           break;
+        case QuantifierExpr quantifier when HasHeapIndependentComprehensionDomain(quantifier):
+          // The source and instantiated bound domains do not observe allocation.
+          // Check all children (including attributes and split quantifiers) below
+          // in the same arbitrary heap as the enclosing lambda.
+          break;
         case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
           break;
         case UnaryOpExpr { Op: UnaryOpExpr.Opcode.Not or UnaryOpExpr.Opcode.Cardinality or UnaryOpExpr.Opcode.Lit }:
@@ -4138,7 +4143,7 @@ namespace Microsoft.Dafny {
           break;
         default:
           // In particular: old/labeled heaps, allocation, refined or generic
-          // fields, binders, nested lambdas, higher-order and reference calls.
+          // fields, allocation-sensitive binders, nested lambdas, higher-order and reference calls.
           return false;
       }
       return e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression);

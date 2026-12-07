@@ -164,3 +164,12 @@ partial extensionality; `--additional-axioms` alone still needs an explicit
 call. Concrete lambda precondition facts may also need `--additional-axioms`,
 as in the example. Restrict a wider value explicitly before comparing on a
 proper subdomain; narrowing its static arrow type preserves its identity.
+
+Supported heap-reading source lambdas may use universal and existential
+quantifiers over allocation-independent domains in their preconditions and
+bodies under `--additional-axioms --heap-free-lambda-facts`. This includes
+integer-indexed conditions on captured sequences combined with scalar field
+reads. The source check still covers arbitrary heaps, and the exact-domain,
+precondition, reads and defined-result agreement obligations are unchanged.
+Reference-containing binders, unsupported child expressions and collection
+comprehensions retain their previous restrictions.
