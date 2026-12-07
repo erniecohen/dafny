@@ -13,8 +13,10 @@ on:
     branches: ['review/**', 'dev']
     tags: ['v*']
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: ['review/**', 'dev', 'codex/284-a-repairs', 'codex/241-verification-cache']
+    # Not synchronize: GitHub throttles a fork's Actions by run count, and draft
+    # pushes made most of ours. Re-run after a push by converting to draft and back.
+    types: [reopened, ready_for_review]
+    branches: ['review/**', 'dev']
   workflow_dispatch:
     inputs:
       binaries:
@@ -131,7 +133,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -143,6 +145,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -201,7 +205,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -213,6 +217,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -283,7 +289,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -295,6 +301,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -432,7 +440,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -444,6 +452,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -605,7 +615,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -617,6 +627,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -704,7 +716,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -716,6 +728,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -782,7 +796,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -794,6 +808,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -955,7 +971,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -967,6 +983,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1067,7 +1085,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1079,6 +1097,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1208,7 +1228,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1220,6 +1240,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1281,7 +1303,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1293,6 +1315,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1365,7 +1389,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1377,6 +1401,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1456,7 +1482,9 @@ jobs:
         continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.review_followup_probe && startsWith(github.ref, 'refs/heads/scratch/') }}
         env:
           DAFNY_INTEGRATION_TESTS_ONLY_COMPILERS: cs
-        timeout-minutes: 90
+        # The named regressions grow with every merged fix: the step took about 65 minutes in late November and
+        # 75-85 minutes by December, so 90 minutes timed out whenever another job shared the runner host.
+        timeout-minutes: 180
         run: |
           filter=$(python3 .github/review/regression-filter.py portable)
           if [ -z "$filter" ]; then echo "no tests named"; exit 0; fi
@@ -1514,7 +1542,7 @@ jobs:
           dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyDriver.Test -c Release --filter FullyQualifiedName~VerificationCacheOptionAuditTest --logger "console;verbosity=normal"
       - name: Translation snapshots match default Boogie and raw solver commands
         timeout-minutes: 90
-        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter 'FullyQualifiedName~ModuleTranslationCacheTests|FullyQualifiedName~WitnessTranslationTests' --logger "console;verbosity=normal"
+        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter 'FullyQualifiedName~ModuleTranslationCacheTests|FullyQualifiedName~WitnessTranslationTests|FullyQualifiedName~BitvectorLambdaPreparationTests' --logger "console;verbosity=normal"
       - name: Translation snapshots preserve reports, coverage and resource counts
         env:
           Z3: ${{ github.workspace }}/Binaries/z3/bin/z3-5.1.0
@@ -1568,7 +1596,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1580,6 +1608,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1659,7 +1689,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1671,6 +1701,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1773,7 +1805,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1785,6 +1817,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1852,7 +1886,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1864,6 +1898,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -1939,7 +1975,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1951,6 +1987,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -2049,7 +2087,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2061,6 +2099,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
           # Release binaries peaked at 6.6-8.6 GB, far above the workflow-wide estimate.
           expected-peak-mb: 9000
       - uses: actions/checkout@v4
@@ -2215,7 +2255,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2227,6 +2267,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -2300,7 +2342,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2312,6 +2354,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -2405,7 +2449,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@4793c6ec33216941dc4b6c9352a329cf2536c996
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2417,6 +2461,8 @@ jobs:
           slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
           memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           clean: false

@@ -29,9 +29,10 @@ namespace Microsoft.Dafny {
   /// <param name="InterfaceOnly">Print only what a client of a declaration may depend on: method, lemma,
   /// constructor and iterator bodies and by-method bodies are omitted.  Used for the termination contracts
   /// of --modular-termination libraries; nothing else sets it.</param>
+  /// <param name="ProofPreservingSource">Retain all parsed modules and isolate diagnostic print settings for proof-preserving source output.</param>
   /// <param name="CanonicalWildcards">Omit per-file generated wildcard-name comments in a retained
   /// modular certificate, whose merged source must print identically after reparsing.</param>
-  public record PrintFlags(bool UseOriginalDafnyNames = false, bool InterfaceOnly = false, bool CanonicalWildcards = false);
+  public record PrintFlags(bool UseOriginalDafnyNames = false, bool InterfaceOnly = false, bool CanonicalWildcards = false, bool ProofPreservingSource = false);
 
   public partial class Printer {
     private DafnyOptions options;
@@ -76,10 +77,19 @@ NoGhost - disable printing of functions, ghost methods, and proof
     public Printer(TextWriter wr, DafnyOptions options, PrintModes printMode = PrintModes.Everything, [CanBeNull] PrintFlags printFlags = null) {
       Contract.Requires(wr != null);
       this.wr = wr;
-      this.options = options;
       this.printMode = printMode;
       this.printFlags = printFlags ?? new PrintFlags();
+      this.options = OptionsForPrinting(options);
     }
+
+    // Modules carry their own language options. Preserve those, but do not let diagnostic
+    // rprint settings add resolved annotations to proof-preserving source output.
+    private DafnyOptions OptionsForPrinting(DafnyOptions original) =>
+      printFlags.ProofPreservingSource ? new DafnyOptions(original) {
+        PrintMode = PrintModes.Serialization,
+        DafnyPrintResolvedFile = null,
+        ShowEnv = Bpl.ExecutionEngineOptions.ShowEnvironment.Never
+      } : original;
 
     public static string ExprToString(DafnyOptions options, Expression expr, [CanBeNull] PrintFlags printFlags = null) {
       Contract.Requires(expr != null);
@@ -463,7 +473,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
             }
             wr.WriteLine();
           } else if (d is LiteralModuleDecl modDecl) {
-            if (printMode == PrintModes.Serialization && !modDecl.ModuleDef.ShouldCompile(compilation)) {
+            if (printMode == PrintModes.Serialization && !printFlags.ProofPreservingSource && !modDecl.ModuleDef.ShouldCompile(compilation)) {
               // This mode is used to losslessly serialize the source program by the C# and Library backends.
               // Backends don't compile any code for modules not marked for compilation,
               // so it's consistent to skip those modules here too. 
@@ -483,7 +493,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
             }
             var savedOptions = options;
             if (printMode == PrintModes.Serialization) {
-              options = modDecl.Options;
+              options = OptionsForPrinting(modDecl.Options);
             }
             try {
               PrintModuleDefinition(compilation, modDecl.ModuleDef, scope, indent, prefixIds);
@@ -1190,8 +1200,10 @@ NoGhost - disable printing of functions, ghost methods, and proof
     }
 
     private bool PrintModeSkipGeneral(DafnyProject project, IOrigin tok) {
+      // Legacy translation does not create a project. Its explicit roots still distinguish
+      // command-line sources from included files and --library dependencies.
       return (printMode == PrintModes.NoIncludes || printMode == PrintModes.NoGhostOrIncludes)
-             && tok.Uri != null && !project.ContainsSourceFile(tok.Uri);
+             && tok.Uri != null && !(project?.ContainsSourceFile(tok.Uri) ?? options.CliRootSourceUris.Contains(tok.Uri));
     }
 
     public void PrintMethod(MethodOrConstructor method, int indent, bool printSignatureOnly) {

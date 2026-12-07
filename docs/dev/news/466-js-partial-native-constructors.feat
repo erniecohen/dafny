@@ -1,0 +1,5 @@
+With the hidden experimental `--recursive-modules` option, JavaScript partial
+extern classes may use native constructors when their compiled instance fields
+are declared directly and imported. Generated subclasses forward type descriptors and non-ghost native
+arguments and supply Dafny methods. Generated instance storage and mixing native
+constructors with Dafny constructor bodies remain rejected.
