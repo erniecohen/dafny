@@ -38,6 +38,23 @@ function memoryPolicy(env = process.env) {
     }
     policy[name] = value;
   }
+  // Optional night reserve: used only when both inputs are set (blank or absent leaves day policy).
+  const nightReserve = env['INPUT_NIGHT-RESERVE-MB'], nightHours = env['INPUT_NIGHT-HOURS'];
+  if (nightReserve !== undefined && nightReserve.trim() !== '' && nightHours !== undefined && nightHours.trim() !== '') {
+    let reserve, hours;
+    try { reserve = JSON.parse(nightReserve); hours = JSON.parse(nightHours); } catch {
+      throw new Error('night_reserve_mb and night_hours must be valid JSON');
+    }
+    const hour = h => Number.isSafeInteger(h) && h >= 0 && h <= 23;
+    if (typeof reserve !== 'number' || !Number.isFinite(reserve) || reserve <= 0) {
+      throw new Error('night_reserve_mb must be positive and finite');
+    }
+    if (!Array.isArray(hours) || hours.length !== 2 || !hours.every(hour) || hours[0] === hours[1]) {
+      throw new Error('night_hours must be [start, end] distinct integer hours 0-23');
+    }
+    policy.night_reserve_mb = reserve;
+    policy.night_hours = hours;
+  }
   return policy;
 }
 function callerPeak(env = process.env) {
@@ -115,9 +132,19 @@ async function main() {
         fs.rmSync(tmp, {recursive: true, force: true});
       }
     } finally {
-      // Only stop this job's keeper, and only if its process identity still matches.
-      const pid = Number(process.env.STATE_keeper);
-      if (identity(pid) === process.env.STATE_keeperIdentity) process.kill(pid, 'SIGTERM');
+      try {
+        // The grant marker belongs to this invocation, independently of job TMPDIR.
+        const readyDirectory = process.env.STATE_readyDirectory;
+        if (readyDirectory && fs.existsSync(readyDirectory) &&
+          path.dirname(fs.realpathSync(readyDirectory)) === fs.realpathSync(process.env.RUNNER_TEMP) &&
+          path.basename(readyDirectory).startsWith('fork-admission.')) {
+          fs.rmSync(readyDirectory, {recursive: true, force: true});
+        }
+      } finally {
+        // Only stop this job's keeper, and only if its process identity still matches.
+        const pid = Number(process.env.STATE_keeper);
+        if (identity(pid) === process.env.STATE_keeperIdentity) process.kill(pid, 'SIGTERM');
+      }
     }
     return;
   }
@@ -131,8 +158,8 @@ async function main() {
   // pending jobs would be. The keeper also exits when its Runner.Worker disappears.
   const cache = process.env.ADMISSION_LOCK_DIR ?? path.join(os.homedir(), 'Library', 'Caches', 'fork-actions-admission');
   fs.mkdirSync(cache, {recursive: true});
-  const ready = path.join(process.env.TMPDIR, 'admitted');
-  fs.rmSync(ready, {force: true});
+  const readyDirectory = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'fork-admission.'));
+  const ready = path.join(readyDirectory, 'admitted');
   const keeper = cp.spawn('python3', admissionArgs(cache, ready, owner, capacity),
     {stdio: ['ignore', 'inherit', 'inherit']});
   let exited = false;
@@ -140,7 +167,7 @@ async function main() {
   keeper.on('error', e => { console.error(e.message); exited = true; });
   try {
     for (const [key, value] of Object.entries({keeper: keeper.pid,
-      keeperIdentity: identity(keeper.pid), tmp: process.env.TMPDIR})) {
+      keeperIdentity: identity(keeper.pid), tmp: process.env.TMPDIR, readyDirectory})) {
       fs.appendFileSync(process.env.GITHUB_STATE, `${key}=${value}\n`);
     }
     console.log('Waiting for host admission');
@@ -155,6 +182,7 @@ async function main() {
     console.log('Admitted self-hosted job; reservation held until post cleanup');
   } catch (error) {
     keeper.kill('SIGTERM');
+    fs.rmSync(readyDirectory, {recursive: true, force: true});
     throw error;
   }
 }

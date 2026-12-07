@@ -1,0 +1,4 @@
+Foreign group source, archive and separate-package runtime comparisons passed.
+Wholly omitted producers, dotted owners and initialization callbacks checked.
+12 negative/vacuity assertions and certificate, wrong-owner, early-cycle, missing-attribute and option-off controls passed.
+Dafny commands checked: 24.
