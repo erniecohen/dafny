@@ -2210,3 +2210,54 @@ application. Three live `assert false` controls follow checked extensionality
 and valid applications. C# and JavaScript independently compare the compiled
 closures before and after an update; a translation oracle retains byte identity
 when the shared additional-axioms option is off.
+
+### Sequence and multiset function results (issue 374)
+
+The collection-result alias above previously supplied native instances only for
+sets and maps. A source proof comparing `xs + []` with `xs`, or reordered
+multiset displays, could therefore fail the explicit `Pointwise` premise even
+though the native results agree. Both heap-independent partial functions and
+heap-reading functions have this gap.
+
+The same guarded rule is derivable for sequences and multisets. For either
+native representation `C`, suppose `x == Box(UnboxC(x))` and
+`y == Box(UnboxC(y))`. Boxed equality implies identical unboxed values. The
+existing `Seq#Equal` definition is reflexive by equal lengths and equal elements
+at every valid index; `MultiSet#Equal` is reflexive by equal multiplicities.
+Conversely, each existing native extensionality axiom turns its equality
+predicate into native equality. Congruence of boxing and the two round-trip
+premises then imply `x == y`. Thus the guarded equivalence with
+`FunctionResultEqN(x,y)` is already a theorem. No typing or allocation property
+of arbitrary unboxed values is needed, and the guards retain the boundary
+between different native representations.
+
+Add these two instances only under `--additional-axioms` together with the
+hidden, default-off `--function-collection-results` option. Interpret the alias
+as boxed Leibniz equality in every existing model, as before. This preserves
+all exact-domain, precondition, reads and heap quantifiers, and compares results
+only where the common precondition holds. No new source-admission permission or
+fact about undefined applications is supplied. Sequence order and length, and
+multiset multiplicity, remain observable. The existing automatic partial
+comparison, when separately selected, already shares this alias; its domain
+and precondition premises remain unchanged. No automatic heap-reading equality
+or restriction rule is added, and source-introduction limits are unchanged.
+
+The regression covers reference-containing sequence inputs and outputs, captured
+values, binary partial functions, heap-sensitive branching, reordered bags with
+duplicates, and unequal unused results under an empty precondition. Both
+resolvers retain failing order, length, multiplicity, element, precondition,
+reads, snapshot and invalid-call controls, plus three live `assert false`
+checks after successful equality and valid applications. Independent C# and
+JavaScript executions check the same fixed results across field updates.
+The option gates retain translation identity when inactive.
+
+This supplies native selector terms, not completeness for every sequence or
+multiset identity. In particular, a field-reading sequence display followed by
+empty concatenation can still need additional proof structure; this change
+does not broaden arbitrary-heap source facts to make it automatic.
+
+Direct Boogie controls also check the representation boundary. With both boxing
+round trips and equal unboxings, boxed equality must verify. With unequal boxes
+but equal wrong-representation unboxings, `assert false` must fail. These cases
+use the actual emitted prelude and function axioms, with both native families;
+they exercise states that typed source function results cannot directly express.

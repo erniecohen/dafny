@@ -125,9 +125,9 @@ this stronger premise. There is no heap-reading `Restrict` helper and no new
 automatic equality rule.
 
 With `--additional-axioms`, the hidden `--function-collection-results` option
-also exposes native finite/infinite set/map equality while proving heap-reading
-`Pointwise`. It preserves the same all-heaps precondition, reads and defined-result
-comparison. Supported field-reading source lambdas additionally use the checked
+also exposes native finite/infinite set/map, sequence and multiset equality
+while proving heap-reading `Pointwise`. It preserves the same all-heaps
+precondition, reads and defined-result comparison. Supported field-reading source lambdas additionally use the checked
 `--heap-free-lambda-facts` rule; the collection option does not broaden source
 admission or make every collection equivalence automatic. The derivation is in
 [the encoding note](../../../docs/dev/additional-axioms.md#collection-valued-heap-reading-results-issue-374).

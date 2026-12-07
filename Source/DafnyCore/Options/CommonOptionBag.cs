@@ -387,7 +387,7 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "With --additional-axioms, translate equality of a set comprehension and the empty set as absence of a range witness, preserving its source checks. May change verification performance. Disabled by default.") { IsHidden = true };
 
   public static readonly Option<bool> FunctionCollectionResults = new("--function-collection-results", () => false,
-    "With --additional-axioms, expose existing set/map equality rules when comparing boxed heap-independent partial or heap-reading function results. May change verification performance. Disabled by default.") { IsHidden = true };
+    "With --additional-axioms, expose existing collection equality rules when comparing boxed heap-independent partial or heap-reading function results. May change verification performance. Disabled by default.") { IsHidden = true };
 
   public static readonly Option<bool> HeapFreeLambdaFacts = new("--heap-free-lambda-facts", () => false,
     "Check a lambda without a reads clause, whose body and precondition observe neither the heap nor allocation, in every heap and without assuming its parameters allocated, and let the calls in its body unfold wherever it is applied. Quantifiers and set/map comprehensions over types that cannot contain references are supported. With --additional-axioms, also check supported scalar-field-reading lambdas, including allocation-independent quantifiers and set/map comprehensions, in arbitrary heaps for all-heaps extensionality. May change verification performance. Disabled by default.");
