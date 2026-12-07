@@ -1169,8 +1169,8 @@ that a later stage would have to reject:
   other (such as `import X = B.Y` in `A` beside `import Y = A.X` in `B`);
 * a group supplied as unverified library source rather than a `.doo` archive;
 * executable compilation of a program that has a group for a target other than
-  C#, Java, Go, JavaScript, Python or Rust: `dafny build` (except `--target lib`), `dafny run` and `dafny translate`
-  stop with an error naming that target after verification. C#, Java, Go, JavaScript, Python and Rust compilation
+  C#, Java, Go, JavaScript, Python, Rust or C++: `dafny build` (except `--target lib`), `dafny run` and `dafny translate`
+  stop with an error naming that target after verification. C#, Java, Go, JavaScript, Python, Rust and C++ compilation
   are supported, including groups loaded from `.doo` libraries. C# namespaces
   and Java packages can refer to each other; Go emits the whole group in one
   package, with distinct names for declarations from each member. Constant getters
@@ -1182,11 +1182,15 @@ that a later stage would have to reject:
   Rust groups support extern modules, types and members using the ordinary Rust
   linkage paths. Foreign implementations use the public member namespaces, including
   for sibling types and generated classes, without naming the group container.
-  The existing Rust restrictions on two-argument module and class externs and
-  mixed foreign/generated implementations of a trait still apply. Abstract
+  With recursive groups enabled, two-argument module externs select the public name
+  and foreign namespace, and two-argument class externs select the foreign namespace
+  and type name. Mixed foreign/generated trait implementations forward foreign slots
+  to native inherent methods with unqualified extern names. Wholly foreign parents
+  continue to supply their own trait implementations and upcast support. Abstract
   refinements with extern types emit no code and are allowed. Concrete refinements
-  may inherit, extend or introduce extern classes with at most one extern argument
-  and no compiled fields, including fields inherited from traits. Executable members
+  may inherit, extend or introduce extern classes with native-owned storage using
+  the ordinary Rust layout (`dafny_runtime::Field<T>` for mutable fields). Fields inherited from traits still
+  require getter/setter lowering and are rejected. Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename
   itself, but may not name a different foreign enclosing path. Generic classes and
@@ -1213,7 +1217,12 @@ that a later stage would have to reject:
   defaults and the backend's trait restrictions remain unsupported.
   Go groups support extern members and types. Extern module names continue to
   select foreign Go packages; generated declarations of the group share a separate
-  package. See [Go extern linkage](../Compilation/Go.md#recursive-module-groups)
+  package unless a member specifies `{:goGroupPackage "Foreign"}` to place the group
+  in that native owner. This permits native callbacks to generated siblings and
+  generated methods on partial extern classes owned by the selected package.
+  With `--go-module-name`, the owner remains a package identifier and its import
+  path includes that Go module prefix. Separate clients retain the producer's
+  recorded module prefix. See [Go extern linkage](../Compilation/Go.md#recursive-module-groups)
   for names and foreign source-file conventions.
   JavaScript groups support preloaded extern module objects, CommonJS libraries
   named by two-argument module externs, extern types in those modules, and
@@ -1227,24 +1236,48 @@ that a later stage would have to reject:
   Ordinary module and type names remain inside a shared initialization closure.
   Concrete refinements, including descendants of abstract refinements, support fully
   imported and partial extern classes when each concrete module supplies its own
-  preloaded extern object. Fully imported extern traits with fully imported extern
-  ancestors retain their runtime identities in groups and concrete refinements,
-  including ancestors in acyclic modules emitted with the group. An ancestor supplied
+  preloaded extern object or CommonJS library. A required concrete refinement
+  extends that library's exported object, preserving its native constructors and
+  trait identities; abstract intermediates emit no loader. Imported extern traits
+  retain their runtime identities in groups and concrete refinements, including
+  traits with generated members or generated ancestors in acyclic modules emitted
+  with the group. Those acyclic
+  owners may be preloaded objects or CommonJS libraries; their selected imported
+  trait identities are preserved while unrelated traits retain ordinary emission. An ancestor supplied
   only through `--library` must be linked by a producer containing the group.
   Ghost members remain erased. Fully imported extern classes in a group or its
   concrete refinements support native constructors: generated calls pass type
   descriptors followed by non-ghost arguments. This includes require-based group
-  members. Partial extern classes use generated subclasses and require a Dafny
-  constructor body. Require-based refinements and imported trait ancestor modules,
-  two-argument extern type qualifiers, unqualified imported members without an extern
-  owner, qualified instance methods or fields, and refinements containing extern
-  traits with generated members or generated ancestors, or other extern type kinds,
-  remain unsupported. Selected acyclic ancestors obey the same linkage restrictions.
+  members. Partial extern classes use generated subclasses. They may use Dafny
+  constructor bodies, or native constructors when their compiled instance
+  fields are declared directly and imported. Native constructors receive type
+  descriptors followed by non-ghost arguments; the generated subclass forwards those arguments to its
+  native base and supplies generated methods. Native bases must defer calls into
+  generated members until initialization completes. Generated instance storage
+  (including inherited compiled fields, even when marked `extern`) and mixing
+  native constructors with Dafny constructor bodies remain unsupported.
+  Generated trait companion members extend the native trait object without
+  replacing its identity or prototype. Native trait objects must permit generated
+  companion properties. Native implementations provide forwarding
+  members and the complete runtime ancestor list; callbacks into generated ancestors
+  must wait until generated initialization completes. Two-argument extern type
+  owners select the named native object, including fully imported classes and
+  traits with generated companions. These owner paths must exist before generated
+  initialization. For extern instance methods and fields,
+  linkage uses the receiver and the second extern name; the first argument does
+  not select a different receiver. Extern functions retain their existing qualified
+  call convention. Qualified partial classes requiring generated material,
+  qualified constructor members or static fields, imported receiver members without
+  an extern owner, and refinements containing other extern type kinds remain
+  unsupported. Selected acyclic ancestors obey the same linkage restrictions.
   See the
   [compilation design](../dev/recursive-module-compilation.md#javascript-group-emission)
   for the linkage restrictions and qualification tests.
-  C++ groups remain rejected: the backend does not emit the indirection needed for
-  mutually recursive datatype layouts across modules and does not support traits.
+  C++ groups support the same runtime matrix using immutable datatype payloads,
+  lazy constants, trait dispatch and GMP integers. They require C++17 and GMP
+  development files. Constrained generic defaults requiring runtime descriptors
+  and native newtype witnesses remain unsupported; see the
+  [C++ compilation boundary](../dev/recursive-module-compilation.md#c-group-emission).
   The internal resolved-Dafny target (`dfy`) remains rejected because its DAST
   pretty printer is not implemented and it has no execution pipeline. These
   capability-specific errors apply to source groups and complete `.doo` inputs,
@@ -1269,16 +1302,23 @@ a static function qualifier uses an underscore before the member. For example,
 `{:extern "Members.ForeignOps", "other"}` on a function calls
 `Members.ForeignOps_other(...)`.
 
-Foreign modules may be imported before generated siblings have initialized.
-Callbacks must import those siblings inside the callable, after initialization,
-rather than reading their declarations at foreign-module import time. With
-`--python-module-name`, foreign files reside in that package and callbacks use
-package-relative imports. A separate client uses the complete library archive,
-the producer's translation record, and its Python package. An omitted module
-inherits the package recorded for a compiled sibling. Package translation of a
-group with every module marked `{:compile false}` is rejected because no member
-would record that package. Dotted extern module names retain the existing
-restriction against combining them with `--python-module-name`.
+Foreign group imports are deferred until an export is used. Generated group
+wrappers expose declarations that have finished initialization, including during
+a foreign import needed to define a class. Module-level function companions are
+defined before classes, so foreign initialization may call their ready functions.
+The called function must not demand another declaration that is still unfinished.
+Such a genuine class-definition cycle still requires foreign code to defer its
+callback. Export lookup returns the actual generated class or callable; it does
+not substitute temporary classes or change native bases.
+
+With `--python-module-name`, place foreign files inside the producer's package.
+Dotted foreign group names retain their public spelling and resolve relative to
+that package; generated bindings preserve the actual exported classes and
+callables. A separate client uses a complete library archive, the producer's
+translation record and its Python package. Wholly omitted group members record their producer's package even when
+no sibling emits code. A client does not record those members again as its own
+package. Ordinary dotted extern modules outside recursive groups retain their
+existing package restriction.
 
 A `.doo` library built with `--recursive-modules` requires its client to enable
 the option too; one built without it records nothing. A group is retained as a

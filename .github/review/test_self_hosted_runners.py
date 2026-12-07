@@ -84,6 +84,130 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
         self.assertGreater(count, 50)
         self.assertEqual(errors, [])
 
+    def _run_ready_handshake(self, mode):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('Node is provided by the Actions runner')
+        action = Path(__file__).parents[1] / 'actions/self-hosted-job/index.cjs'
+        # Real files and the complete main/post paths; only process ancestry,
+        # keeper processes and polling timers are simulated. No host slot is used.
+        script = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+const mode = process.argv[2], root = process.argv[3];
+const runnerTemp = path.join(root, 'runner-temp'), sharedTmp = path.join(root, 'shared-tmp');
+fs.mkdirSync(runnerTemp); fs.mkdirSync(sharedTmp);
+const sentinel = path.join(sharedTmp, 'keep'); fs.writeFileSync(sentinel, 'unrelated');
+const turn = () => new Promise(resolve => setImmediate(resolve));
+function job(number) {
+  const workspace = path.join(root, 'workspace-' + number), repo = path.join(workspace, 'repo');
+  fs.mkdirSync(repo, {recursive: true});
+  const untouched = path.join(repo, 'not-admitted'); fs.writeFileSync(untouched, 'keep until admitted');
+  const env = {RUNNER_TEMP: runnerTemp, TMPDIR: sharedTmp, GITHUB_WORKSPACE: repo,
+    RUNNER_WORKSPACE: workspace, GITHUB_STATE: path.join(root, 'state-' + number),
+    GITHUB_ENV: path.join(root, 'env-' + number), ADMISSION_LOCK_DIR: path.join(root, 'locks'),
+    INPUT_SLOTS: '1', 'INPUT_RESERVE-MB': '100', 'INPUT_DEFAULT-PEAK-MB': '1000',
+    'INPUT_PEAK-MIN-SAMPLES': '3', 'INPUT_PEAK-HISTORY-DAYS': '30', 'INPUT_PROBE-TIMEOUT-S': '2',
+    'INPUT_SLOT-POLL-S': '1', 'INPUT_MEMORY-BACKOFF-S': '[1]'};
+  if (mode === 'unset') delete env.TMPDIR;
+  const j = {env, repo, untouched, timers: [], messages: [], events: {}, killed: [], done: false};
+  const keeper = {pid: 200 + number, on: (event, callback) => { j.events[event] = callback; },
+    kill: signal => j.killed.push(signal), unref: () => { j.unref = true; }};
+  const sandbox = {module: {exports: {}}, __dirname: path.dirname(process.argv[1]),
+    console: {log: message => j.messages.push(message)}, setTimeout: resolve => j.timers.push(resolve),
+    process: {env, ppid: 100 + number, platform: 'darwin', arch: 'arm64',
+      kill: (pid, signal) => { assert.equal(pid, keeper.pid); j.killed.push(signal); }},
+    require: name => name === 'node:child_process' ? {
+      spawn: (command, args) => {
+        assert.equal(command, 'python3'); j.ready = args[2]; return keeper;
+      },
+      spawnSync: (command, args) => {
+        if (command === 'ps') return {status: 0, stdout: args[1] === String(100 + number)
+          ? 'owner Runner.Worker' : 'keeper-' + keeper.pid};
+        if (command === 'git' && mode === 'post-failure') return {status: 1};
+        assert.equal(command, 'dotnet'); return {status: 0};
+      }
+    } : require(name)};
+  vm.runInNewContext(source, sandbox);
+  j.action = sandbox.module.exports;
+  j.promise = j.action.main().then(() => { j.done = true; }, error => { j.done = true; j.error = error; });
+  j.poll = async () => { assert.ok(j.timers.length, 'job must be polling'); j.timers.shift()(); await turn(); };
+  j.grant = () => fs.writeFileSync(j.ready, '');
+  j.post = async () => {
+    for (const line of fs.readFileSync(env.GITHUB_STATE, 'utf8').trim().split('\n')) {
+      const at = line.indexOf('='); env['STATE_' + line.slice(0, at)] = line.slice(at + 1);
+    }
+    await j.action.main();
+  };
+  return j;
+}
+function admitted(j) {
+  assert.ifError(j.error); assert.ok(j.done); assert.ok(j.unref);
+  assert.ok(j.messages.some(message => message.startsWith('Admitted')));
+  assert.equal(j.env.MSBUILDDISABLENODEREUSE, '1');
+  assert.equal(j.env.UseSharedCompilation, 'false');
+  assert.ok(!fs.existsSync(j.untouched));
+}
+(async () => {
+  const a = job(1);
+  assert.ok(!a.done && !a.unref && fs.existsSync(a.untouched));
+  if (mode === 'cancel') {
+    a.events.exit(); await a.poll(); await a.promise;
+    assert.match(a.error.message, /exited before acquiring/);
+    assert.ok(!a.messages.some(message => message.startsWith('Admitted')));
+    assert.ok(fs.existsSync(a.untouched));
+    assert.ok(!fs.existsSync(path.dirname(a.ready)));
+    assert.deepEqual(a.killed, ['SIGTERM']); return;
+  }
+  if (mode === 'shared') {
+    const b = job(2);
+    a.grant(); await b.poll();
+    assert.ok(!b.done, 'waiting job was admitted by another keeper');
+    assert.ok(!b.unref && fs.existsSync(b.untouched));
+    assert.ok(!fs.existsSync(b.env.GITHUB_ENV));
+    assert.ok(!b.messages.some(message => message.startsWith('Admitted')));
+    await a.poll(); await a.promise; admitted(a);
+    // Grant the second job independently, then clean the first while it holds.
+    b.grant(); await b.poll(); await b.promise; admitted(b);
+    assert.notEqual(a.ready, b.ready);
+    await a.post(); assert.ok(!fs.existsSync(path.dirname(a.ready)));
+    assert.ok(fs.existsSync(b.ready)); await b.post();
+    assert.ok(!fs.existsSync(path.dirname(b.ready)));
+    assert.deepEqual(a.killed, ['SIGTERM']); assert.deepEqual(b.killed, ['SIGTERM']);
+  } else {
+    a.grant(); await a.poll(); await a.promise; admitted(a);
+    assert.equal(path.dirname(path.dirname(a.ready)), runnerTemp);
+    if (mode === 'post-failure') {
+      fs.mkdirSync(path.join(a.repo, '.git'));
+      await assert.rejects(a.post(), /Checkout output cleanup failed/);
+    } else await a.post();
+    assert.ok(!fs.existsSync(path.dirname(a.ready)));
+    assert.deepEqual(a.killed, ['SIGTERM']);
+  }
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'unrelated');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([node, '-e', script, str(action), mode, directory], check=True, timeout=5)
+
+    def test_own_keeper_grant_admits_and_post_removes_only_its_marker(self):
+        self._run_ready_handshake('own')
+
+    def test_shared_tmpdir_does_not_admit_another_keepers_waiting_job(self):
+        self._run_ready_handshake('shared')
+
+    def test_grant_does_not_require_tmpdir(self):
+        self._run_ready_handshake('unset')
+
+    def test_post_failure_still_removes_grant_directory_and_stops_keeper(self):
+        self._run_ready_handshake('post-failure')
+
+    def test_keeper_exit_before_grant_removes_directory_without_admitting(self):
+        self._run_ready_handshake('cancel')
+
     def test_every_admission_requires_all_repository_policy_variables(self):
         import re
         count = 0
@@ -93,7 +217,7 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
             for call in calls:
                 for name in ('slots', 'reserve-mb', 'default-peak-mb', 'peak-min-samples',
                              'peak-history-days', 'probe-timeout-s', 'slot-poll-s', 'memory-backoff-s',
-                             'heavy-wait-max-s'):
+                             'heavy-wait-max-s', 'night-reserve-mb', 'night-hours'):
                     variable = 'SELF_HOSTED_JOB_' + name.upper().replace('-', '_')
                     self.assertIn(name + ': ${{ vars.' + variable + ' }}', call, workflow.name)
                 self.assertNotIn('MIN_FREE_PERCENT', call)

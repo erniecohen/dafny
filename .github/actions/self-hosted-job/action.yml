@@ -31,6 +31,12 @@ inputs:
   expected-peak-mb:
     description: Optional positive expected peak in MiB overriding completed history
     required: false
+  night-reserve-mb:
+    description: Optional positive headroom used instead of reserve-mb inside night-hours; ignored unless both are set
+    required: false
+  night-hours:
+    description: Optional JSON [start, end] local hours (0-23), a [start, end) window that may wrap midnight
+    required: false
   heavy-wait-max-s:
     description: Maximum age in seconds for yielding to a waiting local admission client
     default: '14400'

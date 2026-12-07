@@ -1,4 +1,5 @@
 # Total option inventory for the pinned producer. Unknown names/types/aliases must fail the drift test.
+# Boogie 3.5.5-review.1f559969: widened implementation totals add no command-line or prover option input.
 # kind	name	aliases	runtime type	stage	coverage
 cli	additional-axioms	--additional-axioms	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	allow-axioms	--allow-axioms	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
@@ -174,6 +175,7 @@ cli	resource-limit	--resource-limit	System.CommandLine.Option`1[System.UInt32]	e
 cli	rprint	--rprint	System.CommandLine.Option`1[System.String]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces
 cli	rust-module-name	--rust-module-name	System.CommandLine.Option`1[System.String]	command-setup	setup or another command; executes before/outside proof transport
 cli	rust-sync	--rust-sync	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
+cli	server-gc-memory	--server-gc-memory	System.CommandLine.Option`1[System.UInt32]	execution	CLI-only bounded server GC with batch collection; changes no obligation or solver option
 cli	show-hints	--show-hints	System.CommandLine.Option`1[System.Boolean]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces
 cli	show-proof-obligation-expressions	--show-proof-obligation-expressions	System.CommandLine.Option`1[System.Boolean]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces
 cli	show-snippets	--show-snippets	System.CommandLine.Option`1[System.Boolean]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces
