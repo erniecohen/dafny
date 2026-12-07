@@ -1,0 +1,100 @@
+
+Dafny program verifier finished with 13 verified, 0 errors
+
+Dafny program verifier finished with 8 verified, 0 errors
+git-issue-374-all-heaps.dfy(18,1): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(25,1): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(33,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(38,1): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(44,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(51,2): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(60,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(67,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 8 errors
+git-issue-374-all-heaps.dfy(18,1): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(19,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(19,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(25,1): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(26,35): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(26,35): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(33,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(33,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(33,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(38,1): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(39,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(39,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(44,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(44,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(44,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(51,2): Error: assertion might not hold
+git-issue-374-all-heaps.dfy(52,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(52,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(60,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(60,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(60,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(67,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(67,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps.dfy(67,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 24 errors
+git-issue-374-all-heaps-negative.dfy(8,26): Error: function precondition could not be proved
+git-issue-374-all-heaps-negative.dfy(5,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-negative.dfy(11,46): Error: function precondition could not be proved
+git-issue-374-all-heaps-negative.dfy(5,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-negative.dfy(16,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(21,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(28,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(31,21): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-all-heaps-negative.dfy(36,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(45,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(54,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(61,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(67,21): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+
+Dafny program verifier finished with 3 verified, 11 errors
+git-issue-374-all-heaps-negative.dfy(8,26): Error: function precondition could not be proved
+git-issue-374-all-heaps-negative.dfy(5,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-negative.dfy(11,46): Error: function precondition could not be proved
+git-issue-374-all-heaps-negative.dfy(5,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-negative.dfy(16,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(21,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(28,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(31,21): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-all-heaps-negative.dfy(36,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(45,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(54,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(61,1): Error: assertion might not hold
+git-issue-374-all-heaps-negative.dfy(67,21): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+
+Dafny program verifier finished with 3 verified, 11 errors
+
+Dafny program verifier did not attempt verification
+9 9
+
+Dafny program verifier did not attempt verification
+9 9
