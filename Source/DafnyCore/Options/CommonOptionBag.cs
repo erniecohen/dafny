@@ -45,6 +45,9 @@ public class CommonOptionBag {
     "Use the cache store in DIR (also --cache-dir; or DAFNY_CACHE_DIR): reuse per-module resolution results, complete verification-task solver exchanges and, with --persistent-translation, module translations and results. " +
     "Requires --type-system-refresh. Opt-in; uses a fresh solver history and stable numeric declaration order for each task. " +
     "Replayed timing fields are identified in verification logs. Unsupported modules and tasks run normally.") { ArgumentHelpName = "DIR" };
+  public static readonly Option<bool> ReleaseCacheRecordings = new("--release-cache-recordings",
+    "With --verification-cache, release completed task recording buffers after publication and report extraction. " +
+    "Changes neither cache keys nor stored solver exchanges. Defaults to false.") { IsHidden = true };
   public static readonly Option<IList<string>> VerificationCacheSolverDigest = new("--verification-cache-solver-digest",
     () => new List<string>(),
     "With --verification-cache, also accept a solver binary whose SHA-256 digest is SHA256 (64 hexadecimal digits), in addition to " +
@@ -372,7 +375,7 @@ true - All class instances are raw pointers and need to be manually deallocated"
   };
 
   public static readonly Option<bool> IntegerBitwise = new("--integer-bitwise", () => false,
-    "Enable ghost bitwise operators on unsigned integer newtypes with an explicit {:bitWidth N}, compiler-owned integer references, and explicit one-step unfolding lemmas. Runtime operators and native bitvector bridges are not yet implemented.");
+    "Enable bitwise operators on unsigned integer newtypes with an explicit {:bitWidth N}, compiler-owned integer references, and explicit one-step unfolding lemmas. Boolean and shift operators, RotateLeft/RotateRight members, bit(i) queries and PopCount() compile to C#, Go, Java, JavaScript, Python and Rust; C++ supports native words with widths 1 through 64, native or constant counts, and native population-count storage. Rust requires --enforce-determinism and uses arbitrary-precision intermediates.");
 
   public static readonly Option<bool> AdditionalAxioms = new("--additional-axioms", () => false,
     "Enable additional verifier axioms. May change verification performance and proof stability. Disabled by default.");
@@ -1005,6 +1008,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LogLocation, OptionScope.Cli);
     VerificationCache.AddAlias("--cache-dir");
     OptionRegistry.RegisterOption(VerificationCache, OptionScope.Cli);
+    OptionRegistry.RegisterOption(ReleaseCacheRecordings, OptionScope.Cli);
     VerificationCacheSolverDigest.AddValidator(result => {
       if (result.GetValueOrDefault<IList<string>>()?.FirstOrDefault(digest => !Caching.CacheDigest.IsSolverDigest(digest)) is { } bad) {
         result.ErrorMessage = $"--verification-cache-solver-digest must be a SHA-256 digest of 64 hexadecimal digits, not '{bad}'.";

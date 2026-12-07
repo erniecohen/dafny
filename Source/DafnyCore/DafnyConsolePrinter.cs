@@ -35,7 +35,7 @@ public class DafnyConsolePrinter : ConsolePrinter {
   public record VerificationResultLogEntry(
     VcOutcome Outcome,
     TimeSpan RunTime,
-    int ResourceCount,
+    long ResourceCount,
     List<VerificationRunResultPartialCopy> VCResults,
     List<Counterexample> Counterexamples);
   public record ConsoleLogEntry(ImplementationLogEntry Implementation, VerificationResultLogEntry Result);
