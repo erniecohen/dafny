@@ -9,7 +9,49 @@ using Boogie;
 public partial class BoogieGenerator {
   public partial class ExpressionTranslator {
 
+    // An image is empty exactly when its original bound domain has no range
+    // witness. CheckWellformed and CanCallAssumption still visit the original
+    // comprehension, including its image term and finiteness obligation.
+    private Expr TranslateSetComprehensionEmptiness(BinaryExpr expression) {
+      if (!options.Get(CommonOptionBag.AdditionalAxioms) ||
+          !options.Get(CommonOptionBag.SetComprehensionEmptiness) ||
+          expression.ResolvedOp is not (BinaryExpr.ResolvedOpcode.SetEq or BinaryExpr.ResolvedOpcode.SetNeq)) {
+        return null;
+      }
+      SetComprehension comprehension;
+      if (expression.E0.Resolved is SetComprehension left &&
+          expression.E1.Resolved is SetDisplayExpr { Elements.Count: 0 }) {
+        comprehension = left;
+      } else if (expression.E1.Resolved is SetComprehension right &&
+                 expression.E0.Resolved is SetDisplayExpr { Elements.Count: 0 }) {
+        comprehension = right;
+      } else {
+        return null;
+      }
+      // Reuse the checked source-bound provenance. Finite images admitted only
+      // through an allocation carrier retain their existing representation.
+      if (!BoogieGenerator.HasHeapIndependentComprehensionDomain(comprehension) ||
+          comprehension.Finite && BoundedPool.MissingBounds(comprehension.BoundVars,
+            comprehension.Bounds, BoundedPool.PoolVirtues.Finite).Count != 0) {
+        return null;
+      }
+      var tok = GetToken(comprehension);
+      var variables = new List<Variable>();
+      var freeOfAlloc = BoundedPool.HasBounds(comprehension.Bounds,
+        BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+      var domain = TrBoundVariables(comprehension.BoundVars, variables, false, freeOfAlloc);
+      var range = comprehension.Range == null ? Expr.True : TrExpr(comprehension.Range);
+      var attributes = TrAttributes(comprehension.Attributes, "trigger");
+      var triggers = BoogieGenerator.TrTrigger(this, comprehension.Attributes, tok, variables, null, null);
+      var empty = new Boogie.ForallExpr(tok, [], variables, attributes, triggers,
+        BplImp(domain, Expr.Not(range)));
+      return expression.ResolvedOp == BinaryExpr.ResolvedOpcode.SetEq ? empty : Expr.Not(empty);
+    }
+
     private Expr TranslateBinaryExpr(BinaryExpr binaryExpr) {
+      if (TranslateSetComprehensionEmptiness(binaryExpr) is { } emptiness) {
+        return emptiness;
+      }
       var e0Type = binaryExpr.E0.Type.NormalizeToAncestorType(); // used when making decisions about what Boogie operator/functions to use
       bool isReal = e0Type.IsNumericBased(Type.NumericPersuasion.Real);
       int bvWidth = e0Type.IsBitVectorType ? e0Type.AsBitVectorType.Width : -1;  // -1 indicates "not a bitvector type"

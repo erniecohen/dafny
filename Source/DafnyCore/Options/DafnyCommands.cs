@@ -54,6 +54,7 @@ public static class DafnyCommands {
     CommonOptionBag.ExtractCounterexample,
     CommonOptionBag.ManualTriggerOption,
     CommonOptionBag.MapComprehensionDomainTriggers,
+    CommonOptionBag.SetComprehensionEmptiness,
     CommonOptionBag.FunctionCollectionResults,
     CommonOptionBag.HeapFreeLambdaFacts,
     CommonOptionBag.FunctionExtensionalityAxiom,
