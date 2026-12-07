@@ -1908,15 +1908,14 @@ inside the existing `AdditionalAxioms` gate.
 
 The hidden, default-off `--function-collection-results` option, together with
 `--additional-axioms`, exposes native collection equality when checking the
-explicit heap-independent partial-function `Pointwise` premise. The existing
+explicit heap-independent partial-function or heap-reading `Pointwise` premise. The existing
 `--heap-free-lambda-facts` option is still needed for source lambdas whose
 full-domain well-formedness uses reference-containing inputs. Neither option
 weakens that well-formedness obligation. For example, reordered finite-map
 comprehensions and an image set unioned with the empty set can establish the
 same result at every input without a separate source quantifier supplying
 collection selectors. Finite/infinite sets and maps are covered. This option
-does not change automatic total-function extensionality or heap-reading
-`Pointwise` translation.
+does not change automatic total-function extensionality.
 
 **Conservative encoding argument.** For each arrow arity, a fresh predicate
 `$FunctionResultEqN(x, y)` is defined to be boxed Leibniz equality `x == y`.
@@ -2176,3 +2175,38 @@ made automatic by this selection; the regression uses equivalent map
 preconditions whose existing encodings suffice. Broader calls and fields,
 automatic heap-reading equality/restriction, API packaging and full M1/M2
 qualification remain separate.
+
+### Collection-valued heap-reading results (issue 374)
+
+The heap-reading `Pointwise` premise previously compared defined results with
+raw boxed equality even when `--function-collection-results` was selected.
+Equivalent set/map constructions could therefore fail to establish agreement
+across heaps. The same hidden opt-in, together with `--additional-axioms`, now
+uses the existing `FunctionResultEqN` predicate for that conjunct too.
+
+Derivation: `FunctionResultEqN(x,y) <==> x == y` is a definitional alias at
+**every** pair of boxes. Consequently, for each heap `H` and typed argument
+`a`, replacing `Apply(H,f,a) == Apply(H,g,a)` with that predicate preserves the
+formula. Universal quantification over `H,a` preserves the equivalence. The
+existing guarded collection instances expose native finite/infinite set/map
+equality without adding a new constraint on any old symbol. The common
+precondition still guards the result conjunct; undefined results are not
+compared. Preconditions, reads (including outside the precondition), exact
+domains and the unrestricted heap/argument domain remain unchanged.
+
+This is an encoding extension, not an additional extensionality axiom or a
+weaker agreement premise. It adds no selector, allocation, framing or source
+well-formedness fact. Source lambdas reading supported scalar fields use the
+checked all-heaps introduction rule above. Other source-introduction limits,
+automatic total/heap-reading collection equality, heap-reading restriction,
+precompiled API packaging and the full M1/M2 qualification remain separate.
+
+`git-issues/git-issue-374-heap-collections.dfy` checks the four native collection
+families, captured and reference arguments, a binary partial closure, and an
+empty precondition with different unused bodies. Both resolver settings are
+covered. Its negative input retains failures for different keys, values, sets,
+preconditions, reads and domains, a current-state snapshot, and an invalid
+application. Three live `assert false` controls follow checked extensionality
+and valid applications. C# and JavaScript independently compare the compiled
+closures before and after an update; a translation oracle retains byte identity
+when the shared additional-axioms option is off.
