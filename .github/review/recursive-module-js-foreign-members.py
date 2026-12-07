@@ -140,9 +140,9 @@ new Function('require', '"use strict";\\n' + program)(require);
         assert errors.count('Error: assertion might not hold') == 10, errors
         assert '10 errors' in errors, errors
     for label, bad, message in [
-        ('qualified-partial', text.replace('class {:extern "Qualified.Owner", "Box"} Box {',
-             'class {:extern "Qualified.Owner", "Box"} Box { function Body(): int { 0 }'),
-         'qualified extern classes to be fully imported'),
+        ('qualified-storage', text.replace('class {:extern "Qualified.Owner", "Box"} Box {',
+             'class {:extern "Qualified.Owner", "Box"} Box { var GeneratedStorage: int'),
+         'native constructors require imported instance fields'),
         ('qualified-constructor', text.replace('constructor {:extern} (value: int)',
              'constructor {:extern "Ignored.Owner", "Init"} (value: int)'),
          'constructor qualifiers on their type owner'),
