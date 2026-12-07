@@ -48,7 +48,25 @@ def validate_policy(policy):
         else:
             positive_number(value, name)
     positive_number(policy.get('heavy_wait_max_s', DEFAULT_HEAVY_WAIT_MAX_S), 'heavy_wait_max_s')
+    if ('night_reserve_mb' in policy) != ('night_hours' in policy):
+        raise ValueError('night_reserve_mb and night_hours must be given together')
+    if 'night_reserve_mb' in policy:
+        positive_number(policy['night_reserve_mb'], 'night_reserve_mb')
+        hours = policy['night_hours']
+        if (not isinstance(hours, list) or len(hours) != 2 or hours[0] == hours[1]
+                or not all(type(h) is int and 0 <= h <= 23 for h in hours)):
+            raise ValueError('night_hours must be [start, end] distinct integer hours 0-23')
     return policy
+
+
+def reserve_mb(policy, now=None):
+    """reserve_mb by day; night_reserve_mb inside night_hours [start, end), local time, wrapping midnight."""
+    if 'night_reserve_mb' not in policy:
+        return policy['reserve_mb']
+    hour = time.localtime(time.time() if now is None else now).tm_hour
+    start, end = policy['night_hours']
+    night = start <= hour < end if start < end else (hour >= start or hour < end)
+    return policy['night_reserve_mb'] if night else policy['reserve_mb']
 
 
 def probe(command, timeout):
@@ -75,8 +93,9 @@ def physical_mb(timeout):
     return int(text) / 1048576 if text and text.isdigit() and int(text) > 0 else None
 
 
-def memory_healthy(policy, expected_mb, outstanding_mb):
+def memory_healthy(policy, expected_mb, outstanding_mb, now=None):
     timeout = policy['probe_timeout_s']
+    reserve = reserve_mb(policy, now)
     free, total, level = free_percent(timeout), physical_mb(timeout), pressure_level(timeout)
     available = free * total / 100 if free is not None and total is not None else None
     # Free memory already excludes current RSS. Reserve only future growth, otherwise
@@ -84,9 +103,9 @@ def memory_healthy(policy, expected_mb, outstanding_mb):
     # available_mb - expected_mb - sum(max(0, expected_j - RSS_j)) >= reserve_mb.
     # Unknown RSS charges the full peak. The declared budget remains a separate cap.
     healthy = (available is not None and level in (1, 2)
-               and available - expected_mb - outstanding_mb >= policy['reserve_mb'])
+               and available - expected_mb - outstanding_mb >= reserve)
     detail = (f'available_mb={available} expected_mb={expected_mb} outstanding_mb={outstanding_mb} '
-              f'reserve_mb={policy["reserve_mb"]} pressure={level}')
+              f'reserve_mb={reserve} pressure={level}')
     return healthy, detail
 
 

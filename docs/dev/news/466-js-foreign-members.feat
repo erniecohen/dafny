@@ -1,0 +1,4 @@
+With `--recursive-modules`, JavaScript imported traits can retain native identities
+while receiving generated companion members or inheriting generated ancestors.
+Qualified native type owners and receiver-based extern methods and fields are
+supported in groups and concrete refinements, including require-based owners.

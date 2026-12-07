@@ -275,7 +275,7 @@ Send notifications about the verification status of each line in the program.
 
   /// <summary>Publish a complete batch from its portable report.</summary>
   public void ReportCachedBatch(IdeState state, ICanVerify canVerify, Caching.IdeTaskReport report,
-    VerificationRunResult result, bool finished, int resourceCount, VcOutcome outcome) {
+    VerificationRunResult result, bool finished, long resourceCount, VcOutcome outcome) {
     var tree = state.VerificationTrees[canVerify.Origin.Uri];
     var node = tree.Children.OfType<TopLevelDeclMemberVerificationTree>()
       .FirstOrDefault(t => t.Position == canVerify.Origin.GetLspPosition());
@@ -363,7 +363,7 @@ Send notifications about the verification status of each line in the program.
   /// Called when the verifier finished to visit an implementation
   /// </summary>
   public void ReportEndVerifyImplementation(IdeState state, Implementation implementation,
-    int implementationResourceCount,
+    long implementationResourceCount,
     VcOutcome implementationOutcome) {
 
     var uri = ((IOrigin)implementation.tok).Uri;
