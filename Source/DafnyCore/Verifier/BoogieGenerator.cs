@@ -1032,6 +1032,10 @@ namespace Microsoft.Dafny {
         sink.AddTopLevelDeclaration(c);
       }
 
+      if (!options.FreeVarLambdaLifting) {
+        BitvectorLambdaNormalizer.Normalize(sink);
+      }
+
       if (InsertChecksums) {
         foreach (var impl in sink.Implementations) {
           if (impl.FindAttribute("checksum") == null) {

@@ -1,0 +1,1 @@
+CI admission takes an optional night reserve (`night-reserve-mb`, `night-hours`), so jobs whose expected peak plus the day reserve exceeds the host's available memory can run overnight; three CI kinds with sparse peak history declare their expected peak.
