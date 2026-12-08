@@ -106,6 +106,7 @@ jobs:
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
           night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
           night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
+          expected-peak-mb: 2048 # git and gh calls only
       - uses: actions/checkout@v4
         with:
           clean: false
@@ -288,6 +289,7 @@ jobs:
           heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
           night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
           night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
+          expected-peak-mb: 2048 # deletes branches and scratch files only
       - uses: actions/checkout@v4
         with:
           clean: false
