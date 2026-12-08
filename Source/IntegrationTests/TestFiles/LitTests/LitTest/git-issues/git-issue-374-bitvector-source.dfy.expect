@@ -1,0 +1,94 @@
+
+Dafny program verifier finished with 12 verified, 0 errors
+
+Dafny program verifier finished with 7 verified, 0 errors
+git-issue-374-bitvector-source.dfy(34,2): Error: assertion might not hold
+git-issue-374-bitvector-source.dfy(42,2): Error: assertion might not hold
+git-issue-374-bitvector-source.dfy(48,2): Error: assertion might not hold
+git-issue-374-bitvector-source.dfy(54,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(59,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 6 errors
+git-issue-374-bitvector-source.dfy(34,2): Error: assertion might not hold
+git-issue-374-bitvector-source.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(42,2): Error: assertion might not hold
+git-issue-374-bitvector-source.dfy(43,37): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(43,37): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(48,2): Error: assertion might not hold
+git-issue-374-bitvector-source.dfy(49,39): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(49,39): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(54,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(54,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(54,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(59,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(59,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(59,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-bitvector-source.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 18 errors
+git-issue-374-bitvector-source-negative.dfy(8,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(17,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(22,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(27,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(34,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(40,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(48,9): Error: function precondition could not be proved
+git-issue-374-bitvector-source-negative.dfy(51,39): Error: possible division by zero
+git-issue-374-bitvector-source-negative.dfy(55,41): Error: function precondition could not be proved
+git-issue-374-bitvector-source-negative.dfy(53,47): Related location: this proposition could not be proved
+git-issue-374-bitvector-source-negative.dfy(58,57): Error: value to be converted might not fit in bv8
+git-issue-374-bitvector-source-negative.dfy(61,38): Error: target object might be null
+git-issue-374-bitvector-source-negative.dfy(64,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-bitvector-source-negative.dfy(69,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 3 verified, 13 errors
+git-issue-374-bitvector-source-negative.dfy(8,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(17,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(22,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(27,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(34,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(40,2): Error: assertion might not hold
+git-issue-374-bitvector-source-negative.dfy(48,9): Error: function precondition could not be proved
+git-issue-374-bitvector-source-negative.dfy(51,39): Error: possible division by zero
+git-issue-374-bitvector-source-negative.dfy(55,41): Error: function precondition could not be proved
+git-issue-374-bitvector-source-negative.dfy(53,47): Related location: this proposition could not be proved
+git-issue-374-bitvector-source-negative.dfy(58,57): Error: value to be converted might not fit in bv8
+git-issue-374-bitvector-source-negative.dfy(61,38): Error: target object might be null
+git-issue-374-bitvector-source-negative.dfy(64,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-bitvector-source-negative.dfy(69,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 3 verified, 13 errors
+
+Dafny program verifier did not attempt verification
+4 4
+0
+0 0
+
+Dafny program verifier did not attempt verification
+4 4
+0
+0 0

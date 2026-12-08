@@ -4122,7 +4122,7 @@ namespace Microsoft.Dafny {
     }
 
     private static bool IsUnrefinedHeapScalar(Type type) {
-      return type.NormalizeExpandKeepConstraints() is IntType or RealType or BoolType;
+      return type.NormalizeExpandKeepConstraints() is IntType or RealType or BoolType or BitvectorType { Width: > 0 };
     }
 
     private static bool SupportsArbitraryHeapLambdaExpression(Expression expression) {
