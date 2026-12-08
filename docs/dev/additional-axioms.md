@@ -2059,7 +2059,7 @@ fields have total native unboxings even in a non-good heap; refined or
 reference-bearing fields do not supply source membership there. Heap-independent
 static calls are eligible only with reference-free source signatures and actual
 arguments, so their existing argument-allocation assumptions are trivial.
-Old/labeled heaps, allocation observations, nested lambdas, comprehensions,
+Old/labeled heaps, allocation observations, nested lambdas,
 statement expressions, higher-order applications and other calls retain the
 old rule. Source types as well as instantiated types are inspected so generic
 substitution cannot newly license a check that the original lambda never had.
@@ -2123,8 +2123,8 @@ requires both the instantiated bound type and the preserved source-bound type
 to be reference-free, or a bound kind that can originate only at such a type.
 The range, term, attributes and split quantifiers must recursively satisfy the
 same arbitrary-heap expression restrictions as the surrounding lambda.
-Comprehensions, reference-containing binders and unknown bound metadata remain
-excluded.
+Reference-containing binders and unknown bound metadata remain excluded.
+Collection comprehensions are covered by the extension below.
 
 Derivation: the quantifier's typed domain is independent of allocation, so its
 ordinary bound-variable allocation premise is trivial, even when the heap is
@@ -2152,9 +2152,56 @@ excluded-shape identity and the unrestricted checked heap domain.
 This selection does not make arbitrary quantified equivalences automatic.
 Every source and split quantifier must retain recognized bound metadata;
 otherwise the previous rule is kept. Alternating nested quantifier proofs can
-still require further encoding work. Collection comprehensions, broader call
+still require further encoding work. Broader call
 and field admission, automatic heap-reading equality/restriction, precompiled
 API packaging and the full M1/M2 qualification remain separate.
+
+### Allocation-independent comprehensions in all-heaps source introduction (issue 374)
+
+The quantified introduction rule previously rejected set and map comprehensions.
+Consequently, a scalar-field-reading source lambda whose precondition uses an
+empty image set cannot establish the full `Pointwise` premise, even when its
+precondition is equivalent to an admitted universal quantifier. The missing
+fact is the comprehension's child permissions at every heap, rather than an
+extensionality axiom or a restriction of the heap domain.
+
+The same checked rule applies to finite and infinite set/map comprehensions
+whose bound domains are allocation-independent. Preserve both source and
+instantiated bound types, and recursively check the range, image, general-map
+key and attributes against the existing arbitrary-heap expression restrictions.
+For a fixed arbitrary heap, allocation premises for reference-free bound values
+are trivial. The existing well-formedness check proves the range permissions
+for every such value, and the key/image permissions when the range holds.
+Universal introduction supplies precisely the comprehension's child permissions
+in that heap. Finite-image obligations and the general-map collision check
+remain in that same heap; no finiteness or key uniqueness is assumed without
+its existing check. The surrounding lambda's checked rule can then recover its
+range and result equations without a good-heap or capture-allocation guard.
+
+This extends selection, not the mathematical equality interface. It requires
+both `--additional-axioms` and `--heap-free-lambda-facts`. Unknown bounds,
+reference-containing source domains and unsupported child expressions retain
+the conservative rule. No assertion that an arbitrary heap is good and no
+new global axiom is introduced.
+
+The regression `git-issues/git-issue-374-all-heaps-comprehensions.dfy` additionally
+enables `--set-comprehension-emptiness` for the empty-image/universal comparison.
+It checks finite/infinite sets and maps, general-map preconditions, guarded images,
+captured reference sequences, allocation-independent generic binders and binary
+arrows under both resolvers. The negative input retains invalid range, image
+and key calls, insufficient frames, colliding map keys, different preconditions
+and results, refined fields and snapshots. Two live `assert false` controls
+follow established equality and valid applications. Independent C# and
+JavaScript runs check finite set/map results before and after field updates.
+Real-substitution unit tests cover all four comprehension kinds with both
+resolvers and both generic allocation characteristics, including missing bounds
+and excluded child expressions.
+
+General-map domain simplification to an unrelated arithmetic formula is not
+made automatic by this selection; the regression uses equivalent map
+preconditions whose existing encodings suffice. Broader calls and fields,
+automatic heap-reading equality/restriction, API packaging and full M1/M2
+qualification remain separate.
 
 ### Collection-valued heap-reading results (issue 374)
 

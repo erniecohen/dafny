@@ -153,4 +153,60 @@ public class AllHeapsLambdaTests {
     Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
     quantifier.Bounds = bounds;
   }
+
+  [Theory]
+  [InlineData(false, false, "set")]
+  [InlineData(false, false, "iset")]
+  [InlineData(false, false, "map")]
+  [InlineData(false, false, "imap")]
+  [InlineData(false, true, "set")]
+  [InlineData(false, true, "iset")]
+  [InlineData(false, true, "map")]
+  [InlineData(false, true, "imap")]
+  [InlineData(true, false, "set")]
+  [InlineData(true, false, "iset")]
+  [InlineData(true, false, "map")]
+  [InlineData(true, false, "imap")]
+  [InlineData(true, true, "set")]
+  [InlineData(true, true, "iset")]
+  [InlineData(true, true, "map")]
+  [InlineData(true, true, "imap")]
+  public async Task ComprehensionsRetainSourceBounds(bool refresh, bool noReferences, string kind) {
+    var characteristic = noReferences ? "(!new)" : "";
+    var isMap = kind is "map" or "imap";
+    var result = isMap ? $"{kind}<T, int>" : $"{kind}<T>";
+    var image = isMap ? "t := c.x" : "t";
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync($$"""
+      class Cell { var x: int
+        var n: nat }
+      ghost function F<T{{characteristic}}>(c: Cell, values: seq<T>): () ~> {{result}} {
+        () reads c => {{kind}} t: T | t in values && c.x > 0 :: {{image}}
+      }
+      ghost function Refined(c: Cell, values: seq<int>): () ~> {{kind}}<{{(isMap ? "int, int" : "int")}}> {
+        () reads c => {{kind}} t: int | t in values :: {{(isMap ? "t := c.n" : "c.n")}}
+      }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>().ToList();
+    var function = functions.Single(function => function.Name == "F");
+    var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+    Assert.Equal(noReferences, BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+    var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+      new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+    var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
+    Assert.Equal(noReferences, BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+    var comprehension = Assert.IsAssignableFrom<ComprehensionExpr>(instantiated.Body.Resolved);
+    Assert.Same(DafnyType.Int, comprehension.BoundVars.Single().Type);
+    var bounds = comprehension.Bounds;
+    comprehension.Bounds = null;
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+    comprehension.Bounds = [];
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+    comprehension.Bounds = bounds;
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
+      Assert.IsType<LambdaExpr>(functions.Single(function => function.Name == "Refined").Body!.Resolved)));
+  }
+
 }
