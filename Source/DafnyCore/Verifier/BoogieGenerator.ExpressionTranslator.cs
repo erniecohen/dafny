@@ -1549,14 +1549,15 @@ namespace Microsoft.Dafny {
           substitution, new Substituter(null, substitution, new Dictionary<TypeParameter, Type>()), types, allocated);
       }
 
-      private FiniteSetView BuildBoxedReadsFootprint(IOrigin tok, List<FrameExpression> reads) {
+      private FiniteSetView BuildBoxedReadsFootprint(LambdaExpr e, List<FrameExpression> reads) {
+        var tok = GetToken(e);
         var bvar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
           BoogieGenerator.CurrentIdGenerator.FreshId("$reads#"), Predef.BoxType));
         var box = new Boogie.IdentifierExpr(tok, bvar);
         var reference = BoogieGenerator.FunctionCall(tok, BuiltinFunction.Unbox, Predef.RefType, box);
         var body = BplAnd(BoogieGenerator.MkIsBox(box, BoogieGenerator.program.SystemModuleManager.ObjectQ()),
           BoogieGenerator.InRWClause_Aux(tok, reference, box, null, reads, false, this, null, null,
-            materializeFiniteSets: true));
+            materializeFiniteSets: true, useSequenceContains: BoogieGenerator.LambdaFactsInArbitraryHeap(e)));
         return FiniteView(tok, new Boogie.LambdaExpr(tok, [], [bvar], null, body));
       }
 
@@ -1583,7 +1584,7 @@ namespace Microsoft.Dafny {
           requires = BplAnd(requires, BplImp(et.CanCallAssumption(range), et.TrExpr(range)));
         }
         var reads = e.Reads.Expressions.ConvertAll(environment.Substituter.SubstFrameExpr);
-        var footprint = et.BuildBoxedReadsFootprint(GetToken(e), reads);
+        var footprint = et.BuildBoxedReadsFootprint(e, reads);
         return new Boogie.LambdaExpr(GetToken(e), [], environment.LayerBinders, null,
           BoogieGenerator.FunctionDomainTags
             // With domain tags (issue 374), the handle records its parameters' declared types.
@@ -1679,7 +1680,7 @@ namespace Microsoft.Dafny {
         foreach (var frame in reads) {
           readsFacts = BplAnd(readsFacts, et.CanCallAssumption(frame.E, lambdaOptions));
         }
-        var footprintFact = et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(GetToken(e), reads));
+        var footprintFact = et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(e, reads));
         if (reads.Count != 0) {
           readsFacts = BplAnd(readsFacts, BplImp(et.FiniteReadsSupport(reads), footprintFact));
         }

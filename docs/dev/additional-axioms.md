@@ -2050,11 +2050,12 @@ source range equation, not an assertion that arbitrary heaps are good or that
 captures or arguments are allocated. It does not replace the all-heaps premise
 by agreement in observable states.
 
-Selection is deliberately conservative. Reads clauses are limited to references
-and finite sets. Infinite reference sets and function-valued frames can need a
-finite allocation universe, which arbitrary non-good heaps do not supply.
-Sequence frames retain their existing collection-to-footprint treatment; its
-stronger source checks are not extended here. Plain `int`, `real` and `bool` mutable
+Selection is deliberately conservative. Reads clauses support references,
+finite sets and the reference sequences described below. Infinite reference sets
+and function-valued frames can need a finite allocation universe, which arbitrary
+non-good heaps do not supply.
+The sequence-frame extension below preserves their finite collection-to-footprint
+meaning while strengthening their source checks. Plain `int`, `real` and `bool` mutable
 fields have total native unboxings even in a non-good heap; refined or
 reference-bearing fields do not supply source membership there. Heap-independent
 static calls are eligible only with reference-free source signatures and actual
@@ -2175,6 +2176,61 @@ made automatic by this selection; the regression uses equivalent map
 preconditions whose existing encodings suffice. Broader calls and fields,
 automatic heap-reading equality/restriction, API packaging and full M1/M2
 qualification remain separate.
+
+### Sequence reads frames in all-heaps source introduction (issue 374)
+
+The source selector above previously rejected sequence reads frames, so a lambda
+with `reads [c]` could not recover its declared precondition at every heap even
+when `reads {c}` supplied the same footprint. The missing premise is still the
+checked child permissions and range equation under the full `Pointwise` heap
+domain, rather than an extensionality axiom.
+
+For a typed sequence `s` of length `n`, its boxed reads footprint is the set of
+correctly typed reference boxes equal to `s[i]` for some `0 <= i < n`. This is
+an intersection with the finite image of the `n` indices. It is therefore finite
+in every translated heap, without requiring the elements to be allocated or the
+heap to be good. Repeated elements do not change that image. This is precisely
+the existing sequence branch of the reads-clause translation and the finite
+view used by lambda selectors; no new footprint representation is needed.
+
+The existing prelude defines `Seq#Contains(s, x)` as exactly the bounded-index
+existential used by the ordinary sequence-frame translation. The selected
+lambda's source frame and boxed reads footprint use that membership predicate
+instead: its existing build/append/index instances expose the same relation
+without relying on witness guessing. This rewrite changes neither membership
+nor finiteness, adds no axiom, and is confined to eligible all-heaps lambdas.
+Ordinary translations and excluded source shapes keep their original encoding.
+
+The extension admits sequence frames only when the frame expression and every
+other lambda child pass the existing arbitrary-heap expression restrictions.
+The existing stronger well-formedness check checks the frame expression and
+its own reads before the range, followed by the range, guarded body and result
+constraints, all in the same arbitrary heap and without formal allocation.
+Its checked permissions and the independently finite sequence footprint can
+therefore be exported under the existing argument-type and source-family
+guards, including where the precondition is false. Capture type facts, exact
+domains and the complete all-heaps precondition/reads/results premise remain
+unchanged. Both `--additional-axioms` and `--heap-free-lambda-facts` are required.
+
+Infinite sets and function-valued frames still need a separate argument; a
+heap's allocation universe is not assumed finite here. Refined/generic or
+reference-bearing mutable fields, allocation observations and unsupported calls
+are not admitted by accepting a sequence frame. Substitution must not turn an
+unsupported frame expression into a newly checked source expression. This
+introduces no global axiom or assertion that arbitrary heaps are good.
+
+The regression establishes the full `Pointwise` premise for captured and formal
+sequence frames, duplicates and null, mixed frames, empty domains, scalar-field
+quantifiers and generic unused arguments. It also compares independent C# and
+JavaScript executions before and after field updates. A slice example supplies
+an explicit concrete index witness to the existing slice-membership axiom;
+this extension does not guarantee automatic instantiation for arbitrary slices.
+Negative controls retain frame bounds, child-call permissions, exact reads,
+preconditions and results, and arbitrary-heap result constraints. Two live
+`assert false` controls follow successful extensionality and application proofs.
+Selection tests retain unsupported child expressions after substitution. The
+encoding oracle checks the unrestricted source heap and native membership in
+the actual boxed footprints; disabled and excluded cases compare Boogie text.
 
 ### Collection-valued heap-reading results (issue 374)
 
