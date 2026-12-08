@@ -1866,7 +1866,7 @@ not establish inequality. Supported source lambdas can additionally use
 `--heap-free-lambda-facts` with `--additional-axioms`: the verifier checks them
 under the unrestricted heap domain before exporting the corresponding facts.
 Universal and existential quantifiers and set/map comprehensions over
-allocation-independent domains are supported; source-bound provenance keeps reference-containing generic binders
+allocation-independent domains and sequence reads frames are supported; source-bound provenance keeps reference-containing generic binders
 excluded even after instantiation.
 See [the checked introduction rule](../dev/additional-axioms.md#checked-all-heaps-source-introduction-issue-374)
 for its conservative expression and call restrictions.
