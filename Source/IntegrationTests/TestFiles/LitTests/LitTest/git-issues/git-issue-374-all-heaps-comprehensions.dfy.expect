@@ -1,0 +1,126 @@
+
+Dafny program verifier finished with 16 verified, 0 errors
+
+Dafny program verifier finished with 11 verified, 0 errors
+git-issue-374-all-heaps-comprehensions.dfy(18,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions.dfy(24,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(29,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(39,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(56,42): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(74,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 4 verified, 7 errors
+git-issue-374-all-heaps-comprehensions.dfy(18,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions.dfy(19,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(19,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(24,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(24,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(24,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(29,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(29,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(29,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(34,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(34,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(34,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(39,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(39,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(39,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(44,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(44,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(44,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(49,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(49,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(49,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(56,42): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(56,42): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(56,42): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(61,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(61,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(61,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(66,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(74,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(74,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-comprehensions.dfy(74,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 33 errors
+git-issue-374-all-heaps-comprehensions-negative.dfy(7,63): Error: function precondition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(4,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(10,64): Error: function precondition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(4,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(13,64): Error: key expressions might be referring to the same value
+git-issue-374-all-heaps-comprehensions-negative.dfy(13,64): Error: function precondition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(4,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(16,70): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-comprehensions-negative.dfy(19,59): Error: key expressions might be referring to the same value
+git-issue-374-all-heaps-comprehensions-negative.dfy(24,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(29,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(34,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(40,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(49,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(56,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 12 errors
+git-issue-374-all-heaps-comprehensions-negative.dfy(7,63): Error: function precondition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(4,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(10,64): Error: function precondition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(4,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(13,64): Error: key expressions might be referring to the same value
+git-issue-374-all-heaps-comprehensions-negative.dfy(13,64): Error: function precondition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(4,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-comprehensions-negative.dfy(16,70): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-comprehensions-negative.dfy(19,59): Error: key expressions might be referring to the same value
+git-issue-374-all-heaps-comprehensions-negative.dfy(24,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(29,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(34,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(40,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(49,2): Error: assertion might not hold
+git-issue-374-all-heaps-comprehensions-negative.dfy(56,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 12 errors
+
+Dafny program verifier did not attempt verification
+1 1 4
+
+Dafny program verifier did not attempt verification
+1 1 4

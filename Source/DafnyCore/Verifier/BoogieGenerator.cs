@@ -2508,7 +2508,8 @@ namespace Microsoft.Dafny {
     }
 
     public void DefineFrame(IOrigin/*!*/ tok, Boogie.IdentifierExpr frameIdentifier, List<FrameExpression/*!*/>/*!*/ frameClause,
-      BoogieStmtListBuilder/*!*/ builder, Variables localVariables, string name, ExpressionTranslator/*?*/ etran = null) {
+      BoogieStmtListBuilder/*!*/ builder, Variables localVariables, string name,
+      ExpressionTranslator/*?*/ etran = null, bool useSequenceContains = false) {
       Contract.Requires(tok != null);
       Contract.Requires(frameIdentifier != null);
       Contract.Requires(frameIdentifier.Type != null);
@@ -2532,7 +2533,9 @@ namespace Microsoft.Dafny {
       Bpl.IdentifierExpr f = new Bpl.IdentifierExpr(tok, fVar);
       Bpl.Expr oNotNull = Bpl.Expr.Neq(o, Predef.Null);
       Bpl.Expr ante = BplAnd(oNotNull, etran.IsAlloced(tok, o));
-      Bpl.Expr consequent = InRWClause(tok, o, f, frameClause, etran, null, null);
+      Bpl.Expr consequent = useSequenceContains
+        ? InRWClause_Aux(tok, o, Box(tok, o), f, frameClause, false, etran, null, null, useSequenceContains: true)
+        : InRWClause(tok, o, f, frameClause, etran, null, null);
       Bpl.Expr lambda = new Bpl.LambdaExpr(tok, [], [oVar, fVar], null,
                                            BplImp(ante, consequent));
 
@@ -2738,7 +2741,7 @@ namespace Microsoft.Dafny {
     Bpl.Expr InRWClause_Aux(IOrigin tok, Bpl.Expr o, Bpl.Expr boxO, Bpl.Expr f, List<FrameExpression> rw, bool usedInUnchanged,
                         ExpressionTranslator etran,
                         Expression receiverReplacement, Dictionary<IVariable, Expression> substMap,
-                        bool materializeFiniteSets = false, Bpl.Expr canonicalBoxGuard = null) {
+                        bool materializeFiniteSets = false, Bpl.Expr canonicalBoxGuard = null, bool useSequenceContains = false) {
       Contract.Requires(tok != null);
       Contract.Requires(o != null);
       Contract.Requires(boxO != null);
@@ -2824,6 +2827,11 @@ namespace Microsoft.Dafny {
         } else if (eType is MultiSetType multisetType) {
           // e[Box(o)] > 0
           disjunct = etran.TrInMultiSet_Aux(tok, o, boxO, e, true);
+        } else if (eType is SeqType sequenceType && useSequenceContains && sequenceType.Arg.IsRefType) {
+          // The prelude defines Contains by the same bounded-index existential.
+          // Use its membership term for selected all-heaps lambda frames so its
+          // native index/build/append axioms can instantiate without guessing a witness.
+          disjunct = FunctionCall(tok, BuiltinFunction.SeqContains, null, etran.TrExpr(e), boxO);
         } else if (eType is SeqType seqType) {
           // (exists i: int :: 0 <= i && i < Seq#Length(e) && Seq#Index(e,i) == Box(o))
           Bpl.Variable iVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$i", Bpl.Type.Int));
@@ -4110,7 +4118,7 @@ namespace Microsoft.Dafny {
       return e.Reads.Expressions.Count != 0 &&
         e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression) &&
         e.Reads.Expressions.All(frame => frame.E.Type.IsRefType ||
-          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true });
+          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true });
     }
 
     private static bool IsUnrefinedHeapScalar(Type type) {
@@ -4130,6 +4138,13 @@ namespace Microsoft.Dafny {
           function.Ins.All(formal => !formal.Type.MayShowReferences) &&
           !call.Type.MayShowReferences && call.Args.All(argument => !argument.Type.MayShowReferences):
           break;
+        case ComprehensionExpr comprehension when
+          comprehension is QuantifierExpr or SetComprehension or MapComprehension &&
+          HasHeapIndependentComprehensionDomain(comprehension):
+          // The source and instantiated bound domains do not observe allocation.
+          // Check all children (including map keys, attributes and split quantifiers) below
+          // in the same arbitrary heap as the enclosing lambda.
+          break;
         case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
           break;
         case UnaryOpExpr { Op: UnaryOpExpr.Opcode.Not or UnaryOpExpr.Opcode.Cardinality or UnaryOpExpr.Opcode.Lit }:
@@ -4138,7 +4153,7 @@ namespace Microsoft.Dafny {
           break;
         default:
           // In particular: old/labeled heaps, allocation, refined or generic
-          // fields, binders, nested lambdas, higher-order and reference calls.
+          // fields, allocation-sensitive binders, nested lambdas, higher-order and reference calls.
           return false;
       }
       return e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression);

@@ -2050,16 +2050,17 @@ source range equation, not an assertion that arbitrary heaps are good or that
 captures or arguments are allocated. It does not replace the all-heaps premise
 by agreement in observable states.
 
-Selection is deliberately conservative. Reads clauses are limited to references
-and finite sets. Infinite reference sets and function-valued frames can need a
-finite allocation universe, which arbitrary non-good heaps do not supply.
-Sequence frames retain their existing collection-to-footprint treatment; its
-stronger source checks are not extended here. Plain `int`, `real` and `bool` mutable
+Selection is deliberately conservative. Reads clauses support references,
+finite sets and the reference sequences described below. Infinite reference sets
+and function-valued frames can need a finite allocation universe, which arbitrary
+non-good heaps do not supply.
+The sequence-frame extension below preserves their finite collection-to-footprint
+meaning while strengthening their source checks. Plain `int`, `real` and `bool` mutable
 fields have total native unboxings even in a non-good heap; refined or
 reference-bearing fields do not supply source membership there. Heap-independent
 static calls are eligible only with reference-free source signatures and actual
 arguments, so their existing argument-allocation assumptions are trivial.
-Old/labeled heaps, allocation observations, nested lambdas, comprehensions,
+Old/labeled heaps, allocation observations, nested lambdas,
 statement expressions, higher-order applications and other calls retain the
 old rule. Source types as well as instantiated types are inspected so generic
 substitution cannot newly license a check that the original lambda never had.
@@ -2107,6 +2108,156 @@ becomes a bitvector after substitution. A non-good heap need not satisfy such
 source refinements. This admission remains gated by both `--additional-axioms`
 and `--heap-free-lambda-facts`, and adds no automatic equality rule or change to
 the full all-heaps `Pointwise` premise.
+
+### Allocation-independent quantifiers in all-heaps source introduction (issue 374)
+
+The scalar-field rule above previously excluded every quantifier, so it could
+not recover a lambda's declared quantified precondition at arbitrary heaps.
+For example, `forall i | 0 <= i < |xs| :: xs[i] > c.x` and the negation of
+the corresponding existential express the same precondition, but their source
+permissions and necessary range equations retained good-heap/allocation guards.
+Those guarded equations do not establish all-heaps `Pointwise`.
+
+The extension admits only universal and existential quantifiers whose resolved
+bounds pass the existing allocation-independent domain check. That check
+requires both the instantiated bound type and the preserved source-bound type
+to be reference-free, or a bound kind that can originate only at such a type.
+The range, term, attributes and split quantifiers must recursively satisfy the
+same arbitrary-heap expression restrictions as the surrounding lambda.
+Reference-containing binders and unknown bound metadata remain excluded.
+Collection comprehensions are covered by the extension below.
+
+Derivation: the quantifier's typed domain is independent of allocation, so its
+ordinary bound-variable allocation premise is trivial, even when the heap is
+not good. Its range and term are checked by the existing quantifier
+well-formedness rule in the enclosing lambda's arbitrary heap. Their checked
+permissions therefore hold for every typed bound value in that same heap;
+universal introduction supplies exactly the quantifier's child permissions.
+The enclosing lambda then recovers its range by the existing checked rule,
+with no additional good-heap, heap-succession or capture-allocation premise.
+No assertion that an arbitrary heap is good and no new global axiom is needed.
+Source-bound provenance prevents substitution from granting permissions that
+the original generic lambda never checked.
+
+The regression `git-issues/git-issue-374-all-heaps-quantifiers.dfy` checks
+universal/existential duals in preconditions and boolean results, captured
+reference sequences indexed by integers, guarded calls, multiple binders,
+binary arrows and boolean domains under both resolvers. Its negative input
+retains invalid quantified calls, missing frames, different preconditions,
+reads and results, refined fields, snapshots and result constraints. Two live
+`assert false` controls follow proved equality and valid applications.
+C# and JavaScript independently exercise the compiled finite quantifiers
+before and after field updates. Translation controls retain both option gates,
+excluded-shape identity and the unrestricted checked heap domain.
+
+This selection does not make arbitrary quantified equivalences automatic.
+Every source and split quantifier must retain recognized bound metadata;
+otherwise the previous rule is kept. Alternating nested quantifier proofs can
+still require further encoding work. Broader call
+and field admission, automatic heap-reading equality/restriction, precompiled
+API packaging and the full M1/M2 qualification remain separate.
+
+### Allocation-independent comprehensions in all-heaps source introduction (issue 374)
+
+The quantified introduction rule previously rejected set and map comprehensions.
+Consequently, a scalar-field-reading source lambda whose precondition uses an
+empty image set cannot establish the full `Pointwise` premise, even when its
+precondition is equivalent to an admitted universal quantifier. The missing
+fact is the comprehension's child permissions at every heap, rather than an
+extensionality axiom or a restriction of the heap domain.
+
+The same checked rule applies to finite and infinite set/map comprehensions
+whose bound domains are allocation-independent. Preserve both source and
+instantiated bound types, and recursively check the range, image, general-map
+key and attributes against the existing arbitrary-heap expression restrictions.
+For a fixed arbitrary heap, allocation premises for reference-free bound values
+are trivial. The existing well-formedness check proves the range permissions
+for every such value, and the key/image permissions when the range holds.
+Universal introduction supplies precisely the comprehension's child permissions
+in that heap. Finite-image obligations and the general-map collision check
+remain in that same heap; no finiteness or key uniqueness is assumed without
+its existing check. The surrounding lambda's checked rule can then recover its
+range and result equations without a good-heap or capture-allocation guard.
+
+This extends selection, not the mathematical equality interface. It requires
+both `--additional-axioms` and `--heap-free-lambda-facts`. Unknown bounds,
+reference-containing source domains and unsupported child expressions retain
+the conservative rule. No assertion that an arbitrary heap is good and no
+new global axiom is introduced.
+
+The regression `git-issues/git-issue-374-all-heaps-comprehensions.dfy` additionally
+enables `--set-comprehension-emptiness` for the empty-image/universal comparison.
+It checks finite/infinite sets and maps, general-map preconditions, guarded images,
+captured reference sequences, allocation-independent generic binders and binary
+arrows under both resolvers. The negative input retains invalid range, image
+and key calls, insufficient frames, colliding map keys, different preconditions
+and results, refined fields and snapshots. Two live `assert false` controls
+follow established equality and valid applications. Independent C# and
+JavaScript runs check finite set/map results before and after field updates.
+Real-substitution unit tests cover all four comprehension kinds with both
+resolvers and both generic allocation characteristics, including missing bounds
+and excluded child expressions.
+
+General-map domain simplification to an unrelated arithmetic formula is not
+made automatic by this selection; the regression uses equivalent map
+preconditions whose existing encodings suffice. Broader calls and fields,
+automatic heap-reading equality/restriction, API packaging and full M1/M2
+qualification remain separate.
+
+### Sequence reads frames in all-heaps source introduction (issue 374)
+
+The source selector above previously rejected sequence reads frames, so a lambda
+with `reads [c]` could not recover its declared precondition at every heap even
+when `reads {c}` supplied the same footprint. The missing premise is still the
+checked child permissions and range equation under the full `Pointwise` heap
+domain, rather than an extensionality axiom.
+
+For a typed sequence `s` of length `n`, its boxed reads footprint is the set of
+correctly typed reference boxes equal to `s[i]` for some `0 <= i < n`. This is
+an intersection with the finite image of the `n` indices. It is therefore finite
+in every translated heap, without requiring the elements to be allocated or the
+heap to be good. Repeated elements do not change that image. This is precisely
+the existing sequence branch of the reads-clause translation and the finite
+view used by lambda selectors; no new footprint representation is needed.
+
+The existing prelude defines `Seq#Contains(s, x)` as exactly the bounded-index
+existential used by the ordinary sequence-frame translation. The selected
+lambda's source frame and boxed reads footprint use that membership predicate
+instead: its existing build/append/index instances expose the same relation
+without relying on witness guessing. This rewrite changes neither membership
+nor finiteness, adds no axiom, and is confined to eligible all-heaps lambdas.
+Ordinary translations and excluded source shapes keep their original encoding.
+
+The extension admits sequence frames only when the frame expression and every
+other lambda child pass the existing arbitrary-heap expression restrictions.
+The existing stronger well-formedness check checks the frame expression and
+its own reads before the range, followed by the range, guarded body and result
+constraints, all in the same arbitrary heap and without formal allocation.
+Its checked permissions and the independently finite sequence footprint can
+therefore be exported under the existing argument-type and source-family
+guards, including where the precondition is false. Capture type facts, exact
+domains and the complete all-heaps precondition/reads/results premise remain
+unchanged. Both `--additional-axioms` and `--heap-free-lambda-facts` are required.
+
+Infinite sets and function-valued frames still need a separate argument; a
+heap's allocation universe is not assumed finite here. Refined/generic or
+reference-bearing mutable fields, allocation observations and unsupported calls
+are not admitted by accepting a sequence frame. Substitution must not turn an
+unsupported frame expression into a newly checked source expression. This
+introduces no global axiom or assertion that arbitrary heaps are good.
+
+The regression establishes the full `Pointwise` premise for captured and formal
+sequence frames, duplicates and null, mixed frames, empty domains, scalar-field
+quantifiers and generic unused arguments. It also compares independent C# and
+JavaScript executions before and after field updates. A slice example supplies
+an explicit concrete index witness to the existing slice-membership axiom;
+this extension does not guarantee automatic instantiation for arbitrary slices.
+Negative controls retain frame bounds, child-call permissions, exact reads,
+preconditions and results, and arbitrary-heap result constraints. Two live
+`assert false` controls follow successful extensionality and application proofs.
+Selection tests retain unsupported child expressions after substitution. The
+encoding oracle checks the unrestricted source heap and native membership in
+the actual boxed footprints; disabled and excluded cases compare Boogie text.
 
 ### Collection-valued heap-reading results (issue 374)
 
