@@ -598,7 +598,7 @@ public partial class BoogieGenerator {
       var pointwise = heapReading ? HeapAgreement(tok, arity, types, fn, g)
         : partial ? PartialAgreement(tok, arity, types, fn, g)
         : BplForall(boxVars, new Bpl.Trigger(tok, true, [fx], new Bpl.Trigger(tok, true, [gx])),
-          BplImp(inDomain, Bpl.Expr.Eq(fx, gx)));
+          BplImp(inDomain, FunctionResultEqual(tok, arity, fx, gx)));
       if (kind == "pointwise") {
         // Deliberately no allocation antecedent: this is agreement on the whole
         // mathematical product, including arguments not allocated in any current heap.

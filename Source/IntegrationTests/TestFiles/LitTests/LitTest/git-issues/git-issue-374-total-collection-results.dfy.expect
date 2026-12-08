@@ -1,0 +1,55 @@
+
+Dafny program verifier finished with 15 verified, 0 errors
+
+Dafny program verifier finished with 15 verified, 0 errors
+git-issue-374-total-collection-results.dfy(17,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(24,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(31,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(38,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(46,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(52,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(58,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(64,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(70,1): Error: assertion might not hold
+git-issue-374-total-collection-results.dfy(86,24): Error: a precondition for this call could not be proved
+git-issue-374-total-collection-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-total-collection-results.dfy(87,24): Error: a precondition for this call could not be proved
+git-issue-374-total-collection-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-total-collection-results.dfy(88,24): Error: a precondition for this call could not be proved
+git-issue-374-total-collection-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 12 errors
+git-issue-374-total-collection-results-negative.dfy(7,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(12,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(17,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(22,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(27,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(32,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(38,38): Error: a precondition for this call could not be proved
+git-issue-374-total-collection-decls.dfy(17,23): Related location: this is the precondition that could not be proved
+git-issue-374-total-collection-results-negative.dfy(43,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(51,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(59,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(67,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 11 errors
+git-issue-374-total-collection-results-negative.dfy(7,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(12,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(17,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(22,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(27,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(32,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(38,38): Error: a precondition for this call could not be proved
+git-issue-374-total-collection-decls.dfy(17,23): Related location: this is the precondition that could not be proved
+git-issue-374-total-collection-results-negative.dfy(43,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(51,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(59,1): Error: assertion might not hold
+git-issue-374-total-collection-results-negative.dfy(67,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 11 errors
+
+Dafny program verifier did not attempt verification
+3 3 2 1
+
+Dafny program verifier did not attempt verification
+3 3 2 1
