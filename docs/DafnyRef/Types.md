@@ -1834,12 +1834,14 @@ Equality does not authorize a call outside the common precondition. See the
 for the checked interface and its scope.
 
 The hidden, default-off `--function-collection-results` option, together with
-`--additional-axioms`, can expose existing set/map equality rules while checking
-this heap-independent partial-function `Pointwise` premise. It preserves boxed
-Leibniz equality, exact domains and preconditions; it does not authorize calls
-outside the common precondition. Finite/infinite sets and maps are supported.
+`--additional-axioms`, can expose existing collection equality rules while checking
+the heap-independent partial-function or heap-reading `Pointwise` premise. It
+preserves boxed Leibniz equality, exact domains and preconditions; it does not authorize calls
+outside the common precondition. Finite/infinite sets and maps, sequences and
+multisets are supported.
 Source lambdas requiring full-domain facts still need `--heap-free-lambda-facts`.
-See the [encoding argument](../dev/additional-axioms.md#collection-valued-partial-function-results).
+See the [encoding argument](../dev/additional-axioms.md#collection-valued-partial-function-results)
+and its [sequence/multiset extension](../dev/additional-axioms.md#sequence-and-multiset-function-results-issue-374).
 
 The hidden, default-off `--set-comprehension-emptiness` option, together with
 `--additional-axioms`, can translate equality of a supported set comprehension

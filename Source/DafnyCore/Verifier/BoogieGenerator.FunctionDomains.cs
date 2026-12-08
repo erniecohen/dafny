@@ -310,7 +310,8 @@ public partial class BoogieGenerator {
       BplForall(vars, BplTrigger(eq), BplIff(eq, Bpl.Expr.Eq(x, y))), "boxed function result equality"));
     foreach (var (type, equality) in new[] {
                (Predef.SetType, BuiltinFunction.SetEqual), (Predef.ISetType, BuiltinFunction.ISetEqual),
-               (Predef.MapType, BuiltinFunction.MapEqual), (Predef.IMapType, BuiltinFunction.IMapEqual)
+               (Predef.MapType, BuiltinFunction.MapEqual), (Predef.IMapType, BuiltinFunction.IMapEqual),
+               (Predef.SeqType, BuiltinFunction.SeqEqual), (Predef.MultiSetType, BuiltinFunction.MultiSetEqual)
              }) {
       var cx = ApplyUnbox(tok, x, type);
       var cy = ApplyUnbox(tok, y, type);
@@ -358,7 +359,8 @@ public partial class BoogieGenerator {
     var gr = Select(Reads(arity), setType, g);
     var inDomain = BplAnd(boxes.Zip(types.Take(arity), (bx, a) => MkIs(bx, a, true)));
     var agreement = BplAnd(BplIff(fp, gp),
-      BplAnd(FunctionCall(tok, BuiltinFunction.SetEqual, null, fr, gr), BplImp(fp, Bpl.Expr.Eq(fx, gx))));
+      BplAnd(FunctionCall(tok, BuiltinFunction.SetEqual, null, fr, gr),
+        BplImp(fp, FunctionResultEqual(tok, arity, fx, gx))));
     return BplForall(vars, new Bpl.Trigger(tok, true, [fp], new Bpl.Trigger(tok, true, [gp],
       new Bpl.Trigger(tok, true, [fr], new Bpl.Trigger(tok, true, [gr],
         new Bpl.Trigger(tok, true, [fx], new Bpl.Trigger(tok, true, [gx])))))),
