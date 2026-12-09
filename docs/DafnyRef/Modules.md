@@ -1273,7 +1273,13 @@ that a later stage would have to reject:
   For extern instance methods and fields,
   linkage uses the receiver and the second extern name; the first argument does
   not select a different receiver. Extern functions retain their existing qualified
-  call convention. Qualified constructor members or static fields, imported
+  call convention. In group members and their concrete refinements, a static
+  field or module constant with `{:extern "Owner.Path", "name"}` reads
+  `Owner.Path.name`, independently of its enclosing type's owner. Generic
+  static constants retain the ordinary descriptor-argument convention. The native
+  owner must exist before the read; it is neither copied nor initialized by this
+  binding. Qualified static constants on traits remain unsupported.
+  Qualified constructor members, imported
   receiver members without an extern owner, and refinements containing other extern type kinds remain
   unsupported. Selected acyclic ancestors obey the same linkage restrictions.
   See the

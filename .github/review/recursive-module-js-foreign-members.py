@@ -153,9 +153,9 @@ new Function('require', '"use strict";\\n' + program)(require);
              'function {:extern "Qualified.Owner", "Read"} Read(): int reads this').replace(
              'static method {:extern} Make', 'static method {:extern "Qualified.Owner.Box", "Make"} Make'),
          'receiver-based or unqualified extern members in an extern type or module'),
-        ('qualified-static-field', text.replace('var {:extern "Ignored.Owner", "number"} Number: int',
-             'var {:extern "Ignored.Owner", "number"} Number: int\n    static const {:extern "Ignored.Owner", "number"} StaticNumber: int'),
-         'qualified extern fields to be instance fields'),
+        ('qualified-static-trait-field', text.replace('module A {',
+             'module A { trait StaticTrait { static const {:extern "Ignored.Owner", "number"} StaticNumber: int }'),
+         'qualified extern static fields on traits'),
         ('missing-owner', text.replace('module {:extern "ForeignB", "./ForeignB.js"} B', 'module B'),
          'an extern module or a two-argument type owner'),
     ]:
