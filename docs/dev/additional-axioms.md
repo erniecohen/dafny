@@ -2051,8 +2051,8 @@ captures or arguments are allocated. It does not replace the all-heaps premise
 by agreement in observable states.
 
 Selection is deliberately conservative. Reads clauses support references,
-finite sets and the reference sequences described below. Infinite reference sets
-and function-valued frames can need a finite allocation universe, which arbitrary
+finite sets and the reference sequences and multisets described below. Infinite
+reference sets and function-valued frames can need a finite allocation universe, which arbitrary
 non-good heaps do not supply.
 The sequence-frame extension below preserves their finite collection-to-footprint
 meaning while strengthening their source checks. Plain `int`, `real` and `bool` mutable
@@ -2258,6 +2258,52 @@ preconditions and results, and arbitrary-heap result constraints. Two live
 Selection tests retain unsupported child expressions after substitution. The
 encoding oracle checks the unrestricted source heap and native membership in
 the actual boxed footprints; disabled and excluded cases compare Boogie text.
+
+### Finite multiset reads frames in all-heaps source introduction (issue 374)
+
+The missing premise for a lambda with a multiset reads frame is the same
+checked arbitrary-heap child permissions and range equation supplied for the
+finite frames above. Accepting a bag must not assume that its elements are
+allocated in that heap, or change multiplicity-sensitive results into sets.
+
+For a typed multiset `m`, the existing reads translation selects a reference
+box exactly when its multiplicity in `m` is positive. The multiset typing
+predicate supplies nonnegative multiplicities. The prelude gives every multiset
+a nonnegative integer cardinality and specifies that removing an element
+subtracts its multiplicity while preserving other multiplicities. Removing
+distinct positive entries therefore decreases cardinality by at least one at
+each step: there can be at most `Card(m)` such entries. This finite-support
+argument uses no heap goodness or allocation. Intersecting the support with
+the typed reference boxes is finite as well. Thus the existing boxed reads view
+and its finite-support fact apply in every translated heap. Multiplicity affects bag
+operations and results, but only positive membership affects the footprint.
+The existing multiset translation needs no replacement membership predicate.
+
+Selection may therefore admit reference-multiset frames when the existing
+arbitrary-heap restrictions accept every child. Finite set/sequence-to-multiset
+formation is a pure finite collection construction: checking its argument in
+the same arbitrary heap justifies its existing native translation without an
+allocation premise. Its children retain the same recursive restrictions.
+The source check still checks frame definedness before the precondition,
+then the precondition, guarded body and result constraint in that same heap.
+The exported facts retain argument typing, source provenance and the existing
+option gates. Exact domains, complete all-heaps agreement, false-precondition
+reads agreement and equality are unchanged; no global axiom is added.
+
+Infinite/function-valued frames and unsupported mutable fields or calls remain
+excluded. In particular, turning an unsupported field or call into a multiset
+must not bypass child checking, including after generic substitution.
+
+The regression compares multiset support with set and sequence footprints,
+including duplicates, null, difference, empty preconditions, formal bags and
+pure conversions. Cardinality-dependent results retain their multiplicities;
+a negative equality uses the same support but different multiplicities in the
+results. Frame-index and conversion bounds, invalid calls, missing reads,
+nonidentical preconditions/results and arbitrary-heap result constraints stay
+checked. Three live `assert false` controls follow proved equality and valid
+applications, including a converted frame. Independent C# and JavaScript
+executions check fixed results before and after a field update. The eligibility
+tests retain child restrictions under both resolvers and generic substitution.
 
 ### Collection-valued heap-reading results (issue 374)
 

@@ -251,4 +251,46 @@ public class AllHeapsLambdaTests {
     }
   }
 
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task MultisetFramesRetainChildRestrictions(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> { var x: int
+        var n: nat
+        var value: T
+        var objects: seq<Cell<T>>
+        var bag: multiset<Cell<T>>
+        constructor(v: T) { value := v; } }
+      function Identity<T>(t: T): T { t }
+      function Formal(): multiset<Cell<int>> ~> int { (m: multiset<Cell<int>>) reads m => 0 }
+      function Display(c: Cell<int>): () ~> int { () reads multiset{c, c} => c.x }
+      function Sequence(c: Cell<int>): () ~> int { () reads multiset([c]) => c.x }
+      function Set(c: Cell<int>): () ~> int { () reads multiset({c}) => c.x }
+      function Refined(c: Cell<int>): () ~> int { () reads multiset{c} => c.n }
+      function MutableFrame(c: Cell<int>): () ~> int { () reads c.bag => 0 }
+      function MutableConversion(c: Cell<int>): () ~> int { () reads multiset(c.objects) => 0 }
+      function GenericField<T>(c: Cell<T>): () ~> T { () reads multiset{c} => c.value }
+      function GenericCall<T>(cs: seq<Cell<T>>, t: T): () ~> T { () reads multiset(cs) => Identity(t) }
+      ghost function Infinite(): iset<Cell<int>> ~> int { (cs: iset<Cell<int>>) reads cs => 0 }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    Assert.Equal(10, functions.Count);
+    foreach (var function in functions) {
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(function.Name is "Formal" or "Display" or "Sequence" or "Set",
+        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+        Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
+          Assert.IsType<LambdaExpr>(substituter.Substitute(lambda))));
+      }
+    }
+  }
+
 }

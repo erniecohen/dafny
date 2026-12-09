@@ -4118,7 +4118,7 @@ namespace Microsoft.Dafny {
       return e.Reads.Expressions.Count != 0 &&
         e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression) &&
         e.Reads.Expressions.All(frame => frame.E.Type.IsRefType ||
-          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true });
+          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true } or MultiSetType { Arg.IsRefType: true });
     }
 
     private static bool IsUnrefinedHeapScalar(Type type) {
@@ -4144,6 +4144,10 @@ namespace Microsoft.Dafny {
           // The source and instantiated bound domains do not observe allocation.
           // Check all children (including map keys, attributes and split quantifiers) below
           // in the same arbitrary heap as the enclosing lambda.
+          break;
+        case MultiSetFormingExpr forming when
+          forming.E.Type.NormalizeToAncestorType() is SeqType or SetType { Finite: true }:
+          // Finite collection formation observes no allocation; inspect its argument below.
           break;
         case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
           break;
