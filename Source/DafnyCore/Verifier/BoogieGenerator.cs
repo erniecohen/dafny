@@ -4133,6 +4133,12 @@ namespace Microsoft.Dafny {
         case MemberSelectExpr { Member: Field { IsMutable: true } field } select
           when IsUnrefinedHeapScalar(field.Type) && IsUnrefinedHeapScalar(select.Type):
           break;
+        case MemberSelectExpr { Member: SpecialField {
+          SpecialId: SpecialField.ID.Keys or SpecialField.ID.Values or SpecialField.ID.Items
+        } }:
+          // Map projections are pure, including their reference-containing components.
+          // Retain the receiver's arbitrary-heap checks below.
+          break;
         case FunctionCallExpr call when call.Function is { IsStatic: true, ReadsHeap: false } function &&
           function is not TwoStateFunction && !function.ResultType.MayShowReferences &&
           function.Ins.All(formal => !formal.Type.MayShowReferences) &&

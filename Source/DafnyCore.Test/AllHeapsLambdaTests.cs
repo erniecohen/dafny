@@ -12,6 +12,63 @@ public class AllHeapsLambdaTests {
   [Theory]
   [InlineData(false)]
   [InlineData(true)]
+  public async Task MapProjectionsRetainReceiverRestrictions(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> {
+        var x: int
+        var n: nat
+        var value: T
+        var table: map<int, int>
+        constructor(v: T) { value := v; }
+      }
+      datatype Named = Named(Keys: int)
+      function Heap(c: Cell<int>): int reads c { c.x }
+      function Keys(c: Cell<int>): () ~> set<int> { () reads c => map[c.x := 0].Keys }
+      function Values(c: Cell<int>): () ~> set<int> { () reads c => map[0 := c.x].Values }
+      function Items(c: Cell<int>): () ~> set<(int, int)> { () reads c => map[0 := c.x].Items }
+      ghost function IKeys(c: Cell<int>): () ~> iset<int> { () reads c => imap[c.x := 0].Keys }
+      ghost function IValues(c: Cell<int>): () ~> iset<int> { () reads c => imap[0 := c.x].Values }
+      ghost function IItems(c: Cell<int>): () ~> iset<(int, int)> { () reads c => imap[0 := c.x].Items }
+      function Generic<T>(c: Cell<T>, t: T): () ~> set<T> { () reads c => map[c.x := t].Values }
+      function Reference(c: Cell<int>): () ~> set<Cell<int>> { () reads c => map[0 := c].Values }
+      function Nested(c: Cell<int>): () ~> set<set<int>> { () reads c => map[0 := map[c.x := 0].Keys].Values }
+      function Range(c: Cell<int>): () ~> int { () requires c.x in map[c.x := 0].Keys reads c => c.x }
+      function Frame(c: Cell<int>): () ~> int { () reads map[c := 0].Keys => c.x }
+      function Mutable(c: Cell<int>): () ~> set<int> { () reads c => c.table.Keys }
+      function Refined(c: Cell<int>): () ~> set<int> { () reads c => map[c.n := 0].Keys }
+      function GenericField<T>(c: Cell<T>): () ~> set<T> { () reads c => map[0 := c.value].Values }
+      function HeapCall(c: Cell<int>): () ~> set<int> { () reads c => map[Heap(c) := 0].Keys }
+      function Higher(c: Cell<int>, f: int -> int): () ~> set<int> { () reads c => map[f(c.x) := 0].Keys }
+      twostate function Previous(c: Cell<int>): () ~> set<int> { () reads c => map[old(c.x) := 0].Keys }
+      function NotMap(c: Cell<int>, n: Named): () ~> int { () reads c => n.Keys + c.x }
+      function ArrayLength(c: Cell<int>, a: array<int>): () ~> int { () reads c => a.Length + c.x }
+      function Floor(c: Cell<int>, r: real): () ~> int { () reads c => r.Floor + c.x }
+      ghost function InfiniteFrame(c: Cell<int>): () ~> int { () reads imap[c := 0].Keys => c.x }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    Assert.Equal(21, functions.Count);
+    foreach (var function in functions) {
+      var expected = function.Name is "Keys" or "Values" or "Items" or "IKeys" or "IValues" or "IItems" or
+        "Generic" or "Reference" or "Nested" or "Range" or "Frame";
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count == 0) {
+        continue;
+      }
+      var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+        new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+      Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(
+        Assert.IsType<LambdaExpr>(substituter.Substitute(lambda))));
+    }
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
   public async Task BitvectorEligibilityRetainsRefinementsAndOriginalFieldTypes(bool refresh) {
     var source = """
       type Byte = bv8

@@ -3175,7 +3175,12 @@ and what information it produces about the verification process.
   and `bool` fields and unrefined positive-width bitvector fields, reads frames
   given by references or finite sets,
   and heap-independent static calls with reference-free
-  source signatures and actual arguments. The checked facts can establish the
+  source signatures and actual arguments. Map and imap `.Keys`, `.Values` and
+  `.Items` projections are supported when their receiver expressions pass the
+  same checks. Map keys or values containing references or type parameters do
+  not require allocation premises. Finite reference-valued projections can
+  also supply a reads frame; infinite and function-valued frames retain their
+  existing treatment. The checked facts can establish the
   full `Std.HeapFunctionDomains.Pointwise` premise. Refined fields, previous
   heaps, allocation observations, binders and higher-order or reference-bearing
   calls retain their old guards in this field-reading rule.
