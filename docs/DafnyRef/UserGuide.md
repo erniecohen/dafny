@@ -3175,10 +3175,16 @@ and what information it produces about the verification process.
   and `bool` fields and unrefined positive-width bitvector fields, reads frames
   given by references or finite sets,
   and heap-independent static calls with reference-free
-  source signatures and actual arguments. The checked facts can establish the
+  source signatures and actual arguments. Built-in array lengths (`Length` and
+  `Length0`, `Length1`, etc.) are supported when their receiver expressions pass
+  the same checks. The element type may contain references or type parameters;
+  querying a dimension does not read an element or require allocation in that
+  arbitrary heap. Receiver non-nullness and index bounds still have to be
+  checked, including in preconditions and reads frames. Array element reads
+  retain their existing treatment. The checked facts can establish the
   full `Std.HeapFunctionDomains.Pointwise` premise. Refined fields, previous
-  heaps, allocation observations, binders and higher-order or reference-bearing
-  calls retain their old guards in this field-reading rule.
+  heaps, allocation observations, allocation-sensitive binders and higher-order
+  or reference-bearing calls retain their old guards in this field-reading rule.
   Disabled by default; `heap-free-lambda-facts = true` in a project
   file's `[options]` section. It has its own option, not `--additional-axioms`,
   because it can change proof costs. See

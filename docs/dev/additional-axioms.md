@@ -2423,3 +2423,51 @@ map keys and values, sequence order and length, multiset multiplicity, exact
 domains, and the need for an explicit equality call. Three live `assert false`
 controls follow established equality and valid applications. Independent C# and
 JavaScript executions compare concrete results with fixed expected values.
+
+### Array lengths in all-heaps source introduction (issue 374)
+
+The checked arbitrary-heap source rule accepts the resolved built-in array
+length fields, including `Length0`, `Length1` and further dimensions. It still
+requires both `--additional-axioms` and `--heap-free-lambda-facts`, disabled by
+default, and recursively checks the receiver against the existing source
+restrictions. User fields named `Length` are not selected.
+
+Each dimension already translates to an immutable function from reference
+identity to a nonnegative integer. The one-dimensional operation is
+`_System.array.Length`; higher ranks have their existing dimension functions.
+These operations have no heap argument. Their existing nonnegative-range
+axioms quantify over references without allocation guards. In the model, an
+array reference has fixed shape metadata independently of the heap containing
+its mutable elements. Querying that metadata in an arbitrary heap therefore
+needs neither a good-heap premise nor allocation in that heap. The element
+type, including reference-containing, refined or generic element types, is
+irrelevant because no element is read. This extension introduces no axiom.
+
+The ordinary member-selection well-formedness check still checks the receiver,
+non-nullness and any receiver invariants with the supplied arbitrary-heap
+translator. Conditional and sequence-indexed receivers retain their branch and
+bounds checks. Only after the stronger source check succeeds are the existing
+local child permissions and range equation exported; no new unchecked type
+or allocation fact is published. Reads expressions are checked before the
+lambda range, so a nullable receiver in a reads expression cannot borrow a
+non-nullness condition from that range.
+
+The receiver restriction is essential. A raw reference-bearing mutable field
+need not contain a correctly typed array in an arbitrary non-good heap.
+Access through such a field, heap-dependent or higher-order calls, previous
+heaps and allocation observations retains the conservative rule. Array element
+reads are also unchanged. Generic substitution preserves these receiver
+restrictions, while pure length queries remain eligible for any element type.
+
+The `git-issues/git-issue-374-array-lengths.dfy` regression covers single and
+multiple dimensions, nullable and generic receivers, reference/refined element
+types, conditional and sequence-indexed receivers, formal arguments, ranges,
+frames and result constraints under both resolvers. C# and JavaScript exercise
+the same closures before and after array element and captured field mutations.
+Negative cases retain null, bounds, precondition, reads and result checks;
+reject unequal results, dimensions, ranges, frames and snapshots; and include
+three live `assert false` controls after successful equality and application.
+The translation oracle checks the unrestricted heap and absence of reference,
+generic or collection allocation premises. Source-shape tests distinguish
+built-in dimensions from unrelated fields and retain exclusions through generic
+substitution.
