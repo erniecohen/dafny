@@ -441,9 +441,12 @@ the compiler identifies every imported ancestor of a supported group trait,
 including ancestors declared in acyclic modules, and preserves its preloaded
 identity. These selected ancestors undergo the same module, type and member
 linkage checks as declarations in the group. Unrelated acyclic traits retain
-ordinary emission. An ancestor supplied only through `--library` retains a
-diagnostic: its separately emitted producer must contain the group so that
-ancestor preservation occurs there. Complete archive inputs remain supported.
+ordinary emission. An ancestor supplied only through `--library` may instead be
+owned by another recursive group, including a concrete refinement of that group.
+Its separately compiled producer must be linked before the dependent group. An
+acyclic library-only ancestor retains a diagnostic: its producer must also
+contain the dependent group so that ancestor preservation occurs there. Complete
+archive inputs remain supported.
 Other extern type kinds in refinements remain rejected with an explicit diagnostic.
 Fully imported
 foreign classes declared in a group or its concrete
@@ -642,6 +645,32 @@ This milestone depends on https://github.com/erniecohen/dafny/pull/535. It adds
 no verifier rule, axiom or trusted assumption. Programs without a recursive
 group and groups without extern declarations use their existing emission paths.
 
+### Separately produced JavaScript ancestor groups
+
+A native trait in a recursive group, or a concrete refinement of one, already
+receives identity-preserving companion emission from its own producer. A later
+group can therefore extend that trait through a complete `--library` archive
+without emitting its ancestor again. The archive preserves validated group
+ownership; the consumer still requires a separately compiled JavaScript producer,
+linked before the dependent group. An archive alone supplies no runtime code.
+This relaxes only the compiler admission check, using the same group/refinement
+predicate as existing companion emission. It adds no verifier fact or emission.
+
+The check visits every imported ancestor, including transitive ancestors.
+Uncompilable ancestors remain rejected. Library-only acyclic ancestors also
+remain rejected: an ordinary producer need not preserve their native identity or
+install generated companion members. They must be compiled together with the
+dependent group, rather than assuming the group-aware producer convention.
+
+`git-issue-466-js-group-ancestor-libraries.dfy` compares independent C# and
+JavaScript execution, including generated companion functions and constants,
+generic forwarding, captured native identities, generated implementations and
+concrete refinements. It covers complete archive inputs and two separately
+translated recursive groups, including a refined ancestor owner. Wrong-result
+and `assert false` controls remain verification errors with additional axioms
+off and on; an acyclic library-only ancestor and the option-off cycle remain
+rejected. Milestone 7 remains open for the other documented boundaries.
+
 ## Remaining compilation work
 
 The six admitted targets have runtime comparisons for three-member function
@@ -657,7 +686,7 @@ The remaining group-specific or foreign-interface boundaries include:
 | --- | --- |
 | Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
 | Python | Package translation of wholly omitted groups and dotted extern package names is qualified separately in https://github.com/erniecohen/dafny/pull/638; early class-definition cycles still require foreign callbacks to be deferred. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields; library-only imported ancestor producers. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields; library-only acyclic imported ancestor producers. |
 | Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
 | C++ | Group-wide datatype indirection and the missing matrix features described below. |
 | Resolved Dafny | An implemented printer and executable round trip. |
