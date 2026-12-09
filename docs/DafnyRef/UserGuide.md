@@ -3173,12 +3173,18 @@ and what information it produces about the verification process.
   field-reading lambdas in an arbitrary translated heap, without assuming
   goodness, succession or argument allocation. It supports plain `int`, `real`
   and `bool` fields and unrefined positive-width bitvector fields, reads frames
-  given by references or finite sets,
+  given by references, finite sets, reference sequences or finite reference multisets,
   and heap-independent static calls with reference-free
-  source signatures and actual arguments. The checked facts can establish the
+  source signatures and actual arguments. Ordinary inductive datatype
+  constructors (including tuples), destructors and constructor queries may occur
+  in the reads expressions, precondition and body when their children also
+  qualify. Constructor arguments keep their subset checks; partial destructors
+  still require the appropriate constructor. Defaulted constructors,
+  codatatypes and datatypes with member invariants retain their old treatment.
+  The checked facts can establish the
   full `Std.HeapFunctionDomains.Pointwise` premise. Refined fields, previous
-  heaps, allocation observations, binders and higher-order or reference-bearing
-  calls retain their old guards in this field-reading rule.
+  heaps, allocation observations, allocation-sensitive binders and higher-order
+  or reference-bearing calls retain their old guards in this field-reading rule.
   Disabled by default; `heap-free-lambda-facts = true` in a project
   file's `[options]` section. It has its own option, not `--additional-axioms`,
   because it can change proof costs. See

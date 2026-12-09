@@ -2082,6 +2082,68 @@ successful extensionality and application. Translation controls inspect the
 checked heap and compare option-off and excluded source shapes. Resolver unit
 tests also check that generic substitution does not broaden eligibility.
 
+### Inductive datatype children in all-heaps source introduction (issue 374)
+
+With both `--additional-axioms` and `--heap-free-lambda-facts`, ordinary
+inductive datatype constructors, destructors and constructor discriminators
+can occur inside an eligible field-reading lambda's reads expressions,
+precondition or body. This includes tuples and nested/recursive inductive
+values. For example, the checked permission for a preconditioned call in
+`Pair(Step(c.x), 1)` can establish all-heaps agreement with
+`Pair(c.x + 1, 1)` under the shared precondition `c.x > 0`. Simple constructor
+identities can already prove without this extension; the added source check
+supplies child-call permissions where the old conservative selection could not.
+
+**Derivation.** An inductive constructor is a heap-independent Boogie function
+of its translated arguments. Its existing well-formedness rule checks each
+explicit argument and its instantiated formal's subset constraint using the
+same expression translator as the enclosing lambda. A destructor is a pure
+projection, and a discriminator is a pure constructor test. A destructor that
+is not defined for every constructor retains the existing constructor-availability
+assertion. Complete destructors retain the exhaustive constructor fact justified
+by the receiver's inductive type membership. None of these operations requires
+the checked heap to be good, a successor of the formation heap, or to allocate
+the value or its components. Heap-independent source type membership is distinct
+from allocation: captured/reference/generic components need no new allocation
+premise. The arbitrary-heap lambda formal setup continues to use type membership
+without allocation, including when a formal is a reference or datatype.
+
+Selection only admits these expressions to the stronger existing source check;
+it does not replace their translation or assert their well-formedness. Reads
+expressions are checked before the range, and body expressions under the range,
+all in the same arbitrary heap. Recursive inspection still rejects refined,
+generic and datatype-valued mutable fields, reference-bearing or heap-reading
+calls, and other unsupported children. In particular, a destructor of a
+heap-stored datatype does not acquire a typing fact about that raw heap value.
+Both option gates precede selection, so either option being off takes the
+previous path without generating any new variables or obligations.
+
+Constructors with any defaulted formal remain excluded, even when all arguments
+are supplied explicitly. Existing default-expression checking relies on the
+default's declaration context rather than rechecking it as an arbitrary-heap
+child. Codatatype construction/projection/testing retains its separate
+productivity and deferred-membership rules. Invariant-bearing datatypes retain
+their raw/finished-value checks. Eligibility consults the original constructor
+or member declaration, which substitution preserves, so instantiation cannot
+silently remove these exclusions. No new global axiom, equality rule or
+assumption about a raw heap box is introduced.
+
+`git-issue-374-datatype-children.dfy` checks constructors, tuples, nesting,
+recursive values, complete/partial destructors, discriminators, subset
+arguments/results, generic/reference components, reads expressions and reference
+lambda parameters under both resolvers. Negative controls retain argument
+preconditions/subsets, destructor availability in the range/body/frame, reads
+coverage, distinct results/preconditions/frames and snapshot disagreement.
+Two live false assertions follow successful extensionality and inhabited
+applications. C# and JavaScript executions compare compiled results before and
+after a field update. The Boogie oracle checks the unrestricted heap domain and
+absence of reference/datatype/generic allocation premises. Resolver tests cover
+all selection exclusions and their preservation through substitution.
+
+This is bounded source-introduction support. It does not add automatic
+collection equivalence or admit infinite/function-valued frames, defaulted
+constructors, codatatypes, member invariants, or other unsupported children.
+
 ### Bitvector fields in all-heaps source introduction (issue 374)
 
 The existing all-heaps check admits unrefined `int`, `real` and `bool` mutable
