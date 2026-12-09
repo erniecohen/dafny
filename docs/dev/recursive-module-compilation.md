@@ -392,8 +392,8 @@ members require an extern type or, for module-level members, an extern module.
 Instance methods and fields use their receiver and the second extern name,
 ignoring the first argument as in ordinary receiver-based lowering. Functions
 retain their existing qualified-call convention. Native constructor qualifiers
-belong on the type owner; qualified constructor members and static fields remain
-rejected. Concrete refinements of group members
+belong on the type owner; qualified constructor members and static fields outside
+the native-trait case described below remain rejected. Concrete refinements of group members
 may contain fully imported or partial extern classes, including through abstract
 refinements. Each concrete refinement must name its own preloaded or require-based
 extern module object; inherited classes use that object's public type names. A
@@ -642,6 +642,38 @@ This milestone depends on https://github.com/erniecohen/dafny/pull/535. It adds
 no verifier rule, axiom or trusted assumption. Programs without a recursive
 group and groups without extern declarations use their existing emission paths.
 
+## JavaScript native trait constants
+
+With `--recursive-modules`, a static extern constant declared on an explicitly
+foreign trait may name its own two-argument native owner. Reads select that
+owner and the compiled member name, independently of the trait companion or
+concrete refinement namespace. Generic traits keep the ordinary descriptor
+arguments and function-call convention; nongeneric traits use property reads.
+Generated-only traits and selected acyclic foreign ancestors retain their
+qualified-static-field diagnostic. Module/class static constants are qualified
+separately in https://github.com/erniecohen/dafny/pull/672.
+
+An imported constant emits no declaration or initializer. Selecting its explicit
+owner therefore adds no early evaluation during companion construction. Generated
+trait bodies are still copied onto the original native trait object, preserving
+its identity and prototype. Their immediately invoked extension statement has an
+explicit leading separator: otherwise a preceding datatype class assignment can
+be parsed as a call to that class. Foreign providers must make native owners
+available before reads and permit generated companion properties. Refinements
+retain the constant's explicit owner rather than rebasing it to the wrapper.
+No verifier rule, obligation or axiom changes.
+
+`git-issue-466-js-trait-static-fields.dfy` covers distinct field and type owners,
+generic descriptors for integer, boolean and sibling datatype defaults, concrete
+and abstract refinements, native trait identity, source/archive/separate-client
+execution and a datatype immediately preceding a native companion. The independent
+C# reference changes only these static-only traits to classes, because C# does
+not honor qualified constants on trait companions; no instance or subtyping
+observation is made. Static signatures, bodies, foreign values and client code
+are preserved. Wrong-result and reachable-false controls fail in both axiom modes;
+constructor qualifiers, generated-only trait constants and acyclic ancestor
+constants retain checked diagnostics. This slice does not complete milestone 7.
+
 ## Remaining compilation work
 
 The six admitted targets have runtime comparisons for three-member function
@@ -657,7 +689,7 @@ The remaining group-specific or foreign-interface boundaries include:
 | --- | --- |
 | Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
 | Python | Package translation of wholly omitted groups and dotted extern package names is qualified separately in https://github.com/erniecohen/dafny/pull/638; early class-definition cycles still require foreign callbacks to be deferred. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields; library-only imported ancestor producers. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields outside the native-trait slice; library-only imported ancestor producers. |
 | Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
 | C++ | Group-wide datatype indirection and the missing matrix features described below. |
 | Resolved Dafny | An implemented printer and executable round trip. |

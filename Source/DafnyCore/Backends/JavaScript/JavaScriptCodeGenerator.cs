@@ -91,6 +91,14 @@ namespace Microsoft.Dafny.Compilers {
       return false;
     }
 
+    internal bool TryGetGroupTraitFieldOwner(MemberDecl member, out string qualifier) {
+      qualifier = null;
+      return member is Field { IsStatic: true, EnclosingClass: TraitDecl trait } &&
+        trait.IsExtern(Options, out _, out _) &&
+        IsRecursiveGroupContext(member.EnclosingClass.EnclosingModuleDefinition) &&
+        member.IsExtern(Options, out qualifier, out _) && qualifier != null;
+    }
+
     private static bool CanSkipImportedTraitCompanion(TraitDecl trait, SinglePassCodeGenerator generator) =>
       // Imported implementations supply the complete ancestor identity list. Every ancestor
       // must also preserve its imported identity, with no generated trait material to lose.
@@ -306,7 +314,8 @@ namespace Microsoft.Dafny.Compilers {
           return new NullClassWriter(this);
         }
         var nativeOwner = HasQualifiedForeignOwner(trait) ? FullDeclarationName(trait) : "$module." + IdName(trait);
-        var extension = wr.NewBlock("(function($trait)", $")({nativeOwner});");
+        // Terminate a preceding class assignment before this expression statement.
+        var extension = wr.NewBlock(";(function($trait)", $")({nativeOwner});");
         var generated = extension.NewBlock("const $generated = class", ";");
         var copy = extension.NewBlock("for (const name of Object.getOwnPropertyNames($generated))");
         copy.NewBlock("if (name !== \"name\" && name !== \"length\" && name !== \"prototype\")")
@@ -1278,6 +1287,11 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     internal override string TypeName_Companion(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl/*?*/ member) {
+      // Trait constants can name a native owner distinct from their companion.
+      // Both property reads and generic descriptor calls select it here.
+      if (TryGetGroupTraitFieldOwner(member, out var qualifier)) {
+        return qualifier;
+      }
       // Many (that is, more so than in C# or Java) companion classes in JavaScript are just the same as the type
       type = UserDefinedType.UpcastToMemberEnclosingType(type, member);
       if (type.NormalizeExpandKeepConstraints() is UserDefinedType udt) {

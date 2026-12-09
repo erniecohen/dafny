@@ -1273,7 +1273,11 @@ that a later stage would have to reject:
   For extern instance methods and fields,
   linkage uses the receiver and the second extern name; the first argument does
   not select a different receiver. Extern functions retain their existing qualified
-  call convention. Qualified constructor members or static fields, imported
+  call convention. A static constant on an explicitly foreign trait may select
+  its own two-argument extern owner; generic constants retain descriptor arguments.
+  This includes concrete refinements of group members. Qualified static constants
+  on generated-only traits and selected acyclic ancestors remain unsupported.
+  Qualified constructor members or other static fields, imported
   receiver members without an extern owner, and refinements containing other extern type kinds remain
   unsupported. Selected acyclic ancestors obey the same linkage restrictions.
   See the
