@@ -2082,6 +2082,70 @@ successful extensionality and application. Translation controls inspect the
 checked heap and compare option-off and excluded source shapes. Resolver unit
 tests also check that generic substitution does not broaden eligibility.
 
+### Immutable collection updates in all-heaps source introduction (issue 374)
+
+With both `--additional-axioms` and `--heap-free-lambda-facts`, immutable sequence,
+finite/infinite map and multiset updates may occur in an eligible field-reading
+lambda's reads expressions, precondition or body. For example, a preconditioned
+call in `[0][0 := Step(c.x)]` can establish all-heaps agreement with
+`[0][0 := c.x + 1]` under the shared precondition `c.x > 0`. This is a
+child-permission extension, not a new collection-equivalence rule.
+
+**Derivation.** A resolved `SeqUpdateExpr` denotes one of four existing pure
+operations: `Seq#Update`, `Map#Build`, `IMap#Build`, or multiset multiplicity
+replacement. Its well-formedness rule checks the collection, index/key and
+replacement/count using the enclosing expression translator. Sequence indices
+must be in range; map/multiset keys and sequence/map replacements keep their
+instantiated subset constraints; multiset counts must be nonnegative. These
+checks are already emitted with the supplied translator and remain in the same
+arbitrary heap. The existing permission expression is the conjunction of the
+three children's permissions. No check or translation is replaced.
+
+Sequence replacement preserves the original finite length and changes only the
+selected, checked element. A finite map update adds at most one key to its finite
+domain; an infinite map update needs no finiteness premise. A multiset update
+changes one multiplicity to a checked nonnegative integer and therefore preserves
+finite support and natural multiplicities. These operations are heap-independent
+functions of well-typed collection values, keys and replacements. Reference or
+generic components need type membership, not allocation in the checked heap.
+No finite allocation universe or goodness/succession assumption is required.
+The original source typing checks remain responsible for the input collection;
+update results generalize the collection's outer constraints, and the enclosing
+lambda's requested result constraints remain separately checked.
+
+All three children must pass the existing arbitrary-heap expression filter.
+A refined scalar index/replacement or a mutable collection-valued field remains
+excluded: a raw value read from a non-good heap need not have its source type.
+The field declaration's original type is retained by the existing filter, so
+instantiating a generic field with a scalar cannot newly grant eligibility.
+Heap-reading/reference-bearing calls, higher-order applications, previous heaps
+and other unsupported children retain their old rules. Structural updates of
+captured or parameter collections remain eligible across generic substitution.
+
+The stronger source check still checks reads expressions before the range and
+checks the body under the range, including its result constraints. Thus a true
+current-state bound or multiplicity cannot license an unchecked update in another
+heap, and a false precondition does not excuse an invalid reads expression.
+Both option gates precede selection; either option being off follows the old
+path without new variables, checks or facts. No global axiom or unchecked
+membership/allocation assumption is introduced. Array assignments and datatype
+updates use different AST forms and are unaffected. In particular, support for
+infinite map *values* does not admit infinite or function-valued reads *frames*.
+
+`git-issue-374-collection-updates.dfy` checks all four update forms, new map keys,
+updated keys/counts, nesting, subsets, generic/reference components, reads
+expressions, preconditions and lambda parameters under both resolvers. Negative
+controls retain index, call-precondition, subset, multiplicity, frame and result
+checks, distinct results/preconditions/reads and snapshot disagreement. Live
+false assertions follow successful extensionality and inhabited sequence, map
+and multiset applications. Independent C# and JavaScript runs compare updated
+values across a field change. The Boogie oracle checks the unrestricted heap
+domain and absence of reference/generic/collection allocation premises. Resolver
+tests exercise every child position and generic substitution.
+
+Infinite/function-valued frames, other unsupported children and automatic
+completeness for general collection equivalence remain separate.
+
 ### Bitvector fields in all-heaps source introduction (issue 374)
 
 The existing all-heaps check admits unrefined `int`, `real` and `bool` mutable

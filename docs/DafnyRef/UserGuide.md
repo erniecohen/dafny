@@ -3184,6 +3184,12 @@ and what information it produces about the verification process.
   because it can change proof costs. See
   [the soundness note](../dev/additional-axioms.md).
 
+  In the field-reading rule, immutable sequence, finite/infinite map and multiset
+  updates are supported when their collection, index/key and replacement/count
+  expressions also qualify. Existing index bounds, subset constraints and
+  nonnegative multiplicity checks remain required in the same arbitrary heap.
+  These operations add no support for infinite or function-valued reads frames.
+
 * `--inlined-body-call-permissions` - when a call to a function with a body
   is checked by inlining the body conjunct by conjunct (for example a
   precondition `t.P(n)` where `P` is `a.P(n) && b.P(n)`), give each conjunct

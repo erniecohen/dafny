@@ -4153,6 +4153,10 @@ namespace Microsoft.Dafny {
           break;
         case UnaryOpExpr { Op: UnaryOpExpr.Opcode.Not or UnaryOpExpr.Opcode.Cardinality or UnaryOpExpr.Opcode.Lit }:
           break;
+        case SeqUpdateExpr:
+          // Inspect the collection, index/key and replacement/count below. Their
+          // bounds, subset and multiplicity checks remain in this arbitrary heap.
+          break;
         case SeqSelectExpr select when !select.Seq.Type.IsArrayType:
           break;
         default:

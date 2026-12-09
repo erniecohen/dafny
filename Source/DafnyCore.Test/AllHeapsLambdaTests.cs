@@ -12,6 +12,62 @@ public class AllHeapsLambdaTests {
   [Theory]
   [InlineData(false)]
   [InlineData(true)]
+  public async Task CollectionUpdatesRetainChildRestrictions(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> {
+        var x: int
+        var refined: nat
+        var values: seq<int>
+        var table: map<int, int>
+        var generic: T
+        constructor(v: T) { generic := v; }
+      }
+      function Read(c: Cell<int>): int reads c { c.x }
+      function Sequence(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := c.x] }
+      function Map(c: Cell<int>): () ~> map<int, int> { () reads c => map[0 := 0][0 := c.x] }
+      ghost function InfiniteMap(c: Cell<int>): () ~> imap<int, int> { () reads c => imap[0 := 0][0 := c.x] }
+      function Multiset(c: Cell<int>): () ~> multiset<int> { () requires c.x >= 0 reads c => multiset{0}[0 := c.x] }
+      function Generic<T>(c: Cell<int>, t: T): () ~> seq<T> { () reads c => [t][0 := t] }
+      function Reference(c: Cell<int>, d: Cell<int>): () ~> seq<Cell<int>> { () reads c => [c][0 := d] }
+      function Index(c: Cell<int>): () ~> seq<int> { () requires c.x == 0 reads c => [0][c.x := 1] }
+      function Range(c: Cell<int>): () ~> int { () requires [true][0 := c.x > 0][0] reads c => c.x }
+      function Frame(c: Cell<int>): () ~> int { () reads [c][0 := c] => c.x }
+      function UnsafeBase(c: Cell<int>): () ~> seq<int> { () reads c => c.values[0 := 0] }
+      function UnsafeMapBase(c: Cell<int>): () ~> map<int, int> { () reads c => c.table[0 := 0] }
+      function RefinedValue(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := c.refined] }
+      function RefinedIndex(c: Cell<int>): () ~> seq<int> { () reads c => [0][c.refined := 0] }
+      function RefinedKey(c: Cell<int>): () ~> map<int, int> { () reads c => map[0 := 0][c.refined := 0] }
+      function RefinedCount(c: Cell<int>): () ~> multiset<int> { () reads c => multiset{0}[0 := c.refined] }
+      function UnsafeGenericField<T>(c: Cell<T>, t: T): () ~> seq<T> { () reads c => [t][0 := c.generic] }
+      function HeapCall(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := Read(c)] }
+      function Higher(c: Cell<int>, f: int -> int): () ~> seq<int> { () reads c => [0][0 := f(c.x)] }
+      twostate function Previous(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := old(c.x)] }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    foreach (var function in functions) {
+      var expected = function.Name is "Sequence" or "Map" or "InfiniteMap" or "Multiset" or
+        "Generic" or "Reference" or "Index" or "Range" or "Frame";
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+        var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
+        // Structural values need no allocation premise. An original generic heap
+        // field must remain excluded even when instantiated with a scalar type.
+        Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+      }
+    }
+    Assert.Equal(19, functions.Count);
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
   public async Task BitvectorEligibilityRetainsRefinementsAndOriginalFieldTypes(bool refresh) {
     var source = """
       type Byte = bv8
