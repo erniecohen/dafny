@@ -659,7 +659,7 @@ The remaining group-specific or foreign-interface boundaries include:
 | Python | Package translation of wholly omitted groups and dotted extern package names is qualified separately in https://github.com/erniecohen/dafny/pull/638; early class-definition cycles still require foreign callbacks to be deferred. |
 | JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields; library-only imported ancestor producers. |
 | Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
-| C++ | Group-wide datatype indirection and the missing matrix features described below. |
+| C++ | Descriptor-dependent constrained defaults and parameterized native newtype witnesses; other pre-existing unsupported target features. |
 | Resolved Dafny | An implemented printer and executable round trip. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
@@ -938,13 +938,49 @@ Wrong-result and reachable-false controls must fail before native emission.
 
 The backend still rejects runtime type descriptors and its other pre-existing
 unsupported features. In particular, constrained generic actuals that need a
-witness descriptor and native newtype witnesses are rejected explicitly rather
-than silently replacing a required witness with a raw default. This qualification
+witness descriptor and parameterized native newtype witnesses are rejected
+explicitly rather than silently replacing a required witness with a raw default.
+Closed native integer newtype witnesses are supported as described below. This qualification
 does not add support for higher-order values, codatatypes, external classes,
 multidimensional arrays, ordinals or real arithmetic. It changes no verification
 rule, axiom or assumption. The unrelated ordinary-runtime set-disjointness lookup
 is corrected from `other.find` to `other.set.find`; both overlapping and disjoint
 sets are runtime controls.
+
+### Closed native newtype witnesses
+
+With `--recursive-modules`, a native integer newtype without type parameters may
+supply a compiled witness. Its companion declares a static `Witness()` returning
+the native carrier; the body follows all module declarations and evaluates the
+source witness on demand. This preserves references to sibling modules and the
+separate companions of concrete refinements, without static initialization order
+or an erased default-value descriptor. Arrays, datatype grounding constructors
+and class-field defaults use the existing concrete-type default path. Constrained
+generic actuals and parameterized native witnesses retain explicit descriptor
+rejections; erasing their default to a raw native zero would be incorrect.
+
+The existing source well-formedness check proves the witness satisfies the newtype
+constraint and hence its selected carrier bounds. No new verifier fact is emitted.
+The runtime helper represents the evaluated witness as an exact GMP integer;
+a native source base is converted through its exact decimal spelling. For a
+carrier with `digits` value bits it checks `0 <= x < 2^digits` when unsigned,
+or `-2^digits <= x < 2^digits` when signed. The magnitude is exported into the
+corresponding unsigned carrier. For negative values, `-(magnitude - 1) - 1`
+constructs even the signed minimum without overflow or an out-of-range signed
+conversion. Thus the result is the same mathematical value as the checked source
+witness. An unverified out-of-carrier witness is rejected instead of truncated.
+The witness is evaluated once per default request; this adds no global initializer.
+
+`git-issue-466-cpp-native-witnesses.dfy` compares independent C#/C++ source and
+complete-library execution for all eight integer carriers, nonzero and sibling
+witnesses, native newtype bases, refinements through abstract modules, array,
+datatype and class defaults, both wrapper-erasure modes and scheduled resolution
+with additional axioms. Separately translated producer/client sources link in
+one translation unit, preserving the runtime header's existing linkage convention.
+A native harness checks minima, maxima, zero, native-source conversions and both
+out-of-range neighbors for every carrier under undefined-behavior sanitization.
+Incorrect-result, reachable-false, invalid-witness and descriptor-rejection
+controls remain failures. Ordinary option-off lowering is unchanged.
 
 ## Resolved-Dafny qualification boundary
 

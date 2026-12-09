@@ -727,9 +727,9 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override IClassWriter DeclareNewtype(NewtypeDecl nt, ConcreteSyntaxTree wr) {
-      if (RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
+      if (RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled && nt.TypeArgs.Count != 0) {
         throw new UnsupportedFeatureException(nt.Origin, Feature.RuntimeTypeDescriptors,
-          "native newtype witnesses require a default-value descriptor");
+          "native newtype witnesses with type parameters require a default-value descriptor");
       }
       if (nt.NativeType != null) {
         if (nt.NativeType.Name != nt.Name) {
@@ -742,7 +742,15 @@ namespace Microsoft.Dafny.Compilers {
       var cw = CreateClass(nt.EnclosingModuleDefinition.GetCompileName(Options), nt, wr) as ClassWriter;
       var className = clName(nt);
       var w = cw.MethodDeclWriter;
-      if (nt.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
+      if (nt.WitnessKind == SubsetTypeDecl.WKind.Compiled && RecursiveCompilation) {
+        // A closed native carrier needs no erased default descriptor. Declare its
+        // lazy witness in the companion; evaluate it after all module declarations.
+        var witnessType = GetNativeTypeName(nt.NativeType);
+        w.WriteLine("static {0} Witness();", witnessType);
+        var body = wr.NewBlock(witnessType + " " + className + "::Witness()");
+        var witness = Expr(nt.Witness, false, body);
+        body.WriteLine("return dafny_native_witness<{0}>({1});", witnessType, witness);
+      } else if (nt.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
         var witness = new ConcreteSyntaxTree(w.RelativeIndentLevel);
         var wStmts = w.Fork();
         if (nt.NativeType == null) {
