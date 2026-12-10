@@ -1,0 +1,1 @@
+With both `--additional-axioms` and `--heap-free-lambda-facts`, checked all-heaps lambdas support built-in array lengths, including multiple dimensions and generic element types. Receiver non-nullness and bounds checks remain mandatory; array element reads and default behavior are unchanged.
