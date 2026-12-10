@@ -1276,7 +1276,13 @@ that a later stage would have to reject:
   For extern instance methods and fields,
   linkage uses the receiver and the second extern name; the first argument does
   not select a different receiver. Extern functions retain their existing qualified
-  call convention. Qualified constructor members or static fields, imported
+  call convention. In group members and their concrete refinements, a static
+  field or module constant with `{:extern "Owner.Path", "name"}` reads
+  `Owner.Path.name`, independently of its enclosing type's owner. Generic
+  static constants retain the ordinary descriptor-argument convention. The native
+  owner must exist before the read; it is neither copied nor initialized by this
+  binding. Qualified static constants on traits remain unsupported.
+  Qualified constructor members, imported
   receiver members without an extern owner, and refinements containing other extern type kinds remain
   unsupported. Selected acyclic ancestors obey the same linkage restrictions.
   See the
@@ -1284,8 +1290,10 @@ that a later stage would have to reject:
   for the linkage restrictions and qualification tests.
   C++ groups support the same runtime matrix using immutable datatype payloads,
   lazy constants, trait dispatch and GMP integers. They require C++17 and GMP
-  development files. Constrained generic defaults requiring runtime descriptors
-  and native newtype witnesses remain unsupported; see the
+  development files. Closed native integer newtypes may use compiled witnesses;
+  their exact native value is obtained lazily, including defaults in arrays and
+  datatype fields. Constrained generic defaults and parameterized native newtype
+  witnesses requiring runtime descriptors remain unsupported; see the
   [C++ compilation boundary](../dev/recursive-module-compilation.md#c-group-emission).
   The internal resolved-Dafny target (`dfy`) remains rejected because its DAST
   pretty printer is not implemented and it has no execution pipeline. These

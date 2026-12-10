@@ -1088,6 +1088,7 @@ git-issues/git-issue-3719.dfy	4	3 verified, 1 error	12
 git-issues/git-issue-3719a.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-3719b.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-374-all-heaps-comprehensions.dfy	0	16 verified, 0 errors
+git-issues/git-issue-374-all-heaps-lets.dfy	0	15 verified, 0 errors	
 git-issues/git-issue-374-all-heaps-quantifiers.dfy	0	14 verified, 0 errors
 git-issues/git-issue-374-all-heaps.dfy	0	13 verified, 0 errors
 git-issues/git-issue-374-arities.dfy	4	0 verified, 9 errors	13,18,25,30,39,48,54,63,72
@@ -1173,6 +1174,7 @@ git-issues/git-issue-452a.dfy	2		20,25
 git-issues/git-issue-452b.dfy	2		13
 git-issues/git-issue-452c.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-466-cpp-groups.dfy	0	3 verified, 0 errors
+git-issues/git-issue-466-cpp-native-witnesses.dfy	0	20 verified, 0 errors
 git-issues/git-issue-466-dfy-source.dfy	0	8 verified, 0 errors
 git-issues/git-issue-466-go-module-groups.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-go-package.dfy	0	1 verified, 0 errors
@@ -1183,6 +1185,7 @@ git-issues/git-issue-466-js-partial-native-constructors.dfy	0	3 verified, 0 erro
 git-issues/git-issue-466-js-qualified-partials.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-js-require-refinements.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-js-required-ancestors.dfy	0	4 verified, 0 errors
+git-issues/git-issue-466-js-static-fields.dfy	0	9 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors

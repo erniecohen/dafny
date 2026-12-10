@@ -128,12 +128,12 @@ public class JavaScriptBackend : ExecutableBackend {
           }
         }
         if (type.Members.FirstOrDefault(member => !member.IsGhost &&
-              (member is Constructor { Body: null } or Field { IsStatic: true }) &&
+              (member is Constructor { Body: null } or Field { IsStatic: true, EnclosingClass: TraitDecl }) &&
               member.IsExtern(Options, out var memberQualifier, out _) && memberQualifier != null) is { } qualifiedMember) {
           Reporter.Error(MessageSource.Compiler, qualifiedMember.Origin,
             qualifiedMember is Constructor
               ? "JavaScript recursive groups require extern constructor qualifiers on their type owner instead of the constructor"
-              : "JavaScript recursive groups require qualified extern fields to be instance fields");
+              : "JavaScript recursive groups do not yet support qualified extern static fields on traits");
           return;
         }
         if (type.Members.FirstOrDefault(member => !member.IsGhost &&
