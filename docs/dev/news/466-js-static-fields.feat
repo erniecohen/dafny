@@ -1,0 +1,1 @@
+JavaScript recursive module groups and their concrete refinements support explicit native owners on module constants and class static constants, including descriptor-parameterized generic constants. Qualified trait static constants and constructor members retain explicit diagnostics. The feature remains behind the hidden `--recursive-modules` option.

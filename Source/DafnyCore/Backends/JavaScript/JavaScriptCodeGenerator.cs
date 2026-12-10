@@ -91,6 +91,24 @@ namespace Microsoft.Dafny.Compilers {
       return false;
     }
 
+    internal bool TryGetGroupTraitFieldOwner(MemberDecl member, out string qualifier) {
+      qualifier = null;
+      return member is Field { IsStatic: true, EnclosingClass: TraitDecl trait } &&
+        trait.IsExtern(Options, out _, out _) &&
+        IsRecursiveGroupContext(member.EnclosingClass.EnclosingModuleDefinition) &&
+        member.IsExtern(Options, out qualifier, out _) && qualifier != null;
+    }
+
+    internal bool IsPreloadedGroupNamespace(ModuleDefinition module, string qualifier) {
+      for (var current = module; current != null; current = current.Implements?.Target.Def) {
+        if (current.RecursiveGroup is { } group) {
+          return GroupMembers(group).Any(member => member.IsExtern(Options, out _, out _) &&
+            qualifier.StartsWith(ModuleName(member) + ".", StringComparison.Ordinal));
+        }
+      }
+      return false;
+    }
+
     private static bool CanSkipImportedTraitCompanion(TraitDecl trait, SinglePassCodeGenerator generator) =>
       // Imported implementations supply the complete ancestor identity list. Every ancestor
       // must also preserve its imported identity, with no generated trait material to lose.
@@ -121,6 +139,12 @@ namespace Microsoft.Dafny.Compilers {
 
     internal string GeneratedClassName(TopLevelDecl declaration) =>
       ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
+
+    internal string DeclarationWriteRoot(TopLevelDecl declaration) =>
+      // Imported trait companions extend their native object, unlike the
+      // module-local subclasses generated for partial classes.
+      declaration is TraitDecl && HasQualifiedForeignOwner(declaration)
+        ? declaration.GetFullCompileName(Options) : GeneratedClassName(declaration);
 
     private string FullDeclarationName(TopLevelDecl declaration) {
       if (HasQualifiedForeignOwner(declaration)) {
@@ -306,7 +330,8 @@ namespace Microsoft.Dafny.Compilers {
           return new NullClassWriter(this);
         }
         var nativeOwner = HasQualifiedForeignOwner(trait) ? FullDeclarationName(trait) : "$module." + IdName(trait);
-        var extension = wr.NewBlock("(function($trait)", $")({nativeOwner});");
+        // Terminate a preceding class assignment before this expression statement.
+        var extension = wr.NewBlock(";(function($trait)", $")({nativeOwner});");
         var generated = extension.NewBlock("const $generated = class", ";");
         var copy = extension.NewBlock("for (const name of Object.getOwnPropertyNames($generated))");
         copy.NewBlock("if (name !== \"name\" && name !== \"length\" && name !== \"prototype\")")
@@ -1278,6 +1303,18 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     internal override string TypeName_Companion(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl/*?*/ member) {
+      // Trait constants can name a native owner distinct from their companion.
+      // Both property reads and generic descriptor calls select it here.
+      if (TryGetGroupTraitFieldOwner(member, out var traitQualifier)) {
+        return traitQualifier;
+      }
+      if (member is Field { IsStatic: true } && IsRecursiveGroupContext(member.EnclosingClass.EnclosingModuleDefinition) &&
+          member.IsExtern(Options, out var qualifier, out _) && qualifier != null) {
+        // An explicit field owner is independent of the enclosing generated class,
+        // including a concrete refinement's wrapper. Keep the usual member name
+        // and descriptor arguments at the selection site.
+        return qualifier;
+      }
       // Many (that is, more so than in C# or Java) companion classes in JavaScript are just the same as the type
       type = UserDefinedType.UpcastToMemberEnclosingType(type, member);
       if (type.NormalizeExpandKeepConstraints() is UserDefinedType udt) {

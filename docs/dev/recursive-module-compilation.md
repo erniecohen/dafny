@@ -381,10 +381,34 @@ subclass in the concrete Dafny module and extends the explicitly qualified nativ
 base. Allocations, generated static members and runtime type tests use that
 module-local subclass. Concrete refinements receive distinct subclasses over the
 same native base; no generated wrapper replaces or augments the qualified native
-class. The qualified owner must be outside generated recursive-group module namespaces,
-including concrete refinements; paths into those namespaces remain rejected.
-Native and generated owners must be distinct objects, and foreign code must not
-alias the qualified base slot to a generated class slot.
+class. A qualified owner may also be below a native subnamespace of a foreign
+member preloaded with the same recursive group. The full native base path must
+not equal a generated declaration slot, pass through one, or contain a generated
+slot below it, including slots owned by siblings and concrete refinements.
+Generated-only roots, later foreign refinement owners not preloaded with that
+group, module-root aliases and colliding declaration paths remain rejected. Foreign code must not alias native
+namespace/base slots to generated declaration slots.
+
+The disjoint-namespace check relies on the existing loader order: all required
+foreign objects are bound before the shared group initializer, while supplied
+objects are provided by the native input. Each generated declaration writes its
+protected top-level slot; when no such slot overlaps the native base path,
+those writes preserve every namespace object and the native constructor reached
+by that path. The check uses actual protected slot names across all compilation
+modules, including acyclic modules and dotted preloaded owners. Foreign trait owners are
+also reserved because their generated companions extend the native object.
+Import aliases are excluded because they write no JavaScript namespace slot. Concrete refinements retain distinct module-local
+subclasses over the same native base. This adds no emission or verifier premise.
+
+`git-issue-466-js-native-subnamespaces.dfy` compares independent C#/JavaScript
+source, archive and separately translated clients for own/sibling native owners,
+required and supplied objects, deeper native namespaces, generic descriptors and
+concrete descendants of abstract refinements. Incorrect-result and reachable-false
+controls remain failures. Uninitialized owners, root aliases, generated path
+prefixes, a sibling module writing the exact native base slot, and module owners
+that would augment the native class itself are rejected, as are foreign trait
+companions sharing its owner. Constructor/storage restrictions remain in force.
+
 An imported factory returning the partial type must construct the generated
 subclass, for example by using `new this(...)` in an inherited static method.
 Unqualified imported
@@ -392,8 +416,8 @@ members require an extern type or, for module-level members, an extern module.
 Instance methods and fields use their receiver and the second extern name,
 ignoring the first argument as in ordinary receiver-based lowering. Functions
 retain their existing qualified-call convention. Native constructor qualifiers
-belong on the type owner; qualified constructor members and static fields remain
-rejected. Concrete refinements of group members
+belong on the type owner; qualified constructor members remain rejected.
+Concrete refinements of group members
 may contain fully imported or partial extern classes, including through abstract
 refinements. Each concrete refinement must name its own preloaded or require-based
 extern module object; inherited classes use that object's public type names. A
@@ -544,7 +568,7 @@ and with the acyclic ancestor supplied by a complete archive input, including
 generic ancestor identity checks and generated implementations. The existing
 complete-group archive and separately translated producer/client comparisons
 remain covered by the group-local hierarchy. An unrelated imported trait in the
-same module still receives ordinary emission. Unsupported ancestor owners and library-only
+same module still receives ordinary emission. Unsupported ancestor owners and library-only acyclic
 ancestors have negative controls; qualified owners and instance members have
 runtime controls below. Both option settings preserve ordinary emission
 when no group uses the hierarchy; option-off output is unchanged.
@@ -560,7 +584,7 @@ that rejection is retained. A native CommonJS cycle captures the
 ancestor owner's exports and its generic and ordinary trait objects before
 generated emission. Native callbacks then call a generated function through the
 captured owner. Wrong results and reachable false assertions remain errors with
-additional axioms off and on. Required-name validation and library-only ancestor producers retain rejection
+additional axioms off and on. Required-name validation and acyclic library-only ancestor producers retain rejection
 controls. Generated ancestor bodies also compile.
 Only compiler admission changes; no library, cache, verifier rule or default
 emission path changes.
@@ -594,8 +618,8 @@ preloaded and require-based owners, both wrapper modes, scheduled resolution wit
 additional axioms, a relocated ancestor-owner archive and separately translated
 producer/client execution. Wrong results and reachable false assertions must fail
 with additional axioms off and on. Native constructors with generated storage,
-qualified constructor members and static fields, unbound receiver members, missing owners and
-library-only ancestor producers retain explicit rejection controls.
+qualified constructor members and unsupported trait static fields, unbound receiver members, missing owners and
+acyclic library-only ancestor producers retain explicit rejection controls.
 
 `git-issue-466-js-qualified-partials.dfy` qualifies explicit native bases with
 both native and Dafny constructors, generic descriptors, generated fields and
@@ -607,8 +631,94 @@ module-local wrappers and reject copying generated material onto the native base
 Incorrect-value and reachable-`assert false` controls run with and without
 `--additional-axioms`. Native constructors with direct generated storage or
 inherited extern storage, and qualified constructor members, remain rejected.
-Qualified native bases in generated module namespaces also remain rejected; the
-positive native identity checks require separate native and generated owners.
+Qualified native bases that overlap generated declaration slots or use owners
+not preloaded with their group remain rejected. Native and generated owners
+must be distinct.
+
+### Qualified static fields
+
+In group members and concrete refinements, module constants and class static
+constants may name a separate native owner with `{:extern "Owner.Path", "name"}`.
+`TypeName_Companion` selects that explicit owner for field access before selecting
+the enclosing generated class or native type. The ordinary selection code still
+supplies the member name and any runtime descriptors. This covers the generic
+constant path too, which bypasses the ordinary member-selection helper.
+
+The binding denotes the supplied native property (or descriptor-parameterized
+constant function); it does not copy the owner, install a new property or change
+native initialization order. Concrete refinements retain the explicit owner
+instead of rebasing it to their generated wrapper. As with other externs, the
+native implementation must satisfy the declared Dafny interface. No verifier fact
+or cache format changes. Ordinary acyclic and option-off emission is unchanged.
+
+`git-issue-466-js-static-fields.dfy` compares independent C#/JavaScript execution
+for module, class, generic and inherited constants, two distinct native owners,
+and a member owner different from its imported type's owner. It combines the
+three-member recursion, constants, datatype defaults, invariant witnesses and
+trait-dispatch matrix in source runs. Complete-archive and separate-client
+linkage use the corresponding concrete-counter variant: unverified extern
+contracts with cross-module traits still fail the modular-termination archive
+certificate, and that rejection remains a negative control.
+Incorrect-result and reachable-false assertions remain failures. Qualified
+constructor members retain their existing rejection.
+
+#### Native trait constants
+
+With `--recursive-modules`, a static extern constant declared on an explicitly
+foreign trait may name its own two-argument native owner. Reads select that
+owner and the compiled member name, independently of the trait companion or
+concrete refinement namespace. Generic traits keep the ordinary descriptor
+arguments and function-call convention; nongeneric traits use property reads.
+Generated-only traits and selected acyclic foreign ancestors retain their
+qualified-static-field diagnostic. Module/class static constants are qualified
+separately in https://github.com/erniecohen/dafny/pull/672.
+
+An imported constant emits no declaration or initializer. Selecting its explicit
+owner therefore adds no early evaluation during companion construction. Generated
+trait bodies are still copied onto the original native trait object, preserving
+its identity and prototype. Their immediately invoked extension statement has an
+explicit leading separator: otherwise a preceding datatype class assignment can
+be parsed as a call to that class. Foreign providers must make native owners
+available before reads and permit generated companion properties. Refinements
+retain the constant's explicit owner rather than rebasing it to the wrapper.
+No verifier rule, obligation or axiom changes.
+
+`git-issue-466-js-trait-static-fields.dfy` covers distinct field and type owners,
+generic descriptors for integer, boolean and sibling datatype defaults, concrete
+and abstract refinements, native trait identity, source/archive/separate-client
+execution and a datatype immediately preceding a native companion. The independent
+C# reference changes only these static-only traits to classes, because C# does
+not honor qualified constants on trait companions; no instance or subtyping
+observation is made. Static signatures, bodies, foreign values and client code
+are preserved. Wrong-result and reachable-false controls fail in both axiom modes;
+constructor qualifiers, generated-only trait constants and acyclic ancestor
+constants retain checked diagnostics. This slice does not complete milestone 7.
+
+### Separately produced JavaScript ancestor groups
+
+A native trait in a recursive group, or a concrete refinement of one, already
+receives identity-preserving companion emission from its own producer. A later
+group can therefore extend that trait through a complete `--library` archive
+without emitting its ancestor again. The archive preserves validated group
+ownership; the consumer still requires a separately compiled JavaScript producer,
+linked before the dependent group. An archive alone supplies no runtime code.
+This relaxes only the compiler admission check, using the same group/refinement
+predicate as existing companion emission. It adds no verifier fact or emission.
+
+The check visits every imported ancestor, including transitive ancestors.
+Uncompilable ancestors remain rejected. Library-only acyclic ancestors also
+remain rejected: an ordinary producer need not preserve their native identity or
+install generated companion members. They must be compiled together with the
+dependent group, rather than assuming the group-aware producer convention.
+
+`git-issue-466-js-group-ancestor-libraries.dfy` compares independent C# and
+JavaScript execution, including generated companion functions and constants,
+generic forwarding, captured native identities, generated implementations and
+concrete refinements. It covers complete archive inputs and two separately
+translated recursive groups, including a refined ancestor owner. Wrong-result
+and `assert false` controls remain verification errors with additional axioms
+off and on; an acyclic library-only ancestor and the option-off cycle remain
+rejected. Milestone 7 remains open for the other documented boundaries.
 
 ### Initialization boundaries retained
 
@@ -645,51 +755,28 @@ This milestone depends on https://github.com/erniecohen/dafny/pull/535. It adds
 no verifier rule, axiom or trusted assumption. Programs without a recursive
 group and groups without extern declarations use their existing emission paths.
 
-### Separately produced JavaScript ancestor groups
-
-A native trait in a recursive group, or a concrete refinement of one, already
-receives identity-preserving companion emission from its own producer. A later
-group can therefore extend that trait through a complete `--library` archive
-without emitting its ancestor again. The archive preserves validated group
-ownership; the consumer still requires a separately compiled JavaScript producer,
-linked before the dependent group. An archive alone supplies no runtime code.
-This relaxes only the compiler admission check, using the same group/refinement
-predicate as existing companion emission. It adds no verifier fact or emission.
-
-The check visits every imported ancestor, including transitive ancestors.
-Uncompilable ancestors remain rejected. Library-only acyclic ancestors also
-remain rejected: an ordinary producer need not preserve their native identity or
-install generated companion members. They must be compiled together with the
-dependent group, rather than assuming the group-aware producer convention.
-
-`git-issue-466-js-group-ancestor-libraries.dfy` compares independent C# and
-JavaScript execution, including generated companion functions and constants,
-generic forwarding, captured native identities, generated implementations and
-concrete refinements. It covers complete archive inputs and two separately
-translated recursive groups, including a refined ancestor owner. Wrong-result
-and `assert false` controls remain verification errors with additional axioms
-off and on; an acyclic library-only ancestor and the option-off cycle remain
-rejected. Milestone 7 remains open for the other documented boundaries.
-
 ## Remaining compilation work
 
-The six admitted targets have runtime comparisons for three-member function
+The seven admitted executable targets have runtime comparisons for three-member function
 recursion, constants whose dependencies follow no module order, mutually recursive
-datatypes, defaults and witnesses, traits, refinement and library inputs. C++ and
-resolved Dafny remain unqualified for the reasons below. Further foreign-linkage
+datatypes, defaults and witnesses, traits, refinement and library inputs. The
+compiled-DAST `dfy` target remains unqualified for the reasons below; the separate
+`dfy-source` mode provides a proof-preserving source round trip. Further foreign-linkage
 qualification must preserve the same matrix; parsing or native compilation alone
 does not establish support.
 
-The remaining group-specific or foreign-interface boundaries include:
+No additional group-specific boundary is recorded for C# or Java beyond their
+ordinary backend restrictions. The remaining group-specific or foreign-interface
+boundaries include:
 
 | Target | Remaining boundary |
 | --- | --- |
-| Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
-| Python | Package translation of wholly omitted groups and dotted extern package names is qualified separately in https://github.com/erniecohen/dafny/pull/638; early class-definition cycles still require foreign callbacks to be deferred. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields; library-only acyclic imported ancestor producers. |
-| Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
-| C++ | Group-wide datatype indirection and the missing matrix features described below. |
-| Resolved Dafny | An implemented printer and executable round trip. |
+| Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
+| Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases and module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
+| Rust | Fields inherited from traits, foreign enclosing paths on generated bodies or mixed native hooks, and ordinary trait/implicit-default restrictions. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
+| C++ | Descriptor-dependent constrained defaults, parameterized native newtype witnesses and the ordinary backend limitations documented below. Closed native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
+| Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
 through it https://github.com/erniecohen/dafny/pull/533, and through that
@@ -967,13 +1054,49 @@ Wrong-result and reachable-false controls must fail before native emission.
 
 The backend still rejects runtime type descriptors and its other pre-existing
 unsupported features. In particular, constrained generic actuals that need a
-witness descriptor and native newtype witnesses are rejected explicitly rather
-than silently replacing a required witness with a raw default. This qualification
+witness descriptor and parameterized native newtype witnesses are rejected
+explicitly rather than silently replacing a required witness with a raw default.
+Closed native integer newtype witnesses are supported as described below. This qualification
 does not add support for higher-order values, codatatypes, external classes,
 multidimensional arrays, ordinals or real arithmetic. It changes no verification
 rule, axiom or assumption. The unrelated ordinary-runtime set-disjointness lookup
 is corrected from `other.find` to `other.set.find`; both overlapping and disjoint
 sets are runtime controls.
+
+### Closed native newtype witnesses
+
+With `--recursive-modules`, a native integer newtype without type parameters may
+supply a compiled witness. Its companion declares a static `Witness()` returning
+the native carrier; the body follows all module declarations and evaluates the
+source witness on demand. This preserves references to sibling modules and the
+separate companions of concrete refinements, without static initialization order
+or an erased default-value descriptor. Arrays, datatype grounding constructors
+and class-field defaults use the existing concrete-type default path. Constrained
+generic actuals and parameterized native witnesses retain explicit descriptor
+rejections; erasing their default to a raw native zero would be incorrect.
+
+The existing source well-formedness check proves the witness satisfies the newtype
+constraint and hence its selected carrier bounds. No new verifier fact is emitted.
+The runtime helper represents the evaluated witness as an exact GMP integer;
+a native source base is converted through its exact decimal spelling. For a
+carrier with `digits` value bits it checks `0 <= x < 2^digits` when unsigned,
+or `-2^digits <= x < 2^digits` when signed. The magnitude is exported into the
+corresponding unsigned carrier. For negative values, `-(magnitude - 1) - 1`
+constructs even the signed minimum without overflow or an out-of-range signed
+conversion. Thus the result is the same mathematical value as the checked source
+witness. An unverified out-of-carrier witness is rejected instead of truncated.
+The witness is evaluated once per default request; this adds no global initializer.
+
+`git-issue-466-cpp-native-witnesses.dfy` compares independent C#/C++ source and
+complete-library execution for all eight integer carriers, nonzero and sibling
+witnesses, native newtype bases, refinements through abstract modules, array,
+datatype and class defaults, both wrapper-erasure modes and scheduled resolution
+with additional axioms. Separately translated producer/client sources link in
+one translation unit, preserving the runtime header's existing linkage convention.
+A native harness checks minima, maxima, zero, native-source conversions and both
+out-of-range neighbors for every carrier under undefined-behavior sanitization.
+Incorrect-result, reachable-false, invalid-witness and descriptor-rejection
+controls remain failures. Ordinary option-off lowering is unchanged.
 
 ## Resolved-Dafny qualification boundary
 

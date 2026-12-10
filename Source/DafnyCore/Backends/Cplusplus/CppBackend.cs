@@ -91,7 +91,7 @@ public class CppBackend : ExecutableBackend {
 
 This back-end has various limitations (see docs/dev/recursive-module-compilation.md).
 Ordinary compilation does not support BigIntegers (aka int), traits or most higher order functions.
-The experimental --recursive-modules path supports integers and traits and requires C++17 and GMP development files.
+The experimental --recursive-modules path supports integers, traits and compiled witnesses for closed native newtypes. It requires C++17 and GMP development files.
 Co-inductive types and runtime type descriptors remain unsupported.";
     return cmd;
   }
