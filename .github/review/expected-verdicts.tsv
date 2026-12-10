@@ -1088,12 +1088,15 @@ git-issues/git-issue-3719.dfy	4	3 verified, 1 error	12
 git-issues/git-issue-3719a.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-3719b.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-374-all-heaps-comprehensions.dfy	0	16 verified, 0 errors
+git-issues/git-issue-374-all-heaps-lets.dfy	0	15 verified, 0 errors	
 git-issues/git-issue-374-all-heaps-quantifiers.dfy	0	14 verified, 0 errors
 git-issues/git-issue-374-all-heaps.dfy	0	13 verified, 0 errors
 git-issues/git-issue-374-arities.dfy	4	0 verified, 9 errors	13,18,25,30,39,48,54,63,72
 git-issues/git-issue-374-bitvector-source.dfy	0	12 verified, 0 errors
 git-issues/git-issue-374-collection-results.dfy	0	10 verified, 0 errors
+git-issues/git-issue-374-collection-updates.dfy	0	21 verified, 0 errors
 git-issues/git-issue-374-comprehensions.dfy	0	12 verified, 0 errors
+git-issues/git-issue-374-datatype-children.dfy	0	19 verified, 0 errors
 git-issues/git-issue-374-domains.dfy	4	0 verified, 19 errors	18,25,32,39,46,53,59,66,75
 git-issues/git-issue-374-emptiness.dfy	0	11 verified, 0 errors
 git-issues/git-issue-374-finite-collection-results.dfy	0	18 verified, 0 errors
@@ -1183,6 +1186,7 @@ git-issues/git-issue-466-js-partial-native-constructors.dfy	0	3 verified, 0 erro
 git-issues/git-issue-466-js-qualified-partials.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-js-require-refinements.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-js-required-ancestors.dfy	0	4 verified, 0 errors
+git-issues/git-issue-466-js-static-fields.dfy	0	9 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors
