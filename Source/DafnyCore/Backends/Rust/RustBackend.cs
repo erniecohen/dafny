@@ -62,6 +62,7 @@ public class RustBackend : DafnyExecutableBackend {
       : base(options, reporter, fieldPrefix, preventShadowing, canEmitUncompilableCode) { }
 
     protected override bool IncludeExternallyImportedMembers => HasRecursiveGroups;
+    protected override bool SupportsTraitInstanceStorage => HasRecursiveGroups;
 
     protected override string GetMethodDeclarationName(MemberDecl member, string name) =>
       HasRecursiveGroups && member is (Function { Body: null } or MethodOrConstructor { Body: null }) &&
@@ -181,9 +182,11 @@ public class RustBackend : DafnyExecutableBackend {
         var traitFields = type is TraitDecl ? type.Members.Concat(type.InheritedMembers) : type.InheritedMembers;
         if (traitFields.OfType<Field>().FirstOrDefault(field =>
               !field.IsGhost && !field.IsStatic && field is not ConstantField { Rhs: not null } &&
-              ProgramResolver.ShouldCompile(field)) is { } traitField) {
+              ProgramResolver.ShouldCompile(field) &&
+              (type is not (ClassDecl or TraitDecl) || type.IsExtern(Options) ||
+               field.EnclosingClass.IsExtern(Options) || field.IsExtern(Options))) is { } traitField) {
           Reporter.Error(MessageSource.Compiler, traitField.Origin,
-            "Rust recursive groups do not yet support trait instance storage: generated field accessors and backing storage are not yet supported");
+            "Rust recursive groups require generated owners for trait instance storage; foreign-owned storage or non-class implementations are not supported");
           return;
         }
         if (type.Members.Concat(type.InheritedMembers).FirstOrDefault(member => !member.IsGhost && ProgramResolver.ShouldCompile(member) &&

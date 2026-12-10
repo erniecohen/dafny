@@ -1189,8 +1189,12 @@ that a later stage would have to reject:
   continue to supply their own trait implementations and upcast support. Abstract
   refinements with extern types emit no code and are allowed. Concrete refinements
   may inherit, extend or introduce extern classes with native-owned storage using
-  the ordinary Rust layout (`dafny_runtime::Field<T>` for mutable fields). Fields inherited from traits still
-  require getter/setter lowering and are rejected. Executable members
+  the ordinary Rust layout (`dafny_runtime::Field<T>` for mutable fields).
+  Generated classes support inherited mutable trait fields and constructor-assigned
+  trait constants through generated backing storage and trait accessors, including
+  generic and acyclic ancestor traits. Foreign classes with inherited trait storage
+  remain rejected: extern names do not specify its placement or accessor contract.
+  Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename
   itself, but may not name a different foreign enclosing path. Generic classes and
@@ -1208,8 +1212,9 @@ that a later stage would have to reject:
   implementations and upcast support for wholly foreign types and parent traits not
   implemented by generated class methods; an empty implementation can use a trait's
   generated default methods. Ghost fields are erased.
-  In group members and concrete refinements, mutable trait fields, trait constants without defining expressions, and generated
-  bodies with a foreign enclosing path are diagnosed before Rust lowering. Ghost
+  In group members and concrete refinements, foreign-owned trait storage,
+  non-class trait-storage implementations, and generated bodies with a foreign
+  enclosing path are diagnosed before Rust lowering. Ghost
   and non-compilable declarations remain erased; metadata-only libraries are not
   required to emit their storage.
   Rust group programs may omit an array initializer when some dimension is zero,
