@@ -157,11 +157,11 @@ new Function('require', '"use strict";\\n' + program)(require);
         ('qualified-constructor', text.replace('constructor {:extern}', 'constructor {:extern "Bad", "Init"}'),
          'constructor qualifiers on their type owner'),
         ('generated-base-owner', text.replace('"Qualified.Owner", "Box"', '"ForeignB", "Box"'),
-         'qualified partial-class bases outside generated module namespaces'),
+         'qualified partial-class bases outside generated declaration slots'),
         ('refined-base-owner', text.replace('"Qualified.Owner", "Box"', '"ForeignFinal", "Box"'),
-         'qualified partial-class bases outside generated module namespaces'),
-        ('nested-base-owner', text.replace('"Qualified.Owner", "Box"', '"ForeignB.Nested", "Box"'),
-         'qualified partial-class bases outside generated module namespaces'),
+         'qualified partial-class bases outside generated declaration slots'),
+        ('nested-base-owner', text.replace('"Qualified.Owner", "Box"', '"ForeignB.Cell.Nested", "Box"'),
+         'qualified partial-class bases outside generated declaration slots'),
     ]:
         errors = run('invalid-' + label, 'translate js', [write('invalid-' + label + '.dfy', bad)],
                      ['--no-verify'], 3)

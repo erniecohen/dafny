@@ -1266,18 +1266,26 @@ that a later stage would have to reject:
   base with a generated subclass in each concrete Dafny module. Allocations,
   generated static members and runtime type tests use that subclass; the qualified
   native base remains unchanged. Native and generated owners must be distinct
-  objects. Qualified partial-class owners within a generated group or refinement
-  module namespace remain unsupported.
+  objects. A qualified base may be below a disjoint native subnamespace of a
+  foreign member preloaded with the same recursive group. Its path must not overlap
+  a generated declaration slot, including slots above or below it and
+  sibling/refinement slots. Generated-only owners, later foreign refinement
+  owners and colliding paths remain unsupported.
   An imported factory returning a partial class must construct its generated
   subclass. These owner paths must exist before generated initialization.
   For extern instance methods and fields,
   linkage uses the receiver and the second extern name; the first argument does
   not select a different receiver. Extern functions retain their existing qualified
-  call convention. A static constant on an explicitly foreign trait may select
-  its own two-argument extern owner; generic constants retain descriptor arguments.
-  This includes concrete refinements of group members. Qualified static constants
-  on generated-only traits and selected acyclic ancestors remain unsupported.
-  Qualified constructor members or other static fields, imported
+  call convention. In group members and their concrete refinements, a static
+  field or module constant with `{:extern "Owner.Path", "name"}` reads
+  `Owner.Path.name`, independently of its enclosing type's owner. Generic
+  static constants retain the ordinary descriptor-argument convention. The native
+  owner must exist before the read; it is neither copied nor initialized by this
+  binding. Explicitly foreign traits in a group or its concrete refinements may
+  also select their own constant owner, including generic descriptor calls.
+  Qualified static constants on generated-only traits and selected acyclic
+  imported ancestors remain unsupported.
+  Qualified constructor members, imported
   receiver members without an extern owner, and refinements containing other extern type kinds remain
   unsupported. Selected acyclic ancestors obey the same linkage restrictions.
   See the
@@ -1285,8 +1293,10 @@ that a later stage would have to reject:
   for the linkage restrictions and qualification tests.
   C++ groups support the same runtime matrix using immutable datatype payloads,
   lazy constants, trait dispatch and GMP integers. They require C++17 and GMP
-  development files. Constrained generic defaults requiring runtime descriptors
-  and native newtype witnesses remain unsupported; see the
+  development files. Closed native integer newtypes may use compiled witnesses;
+  their exact native value is obtained lazily, including defaults in arrays and
+  datatype fields. Constrained generic defaults and parameterized native newtype
+  witnesses requiring runtime descriptors remain unsupported; see the
   [C++ compilation boundary](../dev/recursive-module-compilation.md#c-group-emission).
   The internal resolved-Dafny target (`dfy`) remains rejected because its DAST
   pretty printer is not implemented and it has no execution pipeline. These

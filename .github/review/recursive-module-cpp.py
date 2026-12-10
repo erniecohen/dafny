@@ -180,9 +180,9 @@ assert 'constrained generic arguments require a default-value descriptor' in tex
 native = directory / 'native-witness.dfy'
 native.write_text('include "producer.dfy"\nmodule NativeWitness { import A '
     'newtype {:nativeType "byte"} Bounded = n: int | 0 <= n < 256 witness 7 '
-    'method Main() { var a := new Bounded[1]; print a[0]; } }\n')
-text, _, _ = run('native-witness', [native], expected=3)
-assert 'native newtype witnesses require a default-value descriptor' in text, text
+    'method Main() { var a := new Bounded[1]; print a[0] == 7; } }\n')
+text, _, _ = run('native-witness', [native])
+assert text == 'true', text
 # The shared runtime lookup repair also compiles under the ordinary backend.
 ordinary = directory / 'ordinary.dfy'
 ordinary.write_text('method Main() { var x: bv32 := 40; assert x + 2 == 42; print x + 2, "\\n"; }\n')
