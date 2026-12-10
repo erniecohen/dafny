@@ -1278,6 +1278,13 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     internal override string TypeName_Companion(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl/*?*/ member) {
+      if (member is Field { IsStatic: true } && IsRecursiveGroupContext(member.EnclosingClass.EnclosingModuleDefinition) &&
+          member.IsExtern(Options, out var qualifier, out _) && qualifier != null) {
+        // An explicit field owner is independent of the enclosing generated class,
+        // including a concrete refinement's wrapper. Keep the usual member name
+        // and descriptor arguments at the selection site.
+        return qualifier;
+      }
       // Many (that is, more so than in C# or Java) companion classes in JavaScript are just the same as the type
       type = UserDefinedType.UpcastToMemberEnclosingType(type, member);
       if (type.NormalizeExpandKeepConstraints() is UserDefinedType udt) {

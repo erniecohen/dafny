@@ -392,7 +392,7 @@ members require an extern type or, for module-level members, an extern module.
 Instance methods and fields use their receiver and the second extern name,
 ignoring the first argument as in ordinary receiver-based lowering. Functions
 retain their existing qualified-call convention. Native constructor qualifiers
-belong on the type owner; qualified constructor members and static fields remain
+belong on the type owner; qualified constructor members and trait static fields remain
 rejected. Concrete refinements of group members
 may contain fully imported or partial extern classes, including through abstract
 refinements. Each concrete refinement must name its own preloaded or require-based
@@ -591,7 +591,7 @@ preloaded and require-based owners, both wrapper modes, scheduled resolution wit
 additional axioms, a relocated ancestor-owner archive and separately translated
 producer/client execution. Wrong results and reachable false assertions must fail
 with additional axioms off and on. Native constructors with generated storage,
-qualified constructor members and static fields, unbound receiver members, missing owners and
+qualified constructor members and trait static fields, unbound receiver members, missing owners and
 library-only ancestor producers retain explicit rejection controls.
 
 `git-issue-466-js-qualified-partials.dfy` qualifies explicit native bases with
@@ -606,6 +606,35 @@ Incorrect-value and reachable-`assert false` controls run with and without
 inherited extern storage, and qualified constructor members, remain rejected.
 Qualified native bases in generated module namespaces also remain rejected; the
 positive native identity checks require separate native and generated owners.
+
+### Qualified static fields
+
+In group members and concrete refinements, module constants and class static
+constants may name a separate native owner with `{:extern "Owner.Path", "name"}`.
+`TypeName_Companion` selects that explicit owner for field access before selecting
+the enclosing generated class or native type. The ordinary selection code still
+supplies the member name and any runtime descriptors. This covers the generic
+constant path too, which bypasses the ordinary member-selection helper.
+
+The binding denotes the supplied native property (or descriptor-parameterized
+constant function); it does not copy the owner, install a new property or change
+native initialization order. Concrete refinements retain the explicit owner
+instead of rebasing it to their generated wrapper. As with other externs, the
+native implementation must satisfy the declared Dafny interface. No verifier fact
+or cache format changes. Ordinary acyclic and option-off emission is unchanged.
+
+`git-issue-466-js-static-fields.dfy` compares independent C#/JavaScript execution
+for module, class, generic and inherited constants, two distinct native owners,
+and a member owner different from its imported type's owner. It combines the
+three-member recursion, constants, datatype defaults, invariant witnesses and
+trait-dispatch matrix in source runs. Complete-archive and separate-client
+linkage use the corresponding concrete-counter variant: unverified extern
+contracts with cross-module traits still fail the modular-termination archive
+certificate, and that rejection remains a negative control.
+Incorrect-result and reachable-false assertions remain failures. Qualified
+constructor members retain their existing rejection. Qualified trait static
+constants remain rejected: their native companion binding needs separate
+qualification, including the acyclic imported-ancestor case.
 
 ### Initialization boundaries retained
 
@@ -644,23 +673,26 @@ group and groups without extern declarations use their existing emission paths.
 
 ## Remaining compilation work
 
-The six admitted targets have runtime comparisons for three-member function
+The seven admitted executable targets have runtime comparisons for three-member function
 recursion, constants whose dependencies follow no module order, mutually recursive
-datatypes, defaults and witnesses, traits, refinement and library inputs. C++ and
-resolved Dafny remain unqualified for the reasons below. Further foreign-linkage
+datatypes, defaults and witnesses, traits, refinement and library inputs. The
+compiled-DAST `dfy` target remains unqualified for the reasons below; the separate
+`dfy-source` mode provides a proof-preserving source round trip. Further foreign-linkage
 qualification must preserve the same matrix; parsing or native compilation alone
 does not establish support.
 
-The remaining group-specific or foreign-interface boundaries include:
+No additional group-specific boundary is recorded for C# or Java beyond their
+ordinary backend restrictions. The remaining group-specific or foreign-interface
+boundaries include:
 
 | Target | Remaining boundary |
 | --- | --- |
-| Go | Import cycles with a foreign package and generated methods on a type owned by another package. |
-| Python | Package translation of wholly omitted groups and dotted extern package names is qualified separately in https://github.com/erniecohen/dafny/pull/638; early class-definition cycles still require foreign callbacks to be deferred. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or static fields; library-only imported ancestor producers. |
-| Rust | Compiled fields on refined foreign classes, two-argument type/module externs and mixed generated/foreign implementations of a trait; ordinary trait and implicit-default restrictions remain. |
-| C++ | Descriptor-dependent constrained defaults and parameterized native newtype witnesses; other pre-existing unsupported target features. |
-| Resolved Dafny | An implemented printer and executable round trip. |
+| Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
+| Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or trait static fields; library-only imported ancestor producers. Module and class qualified static fields are supported. |
+| Rust | Fields inherited from traits, foreign enclosing paths on generated bodies or mixed native hooks, and ordinary trait/implicit-default restrictions. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
+| C++ | Descriptor-dependent constrained defaults, parameterized native newtype witnesses and the ordinary backend limitations documented below. Closed native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
+| Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
 through it https://github.com/erniecohen/dafny/pull/533, and through that
