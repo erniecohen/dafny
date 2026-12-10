@@ -4137,6 +4137,22 @@ namespace Microsoft.Dafny {
           // Array dimensions are fixed metadata, independent of the current heap.
           // Inspect the receiver below; element reads retain their existing restrictions.
           break;
+        case MemberSelectExpr { Member: SpecialField {
+          SpecialId: SpecialField.ID.Keys or SpecialField.ID.Values or SpecialField.ID.Items
+        } }:
+          // Map projections are pure, including their reference-containing components.
+          // Retain the receiver's arbitrary-heap checks below.
+          break;
+        case DatatypeValue { Ctor.EnclosingDatatype: IndDatatypeDecl { InvariantTypeDecl: null } } value
+          when value.Ctor.Formals.All(formal => formal.DefaultValue == null):
+          // Explicit constructor arguments receive their existing WF and subset checks
+          // in this heap. Defaults and invariant-bearing types retain their old rule.
+          break;
+        case MemberSelectExpr { Member: DatatypeDestructor or DatatypeDiscriminator } select
+          when select.Member.EnclosingClass is IndDatatypeDecl { InvariantTypeDecl: null }:
+          // Inductive values have heap-independent tags and projections. Retain
+          // destructor availability checks and inspect the receiver below.
+          break;
         case FunctionCallExpr call when call.Function is { IsStatic: true, ReadsHeap: false } function &&
           function is not TwoStateFunction && !function.ResultType.MayShowReferences &&
           function.Ins.All(formal => !formal.Type.MayShowReferences) &&
@@ -4153,9 +4169,18 @@ namespace Microsoft.Dafny {
           forming.E.Type.NormalizeToAncestorType() is SeqType or SetType { Finite: true }:
           // Finite collection formation observes no allocation; inspect its argument below.
           break;
+        case LetExpr { Exact: true }:
+          // Exact bindings check their RHS type and pattern before the body, without
+          // assuming the locals' type antecedent. Check every RHS, body and attribute
+          // in the same arbitrary heap; let-such-that retains its allocation guards.
+          break;
         case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
           break;
         case UnaryOpExpr { Op: UnaryOpExpr.Opcode.Not or UnaryOpExpr.Opcode.Cardinality or UnaryOpExpr.Opcode.Lit }:
+          break;
+        case SeqUpdateExpr:
+          // Inspect the collection, index/key and replacement/count below. Their
+          // bounds, subset and multiplicity checks remain in this arbitrary heap.
           break;
         case SeqSelectExpr select when !select.Seq.Type.IsArrayType:
           break;

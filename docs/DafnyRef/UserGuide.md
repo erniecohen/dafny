@@ -3173,22 +3173,43 @@ and what information it produces about the verification process.
   field-reading lambdas in an arbitrary translated heap, without assuming
   goodness, succession or argument allocation. It supports plain `int`, `real`
   and `bool` fields and unrefined positive-width bitvector fields, reads frames
-  given by references or finite sets,
+  given by references, finite sets, reference sequences or finite reference multisets,
   and heap-independent static calls with reference-free
-  source signatures and actual arguments. Built-in array lengths (`Length` and
-  `Length0`, `Length1`, etc.) are supported when their receiver expressions pass
-  the same checks. The element type may contain references or type parameters;
-  querying a dimension does not read an element or require allocation in that
-  arbitrary heap. Receiver non-nullness and index bounds still have to be
-  checked, including in preconditions and reads frames. Array element reads
-  retain their existing treatment. The checked facts can establish the
-  full `Std.HeapFunctionDomains.Pointwise` premise. Refined fields, previous
-  heaps, allocation observations, allocation-sensitive binders and higher-order
+  source signatures and actual arguments. Ordinary inductive datatype
+  constructors (including tuples), destructors and constructor queries may occur
+  in the reads expressions, precondition and body when their children also
+  qualify. Constructor arguments keep their subset checks; partial destructors
+  still require the appropriate constructor. Defaulted constructors,
+  codatatypes and datatypes with member invariants retain their old treatment.
+  Map and imap `.Keys`, `.Values` and `.Items` projections are supported when
+  their receiver expressions pass the same checks. Map keys or values containing
+  references or type parameters do not require allocation premises. Finite
+  reference-valued projections can also supply a reads frame; infinite and
+  function-valued frames retain their existing treatment.
+  Built-in array lengths (`Length` and `Length0`, `Length1`, etc.) are supported
+  when their receiver expressions pass the same checks. The element type may
+  contain references or type parameters; querying a dimension does not read an
+  element or require allocation in that arbitrary heap. Receiver non-nullness
+  and index bounds still have to be checked, including in preconditions and
+  reads frames. Array element reads retain their existing treatment.
+  The checked facts can establish the
+  full `Std.HeapFunctionDomains.Pointwise` premise. Exact lets in a supported
+  field-reading lambda's body, precondition or reads frame check their bound
+  values, subset constraints, patterns and body in that same arbitrary heap.
+  Every child expression and attribute must also be supported; let-such-that
+  retains its existing guards. Refined fields, previous
+  heaps, allocation observations, unsupported binders and higher-order
   or reference-bearing calls retain their old guards in this field-reading rule.
   Disabled by default; `heap-free-lambda-facts = true` in a project
   file's `[options]` section. It has its own option, not `--additional-axioms`,
   because it can change proof costs. See
   [the soundness note](../dev/additional-axioms.md).
+
+  In the field-reading rule, immutable sequence, finite/infinite map and multiset
+  updates are supported when their collection, index/key and replacement/count
+  expressions also qualify. Existing index bounds, subset constraints and
+  nonnegative multiplicity checks remain required in the same arbitrary heap.
+  These operations add no support for infinite or function-valued reads frames.
 
 * `--inlined-body-call-permissions` - when a call to a function with a body
   is checked by inlining the body conjunct by conjunct (for example a
