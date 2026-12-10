@@ -213,6 +213,7 @@ _companion = _peer.default__'''))
     shutil.copyfile(unready, directory / 'unready-py/Foreign.py')
     output = invoke('unready-runtime', [sys.executable, directory / 'unready-py'], 1)
     assert 'RuntimeError: checked early callback before Peer.Ready export' in output, output
+    assert 'Python recursive-group initialization needs an unfinished generated declaration: Ready; foreign initialization must defer this callback' in output, output
     print('Completed Python exports retain class, constructor and companion identities during native initialization.')
     print('Independent C# source, archive and separate-package runtime comparisons passed.')
     print('8 negative/vacuity assertions, unfinished-class, missing-export and option-off controls passed.')

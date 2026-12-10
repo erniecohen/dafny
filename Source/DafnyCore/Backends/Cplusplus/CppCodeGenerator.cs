@@ -727,9 +727,10 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override IClassWriter DeclareNewtype(NewtypeDecl nt, ConcreteSyntaxTree wr) {
-      if (RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled && nt.TypeArgs.Count != 0) {
+      if (RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled &&
+          nt.TypeArgs.Any(NeedsTypeDescriptor)) {
         throw new UnsupportedFeatureException(nt.Origin, Feature.RuntimeTypeDescriptors,
-          "native newtype witnesses with type parameters require a default-value descriptor");
+          "native newtype witnesses with auto-initializable type parameters require a default-value descriptor");
       }
       if (nt.NativeType != null) {
         if (nt.NativeType.Name != nt.Name) {
@@ -743,11 +744,14 @@ namespace Microsoft.Dafny.Compilers {
       var className = clName(nt);
       var w = cw.MethodDeclWriter;
       if (nt.WitnessKind == SubsetTypeDecl.WKind.Compiled && RecursiveCompilation) {
-        // A closed native carrier needs no erased default descriptor. Declare its
-        // lazy witness in the companion; evaluate it after all module declarations.
+        // Native carriers need no erased default descriptor. Keep type arguments
+        // on the companion, not on the carrier alias, and evaluate its lazy witness
+        // after all module declarations. Constrained generic actuals remain checked
+        // by TypeName before their default can be erased.
         var witnessType = GetNativeTypeName(nt.NativeType);
         w.WriteLine("static {0} Witness();", witnessType);
-        var body = wr.NewBlock(witnessType + " " + className + "::Witness()");
+        wr.WriteLine(DeclareTemplate(nt.TypeArgs));
+        var body = wr.NewBlock(witnessType + " " + className + InstantiateTemplate(nt.TypeArgs) + "::Witness()");
         var witness = Expr(nt.Witness, false, body);
         body.WriteLine("return dafny_native_witness<{0}>({1});", witnessType, witness);
       } else if (nt.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
@@ -765,7 +769,8 @@ namespace Microsoft.Dafny.Compilers {
       GetNativeInfo(nt.NativeType.Sel, out var nt_name, out var literalSuffice, out var needsCastAfterArithmetic);
       var wDefault = w.NewBlock(string.Format("static {0} get_Default()", nt_name));
       var udt = new UserDefinedType(nt.Origin, nt.Name, nt, []);
-      var d = TypeInitializationValue(udt, wr, nt.Origin, false, false);
+      var d = RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled
+        ? "Witness()" : TypeInitializationValue(udt, wr, nt.Origin, false, false);
       wDefault.WriteLine("return {0};", d);
 
       return cw;
@@ -1199,7 +1204,8 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
         if (td.Witness != null) {
-          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) + "::Witness" + (RecursiveCompilation ? "()" : "");
+          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) +
+            (RecursiveCompilation ? InstantiateTemplate(udt.TypeArgs) + "::Witness()" : "::Witness");
         } else if (td.NativeType != null) {
           return "0";
         } else {

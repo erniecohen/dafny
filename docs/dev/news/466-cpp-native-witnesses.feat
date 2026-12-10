@@ -1,1 +1,1 @@
-Under --recursive-modules, C++ supports compiled witnesses for closed native integer newtypes, including nonzero array, datatype and class defaults. Parameterized witnesses and constrained generic defaults that require runtime descriptors remain rejected.
+Under --recursive-modules, C++ supports compiled witnesses for closed native integer newtypes, including nonzero array, datatype and class defaults. Witnesses and constrained generic defaults that require runtime descriptors remain rejected.

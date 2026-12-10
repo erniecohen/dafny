@@ -49,7 +49,8 @@ def main():
     plain = ['--optimize-erasable-datatype-wrapper:false']
     oracle = run('source-cs', 'run', [source], flags + plain + ['--output', directory / 'cs'], target='cs')
     output = ('6 7 8\n10 9 8 7\n42\n2\n4 3\ntrue true true true true\ntrue true true\n'
-              '18446744073709551615 -9223372036854775808 65535\ntrue true true true\n9\n')
+              '18446744073709551615 -9223372036854775808 65535\ntrue true true true\n9\n'
+              'true true true true\n-17 true\n')
     assert oracle.endswith(output), 'reference runtime did not reach every positive control'
     for label, extra in [('plain', plain), ('scheduled', plain + ['--additional-axioms', '--resolution-threads', '3']),
                          ('erased', [])]:
@@ -75,7 +76,15 @@ def main():
         ['--no-verify', '--library', archive, '--output', emitted_client])
     # Separately translated sources share one translation unit. This retains the
     # runtime header's ordinary linkage convention rather than inventing a binary ABI.
-    link = write('link.cpp', '#include "producer.cpp"\n#include "client.cpp"\n')
+    link = write('link.cpp', '\n'.join([
+        '#include "producer.cpp"',
+        'static const bool checked_defaults = []() {',
+        '  if (NativeA::class_Generic<mpz_class>::get_Default() != 23 ||',
+        '      NativeFinal::class_Generic<bool>::get_Default() != 23 ||',
+        '      NativeA::class_GenericSigned<bool, mpz_class>::get_Default() != -17) std::abort();',
+        '  return true;',
+        '}();',
+        '#include "client.cpp"', '']))
     cpp_flags = ['-std=c++17', '-I', directory, '-I', dll.parent]
     if platform.system() == 'Darwin':
         prefix = invoke('gmp-prefix', ['brew', '--prefix', 'gmp'])
@@ -104,27 +113,38 @@ def main():
   method WrongResult() { var a := new NativeA.Nonzero[1]; assert a[0] < 1; }
   method LiveDefault() { var a := new NativeA.Nonzero[1]; assert a[0] >= 1; assert false; }
   method LiveRefinement() { var a := new NativeFinal.Nonzero[1]; assert a[0] >= 1; assert false; }
+  method WrongGeneric() { var a := new NativeA.Generic<int>[1]; assert (a[0] as int) <= 0; }
+  method LiveGeneric() { var a := new NativeA.Generic<bool>[1]; assert (a[0] as int) > 0; assert false; }
+  method LiveGenericRefinement() { var a := new NativeFinal.Generic<int>[1]; assert (a[0] as int) > 0; assert false; }
+  method LiveGenericStore() { var a := new NativeA.GenericStore<int>(); assert (a.value as int) > 0; assert false; }
 }
 ''')
     for label, extra in [('plain', []), ('axioms', ['--additional-axioms'])]:
         errors = run('negative-' + label, 'verify', [negative], extra, 4)
-        assert errors.count('Error: assertion might not hold') == 3 and '3 errors' in errors, errors
+        assert errors.count('Error: assertion might not hold') == 7 and '7 errors' in errors, errors
     constrained = write('constrained.dfy', 'include "producer.dfy"\nmodule Constrained { import NativeA\n'
         'method Main() { var a := new NativeA.Box<NativeA.Nonzero>[1]; print a[0]; } }\n')
     errors = run('constrained', 'translate', [constrained], ['--no-verify'], 3)
     assert 'constrained generic arguments require a default-value descriptor' in errors
-    generic = write('generic.dfy', 'include "producer.dfy"\nmodule Generic {\n'
-        'newtype {:nativeType "byte"} N<T> = x: int | 0 <= x < 256 witness 7\n}\n')
-    errors = run('generic', 'translate', [generic], ['--no-verify'], 3)
-    assert 'native newtype witnesses with type parameters require a default-value descriptor' in errors
+    generic = write('generic-constrained.dfy', 'include "producer.dfy"\nmodule Generic { import NativeA\n'
+        'method Main() { var a := new NativeA.Box<NativeA.Generic<int>>[1]; print a[0]; } }\n')
+    errors = run('generic-constrained', 'translate', [generic], ['--no-verify'], 3)
+    assert 'constrained generic arguments require a default-value descriptor' in errors
+
+    descriptor = write('descriptor-witness.dfy', 'include "producer.dfy"\nmodule Descriptor {\n'
+        'newtype {:nativeType "byte"} N<T(0)> = x: int | 0 <= x < 256 witness 7\n}\n')
+    errors = run('descriptor-witness', 'translate', [descriptor], ['--no-verify'], 3)
+    assert 'auto-initializable type parameters require a default-value descriptor' in errors
 
     for label, carrier, constraint, witness in [
         ('unsigned-overflow', 'byte', '0 <= x < 256', '256'),
         ('signed-underflow', 'long', '-9223372036854775808 <= x < 9223372036854775808', '-9223372036854775809'),
+        ('generic-overflow', 'byte', '0 <= x < 256', '256'),
     ]:
+        parameters, arguments = ('<T>', '<int>') if label == 'generic-overflow' else ('', '')
         invalid = write(label + '.dfy', 'include "producer.dfy"\nmodule Bad {\n'
-            f'newtype {{:nativeType "{carrier}"}} Invalid = x: int | {constraint} witness {witness}\n'
-            'method Main() { var a := new Invalid[1]; print "unreachable"; } }\n')
+            f'newtype {{:nativeType "{carrier}"}} Invalid{parameters} = x: int | {constraint} witness {witness}\n'
+            'method Main() { var a := new Invalid' + arguments + '[1]; print "unreachable"; } }\n')
         errors = run(label + '-verify', 'verify', [invalid], expected=4)
         assert 'witness' in errors and '1 error' in errors
         errors = run(label + '-runtime', 'run', [invalid], ['--no-verify', '--output', directory / label],
