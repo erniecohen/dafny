@@ -3186,6 +3186,12 @@ and what information it produces about the verification process.
   references or type parameters do not require allocation premises. Finite
   reference-valued projections can also supply a reads frame; infinite and
   function-valued frames retain their existing treatment.
+  Built-in array lengths (`Length` and `Length0`, `Length1`, etc.) are supported
+  when their receiver expressions pass the same checks. The element type may
+  contain references or type parameters; querying a dimension does not read an
+  element or require allocation in that arbitrary heap. Receiver non-nullness
+  and index bounds still have to be checked, including in preconditions and
+  reads frames. Array element reads retain their existing treatment.
   The checked facts can establish the
   full `Std.HeapFunctionDomains.Pointwise` premise. Exact lets in a supported
   field-reading lambda's body, precondition or reads frame check their bound
