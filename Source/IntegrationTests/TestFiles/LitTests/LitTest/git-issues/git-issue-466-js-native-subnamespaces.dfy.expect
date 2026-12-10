@@ -1,0 +1,4 @@
+Disjoint native subnamespace bases matched independent C# execution.
+Own/sibling required owners, preloaded/local owners, refinements, descriptors, archive and separate link checked.
+8 negative/vacuity assertions and 13 rejection controls passed.
+Dafny commands checked: 26.

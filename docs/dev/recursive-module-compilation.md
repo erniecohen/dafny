@@ -381,10 +381,34 @@ subclass in the concrete Dafny module and extends the explicitly qualified nativ
 base. Allocations, generated static members and runtime type tests use that
 module-local subclass. Concrete refinements receive distinct subclasses over the
 same native base; no generated wrapper replaces or augments the qualified native
-class. The qualified owner must be outside generated recursive-group module namespaces,
-including concrete refinements; paths into those namespaces remain rejected.
-Native and generated owners must be distinct objects, and foreign code must not
-alias the qualified base slot to a generated class slot.
+class. A qualified owner may also be below a native subnamespace of a foreign
+member preloaded with the same recursive group. The full native base path must
+not equal a generated declaration slot, pass through one, or contain a generated
+slot below it, including slots owned by siblings and concrete refinements.
+Generated-only roots, later foreign refinement owners not preloaded with that
+group, module-root aliases and colliding declaration paths remain rejected. Foreign code must not alias native
+namespace/base slots to generated declaration slots.
+
+The disjoint-namespace check relies on the existing loader order: all required
+foreign objects are bound before the shared group initializer, while supplied
+objects are provided by the native input. Each generated declaration writes its
+protected top-level slot; when no such slot overlaps the native base path,
+those writes preserve every namespace object and the native constructor reached
+by that path. The check uses actual protected slot names across all compilation
+modules, including acyclic modules and dotted preloaded owners. Foreign trait owners are
+also reserved because their generated companions extend the native object.
+Import aliases are excluded because they write no JavaScript namespace slot. Concrete refinements retain distinct module-local
+subclasses over the same native base. This adds no emission or verifier premise.
+
+`git-issue-466-js-native-subnamespaces.dfy` compares independent C#/JavaScript
+source, archive and separately translated clients for own/sibling native owners,
+required and supplied objects, deeper native namespaces, generic descriptors and
+concrete descendants of abstract refinements. Incorrect-result and reachable-false
+controls remain failures. Uninitialized owners, root aliases, generated path
+prefixes, a sibling module writing the exact native base slot, and module owners
+that would augment the native class itself are rejected, as are foreign trait
+companions sharing its owner. Constructor/storage restrictions remain in force.
+
 An imported factory returning the partial type must construct the generated
 subclass, for example by using `new this(...)` in an inherited static method.
 Unqualified imported
@@ -604,8 +628,9 @@ module-local wrappers and reject copying generated material onto the native base
 Incorrect-value and reachable-`assert false` controls run with and without
 `--additional-axioms`. Native constructors with direct generated storage or
 inherited extern storage, and qualified constructor members, remain rejected.
-Qualified native bases in generated module namespaces also remain rejected; the
-positive native identity checks require separate native and generated owners.
+Qualified native bases that overlap generated declaration slots or use owners
+not preloaded with their group remain rejected. Native and generated owners
+must be distinct.
 
 ### Qualified static fields
 
@@ -689,7 +714,7 @@ boundaries include:
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial-class bases within generated module namespaces; qualified constructor members or trait static fields; library-only imported ancestor producers. Module and class qualified static fields are supported. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members or trait static fields; library-only imported ancestor producers. Disjoint preloaded native subnamespace bases and module/class qualified static fields are supported. |
 | Rust | Fields inherited from traits, foreign enclosing paths on generated bodies or mixed native hooks, and ordinary trait/implicit-default restrictions. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
 | C++ | Descriptor-dependent constrained defaults, parameterized native newtype witnesses and the ordinary backend limitations documented below. Closed native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |

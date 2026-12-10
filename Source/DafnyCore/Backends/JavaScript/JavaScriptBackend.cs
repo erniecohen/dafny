@@ -59,9 +59,13 @@ public class JavaScriptBackend : ExecutableBackend {
         return;
       }
     }
-    var generatedModuleNames = dafnyProgram.Modules().Where(module => module.CanCompile() &&
-        JavaScriptCodeGenerator.IsRecursiveGroupContext(module))
-      .Select(jsGenerator.ModuleName).ToHashSet(StringComparer.Ordinal);
+    var generatedModules = dafnyProgram.Modules().Where(module => module.CanCompile() &&
+      JavaScriptCodeGenerator.IsRecursiveGroupContext(module)).ToList();
+    var generatedModuleNames = generatedModules.Select(jsGenerator.ModuleName).ToHashSet(StringComparer.Ordinal);
+    var declarationOwners = generatedModules.Count == 0 ? generatedModules :
+      dafnyProgram.Modules().Where(module => module.CanCompile()).ToList();
+    var generatedDeclarationNames = declarationOwners.SelectMany(module =>
+      module.TopLevelDecls.Where(declaration => declaration is not ModuleDecl).Select(jsGenerator.DeclarationWriteRoot)).ToList();
     foreach (var module in dafnyProgram.Modules().Where(module => module.CanCompile() &&
                (JavaScriptCodeGenerator.IsRecursiveGroupContext(module) ||
                 jsGenerator.ImportedTraitAncestors.Any(ancestor => ancestor.EnclosingModuleDefinition == module)))) {
@@ -86,9 +90,18 @@ public class JavaScriptBackend : ExecutableBackend {
               !member.IsGhost && !codeGenerator.IsExternallyImported(member)) &&
             generatedModuleNames.Any(name => qualifier == name ||
               qualifier.StartsWith(name + ".", StringComparison.Ordinal))) {
-          Reporter.Error(MessageSource.Compiler, type.Origin,
-            "JavaScript recursive groups require qualified partial-class bases outside generated module namespaces");
-          return;
+          var nativeBase = type.GetFullCompileName(Options);
+          // Required group exports are loaded before initialization. A namespace
+          // below them survives only if no generated declaration overlaps its
+          // native base path, including slots owned by siblings.
+          if (!jsGenerator.IsPreloadedGroupNamespace(module, qualifier) ||
+              generatedDeclarationNames.Any(name => nativeBase == name ||
+                nativeBase.StartsWith(name + ".", StringComparison.Ordinal) ||
+                name.StartsWith(nativeBase + ".", StringComparison.Ordinal))) {
+            Reporter.Error(MessageSource.Compiler, type.Origin,
+              "JavaScript recursive groups require qualified partial-class bases outside generated declaration slots; in-group namespaces must belong to preloaded foreign members of the same group");
+            return;
+          }
         }
         if (type.Members.OfType<Constructor>().FirstOrDefault(constructor =>
               !constructor.IsGhost && constructor.Body == null && constructor.IsExtern(Options, out _, out _)) is { } externalConstructor) {

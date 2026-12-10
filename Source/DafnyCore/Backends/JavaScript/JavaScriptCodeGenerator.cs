@@ -91,6 +91,16 @@ namespace Microsoft.Dafny.Compilers {
       return false;
     }
 
+    internal bool IsPreloadedGroupNamespace(ModuleDefinition module, string qualifier) {
+      for (var current = module; current != null; current = current.Implements?.Target.Def) {
+        if (current.RecursiveGroup is { } group) {
+          return GroupMembers(group).Any(member => member.IsExtern(Options, out _, out _) &&
+            qualifier.StartsWith(ModuleName(member) + ".", StringComparison.Ordinal));
+        }
+      }
+      return false;
+    }
+
     private static bool CanSkipImportedTraitCompanion(TraitDecl trait, SinglePassCodeGenerator generator) =>
       // Imported implementations supply the complete ancestor identity list. Every ancestor
       // must also preserve its imported identity, with no generated trait material to lose.
@@ -121,6 +131,12 @@ namespace Microsoft.Dafny.Compilers {
 
     internal string GeneratedClassName(TopLevelDecl declaration) =>
       ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
+
+    internal string DeclarationWriteRoot(TopLevelDecl declaration) =>
+      // Imported trait companions extend their native object, unlike the
+      // module-local subclasses generated for partial classes.
+      declaration is TraitDecl && HasQualifiedForeignOwner(declaration)
+        ? declaration.GetFullCompileName(Options) : GeneratedClassName(declaration);
 
     private string FullDeclarationName(TopLevelDecl declaration) {
       if (HasQualifiedForeignOwner(declaration)) {

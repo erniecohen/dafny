@@ -1266,8 +1266,11 @@ that a later stage would have to reject:
   base with a generated subclass in each concrete Dafny module. Allocations,
   generated static members and runtime type tests use that subclass; the qualified
   native base remains unchanged. Native and generated owners must be distinct
-  objects. Qualified partial-class owners within a generated group or refinement
-  module namespace remain unsupported.
+  objects. A qualified base may be below a disjoint native subnamespace of a
+  foreign member preloaded with the same recursive group. Its path must not overlap
+  a generated declaration slot, including slots above or below it and
+  sibling/refinement slots. Generated-only owners, later foreign refinement
+  owners and colliding paths remain unsupported.
   An imported factory returning a partial class must construct its generated
   subclass. These owner paths must exist before generated initialization.
   For extern instance methods and fields,
