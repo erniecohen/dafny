@@ -4133,6 +4133,12 @@ namespace Microsoft.Dafny {
         case MemberSelectExpr { Member: Field { IsMutable: true } field } select
           when IsUnrefinedHeapScalar(field.Type) && IsUnrefinedHeapScalar(select.Type):
           break;
+        case MemberSelectExpr { Member: SpecialField {
+          SpecialId: SpecialField.ID.Keys or SpecialField.ID.Values or SpecialField.ID.Items
+        } }:
+          // Map projections are pure, including their reference-containing components.
+          // Retain the receiver's arbitrary-heap checks below.
+          break;
         case DatatypeValue { Ctor.EnclosingDatatype: IndDatatypeDecl { InvariantTypeDecl: null } } value
           when value.Ctor.Formals.All(formal => formal.DefaultValue == null):
           // Explicit constructor arguments receive their existing WF and subset checks

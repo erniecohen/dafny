@@ -3181,6 +3181,11 @@ and what information it produces about the verification process.
   qualify. Constructor arguments keep their subset checks; partial destructors
   still require the appropriate constructor. Defaulted constructors,
   codatatypes and datatypes with member invariants retain their old treatment.
+  Map and imap `.Keys`, `.Values` and `.Items` projections are supported when
+  their receiver expressions pass the same checks. Map keys or values containing
+  references or type parameters do not require allocation premises. Finite
+  reference-valued projections can also supply a reads frame; infinite and
+  function-valued frames retain their existing treatment.
   The checked facts can establish the
   full `Std.HeapFunctionDomains.Pointwise` premise. Exact lets in a supported
   field-reading lambda's body, precondition or reads frame check their bound

@@ -2575,3 +2575,45 @@ map keys and values, sequence order and length, multiset multiplicity, exact
 domains, and the need for an explicit equality call. Three live `assert false`
 controls follow established equality and valid applications. Independent C# and
 JavaScript executions compare concrete results with fixed expected values.
+
+### Map projections in all-heaps source introduction (issue 374)
+
+The checked source rule also accepts the resolved built-in `Keys`, `Values`
+and `Items` fields of maps and imaps. Their receiver expressions must still
+pass the arbitrary-heap restrictions. The rule applies in a lambda body,
+precondition or finite reads frame, under both `--additional-axioms` and
+`--heap-free-lambda-facts`. Both options remain disabled by default.
+
+For a fixed arbitrary heap, these fields translate to the existing pure
+`Map#Domain`, `Map#Values`, `Map#Items` and corresponding `IMap` operations on
+the translated receiver value. They have no heap parameter and observe no
+allocation. Their existing mathematical interpretations are respectively the
+map domain, range and set of key/value pairs. Reference-containing or generic
+components are ordinary typed values, not premises about allocated objects.
+Checking the receiver in that same arbitrary heap establishes its child
+permissions; the ordinary member-selection well-formedness and result checks
+then apply unchanged. This adds no axiom, unchecked membership fact or new
+extensionality rule. It reuses the existing checked permission and range
+publication for eligible lambdas.
+
+The selector uses resolved built-in field identities, rather than source field
+names. It does not admit arbitrary immutable fields, array lengths, datatype
+destructors or function-valued fields. Receiver expressions that read refined,
+reference-bearing or generic mutable fields, call heap-dependent or higher-order
+functions, or observe previous heaps retain the old rule. Substitution cannot
+turn a previously excluded receiver into a checked one. Infinite and
+function-valued reads frames remain excluded: accepting imap projections as
+values does not make their potentially infinite footprints finite.
+
+The `git-issues/git-issue-374-map-projections.dfy` regression covers all six
+finite/infinite projections, nested and generic values, reference components,
+preconditions, finite frames and formal map arguments under both resolvers.
+It checks the compiled finite-map closures independently in C# and JavaScript
+before and after a captured field changes. Its negative input retains receiver
+preconditions, index bounds, reads and result constraints; rejects different
+results, preconditions, frames and a current-state snapshot; and includes six
+live `assert false` controls after successful extensionality and application.
+The translation oracle checks that these operations and child permissions
+occur in the unrestricted source-check heap without reference, collection or
+generic allocation premises. Source-shape unit tests also retain the original
+field restrictions through generic substitution.
