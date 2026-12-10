@@ -1,0 +1,1 @@
+With `--additional-axioms` and `--heap-free-lambda-facts`, supported field-reading lambdas can use exact lets in their bodies, preconditions and reads frames when establishing all-heaps function equality. Binding constraints and pattern checks remain required in the arbitrary heap; unsupported children and let-such-that retain their previous treatment.

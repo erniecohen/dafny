@@ -3,8 +3,13 @@
 The semantics remain those of `design/xmod-recursion.md` and
 `recursive-module-invariants.md`. A library cannot name its future clients, so a
 recursive module group belongs entirely to one producer. This stage adds no
-axiom and changes no verification obligation. Executable compilation remains
-deferred to stage 7.
+axiom and changes no verification obligation. Executable compilation is described
+separately in [`recursive-module-compilation.md`](recursive-module-compilation.md).
+
+The archive portion was implemented in https://github.com/erniecohen/dafny/pull/509
+and the persistent group-snapshot portion in https://github.com/erniecohen/dafny/pull/632.
+Together they implement stage 6; the remaining foreign-interface compilation
+restrictions do not require relaxing archive ownership or cache identities.
 
 ## Archive boundary
 

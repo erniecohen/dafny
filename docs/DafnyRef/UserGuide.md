@@ -3182,8 +3182,12 @@ and what information it produces about the verification process.
   still require the appropriate constructor. Defaulted constructors,
   codatatypes and datatypes with member invariants retain their old treatment.
   The checked facts can establish the
-  full `Std.HeapFunctionDomains.Pointwise` premise. Refined fields, previous
-  heaps, allocation observations, allocation-sensitive binders and higher-order
+  full `Std.HeapFunctionDomains.Pointwise` premise. Exact lets in a supported
+  field-reading lambda's body, precondition or reads frame check their bound
+  values, subset constraints, patterns and body in that same arbitrary heap.
+  Every child expression and attribute must also be supported; let-such-that
+  retains its existing guards. Refined fields, previous
+  heaps, allocation observations, unsupported binders and higher-order
   or reference-bearing calls retain their old guards in this field-reading rule.
   Disabled by default; `heap-free-lambda-facts = true` in a project
   file's `[options]` section. It has its own option, not `--additional-axioms`,

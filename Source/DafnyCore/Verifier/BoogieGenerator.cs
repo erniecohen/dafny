@@ -4159,6 +4159,11 @@ namespace Microsoft.Dafny {
           forming.E.Type.NormalizeToAncestorType() is SeqType or SetType { Finite: true }:
           // Finite collection formation observes no allocation; inspect its argument below.
           break;
+        case LetExpr { Exact: true }:
+          // Exact bindings check their RHS type and pattern before the body, without
+          // assuming the locals' type antecedent. Check every RHS, body and attribute
+          // in the same arbitrary heap; let-such-that retains its allocation guards.
+          break;
         case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
           break;
         case UnaryOpExpr { Op: UnaryOpExpr.Opcode.Not or UnaryOpExpr.Opcode.Cardinality or UnaryOpExpr.Opcode.Lit }:

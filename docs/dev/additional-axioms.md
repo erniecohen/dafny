@@ -2065,6 +2065,32 @@ statement expressions, higher-order applications and other calls retain the
 old rule. Source types as well as instantiated types are inspected so generic
 substitution cannot newly license a check that the original lambda never had.
 
+Exact lets in a supported field-reading lambda's body, precondition or reads
+frame use the same arbitrary-heap check. All right-hand sides, the body and
+attributes must independently pass the expression filter. Nested and parallel
+bindings, reference aliases and datatype patterns retain the existing evaluation
+and pattern rules. Let-such-that keeps its previous guards.
+
+The existing exact-let WF rule checks each right-hand side, its subset constraint
+and its pattern before assuming the binding equality and checking the substituted
+body. It explicitly discards the bound locals' type antecedent rather than
+assuming it. Reusing that rule in the arbitrary heap therefore supplies neither
+an unchecked subset membership nor allocation of a bound reference. In particular,
+`var n: nat := c.x; n` needs nonnegativity in that same heap; a condition known
+only where the lambda was formed does not suffice. Binding a reference alias
+also grants no allocation premise. The existing translation substitutes the
+checked right-hand sides into call permissions and values, so no new global axiom
+or selector equation is needed. Both `--additional-axioms` and
+`--heap-free-lambda-facts` remain required, and neither option alone changes the
+arbitrary-heap treatment of these lets.
+
+`git-issues/git-issue-374-all-heaps-lets.dfy` exercises body, precondition and
+frame bindings, nested and parallel lets, patterns, reference aliases and checked
+subset bindings in both resolvers, with C# and JavaScript execution. Its controls
+reject invalid bindings/calls/frames, distinguish reads/preconditions/results and
+snapshots, and retain live false assertions after successful extensionality.
+Shape tests retain unsupported-child, attribute and source-type restrictions.
+
 The exclusions matter: a `nat` field can contain a negative raw integer in a
 non-good heap, and an unallocated reference is not an allocated captured value.
 Exporting ordinary source type or allocation consequences at those states
