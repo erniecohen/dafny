@@ -12,45 +12,36 @@ public class AllHeapsLambdaTests {
   [Theory]
   [InlineData(false)]
   [InlineData(true)]
-  public async Task DatatypeChildrenRetainSourceChecks(bool refresh) {
+  public async Task CollectionUpdatesRetainChildRestrictions(bool refresh) {
     var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
-      datatype Pair = Pair(a: int, b: int)
-      datatype Choice = Empty | Value(value: int)
-      datatype Box<T> = Box(value: T)
-      datatype Positive = Positive(value: nat)
-      datatype Defaulted = Defaulted(value: int := 0)
-      codatatype Stream = Cons(head: int, tail: Stream)
       class Cell<T> {
         var x: int
         var refined: nat
-        var pair: Pair
+        var values: seq<int>
+        var table: map<int, int>
         var generic: T
         constructor(v: T) { generic := v; }
       }
       function Read(c: Cell<int>): int reads c { c.x }
-      function Constructor(c: Cell<int>): () ~> Pair { () reads c => Pair(c.x, 1) }
-      function Tuple(c: Cell<int>): () ~> (int, int) { () reads c => (c.x, 1) }
-      function Destructor(c: Cell<int>, p: Pair): () ~> int { () reads c => c.x + p.a }
-      function Discriminator(c: Cell<int>, p: Choice): () ~> bool { () reads c => p.Value? && c.x > 0 }
-      function PartialDestructor(c: Cell<int>, p: Choice): () ~> int {
-        () requires p.Value? reads c => p.value + c.x
-      }
-      function ReferenceResult(c: Cell<int>): () ~> Box<Cell<int>> { () reads c => Box(c) }
-      function Generic<T>(c: Cell<int>, t: T): () ~> Box<T> {
-        () requires c.x > 0 reads c => Box(t)
-      }
-      function RefinedRhs(c: Cell<int>): () ~> Positive { () reads c => Positive(c.refined) }
-      function UnsafeReceiver(c: Cell<int>): () ~> int { () reads c => c.pair.a }
-      function UnsafeGenericField<T>(c: Cell<T>): () ~> Box<T> { () reads c => Box(c.generic) }
-      function DefaultExplicit(c: Cell<int>): () ~> Defaulted { () reads c => Defaulted(c.x) }
-      function DefaultOmitted(c: Cell<int>): () ~> Defaulted {
-        () requires c.x > 0 reads c => Defaulted()
-      }
-      function CoConstructor(c: Cell<int>, tail: Stream): () ~> Stream { () reads c => Cons(c.x, tail) }
-      function CoDestructor(c: Cell<int>, s: Stream): () ~> int { () reads c => s.head + c.x }
-      function CoQuery(c: Cell<int>, s: Stream): () ~> bool { () reads c => s.Cons? && c.x > 0 }
-      function HeapCall(c: Cell<int>): () ~> Box<int> { () reads c => Box(Read(c)) }
-      function HigherOrder(c: Cell<int>, f: int -> int): () ~> Box<int> { () reads c => Box(f(c.x)) }
+      function Sequence(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := c.x] }
+      function Map(c: Cell<int>): () ~> map<int, int> { () reads c => map[0 := 0][0 := c.x] }
+      ghost function InfiniteMap(c: Cell<int>): () ~> imap<int, int> { () reads c => imap[0 := 0][0 := c.x] }
+      function Multiset(c: Cell<int>): () ~> multiset<int> { () requires c.x >= 0 reads c => multiset{0}[0 := c.x] }
+      function Generic<T>(c: Cell<int>, t: T): () ~> seq<T> { () reads c => [t][0 := t] }
+      function Reference(c: Cell<int>, d: Cell<int>): () ~> seq<Cell<int>> { () reads c => [c][0 := d] }
+      function Index(c: Cell<int>): () ~> seq<int> { () requires c.x == 0 reads c => [0][c.x := 1] }
+      function Range(c: Cell<int>): () ~> int { () requires [true][0 := c.x > 0][0] reads c => c.x }
+      function Frame(c: Cell<int>): () ~> int { () reads [c][0 := c] => c.x }
+      function UnsafeBase(c: Cell<int>): () ~> seq<int> { () reads c => c.values[0 := 0] }
+      function UnsafeMapBase(c: Cell<int>): () ~> map<int, int> { () reads c => c.table[0 := 0] }
+      function RefinedValue(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := c.refined] }
+      function RefinedIndex(c: Cell<int>): () ~> seq<int> { () reads c => [0][c.refined := 0] }
+      function RefinedKey(c: Cell<int>): () ~> map<int, int> { () reads c => map[0 := 0][c.refined := 0] }
+      function RefinedCount(c: Cell<int>): () ~> multiset<int> { () reads c => multiset{0}[0 := c.refined] }
+      function UnsafeGenericField<T>(c: Cell<T>, t: T): () ~> seq<T> { () reads c => [t][0 := c.generic] }
+      function HeapCall(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := Read(c)] }
+      function Higher(c: Cell<int>, f: int -> int): () ~> seq<int> { () reads c => [0][0 := f(c.x)] }
+      twostate function Previous(c: Cell<int>): () ~> seq<int> { () reads c => [0][0 := old(c.x)] }
       """, refresh);
     Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
       reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
@@ -58,83 +49,20 @@ public class AllHeapsLambdaTests {
       .SelectMany(declaration => declaration.Members).OfType<Function>()
       .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
     foreach (var function in functions) {
-      var expected = function.Name is "Constructor" or "Tuple" or "Destructor" or "Discriminator" or
-        "PartialDestructor" or "ReferenceResult" or "Generic";
+      var expected = function.Name is "Sequence" or "Map" or "InfiniteMap" or "Multiset" or
+        "Generic" or "Reference" or "Index" or "Range" or "Frame";
       var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
       Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
       if (function.TypeArgs.Count != 0) {
         var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
           new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
         var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
-        // A generic structural value needs no allocation assumption. An unchecked
-        // generic heap field must remain excluded after instantiation, however.
+        // Structural values need no allocation premise. An original generic heap
+        // field must remain excluded even when instantiated with a scalar type.
         Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
       }
     }
-    Assert.Equal(17, functions.Count);
-
-    // Invariant-bearing datatypes retain their separate raw/finished-value checks.
-    // Attach the same metadata that resolution uses, without enabling that option
-    // or changing the expression types: eligibility must consult the declaration.
-    var pair = program.DefaultModuleDef.TopLevelDecls.OfType<IndDatatypeDecl>()
-      .Single(declaration => declaration.Name == "Pair");
-    var choice = program.DefaultModuleDef.TopLevelDecls.OfType<IndDatatypeDecl>()
-      .Single(declaration => declaration.Name == "Choice");
-    pair.InvariantTypeDecl = new InvariantTypeDecl(pair);
-    choice.InvariantTypeDecl = new InvariantTypeDecl(choice);
-    foreach (var name in new[] { "Constructor", "Destructor", "Discriminator", "PartialDestructor" }) {
-      var lambda = Assert.IsType<LambdaExpr>(functions.Single(function => function.Name == name).Body!.Resolved);
-      Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
-    }
-  }
-
-  [Theory]
-  [InlineData(false)]
-  [InlineData(true)]
-  public async Task ExactLetsRetainChildRestrictions(bool refresh) {
-    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
-      class Cell<T> { var x: int
-        var refined: nat
-        var value: T
-        constructor(v: T) { value := v; } }
-      datatype Pair = Pair(a: int, b: int)
-      function Reference(c: Cell<int>): int { 0 }
-      function Body(c: Cell<int>): () ~> int { () reads c => (var n := c.x; n + 1) }
-      function Range(c: Cell<int>): () ~> int { () requires (var n := c.x; n > 0) reads c => c.x }
-      function Frame(c: Cell<int>): () ~> int { () reads (var cs := [c]; cs) => c.x }
-      function Nested(c: Cell<int>): () ~> int { () reads c => (var n := c.x; var m := n + 1; m) }
-      function Parallel(c: Cell<int>): () ~> int { () reads c => (var n, m := c.x, 1; n + m) }
-      function Alias(c: Cell<int>): () ~> int { () reads c => (var d := c; d.x) }
-      function Pattern(c: Cell<int>, p: Pair): () ~> int { () reads c => (var Pair(a, b) := p; c.x + a + b) }
-      function RefinedRhs(c: Cell<int>): () ~> int { () reads c => (var n := c.refined; n) }
-      function RefinedBody(c: Cell<int>): () ~> int { () reads c => (var n := c.x; n + c.refined) }
-      ghost function SuchThat(c: Cell<int>): () ~> int { () reads c => (var n: int :| n == c.x; n) }
-      function ReferenceCall(c: Cell<int>): () ~> int { () reads c => (var d := c; Reference(d)) }
-      function GenericField<T>(c: Cell<T>): () ~> T { () reads c => (var n := c.value; n) }
-      """, refresh);
-    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
-      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
-    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
-      .SelectMany(declaration => declaration.Members).OfType<Function>()
-      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
-    Assert.Equal(12, functions.Count);
-    foreach (var function in functions) {
-      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
-      Assert.Equal(function.Name is "Body" or "Range" or "Frame" or "Nested" or "Parallel" or "Alias" or "Pattern",
-        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
-      if (function.TypeArgs.Count != 0) {
-        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
-          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
-        Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
-          Assert.IsType<LambdaExpr>(substituter.Substitute(lambda))));
-      }
-    }
-    // Attributes are children too, even when they do not affect the let's value.
-    var plain = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "Body").Body!.Resolved);
-    var binding = Assert.IsType<LetExpr>(plain.Body.Resolved);
-    var refined = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "RefinedRhs").Body!.Resolved);
-    binding.Attributes = new Attributes("probe", [Assert.IsType<LetExpr>(refined.Body.Resolved).RHSs.Single()], null);
-    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(plain));
+    Assert.Equal(19, functions.Count);
   }
 
   [Theory]
@@ -421,4 +349,131 @@ public class AllHeapsLambdaTests {
     }
   }
 
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task DatatypeChildrenRetainSourceChecks(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      datatype Pair = Pair(a: int, b: int)
+      datatype Choice = Empty | Value(value: int)
+      datatype Box<T> = Box(value: T)
+      datatype Positive = Positive(value: nat)
+      datatype Defaulted = Defaulted(value: int := 0)
+      codatatype Stream = Cons(head: int, tail: Stream)
+      class Cell<T> {
+        var x: int
+        var refined: nat
+        var pair: Pair
+        var generic: T
+        constructor(v: T) { generic := v; }
+      }
+      function Read(c: Cell<int>): int reads c { c.x }
+      function Constructor(c: Cell<int>): () ~> Pair { () reads c => Pair(c.x, 1) }
+      function Tuple(c: Cell<int>): () ~> (int, int) { () reads c => (c.x, 1) }
+      function Destructor(c: Cell<int>, p: Pair): () ~> int { () reads c => c.x + p.a }
+      function Discriminator(c: Cell<int>, p: Choice): () ~> bool { () reads c => p.Value? && c.x > 0 }
+      function PartialDestructor(c: Cell<int>, p: Choice): () ~> int {
+        () requires p.Value? reads c => p.value + c.x
+      }
+      function ReferenceResult(c: Cell<int>): () ~> Box<Cell<int>> { () reads c => Box(c) }
+      function Generic<T>(c: Cell<int>, t: T): () ~> Box<T> {
+        () requires c.x > 0 reads c => Box(t)
+      }
+      function RefinedRhs(c: Cell<int>): () ~> Positive { () reads c => Positive(c.refined) }
+      function UnsafeReceiver(c: Cell<int>): () ~> int { () reads c => c.pair.a }
+      function UnsafeGenericField<T>(c: Cell<T>): () ~> Box<T> { () reads c => Box(c.generic) }
+      function DefaultExplicit(c: Cell<int>): () ~> Defaulted { () reads c => Defaulted(c.x) }
+      function DefaultOmitted(c: Cell<int>): () ~> Defaulted {
+        () requires c.x > 0 reads c => Defaulted()
+      }
+      function CoConstructor(c: Cell<int>, tail: Stream): () ~> Stream { () reads c => Cons(c.x, tail) }
+      function CoDestructor(c: Cell<int>, s: Stream): () ~> int { () reads c => s.head + c.x }
+      function CoQuery(c: Cell<int>, s: Stream): () ~> bool { () reads c => s.Cons? && c.x > 0 }
+      function HeapCall(c: Cell<int>): () ~> Box<int> { () reads c => Box(Read(c)) }
+      function HigherOrder(c: Cell<int>, f: int -> int): () ~> Box<int> { () reads c => Box(f(c.x)) }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    foreach (var function in functions) {
+      var expected = function.Name is "Constructor" or "Tuple" or "Destructor" or "Discriminator" or
+        "PartialDestructor" or "ReferenceResult" or "Generic";
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+        var instantiated = Assert.IsType<LambdaExpr>(substituter.Substitute(lambda));
+        // A generic structural value needs no allocation assumption. An unchecked
+        // generic heap field must remain excluded after instantiation, however.
+        Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(instantiated));
+      }
+    }
+    Assert.Equal(17, functions.Count);
+
+    // Invariant-bearing datatypes retain their separate raw/finished-value checks.
+    // Attach the same metadata that resolution uses, without enabling that option
+    // or changing the expression types: eligibility must consult the declaration.
+    var pair = program.DefaultModuleDef.TopLevelDecls.OfType<IndDatatypeDecl>()
+      .Single(declaration => declaration.Name == "Pair");
+    var choice = program.DefaultModuleDef.TopLevelDecls.OfType<IndDatatypeDecl>()
+      .Single(declaration => declaration.Name == "Choice");
+    pair.InvariantTypeDecl = new InvariantTypeDecl(pair);
+    choice.InvariantTypeDecl = new InvariantTypeDecl(choice);
+    foreach (var name in new[] { "Constructor", "Destructor", "Discriminator", "PartialDestructor" }) {
+      var lambda = Assert.IsType<LambdaExpr>(functions.Single(function => function.Name == name).Body!.Resolved);
+      Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+    }
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task ExactLetsRetainChildRestrictions(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> { var x: int
+        var refined: nat
+        var value: T
+        constructor(v: T) { value := v; } }
+      datatype Pair = Pair(a: int, b: int)
+      function Reference(c: Cell<int>): int { 0 }
+      function Body(c: Cell<int>): () ~> int { () reads c => (var n := c.x; n + 1) }
+      function Range(c: Cell<int>): () ~> int { () requires (var n := c.x; n > 0) reads c => c.x }
+      function Frame(c: Cell<int>): () ~> int { () reads (var cs := [c]; cs) => c.x }
+      function Nested(c: Cell<int>): () ~> int { () reads c => (var n := c.x; var m := n + 1; m) }
+      function Parallel(c: Cell<int>): () ~> int { () reads c => (var n, m := c.x, 1; n + m) }
+      function Alias(c: Cell<int>): () ~> int { () reads c => (var d := c; d.x) }
+      function Pattern(c: Cell<int>, p: Pair): () ~> int { () reads c => (var Pair(a, b) := p; c.x + a + b) }
+      function RefinedRhs(c: Cell<int>): () ~> int { () reads c => (var n := c.refined; n) }
+      function RefinedBody(c: Cell<int>): () ~> int { () reads c => (var n := c.x; n + c.refined) }
+      ghost function SuchThat(c: Cell<int>): () ~> int { () reads c => (var n: int :| n == c.x; n) }
+      function ReferenceCall(c: Cell<int>): () ~> int { () reads c => (var d := c; Reference(d)) }
+      function GenericField<T>(c: Cell<T>): () ~> T { () reads c => (var n := c.value; n) }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    Assert.Equal(12, functions.Count);
+    foreach (var function in functions) {
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(function.Name is "Body" or "Range" or "Frame" or "Nested" or "Parallel" or "Alias" or "Pattern",
+        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+        Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
+          Assert.IsType<LambdaExpr>(substituter.Substitute(lambda))));
+      }
+    }
+    // Attributes are children too, even when they do not affect the let's value.
+    var plain = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "Body").Body!.Resolved);
+    var binding = Assert.IsType<LetExpr>(plain.Body.Resolved);
+    var refined = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "RefinedRhs").Body!.Resolved);
+    binding.Attributes = new Attributes("probe", [Assert.IsType<LetExpr>(refined.Body.Resolved).RHSs.Single()], null);
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(plain));
+  }
 }
