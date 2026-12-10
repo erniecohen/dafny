@@ -12,6 +12,55 @@ public class AllHeapsLambdaTests {
   [Theory]
   [InlineData(false)]
   [InlineData(true)]
+  public async Task ExactLetsRetainChildRestrictions(bool refresh) {
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> { var x: int
+        var refined: nat
+        var value: T
+        constructor(v: T) { value := v; } }
+      datatype Pair = Pair(a: int, b: int)
+      function Reference(c: Cell<int>): int { 0 }
+      function Body(c: Cell<int>): () ~> int { () reads c => (var n := c.x; n + 1) }
+      function Range(c: Cell<int>): () ~> int { () requires (var n := c.x; n > 0) reads c => c.x }
+      function Frame(c: Cell<int>): () ~> int { () reads (var cs := [c]; cs) => c.x }
+      function Nested(c: Cell<int>): () ~> int { () reads c => (var n := c.x; var m := n + 1; m) }
+      function Parallel(c: Cell<int>): () ~> int { () reads c => (var n, m := c.x, 1; n + m) }
+      function Alias(c: Cell<int>): () ~> int { () reads c => (var d := c; d.x) }
+      function Pattern(c: Cell<int>, p: Pair): () ~> int { () reads c => (var Pair(a, b) := p; c.x + a + b) }
+      function RefinedRhs(c: Cell<int>): () ~> int { () reads c => (var n := c.refined; n) }
+      function RefinedBody(c: Cell<int>): () ~> int { () reads c => (var n := c.x; n + c.refined) }
+      ghost function SuchThat(c: Cell<int>): () ~> int { () reads c => (var n: int :| n == c.x; n) }
+      function ReferenceCall(c: Cell<int>): () ~> int { () reads c => (var d := c; Reference(d)) }
+      function GenericField<T>(c: Cell<T>): () ~> T { () reads c => (var n := c.value; n) }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    Assert.Equal(12, functions.Count);
+    foreach (var function in functions) {
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(function.Name is "Body" or "Range" or "Frame" or "Nested" or "Parallel" or "Alias" or "Pattern",
+        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+        Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
+          Assert.IsType<LambdaExpr>(substituter.Substitute(lambda))));
+      }
+    }
+    // Attributes are children too, even when they do not affect the let's value.
+    var plain = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "Body").Body!.Resolved);
+    var binding = Assert.IsType<LetExpr>(plain.Body.Resolved);
+    var refined = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "RefinedRhs").Body!.Resolved);
+    binding.Attributes = new Attributes("probe", [Assert.IsType<LetExpr>(refined.Body.Resolved).RHSs.Single()], null);
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(plain));
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
   public async Task BitvectorEligibilityRetainsRefinementsAndOriginalFieldTypes(bool refresh) {
     var source = """
       type Byte = bv8
