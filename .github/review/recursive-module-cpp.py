@@ -32,14 +32,17 @@ def invoke(args):
         return child.returncode, text
     finally:
         if child.poll() is None:
-            os.killpg(child.pid, signal.SIGTERM)
+            try:
+                os.killpg(child.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
             try:
                 child.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 pass
             try:
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
 
 
