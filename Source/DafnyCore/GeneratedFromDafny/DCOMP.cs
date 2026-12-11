@@ -559,7 +559,7 @@ namespace DCOMP {
       }
       Dafny.ISequence<RAST._IModDecl> _31_superTraitImplementations;
       Dafny.ISequence<RAST._IModDecl> _out14;
-      _out14 = (this).GenTraitImplementations(path, _1_rTypeParams, _2_rTypeParamsDecls, _30_superTraitTypes, _20_traitBodies, _17_extern, true, Dafny.Sequence<Dafny.Rune>.UnicodeFromString("class"));
+      _out14 = (this).GenTraitImplementations(path, _1_rTypeParams, _2_rTypeParamsDecls, _30_superTraitTypes, _20_traitBodies, (((this.recursiveForeign) && ((this).HasAttribute((c).dtor_attributes, Dafny.Sequence<Dafny.Rune>.UnicodeFromString("rust_trait_storage")))) ? (Defs.ExternAttribute.create_NoExtern()) : (_17_extern)), true, Dafny.Sequence<Dafny.Rune>.UnicodeFromString("class"));
       _31_superTraitImplementations = _out14;
       s = Dafny.Sequence<RAST._IModDecl>.Concat(s, _31_superTraitImplementations);
       return s;

@@ -72,6 +72,7 @@ namespace Microsoft.Dafny.Compilers {
         return modules;
       }
       var importedClasses = new Dictionary<string, List<string>>();
+      var nativeStorageClasses = new HashSet<string>();
       foreach (var module in Program.CompileModules.Where(module => module.CanCompile())) {
         var refinesGroup = false;
         for (var ancestor = module.Implements?.Target.Def; ancestor != null; ancestor = ancestor.Implements?.Target.Def) {
@@ -85,6 +86,9 @@ namespace Microsoft.Dafny.Compilers {
             var typeName = enclosing == null ? RustPath(declaration.GetCompileName(Options)) : name;
             classes.Add((enclosing == null ? RustPath(module.GetCompileName(Options)) :
               enclosing.Replace(".", "::")) + "::" + typeName);
+            if (RustBackend.HasNativeTraitStorageContract(declaration, Options)) {
+              nativeStorageClasses.Add(RustPath(module.GetCompileName(Options)) + "::" + typeName);
+            }
           }
         }
         if (classes.Count != 0) {
@@ -151,6 +155,35 @@ namespace Microsoft.Dafny.Compilers {
       }
       compiler.optimizations = Sequence<Func<RAST._IMod, RAST._IMod>>.Concat(
         Sequence<Func<RAST._IMod, RAST._IMod>>.FromElements(module => PublishMembers(module, "")), compiler.optimizations);
+      if (nativeStorageClasses.Count != 0) {
+        RAST._IMod PruneNativeSelfImports(RAST._IMod module, string parent) {
+          if (!module.is_Mod) {
+            return module;
+          }
+          var path = parent + module.dtor_name.ToVerbatimString(false);
+          var body = module.dtor_body.Elements.Select(item => item.is_ModDecl
+            ? RAST.ModDecl.create_ModDecl(PruneNativeSelfImports(item.dtor_mod, path + "::")) : item).ToList();
+          var sourcePath = facades.FirstOrDefault(entry => entry.Value == path).Key ?? path;
+          foreach (var storage in nativeStorageClasses.Where(name => name.StartsWith(sourcePath + "::", StringComparison.Ordinal))) {
+            var typeName = storage[(sourcePath.Length + 2)..];
+            if (typeName.Contains("::", StringComparison.Ordinal)) {
+              continue;
+            }
+            // Path factoring runs after publication and may introduce a use of
+            // the impl's self type. The explicit native import already owns that
+            // name; retaining both uses would define it twice.
+            var selfImport = root;
+            foreach (var segment in (path + "::" + typeName).Split("::")) {
+              selfImport = selfImport.MSel(Sequence<Rune>.UnicodeFromString(segment));
+            }
+            body.RemoveAll(item => item.is_UseDecl && item.dtor_use.dtor_path._ToString().Equals(selfImport._ToString()));
+          }
+          return RAST.Mod.create_Mod(module.dtor_docString, module.dtor_attributes, module.dtor_name,
+            Sequence<RAST._IModDecl>.FromArray(body.ToArray()));
+        }
+        compiler.optimizations = Sequence<Func<RAST._IMod, RAST._IMod>>.Concat(compiler.optimizations,
+          Sequence<Func<RAST._IMod, RAST._IMod>>.FromElements(module => PruneNativeSelfImports(module, "")));
+      }
       return Sequence<DAST.Module>.FromArray(result.ToArray());
     }
 
