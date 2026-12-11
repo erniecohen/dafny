@@ -122,7 +122,7 @@ def invoke(command, timeout):
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(child.pid, sig)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 break
             try:
                 child.wait(timeout=5)
@@ -131,7 +131,7 @@ def invoke(command, timeout):
         # Kill this group's remaining descendants even if its leader exited first.
         try:
             os.killpg(child.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
     def interrupted(signum, frame):
         stop()

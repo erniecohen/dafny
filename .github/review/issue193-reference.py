@@ -167,7 +167,10 @@ def run(dafny, solver, path, out, negative_lines=(), libraries=False, resolver=F
         try:
             code = proc.wait(timeout=600)
         except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
             proc.wait()
             code = 124
     text = (out/'stdout.txt').read_text()+(out/'stderr.txt').read_text()
