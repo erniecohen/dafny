@@ -1186,6 +1186,7 @@ git-issues/git-issue-466-go-separate-packages.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-js-foreign-members.dfy	0	10 verified, 0 errors	
 git-issues/git-issue-466-js-native-subnamespaces.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-js-partial-native-constructors.dfy	0	3 verified, 0 errors
+git-issues/git-issue-466-js-prototype-defaults.dfy	0	11 verified, 0 errors
 git-issues/git-issue-466-js-qualified-partials.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-js-require-refinements.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-js-required-ancestors.dfy	0	4 verified, 0 errors

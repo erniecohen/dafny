@@ -331,11 +331,11 @@ module Negative {
     for label, before, after in [
             ("name", '"ForeignFinal",', '"bad-name",'),
             ("constructor", 'class {:extern "NativeCell"} Cell<T(0)> {',
-             'class {:extern "NativeCell"} Cell<T(0)> { var GeneratedStorage: int')]:
+             'class {:extern "NativeCell"} Cell<T(0)> { var GeneratedStorage: array<int>')]:
         invalid = write("invalid-" + label + ".dfy", library.replace(before, after))
         errors = run("invalid-" + label, "translate", [invalid], ["--no-verify"], 3)
         message = ("require-based extern module names to be unqualified ASCII identifiers" if label == "name"
-                   else "native constructors require imported instance fields")
+                   else "native constructors require shareable prototype defaults")
         assert message in errors, errors
     outside = run("ancestor-owner", "translate", [inputs / "git-issue-466-js-ancestor-owner.dfy"],
                   ["--no-verify"], 3)
@@ -351,13 +351,13 @@ module Negative {
                      ["--no-verify", "--library", archive], 3)
         assert "ancestor supplied only as a library" in errors, errors
     if partial_native:
+        mixed = write("mixed-constructors.dfy", library.replace('ghost var Erased: int',
+            'ghost var Erased: int\n    constructor DafnyBody() { }'))
+        run("mixed-constructors", "translate", [mixed], ["--no-verify"])
         for label, text, message in [
-                ("mixed-constructors", library.replace('ghost var Erased: int',
-                    'ghost var Erased: int\n    constructor DafnyBody() { }'),
-                 "native constructors cannot be mixed with Dafny constructor bodies"),
                 ("inherited-storage", library.replace('class {:extern "NativeCell"} Cell<T(0)> {',
-                    'trait Storage { var Stored: int }\n  class {:extern "NativeCell"} Cell<T(0)> extends Storage {'),
-                 "native constructors require imported instance fields"),
+                    'trait Storage { var Stored: array<int> }\n  class {:extern "NativeCell"} Cell<T(0)> extends Storage {'),
+                 "native constructors require shareable prototype defaults"),
                 ("nonextern-class", library.replace('class {:extern "NativeInt"} IntCell', 'class IntCell'),
                  "extern constructors in extern classes")]:
             errors = run(label, "translate", [write(label + ".dfy", text)], ["--no-verify"], 3)
@@ -382,8 +382,7 @@ method Main() { var p := new M.Partial(); assert p.Get() == 97; print p.Get(), "
         reference = run("inherited-native-storage-cs", "run", [inherited_source],
             ["--target", "cs", "--input", inherited_cs, "--output", directory / "inherited-cs"])
         assert reference.endswith("\n97\n"), reference
-        errors = run("inherited-native-storage", "translate", [inherited_source], ["--no-verify"], 3)
-        assert "native constructors require imported instance fields" in errors, errors
+        run("inherited-native-storage", "translate", [inherited_source], ["--no-verify"])
         # An entirely native class emits no subclass or backing storage. Preserve
         # its existing admission even when its native fields come from a trait.
         fully_imported = write("fully-imported-inherited.dfy", inherited.replace(
@@ -393,7 +392,7 @@ method Main() { var p := new M.Partial(); assert p.Get() == 97; print p.Get(), "
                          "ancestor" if required_ancestors else "refinement") +
           " source, archive and separate-link runtime comparisons passed.")
     print("Both wrapper modes, scheduled resolution, constructors, partial classes and trait identities checked.")
-    print(f"{2 * assertion_errors} negative/vacuity assertions and {11 if partial_native else 7 if required_ancestors else 4} rejection controls passed.")
+    print(f"{2 * assertion_errors} negative/vacuity assertions and {9 if partial_native else 7 if required_ancestors else 4} rejection controls passed.")
     print(f"Dafny commands checked: {commands}.")
 
 

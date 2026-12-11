@@ -60,6 +60,109 @@ namespace Microsoft.Dafny.Compilers {
     private readonly Dictionary<RecursiveModuleGroup, ConcreteSyntaxTree> groupWriters = new();
     private readonly Dictionary<RecursiveModuleGroup, ConcreteSyntaxTree> foreignGroupWriters = new();
     internal readonly HashSet<TraitDecl> ImportedTraitAncestors = new();
+    private readonly List<(string Owner, string Name, string Value)> prototypeDefaults = new();
+
+    internal bool UsesPrototypeDefaults(TopLevelDecl type) =>
+      Options.Get(CommonOptionBag.RecursiveModules) && type is ClassDecl cls &&
+      IsRecursiveGroupContext(cls.EnclosingModuleDefinition) && cls.IsExtern(Options, out _, out _) &&
+      cls.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost &&
+        constructor.Body == null && IsExternallyImported(constructor));
+
+    // Follow the value actually constructed by DefaultValue. Empty collections and
+    // null references are immutable defaults; non-null arrays allocate mutable storage.
+    // A compiled witness may choose any value of its representation, rather than
+    // just that representation's default, so inspect its contents as well.
+    internal string PrototypeDefaultProblem(Type type) =>
+      PrototypeDefaultProblem(type, false, new HashSet<DatatypeDecl>());
+
+    private string PrototypeDefaultProblem(Type type, bool arbitraryValue, HashSet<DatatypeDecl> visiting, bool deferred = false) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      if (type is UserDefinedType { ResolvedClass: TypeParameter or AbstractTypeDecl }) {
+        return "the default requires a per-instance type descriptor";
+      }
+      if (!arbitraryValue && !type.HasCompilableValue) {
+        return "the field type has no compilable default";
+      }
+      if (type is BoolType or CharType or IntType or BigOrdinalType or RealType or BitvectorType) {
+        return null;
+      }
+      if (type is CollectionType) {
+        return arbitraryValue ? type.TypeArgs.Select(argument =>
+          PrototypeDefaultProblem(argument, true, visiting, deferred)).FirstOrDefault(problem => problem != null) : null;
+      }
+      if (type is not UserDefinedType udt) {
+        return "the default representation is not supported on a prototype";
+      }
+      if (udt.ResolvedClass is NewtypeDecl newtype) {
+        if (TypeArgumentInstantiation.ListFromClass(newtype, udt.TypeArgs)
+            .Any(argument => NeedsTypeDescriptor(argument.Formal) && NeedsInstanceTypeDescriptor(argument.Actual))) {
+          return "the default requires a per-instance type descriptor";
+        }
+        return PrototypeDefaultProblem(newtype.ConcreteBaseType(udt.TypeArgs),
+          arbitraryValue || newtype.Witness != null, visiting, deferred);
+      }
+      if (udt.ResolvedClass is NonNullTypeDecl nonNull) {
+        return !deferred && (nonNull.Class is ArrayClassDecl || arbitraryValue) ? "the default may contain mutable reference storage" : null;
+      }
+      if (udt.ResolvedClass is SubsetTypeDecl subset) {
+        if (subset.WitnessKind == SubsetTypeDecl.WKind.Special) {
+          if (arbitraryValue && !deferred) {
+            return "the witness may capture mutable reference storage";
+          }
+          // A total-arrow default is an immutable closure. Its result is
+          // constructed on each call, so even an array result is not shared.
+          return ArrowType.IsTotalArrowTypeName(subset.Name)
+            ? PrototypeDefaultProblem(udt.TypeArgs.Last(), false, visiting, true) : null;
+        }
+        return PrototypeDefaultProblem(subset.RhsWithArgument(udt.TypeArgs),
+          arbitraryValue || subset.WitnessKind == SubsetTypeDecl.WKind.Compiled, visiting, deferred);
+      }
+      if (udt.ResolvedClass is ClassLikeDecl or ArrowTypeDecl) {
+        return arbitraryValue && !deferred ? "the witness may return mutable reference storage" : null;
+      }
+      if (udt.ResolvedClass is DatatypeDecl datatype) {
+        if (TypeArgumentInstantiation.ListFromClass(datatype, udt.TypeArgs)
+            .Any(argument => NeedsTypeDescriptor(argument.Formal) && NeedsInstanceTypeDescriptor(argument.Actual))) {
+          return "the default requires a per-instance type descriptor";
+        }
+        if ((arbitraryValue || deferred) && !visiting.Add(datatype)) {
+          // Recursive witnesses can change instantiation (for example D<int>
+          // containing D<array<int>>). Check that new payload before closing the
+          // datatype cycle; revisiting the declaration must not hide references.
+          return udt.TypeArgs.Select(argument => PrototypeDefaultProblem(argument, true, visiting, deferred))
+            .FirstOrDefault(problem => problem != null);
+        }
+        var substitution = TypeParameter.SubstitutionMap(datatype.TypeArgs, udt.TypeArgs);
+        var constructors = arbitraryValue ? datatype.Ctors : new List<DatatypeCtor> { datatype.GetGroundingCtor() };
+        var problem = constructors.SelectMany(constructor => constructor.Formals).Where(formal => !formal.IsGhost)
+          .Select(formal => PrototypeDefaultProblem(formal.Type.Subst(substitution), arbitraryValue, visiting, deferred))
+          .FirstOrDefault(result => result != null);
+        if (arbitraryValue || deferred) {
+          visiting.Remove(datatype);
+        }
+        return problem;
+      }
+      return "the default representation is not supported on a prototype";
+    }
+
+    // Mirror TypeDescriptor's argument convention, including descriptor-only
+    // parameters of a datatype whose grounding constructor has no payload.
+    // Collection/reference descriptors are global even when their type mentions T.
+    private bool NeedsInstanceTypeDescriptor(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      if (type is not UserDefinedType udt) {
+        return false;
+      }
+      return udt.ResolvedClass switch {
+        TypeParameter or AbstractTypeDecl => true,
+        DatatypeDecl datatype => UsedTypeParameters(datatype, udt.TypeArgs, true)
+          .Any(argument => NeedsInstanceTypeDescriptor(argument.Actual)),
+        NewtypeDecl newtype when Options.Get(CommonOptionBag.ExtendedNewtypeBases) =>
+          TypeArgumentInstantiation.ListFromClass(newtype, udt.TypeArgs)
+            .Any(argument => NeedsTypeDescriptor(argument.Formal) && NeedsInstanceTypeDescriptor(argument.Actual)),
+        _ => false
+      };
+    }
 
     // Discover ancestors before any module emits a replacement trait object.
     // Library consumers must leave preservation to the producer that owns the group.
@@ -195,6 +298,15 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override void EmitFooter(Program program, ConcreteSyntaxTree wr) {
+      // A default can name a sibling datatype or witness. Install it only after
+      // every module/refinement class has been defined, before any call to Main.
+      foreach (var (owner, name, value) in prototypeDefaults) {
+        wr.WriteLine("Object.defineProperty({0}.prototype, {1}, {{value: {2}, writable: true, configurable: true, enumerable: false}});",
+          owner, ToStringLiteral(name), value);
+      }
+    }
+
     public override void EmitCallToMain(Method mainMethod, string baseName, ConcreteSyntaxTree wr) {
       Coverage.EmitSetup(wr);
       wr.WriteLine($"_dafny.HandleHaltExceptions(() => {FullDeclarationName(mainMethod.EnclosingClass)}.{(mainMethod.IsStatic ? IdName(mainMethod) : "Main")}(_dafny.{CharMethodQualifier}FromMainArguments(require('process').argv)));");
@@ -318,7 +430,7 @@ namespace Microsoft.Dafny.Compilers {
         parentTraitsWriter.WriteLine("return [{0}];", Util.Comma(superClasses, parent => TypeName(parent, parentTraitsWriter, tok)));
       }
       var methodWriter = w;
-      return new ClassWriter(this, methodWriter, fieldWriter);
+      return new ClassWriter(this, methodWriter, fieldWriter, UsesPrototypeDefaults(cls) ? GeneratedClassName(cls) : null);
     }
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
@@ -902,14 +1014,16 @@ namespace Microsoft.Dafny.Compilers {
       public readonly JavaScriptCodeGenerator CodeGenerator;
       public readonly ConcreteSyntaxTree MethodWriter;
       public readonly ConcreteSyntaxTree FieldWriter;
+      private readonly string prototypeOwner;
 
-      public ClassWriter(JavaScriptCodeGenerator codeGenerator, ConcreteSyntaxTree methodWriter, ConcreteSyntaxTree fieldWriter) {
+      public ClassWriter(JavaScriptCodeGenerator codeGenerator, ConcreteSyntaxTree methodWriter, ConcreteSyntaxTree fieldWriter, string prototypeOwner = null) {
         Contract.Requires(codeGenerator != null);
         Contract.Requires(methodWriter != null);
         Contract.Requires(fieldWriter != null);
         this.CodeGenerator = codeGenerator;
         this.MethodWriter = methodWriter;
         this.FieldWriter = fieldWriter;
+        this.prototypeOwner = prototypeOwner;
       }
 
       public ConcreteSyntaxTree/*?*/ CreateMethod(MethodOrConstructor m, List<TypeArgumentInstantiation> typeArgs, bool createBody, bool forBodyInheritance, bool lookasideBody) {
@@ -930,7 +1044,13 @@ namespace Microsoft.Dafny.Compilers {
         return CodeGenerator.CreateGetterSetter(name, resultType, tok, createBody, out setterWriter, MethodWriter);
       }
       public void DeclareField(string name, TopLevelDecl enclosingDecl, bool isStatic, bool isConst, Type type, IOrigin tok, string rhs, Field field) {
-        CodeGenerator.DeclareField(name, isStatic, isConst, type, tok, rhs, FieldWriter);
+        if (prototypeOwner != null && !isStatic) {
+          // Native reads see the shared immutable default during super(). Native
+          // writes create own properties; a post-super reset would destroy them.
+          CodeGenerator.prototypeDefaults.Add((prototypeOwner, name, rhs));
+        } else {
+          CodeGenerator.DeclareField(name, isStatic, isConst, type, tok, rhs, FieldWriter);
+        }
       }
       public void InitializeField(Field field, Type instantiatedFieldType, TopLevelDeclWithMembers enclosingClass) {
         throw new Cce.UnreachableException();  // InitializeField should be called only for those compilers that set ClassesRedeclareInheritedFields to false.

@@ -110,21 +110,19 @@ public class JavaScriptBackend : ExecutableBackend {
               "JavaScript recursive groups require extern constructors in extern classes");
             return;
           }
-          if (type.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost && constructor.Body != null)) {
-            Reporter.Error(MessageSource.Compiler, externalConstructor.Origin,
-              "JavaScript recursive groups' native constructors cannot be mixed with Dafny constructor bodies");
-            return;
-          }
           var hasGeneratedMembers = type.Members.Any(member => !member.IsGhost && !codeGenerator.IsExternallyImported(member));
-          if (hasGeneratedMembers && type.Members.Concat(type.InheritedMembers).OfType<Field>().FirstOrDefault(field =>
-                !field.IsGhost && !field.IsStatic &&
-                (!codeGenerator.IsExternallyImported(field) || type.InheritedMembers.Contains(field))) is { } generatedField) {
-            // Native bases run before generated subclass initialization. Keep ownership
-            // of instance storage native until that ordering has a qualified lowering.
-            // Inherited fields generate backing storage even when marked extern.
-            Reporter.Error(MessageSource.Compiler, generatedField.Origin,
-              "JavaScript recursive groups' native constructors require imported instance fields; generated instance storage is not yet supported");
-            return;
+          if (hasGeneratedMembers) {
+            foreach (var field in type.Members.Concat(type.InheritedMembers).OfType<Field>().Where(field =>
+                       !field.IsGhost && !field.IsStatic && field is not ConstantField { Rhs: not null } &&
+                       (!codeGenerator.IsExternallyImported(field) || type.InheritedMembers.Contains(field)))) {
+              var fieldType = type.InheritedMembers.Contains(field)
+                ? field.Type.Subst(type.ParentFormalTypeParametersToActuals) : field.Type;
+              if (jsGenerator.PrototypeDefaultProblem(fieldType) is { } problem) {
+                Reporter.Error(MessageSource.Compiler, field.Origin,
+                  "JavaScript recursive groups' native constructors require shareable prototype defaults: " + problem);
+                return;
+              }
+            }
           }
         }
         if (type.Members.FirstOrDefault(member => !member.IsGhost &&
