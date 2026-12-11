@@ -1,5 +1,6 @@
 // The native base observes the generated subclass through `this`, before its
 // constructor can install any instance fields.
+// Use the ownership check supported by the harness's Node 16.0.0 runtime.
 function nativeDefaults() {
   return {
     __default: class {},
@@ -7,7 +8,7 @@ function nativeDefaults() {
       constructor(value = true) {
         const prototype = Object.getPrototypeOf(this);
         if (Object.getPrototypeOf(prototype) !== NativeCell.prototype ||
-            Object.hasOwn(NativeCell.prototype, 'Written')) {
+            Object.prototype.hasOwnProperty.call(NativeCell.prototype, 'Written')) {
           throw new Error('generated defaults changed the native base prototype');
         }
         this.SawDefaults = this.ReadDefault === false && this.Written === false &&
@@ -29,12 +30,12 @@ function nativeDefaults() {
           if (!descriptor || !descriptor.writable || !descriptor.configurable || descriptor.enumerable) {
             throw new Error('missing or incorrect prototype default: ' + field);
           }
-          if (Object.hasOwn(this, field)) throw new Error('premature instance field: ' + field);
+          if (Object.prototype.hasOwnProperty.call(this, field)) throw new Error('premature instance field: ' + field);
         }
         this._Fixed = value;
         this.Written = value;
         this.Inherited = value;
-        if (!Object.hasOwn(this, 'Written') || !Object.hasOwn(this, '_Inherited') ||
+        if (!Object.prototype.hasOwnProperty.call(this, 'Written') || !Object.prototype.hasOwnProperty.call(this, '_Inherited') ||
             prototype.Written !== false || prototype._Inherited !== false) {
           throw new Error('native writes did not create independent instance storage');
         }
