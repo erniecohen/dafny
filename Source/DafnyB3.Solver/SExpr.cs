@@ -49,7 +49,8 @@ public sealed class SmtSyntaxException(string message) : IOException(message);
 /// Reads one complete S-expression at a time from a byte stream, within a byte and nesting bound.
 /// Strings (with doubled-quote escapes), quoted symbols and line comments are lexed exactly, so a
 /// parenthesis or quote inside any of them never changes the structure. End of input is legal only
-/// between expressions. Control characters outside whitespace and invalid UTF-8 are rejected.
+/// between expressions. Control characters outside whitespace, a backslash inside a string literal or
+/// quoted symbol, and invalid UTF-8 are rejected.
 /// </summary>
 public sealed class SmtReader {
   public const int DefaultMaxBytes = 1 << 20;
@@ -149,8 +150,9 @@ public sealed class SmtReader {
           if (d == '"') {
             if (await PeekAsync(cancellationToken) != '"') { break; }
             await NextAsync(cancellationToken);
-          } else if (d < 0x20 && !Whitespace(d)) {
-            throw new SmtSyntaxException("Control character in string literal");
+          } else if (d == '\\' || (d < 0x20 && !Whitespace(d))) {
+            // SMT-LIB has no backslash escape in a string literal, but solvers differ on it; refuse it.
+            throw new SmtSyntaxException("Invalid character in string literal");
           }
           text.WriteByte((byte)d);
         }

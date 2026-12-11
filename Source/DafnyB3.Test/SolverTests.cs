@@ -49,6 +49,9 @@ public class SmtReaderTests {
   [InlineData("\"a\"b")]
   [InlineData("|a|b")]
   [InlineData("|a\\b|")]
+  [InlineData("\"a\\\"")]
+  [InlineData("\"a\\\"\"b\"")]
+  [InlineData("(error \"C:\\x\")")]
   [InlineData("|a\u0001|")]
   [InlineData("\"a\u0001\"")]
   [InlineData("\u0001")]
@@ -306,6 +309,44 @@ public class SolverSessionTests {
       Assert.Equal(Outcome.Timeout, result.Outcome);
       Assert.True(session.Poisoned);
     }
+  }
+
+  // Two goals must never share a scope: a check started while another is in flight sends nothing, fails at
+  // once and poisons the session, so neither is proved and the session reports no results.
+  [Fact]
+  public async Task OverlappingChecksArePoisonedNotProved() {
+    var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+    try {
+      await using (var session = await SolverSession.StartAsync(Fake("slow-record", file), Options)) {
+        await session.DeclareAsync("(declare-const x Int)");
+        var first = session.CheckGoalAsync("goal:a", "(> x 0)");
+        var second = session.CheckGoalAsync("goal:b", "(> (+ x 1) x)");
+        Assert.True(second.IsCompleted);
+        Assert.Equal(Outcome.ToolError, (await second).Outcome);
+        Assert.True(session.Poisoned);
+        Assert.NotEqual(Outcome.Proved, (await first).Outcome);
+        await Assert.ThrowsAnyAsync<Exception>(() => session.CloseAsync());
+      }
+      Assert.DoesNotContain(await File.ReadAllLinesAsync(file), line => line.Contains("(+ x 1)"));
+    } finally {
+      File.Delete(file);
+    }
+  }
+
+  [Fact]
+  public async Task DisposingDuringAnExchangeIsNotAProof() {
+    var session = await SolverSession.StartAsync(Fake("hang-check"), Options);
+    var check = session.CheckGoalAsync("goal:0", "true");
+    await Task.Delay(200);
+    Assert.False(check.IsCompleted);
+    await session.DisposeAsync();
+    Assert.NotEqual(Outcome.Proved, (await check.WaitAsync(TimeSpan.FromSeconds(5))).Outcome);
+    Assert.True(session.Poisoned);
+    await Assert.ThrowsAnyAsync<Exception>(() => session.CheckGoalAsync("goal:1", "true"));
+    var idle = await SolverSession.StartAsync(Fake("unsat"), Options);
+    await idle.DisposeAsync();
+    Assert.True(idle.Poisoned);
+    await Assert.ThrowsAnyAsync<SolverException>(() => idle.CheckGoalAsync("goal:2", "true"));
   }
 
   [Fact]

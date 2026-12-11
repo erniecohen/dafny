@@ -9,7 +9,7 @@ public static class FakeSolver {
   public static async Task<int> RunAsync(string mode, string[] rest) {
     var stdout = Console.OpenStandardOutput();
     var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
-    StreamWriter? record = mode == "record" ? new StreamWriter(rest[0]) { AutoFlush = true } : null;
+    StreamWriter? record = mode is "record" or "slow-record" ? new StreamWriter(rest[0]) { AutoFlush = true } : null;
     var echoes = 0;
     string? lastNonce = null;
     string? firstNonce = null;
@@ -35,6 +35,7 @@ public static class FakeSolver {
       if (command.StartsWith("(echo \"")) {
         var nonce = command["(echo \"".Length..^2];
         echoes++;
+        if (mode == "slow-record") { await Task.Delay(300); }
         if (mode == "reorder" && lastNonce == "reordered") { await Line("unsat"); lastNonce = nonce; continue; }
         firstNonce ??= nonce;
         lastNonce = nonce;

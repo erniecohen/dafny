@@ -29,7 +29,8 @@ public sealed class SolverException(string message) : IOException(message);
 /// transcript and is caught. Any failure poisons the session: it kills the solver, and every later call fails.
 /// Only <see cref="CheckGoalAsync"/> can produce <see cref="Outcome.Proved"/>, and only as described on
 /// <see cref="GoalResult"/>. A caller must also require <see cref="CloseAsync"/> to succeed before it
-/// reports any proof from the session.
+/// reports any proof from the session. A session runs one exchange at a time: a call made while another
+/// is in flight sends nothing, poisons the session and fails, so overlapping goals can never share a scope.
 /// </summary>
 public sealed class SolverSession : IAsyncDisposable {
   public const int MaxStandardErrorBytes = 8192;
@@ -49,10 +50,12 @@ public sealed class SolverSession : IAsyncDisposable {
   private readonly CancellationTokenSource lifetime = new();
   private readonly List<GoalResult> results = new();
   private readonly string sessionNonce = Guid.NewGuid().ToString("N");
+  // Held for the whole of one exchange; taken only without waiting, so an overlapping call is detected.
+  private readonly SemaphoreSlim exchangeGate = new(1, 1);
   private int syncCounter;
-  private bool poisoned;
-  private bool closed;
-  private bool disposed;
+  private volatile bool poisoned;
+  private volatile bool closed;
+  private int disposed;
 
   public bool Poisoned => poisoned;
 
@@ -153,7 +156,7 @@ public sealed class SolverSession : IAsyncDisposable {
     } catch (Exception) {
       result = new GoalResult(goalId, Outcome.ToolError, negated, "Solver session failed");
     }
-    results.Add(result);
+    lock (results) { results.Add(result); }
     return result;
   }
 
@@ -172,7 +175,7 @@ public sealed class SolverSession : IAsyncDisposable {
     }, cancellationToken);
     closed = true;
     await DisposeAsync();
-    return results.ToArray();
+    lock (results) { return results.ToArray(); }
   }
 
   /// <summary>The retained (bounded) solver standard error, for diagnostics only.</summary>
@@ -182,13 +185,15 @@ public sealed class SolverSession : IAsyncDisposable {
   }
 
   public async ValueTask DisposeAsync() {
-    if (disposed) { return; }
-    disposed = true;
+    if (Interlocked.Exchange(ref disposed, 1) != 0) { return; }
     if (!closed) { poisoned = true; }
     lifetime.Cancel();
     try {
       if (!process.HasExited) { process.Kill(entireProcessTree: true); }
     } catch (InvalidOperationException) { /* Already exited. */ }
+    // An exchange still in flight fails now that the solver is killed and the lifetime is cancelled; let it
+    // unwind before the process and the token source it uses are disposed. The gate is never released again.
+    try { await exchangeGate.WaitAsync(TimeSpan.FromSeconds(5)); } catch (Exception) { /* Bounded. */ }
     try {
       using var reap = new CancellationTokenSource(TimeSpan.FromSeconds(5));
       await process.WaitForExitAsync(reap.Token);
@@ -204,19 +209,30 @@ public sealed class SolverSession : IAsyncDisposable {
   }
 
   // Runs one exchange under the per-exchange deadline. Any exception poisons and kills the session.
+  // An overlapping call sends nothing: it poisons the session, which fails the exchange in flight too.
   private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> exchange, CancellationToken cancellationToken) {
     if (poisoned || closed) { throw new SolverException("Solver session is not usable"); }
-    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
-    deadline.CancelAfter(options.CommandDeadline);
+    if (!exchangeGate.Wait(0)) {
+      Poison();
+      throw new SolverException("Overlapping solver exchanges");
+    }
     try {
+      using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+      deadline.CancelAfter(options.CommandDeadline);
       return await exchange(deadline.Token);
     } catch {
-      poisoned = true;
-      lifetime.Cancel();
-      try { if (!process.HasExited) { process.Kill(entireProcessTree: true); } }
-      catch (InvalidOperationException) { /* Already exited. */ }
+      Poison();
       throw;
+    } finally {
+      exchangeGate.Release();
     }
+  }
+
+  private void Poison() {
+    poisoned = true;
+    try { lifetime.Cancel(); } catch (ObjectDisposedException) { /* Already disposed. */ }
+    try { if (!process.HasExited) { process.Kill(entireProcessTree: true); } }
+    catch (InvalidOperationException) { /* Already exited or disposed. */ }
   }
 
   private async Task RunAsync(Func<CancellationToken, Task> exchange, CancellationToken cancellationToken) =>
