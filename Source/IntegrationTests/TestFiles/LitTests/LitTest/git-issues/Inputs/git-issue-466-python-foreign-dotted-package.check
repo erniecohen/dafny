@@ -1,0 +1,2 @@
+// CHECK: def _dafny_lazy_module\(path, children\):
+// CHECK: Foreign = _dafny_lazy_module\(None, \{"Nested": _dafny_lazy_module\("ForeignPackage\.Foreign\.Nested", \{\}\)\}\)

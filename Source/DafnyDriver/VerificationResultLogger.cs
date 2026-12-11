@@ -151,10 +151,12 @@ namespace Microsoft.Dafny {
         };
         if (task is Caching.IReplayedVerificationTask { IsReplayed: true }) {
           testResult.SetPropertyValue(TimingReplayedProperty, true);
+          // The TRX serializer does not emit custom TestResult properties.
+          testResult.Messages.Add(new TestResultMessage(TestResultMessage.StandardOutCategory, "Timing replayed: true"));
         }
         testResult.SetPropertyValue(ResourceCountProperty, vcResult.ResourceCount);
-        if (task != null && task.Split.RandomSeed != 0) {
-          testResult.SetPropertyValue(RandomSeedProperty, task.Split.RandomSeed);
+        if (task != null && Caching.VerificationTaskFacts.RandomSeed(task) != 0) {
+          testResult.SetPropertyValue(RandomSeedProperty, Caching.VerificationTaskFacts.RandomSeed(task));
         }
         if (vcResult.Outcome == SolverOutcome.Valid) {
           testResult.Outcome = TestOutcome.Passed;

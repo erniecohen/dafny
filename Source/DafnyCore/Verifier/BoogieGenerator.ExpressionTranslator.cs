@@ -1549,14 +1549,15 @@ namespace Microsoft.Dafny {
           substitution, new Substituter(null, substitution, new Dictionary<TypeParameter, Type>()), types, allocated);
       }
 
-      private FiniteSetView BuildBoxedReadsFootprint(IOrigin tok, List<FrameExpression> reads) {
+      private FiniteSetView BuildBoxedReadsFootprint(LambdaExpr e, List<FrameExpression> reads) {
+        var tok = GetToken(e);
         var bvar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
           BoogieGenerator.CurrentIdGenerator.FreshId("$reads#"), Predef.BoxType));
         var box = new Boogie.IdentifierExpr(tok, bvar);
         var reference = BoogieGenerator.FunctionCall(tok, BuiltinFunction.Unbox, Predef.RefType, box);
         var body = BplAnd(BoogieGenerator.MkIsBox(box, BoogieGenerator.program.SystemModuleManager.ObjectQ()),
           BoogieGenerator.InRWClause_Aux(tok, reference, box, null, reads, false, this, null, null,
-            materializeFiniteSets: true));
+            materializeFiniteSets: true, useSequenceContains: BoogieGenerator.LambdaFactsInArbitraryHeap(e)));
         return FiniteView(tok, new Boogie.LambdaExpr(tok, [], [bvar], null, body));
       }
 
@@ -1583,7 +1584,7 @@ namespace Microsoft.Dafny {
           requires = BplAnd(requires, BplImp(et.CanCallAssumption(range), et.TrExpr(range)));
         }
         var reads = e.Reads.Expressions.ConvertAll(environment.Substituter.SubstFrameExpr);
-        var footprint = et.BuildBoxedReadsFootprint(GetToken(e), reads);
+        var footprint = et.BuildBoxedReadsFootprint(e, reads);
         return new Boogie.LambdaExpr(GetToken(e), [], environment.LayerBinders, null,
           BoogieGenerator.FunctionDomainTags
             // With domain tags (issue 374), the handle records its parameters' declared types.
@@ -1623,7 +1624,7 @@ namespace Microsoft.Dafny {
         }
       }
 
-      private Expr LambdaRangeCaptureGuard(LambdaExpr e, Expr heap) {
+      private Expr LambdaRangeCaptureGuard(LambdaExpr e, Expr heap, bool arbitraryHeap = false) {
         bool usesHeap = false, usesOldHeap = false;
         var heapAt = new HashSet<Label>();
         Type usesThis = null;
@@ -1650,13 +1651,17 @@ namespace Microsoft.Dafny {
           if (variable.Type.MayShowReferences) {
             var value = BoogieGenerator.TrVar(e.Origin, variable);
             guard = BplAnd(guard, BoogieGenerator.MkIs(value, variable.Type));
-            guard = BplAnd(guard, BoogieGenerator.MkIsAlloc(value, variable.Type, heap));
+            if (!arbitraryHeap) {
+              guard = BplAnd(guard, BoogieGenerator.MkIsAlloc(value, variable.Type, heap));
+            }
           }
         }
         if (usesThis != null) {
           var receiver = new Boogie.IdentifierExpr(e.Origin, This, BoogieGenerator.TrType(usesThis));
           guard = BplAnd(guard, BoogieGenerator.MkIs(receiver, usesThis));
-          guard = BplAnd(guard, BoogieGenerator.MkIsAlloc(receiver, usesThis, heap));
+          if (!arbitraryHeap) {
+            guard = BplAnd(guard, BoogieGenerator.MkIsAlloc(receiver, usesThis, heap));
+          }
         }
         return guard;
       }
@@ -1668,13 +1673,14 @@ namespace Microsoft.Dafny {
         // existing arrow result-allocation consequences available at the actual
         // applications used in this lambda, including pure applications at OneHeap.
         var lambdaOptions = (cco ?? new CanCallOptions(false, null)).WithArrowAllocationFacts();
+        var arbitraryHeap = BoogieGenerator.LambdaFactsInArbitraryHeap(e);
         var reads = e.Reads.Expressions.ConvertAll(environment.Substituter.SubstFrameExpr);
         var bodyFacts = et.CanCallAssumption(Substitute(e.Body, null, environment.Substitution), lambdaOptions);
         Expr readsFacts = Boogie.Expr.True;
         foreach (var frame in reads) {
           readsFacts = BplAnd(readsFacts, et.CanCallAssumption(frame.E, lambdaOptions));
         }
-        var footprintFact = et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(GetToken(e), reads));
+        var footprintFact = et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(e, reads));
         if (reads.Count != 0) {
           readsFacts = BplAnd(readsFacts, BplImp(et.FiniteReadsSupport(reads), footprintFact));
         }
@@ -1691,7 +1697,11 @@ namespace Microsoft.Dafny {
         Expr rangeValue = null;
         if (range != null) {
           rangeValue = et.TrExpr(range);
-          facts = BplAnd(rangeFacts, BplImp(rangeValue, facts));
+          // Reads are checked before the range. Full heap agreement compares
+          // them even where the precondition is false.
+          facts = arbitraryHeap
+            ? BplAnd(readsFacts, BplAnd(rangeFacts, BplImp(rangeValue, bodyFacts)))
+            : BplAnd(rangeFacts, BplImp(rangeValue, facts));
         }
         // Lambda source well-formedness checks its formals with ISALLOC in this
         // future heap. Export child permissions only under those same premises.
@@ -1702,8 +1712,11 @@ namespace Microsoft.Dafny {
         // also take their type arguments as bound variables, so that they match an
         // application of this family at any arrow type, such as a subset check at
         // A -> nat of a lambda typed A -> int.
-        var everyHeap = BoogieGenerator.LambdaFactsInEveryHeap(e);
-        var guard = everyHeap
+        // The bounded all-heaps check also omits goodness. Its allowed calls
+        // cannot import nontrivial argument allocation, and its scalar field
+        // reads do not rely on a good heap for source membership.
+        var everyHeap = arbitraryHeap || BoogieGenerator.LambdaFactsInEveryHeap(e);
+        var guard = arbitraryHeap ? environment.ArgumentTypes : everyHeap
           ? BplAnd(environment.ArgumentTypes,
               BoogieGenerator.FunctionCall(e.Origin, BuiltinFunction.IsGoodHeap, null, environment.Heap))
           : BplAnd(BplAnd(environment.ArgumentTypes, environment.ArgumentAllocation),
@@ -1788,7 +1801,7 @@ namespace Microsoft.Dafny {
           // For this source lambda family value, its range is also necessary.
           // Match this consequence only at an existing requires selection;
           // reads and apply selections still expose only the original facts.
-          var captures = LambdaRangeCaptureGuard(e, environment.Heap);
+          var captures = LambdaRangeCaptureGuard(e, environment.Heap, arbitraryHeap);
           // Under FormalTypes, Range implies the stored map
           // FormalTypes && (CanCall(range) ==> Range). Its native selector
           // already supplies the sufficient direction of this equality.

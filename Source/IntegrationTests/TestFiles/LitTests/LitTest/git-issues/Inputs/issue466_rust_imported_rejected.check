@@ -1,0 +1,1 @@
+// CHECK: Rust cannot compile extern type 'Native' in refining module 'Refined' above a recursive module group: supported extern classes have native-owned fields and allocation, no inherited trait fields, and either bodiless foreign members or implemented functions, methods or constructors without a foreign enclosing path

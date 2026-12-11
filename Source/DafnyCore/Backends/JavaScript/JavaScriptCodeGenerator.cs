@@ -19,6 +19,148 @@ using JetBrains.Annotations;
 
 namespace Microsoft.Dafny.Compilers {
   class JavaScriptCodeGenerator : SinglePassCodeGenerator {
+    protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
+      ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var width = expression.IntegerBitwiseWidth.Value;
+      var name = ((FunctionCallExpr)expression.E.Resolved).Function.Name;
+      var operands = expression.IntegerBitwiseOperands.ToList();
+      var variables = operands.Select(_ => ProtectedFreshId("_integerBitwise")).ToList();
+      // JavaScript evaluates the arguments once, left to right, before the body.
+      var body = EmitBetaRedex(variables, operands, operands.Select(e => e.Type).ToList(),
+        expression.Type, expression.Origin, inLetExprBody, wr, ref wStmts);
+      string Integer(int i) => AsNativeType(operands[i].Type) == null
+        ? $"BigInt({variables[i]}.toFixed())" : $"BigInt({variables[i]})";
+      var x = Integer(0);
+      var y = operands.Count < 2 ? "" : Integer(1);
+      if (name == "popNat") {
+        var bits = ProtectedFreshId("_bits");
+        var count = ProtectedFreshId("_count");
+        body.Write($"{{ let {count} = 0n; for (let {bits} = {x}; {bits} !== 0n; {bits} &= {bits} - 1n) {{ ++{count}; }} return new BigNumber({count}.toString()); }}");
+        return;
+      }
+      var mask = $"((1n << BigInt({width})) - 1n)";
+      var otherCount = $"(BigInt({width}) - {y})";
+      var operation = name switch {
+        "andNat" => $"{x} & {y}",
+        "orNat" => $"{x} | {y}",
+        "xorNat" => $"{x} ^ {y}",
+        "notNat" => $"(~{x}) & {mask}",
+        "shlNat" => $"({x} << {y}) & {mask}",
+        "shrNat" => $"{x} >> {y}",
+        "rolNat" => $"(({x} << {y}) & {mask}) | ({x} >> {otherCount})",
+        "rorNat" => $"({x} >> {y}) | (({x} << {otherCount}) & {mask})",
+        _ => throw new InvalidOperationException("unexpected integer bitwise reference")
+      };
+      // BigNumber's decimal spelling is exact. Only a proven native result is
+      // converted to Number, whose selected carrier is a safe-integer range.
+      body.Write(AsNativeType(expression.Type) == null
+        ? $"new BigNumber(({operation}).toString())" : $"Number({operation})");
+    }
+
+    private readonly Dictionary<RecursiveModuleGroup, ConcreteSyntaxTree> groupWriters = new();
+    private readonly Dictionary<RecursiveModuleGroup, ConcreteSyntaxTree> foreignGroupWriters = new();
+    internal readonly HashSet<TraitDecl> ImportedTraitAncestors = new();
+
+    // Discover ancestors before any module emits a replacement trait object.
+    // Library consumers must leave preservation to the producer that owns the group.
+    internal void RegisterImportedTraitAncestors(Program program) {
+      ImportedTraitAncestors.Clear();
+      foreach (var module in program.Modules().Where(module => module.CanCompile() &&
+                 module.ShouldCompile(program.Compilation) && IsRecursiveGroupContext(module))) {
+        foreach (var trait in module.TopLevelDecls.OfType<TraitDecl>().Where(trait =>
+                   IsExternallyImported(trait))) {
+          foreach (var parent in trait.ParentTypeInformation.UniqueParentTraits().Where(parent =>
+                     !parent.IsObject && IsExternallyImported(parent.AsTraitType))) {
+            ImportedTraitAncestors.Add(parent.AsTraitType);
+          }
+        }
+      }
+    }
+
+    // Source positions and archive layout must not affect separately translated references.
+    private static List<ModuleDefinition> GroupMembers(RecursiveModuleGroup group) =>
+      group.Members.Select(member => member.ModuleDef).OrderBy(member => member.FullDafnyName, StringComparer.Ordinal).ToList();
+
+    // Concrete refinements emit separately but retain the group allocation convention.
+    internal static bool IsRecursiveGroupContext(ModuleDefinition module) {
+      for (var current = module; current != null; current = current.Implements?.Target.Def) {
+        if (current.RecursiveGroup != null) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    internal bool TryGetGroupTraitFieldOwner(MemberDecl member, out string qualifier) {
+      qualifier = null;
+      return member is Field { IsStatic: true, EnclosingClass: TraitDecl trait } &&
+        trait.IsExtern(Options, out _, out _) &&
+        IsRecursiveGroupContext(member.EnclosingClass.EnclosingModuleDefinition) &&
+        member.IsExtern(Options, out qualifier, out _) && qualifier != null;
+    }
+
+    internal bool IsPreloadedGroupNamespace(ModuleDefinition module, string qualifier) {
+      for (var current = module; current != null; current = current.Implements?.Target.Def) {
+        if (current.RecursiveGroup is { } group) {
+          return GroupMembers(group).Any(member => member.IsExtern(Options, out _, out _) &&
+            qualifier.StartsWith(ModuleName(member) + ".", StringComparison.Ordinal));
+        }
+      }
+      return false;
+    }
+
+    private static bool CanSkipImportedTraitCompanion(TraitDecl trait, SinglePassCodeGenerator generator) =>
+      // Imported implementations supply the complete ancestor identity list. Every ancestor
+      // must also preserve its imported identity, with no generated trait material to lose.
+      trait.Traits.All(parent => parent.IsObject || parent.AsTraitType is { } ancestor &&
+        generator.IsExternallyImported(ancestor) && CanSkipImportedTraitCompanion(ancestor, generator)) &&
+      trait.Members.All(member => member.IsGhost || generator.IsExternallyImported(member));
+
+    private bool UsesForeignModuleObjects(ModuleDefinition module) =>
+      module.RecursiveGroup is { } group && GroupMembers(group).Any(member =>
+        member.IsExtern(Options, out _, out _) || member.TopLevelDecls.Any(declaration =>
+          declaration.IsExtern(Options, out _, out _) || declaration is TopLevelDeclWithMembers type &&
+          type.Members.Any(m => m.IsExtern(Options, out _, out _))));
+
+    internal string ModuleName(ModuleDefinition module) =>
+      IdProtect((module.RecursiveGroup == null || UsesForeignModuleObjects(module)
+        ? module : GroupMembers(module.RecursiveGroup).First()).GetCompileName(Options));
+
+    protected override string IdName(TopLevelDecl declaration) =>
+      declaration.EnclosingModuleDefinition.RecursiveGroup is { } group && !UsesForeignModuleObjects(declaration.EnclosingModuleDefinition)
+        ? $"G{GroupMembers(group).IndexOf(declaration.EnclosingModuleDefinition)}_{base.IdName(declaration)}"
+        : base.IdName(declaration);
+
+    private bool HasQualifiedForeignOwner(TopLevelDecl declaration) =>
+      Options.Get(CommonOptionBag.RecursiveModules) &&
+      (IsRecursiveGroupContext(declaration.EnclosingModuleDefinition) ||
+       declaration is TraitDecl trait && ImportedTraitAncestors.Contains(trait)) &&
+      declaration.IsExtern(Options, out var qualifier, out _) && qualifier != null;
+
+    internal string GeneratedClassName(TopLevelDecl declaration) =>
+      ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
+
+    internal string DeclarationWriteRoot(TopLevelDecl declaration) =>
+      // Imported trait companions extend their native object, unlike the
+      // module-local subclasses generated for partial classes.
+      declaration is TraitDecl && HasQualifiedForeignOwner(declaration)
+        ? declaration.GetFullCompileName(Options) : GeneratedClassName(declaration);
+
+    private string FullDeclarationName(TopLevelDecl declaration) {
+      if (HasQualifiedForeignOwner(declaration)) {
+        // A partial class has a distinct generated subclass in each concrete
+        // module, including refinements. Its qualified owner names the native
+        // base, which must not be replaced by one module's generated wrapper.
+        return declaration is ClassDecl cls && cls.Members.Any(member =>
+          !member.IsGhost && !IsExternallyImported(member))
+          ? GeneratedClassName(declaration)
+          : declaration.GetFullCompileName(Options);
+      }
+      return declaration.EnclosingModuleDefinition.RecursiveGroup == null
+        ? declaration.GetFullCompileName(Options)
+        : ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
+    }
+
     public JavaScriptCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
     }
 
@@ -55,7 +197,7 @@ namespace Microsoft.Dafny.Compilers {
 
     public override void EmitCallToMain(Method mainMethod, string baseName, ConcreteSyntaxTree wr) {
       Coverage.EmitSetup(wr);
-      wr.WriteLine($"_dafny.HandleHaltExceptions(() => {mainMethod.EnclosingClass.GetFullCompileName(Options)}.{(mainMethod.IsStatic ? IdName(mainMethod) : "Main")}(_dafny.{CharMethodQualifier}FromMainArguments(require('process').argv)));");
+      wr.WriteLine($"_dafny.HandleHaltExceptions(() => {FullDeclarationName(mainMethod.EnclosingClass)}.{(mainMethod.IsStatic ? IdName(mainMethod) : "Main")}(_dafny.{CharMethodQualifier}FromMainArguments(require('process').argv)));");
       Coverage.EmitTearDown(wr);
     }
 
@@ -67,9 +209,37 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
       ModuleDefinition externModule,
       string libraryName /*?*/, Attributes moduleAttributes, ConcreteSyntaxTree wr) {
-      moduleName = IdProtect(moduleName);
+      var foreignGroup = UsesForeignModuleObjects(module);
+      if (foreignGroup) {
+        var foreignModuleGroup = module.RecursiveGroup;
+        if (!foreignGroupWriters.TryGetValue(foreignModuleGroup, out var outer)) {
+          // Foreign code keeps the ordinary public module/type paths. Declare
+          // generated module objects outside the shared initialization closure;
+          // preloaded extern objects retain their identity and are extended there.
+          foreach (var member in GroupMembers(foreignModuleGroup)) {
+            if (!member.IsExtern(Options, out _, out _)) {
+              wr.WriteLine("let {0};", ModuleName(member));
+            } else if (Attributes.FindExpressions(member.Attributes, "extern") is { Count: 2 } arguments) {
+              // Load every required object before initializing any group member,
+              // just as supplied objects are preloaded. Keep the exports object:
+              // foreign callbacks can retain it and observe generated declarations.
+              wr.WriteLine("let {0} = require({1});", ModuleName(member),
+                ToStringLiteral((string)((StringLiteralExpr)arguments[1]).Value));
+            }
+          }
+          outer = wr.NewBlock("(function()", ")(); // end of recursive group");
+          foreignGroupWriters.Add(foreignModuleGroup, outer);
+        }
+        wr = outer;
+        // Required exports were bound outside the closure along with the other
+        // public module objects. Extend that same object without loading it again.
+        libraryName = null;
+      } else if (module.RecursiveGroup is { } existingGroup && groupWriters.TryGetValue(existingGroup, out var groupWriter)) {
+        return groupWriter;
+      }
+      moduleName = ModuleName(module);
       if (externModule == null || libraryName != null) {
-        wr.Write("let {0} = ", moduleName);
+        wr.Write("{0}{1} = ", foreignGroup ? "" : "let ", moduleName);
       }
 
       string footer = ")(); // end of module " + moduleName;
@@ -86,6 +256,9 @@ namespace Microsoft.Dafny.Compilers {
         beforeReturnBody.WriteLine("let $module = require(\"{0}\");", libraryName);
       }
       block.WriteLine("return $module;");
+      if (!foreignGroup && module.RecursiveGroup is { } group) {
+        groupWriters.Add(group, beforeReturnBody);
+      }
       return beforeReturnBody;
     }
 
@@ -94,7 +267,12 @@ namespace Microsoft.Dafny.Compilers {
     protected override IClassWriter CreateClass(string moduleName, bool isExtern, string/*?*/ fullPrintName,
       List<TypeParameter> typeParameters, TopLevelDecl cls, List<Type>/*?*/ superClasses, IOrigin tok, ConcreteSyntaxTree wr) {
       var name = IdName(cls);
-      var w = wr.NewBlock(string.Format("$module.{0} = class {0}" + (isExtern ? " extends $module.{0}" : ""), name), ";");
+      var nativeArguments = isExtern && IsRecursiveGroupContext(cls.EnclosingModuleDefinition) &&
+        cls is ClassDecl nativeClass && nativeClass.Members.OfType<Constructor>().Any(constructor =>
+          !constructor.IsGhost && IsExternallyImported(constructor))
+        ? ProtectedFreshId("_nativeArguments") : null;
+      var nativeBase = HasQualifiedForeignOwner(cls) ? cls.GetFullCompileName(Options) : "$module." + name;
+      var w = wr.NewBlock($"$module.{name} = class {name}" + (isExtern ? $" extends {nativeBase}" : ""), ";");
       w.Write("constructor (");
       var sep = "";
       if (typeParameters != null && WriteRuntimeTypeDescriptorsFormals(typeParameters, false, w) > 0) {
@@ -103,11 +281,24 @@ namespace Microsoft.Dafny.Compilers {
       if (cls is NewtypeDecl { Traits: { } parentTraits } && parentTraits.Count > 0) {
         w.Write($"{sep}value");
       }
+      if (nativeArguments != null) {
+        w.Write($"{sep}...{nativeArguments}");
+      }
       var fieldWriter = w.NewBlock(")");
       if (isExtern) {
         fieldWriter.Write("super(");
+        var nativeSeparator = "";
         if (typeParameters != null) {
-          WriteRuntimeTypeDescriptorsFormals(typeParameters, false, w);
+          // Group refinements use the same native base class convention as their members.
+          var descriptorWriter = IsRecursiveGroupContext(cls.EnclosingModuleDefinition) ? fieldWriter : w;
+          if (WriteRuntimeTypeDescriptorsFormals(typeParameters, false, descriptorWriter) > 0) {
+            nativeSeparator = ", ";
+          }
+        }
+        if (nativeArguments != null) {
+          // Allocation already erases ghost actuals and evaluates native arguments
+          // once. Forward that suffix after the descriptors, including refinements.
+          fieldWriter.Write($"{nativeSeparator}...{nativeArguments}");
         }
         fieldWriter.WriteLine(");");
       }
@@ -132,7 +323,22 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
       TraitDecl trait, List<Type> superClasses /*?*/, IOrigin tok, ConcreteSyntaxTree wr) {
-      var w = wr.NewBlock(string.Format("$module.{0} = class {0}", IdProtect(name)), ";");
+      if (isExtern && (IsRecursiveGroupContext(trait.EnclosingModuleDefinition) || ImportedTraitAncestors.Contains(trait))) {
+        // Keep the native identity captured by foreign implementations. Generated
+        // companion members extend that object without replacing its prototype.
+        if (CanSkipImportedTraitCompanion(trait, this)) {
+          return new NullClassWriter(this);
+        }
+        var nativeOwner = HasQualifiedForeignOwner(trait) ? FullDeclarationName(trait) : "$module." + IdName(trait);
+        // Terminate a preceding class assignment before this expression statement.
+        var extension = wr.NewBlock(";(function($trait)", $")({nativeOwner});");
+        var generated = extension.NewBlock("const $generated = class", ";");
+        var copy = extension.NewBlock("for (const name of Object.getOwnPropertyNames($generated))");
+        copy.NewBlock("if (name !== \"name\" && name !== \"length\" && name !== \"prototype\")")
+          .WriteLine("Object.defineProperty($trait, name, Object.getOwnPropertyDescriptor($generated, name));");
+        return new ClassWriter(this, generated, generated);
+      }
+      var w = wr.NewBlock(string.Format("$module.{0} = class {0}", trait.EnclosingModuleDefinition.RecursiveGroup == null ? IdProtect(name) : IdName(trait)), ";");
       var fieldWriter = w;  // not used for traits, but we need a value to give to the ClassWriter
       var methodWriter = w;
       return new ClassWriter(this, methodWriter, fieldWriter);
@@ -165,6 +371,9 @@ namespace Microsoft.Dafny.Compilers {
       var cw = CreateClass(IdProtect(iter.EnclosingModuleDefinition.GetCompileName(Options)), iter, wr) as JavaScriptCodeGenerator.ClassWriter;
       var w = cw.MethodWriter;
       var instanceFieldsWriter = cw.FieldWriter;
+      if (iter.EnclosingModuleDefinition.RecursiveGroup != null) {
+        instanceFieldsWriter.WriteLine("this._tname = \"{0}\";", iter.FullName);
+      }
       // here come the fields
       Constructor ct = null;
       foreach (var member in iter.Members) {
@@ -328,7 +537,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       string DtT = dt.GetCompileName(Options);
-      string DtT_protected = IdProtect(DtT);
+      string DtT_protected = IdName(dt);
       var simplifiedType = DatatypeWrapperEraser.SimplifyType(Options, UserDefinedType.FromTopLevelDecl(dt.Origin, dt));
 
       // from here on, write everything into the new block created here:
@@ -1094,6 +1303,18 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     internal override string TypeName_Companion(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl/*?*/ member) {
+      // Trait constants can name a native owner distinct from their companion.
+      // Both property reads and generic descriptor calls select it here.
+      if (TryGetGroupTraitFieldOwner(member, out var traitQualifier)) {
+        return traitQualifier;
+      }
+      if (member is Field { IsStatic: true } && IsRecursiveGroupContext(member.EnclosingClass.EnclosingModuleDefinition) &&
+          member.IsExtern(Options, out var qualifier, out _) && qualifier != null) {
+        // An explicit field owner is independent of the enclosing generated class,
+        // including a concrete refinement's wrapper. Keep the usual member name
+        // and descriptor arguments at the selection site.
+        return qualifier;
+      }
       // Many (that is, more so than in C# or Java) companion classes in JavaScript are just the same as the type
       type = UserDefinedType.UpcastToMemberEnclosingType(type, member);
       if (type.NormalizeExpandKeepConstraints() is UserDefinedType udt) {
@@ -1393,7 +1614,14 @@ namespace Microsoft.Dafny.Compilers {
         wr.Write("_dafny.NewObject()");
       } else {
         wr.Write("new {0}(", TypeName(type, wr, tok));
-        EmitTypeDescriptorsActuals(TypeArgumentInstantiation.ListFromClass(cl, type.TypeArgs), tok, wr);
+        var sep = "";
+        EmitTypeDescriptorsActuals(TypeArgumentInstantiation.ListFromClass(cl, type.TypeArgs), tok, wr, ref sep);
+        if (IsRecursiveGroupContext(cl.EnclosingModuleDefinition) &&
+            initCall?.Method is Constructor constructor && IsExternallyImported(constructor)) {
+          // Fully imported classes use the native constructor. Preserve the
+          // descriptor prefix, erase ghost arguments, and evaluate actuals once.
+          wr.Write(ConstructorArguments(initCall, wStmts, constructor, sep));
+        }
         wr.Write(")");
       }
     }
@@ -1615,6 +1843,9 @@ namespace Microsoft.Dafny.Compilers {
         return ArrowType.Arrow_FullCompileName;
       }
       var cl = udt.ResolvedClass;
+      if (HasQualifiedForeignOwner(cl)) {
+        return FullDeclarationName(cl);
+      }
       if (cl is TypeParameter) {
         return IdProtect(udt.GetCompileName(Options));
       } else if (cl is DefaultClassDecl && Attributes.Contains(cl.EnclosingModuleDefinition.Attributes, "extern") &&
@@ -1623,7 +1854,9 @@ namespace Microsoft.Dafny.Compilers {
         Contract.Assert(!cl.EnclosingModuleDefinition.TryToAvoidName); // default module is not marked ":extern"
         return IdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options));
       } else {
-        return IdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options)) + "." + IdProtect(cl.GetCompileName(Options));
+        return cl.EnclosingModuleDefinition.RecursiveGroup == null
+          ? IdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options)) + "." + IdProtect(cl.GetCompileName(Options))
+          : FullDeclarationName(cl);
       }
     }
 
@@ -1641,7 +1874,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     void EmitDatatypeValue(DatatypeDecl dt, DatatypeCtor ctor, bool isCoCall, string typeDescriptorArguments, string arguments, ConcreteSyntaxTree wr) {
-      var dtName = dt.GetFullCompileName(Options);
+      var dtName = FullDeclarationName(dt);
       var ctorName = ctor.GetCompileName(Options);
 
       var sep = typeDescriptorArguments.Length != 0 && arguments.Length != 0 ? ", " : "";
@@ -2037,7 +2270,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
-        wr.Write($"new {type.AsNewtype.GetFullCompileName(Options)}");
+        wr.Write($"new {FullDeclarationName(type.AsNewtype)}");
         return wr.ForkInParens();
       } else {
         return wr;
@@ -2512,7 +2745,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (toType.IsTraitType) {
         wr.Write($"_dafny.InstanceOfTrait({localName}, {TypeName(toType, wr, tok)})");
       } else if (fromType.IsTraitType && toType.AsNewtype != null) {
-        wr.Write($"{localName} instanceof {toType.AsNewtype.GetFullCompileName(Options)}");
+        wr.Write($"{localName} instanceof {FullDeclarationName(toType.AsNewtype)}");
       } else {
         wr.Write($"{localName} instanceof {TypeName(toType, wr, tok)}");
       }
