@@ -48,21 +48,21 @@ def main():
     inputs = fixture.parent / 'Inputs'
     cases = []
     for name, suffix, message in [
-        ('trait-storage', 'traits', 'generated field accessors and backing storage are not yet supported'),
+        ('trait-storage', 'traits', 'foreign-owned storage or non-class implementations are not supported'),
         ('foreign-body', 'body', 'a foreign enclosing path is not supported'),
     ]:
         text = (inputs / ('git-issue-466-rust-imported-' + suffix + '.dfy')).read_text()
         text = text[:text.index('module Refined')]
         cases.append((name, text, message))
     cases.append(('constant-storage', cases[0][1].replace('var value: int', 'const value: int'),
-                  'generated field accessors and backing storage are not yet supported'))
+                  'foreign-owned storage or non-class implementations are not supported'))
     text = (inputs / 'git-issue-466-rust-constructor-foreign-body.dfy').read_text()
     cases.append(('constructor-body', text[:text.index('module Refined')],
                   'a foreign enclosing path is not supported'))
     inherited = cases[0][1].replace('  trait Root { var value: int }',
                                    '  import opened Ancestor')
     inherited = 'module Ancestor { trait Root { var value: int } }\n' + inherited
-    cases.append(('library-ancestor', inherited, 'generated field accessors and backing storage are not yet supported'))
+    cases.append(('library-ancestor', inherited, 'foreign-owned storage or non-class implementations are not supported'))
     cases.append(('static-body', 'module A { import B\n'
         'function {:extern "Elsewhere", "Read"} Read(): int { 31 }\n'
         '}\nmodule B { import A }\n', 'a foreign enclosing path is not supported'))

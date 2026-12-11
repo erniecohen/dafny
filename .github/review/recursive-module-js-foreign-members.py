@@ -141,8 +141,8 @@ new Function('require', '"use strict";\\n' + program)(require);
         assert '10 errors' in errors, errors
     for label, bad, message in [
         ('qualified-storage', text.replace('class {:extern "Qualified.Owner", "Box"} Box {',
-             'class {:extern "Qualified.Owner", "Box"} Box { var GeneratedStorage: int'),
-         'native constructors require imported instance fields'),
+             'class {:extern "Qualified.Owner", "Box"} Box { var GeneratedStorage: array<int>'),
+         'native constructors require shareable prototype defaults'),
         ('qualified-constructor', text.replace('constructor {:extern} (value: int)',
              'constructor {:extern "Ignored.Owner", "Init"} (value: int)'),
          'constructor qualifiers on their type owner'),

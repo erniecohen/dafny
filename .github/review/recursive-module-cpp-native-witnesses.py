@@ -123,18 +123,19 @@ def main():
         errors = run('negative-' + label, 'verify', [negative], extra, 4)
         assert errors.count('Error: assertion might not hold') == 7 and '7 errors' in errors, errors
     constrained = write('constrained.dfy', 'include "producer.dfy"\nmodule Constrained { import NativeA\n'
-        'method Main() { var a := new NativeA.Box<NativeA.Nonzero>[1]; print a[0]; } }\n')
-    errors = run('constrained', 'translate', [constrained], ['--no-verify'], 3)
-    assert 'constrained generic arguments require a default-value descriptor' in errors
+        'method Main() { var a := new NativeA.Box<NativeA.Nonzero>[1]; print a[0].value == 17; } }\n')
+    actual = run('constrained', 'run', [constrained], ['--output', directory / 'constrained'], target='cpp')
+    assert actual.endswith('true'), 'constrained grounding default lost its witness'
     generic = write('generic-constrained.dfy', 'include "producer.dfy"\nmodule Generic { import NativeA\n'
-        'method Main() { var a := new NativeA.Box<NativeA.Generic<int>>[1]; print a[0]; } }\n')
-    errors = run('generic-constrained', 'translate', [generic], ['--no-verify'], 3)
-    assert 'constrained generic arguments require a default-value descriptor' in errors
+        'method Main() { var a := new NativeA.Box<NativeA.Generic<int>>[1]; print a[0].value == 23; } }\n')
+    actual = run('generic-constrained', 'run', [generic], ['--output', directory / 'generic-constrained'], target='cpp')
+    assert actual.endswith('true'), 'generic native grounding default lost its witness'
 
     descriptor = write('descriptor-witness.dfy', 'include "producer.dfy"\nmodule Descriptor {\n'
-        'newtype {:nativeType "byte"} N<T(0)> = x: int | 0 <= x < 256 witness 7\n}\n')
-    errors = run('descriptor-witness', 'translate', [descriptor], ['--no-verify'], 3)
-    assert 'auto-initializable type parameters require a default-value descriptor' in errors
+        'newtype {:nativeType "byte"} N<T(0)> = x: int | 0 <= x < 256 witness 7\n'
+        'method Main() { var a := new N<bool>[1]; print a[0] == 7; } }\n')
+    actual = run('descriptor-witness', 'run', [descriptor], ['--output', directory / 'descriptor-witness'], target='cpp')
+    assert actual.endswith('true'), 'auto-initializable native witness changed'
 
     for label, carrier, constraint, witness in [
         ('unsigned-overflow', 'byte', '0 <= x < 256', '256'),

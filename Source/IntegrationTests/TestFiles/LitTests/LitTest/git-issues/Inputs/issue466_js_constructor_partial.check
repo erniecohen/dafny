@@ -1,1 +1,1 @@
-// CHECK: JavaScript recursive groups' native constructors require imported instance fields; generated instance storage is not yet supported
+// CHECK: JavaScript recursive groups' native constructors require shareable prototype defaults: the default may contain mutable reference storage
