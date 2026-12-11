@@ -416,8 +416,8 @@ members require an extern type or, for module-level members, an extern module.
 Instance methods and fields use their receiver and the second extern name,
 ignoring the first argument as in ordinary receiver-based lowering. Functions
 retain their existing qualified-call convention. Native constructor qualifiers
-belong on the type owner; qualified constructor members and trait static fields remain
-rejected. Concrete refinements of group members
+belong on the type owner; qualified constructor members remain rejected.
+Concrete refinements of group members
 may contain fully imported or partial extern classes, including through abstract
 refinements. Each concrete refinement must name its own preloaded or require-based
 extern module object; inherited classes use that object's public type names. A
@@ -615,7 +615,7 @@ preloaded and require-based owners, both wrapper modes, scheduled resolution wit
 additional axioms, a relocated ancestor-owner archive and separately translated
 producer/client execution. Wrong results and reachable false assertions must fail
 with additional axioms off and on. Native constructors with generated storage,
-qualified constructor members and trait static fields, unbound receiver members, missing owners and
+qualified constructor members and unsupported trait static fields, unbound receiver members, missing owners and
 library-only ancestor producers retain explicit rejection controls.
 
 `git-issue-466-js-qualified-partials.dfy` qualifies explicit native bases with
@@ -657,9 +657,39 @@ linkage use the corresponding concrete-counter variant: unverified extern
 contracts with cross-module traits still fail the modular-termination archive
 certificate, and that rejection remains a negative control.
 Incorrect-result and reachable-false assertions remain failures. Qualified
-constructor members retain their existing rejection. Qualified trait static
-constants remain rejected: their native companion binding needs separate
-qualification, including the acyclic imported-ancestor case.
+constructor members retain their existing rejection.
+
+#### Native trait constants
+
+With `--recursive-modules`, a static extern constant declared on an explicitly
+foreign trait may name its own two-argument native owner. Reads select that
+owner and the compiled member name, independently of the trait companion or
+concrete refinement namespace. Generic traits keep the ordinary descriptor
+arguments and function-call convention; nongeneric traits use property reads.
+Generated-only traits and selected acyclic foreign ancestors retain their
+qualified-static-field diagnostic. Module/class static constants are qualified
+separately in https://github.com/erniecohen/dafny/pull/672.
+
+An imported constant emits no declaration or initializer. Selecting its explicit
+owner therefore adds no early evaluation during companion construction. Generated
+trait bodies are still copied onto the original native trait object, preserving
+its identity and prototype. Their immediately invoked extension statement has an
+explicit leading separator: otherwise a preceding datatype class assignment can
+be parsed as a call to that class. Foreign providers must make native owners
+available before reads and permit generated companion properties. Refinements
+retain the constant's explicit owner rather than rebasing it to the wrapper.
+No verifier rule, obligation or axiom changes.
+
+`git-issue-466-js-trait-static-fields.dfy` covers distinct field and type owners,
+generic descriptors for integer, boolean and sibling datatype defaults, concrete
+and abstract refinements, native trait identity, source/archive/separate-client
+execution and a datatype immediately preceding a native companion. The independent
+C# reference changes only these static-only traits to classes, because C# does
+not honor qualified constants on trait companions; no instance or subtyping
+observation is made. Static signatures, bodies, foreign values and client code
+are preserved. Wrong-result and reachable-false controls fail in both axiom modes;
+constructor qualifiers, generated-only trait constants and acyclic ancestor
+constants retain checked diagnostics. This slice does not complete milestone 7.
 
 ### Initialization boundaries retained
 
@@ -714,7 +744,7 @@ boundaries include:
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members or trait static fields; library-only imported ancestor producers. Disjoint preloaded native subnamespace bases and module/class qualified static fields are supported. |
+| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only imported ancestor producers. Disjoint preloaded native subnamespace bases and module/class/foreign-trait qualified static constants are supported. |
 | Rust | Fields inherited from traits, foreign enclosing paths on generated bodies or mixed native hooks, and ordinary trait/implicit-default restrictions. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
 | C++ | Descriptor-dependent constrained defaults, parameterized native newtype witnesses and the ordinary backend limitations documented below. Closed native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |

@@ -129,6 +129,7 @@ public class JavaScriptBackend : ExecutableBackend {
         }
         if (type.Members.FirstOrDefault(member => !member.IsGhost &&
               (member is Constructor { Body: null } or Field { IsStatic: true, EnclosingClass: TraitDecl }) &&
+              !jsGenerator.TryGetGroupTraitFieldOwner(member, out _) &&
               member.IsExtern(Options, out var memberQualifier, out _) && memberQualifier != null) is { } qualifiedMember) {
           Reporter.Error(MessageSource.Compiler, qualifiedMember.Origin,
             qualifiedMember is Constructor

@@ -1190,6 +1190,7 @@ git-issues/git-issue-466-js-qualified-partials.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-js-require-refinements.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-js-required-ancestors.dfy	0	4 verified, 0 errors
 git-issues/git-issue-466-js-static-fields.dfy	0	9 verified, 0 errors
+git-issues/git-issue-466-js-trait-static-fields.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors

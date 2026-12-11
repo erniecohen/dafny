@@ -1281,7 +1281,10 @@ that a later stage would have to reject:
   `Owner.Path.name`, independently of its enclosing type's owner. Generic
   static constants retain the ordinary descriptor-argument convention. The native
   owner must exist before the read; it is neither copied nor initialized by this
-  binding. Qualified static constants on traits remain unsupported.
+  binding. Explicitly foreign traits in a group or its concrete refinements may
+  also select their own constant owner, including generic descriptor calls.
+  Qualified static constants on generated-only traits and selected acyclic
+  imported ancestors remain unsupported.
   Qualified constructor members, imported
   receiver members without an extern owner, and refinements containing other extern type kinds remain
   unsupported. Selected acyclic ancestors obey the same linkage restrictions.
