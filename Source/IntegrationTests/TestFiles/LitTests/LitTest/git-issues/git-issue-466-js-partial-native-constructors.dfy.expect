@@ -1,4 +1,4 @@
 CommonJS partial native constructor source, archive and separate-link runtime comparisons passed.
 Both wrapper modes, scheduled resolution, constructors, partial classes and trait identities checked.
-28 negative/vacuity assertions and 9 rejection controls passed.
+28 negative/vacuity assertions and 10 rejection controls passed.
 Dafny commands checked: 28.

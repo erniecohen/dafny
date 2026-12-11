@@ -448,11 +448,14 @@ enumerable. A native base reads these defaults through its receiver during
 `super(...)`; assignments create instance properties. The generated constructor
 does not reset those fields after `super`, preserving native writes. Explicit
 Dafny constructor assignments still execute afterward and take precedence. A
-class may combine native and Dafny constructors; as for existing partial classes
-with Dafny constructors, its native base must also accept allocation with just
-the descriptor prefix and no native argument suffix.
+class may combine native and Dafny constructors only when it declares a bodiless
+nullary extern constructor. This declares that the native base accepts allocation
+with just the descriptor prefix and no native argument suffix; otherwise the
+compiler retains the mixed-constructor diagnostic.
 
-Only shareable, compilable defaults are admitted. Scalars, empty immutable
+Only shareable, compilable defaults are admitted. Codatatype defaults are rejected
+without inspecting their recursive constructors; codatatypes remain frozen. Every
+datatype traversal uses a cycle guard, including grounding defaults. Scalars, empty immutable
 collections, null class/array references and immutable grounding datatype values
 are supported. Non-null array defaults allocate mutable empty arrays and remain
 rejected, including when nested in a datatype's grounding constructor. Defaults
@@ -620,7 +623,7 @@ archive inputs and a separately translated client receiving a partial-class nati
 object. Independent C# execution agrees. Ghost fields remain erased. Wrong
 results and reachable false assertions fail with additional axioms off/on.
 Native constructors with inherited backing fields and mixed native/Dafny
-constructors now compile; the prototype-default matrix below qualifies their
+constructors with a declared nullary native allocation now compile; the prototype-default matrix below qualifies their
 initialization order. Non-shareable mutable storage and native constructors on
 non-extern classes retain negative controls. An entirely imported class with the
 same hierarchy still compiles.
@@ -793,7 +796,7 @@ boundaries include:
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
-| JavaScript | Native constructors with mutable or instance-descriptor-dependent generated defaults; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
+| JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Fields inherited from traits, foreign enclosing paths on generated bodies or mixed native hooks, and ordinary trait/implicit-default restrictions. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
 | C++ | Descriptor-dependent constrained defaults, parameterized native newtype witnesses and the ordinary backend limitations documented below. Closed native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
@@ -1193,4 +1196,8 @@ exercise deferred prototype installation. Wrong-result and reachable-false
 controls fail with additional axioms off and on. Direct/nested mutable arrays,
 per-instance descriptor defaults and reference-valued compiled witnesses retain
 checked rejection. Removing prototype defaults or restoring post-`super` resets
-breaks runtime controls. The acyclic library-only ancestor rejection is unchanged.
+breaks runtime controls. `git-issue-466-js-prototype-boundaries.dfy` checks the
+nullary allocation promise and the arguments-required rejection, and preserves
+the resolver's codatatype freeze. `JavaScriptPrototypeDefaultTests` checks a
+recursive `Stream` field directly at the backend boundary and qualifies cycle
+guards and nested nullable defaults. The acyclic library-only ancestor rejection is unchanged.

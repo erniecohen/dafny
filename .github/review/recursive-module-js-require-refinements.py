@@ -353,7 +353,8 @@ module Negative {
     if partial_native:
         mixed = write("mixed-constructors.dfy", library.replace('ghost var Erased: int',
             'ghost var Erased: int\n    constructor DafnyBody() { }'))
-        run("mixed-constructors", "translate", [mixed], ["--no-verify"])
+        errors = run("mixed-constructors", "translate", [mixed], ["--no-verify"], 3)
+        assert "native constructors cannot be mixed with Dafny constructor bodies" in errors, errors
         for label, text, message in [
                 ("inherited-storage", library.replace('class {:extern "NativeCell"} Cell<T(0)> {',
                     'trait Storage { var Stored: array<int> }\n  class {:extern "NativeCell"} Cell<T(0)> extends Storage {'),
@@ -392,7 +393,7 @@ method Main() { var p := new M.Partial(); assert p.Get() == 97; print p.Get(), "
                          "ancestor" if required_ancestors else "refinement") +
           " source, archive and separate-link runtime comparisons passed.")
     print("Both wrapper modes, scheduled resolution, constructors, partial classes and trait identities checked.")
-    print(f"{2 * assertion_errors} negative/vacuity assertions and {9 if partial_native else 7 if required_ancestors else 4} rejection controls passed.")
+    print(f"{2 * assertion_errors} negative/vacuity assertions and {10 if partial_native else 7 if required_ancestors else 4} rejection controls passed.")
     print(f"Dafny commands checked: {commands}.")
 
 

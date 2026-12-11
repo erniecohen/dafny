@@ -1252,7 +1252,9 @@ that a later stage would have to reject:
   concrete refinements support native constructors: generated calls pass type
   descriptors followed by non-ghost arguments. This includes require-based group
   members. Partial extern classes use generated subclasses. They may use Dafny
-  constructor bodies, native constructors, or both. Native constructors receive
+  constructor bodies or native constructors. A class may combine them only when
+  it declares a bodiless nullary extern constructor: Dafny-bodied allocation
+  passes the descriptor prefix without native arguments. Native constructors receive
   type descriptors followed by non-ghost arguments; the generated subclass
   forwards those arguments to its native base and supplies generated methods.
   With native constructors, shareable Dafny field defaults are installed as
@@ -1261,7 +1263,8 @@ that a later stage would have to reject:
   `super(...)` reads see these defaults, and native writes create instance
   properties that are preserved. Explicit Dafny constructor assignments execute
   afterward and take precedence. Native bases must accept the descriptor-only
-  allocation used by Dafny constructor bodies. Defaults containing mutable storage
+  allocation declared by that nullary constructor when Dafny bodies are present.
+  Codatatype defaults remain unsupported. Defaults containing mutable storage
   (such as non-null arrays), defaults requiring per-instance type descriptors and
   witness representations that cannot be established shareable remain unsupported.
   Nullable class and array references default to null; empty immutable collections

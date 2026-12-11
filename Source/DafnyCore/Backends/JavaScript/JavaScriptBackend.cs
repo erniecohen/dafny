@@ -111,6 +111,13 @@ public class JavaScriptBackend : ExecutableBackend {
               "JavaScript recursive groups require extern constructors in extern classes");
             return;
           }
+          if (type.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost && constructor.Body != null) &&
+              !type.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost && constructor.Body == null &&
+                constructor.Ins.Count == 0 && constructor.IsExtern(Options, out _, out _))) {
+            Reporter.Error(MessageSource.Compiler, externalConstructor.Origin,
+              "JavaScript recursive groups' native constructors cannot be mixed with Dafny constructor bodies unless the class declares a bodiless nullary extern constructor");
+            return;
+          }
           var hasGeneratedMembers = type.Members.Any(member => !member.IsGhost && !codeGenerator.IsExternallyImported(member));
           if (hasGeneratedMembers) {
             foreach (var field in type.Members.Concat(type.InheritedMembers).OfType<Field>().Where(field =>

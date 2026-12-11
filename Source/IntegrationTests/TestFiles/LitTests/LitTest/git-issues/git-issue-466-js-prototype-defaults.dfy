@@ -27,6 +27,8 @@ module {:extern "NativeDefaults"} A {
     var {:extern} SawDefaults: bool
     constructor {:extern} (value: bool)
       ensures SawDefaults && Written == value && Inherited == value && Fixed == value
+    constructor {:extern} Default()
+      ensures SawDefaults && Written && Inherited && Fixed
     constructor Explicit(value: bool)
       ensures Written == value && Fixed == value
     { Written := value; Fixed := value; }

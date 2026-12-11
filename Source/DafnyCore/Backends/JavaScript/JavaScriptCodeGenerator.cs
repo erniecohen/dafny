@@ -77,6 +77,9 @@ namespace Microsoft.Dafny.Compilers {
 
     private string PrototypeDefaultProblem(Type type, bool arbitraryValue, HashSet<DatatypeDecl> visiting, bool deferred = false) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      if (type is UserDefinedType { ResolvedClass: CoDatatypeDecl }) {
+        return "codatatype defaults are not supported";
+      }
       if (type is UserDefinedType { ResolvedClass: TypeParameter or AbstractTypeDecl }) {
         return "the default requires a per-instance type descriptor";
       }
@@ -126,11 +129,12 @@ namespace Microsoft.Dafny.Compilers {
             .Any(argument => NeedsTypeDescriptor(argument.Formal) && NeedsInstanceTypeDescriptor(argument.Actual))) {
           return "the default requires a per-instance type descriptor";
         }
-        if ((arbitraryValue || deferred) && !visiting.Add(datatype)) {
-          // Recursive witnesses can change instantiation (for example D<int>
-          // containing D<array<int>>). Check that new payload before closing the
-          // datatype cycle; revisiting the declaration must not hide references.
-          return udt.TypeArgs.Select(argument => PrototypeDefaultProblem(argument, true, visiting, deferred))
+        if (!visiting.Add(datatype)) {
+          // Inspect every datatype under the cycle guard, including grounding
+          // defaults. Recursive witnesses can change instantiation (for example
+          // D<int> containing D<array<int>>), so check the new arguments too.
+          // Ordinary defaults still use their defaults, not arbitrary payloads.
+          return udt.TypeArgs.Select(argument => PrototypeDefaultProblem(argument, arbitraryValue, visiting, deferred))
             .FirstOrDefault(problem => problem != null);
         }
         var substitution = TypeParameter.SubstitutionMap(datatype.TypeArgs, udt.TypeArgs);
@@ -138,9 +142,7 @@ namespace Microsoft.Dafny.Compilers {
         var problem = constructors.SelectMany(constructor => constructor.Formals).Where(formal => !formal.IsGhost)
           .Select(formal => PrototypeDefaultProblem(formal.Type.Subst(substitution), arbitraryValue, visiting, deferred))
           .FirstOrDefault(result => result != null);
-        if (arbitraryValue || deferred) {
-          visiting.Remove(datatype);
-        }
+        visiting.Remove(datatype);
         return problem;
       }
       return "the default representation is not supported on a prototype";
