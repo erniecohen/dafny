@@ -1,0 +1,1 @@
+Recursive Rust module groups can use explicitly annotated native classes with trait instance storage. Native providers retain allocation and private storage and supply typed field-access hooks; generated trait implementations preserve native object identity. This requires `--recursive-modules` and the `{:rust_trait_storage}` class contract.

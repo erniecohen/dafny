@@ -578,7 +578,34 @@ namespace Microsoft.Dafny.Compilers {
       (field is ConstantField || SupportsTraitInstanceStorage && field.EnclosingClass is TraitDecl
         ? InternalFieldPrefix : "") + field.GetCompileName(Options);
 
+    // Native providers retain private storage. A distinct hook name cannot
+    // accidentally resolve to the generated trait accessor itself.
+    protected virtual bool UsesNativeTraitStorage => false;
+
+    private DAST.CallName NativeTraitStorageHook(Field field, Type instantiatedType, bool setter) {
+      var parameter = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+        GenType(instantiatedType), Sequence<DAST._IAttribute>.Empty);
+      var context = thisContext;
+      thisContext = null;
+      var inherited = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+        GenType(field.Type), Sequence<DAST._IAttribute>.Empty);
+      thisContext = context;
+      var signature = setter ? DAST.CallSignature.create_CallSignature(
+        Sequence<DAST.Formal>.FromElements(parameter), Sequence<DAST.Formal>.FromElements(inherited)) :
+        DAST.CallSignature.create_CallSignature(Sequence<DAST.Formal>.Empty, Sequence<DAST.Formal>.Empty);
+      return (DAST.CallName)DAST.CallName.create_CallName(
+        Sequence<Rune>.UnicodeFromString((setter ? "_dafny_trait_set_" : "_dafny_trait_get_") + field.GetCompileName(Options)),
+        Option<DAST.Type>.create_None(), Option<DAST._IFormal>.create_None(), false, signature);
+    }
+
     protected override void EmitInheritedFieldGetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      if (UsesNativeTraitStorage) {
+        var call = (DAST.Expression)DAST.Expression.create_Call(DAST.Expression.create_This(),
+          NativeTraitStorageHook(field, instantiatedType, false), Sequence<DAST.Type>.Empty,
+          Sequence<DAST._IExpression>.Empty);
+        new ExprLvalue(call, null, this).EmitRead(EmitReturnExpr(writer));
+        return;
+      }
       if (!SupportsTraitInstanceStorage) {
         base.EmitInheritedFieldGetter(field, instantiatedType, writer);
         return;
@@ -590,6 +617,16 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitInheritedFieldSetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      if (UsesNativeTraitStorage) {
+        var name = NativeTraitStorageHook(field, instantiatedType, true);
+        var statements = ((BuilderSyntaxTree<StatementContainer>)writer).Builder;
+        var call = statements.Call(name.dtor_signature);
+        call.SetName(name);
+        call.SetTypeArgs([]);
+        call.AddExpr((DAST.Expression)DAST.Expression.create_This());
+        EmitIdentifier("_value", new BuilderSyntaxTree<ExprContainer>(call, this));
+        return;
+      }
       if (!SupportsTraitInstanceStorage) {
         base.EmitInheritedFieldSetter(field, instantiatedType, writer);
         return;

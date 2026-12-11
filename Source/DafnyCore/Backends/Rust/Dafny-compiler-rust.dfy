@@ -554,7 +554,9 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         rTypeParamsDecls,
         superTraitTypes,
         traitBodies,
-        extern,
+        // The explicit native-storage contract owns every generated trait impl.
+        // Native hooks supply storage, not a second implementation of the trait.
+        if recursiveForeign && HasAttribute(c.attributes, "rust_trait_storage") then NoExtern else extern,
         true,
         "class");
       s := s + superTraitImplementations;
