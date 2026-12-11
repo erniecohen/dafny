@@ -49,12 +49,17 @@ partial class CppCodeGenerator {
 
   private bool SupportsConstrainedDefaultFactories(Type type) {
     if (type.NormalizeExpand() is not UserDefinedType udt) { return type is SeqType or SetType or MapType; }
+    // Trait and opaque views transport type arguments without introducing default storage.
+    if (udt.ResolvedClass is TraitDecl or AbstractTypeDecl) { return true; }
     if (udt.ResolvedClass is NewtypeDecl { NativeType: not null }) { return true; }
     if (udt.ResolvedClass is DatatypeDecl datatype &&
         datatype.InvariantTypeDecl is not { WitnessKind: SubsetTypeDecl.WKind.Compiled }) { return true; }
-    return udt.ResolvedClass is ClassDecl declaration &&
-      TypeArgumentInstantiation.ListFromClass(declaration, udt.TypeArgs)
-        .All(ta => !RequiresConstrainedDefaultDescriptor(ta.Actual) || NeedsTypeDescriptor(ta.Formal));
+    // An actual's default matters only when its receiving formal requests (0).
+    // Keep this test per argument: another formal may legitimately need a factory.
+    return TypeArgumentInstantiation.ListFromClass(udt.ResolvedClass, udt.TypeArgs)
+      .All(ta => !ta.Formal.Characteristics.HasCompiledValue ||
+        !RequiresConstrainedDefaultDescriptor(ta.Actual) ||
+        udt.ResolvedClass is ClassDecl && NeedsTypeDescriptor(ta.Formal));
   }
 
   private bool RequiresConstrainedDefaultDescriptor(Type type) {

@@ -1240,12 +1240,27 @@ generic class declaration. Auto-initializable trait parameters, generic
 subset-witness companions and constrained datatype-invariant witnesses retain
 their diagnostics. No native storage contract is introduced for those cases.
 
-The scope test also derives an ordinary, acyclic variant: it removes traits,
-constrained integer witnesses and `(0)` characteristics, explicitly initializes
-outputs/storage, and uses a boolean constructor client. These adaptations stay
-within the ordinary C++ backend's existing capabilities. Its C++ source and header
-must match checked-in SHA-256 digests produced by the review commit named in the
-oracle file. Both baseline and candidate compile and execute that variant.
+`git-issue-466-cpp-receiving-formals.dfy` qualifies transport through unconstrained
+class formals, generic trait views and opaque extern signatures. Default factories
+are requested per receiving `(0)` formal, rather than by the actual type alone.
+Thus `Holder<T>` with `T(0)` and `Holder<array<int>>` need no holder factory when
+`Holder`'s formal lacks `(0)`. Mixed generic owners still forward factories for
+their other `(0)` formals, and inherited storage requiring factories remains
+rejected. Trait/opaque signatures introduce no default storage. Its independent
+C# runtime oracle omits only an unused opaque signature and the C++-specific
+`{:extern "struct"}` forward-declaration hint; runtime subjects stay unchanged.
+
+The scope test's ordinary variant retains `(0)` parameters, defaulted outputs,
+array allocation, internal datatype calls and generic instance members. Ordinary
+C++ cannot compile generated traits or the GMP subset witness, so only that
+witness and the inheritance edge are removed; the source trait remains explicitly
+excluded from native emission with `{:compile false}`. Static `(0)` declarations
+also remain compiled. The ordinary backend misorders template headers for a
+generic instance member on a generic owner; that owner-independent member is
+retained on a nongeneric owner instead. The ordinary client calls an
+unconstrained boolean identity because concrete descriptor actuals are already
+unsupported without the flag. Its C++ source and header must match checked-in
+SHA-256 digests produced by the review commit named in the oracle file. Both baseline and candidate compile and execute that variant.
 
 ## Resolved-Dafny qualification boundary
 

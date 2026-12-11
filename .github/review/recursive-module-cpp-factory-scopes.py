@@ -3,30 +3,30 @@
 from pathlib import Path
 import hashlib
 import os
-import re
 import subprocess
 import sys
 
 
 def ordinary_variant(text):
-    # The ordinary backend lacks trait support and the retained-value instance
-    # call lowering exercised here. Keep the same default-return declarations,
-    # remove the flagged members, and use an acyclic constructor-only client.
+    # Keep the (0) characteristics and all instance/generic member shapes.
+    # Ordinary C++ lacks GMP witnesses and generated trait inheritance, so omit
+    # only that witness and the parent edge; retain the source trait explicitly
+    # excluded from native emission. The generic declarations remain compiled.
     producer = text.split('// CLIENT\n', 1)[0]
-    producer = re.sub(r'    // FLAGGED-MEMBERS-BEGIN\n.*?    // FLAGGED-MEMBERS-END\n',
-                      '', producer, flags=re.S)
-    producer = producer.replace('  trait Marker {}\n', '').replace(' extends Marker', '')
-    # The ordinary backend also lacks GMP integers and default descriptors.
     producer = producer.replace('  type Positive = n: int | n > 0 witness 17\n', '')
-    producer = producer.replace('<T(0)>', '<T>')
-    producer = producer.replace('method Default() returns (r: T) {}',
-                                'method Default() returns (r: T) { r := x; }', 1)
-    producer = producer.replace('method Default() returns (r: T) {}',
-                                'method Default() returns (r: T) { r := value; }', 1)
-    producer = producer.replace('constructor() {}', 'constructor(initial: T) { value := initial; }')
+    producer = producer.replace('trait Marker {}', 'trait {:compile false} Marker {}')
+    producer = producer.replace(' extends Marker', '')
+    # Ordinary C++ misorders the two template headers for a generic instance
+    # member of a generic owner. This member uses no owner parameter: retain its
+    # complete signature/body on a nongeneric owner instead of dropping it.
+    generic = '    method Generic<U(0)>() returns (r: U) { var a := new U[1]; r := a[0]; }\n'
+    assert producer.count(generic) == 1
+    producer = producer.replace(generic, '')
+    producer = producer.rstrip()[:-1] + '  class MemberShapes {\n' + generic + '  }\n}\n'
     return producer + '''module OrdinaryChecks {
-  import Scopes
-  method Main() { var c := new Scopes.Carrier<bool>(true); print c.value, "\\n"; }
+  method Default<T(0)>() returns (r: T) {}
+  method Echo<U>(x: U) returns (r: U) { r := x; }
+  method Main() { var b := Echo<bool>(true); print b, "\\n"; }
 }
 '''
 
