@@ -1,0 +1,3 @@
+Rust trait storage matches independent C# source and archive execution.
+Fresh/cold/warm/audit verdicts and per-VC resources agree; warm caches hit.
+Foreign storage, option-off, wrong-value and reachable-false controls passed.

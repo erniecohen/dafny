@@ -774,7 +774,7 @@ boundaries include:
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases and module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
-| Rust | Trait instance storage and foreign enclosing paths on generated bodies have explicit group diagnostics; ordinary trait/implicit-default restrictions remain. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
+| Rust | Foreign-owned trait instance storage and foreign enclosing paths on generated bodies have explicit group diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
 | C++ | Descriptor-dependent constrained defaults, native newtype witnesses with auto-initializable type parameters, and the ordinary backend limitations documented below. Closed and descriptor-free parameterized native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
@@ -795,12 +795,19 @@ The remaining unsupported initialization and ownership cases do not justify
 inventing storage layouts, placeholder classes or runtime default descriptors.
 The group-specific paths therefore preserve the following boundaries:
 
-- Rust checks trait instance storage (including inherited fields from acyclic
-  ancestors) before DAST lowering, rather than reporting an internal
-  `Create Getter Setter` operation. Mutable fields and constants without a
-  defining expression require backing storage; computed trait constants keep
-  their existing generated getter. Ghost fields are erased and ordinary
-  class-owned fields retain their existing lowering. Implemented functions,
+- Rust group compilation supplies backing storage for mutable trait fields and
+  constants without defining expressions on generated classes, including
+  inherited fields from acyclic ancestors. Mutable storage uses the ordinary
+  `dafny_runtime::Field<T>` representation; constants use their declared value
+  type. Trait getter/setter methods dispatch to the concrete class storage;
+  inherited generic signatures retain the original borrowing convention.
+  Constructor assignments and the initialization separator track these fields
+  exactly like class-owned fields, preserving the receiver through parallel
+  assignments. Computed trait constants keep their existing generated getter.
+  Ghost fields are erased. Foreign-owned storage and non-class implementations
+  remain diagnosed before lowering: extern names do not define a placement or
+  field-accessor contract for storage owned by another Rust type. Implemented
+  functions,
   methods and constructors cannot specify another foreign enclosing path:
   generated bodies belong to their declared type. This check covers group
   members, concrete refinements, static members and complete library inputs;
@@ -827,8 +834,9 @@ its generated JavaScript preserved the native trait object. Accepting an older
 producer merely because the consumer can inspect its source would risk losing
 runtime identity. Separately produced recursive ancestor groups remain supported.
 Python cannot replay opaque foreign initialization to finish a class-definition
-cycle. Rust inherited trait storage needs a field-accessor ABI and matching native
-storage; a foreign owner cannot receive generated bodies by ignoring its path.
+cycle. Rust foreign-owned trait storage still needs an explicit field-accessor
+and placement contract; a foreign owner cannot receive generated bodies by
+ignoring its path.
 The compiled-DAST `dfy` target still has neither a printer nor an execution
 pipeline; `dfy-source` remains the supported proof-preserving source round trip.
 These are intentional checked or runtime boundaries, not new support claims.
@@ -874,8 +882,22 @@ Concrete refinements may inherit, extend or introduce extern classes with
 native-owned storage and allocation. Generated field accesses use the ordinary
 Rust field layout (`dafny_runtime::Field<T>` for mutable fields). Native class
 refinements still reject inherited trait fields. Generated group classes retain
-computed trait constants; mutable trait fields and constants needing backing
-storage have the explicit diagnostic described above. Trait parents follow the ordinary Rust implementation rules. Executable
+computed trait constants and backing storage for inherited mutable fields and
+constructor-assigned trait constants. The `git-issue-466-rust-trait-storage.dfy`
+matrix covers diamonds, generic and concrete actual types, function/reference
+fields, trait-typed aliases,
+default trait methods, generated refinements, conditional and parallel
+initialization, source/archive
+execution against independent C#, and fresh/cold/warm/audit resource identity.
+Separate producer/consumer translation uses public trait paths and the normal
+translation record. Each resolved inherited field has one class backing cell;
+trait interfaces introduce no extra storage, so diamond and alias views read and
+write the same object. Accessors preserve the field's instantiated type while
+retaining the trait signature's borrowing convention. Constants remain protected
+by Dafny's constructor-assignment checks. This changes executable lowering only,
+without adding verifier facts or changing obligations.
+Foreign-owned storage retains the explicit diagnostic described above.
+Trait parents follow the ordinary Rust implementation rules. Executable
 members may be bodiless foreign members or implemented functions, methods and
 constructors, including functions with method bodies. An implemented extern member
 may rename itself, but may not name a different foreign enclosing path. A refinement

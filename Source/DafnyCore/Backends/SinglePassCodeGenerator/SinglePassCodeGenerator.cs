@@ -453,6 +453,10 @@ namespace Microsoft.Dafny.Compilers {
     protected virtual bool SupportsMultipleReturns { get => false; }
     protected virtual bool SupportsAmbiguousTypeDecl { get => true; }
     protected virtual bool ClassesRedeclareInheritedFields => true;
+
+    // Backends with a trait-storage ABI opt into inherited constant accessors
+    // and constructor bookkeeping. Other backends retain their member policy.
+    protected virtual bool SupportsTraitInstanceStorage => false;
     public int TargetTupleSize = 0;
     /// The punctuation that comes at the end of a statement.  Note that
     /// statements are followed by newlines regardless.
@@ -588,6 +592,21 @@ namespace Microsoft.Dafny.Compilers {
         ConcreteSyntaxTree wRhsVar = EmitAssignment(lhssn[i], lhsTypes[i], rhsTypes[i], wr, Token.NoToken);
         EmitIdentifier(rhsVars[i], wRhsVar);
       }
+    }
+
+    protected virtual void EmitInheritedFieldGetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      var result = EmitReturnExpr(writer);
+      result = EmitCoercionIfNecessary(instantiatedType, field.Type, field.Origin, result);
+      EmitThis(result);
+      result.Write(".{0}{1}", InternalFieldPrefix, field.GetCompileName(Options));
+    }
+
+    protected virtual void EmitInheritedFieldSetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      EmitThis(writer);
+      writer.Write(".{0}{1}", InternalFieldPrefix, field.GetCompileName(Options));
+      var value = EmitAssignmentRhs(writer);
+      value = EmitCoercionIfNecessary(field.Type, instantiatedType, field.Origin, value);
+      EmitSetterParameter(value);
     }
 
     protected virtual void EmitSetterParameter(ConcreteSyntaxTree wr) {
@@ -2201,7 +2220,8 @@ namespace Microsoft.Dafny.Compilers {
           } else if (c is TraitDecl) {
             RedeclareInheritedMember(member, classWriter);
           } else if (member is ConstantField) {
-            if (canRedeclareMemberDefinedInTrait) {
+            if (canRedeclareMemberDefinedInTrait ||
+                SupportsTraitInstanceStorage && member is ConstantField { Rhs: null } && c is ClassDecl) {
               var cf = (ConstantField)member;
               var cfType = cf.Type.Subst(c.ParentFormalTypeParametersToActuals);
               if (cf.Rhs == null && c is ClassLikeDecl) {
@@ -2216,11 +2236,7 @@ namespace Microsoft.Dafny.Compilers {
               if (cf.Rhs != null) {
                 EmitCallToInheritedConstRHS(cf, w);
               } else if (!cf.IsStatic && c is ClassLikeDecl) {
-                var sw = EmitReturnExpr(w);
-                sw = EmitCoercionIfNecessary(cfType, cf.Type, cf.Origin, sw);
-                // get { return this._{0}; }
-                EmitThis(sw);
-                sw.Write(".{0}{1}", InternalFieldPrefix, cf.GetCompileName(Options));
+                EmitInheritedFieldGetter(cf, cfType, w);
               } else {
                 EmitReturnExpr(PlaceboValue(cfType, errorWr, cf.Origin, true), w);
               }
@@ -2230,21 +2246,8 @@ namespace Microsoft.Dafny.Compilers {
             // every field is inherited
             classWriter.DeclareField(InternalFieldPrefix + f.GetCompileName(Options), c, false, false, fType, f.Origin, PlaceboValue(fType, errorWr, f.Origin, true), f);
             var wGet = classWriter.CreateGetterSetter(IdName(f), f.Type, f.Origin, true, member, out var wSet, true);
-            {
-              var sw = EmitReturnExpr(wGet);
-              sw = EmitCoercionIfNecessary(fType, f.Type, f.Origin, sw);
-              // get { return this._{0}; }
-              EmitThis(sw);
-              sw.Write(".{0}{1}", InternalFieldPrefix, f.GetCompileName(Options));
-            }
-            {
-              // set { this._{0} = value; }
-              EmitThis(wSet);
-              wSet.Write(".{0}{1}", InternalFieldPrefix, f.GetCompileName(Options));
-              var sw = EmitAssignmentRhs(wSet);
-              sw = EmitCoercionIfNecessary(f.Type, fType, f.Origin, sw);
-              EmitSetterParameter(sw);
-            }
+            EmitInheritedFieldGetter(f, fType, wGet);
+            EmitInheritedFieldSetter(f, fType, wSet);
           } else if (member is Function fn) {
             if (!IsExternallyImported(fn) && canRedeclareMemberDefinedInTrait) {
               Contract.Assert(fn.Body != null);
