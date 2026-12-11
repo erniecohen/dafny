@@ -1244,7 +1244,10 @@ that a later stage would have to reject:
   with the group. Those acyclic
   owners may be preloaded objects or CommonJS libraries; their selected imported
   trait identities are preserved while unrelated traits retain ordinary emission. An ancestor supplied
-  only through `--library` must be linked by a producer containing the group.
+  only through `--library` may belong to another recursive group or a concrete
+  refinement of one; link that group's separately compiled JavaScript producer
+  before the dependent group. An acyclic library-only ancestor still requires a
+  producer containing the dependent group so that its identity is preserved.
   Ghost members remain erased. Fully imported extern classes in a group or its
   concrete refinements support native constructors: generated calls pass type
   descriptors followed by non-ghost arguments. This includes require-based group

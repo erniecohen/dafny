@@ -41,7 +41,8 @@ public class JavaScriptBackend : ExecutableBackend {
     jsGenerator.RegisterImportedTraitAncestors(dafnyProgram);
     if (jsGenerator.ImportedTraitAncestors.FirstOrDefault(ancestor =>
           !ancestor.EnclosingModuleDefinition.CanCompile() ||
-          !ancestor.EnclosingModuleDefinition.ShouldCompile(dafnyProgram.Compilation)) is { } unavailableAncestor) {
+          (!ancestor.EnclosingModuleDefinition.ShouldCompile(dafnyProgram.Compilation) &&
+           !JavaScriptCodeGenerator.IsRecursiveGroupContext(ancestor.EnclosingModuleDefinition))) is { } unavailableAncestor) {
       Reporter.Error(MessageSource.Compiler, unavailableAncestor.Origin,
         "JavaScript recursive groups require imported trait ancestors to be emitted with their group; an ancestor supplied only as a library must be linked by a producer containing that group");
       return;
