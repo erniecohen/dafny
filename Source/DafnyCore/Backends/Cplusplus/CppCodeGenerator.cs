@@ -364,7 +364,21 @@ namespace Microsoft.Dafny.Compilers {
 
       methodDeclWriter.Write("public:\n");
       methodDeclWriter.WriteLine("// Default constructor");
-      methodDeclWriter.WriteLine("{0}() {{}}", className);
+      if (RecursiveCompilation && typeParameters.Any(NeedsTypeDescriptor) &&
+          (cls is TraitDecl || superClasses?.Any(parent => !parent.IsObject) == true)) {
+        throw new UnsupportedFeatureException(tok ?? cls.Origin, Feature.RuntimeTypeDescriptors,
+          "trait default factories require an inherited descriptor placement contract");
+      }
+      if (RecursiveCompilation && cls is ClassDecl && typeParameters.Any(NeedsTypeDescriptor)) {
+        var descriptors = typeParameters.Where(NeedsTypeDescriptor).ToList();
+        foreach (var parameter in descriptors) {
+          methodDeclWriter.WriteLine("{0} {1};", DefaultFactoryType(parameter), DefaultFactoryName(parameter));
+        }
+        methodDeclWriter.WriteLine("{0}({1}) : {2} {{}}", className, DefaultFactoryFormals(descriptors),
+          string.Join(", ", descriptors.Select(tp => DefaultFactoryName(tp) + "(" + DefaultFactoryName(tp) + ")")));
+      } else {
+        methodDeclWriter.WriteLine("{0}() {{}}", className);
+      }
       if (RecursiveCompilation && cls is TraitDecl) { methodDeclWriter.WriteLine("virtual ~{0}() = default;", className); }
 
       // Create the code for the specialization of get_default
@@ -727,11 +741,6 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override IClassWriter DeclareNewtype(NewtypeDecl nt, ConcreteSyntaxTree wr) {
-      if (RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled &&
-          nt.TypeArgs.Any(NeedsTypeDescriptor)) {
-        throw new UnsupportedFeatureException(nt.Origin, Feature.RuntimeTypeDescriptors,
-          "native newtype witnesses with auto-initializable type parameters require a default-value descriptor");
-      }
       if (nt.NativeType != null) {
         if (nt.NativeType.Name != nt.Name) {
           GetNativeInfo(nt.NativeType.Sel, out var nt_name_def, out var literalSuffice_def, out var needsCastAfterArithmetic_def);
@@ -749,9 +758,9 @@ namespace Microsoft.Dafny.Compilers {
         // after all module declarations. Constrained generic actuals remain checked
         // by TypeName before their default can be erased.
         var witnessType = GetNativeTypeName(nt.NativeType);
-        w.WriteLine("static {0} Witness();", witnessType);
+        w.WriteLine("static {0} Witness({1});", witnessType, DefaultFactoryFormals(nt.TypeArgs));
         wr.WriteLine(DeclareTemplate(nt.TypeArgs));
-        var body = wr.NewBlock(witnessType + " " + className + InstantiateTemplate(nt.TypeArgs) + "::Witness()");
+        var body = wr.NewBlock(witnessType + " " + className + InstantiateTemplate(nt.TypeArgs) + "::Witness(" + DefaultFactoryFormals(nt.TypeArgs) + ")");
         var witness = Expr(nt.Witness, false, body);
         body.WriteLine("return dafny_native_witness<{0}>({1});", witnessType, witness);
       } else if (nt.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
@@ -767,16 +776,21 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       GetNativeInfo(nt.NativeType.Sel, out var nt_name, out var literalSuffice, out var needsCastAfterArithmetic);
-      var wDefault = w.NewBlock(string.Format("static {0} get_Default()", nt_name));
+      var wDefault = w.NewBlock(string.Format("static {0} get_Default({1})", nt_name, RecursiveCompilation ? DefaultFactoryFormals(nt.TypeArgs) : ""));
       var udt = new UserDefinedType(nt.Origin, nt.Name, nt, []);
       var d = RecursiveCompilation && nt.WitnessKind == SubsetTypeDecl.WKind.Compiled
-        ? "Witness()" : TypeInitializationValue(udt, wr, nt.Origin, false, false);
+        ? "Witness(" + string.Join(", ", nt.TypeArgs.Where(NeedsTypeDescriptor).Select(DefaultFactoryName)) + ")"
+        : TypeInitializationValue(udt, wr, nt.Origin, false, false);
       wDefault.WriteLine("return {0};", d);
 
       return cw;
     }
 
     protected override void DeclareSubsetType(SubsetTypeDecl sst, ConcreteSyntaxTree wr) {
+      if (RecursiveCompilation && sst.WitnessKind == SubsetTypeDecl.WKind.Compiled && sst.TypeArgs.Any(NeedsTypeDescriptor)) {
+        throw new UnsupportedFeatureException(sst.Origin, Feature.RuntimeTypeDescriptors,
+          "generic subset witnesses require a default-factory companion interface");
+      }
       if (sst.Name == "nat") {
         return;  // C++ does not support Nats
       }
@@ -916,6 +930,7 @@ namespace Microsoft.Dafny.Compilers {
         return null;
       }
 
+      if (RecursiveCompilation) { wr.WriteLine(DeclareTemplate(m.EnclosingClass.TypeArgs)); }
       if (typeArgs.Count != 0) {
         var formalTypeParameters = TypeArgumentInstantiation.ToFormals(ForTypeParameters(typeArgs, m, lookasideBody));
         // Filter out type parameters we've already emitted at the class level, to avoid shadowing
@@ -926,7 +941,7 @@ namespace Microsoft.Dafny.Compilers {
         wr.WriteLine(DeclareTemplate(formalTypeParameters));
       }
 
-      if (m.EnclosingClass.TypeArgs != null && m.EnclosingClass.TypeArgs.Count > 0) {
+      if (!RecursiveCompilation && m.EnclosingClass.TypeArgs != null && m.EnclosingClass.TypeArgs.Count > 0) {
         wr.WriteLine(DeclareTemplate(m.EnclosingClass.TypeArgs));
       }
 
@@ -943,8 +958,13 @@ namespace Microsoft.Dafny.Compilers {
 
       wr.Write("(");
       wdr.Write("(");
-      int nIns = WriteFormals("", m.Ins, wr);
-      WriteFormals("", m.Ins, wdr);
+      var descriptorFormals = RecursiveCompilation ? DefaultFactoryFormals(ForTypeDescriptors(typeArgs, m.EnclosingClass, m, lookasideBody).Select(ta => ta.Formal)) : "";
+      wr.Write(descriptorFormals);
+      wdr.Write(descriptorFormals);
+      var prefix = descriptorFormals.Length == 0 ? "" : ", ";
+      int nIns = WriteFormals(prefix, m.Ins, wr);
+      WriteFormals(prefix, m.Ins, wdr);
+      if (descriptorFormals.Length != 0) { nIns++; }
       if (targetReturnTypeReplacement == null) {
         WriteFormals(nIns == 0 ? "" : ", ", m.Outs, wr);
         WriteFormals(nIns == 0 ? "" : ", ", m.Outs, wdr);
@@ -967,6 +987,7 @@ namespace Microsoft.Dafny.Compilers {
         return null;
       }
 
+      if (RecursiveCompilation) { wr.WriteLine(DeclareTemplate(classArgs)); }
       if (typeArgs.Count != 0) {
         var formalTypeParameters = TypeArgumentInstantiation.ToFormals(ForTypeParameters(typeArgs, member, lookasideBody));
         // Filter out type parameters we've already emitted at the class level, to avoid shadowing
@@ -976,7 +997,7 @@ namespace Microsoft.Dafny.Compilers {
         wdr.WriteLine(DeclareTemplate(formalTypeParameters));
         wr.WriteLine(DeclareTemplate(formalTypeParameters));
       }
-      if (classArgs != null && classArgs.Count != 0) {
+      if (!RecursiveCompilation && classArgs != null && classArgs.Count != 0) {
         wr.WriteLine(DeclareTemplate(classArgs));
       }
 
@@ -992,8 +1013,12 @@ namespace Microsoft.Dafny.Compilers {
 
       wdr.Write("(");
       wr.Write("(");
-      WriteFormals("", formals, wdr);
-      int nIns = WriteFormals("", formals, wr);
+      var descriptorFormals = RecursiveCompilation ? DefaultFactoryFormals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, lookasideBody).Select(ta => ta.Formal)) : "";
+      wr.Write(descriptorFormals);
+      wdr.Write(descriptorFormals);
+      var prefix = descriptorFormals.Length == 0 ? "" : ", ";
+      WriteFormals(prefix, formals, wdr);
+      int nIns = WriteFormals(prefix, formals, wr);
 
       wdr.Write(");");
       var w = wr.NewBlock(")", null, BlockStyle.NewlineBrace, BlockStyle.NewlineBrace);
@@ -1003,13 +1028,20 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
       needsTypeParameter = false;
-      needsTypeDescriptor = false;
+      needsTypeDescriptor = RecursiveCompilation && isStatic;
     }
 
     protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
+      if (RecursiveCompilation) {
+        if (!recursiveCarrierDefaults && type.NormalizeExpandKeepConstraints() is UserDefinedType { ResolvedClass: TypeParameter parameter } && NeedsTypeDescriptor(parameter)) {
+          return DefaultFactoryName(parameter);
+        }
+        return "std::function<" + TypeName(type, wr, tok) + "()>(" + DefaultFactoryCapture(type) +
+          "() { return " + DefaultValue(type, wr, tok) + "; })";
+      }
       throw new UnsupportedFeatureException(tok, Feature.RuntimeTypeDescriptors, string.Format("RuntimeTypeDescriptor {0} not yet supported", type));
     }
 
@@ -1068,7 +1100,8 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Ensures(Contract.Result<string>() != null);
       Contract.Assume(type != null);  // precondition; this ought to be declared as a Requires in the superclass
 
-      if (RecursiveCompilation && !type.IsArrayType && type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor)) {
+      if (RecursiveCompilation && !type.IsArrayType && type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor) &&
+          !SupportsConstrainedDefaultFactories(type)) {
         throw new UnsupportedFeatureException(tok, Feature.RuntimeTypeDescriptors,
           "constrained generic arguments require a default-value descriptor");
       }
@@ -1192,6 +1225,9 @@ namespace Microsoft.Dafny.Compilers {
       var cl = udt.ResolvedClass;
       Contract.Assert(cl != null);
       if (cl is TypeParameter or AbstractTypeDecl) {
+        if (RecursiveCompilation && !recursiveCarrierDefaults && cl is TypeParameter parameter && NeedsTypeDescriptor(parameter)) {
+          return DefaultFactoryName(parameter) + "()";
+        }
         var hasCompiledValue = (cl is TypeParameter ? ((TypeParameter)cl).Characteristics : ((AbstractTypeDecl)cl).Characteristics).HasCompiledValue;
         if (Attributes.Contains(udt.ResolvedClass.Attributes, "extern")) {
           // Assume the external definition includes a default value
@@ -1205,7 +1241,7 @@ namespace Microsoft.Dafny.Compilers {
         var td = (NewtypeDecl)cl;
         if (td.Witness != null) {
           return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) +
-            (RecursiveCompilation ? InstantiateTemplate(udt.TypeArgs) + "::Witness()" : "::Witness");
+            (RecursiveCompilation ? InstantiateTemplate(udt.TypeArgs) + "::Witness(" + DefaultFactoryActuals(td, udt.TypeArgs, wr, tok) + ")" : "::Witness");
         } else if (td.NativeType != null) {
           return "0";
         } else {
@@ -1229,7 +1265,7 @@ namespace Microsoft.Dafny.Compilers {
             var arrayClass = (ArrayClassDecl)((NonNullTypeDecl)td).Class;
             Type elType = UserDefinedType.ArrayElementType(xType);
             if (arrayClass.Dims == 1) {
-              return string.Format("DafnyArray<{0}>::Null()", TypeName(elType, wr, tok));
+              return string.Format("DafnyArray<{0}>::{1}", TypeName(elType, wr, tok), RecursiveCompilation ? "New(0)" : "Null()");
             } else {
               return string.Format("_dafny.newArray(nullptr, {0})", Util.Comma(arrayClass.Dims, _ => "0"));
             }
@@ -1256,6 +1292,15 @@ namespace Microsoft.Dafny.Compilers {
         }
       } else if (cl is DatatypeDecl) {
         var dt = (DatatypeDecl)cl;
+        if (RecursiveCompilation && !recursiveCarrierDefaults && !usePlaceboValue && dt.InvariantTypeDecl is not { WitnessKind: SubsetTypeDecl.WKind.Compiled } &&
+            !DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _)) {
+          var substitution = TypeParameter.SubstitutionMap(dt.TypeArgs, udt.TypeArgs);
+          var grounding = dt.GetGroundingCtor();
+          return (dt is TupleTypeDecl ? "Tuple" + InstantiateTemplate(udt.TypeArgs) :
+              TypeName(udt, wr, tok) + "::create_" + grounding.GetCompileName(Options)) + "(" +
+            string.Join(", ", grounding.Formals.Where(f => !f.IsGhost).Select(f =>
+              DefaultValue(f.Type.Subst(substitution), wr, tok))) + ")";
+        }
         var s = dt is TupleTypeDecl ? "Tuple" : FullTypeName(udt);
         var w = new ConcreteSyntaxTree();
         w.Write("{0}{1}()", s, InstantiateTemplate(udt.TypeArgs));
@@ -1595,7 +1640,7 @@ namespace Microsoft.Dafny.Compilers {
         if (dimensions.Count == 1) {
         // handle the common case of 1-dimensional arrays separately
         if (RecursiveCompilation && mustInitialize) {
-          wr.Write("dafny_new_array<{0}>(dafny_native_index({1}), []() {{ return {2}; }})", TypeName(elementType, wr, tok), dimensions[0], initValue);
+          wr.Write("dafny_new_array<{0}>(dafny_native_index({1}), {2}() {{ return {3}; }})", TypeName(elementType, wr, tok), dimensions[0], DefaultFactoryCapture(elementType), initValue);
         } else {
           var dimension = RecursiveCompilation ? "dafny_native_index(" + dimensions[0] + ")" : dimensions[0];
           wr.Write($"DafnyArray<{TypeName(elementType, wr, tok)}>::New({dimension})");
@@ -1937,8 +1982,14 @@ namespace Microsoft.Dafny.Compilers {
         // This used to work, but now obj comes in wanting to use TypeName on the class, which results in (std::shared_ptr<_module::MyClass>)::c;
         //return SuffixLvalue(obj, "::{0}", member.CompileName);
         return SimpleLvalue(wr => {
-          wr.Write("{0}::{1}::{2}", IdProtect(member.EnclosingClass.EnclosingModuleDefinition.GetCompileName(Options)), IdProtect(clName(member.EnclosingClass)), IdProtect(member.GetCompileName(Options)));
-          if (RecursiveCompilation) { wr.Write("()"); }
+          wr.Write("{0}::{1}{2}::{3}", IdProtect(member.EnclosingClass.EnclosingModuleDefinition.GetCompileName(Options)), IdProtect(clName(member.EnclosingClass)),
+            RecursiveCompilation ? InstantiateTemplate(member.EnclosingClass.TypeArgs.Select(tp => typeMap[tp]).ToList()) : "", IdProtect(member.GetCompileName(Options)));
+          if (RecursiveCompilation) {
+            var arguments = member.EnclosingClass.TypeArgs.Select(tp => typeMap[tp]).ToList();
+            // Static constants use the same descriptor prefix as static functions.
+            // The owner template arguments must also survive member selection.
+            wr.Write("({0})", DefaultFactoryActuals(member.EnclosingClass, arguments, wr, member.Origin));
+          }
         });
       } else if (member is DatatypeDestructor dtor && dtor.EnclosingClass is TupleTypeDecl) {
         return SuffixLvalue(obj, ".get<{0}>()", dtor.Name);

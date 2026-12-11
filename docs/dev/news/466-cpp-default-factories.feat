@@ -1,0 +1,1 @@
+With `--recursive-modules`, C++ generated classes and generic calls carry lazy default factories, preserving constrained generic defaults and native newtype witnesses with auto-initializable type parameters without changing the shared runtime ABI.

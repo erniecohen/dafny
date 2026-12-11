@@ -14,6 +14,41 @@ partial class CppCodeGenerator {
   private ConcreteSyntaxTree recursiveBodyWr;
   private readonly List<(TopLevelDecl Declaration, List<Type> Parents, ConcreteSyntaxTree Body)> recursiveClasses = [];
 
+  // These factories belong to generated code, not to the shared runtime ABI.
+  // Capture descriptors by value, so a forwarded default never retains a receiver.
+  private bool recursiveCarrierDefaults;
+  private string DefaultFactoryName(TypeParameter parameter) => "_dafny_default_" + IdName(parameter);
+  private string DefaultFactoryType(TypeParameter parameter) => "std::function<" + IdName(parameter) + "()>";
+  private string DefaultFactoryFormals(IEnumerable<TypeParameter> parameters) => string.Join(", ",
+    parameters.Where(NeedsTypeDescriptor).Select(tp => "[[maybe_unused]] " + DefaultFactoryType(tp) + " " + DefaultFactoryName(tp)));
+
+  private string DefaultFactoryCapture(Type type) {
+    var parameters = new HashSet<TypeParameter>();
+    void Collect(Type current) {
+      var normalized = current.NormalizeExpandKeepConstraints();
+      if (normalized is UserDefinedType { ResolvedClass: TypeParameter parameter } && NeedsTypeDescriptor(parameter)) {
+        parameters.Add(parameter);
+      }
+      foreach (var argument in normalized.TypeArgs) { Collect(argument); }
+    }
+    if (!recursiveCarrierDefaults) { Collect(type); }
+    return "[" + string.Join(", ", parameters.OrderBy(IdName, StringComparer.Ordinal).Select(tp => DefaultFactoryName(tp) + " = " + DefaultFactoryName(tp))) + "]";
+  }
+
+  private string DefaultFactoryActuals(TopLevelDecl declaration, List<Type> arguments, ConcreteSyntaxTree writer, IOrigin origin) =>
+    string.Join(", ", TypeArgumentInstantiation.ListFromClass(declaration, arguments)
+      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Select(ta => TypeDescriptor(ta.Actual, writer, origin)));
+
+  private bool SupportsConstrainedDefaultFactories(Type type) {
+    if (type.NormalizeExpand() is not UserDefinedType udt) { return type is SeqType or SetType or MapType; }
+    if (udt.ResolvedClass is NewtypeDecl { NativeType: not null }) { return true; }
+    if (udt.ResolvedClass is DatatypeDecl datatype &&
+        datatype.InvariantTypeDecl is not { WitnessKind: SubsetTypeDecl.WKind.Compiled }) { return true; }
+    return udt.ResolvedClass is ClassDecl declaration &&
+      TypeArgumentInstantiation.ListFromClass(declaration, udt.TypeArgs)
+        .All(ta => !RequiresConstrainedDefaultDescriptor(ta.Actual) || NeedsTypeDescriptor(ta.Formal));
+  }
+
   private bool RequiresConstrainedDefaultDescriptor(Type type) {
     var normalized = type.NormalizeExpandKeepConstraints();
     // A retained datatype wrapper carries its checked default in its own constructor.
@@ -104,13 +139,20 @@ partial class CppCodeGenerator {
       body.WriteLine("throw std::logic_error(\"invalid datatype destructor\");");
     }
     var grounding = dt.GetGroundingCtor();
-    bodies.WriteLine(template);
-    if (dt.InvariantTypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } invariant) {
-      var invariantType = UserDefinedType.FromTopLevelDecl(dt.Origin, invariant);
-      bodies.WriteLine("{0}::{1}() : {0}({2}) {{}}", self, name, DefaultValue(invariantType, bodies, dt.Origin));
-    } else {
-      bodies.WriteLine("{0}::{1}() : {0}(create_{2}({3})) {{}}", self, name, grounding.GetCompileName(Options),
-        string.Join(", ", grounding.Formals.Where(f => !f.IsGhost).Select(f => DefaultValue(f.Type, bodies, f.Origin))));
+    // Keep the existing carrier-only C++ constructor available for native code.
+    // Dafny defaults use the explicit grounding factory with source descriptors.
+    recursiveCarrierDefaults = true;
+    try {
+      bodies.WriteLine(template);
+      if (dt.InvariantTypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } invariant) {
+        var invariantType = UserDefinedType.FromTopLevelDecl(dt.Origin, invariant);
+        bodies.WriteLine("{0}::{1}() : {0}({2}) {{}}", self, name, DefaultValue(invariantType, bodies, dt.Origin));
+      } else {
+        bodies.WriteLine("{0}::{1}() : {0}(create_{2}({3})) {{}}", self, name, grounding.GetCompileName(Options),
+          string.Join(", ", grounding.Formals.Where(f => !f.IsGhost).Select(f => DefaultValue(f.Type, bodies, f.Origin))));
+      }
+    } finally {
+      recursiveCarrierDefaults = false;
     }
     bodies.NewBlock(template + " bool " + self + "::operator==(const " + self + "& other) const")
       .WriteLine("return data == other.data || data->value == other.data->value;");

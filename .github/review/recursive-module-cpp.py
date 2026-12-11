@@ -174,9 +174,9 @@ for label, body, message in [
 constrained = directory / 'constrained.dfy'
 constrained.write_text('include "producer.dfy"\nmodule Constrained { import A '
     'type Positive = n: int | n > 0 witness 5 '
-    'method Main() { var a := new A.Tree<Positive>[1]; print a[0]; } }\n')
-text, _, _ = run('constrained', [constrained], expected=3)
-assert 'constrained generic arguments require a default-value descriptor' in text, text
+    'method Main() { var a := new A.Tree<Positive>[1]; expect a[0].Leaf?; print a[0].value == 5; } }\n')
+text, _, _ = run('constrained', [constrained])
+assert text == 'true', text
 native = directory / 'native-witness.dfy'
 native.write_text('include "producer.dfy"\nmodule NativeWitness { import A '
     'newtype {:nativeType "byte"} Bounded = n: int | 0 <= n < 256 witness 7 '

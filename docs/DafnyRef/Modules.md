@@ -1305,12 +1305,13 @@ that a later stage would have to reject:
   for the linkage restrictions and qualification tests.
   C++ groups support the same runtime matrix using immutable datatype payloads,
   lazy constants, trait dispatch and GMP integers. They require C++17 and GMP
-  development files. Native integer newtypes without auto-initializable type
-  parameters may use compiled witnesses; type arguments remain on each companion
-  witness definition and call. Closed native newtypes are included;
-  their exact native value is obtained lazily, including defaults in arrays and
-  datatype fields. Constrained generic defaults and parameterized native newtype
-  witnesses requiring runtime descriptors remain unsupported; see the
+  development files. Generated classes, generic calls and native newtype witnesses
+  preserve auto-initializable type parameters using lazy default factories.
+  Constrained generic defaults retain their source witnesses in class storage,
+  arrays and datatype grounding. Companion witness definitions and calls retain
+  type arguments and factories. Descriptor-dependent trait inheritance, generic
+  subset-witness companions and constrained datatype-invariant witnesses remain
+  unsupported; the shared runtime ABI is unchanged. See the
   [C++ compilation boundary](../dev/recursive-module-compilation.md#c-group-emission).
   The internal resolved-Dafny target (`dfy`) remains rejected because its DAST
   pretty printer is not implemented and it has no execution pipeline. These
