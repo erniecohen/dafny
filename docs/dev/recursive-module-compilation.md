@@ -797,8 +797,8 @@ boundaries include:
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
-| Rust | Fields inherited from traits, foreign enclosing paths on generated bodies or mixed native hooks, and ordinary trait/implicit-default restrictions. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
-| C++ | Descriptor-dependent constrained defaults, parameterized native newtype witnesses and the ordinary backend limitations documented below. Closed native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
+| Rust | Trait instance storage and foreign enclosing paths on generated bodies have explicit group diagnostics; ordinary trait/implicit-default restrictions remain. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
+| C++ | Descriptor-dependent constrained defaults, native newtype witnesses with auto-initializable type parameters, and the ordinary backend limitations documented below. Closed and descriptor-free parameterized native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
@@ -810,6 +810,56 @@ outside groups retain their package restriction. The compiled-DAST `dfy` target
 remains rejected for the capability reasons below. C++ group emission and the
 separate proof-preserving `dfy-source` mode are qualified below.
 This milestone does not complete issue 466.
+
+
+## Compilation boundary diagnostics
+
+The remaining unsupported initialization and ownership cases do not justify
+inventing storage layouts, placeholder classes or runtime default descriptors.
+The group-specific paths therefore preserve the following boundaries:
+
+- Rust checks trait instance storage (including inherited fields from acyclic
+  ancestors) before DAST lowering, rather than reporting an internal
+  `Create Getter Setter` operation. Mutable fields and constants without a
+  defining expression require backing storage; computed trait constants keep
+  their existing generated getter. Ghost fields are erased and ordinary
+  class-owned fields retain their existing lowering. Implemented functions,
+  methods and constructors cannot specify another foreign enclosing path:
+  generated bodies belong to their declared type. This check covers group
+  members, concrete refinements, static members and complete library inputs;
+  the existing more specific refinement diagnostics remain in place.
+  `git-issue-466-rust-boundaries.dfy` compares accepted class-owned storage and
+  trait calls with independent C# source/archive execution, and checks direct,
+  inherited, constructor, static, ghost and reachable-false controls.
+- Python public wrappers expose completed generated declarations without
+  placeholders. Requesting a known but unfinished declaration now raises
+  `AttributeError` explaining that foreign initialization must defer the
+  callback. Unknown exports retain ordinary `AttributeError` lookup, and the
+  compiler does not intercept errors from importing a foreign module. The
+  early-export runtime matrix retains class, constructor, companion and
+  separate-package identity checks and tests the diagnostic during a real
+  class-definition cycle.
+- C++ supports the descriptor-free parameterized witnesses qualified below.
+  Type parameters marked `(0)` and constrained generic actuals retain their
+  descriptor diagnostics; this change does not invent a descriptor ABI.
+
+JavaScript constructor/storage combinations retain the initialization-order
+rejections explained above. Acyclic library-only ancestor producers remain
+rejected: an archive compiled without its dependent group does not certify that
+its generated JavaScript preserved the native trait object. Accepting an older
+producer merely because the consumer can inspect its source would risk losing
+runtime identity. Separately produced recursive ancestor groups remain supported.
+Python cannot replay opaque foreign initialization to finish a class-definition
+cycle. Rust inherited trait storage needs a field-accessor ABI and matching native
+storage; a foreign owner cannot receive generated bodies by ignoring its path.
+The compiled-DAST `dfy` target still has neither a printer nor an execution
+pipeline; `dfy-source` remains the supported proof-preserving source round trip.
+These are intentional checked or runtime boundaries, not new support claims.
+Milestone 7 remains open for the documented unsupported shapes.
+
+No verifier rule, axiom, assumption or obligation producer changes. The new
+emission and diagnostics are confined to `--recursive-modules`; ordinary
+option-off compilation retains its existing behavior.
 
 
 ## Rust group emission
@@ -845,8 +895,10 @@ member containing a fully imported foreign class.
 
 Concrete refinements may inherit, extend or introduce extern classes with
 native-owned storage and allocation. Generated field accesses use the ordinary
-Rust field layout (`dafny_runtime::Field<T>` for mutable fields). Fields inherited from traits still require
-getter/setter lowering and remain rejected. Trait parents follow the ordinary Rust implementation rules. Executable
+Rust field layout (`dafny_runtime::Field<T>` for mutable fields). Native class
+refinements still reject inherited trait fields. Generated group classes retain
+computed trait constants; mutable trait fields and constants needing backing
+storage have the explicit diagnostic described above. Trait parents follow the ordinary Rust implementation rules. Executable
 members may be bodiless foreign members or implemented functions, methods and
 constructors, including functions with method bodies. An implemented extern member
 may rename itself, but may not name a different foreign enclosing path. A refinement
@@ -1077,26 +1129,33 @@ Wrong-result and reachable-false controls must fail before native emission.
 
 The backend still rejects runtime type descriptors and its other pre-existing
 unsupported features. In particular, constrained generic actuals that need a
-witness descriptor and parameterized native newtype witnesses are rejected
-explicitly rather than silently replacing a required witness with a raw default.
-Closed native integer newtype witnesses are supported as described below. This qualification
+witness descriptor and native newtype witnesses with auto-initializable type
+parameters are rejected explicitly rather than silently replacing a required witness with a raw default.
+Closed and descriptor-free parameterized native integer newtype witnesses are
+supported as described below. This qualification
 does not add support for higher-order values, codatatypes, external classes,
 multidimensional arrays, ordinals or real arithmetic. It changes no verification
 rule, axiom or assumption. The unrelated ordinary-runtime set-disjointness lookup
 is corrected from `other.find` to `other.set.find`; both overlapping and disjoint
 sets are runtime controls.
 
-### Closed native newtype witnesses
+### Native newtype witnesses
 
-With `--recursive-modules`, a native integer newtype without type parameters may
-supply a compiled witness. Its companion declares a static `Witness()` returning
-the native carrier; the body follows all module declarations and evaluates the
+With `--recursive-modules`, a native integer newtype may supply a compiled witness
+if none of its type parameters requires a runtime default descriptor. Its
+companion declares a static `Witness()` returning the native carrier; the body follows all module declarations and evaluates the
 source witness on demand. This preserves references to sibling modules and the
 separate companions of concrete refinements, without static initialization order
 or an erased default-value descriptor. Arrays, datatype grounding constructors
 and class-field defaults use the existing concrete-type default path. Constrained
-generic actuals and parameterized native witnesses retain explicit descriptor
-rejections; erasing their default to a raw native zero would be incorrect.
+generic actuals and native witnesses with auto-initializable type parameters
+retain explicit descriptor rejections; erasing their default to a raw native zero
+would be incorrect. The latter check is conservative even when a particular
+witness does not use the auto-initializable parameter. Descriptor-free parameters
+remain on the companion class and each `Witness()` definition and call. The
+native carrier alias stays erased; the witness value does not. A companion
+`get_Default()` delegates to its own instantiated witness, so its template
+arguments cannot be lost by constructing an argument-free newtype reference.
 
 The existing source well-formedness check proves the witness satisfies the newtype
 constraint and hence its selected carrier bounds. No new verifier fact is emitted.
@@ -1114,7 +1173,10 @@ The witness is evaluated once per default request; this adds no global initializ
 complete-library execution for all eight integer carriers, nonzero and sibling
 witnesses, native newtype bases, refinements through abstract modules, array,
 datatype and class defaults, both wrapper-erasure modes and scheduled resolution
-with additional axioms. Separately translated producer/client sources link in
+with additional axioms. Parameterized witnesses add two distinct actual types,
+two type parameters, a recursive-datatype actual, generic class fields and
+refinements; their positive runtime comparisons use independent C# emission.
+Separately translated producer/client sources link in
 one translation unit, preserving the runtime header's existing linkage convention.
 A native harness checks minima, maxima, zero, native-source conversions and both
 out-of-range neighbors for every carrier under undefined-behavior sanitization.

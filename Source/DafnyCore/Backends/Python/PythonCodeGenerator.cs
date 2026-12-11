@@ -213,7 +213,11 @@ namespace Microsoft.Dafny.Compilers {
       lookup.WriteLine("from importlib import import_module");
       lookup.WriteLine("exports = {{{0}}}", names.Comma(pair => $"\"{pair.Public}\": \"{pair.Implementation}\""));
       lookup.NewBlockPy("if name not in exports:").WriteLine("raise builtins.AttributeError(name)");
-      lookup.WriteLine("return builtins.getattr(import_module(\"{0}\"), exports[name])", path);
+      var implementationModule = ProtectedFreshId("_dafny_module");
+      lookup.WriteLine("{0} = import_module(\"{1}\")", implementationModule, path);
+      var unavailable = lookup.NewBlockPy($"if exports[name] not in {implementationModule}.__dict__:");
+      unavailable.WriteLine("raise builtins.AttributeError(\"Python recursive-group initialization needs an unfinished generated declaration: \" + name + \"; foreign initialization must defer this callback\")");
+      lookup.WriteLine("return builtins.getattr({0}, exports[name])", implementationModule);
       // Preserve eager group initialization and ordinary bindings where available.
       // A wrapper imported during class creation must not demand unfinished exports.
       var importer = ProtectedFreshId("_dafny_import");

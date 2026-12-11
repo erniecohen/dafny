@@ -156,6 +156,7 @@ public class RustBackend : DafnyExecutableBackend {
   }
 
   public override void Compile(Program dafnyProgram, string dafnyProgramName, ConcreteSyntaxTree output) {
+    var emittedGroupModules = new List<ModuleDefinition>();
     foreach (var module in dafnyProgram.CompileModules.Where(module => module.CanCompile())) {
       var refinesGroup = false;
       for (var ancestor = module.Implements?.Target.Def; ancestor != null; ancestor = ancestor.Implements?.Target.Def) {
@@ -168,6 +169,30 @@ public class RustBackend : DafnyExecutableBackend {
           $"Rust cannot compile extern type '{externType.Name}' in refining module '{module.FullDafnyName}' above a recursive module group: " +
           "supported extern classes have native-owned fields and allocation, no inherited trait fields, and either bodiless foreign members or implemented functions, methods or constructors without a foreign enclosing path");
         return;
+      }
+      if (module.ShouldCompile(dafnyProgram.Compilation) && (module.RecursiveGroup != null || refinesGroup)) {
+        emittedGroupModules.Add(module);
+      }
+    }
+    // Preserve the established refinement diagnostics before checking the group
+    // members that will actually emit code. Metadata-only libraries stay erased.
+    foreach (var module in emittedGroupModules) {
+      foreach (var type in module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(ProgramResolver.ShouldCompile)) {
+        var traitFields = type is TraitDecl ? type.Members.Concat(type.InheritedMembers) : type.InheritedMembers;
+        if (traitFields.OfType<Field>().FirstOrDefault(field =>
+              !field.IsGhost && !field.IsStatic && field is not ConstantField { Rhs: not null } &&
+              ProgramResolver.ShouldCompile(field)) is { } traitField) {
+          Reporter.Error(MessageSource.Compiler, traitField.Origin,
+            "Rust recursive groups do not yet support trait instance storage: generated field accessors and backing storage are not yet supported");
+          return;
+        }
+        if (type.Members.Concat(type.InheritedMembers).FirstOrDefault(member => !member.IsGhost && ProgramResolver.ShouldCompile(member) &&
+              member is Function { Body: not null } or MethodOrConstructor { Body: not null } &&
+              member.IsExtern(Options, out var enclosing, out _) && enclosing != null) is { } foreignBody) {
+          Reporter.Error(MessageSource.Compiler, foreignBody.Origin,
+            "Rust recursive groups require generated member bodies on their declared type; a foreign enclosing path is not supported");
+          return;
+        }
       }
     }
     // Group members retain their attributes and public paths. The ordinary Rust
