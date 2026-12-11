@@ -30,12 +30,15 @@ def main():
         finally:
             try:
                 os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
             try:
                 child.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
                 child.wait()
         (directory / (label + '.log')).write_text(output)
         assert child.returncode == expected, f'{label}: exit {child.returncode}; see {label}.log'

@@ -79,11 +79,17 @@ def invoke(command, timeout):
     except subprocess.TimeoutExpired:
         killed = True
         # The verifier and its solver children own this new process group.
-        os.killpg(process.pid, signal.SIGTERM)
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
         try:
             stdout, stderr = process.communicate(timeout=5)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
             stdout, stderr = process.communicate()
     return process.returncode, stdout + stderr, time.monotonic()-started, killed
 

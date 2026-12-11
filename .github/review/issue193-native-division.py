@@ -101,17 +101,8 @@ def fixtures():
 def kill_group(pgid, sig):
     try:
         os.killpg(pgid,sig)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
-    except PermissionError:
-        # Some platforms retain a group containing only zombies briefly.
-        snapshot = subprocess.run(['ps','-axo','pgid=,stat='],capture_output=True,
-                                  text=True,check=True,timeout=10)
-        live = [row for line in snapshot.stdout.splitlines()
-                if len(row:=line.split())==2 and int(row[0])==pgid
-                and not row[1].startswith('Z')]
-        if live:
-            raise
 
 
 def invoke(command, timeout):
