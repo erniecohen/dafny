@@ -1,0 +1,2 @@
+// CHECK: Go separate-package gate: cycles rejected, acyclic identities preserved, false assertion rejected
+// CHECK: 17 commands; [1-9][0-9]* per-VC records equal in fresh/cold/warm/audit

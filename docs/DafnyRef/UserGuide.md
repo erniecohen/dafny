@@ -302,6 +302,13 @@ programs together in a single run of `dafny`.
 
 Various options control the verification process, in addition to all those described for [`dafny resolve`](#sec-dafny-resolve).
 
+- `--release-cache-recordings` is a hidden, default-off memory option for
+  `--verification-cache`. It releases a completed task context's references to recording transports after
+  response and report extraction, the final checker handshake and cache publication.
+  Execution identity, replay status and mismatch quarantine remain available.
+  It changes no cache key, stored exchange, obligation or resource count, and
+  has no effect without a verification cache.
+
 - `--verification-cache DIR` opts into a persistent cache for individual prepared
   verification tasks. It requires `--type-system-refresh`; selecting the legacy
   type system is an option error (exit 2). It uses a fresh solver history and deterministic numeric
@@ -321,6 +328,17 @@ Various options control the verification process, in addition to all those descr
   describe the current invocation, not a new solver measurement. Unsupported
   execution profiles run normally. The initial native profile supports macOS
   and Linux; custom loading environments and solver launcher scripts bypass.
+  Results are stored and replayed only for an audited solver binary: one of the
+  Z3 5.1.0 release binaries, identified by the SHA-256 digest of their bytes, or
+  one declared by `--verification-cache-solver-digest SHA256`
+  ([#574](https://github.com/erniecohen/dafny/issues/574)). The option is
+  repeatable, and `verification-cache-solver-digest = ["..."]` in `dfyconfig.toml`
+  declares digests too; declare only a build you have audited, such as a
+  reproducible source build of the same Z3 release. A declaration adds to the
+  built-in list and replaces no check: the binary is still hashed, its digest must
+  be built in or declared, and the digest stays in every key, so results from
+  different binaries never mix. When digests are declared and the binary matches
+  none of them, the run verifies without the cache and prints a warning.
   Both a framework-dependent build, whose .NET host is identified by the
   installation's `host/fxr`, and a self-contained build, whose bundled
   `libhostfxr` and `libhostpolicy` identify its host, are supported. Each request of
@@ -335,9 +353,36 @@ Various options control the verification process, in addition to all those descr
   weaker than hashing the bytes on every run: a rewrite that kept all of these
   would be missed. An ordinary process cannot set the status-change time, and the
   images are read-only system files and build outputs, so the cache relies on it.
-  Only trusted local writers may share a cache. Remove `DIR/v1` to evict it;
-  there is no automatic disk eviction. This option is off by default and can
-  also be set in `dfyconfig.toml`.
+  Only trusted local writers may share a cache. Verification results are small
+  and are not evicted automatically; remove `DIR/v1` to evict everything. This
+  option is off by default and can also be set in `dfyconfig.toml`.
+- **The shared cache store.** `DIR` is one store for every persistent cache:
+  verification results, and, in its large tier `DIR/v1/artifacts`, module
+  resolutions and other intermediate results. `--cache-dir DIR` is another name
+  for `--verification-cache DIR`. The root is taken from the command line, then
+  from `verification-cache` in `dfyconfig.toml`, then from the environment
+  variable `DAFNY_CACHE_DIR`; with none of them nothing is cached. A root from
+  the environment is ignored without `--type-system-refresh`. Under it, each
+  module whose source, options, Dafny release and prerequisites are unchanged
+  is not resolved again, and an edit re-resolves only the modules it affects.
+  Entries are named by a digest of their content and never by a path, so
+  several checkouts of a project share them, and several processes may use one
+  store at the same time.
+  The large tier is bounded. Each run accounts to a *partition*, set by
+  `--cache-partition NAME` (or `cache-partition` in `dfyconfig.toml`, or
+  `DAFNY_CACHE_PARTITION`), by default one per project directory. A partition
+  holds the entries it wrote or read and is charged their full size; when it
+  exceeds `--cache-partition-budget MB` (default 10240) it drops its least
+  recently used ones. An entry is deleted only when no partition holds it. A
+  partition unused for `--cache-orphan-days N` days (default 30) is dropped,
+  and when the whole store exceeds `--cache-size-cap MB` (default 102400) its
+  least recently used entries are deleted, and Dafny reports which partitions
+  lost entries. The partition does not affect what is reused.
+  `dafny cache keep --tag T` keeps the current partition's entries under tag T
+  until `dafny cache release --tag T`; the cap deletes tagged entries last.
+  `dafny cache status` lists the store's holders and sizes, and `dafny cache gc`
+  enforces the limits now. These commands take the same root and partition
+  options.
 - `--resolution-threads N` uses N workers for dependency-ready module resolution.
   It requires `--type-system-refresh`; an incompatible configuration is rejected
   before parsing with exit code 2. The effective CLI or project-file options apply.
@@ -354,6 +399,114 @@ Various options control the verification process, in addition to all those descr
   to 256 entries and 512 MiB of retained text; graph memory is additional.
   Modular termination, counterexample extraction and unsupported graph metadata
   recompute through the default materialization path.
+
+- `--translation-global-inputs` requires `--type-system-refresh` and is off by
+  default. With `--translation-cache` or `--persistent-translation`, it allows
+  eligible translations with active modular termination to be reused. Before
+  lookup, it freezes the current dispatch, argument-only and dispatch-reachability
+  classifications for the resolved members and caller views in the module's
+  dependency closure. Both positive and negative answers enter the translation
+  identity; the translator consumes those same frozen answers. An unlisted read
+  uses the native analysis and prevents snapshot publication. External plugins,
+  generated test runners and ambiguous declaration views remain ineligible.
+  Current global admission and diagnostics still run, and
+  `--persistent-translation-audit` compares stored translations and results with
+  independently verified current output. Local resolution keys remain unchanged.
+
+- `--persistent-translation` ([#261](https://github.com/erniecohen/dafny/issues/261))
+  keeps two more tables in the `--verification-cache` directory, across processes,
+  and requires both `--verification-cache` and `--type-system-refresh`. The
+  translation table maps a module's translation key (the persistent form of the
+  `--translation-cache` key: the resolution identities of the module and of its
+  dependency closure, the prelude, the effective options, and the Dafny and Boogie
+  builds) to the hash of its printed Boogie program and the structural fingerprint
+  of its Boogie graph. Neither records where the source is: a resolution identity
+  leaves out its file and position, and the fingerprint records files by content
+  and positions relative to their declarations, so another checkout, or lines
+  inserted above a module, reuse its translation and results.
+  The module-result table maps a fingerprint, under one verification
+  environment (the options, the audited solver and its environment, and the Dafny
+  and Boogie builds), to the results of the module's tasks. A module's results are
+  recorded only when its translation reported nothing and every task it schedules
+  completed valid, or ran out of resources under a positive resource limit and no
+  time limit, through the task-result cache. Resource-exhausted results retain their
+  outcome and current-source diagnostic; the module identity and environment must
+  still match, including the effective limits. Counterexample errors retain the normal task path unless
+  `--persistent-counterexamples` is also enabled (see below). Timed failures
+  and unsupported outcomes retain the normal task path. When a module's translation key is
+  unchanged, the module is neither translated, prepared nor solved again; when a
+  dependency changed but the module's regenerated Boogie graph is unchanged, it is
+  neither prepared nor solved again (early cutoff). Replayed results are reported
+  exactly as the result cache reports them. CSV, TRX and ordinary JSON/text verification logs
+  also support module replay: names, verdicts, resource counts and seeds are preserved,
+  while durations are marked as replayed (`TimingReplayed` in CSV and `timingReplayed`
+  in JSON). Text prints `Timing replayed: true` for a batch whose timing is reused,
+  and for a scope containing any such batch; TRX includes the same marker in each
+  reused test result's `Output/StdOut`. JSON and text preserve every assertion's
+  current filename, line, column and success description. These loggers may be
+  combined or repeated. A module lacking complete, portable assertion metadata falls
+  back for JSON or text; CSV and TRX need only the stored task facts. Dependency-aware
+  JSON/text, verification coverage and contradictory/redundant-assumption warnings also
+  support replay when the complete dependency inventory, covered membership and current
+  source ranges are available. Missing or unsupported sidecars use fresh preparation.
+  Stored Boogie text is a record, never
+  an input. Options that need a fresh translation or preparation (counterexample
+  extraction, printing Boogie, proof-refactoring analysis, and the like) and graphs
+  the snapshot copier does not support run normally. The hidden option
+  `--persistent-translation-audit` replays nothing: it translates, prepares and
+  verifies every module afresh, and reports an error when a stored translation or
+  module result differs from the fresh one. It also bypasses persistent task-response
+  replay and publication, leaving the stored evidence unchanged.
+
+  By default, the language server requires native assertion and split graphs for its reports.
+  It therefore translates and prepares current native tasks even when a whole-module
+  result is stored. Eligible solver responses can still be reused by the shared
+  task cache; the CLI's whole-module fast path is unaffected. The CLI and language
+  server share task results when their complete solver inputs and execution
+  settings agree; front-end cancellation bindings and inactive legacy-cache
+  sentinels do not prevent reuse. Repeated identical solver-path defaults also
+  do not prevent reuse after edits or document close/reopen. Differing path
+  settings and all other ordered prover options remain distinct. Persistent
+  results follow the current manual-selection and save-verification settings;
+  a cache entry does not schedule an unrequested symbol.
+
+  With `--persistent-ide-reports` and `--persistent-translation`, the language server
+  can instead reuse a whole module with complete IDE assertion reports. These reports
+  retain current-source ranges, per-assertion outcomes, descriptions, hover details,
+  batch membership and resource counts without executable split or assertion graphs.
+  With `--persistent-counterexamples`, eligible resource-bounded failed and mixed-outcome
+  modules also retain diagnostics, counterexample models and code actions. Models restore
+  current-source state descriptions; code-action syntax is applied to the current parsed
+  source. Native runs with persistent translation record the reports for later use; the
+  option enables their IDE consumption. Incomplete or stale metadata and unsupported
+  shapes use native preparation and the task cache. Explicit reseeding also prepares
+  native tasks. Audit mode independently regenerates the reports and compares every
+  stored field except elapsed time. The option does not change which symbols are scheduled.
+
+  The cache directory is named by `--verification-cache`, then by the
+  `verification-cache` value of the project file, then by the `DAFNY_CACHE_DIR`
+  environment variable; with none of them, nothing is cached. One directory can be
+  shared by every project and checkout on a machine: keys depend only on content,
+  options, the Dafny and Boogie builds and the solver, and concurrent runs publish
+  each item by an atomic rename. Its small tier (verdicts, resource counts and
+  module results) is kept indefinitely. The translation records and the Boogie
+  texts they name are entries of the large tier's translation table, which can be
+  regenerated and is bounded by partition, budget and cap like the resolution
+  table (see "The shared cache store" above). A partition is never part of a key: a
+  run finds what any partition stored, and an evicted entry is only a miss. A
+  module whose translation was evicted is translated again and, when its Boogie
+  graph is unchanged, replays its stored results (early cutoff).
+
+- `--persistent-counterexamples` requires `--persistent-translation` and additionally
+  allows whole-module reuse of resource-bounded failed results with complete terminal
+  diagnostics. It preserves the error count, main and related messages and current-source
+  ranges. Missing or unbindable metadata falls back for the whole module. Failed tasks
+  require a positive resource limit and no time limit. With `--extract-counterexample`,
+  failed modules may also replay complete native model payloads, preserving values,
+  function interpretations, aliases and captured-state order. State descriptions use
+  current source ranges. Unsupported native model shapes or unbindable state locations retain the
+  ordinary task path. `--persistent-translation-audit` also checks
+  every stored failure-report field. This option is off by default.
 
 - `--boogie /cacheBackground` is an opt-in Boogie option
   ([#241](https://github.com/erniecohen/dafny/issues/241)). When a split has the
@@ -430,6 +583,35 @@ proofs and does not establish that the whole project is verified.
 - Scheduling
    - `--verification-module-window`
    - `--verification-module-window-memory`
+   - `--release-verified-modules`
+   - `--translation-workers`
+
+The hidden, default-off `--batch-gc` option runs `dafny verify` with background
+garbage collection disabled from process startup. This can improve throughput on
+allocation-heavy projects, at the cost of responsiveness during collections. The
+command-line executable starts a child with the same arguments and runtime,
+forwards its standard streams and exit code, and waits for it to finish. The
+parent stops its child on cancellation or process exit. The option requires the
+command-line executable; in-process verification APIs reject it. It changes no
+generated obligations or solver settings. `--pipeline-profile` records the active
+mode as `gcLatencyMode` in its manifest. It can also be set as `batch-gc = true` in
+a project's `[options]` table.
+
+The hidden, default-off `--server-gc-memory M` option, together with `--batch-gc`,
+uses server garbage collection with at most two collector heaps and a managed-heap
+limit of M MiB. Zero leaves the collector unchanged; a positive limit must be at
+least 256 MiB. The limit includes GC bookkeeping and excludes other process memory
+and native solver memory. It can also be set as `server-gc-memory = M` in a
+project's `[options]` table. The command checks the effective startup configuration
+before verification and rejects a restarted child that could not apply it.
+
+With a module window greater than one, `--server-gc-memory` also requires an
+explicit `--verification-module-window-memory` budget. Otherwise the automatic
+admission threshold would become half the GC limit and could reduce preparation
+throughput. The admission budget controls when more modules are started; the GC
+limit controls managed-heap commitment. Choose the two budgets separately.
+The option changes no generated obligations, solver settings or scheduling
+policy. Ordinary verification and the language server retain their GC policy.
 
 By default `dafny verify` verifies one module at a time: it starts every symbol of a
 module, waits until all of them have finished, and only then translates and starts
@@ -459,6 +641,61 @@ A proof's verdict and resource count do not depend on K: each proof sends the so
 the same commands. A proof limited by `--verification-time-limit`, though, can
 finish just before or just after its limit depending on how busy the machine is, as
 it can with a different `--cores`.
+
+A one-shot `dafny verify` keeps, after each module is reported, neither that module's
+translation nor the solver state set up for it. The opt-in `--release-verified-modules`
+also drops the bodies of the module's methods, lemmas, constructors and iterators once
+the module is reported, so that a large program's memory does not grow with every
+module verified. The translation of a later module reads only the signatures and
+specifications of earlier modules' members, so the output is the same as without the
+option; any later read of a dropped body stops the run with an internal error rather
+than see a body that is gone. A body that holds an `{:only}` assertion is kept. The
+option cannot be combined with `--filter-position-batch`, which verifies the program
+again for each request, or with `--verification-coverage-report`, which reads the
+program after every module is reported. With `--cores` and
+`--verification-module-window`, one such process can verify a program that would
+otherwise be split across several processes to bound their memory.
+
+The opt-in `--translation-workers N` ([#241](https://github.com/erniecohen/dafny/issues/241)),
+for N greater than 1, translates to Boogie and prepares for verification up to N of
+the modules that the window admits at once, instead of one at a time. It requires
+`--type-system-refresh`: with the legacy type system, N greater than 1 is an error
+(exit code 2). It has an effect only with `--verification-module-window` greater than 1.
+Each module's translation uses names private to that module, and translations
+commit in the window's order. So generated names, the Boogie text that `--bprint`
+writes, diagnostics, status lines, logs, resource counts and the exit code are the
+same as with N = 1. A translation starts only when no other is running, or while
+the managed heap plus the mean allocation of a translation, for each translation in
+progress, is below `--verification-module-window-memory` (by default, half of the
+memory available to the process). Each translation in progress holds its own Boogie
+program, so memory grows with N. The option falls back to one worker, with the same
+output, when a plugin is loaded, the log level is verbose, or a Boogie option
+prints, traces, emits debug information, verifies snapshots or selects a type
+encoding other than the default. It composes with `--resolution-threads` and
+`--translation-cache`.
+
+The opt-in `--optimize-translation-copy` generates field-copy routines for the
+Boogie module graphs that `dafny verify` materializes before preparation. It
+reduces reflection work even with one translation worker, and works with both
+type systems, `--translation-cache`, and persistent translation recording.
+It preserves field traversal order, graph aliases, fresh node identities and
+expression hashes, so Boogie text, diagnostics, solver input, verdicts and
+resource counts are unchanged. The routines retain type metadata only. Runtimes
+without dynamic code support use the existing reflection copier. The default
+is false.
+
+
+The experimental hidden `--ready-module-verification` removes the dependency on earlier
+modules at translation commit and proof-task submission. Each ready module can prepare
+and submit its proofs while an earlier module is still translating or preparing. It is
+off by default and requires `--translation-workers` and `--verification-module-window`
+greater than one, together with `--boogie /restartProver`. The fresh solver requirement
+keeps each proof's solver history independent of submission order. Solver concurrency
+remains bounded by `--cores`, and module admission keeps the same memory budget.
+Captures remain mutually exclusive and precede their own module's preparation; Boogie
+files keep the same names and contents. Results and diagnostics retain module order.
+Completed verification results, including JSON logs, retain preparation order
+within each symbol, independently of solver completion order.
 
 
 #### 13.6.1.4. `dafny translate <language>` {#sec-dafny-translate}
@@ -1818,6 +2055,21 @@ included by default and must be explicitly requested using `--include-runtime`. 
 To be compilable to an executable program, a Dafny program must contain a `Main` entry point, as described [here](#sec-user-guide-main).
 
 
+The experimental hidden target `dfy-source` emits proof-preserving Dafny source:
+`dafny translate dfy-source --type-system-refresh --member-invariants --recursive-modules input.dfy --output printed`.
+The output is `printed-DafnySource/printed.dfy`. Re-verify that file with the same
+language/verification options, then execute it using an executable target, for example
+`dafny run --target cs --type-system-refresh --member-invariants --recursive-modules printed-DafnySource/printed.dfy`.
+It retains contracts, ghost proofs, module/export/refinement structure and all parsed
+modules, including library modules and modules marked `{:compile false}`. It uses source
+serialization before resolution rather than compiled code lowering; it neither resolves
+proofs away nor carries a library verification certificate. The emitted file must be
+checked afresh. Supply the same feature options and external dependencies when loading it;
+when standard-library source was included, disable automatic standard-library loading to
+avoid duplicate modules. Compilation ownership options (`--outer-module` and translation
+records) and direct execution of this source-only target are rejected.
+The existing internal `dfy` target remains a separate compiled-DAST target.
+
 ### 13.8.1.1 Built-in declarations {#sec-compilation-built-ins}
 
 Dafny includes several built-in types such as tuples, arrays, arrows (functions), and the `nat` subset type.
@@ -2507,7 +2759,9 @@ or the Dafny 4 syntax (`ghost function` and `function`)
 * `--copy-imports` - accept the copying import `import X := Q`, which gives the importing
   module a copy of the module `Q`, named `X`. The types of the copy are different from those
   of `Q` and of every other copy of `Q`; its functions and constants have the definitions of
-  `Q`. A module that refines the importing module gets copies of its own. Without the option,
+  `Q`. A module that refines the importing module gets copies of its own and may rebind an
+  inherited copy by another copying import whose target is the previous target or refines it.
+  The rebinding keeps `opened` and every explicitly named export set. Without the option,
   the syntax is a parse error. A library built with the option can be used only with the
   option. Disabled by default. Use `copy-imports = true` in a project file's `[options]`
   section. See [copying imports](#sec-copying-imports).
@@ -2742,6 +2996,87 @@ and what information it produces about the verification process.
   so it also takes precedence over `--solver-option O:smt.arith.solver=N` or the
   corresponding `--boogie /proverOpt:O:smt.arith.solver=N` option.
 
+* Z3's int-blasting bit-vector solver, `smt.bv.solver=2`, is rejected. Z3 5.1.0 reports
+  satisfiable queries of the shape Dafny emits for bit-vector subtraction as unsatisfiable
+  with it, so Dafny would verify a false assertion
+  ([issue 618](https://github.com/erniecohen/dafny/issues/618)). A solver option that selects it,
+  whether given as `--solver-option`, as `--boogie /proverOpt:`, as the legacy `/proverOpt:` or
+  in a project file, and in any spelling Z3 accepts (`O:SMT.BV.SOLVER=02`, `#x2`, `2.0`), is an
+  error before verification starts; a value that is not a number is rejected too. The other values,
+  0 (the default) and 1, are accepted. The hidden `--legacy-allow-unsound-bv-solver`, kept for
+  migration and comparison, accepts the option with a warning that the verification results
+  are untrusted.
+
+* `--integer-bitwise` - enable the compiler-owned ghost class
+  `IntegerBitwiseModel` and its explicit one-step definition-unfold lemmas for
+  powers, normalization, Boolean operations, shifts, rotations and population
+  count. It also enables `&`, `|`, `^`, `!`, `<<` and `>>` on
+  revealed integer newtypes annotated with `{:bitWidth N}`. The positive literal
+  width is independent of native storage. Recognizable bounds must establish
+  `0 <= value < 2^N`; every result must satisfy the entire newtype predicate.
+  Binary operands have the same newtype, and shift counts satisfy `0 <= k <= N`.
+  Disabled by default. These six operators compile to C# using native integer
+  operators for native newtypes and BigInteger otherwise, and to Go, Java, JavaScript, Python and Rust using
+  semantic-width integer operators. Go uses unsigned native intermediates or its
+  arbitrary-precision Int runtime. Java uses unsigned long intermediates or
+  BigInteger; Python uses arbitrary-precision integers. JavaScript uses exact BigInt
+  intermediates and returns safe native Numbers or arbitrary-precision BigNumbers.
+  Rust uses arbitrary-precision BigInt intermediates and requires
+  `--enforce-determinism`, like its other compiled programs. Its default runtime
+  supports all positive semantic widths, including unsigned 128-bit native storage;
+  the optional `small-int` runtime retains its existing signed 128-bit value limit.
+  C++ has the bounded support described below. The members `x.RotateLeft(k)` and `x.RotateRight(k)` return the
+  same newtype after checking its entire predicate; their integer count must
+  satisfy `0 <= k <= N`. Both endpoints return x. The query `x.bit(i)` returns
+  bool, requires an integer index `0 <= i < N`, and does not require any
+  intermediate value to satisfy the newtype predicate. These members compile
+  to C#, Go, Java, JavaScript, Python and Rust at the declared semantic width, including when native storage is
+  narrower. They are direct calls, not first-class function values. Their names
+  are reserved on enabled width declarations; collisions with user members are
+  errors. Opaque exports expose no such members. `x.PopCount()` takes no
+  arguments and returns `nat`, independent of the receiver predicate. C# uses a
+  native popcount intrinsic or counts 64-bit chunks of a BigInteger. Python
+  counts the set binary digits without narrowing, including on Python 3.8. Java
+  uses Long.bitCount or BigInteger.bitCount and returns an arbitrary-precision natural.
+  Go, JavaScript and Rust repeatedly clear the lowest set digit and return an arbitrary-precision natural. Include
+  the optional `IntegerBitwisePopulation.dfy` and call its checked `View(N,x as int)`
+  lemma to establish the ordinary natural-result conversion and the upper bound
+  N; its `AllOnes(N)` lemma proves the all-ones case. No range fact is assumed. Include
+  the optional `IntegerBitwiseCompiler.dfy` companion for checked range and algebra
+  contracts. `IntegerBitwiseNative.dfy` provides checked native conversion and
+  Boolean bridges at widths 8, 16, 32 and 64, independently of additional axioms.
+  `IntegerBitwiseNativeShifts.dfy` adds checked shift and modular-addition equations
+  at those widths, including shift counts zero and the width.
+  `IntegerBitwiseNativeViews.dfy` adds ghost little-endian `Bits` and `Word`
+  conversions, checked inverses, equality, digit, Boolean and shift view lemmas
+  at the same four widths. `Word` requires a sequence of exactly that width.
+
+  `IntegerBitwiseNativeSignedShifts.dfy` adds checked executable arithmetic
+  right shifts at those widths. `Right(x,k)` agrees with signed floor division
+  by `P(k)` for `0 <= k <= N`, preserving the sign even at the width endpoint.
+
+  `IntegerBitwiseNativeSubtraction.dfy` adds checked modular-subtraction equations
+  at the same widths, including borrow and wraparound.
+  `IntegerBitwiseNativeRotations.dfy` adds checked rotate-left/right bridges at
+  those widths for natural counts `0 <= k <= N`, including identity at zero and N.
+  These native bridges do not extend integer-newtype rotation syntax or justify
+  using a carrier whose rotation width differs from the semantic width.
+
+  C++ supports all ten operations on native integer newtypes at semantic widths
+  1 through 64, including narrower native carriers. Wider widths and nonnative
+  word storage are compilation errors. Counts must be integer constants or native
+  integers (use `count as int` for rotation and bit-query members). Full-width
+  shifts produce zero; rotations at zero or the width preserve the word, without
+  undefined C++ shifts. `PopCount()` can be printed directly or explicitly converted
+  to a native integer newtype; ordinary `int`/`nat` storage remains unsupported by
+  the C++ backend. Use `--unicode-char:false`, as required by that backend.
+  Set `integer-bitwise = true` in the project file's `[options]` section;
+  an enabled `.doo` library requires enabled clients. Declarations in an off-built
+  library cannot use this compiler interface merely because the client enables
+  it. Ordinary declarations with the same spelling keep their own meaning,
+  including local names and opened imports. This option is independent of
+  `--additional-axioms`. See [the interface and model argument](../dev/integer-bitwise-references.md).
+
 * `--additional-axioms` - enable the fork's additional verifier axioms. This
   shared option is disabled by default. It currently supplies the bounded
   integer/bitvector round trip: for `0 <= a < 2^N`, `(a as bvN) as int == a`.
@@ -2774,28 +3109,107 @@ and what information it produces about the verification process.
   strictly below that value in the termination order.
   A lambda's value is tagged with its parameter types, and two ghost functions
   marked `{:functionDomain "restrict"}` and `{:functionDomain "exactDom"}`, of
-  signatures `Restrict<A, B>(f: A -> B): A -> B` and `ExactDom<A, B>(f: A -> B):
-  bool`, give the restriction of a function to `A` and whether `A` is exactly its
-  domain; every total arrow on `int`, `real`, `bool` or `ORDINAL` has an exact
-  domain. Function extensionality for functions with exact domains can then be
-  stated as a lemma without a body.
+  signatures `Restrict<A1, ..., An, B>(f: (A1, ..., An) -> B): (A1, ..., An) -> B`
+  and `ExactDom<A1, ..., An, B>(f: (A1, ..., An) -> B): bool`, give the restriction
+  to that product domain and whether it is exactly the value's domain, including
+  nullary functions. Products of `int`, `real`, `bool` and `ORDINAL` are exact.
+  `Restrict` may have the checked eta-expansion body
+  `(x1: A1, ..., xn: An) => f(x1, ..., xn)`. An annotated ghost predicate
+  `{:functionDomain "equal"} Equal<A1, ..., An, B>(f: (A1, ..., An) -> B,
+  g: (A1, ..., An) -> B)` must have the checked body `f == g`; its application
+  supplies an explicit extensionality instance when both domains are exact and
+  the values agree pointwise. These annotations require static declarations
+  without other specifications. The opt-in source library `Std.FunctionDomains`
+  supplies checked explicit-call lemmas and wrappers for arities zero through
+  four; see its [usage guide](../../Source/DafnyStandardLibraries/function-domains/README.md).
+  A static body-less ghost predicate annotated `{:functionDomain "pointwise"}`,
+  with the same type parameters and two total-arrow arguments as `Equal`, defines
+  agreement over every correctly typed argument tuple, including unallocated
+  references. It takes no other specification and has no current-heap parameter.
+  Unlike an ordinary `forall` over a reference-containing type, it does not
+  implicitly restrict the domain to allocated values. The companion source
+  `Pointwise.dfy` supplies `Std.FunctionPointwise.Arity1` through `Arity4`, with
+  this predicate and checked explicit-call extensionality lemmas whose domain
+  type parameters need no `(!new)` characteristic. Partial and heap-reading
+  arrows are excluded.
+  The source library `Partial.dfy` supplies `Std.PartialFunctionDomains.Arity0`
+  through `Arity4` for `-->` values, with full-domain `Pointwise`, `ExactDom`,
+  checked `Extensionality`, and precondition-preserving `Restrict` and
+  `Restriction` helpers. The `partialRestrict` intrinsic requires the checked
+  body `(x1: A1, ..., xn: An) requires f.requires(x1, ..., xn) => f(x1, ..., xn)`
+  and matching generic partial-arrow input/result types, with no other
+  specification. It gives the requested product domain, equal preconditions
+  there, and equal defined results. Restriction is the identity exactly when
+  the original domain was exact. All partial intrinsics remain opt-in.
   See [the soundness, trigger and solver-limit note](../dev/additional-axioms.md).
 
 * `--function-extensionality-axiom` - give function values domain tags, as
-  `--additional-axioms` does, and make two total functions of one argument with
-  the same exact domain equal when they agree on it, at each equality between
-  them. Disabled by default. It can change proof costs. See
+  `--additional-axioms` does, and make two heap-independent functions (`->` or `-->`) of the same arity and
+  exact domain equal when their preconditions agree everywhere on the domain
+  and their results agree wherever defined, at each equality between them,
+  including nullary functions. Products of `int`, `real`, `bool` and
+  `ORDINAL` have exact domains; for other types the functions must have been
+  built with that exact domain. `Restrict`, `ExactDom` and explicit-call
+  extensionality support every arity. Disabled by default. It can change proof costs. See
   [the soundness note](../dev/additional-axioms.md).
 
 * `--heap-free-lambda-facts` - check a lambda without a reads clause, whose
-  body observes neither the heap nor allocation, in every heap and without
+  body and precondition observe neither the heap nor allocation, in every heap and without
   assuming its parameters allocated, and let the calls in its body unfold
   wherever it is applied: for example when the lambda is checked against an
   arrow type whose result is a subset type, or applied to a parameter that is a
-  function. Disabled by default; `heap-free-lambda-facts = true` in a project
+  function. Quantifiers and set/map comprehensions in the body or precondition
+  may bind types that cannot contain references, including integer indices
+  into a sequence of references
+  and type parameters declared `(!new)`. Their ranges, bodies and attributes
+  must also pass the heap/allocation check. Reference-containing
+  binders and nested lambdas retain their existing treatment. Map keys are
+  checked along with the range and value expression. Finite and infinite
+  comprehensions keep their existing finiteness, definedness and key-collision
+  obligations. Recognized bounds must preserve the original bound type or scalar kind; unknown and
+  expression-only bounds keep the conservative treatment even if a generic
+  instantiation uses a type without references.
+  With `--additional-axioms`, a separate bounded rule also checks supported
+  field-reading lambdas in an arbitrary translated heap, without assuming
+  goodness, succession or argument allocation. It supports plain `int`, `real`
+  and `bool` fields and unrefined positive-width bitvector fields, reads frames
+  given by references, finite sets, reference sequences or finite reference multisets,
+  and heap-independent static calls with reference-free
+  source signatures and actual arguments. Ordinary inductive datatype
+  constructors (including tuples), destructors and constructor queries may occur
+  in the reads expressions, precondition and body when their children also
+  qualify. Constructor arguments keep their subset checks; partial destructors
+  still require the appropriate constructor. Defaulted constructors,
+  codatatypes and datatypes with member invariants retain their old treatment.
+  Map and imap `.Keys`, `.Values` and `.Items` projections are supported when
+  their receiver expressions pass the same checks. Map keys or values containing
+  references or type parameters do not require allocation premises. Finite
+  reference-valued projections can also supply a reads frame; infinite and
+  function-valued frames retain their existing treatment.
+  Built-in array lengths (`Length` and `Length0`, `Length1`, etc.) are supported
+  when their receiver expressions pass the same checks. The element type may
+  contain references or type parameters; querying a dimension does not read an
+  element or require allocation in that arbitrary heap. Receiver non-nullness
+  and index bounds still have to be checked, including in preconditions and
+  reads frames. Array element reads retain their existing treatment.
+  The checked facts can establish the
+  full `Std.HeapFunctionDomains.Pointwise` premise. Exact lets in a supported
+  field-reading lambda's body, precondition or reads frame check their bound
+  values, subset constraints, patterns and body in that same arbitrary heap.
+  Every child expression and attribute must also be supported; let-such-that
+  retains its existing guards. Refined fields, previous
+  heaps, allocation observations, unsupported binders and higher-order
+  or reference-bearing calls retain their old guards in this field-reading rule.
+  Disabled by default; `heap-free-lambda-facts = true` in a project
   file's `[options]` section. It has its own option, not `--additional-axioms`,
   because it can change proof costs. See
   [the soundness note](../dev/additional-axioms.md).
+
+  In the field-reading rule, immutable sequence, finite/infinite map and multiset
+  updates are supported when their collection, index/key and replacement/count
+  expressions also qualify. Existing index bounds, subset constraints and
+  nonnegative multiplicity checks remain required in the same arbitrary heap.
+  These operations add no support for infinite or function-valued reads frames.
 
 * `--inlined-body-call-permissions` - when a call to a function with a body
   is checked by inlining the body conjunct by conjunct (for example a

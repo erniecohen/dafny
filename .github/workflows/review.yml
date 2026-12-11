@@ -13,8 +13,10 @@ on:
     branches: ['review/**', 'dev']
     tags: ['v*']
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: ['review/**', 'dev', 'codex/284-a-repairs', 'codex/241-verification-cache']
+    # Not synchronize: GitHub throttles a fork's Actions by run count, and draft
+    # pushes made most of ours. Re-run after a push by converting to draft and back.
+    types: [reopened, ready_for_review]
+    branches: ['review/**', 'dev']
   workflow_dispatch:
     inputs:
       binaries:
@@ -131,10 +133,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - name: Controls for the tree matching
         timeout-minutes: 10
         run: python3 -m unittest discover -s .github/review -p test_tree_reuse.py
@@ -186,13 +205,28 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-          clean: true
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: ./.github/actions/fetch-refs
         if: github.event_name == 'pull_request'
         with:
@@ -255,10 +289,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - name: Check Python version
         timeout-minutes: 60
         run: python3 -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11 or newer is required"'
@@ -330,6 +381,20 @@ jobs:
           sh .github/review/portable-dafny.sh out/dafny
           tar -C out -czf dafny.tar.gz dafny
           python3 .github/review/check-distribution.py out/dafny --archive dafny.tar.gz
+      - name: Select host build handoff
+        id: host-handoff
+        if: ${{ needs.tree.outputs.reuse != 'true' }}
+        shell: bash
+        run: |
+          enabled=false
+          if test -n "${HOST_ARTIFACT_DIR:-}"; then enabled=true; fi
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/host-artifact
+        if: steps.host-handoff.outputs.enabled == 'true'
+        with:
+          mode: put
+          name: dafny
+          path: dafny.tar.gz
       - uses: actions/upload-artifact@v4
         if: ${{ needs.tree.outputs.reuse != 'true' }}
         with:
@@ -353,7 +418,6 @@ jobs:
     timeout-minutes: 1440 # Includes waiting for the shared admission slot.
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         shard: [0, 1, 2, 3]
         axioms: ['off', 'on']
@@ -376,13 +440,31 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/download-artifact@v4
         with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/host-artifact
+        with:
+          mode: get
           name: dafny
       - name: Unpack Dafny
         timeout-minutes: 240
@@ -423,7 +505,7 @@ jobs:
           L=Source/IntegrationTests/TestFiles/LitTests/LitTest
           python3 .github/review/lit-verdicts.py plan "$L" plan.tsv
           python3 .github/review/lit-verdicts.py run plan.tsv "$L" "$PWD/out/dafny/Dafny" "$Z3" \
-            verdicts-${{ matrix.axioms }}-${{ matrix.shard }}.tsv --shard ${{ matrix.shard }}/4 --jobs 2 \
+            verdicts-${{ matrix.axioms }}-${{ matrix.shard }}.tsv --shard ${{ matrix.shard }}/4 --jobs 3 \
             --additional-axioms ${{ matrix.axioms == 'on' }} --measurements measurements/${{ matrix.axioms }} \
             --verification-cache "$PWD/verification-cache"
           python3 .github/review/additional-axioms.py inventory measurements/${{ matrix.axioms }} \
@@ -444,7 +526,7 @@ jobs:
         run: |
           L=Source/IntegrationTests/TestFiles/LitTests/LitTest
           python3 .github/review/lit-verdicts.py run plan.tsv "$L" "$PWD/out/dafny/Dafny" "$Z3" \
-            cache-reuse-${{ matrix.axioms }}-${{ matrix.shard }}.tsv --shard ${{ matrix.shard }}/4 --jobs 2 \
+            cache-reuse-${{ matrix.axioms }}-${{ matrix.shard }}.tsv --shard ${{ matrix.shard }}/4 --jobs 3 \
             --additional-axioms ${{ matrix.axioms == 'on' }} --measurements cache-reuse/${{ matrix.axioms }} \
             --verification-cache "$PWD/verification-cache" --cached-only true > cache-reuse.log
           python3 .github/review/lit-verdicts.py same measurements/${{ matrix.axioms }} cache-reuse/${{ matrix.axioms }} \
@@ -512,7 +594,6 @@ jobs:
     timeout-minutes: 1440 # Includes waiting for the shared admission slot.
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         axioms: ['off', 'on']
     steps:
@@ -534,10 +615,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: actions/download-artifact@v4
         with:
           pattern: verdicts-${{ matrix.axioms }}-*
@@ -618,13 +716,31 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/download-artifact@v4
         with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/host-artifact
+        with:
+          mode: get
           name: dafny
       - name: Unpack Dafny
         timeout-minutes: 15
@@ -680,18 +796,47 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: actions/checkout@v4
         with:
           ref: 4e98f3f592310854ca1448d517b82dcbcc0f51f4
           path: comparison-baseline
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        working-directory: comparison-baseline
+        run: git clean -ffdx
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.default_comparison_mode == 'baseline-control' && '4e98f3f592310854ca1448d517b82dcbcc0f51f4' || 'b85e4b6f3af7eedd39bf355394a3f50c1b348646' }}
           path: comparison-candidate
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        working-directory: comparison-candidate
+        run: git clean -ffdx
       - uses: actions/setup-dotnet@v4
         env:
           DOTNET_INSTALL_DIR: ${{ env.TMPDIR }}/comparison-dotnet
@@ -826,13 +971,31 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/download-artifact@v4
         with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/host-artifact
+        with:
+          mode: get
           name: dafny
       - name: Unpack Dafny
         timeout-minutes: 45
@@ -898,7 +1061,6 @@ jobs:
     timeout-minutes: 1440 # Includes waiting for the shared admission slot.
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         # This line's Z3, and the Z3 that the tree's own tests expect (its
         # DefaultZ3Version), with which upstream builds the library.
@@ -923,13 +1085,31 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/download-artifact@v4
         with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/host-artifact
+        with:
+          mode: get
           name: dafny
       - name: Unpack Dafny
         timeout-minutes: 180
@@ -1048,10 +1228,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: actions/download-artifact@v4
         with:
           pattern: verdicts-*-*
@@ -1084,7 +1281,6 @@ jobs:
     needs: tree
     runs-on: [self-hosted, macOS, ARM64, fork-ci]
     strategy:
-      max-parallel: 1
       matrix:
         node: ['16.0.0', '22']
     timeout-minutes: 1440 # Includes waiting for the shared admission slot.
@@ -1107,10 +1303,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -1176,15 +1389,42 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: ./.github/actions/setup-dotnet
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      # Go-target lit tests (466) run goimports and go; pin the toolchain used by issue211-std.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.6'
+          cache: false
+      - name: Install the Go import formatter
+        timeout-minutes: 90
+        run: |
+          go install golang.org/x/tools/cmd/goimports@v0.30.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: The solvers the tests expect
         timeout-minutes: 90
         run: |
@@ -1212,6 +1452,15 @@ jobs:
       - name: JavaScript runtime dependency
         timeout-minutes: 90
         run: npm install --no-save --package-lock=false bignumber.js@9.1.2
+      # Rust-target lit tests (466) build with cargo; pin the toolchain for this job only,
+      # without changing the runner's default toolchain.
+      - name: Rust toolchain
+        timeout-minutes: 90
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=1.98.1" >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          RUSTUP_TOOLCHAIN=1.98.1 cargo --version
       - name: Worker resolution and front-end profile integration
         timeout-minutes: 90
         run: |
@@ -1229,11 +1478,13 @@ jobs:
       - name: Pipeline unit tests with Debug contract assertions
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyPipeline.Test -c Debug --logger "console;verbosity=normal"
-      - name: Run the tests named in .github/review/regressions
+      - name: Run the tests named in .github/review/regressions.d/
         continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.review_followup_probe && startsWith(github.ref, 'refs/heads/scratch/') }}
         env:
           DAFNY_INTEGRATION_TESTS_ONLY_COMPILERS: cs
-        timeout-minutes: 90
+        # The named regressions grow with every merged fix: the step took about 65 minutes in late November and
+        # 75-85 minutes by December, so 90 minutes timed out whenever another job shared the runner host.
+        timeout-minutes: 180
         run: |
           filter=$(python3 .github/review/regression-filter.py portable)
           if [ -z "$filter" ]; then echo "no tests named"; exit 0; fi
@@ -1258,6 +1509,11 @@ jobs:
           Z3: ${{ github.workspace }}/Binaries/z3/bin/z3-5.1.0
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/IntegrationTests -c Release --no-build --filter FullyQualifiedName~ModuleWindowTests --logger "console;verbosity=normal"
+      - name: Memory releases of a one-shot run change no result (#241)
+        env:
+          Z3: ${{ github.workspace }}/Binaries/z3/bin/z3-5.1.0
+        timeout-minutes: 90
+        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/IntegrationTests -c Release --no-build --filter FullyQualifiedName~MemoryReleaseTests --logger "console;verbosity=normal"
       - name: Stable source contracts preserve exact client translation
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/IntegrationTests -c Release --no-build --filter FullyQualifiedName~ModularTerminationContractTests --logger "console;verbosity=normal"
@@ -1273,6 +1529,9 @@ jobs:
       - name: Literal identities are option guarded and local to each module
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/IntegrationTests -c Release --no-build --filter FullyQualifiedName~AdditionalAxiomsTranslationTests --logger "console;verbosity=normal"
+      - name: Function-result representation controls
+        timeout-minutes: 90
+        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter FullyQualifiedName~FunctionCollectionResultAxiomTests --logger "console;verbosity=normal"
       - name: Obligation lowering inventory and structural comparisons
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter FullyQualifiedName~Obligation --logger "console;verbosity=normal"
@@ -1286,7 +1545,7 @@ jobs:
           dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyDriver.Test -c Release --filter FullyQualifiedName~VerificationCacheOptionAuditTest --logger "console;verbosity=normal"
       - name: Translation snapshots match default Boogie and raw solver commands
         timeout-minutes: 90
-        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter FullyQualifiedName~ModuleTranslationCacheTests --logger "console;verbosity=normal"
+        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter 'FullyQualifiedName~ModuleTranslationCacheTests|FullyQualifiedName~WitnessTranslationTests|FullyQualifiedName~AllHeapsLambdaTests|FullyQualifiedName~BitvectorLambdaPreparationTests' --logger "console;verbosity=normal"
       - name: Translation snapshots preserve reports, coverage and resource counts
         env:
           Z3: ${{ github.workspace }}/Binaries/z3/bin/z3-5.1.0
@@ -1340,10 +1599,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: ./.github/actions/setup-dotnet
       - name: Harness solver and Boogie packages
         timeout-minutes: 30
@@ -1416,10 +1692,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: ./.github/actions/setup-dotnet
       - name: Boogie packages
         timeout-minutes: 20
@@ -1427,6 +1720,13 @@ jobs:
       - name: Build resolver and language-server tests
         timeout-minutes: 20
         run: dotnet build -p:NuGetAudit=false Source/DafnyLanguageServer.Test -c Release
+      - name: Persistent IDE cache native evidence and lifecycle
+        timeout-minutes: 20
+        run: |
+          DAFNY_TEST_Z3=$(sh .github/review/setup-z3.sh 5.1.0 "$TMPDIR/ide-cache-z3")
+          export DAFNY_TEST_Z3
+          dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyLanguageServer.Test -c Release --no-build \
+            --filter "FullyQualifiedName~PersistentCacheLifecycleTest" --logger "console;verbosity=normal"
       # These tests exercise type resolution only. The language-server tests
       # explicitly disable automatic verification, so this job starts no solver.
       - name: Test redirecting dependencies, numeric ancestry and recovery scopes
@@ -1508,13 +1808,31 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/download-artifact@v4
         with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/host-artifact
+        with:
+          mode: get
           name: dafny
       - name: Unpack Dafny
         timeout-minutes: 20
@@ -1571,13 +1889,31 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/download-artifact@v4
         with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/host-artifact
+        with:
+          mode: get
           name: dafny
       - name: Unpack Dafny
         timeout-minutes: 20
@@ -1620,7 +1956,6 @@ jobs:
     timeout-minutes: 1440 # Includes waiting for the shared admission slot.
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         z3: ['5.1.0', 'of the tests']
         resolver: ['legacy', 'refreshed']
@@ -1643,13 +1978,31 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/download-artifact@v4
         with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/host-artifact
+        with:
+          mode: get
           name: dafny
       - name: Unpack Dafny
         timeout-minutes: 30
@@ -1684,6 +2037,10 @@ jobs:
           python3 .github/review/issue193-reference.py --dafny "$PWD/out/dafny/Dafny" \
             --z3 "$Z3" --resolver '${{ matrix.resolver }}' --output reference-results/proofs
           cat reference-results/proofs/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check fixed references, bootstrap and live unfolding controls
+        run: |
+          python3 .github/review/issue193-fixed-references.py --dafny "$PWD/out/dafny/Dafny" \
+            --z3 "$Z3" --resolver '${{ matrix.resolver }}' --full --output reference-results/fixed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1711,7 +2068,6 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64, fork-ci]
     timeout-minutes: 1440 # Includes waiting for the shared admission slot.
     strategy:
-      max-parallel: 1
       matrix:
         include:
           - rid: osx-arm64
@@ -1734,10 +2090,29 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
+          # Release binaries peaked at 6.6-8.6 GB, far above the workflow-wide estimate.
+          expected-peak-mb: 9000
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - name: The tag must name this tree's version
         if: github.ref_type == 'tag'
         timeout-minutes: 240
@@ -1883,10 +2258,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - name: Judge the jobs
         id: gate
         env:
@@ -1953,10 +2345,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: actions/download-artifact@v4
         with:
           pattern: binaries-*
@@ -2043,10 +2452,27 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@18b15fb544432352965a832a1e4cdad4374acf10
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
-          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS || '2' }}
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: actions/download-artifact@v4
         with:
           pattern: parity-*-verdicts-*

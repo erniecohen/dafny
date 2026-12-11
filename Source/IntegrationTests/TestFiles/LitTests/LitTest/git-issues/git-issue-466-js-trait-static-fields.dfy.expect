@@ -1,0 +1,4 @@
+Trait static constants matched independent C# execution.
+Explicit owners, native identity, descriptors, refinements, archive and separate linkage checked.
+8 negative/vacuity assertions and 4 rejection controls passed.
+Dafny commands checked: 16.

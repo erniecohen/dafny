@@ -763,9 +763,17 @@ namespace Microsoft.Dafny {
         : BplParser.Parse(new System.IO.StringReader(flags.PreludeText), preludePath, defines, out prelude);
       if (prelude == null || errorCount > 0) {
         return null;
-      } else {
-        return prelude;
       }
+      if (options.Get(CommonOptionBag.IntegerBitwise)) {
+        var reserved = prelude.TopLevelDeclarations.OfType<Bpl.NamedDeclaration>()
+          .FirstOrDefault(declaration => declaration.Name.Contains("_System.IntegerBitwiseModel", StringComparison.Ordinal));
+        if (reserved != null) {
+          reporter.Error(MessageSource.Translator, Token.NoToken,
+            "custom prelude declares reserved integer-bitwise symbol '{0}'", reserved.Name);
+          return null;
+        }
+      }
+      return prelude;
     }
 
     public Bpl.IdentifierExpr TrVar(IOrigin tok, IVariable var) {
@@ -845,7 +853,7 @@ namespace Microsoft.Dafny {
 
     public Bpl.Program DoTranslation(Program p, ModuleDefinition forModule) {
       var snapshot = DoTranslationForSnapshot(p, forModule);
-      return BoogieSnapshotCloner.TryClone(snapshot, out var consumer, out _) ? consumer : snapshot;
+      return BoogieSnapshotCloner.TryClone(snapshot, out var consumer, out _, optimize: options.Get(CommonOptionBag.OptimizeTranslationCopy)) ? consumer : snapshot;
     }
 
     // The snapshot is never prepared or returned to another mutable consumer.
@@ -859,6 +867,7 @@ namespace Microsoft.Dafny {
       Type.ResetScopes();
       ancestorTypeCache.Clear();
       try {
+        translationGlobalInputs = TranslationGlobalInputs.For(p, forModule);
         proofDependencies.SetCurrentDefinition(forModule.FullName, forModule.EnclosingLiteralModuleDecl);
         return DoTranslationCore(p, forModule);
       } finally {
@@ -1021,6 +1030,10 @@ namespace Microsoft.Dafny {
       }
       foreach (var c in fieldConstants.Values) {
         sink.AddTopLevelDeclaration(c);
+      }
+
+      if (!options.FreeVarLambdaLifting) {
+        BitvectorLambdaNormalizer.Normalize(sink);
       }
 
       if (InsertChecksums) {
@@ -2495,7 +2508,8 @@ namespace Microsoft.Dafny {
     }
 
     public void DefineFrame(IOrigin/*!*/ tok, Boogie.IdentifierExpr frameIdentifier, List<FrameExpression/*!*/>/*!*/ frameClause,
-      BoogieStmtListBuilder/*!*/ builder, Variables localVariables, string name, ExpressionTranslator/*?*/ etran = null) {
+      BoogieStmtListBuilder/*!*/ builder, Variables localVariables, string name,
+      ExpressionTranslator/*?*/ etran = null, bool useSequenceContains = false) {
       Contract.Requires(tok != null);
       Contract.Requires(frameIdentifier != null);
       Contract.Requires(frameIdentifier.Type != null);
@@ -2519,7 +2533,9 @@ namespace Microsoft.Dafny {
       Bpl.IdentifierExpr f = new Bpl.IdentifierExpr(tok, fVar);
       Bpl.Expr oNotNull = Bpl.Expr.Neq(o, Predef.Null);
       Bpl.Expr ante = BplAnd(oNotNull, etran.IsAlloced(tok, o));
-      Bpl.Expr consequent = InRWClause(tok, o, f, frameClause, etran, null, null);
+      Bpl.Expr consequent = useSequenceContains
+        ? InRWClause_Aux(tok, o, Box(tok, o), f, frameClause, false, etran, null, null, useSequenceContains: true)
+        : InRWClause(tok, o, f, frameClause, etran, null, null);
       Bpl.Expr lambda = new Bpl.LambdaExpr(tok, [], [oVar, fVar], null,
                                            BplImp(ante, consequent));
 
@@ -2725,7 +2741,7 @@ namespace Microsoft.Dafny {
     Bpl.Expr InRWClause_Aux(IOrigin tok, Bpl.Expr o, Bpl.Expr boxO, Bpl.Expr f, List<FrameExpression> rw, bool usedInUnchanged,
                         ExpressionTranslator etran,
                         Expression receiverReplacement, Dictionary<IVariable, Expression> substMap,
-                        bool materializeFiniteSets = false) {
+                        bool materializeFiniteSets = false, Bpl.Expr canonicalBoxGuard = null, bool useSequenceContains = false) {
       Contract.Requires(tok != null);
       Contract.Requires(o != null);
       Contract.Requires(boxO != null);
@@ -2758,6 +2774,7 @@ namespace Microsoft.Dafny {
         }
 
         Bpl.Expr disjunct;
+        var exactMembership = false;
         // We revert back to the previous handling for backward compatibility and avoiding triggers
         if (e is FieldLocationExpression fle && f != null) {
           Contract.Assert(rwComponent.Field == null);
@@ -2798,7 +2815,10 @@ namespace Microsoft.Dafny {
               disjunct = new Bpl.ExistsExpr(tok, [memberVar],
                 BplAnd(selected, Bpl.Expr.Eq(o, reference)));
             } else {
+              // Exact membership of boxO in an actual finite set: no box is selected through
+              // unboxing, so a canonical-box guard would only restrict the set's own members.
               disjunct = IsSetMember(tok, set, boxO, true);
+              exactMembership = true;
             }
           } else {
             disjunct = etran.TrInSet_Aux(tok, o, boxO, e, setType.Finite, true, out pr,
@@ -2807,6 +2827,11 @@ namespace Microsoft.Dafny {
         } else if (eType is MultiSetType multisetType) {
           // e[Box(o)] > 0
           disjunct = etran.TrInMultiSet_Aux(tok, o, boxO, e, true);
+        } else if (eType is SeqType sequenceType && useSequenceContains && sequenceType.Arg.IsRefType) {
+          // The prelude defines Contains by the same bounded-index existential.
+          // Use its membership term for selected all-heaps lambda frames so its
+          // native index/build/append axioms can instantiate without guessing a witness.
+          disjunct = FunctionCall(tok, BuiltinFunction.SeqContains, null, etran.TrExpr(e), boxO);
         } else if (eType is SeqType seqType) {
           // (exists i: int :: 0 <= i && i < Seq#Length(e) && Seq#Index(e,i) == Box(o))
           Bpl.Variable iVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$i", Bpl.Type.Int));
@@ -2830,6 +2855,9 @@ namespace Microsoft.Dafny {
               Bpl.Expr.Eq(f, new Bpl.IdentifierExpr(rwComponent.E.Origin, Predef.AllocField)));
           }
           disjunct = BplAnd(disjunct, q);
+        }
+        if (canonicalBoxGuard != null && !exactMembership) {
+          disjunct = BplAnd(canonicalBoxGuard, disjunct);
         }
         disjunction = BplOr(disjunction, disjunct);
       }
@@ -4078,12 +4106,106 @@ namespace Microsoft.Dafny {
       return (e.Range == null || !ObservesHeapOrAllocation(e.Range)) && !ObservesHeapOrAllocation(e.Body);
     }
 
+    // Unlike LambdaFactsInEveryHeap, this check covers non-good heaps too.
+    // Keep source and instantiated signature types: substitution must not grant
+    // a permission whose source lambda never received the stronger check.
+    internal bool LambdaFactsInArbitraryHeap(LambdaExpr e) {
+      return options.Get(CommonOptionBag.AdditionalAxioms) &&
+        options.Get(CommonOptionBag.HeapFreeLambdaFacts) && HasArbitraryHeapLambdaShape(e);
+    }
+
+    internal static bool HasArbitraryHeapLambdaShape(LambdaExpr e) {
+      return e.Reads.Expressions.Count != 0 &&
+        e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression) &&
+        e.Reads.Expressions.All(frame => frame.E.Type.IsRefType ||
+          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true } or MultiSetType { Arg.IsRefType: true });
+    }
+
+    private static bool IsUnrefinedHeapScalar(Type type) {
+      return type.NormalizeExpandKeepConstraints() is IntType or RealType or BoolType or BitvectorType { Width: > 0 };
+    }
+
+    private static bool SupportsArbitraryHeapLambdaExpression(Expression expression) {
+      var e = expression.Resolved;
+      switch (e) {
+        case LiteralExpr or IdentifierExpr or ThisExpr or StaticReceiverExpr or BoogieWrapper:
+          return true;
+        case MemberSelectExpr { Member: Field { IsMutable: true } field } select
+          when IsUnrefinedHeapScalar(field.Type) && IsUnrefinedHeapScalar(select.Type):
+          break;
+        case MemberSelectExpr { Member: SpecialField { SpecialId: SpecialField.ID.ArrayLength } }:
+          // Array dimensions are fixed metadata, independent of the current heap.
+          // Inspect the receiver below; element reads retain their existing restrictions.
+          break;
+        case MemberSelectExpr { Member: SpecialField {
+          SpecialId: SpecialField.ID.Keys or SpecialField.ID.Values or SpecialField.ID.Items
+        } }:
+          // Map projections are pure, including their reference-containing components.
+          // Retain the receiver's arbitrary-heap checks below.
+          break;
+        case DatatypeValue { Ctor.EnclosingDatatype: IndDatatypeDecl { InvariantTypeDecl: null } } value
+          when value.Ctor.Formals.All(formal => formal.DefaultValue == null):
+          // Explicit constructor arguments receive their existing WF and subset checks
+          // in this heap. Defaults and invariant-bearing types retain their old rule.
+          break;
+        case MemberSelectExpr { Member: DatatypeDestructor or DatatypeDiscriminator } select
+          when select.Member.EnclosingClass is IndDatatypeDecl { InvariantTypeDecl: null }:
+          // Inductive values have heap-independent tags and projections. Retain
+          // destructor availability checks and inspect the receiver below.
+          break;
+        case FunctionCallExpr call when call.Function is { IsStatic: true, ReadsHeap: false } function &&
+          function is not TwoStateFunction && !function.ResultType.MayShowReferences &&
+          function.Ins.All(formal => !formal.Type.MayShowReferences) &&
+          !call.Type.MayShowReferences && call.Args.All(argument => !argument.Type.MayShowReferences):
+          break;
+        case ComprehensionExpr comprehension when
+          comprehension is QuantifierExpr or SetComprehension or MapComprehension &&
+          HasHeapIndependentComprehensionDomain(comprehension):
+          // The source and instantiated bound domains do not observe allocation.
+          // Check all children (including map keys, attributes and split quantifiers) below
+          // in the same arbitrary heap as the enclosing lambda.
+          break;
+        case MultiSetFormingExpr forming when
+          forming.E.Type.NormalizeToAncestorType() is SeqType or SetType { Finite: true }:
+          // Finite collection formation observes no allocation; inspect its argument below.
+          break;
+        case LetExpr { Exact: true }:
+          // Exact bindings check their RHS type and pattern before the body, without
+          // assuming the locals' type antecedent. Check every RHS, body and attribute
+          // in the same arbitrary heap; let-such-that retains its allocation guards.
+          break;
+        case BinaryExpr or ITEExpr or ConversionExpr or NegationExpression or DisplayExpression or MapDisplayExpr:
+          break;
+        case UnaryOpExpr { Op: UnaryOpExpr.Opcode.Not or UnaryOpExpr.Opcode.Cardinality or UnaryOpExpr.Opcode.Lit }:
+          break;
+        case SeqUpdateExpr:
+          // Inspect the collection, index/key and replacement/count below. Their
+          // bounds, subset and multiplicity checks remain in this arbitrary heap.
+          break;
+        case SeqSelectExpr select when !select.Seq.Type.IsArrayType:
+          break;
+        default:
+          // In particular: old/labeled heaps, allocation, refined or generic
+          // fields, allocation-sensitive binders, nested lambdas, higher-order and reference calls.
+          return false;
+      }
+      return e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression);
+    }
+
     private static bool ObservesHeapOrAllocation(Expression expr) {
       switch (expr) {
         case null:
           return false;
-        // Previous heaps, statements (lemma calls) and binders, whose reference-typed bound variables
-        // range over the allocated values of the heap at hand.  A nested lambda has its own rules.
+        // Binding a reference-free type does not observe allocation. Still
+        // inspect the range, terms and attributes for heap-dependent expressions.
+        // Reference-containing binders range over the allocated values of the heap
+        // at hand, so they retain the conservative comprehension case below.
+        case ComprehensionExpr comprehension when
+          comprehension is QuantifierExpr or SetComprehension or MapComprehension &&
+          HasHeapIndependentComprehensionDomain(comprehension):
+          break;
+        // Previous heaps, statements (lemma calls), other binders and nested lambdas
+        // retain their own rules.
         case OldExpr or UnchangedExpr or StmtExpr or ComprehensionExpr or FieldLocation or IndexFieldLocation:
           return true;
         case LetExpr { Exact: false }:
@@ -4104,6 +4226,25 @@ namespace Microsoft.Dafny {
           return true;
       }
       return expr.SubExpressions.Any(ObservesHeapOrAllocation);
+    }
+
+    internal static bool HasHeapIndependentComprehensionDomain(ComprehensionExpr comprehension) {
+      if (comprehension.Bounds == null || comprehension.Bounds.Count != comprehension.BoundVars.Count) {
+        return false;
+      }
+      return comprehension.BoundVars.Zip(comprehension.Bounds, (variable, bound) =>
+        !variable.Type.MayShowReferences && (bound switch {
+          // Substituter preserves these source types. An unrestricted parameter
+          // becoming int at an instantiation must not enable permissions whose
+          // original lambda was not checked without formal allocation.
+          AllocFreeBoundedPool pool => !pool.Type.MayShowReferences,
+          CollectionBoundedPool pool => !pool.BoundVariableType.MayShowReferences,
+          // These pools can only originate at a type already known not to show
+          // references. Substitution preserves their kinds.
+          BoolBoundedPool or CharBoundedPool or IntBoundedPool or DatatypeBoundedPool or
+            AssignSuchThatStmt.WiggleWaggleBound => true,
+          _ => false
+        })).All(independent => independent);
     }
 
     Dictionary<IVariable, Expression> SetupBoundVarsAsLocals(List<BoundVar> boundVars, out Bpl.Expr typeAntecedent,

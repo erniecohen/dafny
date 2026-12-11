@@ -29,6 +29,9 @@ namespace Microsoft.Dafny.Compilers {
     // by calling the trait implementation in B
     protected override bool InstanceMethodsCanOnlyCallOverridenTraitMethods => true;
 
+    // Backends may keep a trait slot's name distinct from its native entry point.
+    protected virtual string GetMethodDeclarationName(MemberDecl member, string name) => name;
+
     public void Start() {
       if (items != null) {
         throw new InvalidOperationException("");
@@ -438,7 +441,7 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    private DAST.Type GenType(Type typ) {
+    protected virtual DAST.Type GenType(Type typ) {
       // TODO(shadaj): this is leaking Rust types into the AST, but we do need native types
       var xType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, typ);
 
@@ -651,7 +654,7 @@ namespace Microsoft.Dafny.Compilers {
           overridingTrait != null ? compiler.PathFromTopLevel(overridingTrait) : null,
           compiler.GetDocString(m),
           attributes,
-          m.GetCompileName(compiler.Options),
+          compiler.GetMethodDeclarationName(m, m.GetCompileName(compiler.Options)),
           astTypeArgs, params_, inheritedParams,
           outTypes, outVars);
         methods.Add(builder);
@@ -694,7 +697,7 @@ namespace Microsoft.Dafny.Compilers {
           overridingTrait != null ? compiler.PathFromTopLevel(overridingTrait) : null,
           compiler.GetDocString(member),
           attributes,
-          name,
+          compiler.GetMethodDeclarationName(member, name),
           astTypeArgs, params_, inheritedParams,
           [compiler.GenType(resultType)], null);
         methods.Add(builder);
@@ -1524,11 +1527,14 @@ namespace Microsoft.Dafny.Compilers {
       return new BuilderSyntaxTree<StatementContainer>(new StatementBuffer(), this);
     }
 
+    protected virtual bool UseExternalConstructorArguments(Constructor constructor) =>
+      constructor.IsExtern(Options, out _, out _);
+
     protected override void EmitNew(Type type, IOrigin tok, CallStmt initCall, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       if (GetExprConverter(wr, wStmts, out var builder, out var convert)) {
         var ctor = (Constructor)initCall?.Method;
         var arguments = Enumerable.Empty<DAST.Expression>();
-        if (ctor != null && ctor.IsExtern(Options, out _, out _)) {
+        if (ctor != null && UseExternalConstructorArguments(ctor)) {
           // the arguments of any external constructor are placed here
           arguments = ctor.Ins.Select((f, i) => (f, i))
             .Where(tp => !tp.f.IsGhost)

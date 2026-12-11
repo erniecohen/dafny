@@ -247,10 +247,9 @@ public partial class BoogieGenerator {
     if (!ModularTerminationActive || codeContext is not ICallable caller) {
       return;
     }
-    var analysis = ModularTerminationAnalysis.Of(program);
-    var dispatched = ModularTermination.IsOpenDispatch(callee, analysis.OpenTraits);
-    if (!dispatched && (analysis.AppliesOnlyItsArguments(callee) ||
-                        !analysis.ReachesOpenDispatch(callee, caller.EnclosingModule))) {
+    var facts = TranslationTerminationFacts(callee, caller.EnclosingModule);
+    var dispatched = facts.Dispatch;
+    if (!dispatched && (facts.ArgumentsOnly || !facts.ReachesDispatch)) {
       return;
     }
     var calleeBound = GlobalBound((ICallable)callee);
@@ -307,9 +306,9 @@ public partial class BoogieGenerator {
       // A lemma without a bound runs under TOP, and so may any call it makes.
       return null;
     }
-    var analysis = ModularTerminationAnalysis.Of(program);
-    var dispatched = ModularTermination.IsOpenDispatch(m, analysis.OpenTraits);
-    if (!dispatched && !analysis.ReachesOpenDispatch(m, ((ICallable)m).EnclosingModule)) {
+    var facts = TranslationTerminationFacts(m, ((ICallable)m).EnclosingModule);
+    var dispatched = facts.Dispatch;
+    if (!dispatched && !facts.ReachesDispatch) {
       return null;
     }
     return delegate (Dictionary<IVariable, Expression> renaming, ExpressionTranslator exprTran) {
@@ -331,6 +330,18 @@ public partial class BoogieGenerator {
       return BplImp(canCalls,
         DecreasesCheck(toks, null, instanceDafny, bound, instance, own, null, null, !dispatched, false));
     };
+  }
+
+  private TranslationGlobalInputs translationGlobalInputs;
+
+  private TranslationGlobalInputs.Facts TranslationTerminationFacts(MemberDecl member, ModuleDefinition caller) {
+    // Audit must regenerate the graph from native analysis, independently of the projection codec.
+    if (translationGlobalInputs != null && !options.Get(CommonOptionBag.PersistentTranslationAudit)) {
+      return translationGlobalInputs.Read(member, caller);
+    }
+    var analysis = ModularTerminationAnalysis.Of(program);
+    return new TranslationGlobalInputs.Facts(ModularTermination.IsOpenDispatch(member, analysis.OpenTraits),
+      analysis.AppliesOnlyItsArguments(member), analysis.ReachesOpenDispatch(member, caller));
   }
 
   /// <summary>
@@ -730,8 +741,8 @@ public partial class BoogieGenerator {
         weak = BplOr(Bpl.Expr.Eq(ee0[i], ee1[i]), BplAnd(oldNonnegative, Bpl.Expr.Le(ee0[i], ee1[i])));
         // Splitting a surrounding conjunction can use the component expression's
         // token as its diagnostic origin, just as in ComputeLessEq below.
-        strict.tok = toks[i];
-        weak.tok = toks[i];
+        strict = WithToken(strict, toks[i]);
+        weak = WithToken(weak, toks[i]);
       } else if (ty0.IsCoDatatype || ty0.IsTypeParameter || ty0.IsAbstractType || ty0.IsInternalTypeSynonym) {
         // Coinductive and opaque values have no well-founded structural rank.
         strict = Bpl.Expr.False;
@@ -770,8 +781,8 @@ public partial class BoogieGenerator {
     // verifier unfold the functions that O and O.gt call.
     strict = BplImp(etran.CanCallAssumption(call), etran.TrExpr(call));
     weak = etran.TrExpr(Expression.CreateEq(callee, caller, type));
-    strict.tok = tok;
-    weak.tok = tok;
+    strict = WithToken(strict, tok);
+    weak = WithToken(weak, tok);
   }
 
   static bool CompatibleDecreasesTypes(Type t, Type u) {
@@ -969,7 +980,19 @@ public partial class BoogieGenerator {
       atmost = BplImp(b0, b1);
     }
 
-    less.tok = tok;
-    atmost.tok = tok;
+    less = WithToken(less, tok);
+    atmost = WithToken(atmost, tok);
+  }
+
+  /// <summary>
+  /// Returns e with token tok.  A Boolean literal can be the shared Bpl.Expr.True or Bpl.Expr.False, whose token
+  /// every later use sees, in this module or any other, so it is copied rather than changed (issue 569).
+  /// </summary>
+  static Bpl.Expr WithToken(Bpl.Expr e, Bpl.IToken tok) {
+    if (e is Bpl.LiteralExpr { isBool: true } literal) {
+      return new Bpl.LiteralExpr(tok, literal.asBool);
+    }
+    e.tok = tok;
+    return e;
   }
 }

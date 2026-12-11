@@ -1,0 +1,1 @@
+// CHECK: JavaScript recursive groups' native constructors require imported instance fields; generated instance storage is not yet supported

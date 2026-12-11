@@ -58,6 +58,7 @@ public class HistoryFreeTranslationTests {
     var translation = new Option<bool>("--translation-cache");
     var verification = new Option<string>("--verification-cache");
     foreach (var enabled in new[] { false, true }) {
+      options.Set(CommonOptionBag.ReadyModuleVerification, enabled);
       options.Set(translation, enabled);
       options.Set(verification, enabled ? "another-cache-directory" : "");
       Assert.Equal(expected, ModuleResolutionKey.Options(options).OrderBy(p => p.Key));
@@ -116,8 +117,8 @@ public class HistoryFreeTranslationTests {
     var commands = new List<string>();
     options.CreateSolver = (_, _) => new CommandCapture(commands);
     using var engine = new ExecutionEngine(options, new EmptyVerificationResultCache(), TaskScheduler.Default);
-    var module = program.RawModules().Single(m => m.Name == "Client");
-    var graph = suppliedGraph ?? new BoogieGenerator(program.Reporter, new ProofDependencyManager(), new(options)).DoTranslation(program, module);
+    var graph = suppliedGraph ?? new BoogieGenerator(program.Reporter, new ProofDependencyManager(), new(options))
+      .DoTranslation(program, program.RawModules().Single(m => m.Name == "Client"));
     var tasks = await engine.GetVerificationTasks(graph, default);
     Assert.NotEmpty(tasks);
     foreach (var task in tasks) { await task.TryRun()!.LastAsync(); }

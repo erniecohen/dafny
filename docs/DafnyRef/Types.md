@@ -1822,6 +1822,57 @@ restriction that the functions must not impose any precondition. That is,
 values of type `(TT) -> U` are _total functions_, and the subset type
 `(TT) -> U` is called the _total arrow type_.
 
+The opt-in source library `function-domains/Partial.dfy` supplies explicit
+extensionality lemmas for heap-independent partial functions under
+`--additional-axioms`. Two values with the same exact declared argument domain
+are equal if their preconditions agree everywhere on that domain and their
+results agree wherever the precondition holds. The library's `Pointwise`
+predicate expresses this full-domain premise, including unallocated arguments.
+Agreement only where two different preconditions overlap is insufficient.
+Equality does not authorize a call outside the common precondition. See the
+[source-library guide](../../Source/DafnyStandardLibraries/function-domains/README.md)
+for the checked interface and its scope.
+
+The hidden, default-off `--function-collection-results` option, together with
+`--additional-axioms`, can expose existing collection equality rules while checking
+the explicit total, heap-independent partial-function or heap-reading `Pointwise` premise. It
+preserves boxed Leibniz equality, exact domains and preconditions; it does not authorize calls
+outside the common precondition. Finite/infinite sets and maps, sequences and
+multisets are supported.
+Source lambdas requiring full-domain facts still need `--heap-free-lambda-facts`.
+See the [encoding argument](../dev/additional-axioms.md#collection-valued-partial-function-results)
+and its [sequence/multiset extension](../dev/additional-axioms.md#sequence-and-multiset-function-results-issue-374).
+
+The hidden, default-off `--set-comprehension-emptiness` option, together with
+`--additional-axioms`, can translate equality of a supported set comprehension
+and an empty set as absence of a range witness. This can establish equivalent
+universal or existential partial-function preconditions. Finite witness bounds
+are required for finite sets, and the existing allocation-independent binder
+rules apply. The original image/range definedness and finiteness checks remain.
+See the [derivation and scope](../dev/additional-axioms.md#empty-set-comprehension-preconditions).
+
+For heap-reading arrows (`~>`), the opt-in source library
+`function-domains/Heap.dfy` supplies `Std.HeapFunctionDomains.Arity0` through
+`Arity4` under `--additional-axioms`. Its `Pointwise(f, g)` predicate compares
+preconditions and reads sets at every correctly typed argument in **every
+translated heap**, including unallocated states, and compares results wherever
+the common precondition holds. With matching exact domains, this is sufficient
+for the checked `Extensionality` lemma to prove Leibniz equality. Agreement only
+in the current heap, only where both closures are allocated, or only of results
+is insufficient. This explicit interface does not change automatic equality
+or supply a heap-reading restriction operation. The premise is deliberately
+stronger than agreement in source-accessible states; a failure to prove it does
+not establish inequality. Supported source lambdas can additionally use
+`--heap-free-lambda-facts` with `--additional-axioms`: the verifier checks them
+under the unrestricted heap domain before exporting the corresponding facts.
+Supported constructs include universal and existential quantifiers and set/map
+comprehensions over allocation-independent domains, sequence and multiset reads
+frames, and formation of multisets from finite sets or sequences. Source-bound
+provenance keeps reference-containing generic binders excluded even after
+instantiation.
+See [the checked introduction rule](../dev/additional-axioms.md#checked-all-heaps-source-introduction-issue-374)
+for its conservative expression and call restrictions.
+
 The built-in total arrow type is defined as follows (here shown
 for arrows with arity 1):
 <!-- %no-check -->
@@ -5197,6 +5248,10 @@ element of a type that depends on `D` is read from the heap, since the heap says
 that the value is in `D`: a function could pass it to another whose proof then
 learns `D`'s invariants. So the invariant of a class `C` may not read a field of
 type `C?`, although it may compare `null` with a value of that type.
+
+The hidden `--legacy-unchecked-member-invariant-proofs` option restores the
+former, unsound check, which follows only the specifications of bound lemmas and
+none of the proofs above, for migration and comparison only.
 
 A bound
 variable whose type is inferred as `raw D` makes a test `k is D` a test of a raw

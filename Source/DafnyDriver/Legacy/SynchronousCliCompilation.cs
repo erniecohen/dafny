@@ -708,13 +708,18 @@ namespace Microsoft.Dafny {
       var oldErrorCount = dafnyProgram.Reporter.Count(ErrorLevel.Error);
       var options = dafnyProgram.Options;
 
-      if (options.Backend is not (LibraryBackend or CsharpBackend) &&
+      if (options.Backend is not (LibraryBackend or DafnySourceBackend or CsharpBackend or JavaBackend or GoBackend or JavaScriptBackend or PythonBackend or RustBackend or CppBackend) &&
           dafnyProgram.Modules().FirstOrDefault(module => module.RecursiveGroup != null) is { } groupMember) {
-        // C# namespaces can refer to each other, and constant getters evaluate dependencies on use.
-        // Other executable targets still need their own module and initialization-order checks.
-        // The library backend retains and records the complete group instead.
-        await outputWriter.Status($"Error: module '{groupMember.FullDafnyName}' is in a recursive module group; " +
-                                  $"compiling a program that has a recursive module group is not yet supported for target '{options.Backend.TargetId}'");
+        // C# namespaces and Java packages can refer to each other; Go, JavaScript, Python and Rust emit groups together.
+        // Resolved Dafny cannot yet qualify the runtime matrix; other targets
+        // still need their own module and initialization-order checks.
+        // The library and source backends retain the complete group instead.
+        var reason = options.Backend switch {
+          ResolvedDesugaredExecutableDafnyBackend => "recursive module groups are not supported for target 'dfy': " +
+                        "the DAST pretty printer is not implemented and the backend has no execution pipeline",
+          _ => $"compiling a program that has a recursive module group is not yet supported for target '{options.Backend.TargetId}'"
+        };
+        await outputWriter.Status($"Error: module '{groupMember.FullDafnyName}' is in a recursive module group; {reason}");
         return false;
       }
 

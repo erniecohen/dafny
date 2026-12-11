@@ -1,0 +1,210 @@
+
+Dafny program verifier finished with 24 verified, 0 errors
+
+Dafny program verifier finished with 19 verified, 0 errors
+git-issue-374-map-projections.dfy(19,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(25,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(31,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(37,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(43,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(49,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(67,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(77,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(82,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(87,50): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(95,27): Error: value of expression (of type '() ~> set<int>') is not known to be an instance of type '() ~> set<nat>'
+git-issue-374-map-projections.dfy(96,27): Error: value of expression (of type '() ~> set<int>') is not known to be an instance of type '() ~> set<nat>'
+git-issue-374-map-projections.dfy(97,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(104,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(114,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(124,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 20 errors
+git-issue-374-map-projections.dfy(19,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(20,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(20,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(25,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(26,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(26,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(31,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(32,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(32,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(37,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(38,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(38,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(43,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(44,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(44,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(49,1): Error: assertion might not hold
+git-issue-374-map-projections.dfy(50,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(50,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(67,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(67,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(67,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(77,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(77,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(77,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(82,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(82,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(82,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(87,50): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(87,50): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(87,50): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(95,27): Error: value of expression (of type '() ~> set<int>') is not known to be an instance of type '() ~> set<nat>'
+git-issue-374-map-projections.dfy(96,27): Error: value of expression (of type '() ~> set<int>') is not known to be an instance of type '() ~> set<nat>'
+git-issue-374-map-projections.dfy(97,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(97,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(97,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(104,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(104,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(104,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(114,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(114,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(114,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(124,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(124,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-map-projections.dfy(124,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 56 errors
+git-issue-374-map-projections-negative.dfy(4,59): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(5,66): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(6,66): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(8,29): Error: index out of range
+git-issue-374-map-projections-negative.dfy(11,36): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-map-projections-negative.dfy(14,36): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(17,45): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(17,48): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-map-projections-negative.dfy(20,33): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(23,27): Error: value of expression (of type '() ~> set<int>') is not known to be an instance of type '() ~> set<nat>'
+git-issue-374-map-projections-negative.dfy(28,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(33,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(38,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(43,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(48,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(54,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(61,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(68,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(75,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(82,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(89,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(96,2): Error: assertion might not hold
+
+Dafny program verifier finished with 8 verified, 22 errors
+git-issue-374-map-projections-negative.dfy(4,59): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(5,66): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(6,66): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(8,29): Error: index out of range
+git-issue-374-map-projections-negative.dfy(11,36): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-map-projections-negative.dfy(14,36): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(17,45): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(17,48): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-map-projections-negative.dfy(20,33): Error: function precondition could not be proved
+git-issue-374-map-projections-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-map-projections-negative.dfy(23,27): Error: value of expression (of type '() ~> set<int>') is not known to be an instance of type '() ~> set<nat>'
+git-issue-374-map-projections-negative.dfy(28,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(33,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(38,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(43,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(48,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(54,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(61,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(68,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(75,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(82,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(89,2): Error: assertion might not hold
+git-issue-374-map-projections-negative.dfy(96,2): Error: assertion might not hold
+
+Dafny program verifier finished with 8 verified, 22 errors
+
+Dafny program verifier did not attempt verification
+map projections agree before and after mutation
+
+Dafny program verifier did not attempt verification
+map projections agree before and after mutation
