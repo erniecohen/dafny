@@ -1,0 +1,1 @@
+The opt-in all-heaps source-introduction rule now supports reference-multiset reads frames and pure finite set/sequence-to-multiset formation. Requires `--additional-axioms` and `--heap-free-lambda-facts`; existing child checks and finite support are preserved.

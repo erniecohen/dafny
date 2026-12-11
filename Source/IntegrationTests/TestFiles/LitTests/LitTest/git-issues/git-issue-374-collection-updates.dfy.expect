@@ -1,0 +1,202 @@
+
+Dafny program verifier finished with 21 verified, 0 errors
+
+Dafny program verifier finished with 16 verified, 0 errors
+git-issue-374-collection-updates.dfy(18,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(24,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(30,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(36,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(42,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(48,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(54,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(60,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(64,27): Error: value of expression (of type '() ~> seq<int>') is not known to be an instance of type '() ~> seq<nat>'
+git-issue-374-collection-updates.dfy(65,27): Error: value of expression (of type '() ~> seq<int>') is not known to be an instance of type '() ~> seq<nat>'
+git-issue-374-collection-updates.dfy(66,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(84,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(89,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(94,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(99,45): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(110,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(111,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(112,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 20 errors
+git-issue-374-collection-updates.dfy(18,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(19,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(19,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(24,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(25,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(25,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(30,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(31,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(31,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(36,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(37,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(37,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(42,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(48,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(49,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(49,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(54,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(60,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(61,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(61,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(64,27): Error: value of expression (of type '() ~> seq<int>') is not known to be an instance of type '() ~> seq<nat>'
+git-issue-374-collection-updates.dfy(65,27): Error: value of expression (of type '() ~> seq<int>') is not known to be an instance of type '() ~> seq<nat>'
+git-issue-374-collection-updates.dfy(66,2): Error: assertion might not hold
+git-issue-374-collection-updates.dfy(67,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(67,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(72,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(84,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(84,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(84,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(89,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(89,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(89,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(94,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(94,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(94,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(99,45): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(99,45): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(99,45): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(110,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(110,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(110,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(111,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-updates.dfy(111,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 52 errors
+git-issue-374-collection-updates-negative.dfy(5,31): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(8,33): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(8,33): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(11,38): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(14,41): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(17,46): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(20,41): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(23,44): Error: new number of occurrences might be negative
+git-issue-374-collection-updates-negative.dfy(26,34): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-collection-updates-negative.dfy(29,29): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-collection-updates-negative.dfy(32,34): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-collection-updates-negative.dfy(35,44): Error: new number of occurrences might be negative
+git-issue-374-collection-updates-negative.dfy(38,32): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(41,44): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(41,44): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-collection-updates-negative.dfy(44,57): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-collection-updates-negative.dfy(44,57): Error: new number of occurrences might be negative
+git-issue-374-collection-updates-negative.dfy(47,36): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-collection-updates-negative.dfy(52,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(57,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(62,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(68,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(75,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(82,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(89,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(92,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+
+Dafny program verifier finished with 5 verified, 26 errors
+git-issue-374-collection-updates-negative.dfy(5,31): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(8,33): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(8,33): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(11,38): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(14,41): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(17,46): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(20,41): Error: function precondition could not be proved
+git-issue-374-collection-updates-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-collection-updates-negative.dfy(23,44): Error: new number of occurrences might be negative
+git-issue-374-collection-updates-negative.dfy(26,34): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-collection-updates-negative.dfy(29,29): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-collection-updates-negative.dfy(32,34): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-collection-updates-negative.dfy(35,44): Error: new number of occurrences might be negative
+git-issue-374-collection-updates-negative.dfy(38,32): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(41,44): Error: index out of range
+git-issue-374-collection-updates-negative.dfy(41,44): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-collection-updates-negative.dfy(44,57): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-collection-updates-negative.dfy(44,57): Error: new number of occurrences might be negative
+git-issue-374-collection-updates-negative.dfy(47,36): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-collection-updates-negative.dfy(52,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(57,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(62,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(68,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(75,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(82,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(89,2): Error: assertion might not hold
+git-issue-374-collection-updates-negative.dfy(92,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+
+Dafny program verifier finished with 5 verified, 26 errors
+
+Dafny program verifier did not attempt verification
+8 8 8
+
+Dafny program verifier did not attempt verification
+8 8 8

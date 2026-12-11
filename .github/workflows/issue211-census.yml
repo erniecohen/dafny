@@ -7,7 +7,7 @@ name: Issue 211 modular-termination census
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [reopened, ready_for_review]
     branches: ['review/**']
     paths:
       - '.github/review/modular-termination-census.py'
@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DOTNET_PROCESSOR_COUNT: '4'
+  DOTNET_PROCESSOR_COUNT: '2'
   DOTNET_NOLOGO: 'true'
   # Self-hosted runners: no build process outlives the job (MSBuild nodes, Gradle daemons).
   MSBUILDDISABLENODEREUSE: '1'
@@ -31,13 +31,14 @@ env:
 
 jobs:
   census:
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.repository == 'erniecohen/dafny' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'erniecohen/dafny'))) }}
-    runs-on: [self-hosted, macOS, ARM64, mac-studio]
-    timeout-minutes: 120
+    if: ${{ (github.repository == 'erniecohen/dafny' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request') && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository))) && ((github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.repository == 'erniecohen/dafny' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'erniecohen/dafny')))) }}
+    runs-on: [self-hosted, macOS, ARM64, fork-ci]
+    timeout-minutes: 1440 # Includes waiting for the shared admission slot.
     steps:
       - name: Yield to interactive work
         if: runner.os == 'macOS'
         shell: bash
+        timeout-minutes: 120
         run: |
           case "$(ps -o comm= -p "$PPID")" in
             */Runner.Worker|Runner.Worker) ;;
@@ -46,23 +47,53 @@ jobs:
           renice 10 -p "$PPID" "$$" >/dev/null
           test "$(ps -o nice= -p "$PPID" | tr -d ' ')" = 10
           test "$(ps -o nice= -p "$$" | tr -d ' ')" = 10
-          echo 'Job worker and shell niceness: 10; subsequent actions inherit it.'
+      - name: Create job temporary directory
+        shell: bash
+        timeout-minutes: 120
+        run: |
+          job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
+          echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
+        with:
+          kind: ci:${{ github.workflow }}
+          slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
+          reserve-mb: ${{ vars.SELF_HOSTED_JOB_RESERVE_MB }}
+          default-peak-mb: ${{ vars.SELF_HOSTED_JOB_DEFAULT_PEAK_MB }}
+          peak-min-samples: ${{ vars.SELF_HOSTED_JOB_PEAK_MIN_SAMPLES }}
+          peak-history-days: ${{ vars.SELF_HOSTED_JOB_PEAK_HISTORY_DAYS }}
+          probe-timeout-s: ${{ vars.SELF_HOSTED_JOB_PROBE_TIMEOUT_S }}
+          slot-poll-s: ${{ vars.SELF_HOSTED_JOB_SLOT_POLL_S }}
+          memory-backoff-s: ${{ vars.SELF_HOSTED_JOB_MEMORY_BACKOFF_S }}
+          heavy-wait-max-s: ${{ vars.SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S }}
+          night-reserve-mb: ${{ vars.SELF_HOSTED_JOB_NIGHT_RESERVE_MB }}
+          night-hours: ${{ vars.SELF_HOSTED_JOB_NIGHT_HOURS }}
+          expected-peak-mb: 4096
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Remove untracked checkout state
+        shell: bash
+        timeout-minutes: 10
+        run: git clean -ffdx
       - uses: ./.github/actions/setup-dotnet
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Boogie packages
+        timeout-minutes: 120
         run: sh Scripts/fetch-boogie-packages.sh
       - name: Build
-        run: dotnet publish Source/Dafny/Dafny.csproj -c Release -o out/dafny -p:GeneratePackageOnBuild=false
+        timeout-minutes: 120
+        run: dotnet publish -p:NuGetAudit=false Source/Dafny/Dafny.csproj -c Release -o out/dafny -p:GeneratePackageOnBuild=false
       - name: Census of the integration tests
+        timeout-minutes: 120
         run: |
           python3 .github/review/modular-termination-census.py "$PWD/out/dafny/Dafny.dll" lit \
             Source/IntegrationTests/TestFiles/LitTests/LitTest census/lit > census-lit.log 2>&1 || true
           tee -a "$GITHUB_STEP_SUMMARY" < census/lit/census.md || tail -50 census-lit.log >> "$GITHUB_STEP_SUMMARY"
       - name: Census of the standard library
+        timeout-minutes: 120
         run: |
           python3 .github/review/modular-termination-census.py "$PWD/out/dafny/Dafny.dll" project \
             Source/DafnyStandardLibraries/src/Std/dfyconfig.toml census/std > census-std.log 2>&1 || true
@@ -75,37 +106,11 @@ jobs:
             census
             census-*.log
           retention-days: 30
-
-  hosted-census:
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (!(github.repository == 'erniecohen/dafny' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'erniecohen/dafny')))) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-dotnet
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Boogie packages
-        run: sh Scripts/fetch-boogie-packages.sh
-      - name: Build
-        run: dotnet publish Source/Dafny/Dafny.csproj -c Release -o out/dafny -p:GeneratePackageOnBuild=false
-      - name: Census of the integration tests
-        run: |
-          python3 .github/review/modular-termination-census.py "$PWD/out/dafny/Dafny.dll" lit \
-            Source/IntegrationTests/TestFiles/LitTests/LitTest census/lit > census-lit.log 2>&1 || true
-          tee -a "$GITHUB_STEP_SUMMARY" < census/lit/census.md || tail -50 census-lit.log >> "$GITHUB_STEP_SUMMARY"
-      - name: Census of the standard library
-        run: |
-          python3 .github/review/modular-termination-census.py "$PWD/out/dafny/Dafny.dll" project \
-            Source/DafnyStandardLibraries/src/Std/dfyconfig.toml census/std > census-std.log 2>&1 || true
-          tee -a "$GITHUB_STEP_SUMMARY" < census/std/census.md || tail -50 census-std.log >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - name: Remove job temporary directory
         if: always()
-        with:
-          name: issue211-census
-          path: |
-            census
-            census-*.log
-          retention-days: 30
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          case "${TMPDIR:-}" in
+            "$RUNNER_TEMP"/fork-job.*) rm -rf "$TMPDIR" ;;
+          esac

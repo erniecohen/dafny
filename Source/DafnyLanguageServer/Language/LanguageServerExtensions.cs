@@ -45,7 +45,12 @@ namespace Microsoft.Dafny.LanguageServer.Language {
           serviceProvider.GetRequiredService<IFileSystem>(),
           serviceProvider.GetRequiredService<ITextDocumentLoader>(),
           serviceProvider.GetRequiredService<IProgramVerifier>(),
-          engine, compilation
+          compilation,
+          (resolution, module) => BoogieVerificationBackend.CreateRequest(engine, resolution, module) with {
+            RequiresNativeTasks = true,
+            AcceptsCachedIdeReports = resolution.ResolvedProgram.Options.Get(CommonOptionBag.PersistentIdeReports)
+          },
+          work => BoogieVerificationBackend.ReleasePrograms(engine, work)
           ))
         .AddSingleton<ISymbolTableFactory, SymbolTableFactory>()
         .AddSingleton<IGhostStateDiagnosticCollector, GhostStateDiagnosticCollector>();

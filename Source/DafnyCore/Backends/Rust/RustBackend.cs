@@ -51,6 +51,173 @@ public class RustBackend : DafnyExecutableBackend {
     return new RustCodeGenerator(Options);
   }
 
+  protected override SinglePassCodeGenerator CreateCodeGenerator() =>
+    new GroupCodeGenerator(Options, Reporter, InternalFieldPrefix, PreventShadowing, CanEmitUncompilableCode);
+
+  private class GroupCodeGenerator : DafnyCodeGenerator {
+    public bool HasRecursiveGroups;
+
+    public GroupCodeGenerator(DafnyOptions options, ErrorReporter reporter, string fieldPrefix,
+      bool preventShadowing, bool canEmitUncompilableCode)
+      : base(options, reporter, fieldPrefix, preventShadowing, canEmitUncompilableCode) { }
+
+    protected override bool IncludeExternallyImportedMembers => HasRecursiveGroups;
+
+    protected override string GetMethodDeclarationName(MemberDecl member, string name) =>
+      HasRecursiveGroups && member is (Function { Body: null } or MethodOrConstructor { Body: null }) &&
+      member.IsExtern(Options) &&
+      GetTopMostOverriddenMemberDeclIfDifferent(member) is { } overridden
+        ? overridden.GetCompileName(Options) : name;
+
+    private SubsetTypeDecl integerBitwiseNat;
+
+    protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      integerBitwiseNat = program.SystemModuleManager.NatDecl;
+      base.EmitHeader(program, wr);
+    }
+
+    protected override DAST.Type GenType(Type type) {
+      // The builtin nat is an integer at runtime. In particular, a newtype's
+      // generated constraint check must not retain an unavailable _System alias.
+      // Restrict this normalization to the opt-in interface and builtin identity.
+      if (Options.Get(CommonOptionBag.IntegerBitwise) &&
+          type.NormalizeExpandKeepConstraints() is UserDefinedType { ResolvedClass: var declaration } &&
+          declaration == integerBitwiseNat) {
+        return base.GenType(Type.Int);
+      }
+      return base.GenType(type);
+    }
+
+    protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
+      ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var name = ((FunctionCallExpr)expression.E.Resolved).Function.Name;
+      if (name is not ("andNat" or "orNat" or "xorNat" or "notNat" or "shlNat" or
+          "shrNat" or "rolNat" or "rorNat" or "popNat")) {
+        throw new InvalidOperationException("unexpected integer bitwise reference");
+      }
+      // Widen native operands before entering the runtime and narrow only the
+      // final result. Each source operand occurs once, in source order, among
+      // Rust's left-to-right call arguments. The runtime borrows those values.
+      wr = EmitCoercionIfNecessary(Type.Int, expression.Type, expression.Origin, wr);
+      if (!GetExprConverter(wr, wStmts, out var builder, out var convert)) {
+        throw new InvalidOperationException();
+      }
+      var args = new List<DAST._IExpression> {
+        convert(Expression.CreateIntLiteral(expression.Origin, expression.IntegerBitwiseWidth.Value))
+      };
+      foreach (var operand in expression.IntegerBitwiseOperands) {
+        args.Add(DAST.Expression.create_Convert(convert(operand),
+          GenType(GetRuntimeType(operand.Type)), GenType(Type.Int)));
+      }
+      var path = global::Dafny.Sequence<global::Dafny.ISequence<global::Dafny.Rune>>.FromElements(
+        global::Dafny.Sequence<global::Dafny.Rune>.UnicodeFromString("::dafny_runtime"),
+        global::Dafny.Sequence<global::Dafny.Rune>.UnicodeFromString("integer_bitwise"));
+      var signature = DAST.CallSignature.create_CallSignature(
+        global::Dafny.Sequence<DAST._IFormal>.Empty, global::Dafny.Sequence<DAST._IFormal>.Empty);
+      var call = DAST.CallName.create_CallName(global::Dafny.Sequence<global::Dafny.Rune>.UnicodeFromString(name),
+        Std.Wrappers.Option<DAST.Type>.create_None(),
+        Std.Wrappers.Option<DAST._IFormal>.create_None(), false, signature);
+      builder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_Call(
+        DAST.Expression.create_ExternCompanion(path), call,
+        global::Dafny.Sequence<DAST._IType>.Empty, global::Dafny.Sequence<DAST._IExpression>.FromArray(args.ToArray())));
+    }
+
+    protected override bool UseExternalConstructorArguments(Constructor constructor) =>
+      // A constructor body runs after allocation and receives its arguments then.
+      // Only a bodiless foreign constructor passes arguments to the allocation hook.
+      (!HasRecursiveGroups || constructor.Body == null) && base.UseExternalConstructorArguments(constructor);
+
+    protected override void EmitNewArray(Type elementType, IOrigin tok, List<Expression> dimensions,
+      bool mustInitialize, string exampleElement, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      if (HasRecursiveGroups && mustInitialize) {
+        // With --enforce-determinism, verification permits an omitted array
+        // initializer only when some dimension is zero. Cache every dimension
+        // once, in source order, and also check this at runtime before exposing
+        // an array of uninitialized elements (including with --no-verify).
+        var cachedDimensions = new List<Expression>();
+        Expression nonempty = Expression.CreateBoolLiteral(tok, true);
+        foreach (var dimension in dimensions) {
+          var local = new LocalVariable(tok, ProtectedFreshId("_arrayDimension"), Type.Int, false) {
+            type = Type.Int
+          };
+          DeclareLocalVar(IdName(local), Type.Int, tok, dimension, false, wStmts);
+          var identifier = new IdentifierExpr(tok, local);
+          cachedDimensions.Add(identifier);
+          nonempty = Expression.CreateAnd(nonempty, Expression.CreateNot(tok,
+            Expression.CreateEq(identifier, Expression.CreateIntLiteral(tok, 0), Type.Int)));
+        }
+        var halt = EmitIf(out var guard, false, wStmts);
+        EmitExpr(nonempty, false, guard, wStmts);
+        EmitHalt(tok, null, halt);
+        dimensions = cachedDimensions;
+      }
+      base.EmitNewArray(elementType, tok, dimensions, mustInitialize, exampleElement, wr, wStmts);
+    }
+  }
+
+  public override void Compile(Program dafnyProgram, string dafnyProgramName, ConcreteSyntaxTree output) {
+    var emittedGroupModules = new List<ModuleDefinition>();
+    foreach (var module in dafnyProgram.CompileModules.Where(module => module.CanCompile())) {
+      var refinesGroup = false;
+      for (var ancestor = module.Implements?.Target.Def; ancestor != null; ancestor = ancestor.Implements?.Target.Def) {
+        refinesGroup |= ancestor.RecursiveGroup != null;
+      }
+      if (refinesGroup && module.TopLevelDecls.FirstOrDefault(declaration =>
+            declaration is not ModuleDecl and not DefaultClassDecl && declaration.IsExtern(Options, out _, out _) &&
+            !IsImportedRefinementClass(declaration, Options)) is { } externType) {
+        Reporter.Error(MessageSource.Compiler, externType.Origin,
+          $"Rust cannot compile extern type '{externType.Name}' in refining module '{module.FullDafnyName}' above a recursive module group: " +
+          "supported extern classes have native-owned fields and allocation, no inherited trait fields, and either bodiless foreign members or implemented functions, methods or constructors without a foreign enclosing path");
+        return;
+      }
+      if (module.ShouldCompile(dafnyProgram.Compilation) && (module.RecursiveGroup != null || refinesGroup)) {
+        emittedGroupModules.Add(module);
+      }
+    }
+    // Preserve the established refinement diagnostics before checking the group
+    // members that will actually emit code. Metadata-only libraries stay erased.
+    foreach (var module in emittedGroupModules) {
+      foreach (var type in module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(ProgramResolver.ShouldCompile)) {
+        var traitFields = type is TraitDecl ? type.Members.Concat(type.InheritedMembers) : type.InheritedMembers;
+        if (traitFields.OfType<Field>().FirstOrDefault(field =>
+              !field.IsGhost && !field.IsStatic && field is not ConstantField { Rhs: not null } &&
+              ProgramResolver.ShouldCompile(field)) is { } traitField) {
+          Reporter.Error(MessageSource.Compiler, traitField.Origin,
+            "Rust recursive groups do not yet support trait instance storage: generated field accessors and backing storage are not yet supported");
+          return;
+        }
+        if (type.Members.Concat(type.InheritedMembers).FirstOrDefault(member => !member.IsGhost && ProgramResolver.ShouldCompile(member) &&
+              member is Function { Body: not null } or MethodOrConstructor { Body: not null } &&
+              member.IsExtern(Options, out var enclosing, out _) && enclosing != null) is { } foreignBody) {
+          Reporter.Error(MessageSource.Compiler, foreignBody.Origin,
+            "Rust recursive groups require generated member bodies on their declared type; a foreign enclosing path is not supported");
+          return;
+        }
+      }
+    }
+    // Group members retain their attributes and public paths. The ordinary Rust
+    // lowering therefore imports foreign declarations from the same root-level
+    // extern namespace, including when their generated impls live in a container.
+    // Unsupported extern forms are diagnosed by that lowering as usual.
+    ((GroupCodeGenerator)codeGenerator).HasRecursiveGroups = dafnyProgram.CompileModules.Any(module => module.RecursiveGroup != null);
+    ((RustCodeGenerator)DafnyCodeGenerator).Program = dafnyProgram;
+    base.Compile(dafnyProgram, dafnyProgramName, output);
+  }
+
+  // Import the refining foreign type once, then let ordinary class lowering
+  // generate its inherent members and ordinary trait implementations. Foreign
+  // types supply allocation and ordinary Rust storage for fields carried through refinement.
+  internal static bool IsImportedRefinementClass(TopLevelDecl declaration, DafnyOptions options) {
+    return declaration is ClassDecl cl &&
+      cl.IsExtern(options, out _, out _) &&
+      cl.InheritedMembers.All(member => member.IsGhost || member is not Field) &&
+      cl.Members.All(member => member.IsGhost || member is Field ||
+        (member.IsExtern(options, out _, out _) &&
+         member is Function { Body: null } or MethodOrConstructor { Body: null }) ||
+        (member is Function { Body: not null } or MethodOrConstructor { Body: not null } &&
+         (!member.IsExtern(options, out var memberEnclosing, out _) || memberEnclosing == null)));
+  }
+
   // Knowing that the result of the compilation will be placed in a dafnyProgramName.rs,
   // and that Dafny needs to import all the OtherFileNames into the same folder, but does not really care about their names,
   // this function returns a mapping from full paths of Rust files to a unique resulting name.

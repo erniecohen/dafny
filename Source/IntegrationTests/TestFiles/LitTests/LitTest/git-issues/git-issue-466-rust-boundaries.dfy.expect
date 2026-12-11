@@ -1,0 +1,3 @@
+Rust group storage and foreign-body boundaries diagnosed before lowering.
+Independent C# and Rust source/archive runtimes and 4 negative/vacuity assertions passed.
+Direct, inherited, static, constructor, archive, ghost and option-off controls passed.

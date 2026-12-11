@@ -1,0 +1,25 @@
+
+Dafny program verifier did not attempt verification
+git-issue-466-js-extern-type.dfy(3,18): Error: JavaScript recursive groups require an extern module or a two-argument type owner for extern types
+Translation was aborted because errors were found
+
+Dafny program verifier did not attempt verification
+git-issue-466-js-extern-member.dfy(3,19): Error: JavaScript recursive groups require receiver-based or unqualified extern members in an extern type or module
+Translation was aborted because errors were found
+
+Dafny program verifier did not attempt verification
+
+Dafny program verifier did not attempt verification
+git-issue-466-js-extern-refinement.dfy(3,18): Error: JavaScript recursive groups require an extern module or a two-argument type owner for extern types
+git-issue-466-js-extern-refinement.dfy(7,7): Related location: refining module
+Translation was aborted because errors were found
+
+Dafny program verifier did not attempt verification
+git-issue-466-js-extern-qualified-method.dfy(3,47): Error: JavaScript recursive groups require receiver-based or unqualified extern members in an extern type or module
+Translation was aborted because errors were found
+
+Dafny program verifier did not attempt verification
+
+Dafny program verifier did not attempt verification
+git-issue-466-js-extern-constructor.dfy(3,57): Error: JavaScript recursive groups' native constructors require imported instance fields; generated instance storage is not yet supported
+Translation was aborted because errors were found

@@ -26,8 +26,27 @@ public static class VerifyCommand {
     OptionRegistry.RegisterOption(FilterPositionBatch, OptionScope.Cli);
     OptionRegistry.RegisterOption(VerificationModuleWindow, OptionScope.Cli);
     OptionRegistry.RegisterOption(VerificationModuleWindowMemory, OptionScope.Cli);
+    OptionRegistry.RegisterOption(ReleaseVerifiedModules, OptionScope.Cli);
     OptionRegistry.RegisterOption(PerformanceStatisticsOption, OptionScope.Cli);
+    OptionRegistry.RegisterOption(BatchGc, OptionScope.Cli);
+    OptionRegistry.RegisterOption(ServerGcMemory, OptionScope.Cli);
   }
+
+  public static readonly Option<bool> BatchGc = new("--batch-gc",
+    "Run verification in a process configured at startup with background garbage collection disabled. " +
+    "This favors throughput over responsiveness on allocation-heavy projects. " +
+    "Requires the command-line executable. Default: false.") {
+    IsHidden = true
+  };
+
+  public static readonly Option<uint> ServerGcMemory = new("--server-gc-memory", () => 0,
+    "With --batch-gc, use at most two server garbage-collector heaps with this managed heap limit in MiB. " +
+    "The limit includes GC bookkeeping, not total process memory. Requires the command-line executable. " +
+    "With a module window greater than 1, also specify --verification-module-window-memory explicitly. " +
+    "0 leaves the collector unchanged; a positive limit must be at least 256 MiB.") {
+    ArgumentHelpName = "MiB",
+    IsHidden = true
+  };
 
   public static readonly Option<int> PerformanceStatisticsOption = new("--performance-stats",
     "Report a summary of the verification performance. " +
@@ -57,6 +76,9 @@ public static class VerifyCommand {
     ArgumentHelpName = "MiB"
   };
 
+  public static readonly Option<bool> ReleaseVerifiedModules = new("--release-verified-modules",
+    "Once a module is verified and its results reported, drop the bodies of its methods, lemmas, constructors and iterators, so that the memory they hold can be reused for later modules. Output is unchanged. Any later read of a dropped body throws an exception. Cannot be combined with --filter-position-batch or --verification-coverage-report, which read the program again after a module is reported.");
+
   public static Command Create() {
     var result = new Command("verify", "Verify the program.");
     result.AddArgument(DafnyCommands.FilesArgument);
@@ -70,35 +92,71 @@ public static class VerifyCommand {
   private static IReadOnlyList<Option> VerifyOptions =>
     new Option[] {
         PerformanceStatisticsOption,
-        CommonOptionBag.VerificationCache,
+        BatchGc,
+        ServerGcMemory,
         CommonOptionBag.TranslationCache,
+        CommonOptionBag.TranslationGlobalInputs,
+        CommonOptionBag.OptimizeTranslationCopy,
+        CommonOptionBag.PersistentTranslation,
+        CommonOptionBag.ReleaseCacheRecordings,
+        CommonOptionBag.PersistentTranslationAudit,
+        CommonOptionBag.PersistentIdeReports,
+        CommonOptionBag.PersistentCounterexamples,
+        CommonOptionBag.TranslationWorkers,
+        CommonOptionBag.TranslationWorkersStress,
+        CommonOptionBag.ReadyModuleVerification,
         FilterSymbol,
         FilterPosition,
         FilterPositionBatch,
         VerificationModuleWindow,
         VerificationModuleWindowMemory,
+        ReleaseVerifiedModules,
         DafnyFile.DoNotVerifyDependencies
       }.Concat(DafnyCommands.VerificationOptions).
       Concat(DafnyCommands.ConsoleOutputOptions).
       Concat(DafnyCommands.ResolverOptions);
 
-  public static async Task<int> HandleVerification(DafnyOptions options) {
+  public static Task<int> HandleVerification(DafnyOptions options) =>
+    VerificationGc.RunVerification(options, () => HandleVerificationCore(options));
+
+  private static async Task<int> HandleVerificationCore(DafnyOptions options) {
     var batch = options.GetOrOptionDefault(FilterPositionBatch).ToArray();
-    if (batch.Length != 0 && options.Get(FilterPosition) != null) {
+    string? conflict = null;
+    if (options.Get(CommonOptionBag.ReadyModuleVerification) &&
+        (options.Get(CommonOptionBag.TranslationWorkers) <= 1 || options.Get(VerificationModuleWindow) <= 1 ||
+         !options.RestartProverPerVC)) {
+      conflict = "--ready-module-verification requires --translation-workers and --verification-module-window greater than 1, and --boogie /restartProver";
+    } else if (batch.Length != 0 && options.Get(FilterPosition) != null) {
+      conflict = "--filter-position-batch cannot be combined with --filter-position";
+    } else if (options.Get(ReleaseVerifiedModules) && batch.Length != 0) {
+      conflict = "--release-verified-modules cannot be combined with --filter-position-batch";
+    } else if (options.Get(ReleaseVerifiedModules) && options.Get(CommonOptionBag.VerificationCoverageReport) != null) {
+      conflict = "--release-verified-modules cannot be combined with --verification-coverage-report";
+    }
+    if (conflict != null) {
       ErrorReporter reporter = options.DiagnosticsFormat switch {
         DafnyOptions.DiagnosticsFormats.PlainText => new ConsoleErrorReporter(options),
         DafnyOptions.DiagnosticsFormats.JSON => new JsonConsoleErrorReporter(options),
         _ => throw new ArgumentOutOfRangeException()
       };
-      reporter.Error(MessageSource.Project, Token.Cli,
-        "--filter-position-batch cannot be combined with --filter-position");
+      reporter.Error(MessageSource.Project, Token.Cli, conflict);
       return (int)ExitValue.PREPROCESSING_ERROR;
+    }
+
+    if (options.Get(CommonOptionBag.PersistentTranslation)) {
+      // The options each persistent table keys, for the option classification test.
+      PipelineProfile.For(options)?.Point("persistent-options",
+        Caching.PersistentCacheOptions.StageDigests(options).ToDictionary(p => p.Key, p => (object?)p.Value));
     }
 
     if (options.Get(CommonOptionBag.VerificationCoverageReport) != null) {
       options.TrackVerificationCoverage = true;
     }
 
+    var windowMemoryMiB = options.Get(VerificationModuleWindowMemory);
+    if (windowMemoryMiB > 0) {
+      VerificationPreparationPipeline.SetMemoryBudget(options, windowMemoryMiB * 1024L * 1024L);
+    }
     var compilation = CliCompilation.Create(options);
     compilation.Start();
 
@@ -134,8 +192,18 @@ public static class VerifyCommand {
       PipelineProfile.For(options)?.Point("result-cache", new Dictionary<string, object?> {
         ["solverStarts"] = cache.SolverStarts, ["solverVersionProbes"] = options.VerificationCacheVersionProbes, ["hits"] = cache.Hits,
         ["publications"] = cache.Publications, ["fallbacks"] = cache.Fallbacks, ["conflicts"] = cache.Conflicts,
+        ["releasedRecordings"] = cache.ReleasedRecordings,
+        ["releasedReporters"] = cache.ReleasedReporters,
         ["bypassReason"] = cache.LastBypassReason, ["imagesHashed"] = Caching.TaskCacheSession.ImagesHashed,
         ["imageDigestsRemembered"] = Caching.TaskCacheSession.ImageDigestsRemembered
+      });
+    }
+    if (Caching.PersistentModuleCache.TryFor(options) is { } persistent) {
+      PipelineProfile.For(options)?.Point("persistent-translation", new Dictionary<string, object?> {
+        ["keyHits"] = persistent.KeyHits, ["graphHits"] = persistent.GraphHits, ["misses"] = persistent.Misses,
+        ["translationPublications"] = persistent.TranslationPublications, ["manifestPublications"] = persistent.ManifestPublications,
+        ["bypasses"] = persistent.Bypasses, ["auditChecks"] = persistent.AuditChecks, ["auditMismatches"] = persistent.AuditMismatches,
+        ["bypassReason"] = persistent.LastBypassReason, ["unrecorded"] = persistent.UnrecordedReasons
       });
     }
     PipelineProfile.For(options)?.Finish("verify");
@@ -204,7 +272,7 @@ public static class VerifyCommand {
             break;
           case SolverOutcome.Invalid:
             var total = runResult.Asserts.Count;
-            var errors = runResult.CounterExamples.Count;
+            var errors = Caching.VerificationTaskFacts.Counterexamples(taskResult.Task, runResult);
             Interlocked.Add(ref statistics.VerifiedAssertions, total - errors);
             Interlocked.Add(ref statistics.ErrorCount, errors);
             break;
@@ -231,7 +299,7 @@ public static class VerifyCommand {
     await WriteTrailer(cliCompilation, statistics);
     var performanceStatisticsDivisor = cliCompilation.Options.Get(PerformanceStatisticsOption);
     if (performanceStatisticsDivisor != 0) {
-      int Round(int number) {
+      long Round(long number) {
         var numberForUpRounding = number + performanceStatisticsDivisor / 2;
         return (numberForUpRounding / performanceStatisticsDivisor) * performanceStatisticsDivisor;
       }
@@ -295,7 +363,7 @@ public static class VerifyCommand {
         Compilation.ReportDiagnosticsInResult(compilation.Options, result.CanVerify.FullDafnyName,
           BoogieGenerator.ToDafnyToken(completed.Task.Token),
           (uint)completed.Result.RunTime.TotalSeconds,
-          completed.Result, batchReporter);
+          completed.Result, batchReporter, completed.Task);
       }
 
       foreach (var diagnostic in batchReporter.AllMessages.Order()) {
@@ -337,6 +405,7 @@ public static class VerifyCommand {
     var usedDependencies = new HashSet<TrackedNodeComponent>();
     Dictionary<ProofDependencyManager, HashSet<TrackedNodeComponent>>? batchDependencies = null;
     var proofDependencyManager = resolution.ResolvedProgram.ProofDependencyManager;
+    var coverageReportDir = cliCompilation.Options.Get(CommonOptionBag.VerificationCoverageReport);
 
     verificationResults.Subscribe(result => {
       var manager = result.ProofDependencies ?? proofDependencyManager;
@@ -346,6 +415,12 @@ public static class VerifyCommand {
           resolution.ResolvedProgram.Reporter, manager);
       }
 
+      if (coverageReportDir == null) {
+        // Only the coverage report reads the dependencies used.  Keeping a batch request's
+        // manager here would keep its proof dependencies, and the program nodes they name,
+        // alive until the batch ends (issue 241, F4).
+        return;
+      }
       var usedForResult = usedDependencies;
       if (result.ProofDependencies != null) {
         batchDependencies ??= new();
@@ -359,7 +434,6 @@ public static class VerifyCommand {
       }
     }, e => { }, () => { });
     await verificationResults.WaitForComplete();
-    var coverageReportDir = cliCompilation.Options.Get(CommonOptionBag.VerificationCoverageReport);
     if (coverageReportDir != null) {
       var reporter = new CoverageReporter(cliCompilation.Options);
       if (batchDependencies is { Count: > 0 }) {
