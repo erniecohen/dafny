@@ -59,6 +59,7 @@ namespace Microsoft.Dafny.Compilers {
     public virtual string ModuleSeparator => ".";
     protected virtual string StaticClassAccessor => ".";
     protected virtual string InstanceClassAccessor => ".";
+    protected virtual string InstanceClassAccessorForType(Type type) => InstanceClassAccessor;
     protected virtual string IsMethodName => "_Is";
 
     public ErrorReporter Reporter;
@@ -4586,7 +4587,7 @@ namespace Microsoft.Dafny.Compilers {
           EmitCompanionPrefix(s.Receiver.Type, wr, s.Origin, s.Method);
         } else if (receiverReplacement != null) {
           EmitIdentifier(IdProtect(receiverReplacement), wr);
-          wr.Write(InstanceClassAccessor);
+          wr.Write(InstanceClassAccessorForType(s.Receiver.Type));
         } else if (!s.Method.IsStatic) {
           wr.Write("(");
           var wReceiver = wr;
@@ -4594,7 +4595,7 @@ namespace Microsoft.Dafny.Compilers {
             wReceiver = EmitCoercionIfNecessary(s.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(s.Receiver.Type, s.Method), s.Origin, wr);
           }
           EmitExpr(s.Receiver, false, wReceiver, wStmts);
-          wr.Write($"){InstanceClassAccessor}");
+          wr.Write($"){InstanceClassAccessorForType(s.Receiver.Type)}");
         } else if (s.Method.IsExtern(Options, out var qual, out var compileName) && qual != null) {
           EmitExternPrefix(qual, StaticClassAccessor, wr);
           protectedName = compileName;
@@ -5395,7 +5396,7 @@ namespace Microsoft.Dafny.Compilers {
           wReceiver = EmitCoercionIfNecessary(e.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, f), e.Origin, wr);
         }
         tr(e.Receiver, wReceiver, inLetExprBody, wStmts);
-        wr.Write($"){InstanceClassAccessor}");
+        wr.Write($"){InstanceClassAccessorForType(e.Receiver.Type)}");
         compileName = IdName(f);
       }
       var typeArgs = CombineAllTypeArguments(f, e.TypeApplication_AtEnclosingClass, e.TypeApplication_JustFunction);

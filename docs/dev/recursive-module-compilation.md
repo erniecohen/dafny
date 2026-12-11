@@ -798,7 +798,7 @@ boundaries include:
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; unannotated storage and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
-| C++ | Descriptor-dependent constrained defaults, native newtype witnesses with auto-initializable type parameters, and the ordinary backend limitations documented below. Closed and descriptor-free parameterized native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
+| C++ | Descriptor-dependent trait inheritance and generic subset-witness companions, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding and native newtype witnesses carry lazy default factories under the option. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
@@ -846,9 +846,10 @@ The group-specific paths therefore preserve the following boundaries:
   early-export runtime matrix retains class, constructor, companion and
   separate-package identity checks and tests the diagnostic during a real
   class-definition cycle.
-- C++ supports the descriptor-free parameterized witnesses qualified below.
-  Type parameters marked `(0)` and constrained generic actuals retain their
-  descriptor diagnostics; this change does not invent a descriptor ABI.
+- C++ uses generated default factories for the qualified generic cases below.
+  Descriptor-dependent trait inheritance and generic subset-witness companions
+  retain explicit diagnostics: the factory placement and companion interfaces for
+  those cases have not been qualified. The shared runtime ABI is unchanged.
 
 JavaScript constructor/storage combinations retain the initialization-order
 rejections explained above. Acyclic library-only ancestor producers remain
@@ -1148,12 +1149,11 @@ controls exercise structural hashing, crossing trait ancestors, large integer
 arithmetic, signed division, array witnesses and native error propagation.
 Wrong-result and reachable-false controls must fail before native emission.
 
-The backend still rejects runtime type descriptors and its other pre-existing
-unsupported features. In particular, constrained generic actuals that need a
-witness descriptor and native newtype witnesses with auto-initializable type
-parameters are rejected explicitly rather than silently replacing a required witness with a raw default.
-Closed and descriptor-free parameterized native integer newtype witnesses are
-supported as described below. This qualification
+The backend's ordinary runtime-descriptor limitation remains outside the opt-in
+path. With the option, generated default factories preserve the qualified
+constrained defaults described below. Descriptor-dependent trait inheritance,
+generic subset-witness companions and constrained datatype-invariant witnesses
+retain checked boundaries. This qualification
 does not add support for higher-order values, codatatypes, external classes,
 multidimensional arrays, ordinals or real arithmetic. It changes no verification
 rule, axiom or assumption. The unrelated ordinary-runtime set-disjointness lookup
@@ -1162,21 +1162,15 @@ sets are runtime controls.
 
 ### Native newtype witnesses
 
-With `--recursive-modules`, a native integer newtype may supply a compiled witness
-if none of its type parameters requires a runtime default descriptor. Its
-companion declares a static `Witness()` returning the native carrier; the body follows all module declarations and evaluates the
-source witness on demand. This preserves references to sibling modules and the
-separate companions of concrete refinements, without static initialization order
-or an erased default-value descriptor. Arrays, datatype grounding constructors
-and class-field defaults use the existing concrete-type default path. Constrained
-generic actuals and native witnesses with auto-initializable type parameters
-retain explicit descriptor rejections; erasing their default to a raw native zero
-would be incorrect. The latter check is conservative even when a particular
-witness does not use the auto-initializable parameter. Descriptor-free parameters
-remain on the companion class and each `Witness()` definition and call. The
-native carrier alias stays erased; the witness value does not. A companion
-`get_Default()` delegates to its own instantiated witness, so its template
-arguments cannot be lost by constructing an argument-free newtype reference.
+With `--recursive-modules`, a native integer newtype may supply a compiled witness,
+including parameters marked `(0)`. Its companion declares a static `Witness`
+returning the native carrier. Type arguments remain on the companion, definition
+and call; auto-initializable parameters also receive lazy default factories as
+described below. The body follows all module declarations and evaluates the source
+witness on demand, preserving sibling references and separate refinement
+companions without static initialization order. The native carrier alias stays
+erased; its source witness does not. `get_Default` forwards the same factories to
+the instantiated companion witness.
 
 The existing source well-formedness check proves the witness satisfies the newtype
 constraint and hence its selected carrier bounds. No new verifier fact is emitted.
@@ -1201,8 +1195,94 @@ Separately translated producer/client sources link in
 one translation unit, preserving the runtime header's existing linkage convention.
 A native harness checks minima, maxima, zero, native-source conversions and both
 out-of-range neighbors for every carrier under undefined-behavior sanitization.
-Incorrect-result, reachable-false, invalid-witness and descriptor-rejection
-controls remain failures. Ordinary option-off lowering is unchanged.
+Incorrect-result, reachable-false and invalid-witness controls remain failures.
+Constrained grounding and auto-initializable native-witness controls now check
+successful preservation of their source defaults; the factory suite below checks
+remaining descriptor boundaries. Ordinary option-off lowering is unchanged.
+
+### Generated C++ default factories
+
+A source type's default cannot be reconstructed from its C++ carrier alone.
+For example, a positive integer subset with witness `17` and a negative subset
+with witness `-11` both erase to `mpz_class`. Under `--recursive-modules`, generated
+declarations needing a `(0)` parameter receive a `std::function<T()>` factory.
+Generated classes store those factories before their ordinary fields are
+initialized; their instance methods use the stored factories. Retained datatype
+instance members receive factories as explicit formals, including internal calls;
+the immutable payload layout is unchanged. Calls on retained datatype values use
+value access rather than class-pointer access. Generic/static calls forward the
+required prefix. Native-witness companions use the same prefix.
+Static constants on generic owners preserve both owner type arguments and the
+factory prefix. No new option, shared runtime type or runtime-header change is
+introduced. Output without `--recursive-modules` is unchanged.
+
+A concrete factory returns the existing compiled witness, empty collection,
+reference default or datatype grounding value. Non-null array defaults allocate
+an empty array through the existing runtime API; nullable arrays retain null.
+The native control checks both non-nullness and zero length. Datatype grounding substitutes
+source actual types into constructor fields before producing defaults; it does
+not reconstruct a constrained argument from the erased carrier. The existing
+carrier-only C++ datatype constructor stays available, while emitted Dafny defaults
+use explicit grounding factories. Erased wrappers follow their ordinary erasure
+rule. Factories stay lazy and capture required factories by value, so forwarding
+through a temporary generated receiver cannot retain a dangling `this` pointer.
+The correctness argument is substitution: each supplied factory returns the
+concrete source default; forwarding and field initialization use that same
+factory, and grounding construction applies this property recursively to its
+fields. No verifier rule, axiom or obligation changes.
+
+`git-issue-466-cpp-default-factories.dfy` compares C# and C++ execution for source
+and complete archives, both wrapper-erasure modes, scheduled resolution and
+refinements. Separately translated producer/client sources link using the existing
+runtime convention. A sanitized native control checks laziness, exact invocation
+counts, escaping closure lifetime and native companion defaults. Negative and
+reachable-false controls remain failures in both axiom modes. The independent
+C# oracle inlines two pure constant witness-function bodies because its native
+witness static fields otherwise reference unavailable descriptors; it explicitly
+initializes the empty array because its generic non-null array default is null.
+The C++ fixture retains the witness calls and implicit array default.
+
+`git-issue-466-cpp-factory-scopes.dfy` additionally qualifies defaulted outputs,
+array allocation and internal calls in retained generic datatype instance members
+with both carrier and constrained actuals. It selects the existing reference-trait
+mode with `--general-traits=legacy` and uses `--relax-definite-assignment`
+to exercise implicit output initialization and disables wrapper erasure for the
+instance-call checks; erased-wrapper instance calls are outside this qualification.
+Trait-derived generic classes preserve their existing carrier defaults for safe
+actuals such as `int`, `bool` and empty sequences, including instance storage
+and arrays. An empty sequence default does not consult its element default. Their
+method-level `(0)` parameters still receive factories. A carrier boolean default
+may differ between backends; the runtime comparison checks its consistency rather
+than selecting one allowed boolean value.
+
+Trait-derived classes have no inherited factory-placement contract. Instantiations
+requiring a constrained witness, an outer default factory or a non-null array
+default therefore remain rejected at the use site, rather than rejecting every
+generic class declaration. Auto-initializable trait parameters, generic
+subset-witness companions and constrained datatype-invariant witnesses retain
+their diagnostics. No native storage contract is introduced for those cases.
+
+`git-issue-466-cpp-receiving-formals.dfy` qualifies transport through unconstrained
+class formals, generic trait views and opaque extern signatures. Default factories
+are requested per receiving `(0)` formal, rather than by the actual type alone.
+Thus `Holder<T>` with `T(0)` and `Holder<array<int>>` need no holder factory when
+`Holder`'s formal lacks `(0)`. Mixed generic owners still forward factories for
+their other `(0)` formals, and inherited storage requiring factories remains
+rejected. Trait/opaque signatures introduce no default storage. Its independent
+C# runtime oracle omits only an unused opaque signature and the C++-specific
+`{:extern "struct"}` forward-declaration hint; runtime subjects stay unchanged.
+
+The scope test's ordinary variant retains `(0)` parameters, defaulted outputs,
+array allocation, internal datatype calls and generic instance members. Ordinary
+C++ cannot compile generated traits or the GMP subset witness, so only that
+witness and the inheritance edge are removed; the source trait remains explicitly
+excluded from native emission with `{:compile false}`. Static `(0)` declarations
+also remain compiled. The ordinary backend misorders template headers for a
+generic instance member on a generic owner; that owner-independent member is
+retained on a nongeneric owner instead. The ordinary client calls an
+unconstrained boolean identity because concrete descriptor actuals are already
+unsupported without the flag. Its C++ source and header must match checked-in
+SHA-256 digests produced by the review commit named in the oracle file. Both baseline and candidate compile and execute that variant.
 
 ## Resolved-Dafny qualification boundary
 
