@@ -47,6 +47,51 @@ public class TransportTests {
   }
 
   [Theory]
+  [InlineData("complete-failed")]
+  [InlineData("complete-unknown")]
+  [InlineData("complete-tool-error")]
+  public async Task ProvedResultsWithNonProvedCompletionNeverPass(string mode) {
+    var error = await Assert.ThrowsAsync<ProtocolException>(() => WorkerClient.CheckAsync(
+      DotnetPeer(mode), ValidRequest(), TimeSpan.FromSeconds(10)));
+    Assert.Equal("Worker did not prove the complete manifest", error.Message);
+  }
+
+  [Theory]
+  [InlineData("malformed")]
+  [InlineData("hang")]
+  public async Task CleanupTimeoutRetainsOriginalFailure(string mode) {
+    var cleanupError = new OperationCanceledException("Reaping deadline expired");
+    var error = await Assert.ThrowsAsync<AggregateException>(() => WorkerClient.CheckAsync(
+      DotnetPeer(mode), ValidRequest(), TimeSpan.FromMilliseconds(mode == "hang" ? 500 : 10000),
+      CancellationToken.None, async (process, token) => {
+        // Reap the real peer before simulating a cleanup timeout, even on mutation failures.
+        await process.WaitForExitAsync(token);
+        throw cleanupError;
+      }));
+    Assert.Equal(2, error.InnerExceptions.Count);
+    Assert.Same(error.InnerExceptions[0], error.InnerException);
+    if (mode == "hang") {
+      Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
+    } else {
+      Assert.IsType<ProtocolException>(error.InnerException);
+      Assert.Equal("Malformed protocol frame", error.InnerException!.Message);
+    }
+    Assert.Same(cleanupError, error.InnerExceptions[1]);
+  }
+
+  [Fact]
+  public async Task CleanupFailureAfterSuccessIsNotSuppressed() {
+    var cleanupError = new OperationCanceledException("Reaping deadline expired");
+    var error = await Assert.ThrowsAsync<OperationCanceledException>(() => WorkerClient.CheckAsync(
+      DotnetPeer("success"), ValidRequest(), TimeSpan.FromSeconds(10), CancellationToken.None,
+      async (process, token) => {
+        await process.WaitForExitAsync(token);
+        throw cleanupError;
+      }));
+    Assert.Same(cleanupError, error);
+  }
+
+  [Theory]
   [InlineData("hang")]
   [InlineData("stderr-hang")]
   [InlineData("no-exit")]
@@ -76,6 +121,7 @@ public class TransportTests {
   [Theory]
   [InlineData("", "--protocol-v1")]
   [InlineData("{}\n", "--protocol-v1")]
+  [InlineData("{\"Version\":1,\"RequestId\":\"r\",\"UnitId\":\"u\",\"Obligations\":[]}\n", "--protocol-v1")]
   [InlineData("{\"Version\":1,\"RequestId\":\"r\",\"UnitId\":\"u\",\"Obligations\":[\"a\"]}\n{\"Version\":1,\"RequestId\":\"r\",\"UnitId\":\"u\",\"Obligations\":[\"a\"]}\n", "--protocol-v1")]
   [InlineData("", "--unknown")]
   [InlineData("{\"Version\":1,\"RequestId\":\"r\",\"UnitId\":\"u\",\"Obligations\":[\"a\"]}\n", "--unknown")]
@@ -97,7 +143,7 @@ public class TransportTests {
       await worker.WaitForExitAsync(deadline.Token);
       Assert.Equal(2, worker.ExitCode);
       Assert.Empty(await output);
-      Assert.True((await error).Length < 128);
+      Assert.Equal(argument == "--protocol-v1" ? "B3 transport request failed" + Environment.NewLine : "", await error);
     } finally {
       if (!worker.HasExited) { worker.Kill(entireProcessTree: true); }
       await worker.WaitForExitAsync();
@@ -282,6 +328,22 @@ public class TransportTests {
       ledger.Accept(new Response(1, request.RequestId, request.UnitId, i, "result", request.Obligations[i], outcome, 0));
     }
     ledger.Accept(new Response(1, request.RequestId, request.UnitId, 2, "complete", null, outcome, 2));
+    Assert.Throws<ProtocolException>(ledger.RequireProved);
+  }
+
+  [Theory]
+  [InlineData(Outcome.Failed)]
+  [InlineData(Outcome.Unknown)]
+  [InlineData(Outcome.ToolError)]
+  public void ProvedResultsRequireProvedCompletion(Outcome completionOutcome) {
+    var request = ValidRequest();
+    var ledger = new ResponseLedger(request);
+    for (var i = 0; i < request.Obligations.Length; i++) {
+      ledger.Accept(new Response(1, request.RequestId, request.UnitId, i, "result",
+        request.Obligations[i], Outcome.Proved, 0));
+    }
+    ledger.Accept(new Response(1, request.RequestId, request.UnitId, request.Obligations.Length,
+      "complete", null, completionOutcome, request.Obligations.Length));
     Assert.Throws<ProtocolException>(ledger.RequireProved);
   }
 

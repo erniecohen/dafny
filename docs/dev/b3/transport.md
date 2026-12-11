@@ -62,6 +62,8 @@ drained, retaining at most 8,192 bytes and recording truncation. The request
 deadline includes pipe draining and process exit. Cleanup cancels pending I/O,
 kills a still-live worker's entire process tree and reaps it with a separate
 bounded wait; pipe-task cleanup is also bounded. Process handles are disposed.
+If both the operation and process cleanup fail, an aggregate exception retains
+the original operation error first and the cleanup error second.
 This relies on ordinary OS process-tree ownership: a future worker must itself
 own and dispose its solver. It is not containment for a malicious executable that
 detaches children or exits before its descendants can be enumerated.

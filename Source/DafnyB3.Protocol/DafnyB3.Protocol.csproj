@@ -5,4 +5,7 @@
     <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DafnyB3.Test" />
+  </ItemGroup>
 </Project>

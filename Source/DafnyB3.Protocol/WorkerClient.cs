@@ -13,8 +13,12 @@ public sealed record TransportReceipt(string StandardError, bool StandardErrorTr
 public static class WorkerClient {
   public const int MaxStandardErrorBytes = 8192;
 
-  public static async Task<TransportReceipt> CheckAsync(WorkerCommand command, Request request,
-    TimeSpan deadline, CancellationToken cancellationToken = default) {
+  public static Task<TransportReceipt> CheckAsync(WorkerCommand command, Request request,
+    TimeSpan deadline, CancellationToken cancellationToken = default) =>
+    CheckAsync(command, request, deadline, cancellationToken, (process, token) => process.WaitForExitAsync(token));
+
+  internal static async Task<TransportReceipt> CheckAsync(WorkerCommand command, Request request,
+    TimeSpan deadline, CancellationToken cancellationToken, Func<Process, CancellationToken, Task> reap) {
     Protocol.Validate(request);
     request = request with { Obligations = request.Obligations.ToArray() };
     if (deadline <= TimeSpan.Zero || deadline > TimeSpan.FromHours(1)) {
@@ -32,6 +36,7 @@ public static class WorkerClient {
     var started = false;
     Task<TransportReceipt>? drain = null;
     Task? send = null;
+    Exception? primaryError = null;
     try {
       timeout.Token.ThrowIfCancellationRequested();
       started = process.Start();
@@ -49,19 +54,28 @@ public static class WorkerClient {
       if (process.ExitCode != 0) { throw new ProtocolException("Worker exited unsuccessfully"); }
       ledger.RequireProved();
       return receipt;
+    } catch (Exception error) {
+      primaryError = error;
+      throw;
     } finally {
       // Cancel blocked pipe operations as well as every currently owned descendant on every exit.
       timeout.Cancel();
-      if (started) {
-        try {
-          if (!process.HasExited) { process.Kill(entireProcessTree: true); }
-        } catch (InvalidOperationException) { /* Already exited. */ }
-        // Reaping has its own safety cap, independent of a cancelled request token.
-        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await process.WaitForExitAsync(cleanup.Token);
+      try {
+        if (started) {
+          try {
+            if (!process.HasExited) { process.Kill(entireProcessTree: true); }
+          } catch (InvalidOperationException) { /* Already exited. */ }
+          // Reaping has its own safety cap, independent of a cancelled request token.
+          using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+          await reap(process, cleanup.Token);
+        }
+      } catch (Exception cleanupError) when (primaryError != null) {
+        // Retain the operation failure first, rather than replacing it with a cleanup timeout.
+        throw new AggregateException("Worker operation and cleanup failed", primaryError, cleanupError);
+      } finally {
+        await ObserveAsync(send);
+        await ObserveAsync(drain);
       }
-      await ObserveAsync(send);
-      await ObserveAsync(drain);
     }
   }
 

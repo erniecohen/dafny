@@ -49,6 +49,12 @@ foreach (var id in request.Obligations) {
 }
 var complete = new Response(Protocol.Version, request.RequestId, request.UnitId, sequence, "complete", null,
   mode == "unknown" ? Outcome.Unknown : Outcome.Proved, request.Obligations.Length);
+complete = mode switch {
+  "complete-failed" => complete with { Outcome = Outcome.Failed },
+  "complete-unknown" => complete with { Outcome = Outcome.Unknown },
+  "complete-tool-error" => complete with { Outcome = Outcome.ToolError },
+  _ => complete
+};
 if (mode == "count") { complete = complete with { Completed = 0 }; }
 if (mode != "no-completion") { await Protocol.WriteAsync(output, complete, CancellationToken.None); }
 if (mode == "trailing") { Console.WriteLine("{}"); }
