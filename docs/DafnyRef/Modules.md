@@ -1193,7 +1193,11 @@ that a later stage would have to reject:
   Generated classes support inherited mutable trait fields and constructor-assigned
   trait constants through generated backing storage and trait accessors, including
   generic and acyclic ancestor traits. Foreign classes with inherited trait storage
-  remain rejected: extern names do not specify its placement or accessor contract.
+  require the explicit `{:rust_trait_storage}` native class contract under
+  `--recursive-modules`. Native allocation and private storage remain with the
+  provider, and generated trait accessors call its `__dafny_trait_get_<field>` and
+  `__dafny_trait_set_<field>` hooks. See the [native storage contract](../dev/recursive-module-compilation.md#rust-native-trait-storage-contract)
+  for signatures, borrowing and ownership restrictions. Unannotated owners remain rejected.
   Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename
@@ -1212,8 +1216,9 @@ that a later stage would have to reject:
   implementations and upcast support for wholly foreign types and parent traits not
   implemented by generated class methods; an empty implementation can use a trait's
   generated default methods. Ghost fields are erased.
-  In group members and concrete refinements, foreign-owned trait storage,
-  non-class trait-storage implementations, and generated bodies with a foreign
+  In group members and concrete refinements, unannotated foreign-owned trait
+  storage, extern trait/field declarations, non-class trait-storage implementations,
+  and generated bodies with a foreign
   enclosing path are diagnosed before Rust lowering. Ghost
   and non-compilable declarations remain erased; metadata-only libraries are not
   required to emit their storage.

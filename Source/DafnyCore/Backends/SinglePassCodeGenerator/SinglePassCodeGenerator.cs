@@ -1583,7 +1583,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected virtual bool AllowMixingImportsAndNonImports => true;
 
-    protected (bool ClassIsExtern, bool Included) GetIsExternAndIncluded(ClassLikeDecl cl) {
+    protected virtual (bool ClassIsExtern, bool Included) GetIsExternAndIncluded(ClassLikeDecl cl) {
       var include = true;
       var classIsExtern = cl.IsExtern(Options);
       var nonGhost = cl.Members.Where(m => !m.IsGhost).ToList();
