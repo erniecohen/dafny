@@ -116,26 +116,29 @@ def main():
                         '--output', directory / 'archive-rs'])
     assert output.endswith(expected_output), 'archive ancestor changed storage dispatch'
     for label, files in [('source', [source]), ('archive', [consumer, archive])]:
-        baseline = None
-        cache = directory / (label + '-cache')
-        if cache.exists(): shutil.rmtree(cache)
-        for phase in ['fresh', 'cold', 'warm', 'audit']:
-            cache_flags = ['--resolution-cache:false'] if phase == 'fresh' else [
-                '--cache-dir', cache, '--persistent-translation', '--translation-global-inputs']
-            if phase == 'audit':
-                cache_flags += ['--resolution-cache-check', '--persistent-translation-audit']
-            _, costs, events = run(label + '-' + phase, 'verify', files, cache_flags)
-            if baseline is None: baseline = costs
-            assert costs == baseline, (label, phase, costs, baseline)
-            if phase == 'cold':
-                assert any(e.get('ev') == 'result-cache' and e['solverStarts'] > 0 for e in events)
-            if phase == 'warm':
-                assert any(e.get('ev') == 'result-cache' and e['solverStarts'] == 0 for e in events)
-                modules = [e for e in events if e.get('ev') == 'persistent-module']
-                assert modules and all(e['hit'] == 'translation-key' for e in modules)
-            if phase == 'audit':
-                assert any(e.get('ev') == 'persistent-translation' and e['auditChecks'] > 0 and
-                           e['auditMismatches'] == 0 for e in events)
+        for axioms in [False, True]:
+            baseline = None
+            case = label + ('-axioms' if axioms else '-plain')
+            cache = directory / (case + '-cache')
+            if cache.exists(): shutil.rmtree(cache)
+            for phase in ['fresh', 'cold', 'warm', 'audit']:
+                cache_flags = ['--resolution-cache:false'] if phase == 'fresh' else [
+                    '--cache-dir', cache, '--persistent-translation', '--translation-global-inputs']
+                if phase == 'audit':
+                    cache_flags += ['--resolution-cache-check', '--persistent-translation-audit']
+                _, costs, events = run(case + '-' + phase, 'verify', files,
+                    ['--additional-axioms=' + str(axioms).lower()] + cache_flags)
+                if baseline is None: baseline = costs
+                assert costs == baseline, (label, phase, costs, baseline)
+                if phase == 'cold':
+                    assert any(e.get('ev') == 'result-cache' and e['solverStarts'] > 0 for e in events)
+                if phase == 'warm':
+                    assert any(e.get('ev') == 'result-cache' and e['solverStarts'] == 0 for e in events)
+                    modules = [e for e in events if e.get('ev') == 'persistent-module']
+                    assert modules and all(e['hit'] == 'translation-key' for e in modules)
+                if phase == 'audit':
+                    assert any(e.get('ev') == 'persistent-translation' and e['auditChecks'] > 0 and
+                               e['auditMismatches'] == 0 for e in events)
     for label, changed in [
         ('missing-getter', native.read_text().replace('_dafny_trait_get_value', '_missing_get_value')),
         ('missing-setter', native.read_text().replace('_dafny_trait_set_value', '_missing_set_value')),
