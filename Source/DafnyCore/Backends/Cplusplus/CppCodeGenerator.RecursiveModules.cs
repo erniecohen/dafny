@@ -17,6 +17,14 @@ partial class CppCodeGenerator {
   // These factories belong to generated code, not to the shared runtime ABI.
   // Capture descriptors by value, so a forwarded default never retains a receiver.
   private bool recursiveCarrierDefaults;
+
+  // Inherited storage has no qualified factory-placement contract. Preserve its
+  // carrier-only representation and reject factory-dependent instantiations.
+  private bool UsesCarrierDefaults(TopLevelDecl declaration) => declaration is ClassDecl cls &&
+    cls.ParentTraitHeads.Any(parent => !parent.IsObjectTrait);
+
+  protected override bool NeedsTypeDescriptor(TypeParameter parameter) => base.NeedsTypeDescriptor(parameter) &&
+    (!RecursiveCompilation || parameter.Parent is not TopLevelDecl declaration || !UsesCarrierDefaults(declaration));
   private string DefaultFactoryName(TypeParameter parameter) => "_dafny_default_" + IdName(parameter);
   private string DefaultFactoryType(TypeParameter parameter) => "std::function<" + IdName(parameter) + "()>";
   private string DefaultFactoryFormals(IEnumerable<TypeParameter> parameters) => string.Join(", ",
@@ -51,13 +59,17 @@ partial class CppCodeGenerator {
 
   private bool RequiresConstrainedDefaultDescriptor(Type type) {
     var normalized = type.NormalizeExpandKeepConstraints();
+    // The empty sequence carrier default does not consult element defaults.
+    if (normalized is SeqType) { return false; }
     // A retained datatype wrapper carries its checked default in its own constructor.
     // Erasing it to its field type would lose that default without a descriptor.
     if (normalized is UserDefinedType { ResolvedClass: InvariantTypeDecl { Owner: DatatypeDecl datatype } }) {
       return DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, datatype, out _) ||
         type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor);
     }
-    return normalized is UserDefinedType {
+    return normalized is UserDefinedType { ResolvedClass: TypeParameter parameter } && NeedsTypeDescriptor(parameter) ||
+      normalized.IsArrayType && normalized.IsNonNullRefType ||
+      normalized is UserDefinedType {
       ResolvedClass: SubsetTypeDecl { WitnessKind: SubsetTypeDecl.WKind.Compiled } or
         NewtypeDecl { WitnessKind: SubsetTypeDecl.WKind.Compiled }
     } || type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor);

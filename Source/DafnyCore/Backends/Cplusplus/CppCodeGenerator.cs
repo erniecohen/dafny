@@ -180,6 +180,8 @@ namespace Microsoft.Dafny.Compilers {
     public override string ModuleSeparator => "::";
     protected override string StaticClassAccessor => "::";
     protected override string InstanceClassAccessor => "->";
+    protected override string InstanceClassAccessorForType(Type type) =>
+      RecursiveCompilation && type.NormalizeExpand().AsDatatype is not null ? "." : InstanceClassAccessor;
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
       // This seems to be a good place to check for unsupported options
@@ -365,7 +367,7 @@ namespace Microsoft.Dafny.Compilers {
       methodDeclWriter.Write("public:\n");
       methodDeclWriter.WriteLine("// Default constructor");
       if (RecursiveCompilation && typeParameters.Any(NeedsTypeDescriptor) &&
-          (cls is TraitDecl || superClasses?.Any(parent => !parent.IsObject) == true)) {
+          cls is TraitDecl) {
         throw new UnsupportedFeatureException(tok ?? cls.Origin, Feature.RuntimeTypeDescriptors,
           "trait default factories require an inherited descriptor placement contract");
       }
@@ -1028,7 +1030,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
       needsTypeParameter = false;
-      needsTypeDescriptor = RecursiveCompilation && isStatic;
+      needsTypeDescriptor = RecursiveCompilation && (isStatic || cl is DatatypeDecl);
     }
 
     protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
@@ -1102,6 +1104,10 @@ namespace Microsoft.Dafny.Compilers {
 
       if (RecursiveCompilation && !type.IsArrayType && type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor) &&
           !SupportsConstrainedDefaultFactories(type)) {
+        if (type.NormalizeExpand() is UserDefinedType udt && UsesCarrierDefaults(udt.ResolvedClass)) {
+          throw new UnsupportedFeatureException(tok, Feature.RuntimeTypeDescriptors,
+            "trait default factories require an inherited descriptor placement contract");
+        }
         throw new UnsupportedFeatureException(tok, Feature.RuntimeTypeDescriptors,
           "constrained generic arguments require a default-value descriptor");
       }
@@ -1876,7 +1882,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitThis(ConcreteSyntaxTree wr, bool callToInheritedMember) {
-      wr.Write("this");
+      wr.Write(RecursiveCompilation && thisContext is DatatypeDecl ? "(*this)" : "this");
     }
 
     protected override void EmitDatatypeValue(DatatypeValue dtv, string typeDescriptorArguments, string arguments, ConcreteSyntaxTree wr) {

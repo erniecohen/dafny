@@ -1185,8 +1185,11 @@ For example, a positive integer subset with witness `17` and a negative subset
 with witness `-11` both erase to `mpz_class`. Under `--recursive-modules`, generated
 declarations needing a `(0)` parameter receive a `std::function<T()>` factory.
 Generated classes store those factories before their ordinary fields are
-initialized; instance methods use the stored factories, and generic/static calls
-forward the required prefix. Native-witness companions use the same prefix.
+initialized; their instance methods use the stored factories. Retained datatype
+instance members receive factories as explicit formals, including internal calls;
+the immutable payload layout is unchanged. Calls on retained datatype values use
+value access rather than class-pointer access. Generic/static calls forward the
+required prefix. Native-witness companions use the same prefix.
 Static constants on generic owners preserve both owner type arguments and the
 factory prefix. No new option, shared runtime type or runtime-header change is
 introduced. Output without `--recursive-modules` is unchanged.
@@ -1215,10 +1218,34 @@ reachable-false controls remain failures in both axiom modes. The independent
 C# oracle inlines two pure constant witness-function bodies because its native
 witness static fields otherwise reference unavailable descriptors; it explicitly
 initializes the empty array because its generic non-null array default is null.
-The C++ fixture retains the witness calls and implicit array default. Trait descriptor
-placement, generic subset-witness companions and constrained datatype-invariant
-witnesses remain rejected; this qualification supplies no native storage contract
-for those cases.
+The C++ fixture retains the witness calls and implicit array default.
+
+`git-issue-466-cpp-factory-scopes.dfy` additionally qualifies defaulted outputs,
+array allocation and internal calls in retained generic datatype instance members
+with both carrier and constrained actuals. It selects the existing reference-trait
+mode with `--general-traits=legacy` and uses `--relax-definite-assignment`
+to exercise implicit output initialization and disables wrapper erasure for the
+instance-call checks; erased-wrapper instance calls are outside this qualification.
+Trait-derived generic classes preserve their existing carrier defaults for safe
+actuals such as `int`, `bool` and empty sequences, including instance storage
+and arrays. An empty sequence default does not consult its element default. Their
+method-level `(0)` parameters still receive factories. A carrier boolean default
+may differ between backends; the runtime comparison checks its consistency rather
+than selecting one allowed boolean value.
+
+Trait-derived classes have no inherited factory-placement contract. Instantiations
+requiring a constrained witness, an outer default factory or a non-null array
+default therefore remain rejected at the use site, rather than rejecting every
+generic class declaration. Auto-initializable trait parameters, generic
+subset-witness companions and constrained datatype-invariant witnesses retain
+their diagnostics. No native storage contract is introduced for those cases.
+
+The scope test also derives an ordinary, acyclic variant: it removes traits,
+constrained integer witnesses and `(0)` characteristics, explicitly initializes
+outputs/storage, and uses a boolean constructor client. These adaptations stay
+within the ordinary C++ backend's existing capabilities. Its C++ source and header
+must match checked-in SHA-256 digests produced by the review commit named in the
+oracle file. Both baseline and candidate compile and execute that variant.
 
 ## Resolved-Dafny qualification boundary
 

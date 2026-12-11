@@ -1309,8 +1309,10 @@ that a later stage would have to reject:
   preserve auto-initializable type parameters using lazy default factories.
   Constrained generic defaults retain their source witnesses in class storage,
   arrays and datatype grounding. Companion witness definitions and calls retain
-  type arguments and factories. Descriptor-dependent trait inheritance, generic
-  subset-witness companions and constrained datatype-invariant witnesses remain
+  type arguments and factories. Retained datatype instance members receive factory
+  arguments without changing their payload layout. Trait-derived classes retain
+  carrier defaults for unconstrained actuals; factory-dependent instantiations,
+  auto-initializable trait parameters, generic subset-witness companions and constrained datatype-invariant witnesses remain
   unsupported; the shared runtime ABI is unchanged. See the
   [C++ compilation boundary](../dev/recursive-module-compilation.md#c-group-emission).
   The internal resolved-Dafny target (`dfy`) remains rejected because its DAST
