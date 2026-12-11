@@ -1173,6 +1173,7 @@ git-issues/git-issue-452.dfy	0	0 verified, 0 errors
 git-issues/git-issue-452a.dfy	2		20,25
 git-issues/git-issue-452b.dfy	2		13
 git-issues/git-issue-452c.dfy	0	0 verified, 0 errors	
+git-issues/git-issue-466-cpp-default-factories.dfy	0	17 verified, 0 errors
 git-issues/git-issue-466-cpp-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-cpp-native-witnesses.dfy	0	23 verified, 0 errors
 git-issues/git-issue-466-dfy-source.dfy	0	8 verified, 0 errors
