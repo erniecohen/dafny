@@ -148,12 +148,12 @@ new Function('require', '"use strict";\\n' + program)(require);
         errors = run('negative-' + label, 'verify', [negative], extra, 4)
         assert errors.count('Error: assertion might not hold') == 4 and '4 errors' in errors, errors
     for label, bad, message in [
-        ('storage', text.replace('    function Twice():', '    var GeneratedStorage: int\n    function Twice():'),
-         'native constructors require imported instance fields'),
+        ('storage', text.replace('    function Twice():', '    var GeneratedStorage: array<int>\n    function Twice():'),
+         'native constructors require shareable prototype defaults'),
         ('inherited-storage', text.replace('module A {',
-             'module A { trait {:extern "Qualified.Owner", "Storage"} Storage extends object { var {:extern} Number: int }').replace(
+             'module A { trait {:extern "Qualified.Owner", "Storage"} Storage extends object { var {:extern} Number: int var Unsafe: array<int> }').replace(
              '"Box"} Box {\n    var {:extern "number"} Number: int', '"Box"} Box extends A.Storage {'),
-         'native constructors require imported instance fields'),
+         'native constructors require shareable prototype defaults'),
         ('qualified-constructor', text.replace('constructor {:extern}', 'constructor {:extern "Bad", "Init"}'),
          'constructor qualifiers on their type owner'),
         ('generated-base-owner', text.replace('"Qualified.Owner", "Box"', '"ForeignB", "Box"'),

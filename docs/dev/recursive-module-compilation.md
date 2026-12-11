@@ -434,20 +434,44 @@ generated class layout. Partial classes use the ordinary JavaScript lowering: a
 generated subclass extends the concrete module's foreign class (or the explicitly
 qualified native base), forwards its type
 descriptors to `super`, initializes generated fields, and supplies Dafny constructor
-bodies and members. A partial class may instead use native constructors if all
-compiled instance fields are declared directly and imported. Inherited compiled
-fields remain rejected because their lowering can generate backing storage even
-when marked `extern`. The generated
-constructor accepts the type-descriptor prefix and a rest argument suffix, then
-forwards both to the native base. Ghost arguments are erased at allocation and
-actual expressions are evaluated once. Generated methods and ghost fields do not
-change storage ownership. Descriptor fields are installed after `super`; native
-bases must defer calls into generated members until that initialization completes.
-Generated instance storage remains rejected because JavaScript subclass field
-initialization follows the native base constructor, whereas C# partial-class
-initialization may precede the native constructor body. Mixing native constructors
-with Dafny constructor bodies also remains rejected. Imported fields and members
-retain receiver-based linkage.
+bodies and members. A partial class may also use native constructors with generated
+instance storage. The generated constructor accepts the type-descriptor prefix
+and a rest argument suffix, then forwards both to the native base. Ghost
+arguments are erased at allocation and actual expressions are evaluated once.
+
+For these native-constructor classes, generated backing fields (including
+inherited fields and constructor-assigned constants) receive their Dafny defaults
+on the generated subclass prototype. Installation happens after all translated
+module and refinement classes have been defined, so defaults can refer to sibling
+datatypes and witnesses. Each property is writable and configurable, but not
+enumerable. A native base reads these defaults through its receiver during
+`super(...)`; assignments create instance properties. The generated constructor
+does not reset those fields after `super`, preserving native writes. Explicit
+Dafny constructor assignments still execute afterward and take precedence. A
+class may combine native and Dafny constructors only when it declares a bodiless
+nullary extern constructor. This declares that the native base accepts allocation
+with just the descriptor prefix and no native argument suffix; otherwise the
+compiler retains the mixed-constructor diagnostic.
+
+Only shareable, compilable defaults are admitted. Codatatype defaults are rejected
+without inspecting their recursive constructors; codatatypes remain frozen. Every
+datatype traversal uses a cycle guard, including grounding defaults. Scalars, empty immutable
+collections, null class/array references and immutable grounding datatype values
+are supported. Non-null array defaults allocate mutable empty arrays and remain
+rejected, including when nested in a datatype's grounding constructor. Defaults
+that need an instance's type descriptor remain rejected; empty `seq<T>` does not
+need that descriptor and is supported. Datatypes may still need descriptor arguments
+when their grounding constructor has no payload; a collection descriptor itself is
+global and does not need an instance. Default function values can also be shared;
+their result defaults are constructed on each call, including fresh mutable arrays.
+Compiled witnesses are conservatively
+checked through their possible representation values: mutable reference payloads
+remain unsupported. Entirely imported classes have no generated layout and retain
+their existing native storage convention. Descriptor fields themselves are still
+installed after `super`; native callbacks must wait for descriptor initialization
+before using members that need them. Prototype installation is part of group
+initialization; native callbacks must wait until it finishes. Imported fields
+and members retain receiver-based linkage.
 Abstract refinements emit nothing. Imported extern traits preserve their native
 objects, including through abstract refinements and when the trait or an ancestor
 requires generated members. These objects are runtime identities: native
@@ -522,7 +546,7 @@ identities; native callbacks call generated recursive functions through those
 captured owners, so extending a copy fails at runtime. Incorrect results and
 reachable false assertions after native calls, construction, generated field
 initialization and trait dispatch fail with additional axioms off and on.
-Malformed required names, native constructors with generated instance storage,
+Malformed required names, native constructors with non-shareable generated defaults,
 foreign-contract certificates and unsupported ancestor linkage remain rejected.
 Only the refinement-owner admission check changes; no verifier rule, obligation,
 axiom or assumption changes. Ordinary emission with the option off is unchanged.
@@ -531,7 +555,7 @@ constructors, ghost parameters, descriptor-backed defaults and observable argume
 order. Source builds, both wrapper-erasure settings, archives rebuilt from relocated
 source, and separately translated producers and clients agree with C#. Wrong
 constructor results and a reachable false assertion remain verification errors.
-A native constructor with generated instance storage retains its explicit
+A native constructor with a mutable array default retains its explicit
 rejection, and an acyclic extern constructor retains the option-off allocation output.
 `git-issue-466-js-refinement.dfy` repeats the runtime matrix with fully imported
 classes in a direct refinement and a concrete descendant of an abstract refinement.
@@ -540,7 +564,7 @@ so aliasing an ancestor or dropping native arguments changes the result. Source
 builds, both wrapper-erasure settings, relocated archives and separately translated
 clients agree with independently emitted C#. Wrong constructor results and a
 reachable false assertion remain errors. Bodiless native constructors with
-generated instance storage, traits requiring generated members and refinements
+mutable array defaults, traits requiring generated members and refinements
 without their own preloaded extern owner retain tested rejections.
 `git-issue-466-js-partial-refinement.dfy` repeats the matrix with partial classes in
 the group and both refining namespaces. Generic fields, generated constructors,
@@ -598,12 +622,11 @@ intermediates, both wrapper modes, scheduled resolution, complete ancestor-owner
 archive inputs and a separately translated client receiving a partial-class native
 object. Independent C# execution agrees. Ghost fields remain erased. Wrong
 results and reachable false assertions fail with additional axioms off/on.
-A native constructor initializes an imported inherited field in the C# reference;
-the JavaScript compiler rejects that partial-class shape because its generated
-backing field would overwrite the native value. An entirely imported class with
-the same hierarchy still compiles. Generated direct and inherited instance storage,
-mixed native/Dafny constructors, and native constructors on non-extern classes
-have explicit negative controls.
+Native constructors with inherited backing fields and mixed native/Dafny
+constructors with a declared nullary native allocation now compile; the prototype-default matrix below qualifies their
+initialization order. Non-shareable mutable storage and native constructors on
+non-extern classes retain negative controls. An entirely imported class with the
+same hierarchy still compiles.
 Ordinary option-off constructor emission is unchanged. No verifier, library or
 cache rule changes.
 `git-issue-466-js-foreign-members.dfy` covers generated members on imported
@@ -773,9 +796,9 @@ boundaries include:
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
-| JavaScript | Native constructors with generated instance storage (including inherited extern fields) or mixed native/Dafny constructors; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases and module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
-| Rust | Trait instance storage and foreign enclosing paths on generated bodies have explicit group diagnostics; ordinary trait/implicit-default restrictions remain. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
-| C++ | Descriptor-dependent constrained defaults, native newtype witnesses with auto-initializable type parameters, and the ordinary backend limitations documented below. Closed and descriptor-free parameterized native newtype witnesses are supported. Group datatype indirection and the runtime matrix are supported. |
+| JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
+| Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; unannotated storage and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
+| C++ | Descriptor-dependent trait inheritance and generic subset-witness companions, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding and native newtype witnesses carry lazy default factories under the option. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
@@ -795,12 +818,19 @@ The remaining unsupported initialization and ownership cases do not justify
 inventing storage layouts, placeholder classes or runtime default descriptors.
 The group-specific paths therefore preserve the following boundaries:
 
-- Rust checks trait instance storage (including inherited fields from acyclic
-  ancestors) before DAST lowering, rather than reporting an internal
-  `Create Getter Setter` operation. Mutable fields and constants without a
-  defining expression require backing storage; computed trait constants keep
-  their existing generated getter. Ghost fields are erased and ordinary
-  class-owned fields retain their existing lowering. Implemented functions,
+- Rust group compilation supplies backing storage for mutable trait fields and
+  constants without defining expressions on generated classes, including
+  inherited fields from acyclic ancestors. Mutable storage uses the ordinary
+  `dafny_runtime::Field<T>` representation; constants use their declared value
+  type. Trait getter/setter methods dispatch to the concrete class storage;
+  inherited generic signatures retain the original borrowing convention.
+  Constructor assignments and the initialization separator track these fields
+  exactly like class-owned fields, preserving the receiver through parallel
+  assignments. Computed trait constants keep their existing generated getter.
+  Ghost fields are erased. Native owners require the explicit storage contract
+  described below; unannotated owners, extern trait/field declarations and
+  non-class implementations remain diagnosed before lowering. Implemented
+  functions,
   methods and constructors cannot specify another foreign enclosing path:
   generated bodies belong to their declared type. This check covers group
   members, concrete refinements, static members and complete library inputs;
@@ -816,9 +846,10 @@ The group-specific paths therefore preserve the following boundaries:
   early-export runtime matrix retains class, constructor, companion and
   separate-package identity checks and tests the diagnostic during a real
   class-definition cycle.
-- C++ supports the descriptor-free parameterized witnesses qualified below.
-  Type parameters marked `(0)` and constrained generic actuals retain their
-  descriptor diagnostics; this change does not invent a descriptor ABI.
+- C++ uses generated default factories for the qualified generic cases below.
+  Descriptor-dependent trait inheritance and generic subset-witness companions
+  retain explicit diagnostics: the factory placement and companion interfaces for
+  those cases have not been qualified. The shared runtime ABI is unchanged.
 
 JavaScript constructor/storage combinations retain the initialization-order
 rejections explained above. Acyclic library-only ancestor producers remain
@@ -827,8 +858,8 @@ its generated JavaScript preserved the native trait object. Accepting an older
 producer merely because the consumer can inspect its source would risk losing
 runtime identity. Separately produced recursive ancestor groups remain supported.
 Python cannot replay opaque foreign initialization to finish a class-definition
-cycle. Rust inherited trait storage needs a field-accessor ABI and matching native
-storage; a foreign owner cannot receive generated bodies by ignoring its path.
+cycle. Rust native storage requires the explicit field-accessor contract below; a
+foreign owner cannot receive generated bodies by ignoring its path.
 The compiled-DAST `dfy` target still has neither a printer nor an execution
 pipeline; `dfy-source` remains the supported proof-preserving source round trip.
 These are intentional checked or runtime boundaries, not new support claims.
@@ -873,9 +904,23 @@ member containing a fully imported foreign class.
 Concrete refinements may inherit, extend or introduce extern classes with
 native-owned storage and allocation. Generated field accesses use the ordinary
 Rust field layout (`dafny_runtime::Field<T>` for mutable fields). Native class
-refinements still reject inherited trait fields. Generated group classes retain
-computed trait constants; mutable trait fields and constants needing backing
-storage have the explicit diagnostic described above. Trait parents follow the ordinary Rust implementation rules. Executable
+refinements require the native storage contract below for inherited trait fields. Generated group classes retain
+computed trait constants and backing storage for inherited mutable fields and
+constructor-assigned trait constants. The `git-issue-466-rust-trait-storage.dfy`
+matrix covers diamonds, generic and concrete actual types, function/reference
+fields, trait-typed aliases,
+default trait methods, generated refinements, conditional and parallel
+initialization, source/archive
+execution against independent C#, and fresh/cold/warm/audit resource identity.
+Separate producer/consumer translation uses public trait paths and the normal
+translation record. Each resolved inherited field has one class backing cell;
+trait interfaces introduce no extra storage, so diamond and alias views read and
+write the same object. Accessors preserve the field's instantiated type while
+retaining the trait signature's borrowing convention. Constants remain protected
+by Dafny's constructor-assignment checks. This changes executable lowering only,
+without adding verifier facts or changing obligations.
+Unannotated foreign-owned storage retains the explicit diagnostic described above.
+Trait parents follow the ordinary Rust implementation rules. Executable
 members may be bodiless foreign members or implemented functions, methods and
 constructors, including functions with method bodies. An implemented extern member
 may rename itself, but may not name a different foreign enclosing path. A refinement
@@ -973,7 +1018,7 @@ Distinct foreign return values check the identity of each refining namespace;
 a renamed generic foreign class transports a recursive datatype. A separately
 translated client exercises the producer's foreign imports through the translation
 root. Controls cover native-owned class fields, including fields added by a
-refinement, and retain the rejection of inherited trait fields and members whose
+refinement, and retain the rejection of unannotated inherited trait fields and members whose
 bodies name a foreign enclosing path. A reachable false assertion after foreign construction and a call
 remains rejected. This milestone adds no verifier fact, axiom or assumption, and
 changes no emission with
@@ -1104,12 +1149,11 @@ controls exercise structural hashing, crossing trait ancestors, large integer
 arithmetic, signed division, array witnesses and native error propagation.
 Wrong-result and reachable-false controls must fail before native emission.
 
-The backend still rejects runtime type descriptors and its other pre-existing
-unsupported features. In particular, constrained generic actuals that need a
-witness descriptor and native newtype witnesses with auto-initializable type
-parameters are rejected explicitly rather than silently replacing a required witness with a raw default.
-Closed and descriptor-free parameterized native integer newtype witnesses are
-supported as described below. This qualification
+The backend's ordinary runtime-descriptor limitation remains outside the opt-in
+path. With the option, generated default factories preserve the qualified
+constrained defaults described below. Descriptor-dependent trait inheritance,
+generic subset-witness companions and constrained datatype-invariant witnesses
+retain checked boundaries. This qualification
 does not add support for higher-order values, codatatypes, external classes,
 multidimensional arrays, ordinals or real arithmetic. It changes no verification
 rule, axiom or assumption. The unrelated ordinary-runtime set-disjointness lookup
@@ -1118,21 +1162,15 @@ sets are runtime controls.
 
 ### Native newtype witnesses
 
-With `--recursive-modules`, a native integer newtype may supply a compiled witness
-if none of its type parameters requires a runtime default descriptor. Its
-companion declares a static `Witness()` returning the native carrier; the body follows all module declarations and evaluates the
-source witness on demand. This preserves references to sibling modules and the
-separate companions of concrete refinements, without static initialization order
-or an erased default-value descriptor. Arrays, datatype grounding constructors
-and class-field defaults use the existing concrete-type default path. Constrained
-generic actuals and native witnesses with auto-initializable type parameters
-retain explicit descriptor rejections; erasing their default to a raw native zero
-would be incorrect. The latter check is conservative even when a particular
-witness does not use the auto-initializable parameter. Descriptor-free parameters
-remain on the companion class and each `Witness()` definition and call. The
-native carrier alias stays erased; the witness value does not. A companion
-`get_Default()` delegates to its own instantiated witness, so its template
-arguments cannot be lost by constructing an argument-free newtype reference.
+With `--recursive-modules`, a native integer newtype may supply a compiled witness,
+including parameters marked `(0)`. Its companion declares a static `Witness`
+returning the native carrier. Type arguments remain on the companion, definition
+and call; auto-initializable parameters also receive lazy default factories as
+described below. The body follows all module declarations and evaluates the source
+witness on demand, preserving sibling references and separate refinement
+companions without static initialization order. The native carrier alias stays
+erased; its source witness does not. `get_Default` forwards the same factories to
+the instantiated companion witness.
 
 The existing source well-formedness check proves the witness satisfies the newtype
 constraint and hence its selected carrier bounds. No new verifier fact is emitted.
@@ -1157,8 +1195,94 @@ Separately translated producer/client sources link in
 one translation unit, preserving the runtime header's existing linkage convention.
 A native harness checks minima, maxima, zero, native-source conversions and both
 out-of-range neighbors for every carrier under undefined-behavior sanitization.
-Incorrect-result, reachable-false, invalid-witness and descriptor-rejection
-controls remain failures. Ordinary option-off lowering is unchanged.
+Incorrect-result, reachable-false and invalid-witness controls remain failures.
+Constrained grounding and auto-initializable native-witness controls now check
+successful preservation of their source defaults; the factory suite below checks
+remaining descriptor boundaries. Ordinary option-off lowering is unchanged.
+
+### Generated C++ default factories
+
+A source type's default cannot be reconstructed from its C++ carrier alone.
+For example, a positive integer subset with witness `17` and a negative subset
+with witness `-11` both erase to `mpz_class`. Under `--recursive-modules`, generated
+declarations needing a `(0)` parameter receive a `std::function<T()>` factory.
+Generated classes store those factories before their ordinary fields are
+initialized; their instance methods use the stored factories. Retained datatype
+instance members receive factories as explicit formals, including internal calls;
+the immutable payload layout is unchanged. Calls on retained datatype values use
+value access rather than class-pointer access. Generic/static calls forward the
+required prefix. Native-witness companions use the same prefix.
+Static constants on generic owners preserve both owner type arguments and the
+factory prefix. No new option, shared runtime type or runtime-header change is
+introduced. Output without `--recursive-modules` is unchanged.
+
+A concrete factory returns the existing compiled witness, empty collection,
+reference default or datatype grounding value. Non-null array defaults allocate
+an empty array through the existing runtime API; nullable arrays retain null.
+The native control checks both non-nullness and zero length. Datatype grounding substitutes
+source actual types into constructor fields before producing defaults; it does
+not reconstruct a constrained argument from the erased carrier. The existing
+carrier-only C++ datatype constructor stays available, while emitted Dafny defaults
+use explicit grounding factories. Erased wrappers follow their ordinary erasure
+rule. Factories stay lazy and capture required factories by value, so forwarding
+through a temporary generated receiver cannot retain a dangling `this` pointer.
+The correctness argument is substitution: each supplied factory returns the
+concrete source default; forwarding and field initialization use that same
+factory, and grounding construction applies this property recursively to its
+fields. No verifier rule, axiom or obligation changes.
+
+`git-issue-466-cpp-default-factories.dfy` compares C# and C++ execution for source
+and complete archives, both wrapper-erasure modes, scheduled resolution and
+refinements. Separately translated producer/client sources link using the existing
+runtime convention. A sanitized native control checks laziness, exact invocation
+counts, escaping closure lifetime and native companion defaults. Negative and
+reachable-false controls remain failures in both axiom modes. The independent
+C# oracle inlines two pure constant witness-function bodies because its native
+witness static fields otherwise reference unavailable descriptors; it explicitly
+initializes the empty array because its generic non-null array default is null.
+The C++ fixture retains the witness calls and implicit array default.
+
+`git-issue-466-cpp-factory-scopes.dfy` additionally qualifies defaulted outputs,
+array allocation and internal calls in retained generic datatype instance members
+with both carrier and constrained actuals. It selects the existing reference-trait
+mode with `--general-traits=legacy` and uses `--relax-definite-assignment`
+to exercise implicit output initialization and disables wrapper erasure for the
+instance-call checks; erased-wrapper instance calls are outside this qualification.
+Trait-derived generic classes preserve their existing carrier defaults for safe
+actuals such as `int`, `bool` and empty sequences, including instance storage
+and arrays. An empty sequence default does not consult its element default. Their
+method-level `(0)` parameters still receive factories. A carrier boolean default
+may differ between backends; the runtime comparison checks its consistency rather
+than selecting one allowed boolean value.
+
+Trait-derived classes have no inherited factory-placement contract. Instantiations
+requiring a constrained witness, an outer default factory or a non-null array
+default therefore remain rejected at the use site, rather than rejecting every
+generic class declaration. Auto-initializable trait parameters, generic
+subset-witness companions and constrained datatype-invariant witnesses retain
+their diagnostics. No native storage contract is introduced for those cases.
+
+`git-issue-466-cpp-receiving-formals.dfy` qualifies transport through unconstrained
+class formals, generic trait views and opaque extern signatures. Default factories
+are requested per receiving `(0)` formal, rather than by the actual type alone.
+Thus `Holder<T>` with `T(0)` and `Holder<array<int>>` need no holder factory when
+`Holder`'s formal lacks `(0)`. Mixed generic owners still forward factories for
+their other `(0)` formals, and inherited storage requiring factories remains
+rejected. Trait/opaque signatures introduce no default storage. Its independent
+C# runtime oracle omits only an unused opaque signature and the C++-specific
+`{:extern "struct"}` forward-declaration hint; runtime subjects stay unchanged.
+
+The scope test's ordinary variant retains `(0)` parameters, defaulted outputs,
+array allocation, internal datatype calls and generic instance members. Ordinary
+C++ cannot compile generated traits or the GMP subset witness, so only that
+witness and the inheritance edge are removed; the source trait remains explicitly
+excluded from native emission with `{:compile false}`. Static `(0)` declarations
+also remain compiled. The ordinary backend misorders template headers for a
+generic instance member on a generic owner; that owner-independent member is
+retained on a nongeneric owner instead. The ordinary client calls an
+unconstrained boolean identity because concrete descriptor actuals are already
+unsupported without the flag. Its C++ source and header must match checked-in
+SHA-256 digests produced by the review commit named in the oracle file. Both baseline and candidate compile and execute that variant.
 
 ## Resolved-Dafny qualification boundary
 
@@ -1223,3 +1347,71 @@ under the resolution oracle must remain byte-identical. Incorrect-result and
 reachable-false assertions survive deliberate unverified emission. A manually
 contract-erased division example fails re-verification, demonstrating why the
 compiled-DAST target cannot substitute for source preservation.
+
+`git-issue-466-js-prototype-defaults.dfy` qualifies native reads before generated
+constructor initialization, preserved native writes, constructor-assigned constants,
+inherited storage and explicit Dafny initialization. Independent C# execution
+agrees for two instances, generic classes with descriptor-independent defaults,
+concrete refinements, both datatype wrapper modes and scheduled resolution.
+Preloaded, CommonJS and qualified native owners, sibling datatype/subset defaults,
+archive consumers and separate translation
+exercise deferred prototype installation. Wrong-result and reachable-false
+controls fail with additional axioms off and on. Direct/nested mutable arrays,
+per-instance descriptor defaults and reference-valued compiled witnesses retain
+checked rejection. Removing prototype defaults or restoring post-`super` resets
+breaks runtime controls. `git-issue-466-js-prototype-boundaries.dfy` checks the
+nullary allocation promise and the arguments-required rejection, and preserves
+the resolver's codatatype freeze. `JavaScriptPrototypeDefaultTests` checks a
+recursive `Stream` field directly at the backend boundary and qualifies cycle
+guards and nested nullable defaults. The acyclic library-only ancestor rejection is unchanged.
+
+### Rust native trait-storage contract
+
+Under `--recursive-modules`, an extern class marked `{:rust_trait_storage}`
+keeps its native type, allocation and private fields. Generated implementations
+of its generated Dafny ancestor traits delegate field reads and writes to native
+inherent hooks. The native provider supplies `__dafny_trait_get_<field>(&self)`
+for each inherited mutable field and constructor-assigned constant, returning
+its ordinary compiled value type, and `__dafny_trait_set_<field>(&self, value)`
+for each inherited mutable field. Here `<field>` is the Rust-escaped Dafny
+compiled field name, after the existing Rust name escaping of the complete hook
+name. For ordinary identifiers such as `value`, these are exactly
+`__dafny_trait_get_value` and `__dafny_trait_set_value`.
+The double leading underscore is part of the native spelling.
+
+The setter uses the same inherited formal-type borrowing convention as the
+Dafny trait accessor. A field declared with a type parameter takes a borrowed
+value even when instantiated with `bool`; a field declared directly as `bool`
+takes a value. Constants with defining expressions keep their generated getter
+and need no native hook. Ghost fields are erased. Native constructors must be
+bodiless extern declarations and must establish the declared field contracts.
+Native code remains responsible for those unchecked extern contracts; runtime
+comparisons qualify the test providers, not arbitrary user implementations.
+
+The annotation assigns the generated trait implementations to the compiler.
+Native providers must not supply duplicate implementations of those traits.
+Missing or incorrectly typed hooks fail Rust compilation, rather than resolving
+recursively to a generated accessor. Native storage is never declared or
+initialized by generated code. Generic and concrete classes, qualified owners, concrete refinements and diamond
+ancestors use the same convention, including function-valued and reference-valued
+fields. Each concrete refinement supplies its own native type in its recorded
+foreign namespace; it does not reuse its ancestor's native storage identity.
+
+This contract uses the existing source-input extern convention: provider types
+are defined in the generated crate, even when their modules lie outside the
+recursive group. Generated trait implementations consequently satisfy Rust's
+orphan rule; module placement does not establish a new crate. It does not add
+inherent methods to a type defined in another crate or implement a foreign
+trait for a foreign type. A provider that reexports an external-crate type still
+has to satisfy Rust's ordinary coherence and existing runtime upcast rules;
+such reexports are not qualified by this contract. No extra runtime crate or
+object wrapper is introduced. Public module/type extern paths and native object
+identity remain unchanged. Non-group output without the flag is unchanged.
+
+`git-issue-466-rust-foreign-storage.dfy` compares native execution with an
+independent C# constructor implementation, exercises private native storage,
+mutable and constant accessors and aliasing, and repeats source/ancestor-library
+verification through fresh, cold, warm and audited caches. Wrong native writes,
+missing hooks, absent contracts, unsupported owners and reachable-false controls
+retain failures. The existing rejection of extern trait/field declarations and
+non-class storage implementations remains in force.

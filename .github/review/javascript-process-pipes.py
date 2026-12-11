@@ -20,7 +20,7 @@ def run(args, timeout=60):
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(process.pid, sig)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 break
         process.wait(timeout=10)
         for sig, handler in previous.items():

@@ -1,0 +1,8 @@
+Under `--recursive-modules`, JavaScript partial extern classes with native
+constructors support generated direct and inherited fields with shareable Dafny
+defaults. Deferred prototype defaults are visible during native construction;
+native writes survive, and explicit Dafny constructor assignments still take
+precedence. Mixing native constructors with Dafny bodies requires a declared
+bodiless nullary extern constructor. Codatatype defaults are rejected without
+recursive default inspection. Mutable or instance-descriptor-dependent defaults retain checked
+rejection. Ordinary compilation and library-only ancestor admission are unchanged.

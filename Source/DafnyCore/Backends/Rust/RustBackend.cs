@@ -62,12 +62,20 @@ public class RustBackend : DafnyExecutableBackend {
       : base(options, reporter, fieldPrefix, preventShadowing, canEmitUncompilableCode) { }
 
     protected override bool IncludeExternallyImportedMembers => HasRecursiveGroups;
+    protected override bool SupportsTraitInstanceStorage => HasRecursiveGroups;
+    protected override bool UsesNativeTraitStorage => HasRecursiveGroups &&
+      HasNativeTraitStorageContract(thisContext, Options);
 
     protected override string GetMethodDeclarationName(MemberDecl member, string name) =>
       HasRecursiveGroups && member is (Function { Body: null } or MethodOrConstructor { Body: null }) &&
       member.IsExtern(Options) &&
       GetTopMostOverriddenMemberDeclIfDifferent(member) is { } overridden
         ? overridden.GetCompileName(Options) : name;
+
+    protected override (bool ClassIsExtern, bool Included) GetIsExternAndIncluded(ClassLikeDecl cl) {
+      var result = base.GetIsExternAndIncluded(cl);
+      return HasRecursiveGroups && HasNativeTraitStorageContract(cl, Options) ? (true, true) : result;
+    }
 
     private SubsetTypeDecl integerBitwiseNat;
 
@@ -157,7 +165,18 @@ public class RustBackend : DafnyExecutableBackend {
 
   public override void Compile(Program dafnyProgram, string dafnyProgramName, ConcreteSyntaxTree output) {
     var emittedGroupModules = new List<ModuleDefinition>();
+    var hasRecursiveGroups = dafnyProgram.CompileModules.Any(module => module.RecursiveGroup != null);
     foreach (var module in dafnyProgram.CompileModules.Where(module => module.CanCompile())) {
+      if (hasRecursiveGroups && module.ShouldCompile(dafnyProgram.Compilation)) {
+        foreach (var type in module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(type =>
+                   ProgramResolver.ShouldCompile(type) && Attributes.Contains(type.Attributes, "rust_trait_storage"))) {
+          if (!HasNativeTraitStorageContract(type, Options)) {
+            Reporter.Error(MessageSource.Compiler, type.Origin,
+              "Rust native trait-storage contract requires an extern class with only bodiless extern constructors");
+            return;
+          }
+        }
+      }
       var refinesGroup = false;
       for (var ancestor = module.Implements?.Target.Def; ancestor != null; ancestor = ancestor.Implements?.Target.Def) {
         refinesGroup |= ancestor.RecursiveGroup != null;
@@ -181,9 +200,12 @@ public class RustBackend : DafnyExecutableBackend {
         var traitFields = type is TraitDecl ? type.Members.Concat(type.InheritedMembers) : type.InheritedMembers;
         if (traitFields.OfType<Field>().FirstOrDefault(field =>
               !field.IsGhost && !field.IsStatic && field is not ConstantField { Rhs: not null } &&
-              ProgramResolver.ShouldCompile(field)) is { } traitField) {
+              ProgramResolver.ShouldCompile(field) &&
+              (type is not (ClassDecl or TraitDecl) ||
+               type.IsExtern(Options) && !HasNativeTraitStorageContract(type, Options) ||
+               field.EnclosingClass.IsExtern(Options) || field.IsExtern(Options))) is { } traitField) {
           Reporter.Error(MessageSource.Compiler, traitField.Origin,
-            "Rust recursive groups do not yet support trait instance storage: generated field accessors and backing storage are not yet supported");
+            "Rust recursive groups require generated owners for trait instance storage; foreign-owned storage or non-class implementations are not supported");
           return;
         }
         if (type.Members.Concat(type.InheritedMembers).FirstOrDefault(member => !member.IsGhost && ProgramResolver.ShouldCompile(member) &&
@@ -204,13 +226,21 @@ public class RustBackend : DafnyExecutableBackend {
     base.Compile(dafnyProgram, dafnyProgramName, output);
   }
 
+  // The annotation promises native allocation and distinctly named field hooks;
+  // it never permits augmenting an imported struct or a foreign trait.
+  internal static bool HasNativeTraitStorageContract(TopLevelDecl declaration, DafnyOptions options) =>
+    options.Get(CommonOptionBag.RecursiveModules) && declaration is ClassDecl cl && cl.IsExtern(options) &&
+    Attributes.Contains(cl.Attributes, "rust_trait_storage") &&
+    cl.Members.OfType<Constructor>().All(constructor => constructor.Body == null && constructor.IsExtern(options));
+
   // Import the refining foreign type once, then let ordinary class lowering
   // generate its inherent members and ordinary trait implementations. Foreign
   // types supply allocation and ordinary Rust storage for fields carried through refinement.
   internal static bool IsImportedRefinementClass(TopLevelDecl declaration, DafnyOptions options) {
     return declaration is ClassDecl cl &&
       cl.IsExtern(options, out _, out _) &&
-      cl.InheritedMembers.All(member => member.IsGhost || member is not Field) &&
+      (cl.InheritedMembers.All(member => member.IsGhost || member is not Field) ||
+       HasNativeTraitStorageContract(cl, options)) &&
       cl.Members.All(member => member.IsGhost || member is Field ||
         (member.IsExtern(options, out _, out _) &&
          member is Function { Body: null } or MethodOrConstructor { Body: null }) ||
