@@ -560,7 +560,7 @@ public class Compilation : IDisposable {
 
   private void VerifyTask(ICanVerify canVerify, IVerificationWork task) {
     profile?.TaskSubmitted(task);
-    var statusUpdates = task.TryRun();
+    var statusUpdates = task.TryRunForScheduling();
     if (statusUpdates == null) {
       if (task.CacheStatus is VerificationWorkCompleted completedCache) {
         profile?.TaskStatus(PipelineProfile.ModuleName(canVerify.ContainingModule), canVerify.FullDafnyName, task, completedCache, true);
