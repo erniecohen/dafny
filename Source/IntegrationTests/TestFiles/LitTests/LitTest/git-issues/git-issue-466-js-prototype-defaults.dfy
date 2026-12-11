@@ -1,4 +1,4 @@
-// RUN: %verify --cores 2 --type-system-refresh --member-invariants --recursive-modules --allow-external-contracts "%s" > "%t-verify"
+// RUN: %verify --cores 2 --general-newtypes --type-system-refresh --member-invariants --recursive-modules --allow-external-contracts "%s" > "%t-verify"
 // RUN: python3 "%repositoryRoot/.github/review/recursive-module-js-prototype-defaults.py" "%binaryDir/Dafny.dll" "%review-z3" "%s" "%S/Inputs" "%t.dir" > "%t"
 // RUN: %diff "%s.expect" "%t"
 
@@ -37,6 +37,7 @@ module {:extern "NativeDefaults"} A {
     var Flag: bool
     var Empty: seq<T>
     var Phantom: B.Phantom<seq<T>>
+    var Number: B.PhantomNumber<T>
     var Factory: () -> seq<T>
     constructor {:extern} () ensures !Flag && Empty == []
     function Read(): bool reads this { Flag }
@@ -47,6 +48,7 @@ module B {
   import A
   datatype Token = Token(flag: bool)
   datatype Phantom<X(0)> = Phantom
+  newtype PhantomNumber<X(0)> = int
   newtype Small = x: int | 0 <= x < 256 witness 9
   datatype Box<T(0)> = Box(value: T)
   datatype Chain = End | Next(tail: Chain)

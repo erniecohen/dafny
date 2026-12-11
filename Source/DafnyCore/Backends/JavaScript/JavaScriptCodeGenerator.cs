@@ -94,8 +94,9 @@ namespace Microsoft.Dafny.Compilers {
         return "the default representation is not supported on a prototype";
       }
       if (udt.ResolvedClass is NewtypeDecl newtype) {
-        if (TypeArgumentInstantiation.ListFromClass(newtype, udt.TypeArgs)
-            .Any(argument => NeedsTypeDescriptor(argument.Formal) && NeedsInstanceTypeDescriptor(argument.Actual))) {
+        if (newtype.Witness != null && Options.Get(CommonOptionBag.ExtendedNewtypeBases) &&
+            TypeArgumentInstantiation.ListFromClass(newtype, udt.TypeArgs)
+              .Any(argument => NeedsTypeDescriptor(argument.Formal) && NeedsInstanceTypeDescriptor(argument.Actual))) {
           return "the default requires a per-instance type descriptor";
         }
         return PrototypeDefaultProblem(newtype.ConcreteBaseType(udt.TypeArgs),

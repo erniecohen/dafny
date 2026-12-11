@@ -42,7 +42,7 @@ function nativeDefaults() {
     },
     Generic: class {
       constructor(rtd) {
-        if (!rtd || this.Flag !== false || this.Empty.length !== 0 || this.Factory().length !== 0 ||
+        if (!rtd || this.Flag !== false || this.Empty.length !== 0 || this.Factory().length !== 0 || !this.Number.isZero() ||
             !_dafny.areEqual(this.Phantom, B.Phantom.Default(_dafny.Seq))) {
           throw new Error('generic prototype default or native descriptor prefix missing');
         }

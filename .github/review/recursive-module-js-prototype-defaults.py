@@ -130,7 +130,8 @@ module Negative {
         invalid = write('invalid-' + label + '.dfy', producer_text.replace(
             '    var Empty: seq<T>', '    var Empty: seq<T>\n    var Unsafe: ' + field).replace(
             '  datatype Token = Token(flag: bool)', '  datatype Token = Token(flag: bool)\n  ' + declarations))
-        errors = run('invalid-' + label, 'translate js', [invalid], ['--no-verify'], 3)
+        flags = ['--no-verify'] + (['--extended-newtype-bases'] if label == 'generic-newtype' else [])
+        errors = run('invalid-' + label, 'translate js', [invalid], flags, 3)
         assert 'require shareable prototype defaults' in errors and diagnostic in errors, errors
     inherited = write('invalid-inherited-array.dfy', producer_text.replace(
         'trait Storage extends object { var Inherited: bool }',

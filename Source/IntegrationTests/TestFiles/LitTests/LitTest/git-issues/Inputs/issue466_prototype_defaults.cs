@@ -14,7 +14,7 @@ namespace NativeDefaults {
   }
   public partial class Generic<T> {
     public Generic(Dafny.TypeDescriptor<T> rtd) {
-      if (Flag || Empty.Count != 0) throw new System.Exception("generic defaults missing");
+      if (Flag || Empty.Count != 0 || !Number.IsZero) throw new System.Exception("generic defaults missing");
     }
   }
 }
@@ -34,7 +34,7 @@ namespace RefinedDefaults {
   }
   public partial class Generic<T> {
     public Generic(Dafny.TypeDescriptor<T> rtd) {
-      if (Flag || Empty.Count != 0) throw new System.Exception("generic defaults missing");
+      if (Flag || Empty.Count != 0 || !Number.IsZero) throw new System.Exception("generic defaults missing");
     }
   }
 }
