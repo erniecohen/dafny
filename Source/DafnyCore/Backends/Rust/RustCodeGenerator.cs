@@ -166,6 +166,9 @@ namespace Microsoft.Dafny.Compilers {
           var sourcePath = facades.FirstOrDefault(entry => entry.Value == path).Key ?? path;
           foreach (var storage in nativeStorageClasses.Where(name => name.StartsWith(sourcePath + "::", StringComparison.Ordinal))) {
             var typeName = storage[(sourcePath.Length + 2)..];
+            if (typeName.Contains("::", StringComparison.Ordinal)) {
+              continue;
+            }
             // Path factoring runs after publication and may introduce a use of
             // the impl's self type. The explicit native import already owns that
             // name; retaining both uses would define it twice.

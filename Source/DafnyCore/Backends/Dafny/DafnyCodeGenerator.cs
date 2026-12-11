@@ -586,10 +586,14 @@ namespace Microsoft.Dafny.Compilers {
       var parameter = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
         GenType(instantiatedType), Sequence<DAST._IAttribute>.Empty);
       var context = thisContext;
-      thisContext = null;
-      var inherited = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
-        GenType(field.Type), Sequence<DAST._IAttribute>.Empty);
-      thisContext = context;
+      DAST.Formal inherited;
+      try {
+        thisContext = null;
+        inherited = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+          GenType(field.Type), Sequence<DAST._IAttribute>.Empty);
+      } finally {
+        thisContext = context;
+      }
       var signature = setter ? DAST.CallSignature.create_CallSignature(
         Sequence<DAST.Formal>.FromElements(parameter), Sequence<DAST.Formal>.FromElements(inherited)) :
         DAST.CallSignature.create_CallSignature(Sequence<DAST.Formal>.Empty, Sequence<DAST.Formal>.Empty);
