@@ -21,5 +21,5 @@ Translation was aborted because errors were found
 Dafny program verifier did not attempt verification
 
 Dafny program verifier did not attempt verification
-git-issue-466-js-extern-constructor.dfy(3,57): Error: JavaScript recursive groups' native constructors require imported instance fields; generated instance storage is not yet supported
+git-issue-466-js-extern-constructor.dfy(3,57): Error: JavaScript recursive groups' native constructors require shareable prototype defaults: the default may contain mutable reference storage
 Translation was aborted because errors were found

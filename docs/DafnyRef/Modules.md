@@ -1266,13 +1266,24 @@ that a later stage would have to reject:
   concrete refinements support native constructors: generated calls pass type
   descriptors followed by non-ghost arguments. This includes require-based group
   members. Partial extern classes use generated subclasses. They may use Dafny
-  constructor bodies, or native constructors when their compiled instance
-  fields are declared directly and imported. Native constructors receive type
-  descriptors followed by non-ghost arguments; the generated subclass forwards those arguments to its
-  native base and supplies generated methods. Native bases must defer calls into
-  generated members until initialization completes. Generated instance storage
-  (including inherited compiled fields, even when marked `extern`) and mixing
-  native constructors with Dafny constructor bodies remain unsupported.
+  constructor bodies or native constructors. A class may combine them only when
+  it declares a bodiless nullary extern constructor: Dafny-bodied allocation
+  passes the descriptor prefix without native arguments. Native constructors receive
+  type descriptors followed by non-ghost arguments; the generated subclass
+  forwards those arguments to its native base and supplies generated methods.
+  With native constructors, shareable Dafny field defaults are installed as
+  non-enumerable, writable prototype properties after all translated classes are
+  defined. This includes generated direct and inherited backing fields. Native
+  `super(...)` reads see these defaults, and native writes create instance
+  properties that are preserved. Explicit Dafny constructor assignments execute
+  afterward and take precedence. Native bases must accept the descriptor-only
+  allocation declared by that nullary constructor when Dafny bodies are present.
+  Codatatype defaults remain unsupported. Defaults containing mutable storage
+  (such as non-null arrays), defaults requiring per-instance type descriptors and
+  witness representations that cannot be established shareable remain unsupported.
+  Nullable class and array references default to null; empty immutable collections
+  can be shared. Native bases must defer callbacks needing instance descriptors
+  until their initialization completes.
   Generated trait companion members extend the native trait object without
   replacing its identity or prototype. Native trait objects must permit generated
   companion properties. Native implementations provide forwarding
