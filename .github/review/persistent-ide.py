@@ -151,7 +151,10 @@ def run(name, overlay=text, directory=cache, extra=(), workspace=destination, do
                 if os.name == "nt":
                     process.kill()
                 else:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        pass
                 process.wait()
         events = [json.loads(line) for line in profile.read_text().splitlines()]
         tasks = [e for e in events if e.get("ev") == "result-task"]

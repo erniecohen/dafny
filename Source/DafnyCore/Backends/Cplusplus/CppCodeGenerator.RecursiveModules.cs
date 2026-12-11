@@ -14,15 +14,67 @@ partial class CppCodeGenerator {
   private ConcreteSyntaxTree recursiveBodyWr;
   private readonly List<(TopLevelDecl Declaration, List<Type> Parents, ConcreteSyntaxTree Body)> recursiveClasses = [];
 
+  // These factories belong to generated code, not to the shared runtime ABI.
+  // Capture descriptors by value, so a forwarded default never retains a receiver.
+  private bool recursiveCarrierDefaults;
+
+  // Inherited storage has no qualified factory-placement contract. Preserve its
+  // carrier-only representation and reject factory-dependent instantiations.
+  private bool UsesCarrierDefaults(TopLevelDecl declaration) => declaration is ClassDecl cls &&
+    cls.ParentTraitHeads.Any(parent => !parent.IsObjectTrait);
+
+  protected override bool NeedsTypeDescriptor(TypeParameter parameter) => base.NeedsTypeDescriptor(parameter) &&
+    (!RecursiveCompilation || parameter.Parent is not TopLevelDecl declaration || !UsesCarrierDefaults(declaration));
+  private string DefaultFactoryName(TypeParameter parameter) => "_dafny_default_" + IdName(parameter);
+  private string DefaultFactoryType(TypeParameter parameter) => "std::function<" + IdName(parameter) + "()>";
+  private string DefaultFactoryFormals(IEnumerable<TypeParameter> parameters) => string.Join(", ",
+    parameters.Where(NeedsTypeDescriptor).Select(tp => "[[maybe_unused]] " + DefaultFactoryType(tp) + " " + DefaultFactoryName(tp)));
+
+  private string DefaultFactoryCapture(Type type) {
+    var parameters = new HashSet<TypeParameter>();
+    void Collect(Type current) {
+      var normalized = current.NormalizeExpandKeepConstraints();
+      if (normalized is UserDefinedType { ResolvedClass: TypeParameter parameter } && NeedsTypeDescriptor(parameter)) {
+        parameters.Add(parameter);
+      }
+      foreach (var argument in normalized.TypeArgs) { Collect(argument); }
+    }
+    if (!recursiveCarrierDefaults) { Collect(type); }
+    return "[" + string.Join(", ", parameters.OrderBy(IdName, StringComparer.Ordinal).Select(tp => DefaultFactoryName(tp) + " = " + DefaultFactoryName(tp))) + "]";
+  }
+
+  private string DefaultFactoryActuals(TopLevelDecl declaration, List<Type> arguments, ConcreteSyntaxTree writer, IOrigin origin) =>
+    string.Join(", ", TypeArgumentInstantiation.ListFromClass(declaration, arguments)
+      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Select(ta => TypeDescriptor(ta.Actual, writer, origin)));
+
+  private bool SupportsConstrainedDefaultFactories(Type type) {
+    if (type.NormalizeExpand() is not UserDefinedType udt) { return type is SeqType or SetType or MapType; }
+    // Trait and opaque views transport type arguments without introducing default storage.
+    if (udt.ResolvedClass is TraitDecl or AbstractTypeDecl) { return true; }
+    if (udt.ResolvedClass is NewtypeDecl { NativeType: not null }) { return true; }
+    if (udt.ResolvedClass is DatatypeDecl datatype &&
+        datatype.InvariantTypeDecl is not { WitnessKind: SubsetTypeDecl.WKind.Compiled }) { return true; }
+    // An actual's default matters only when its receiving formal requests (0).
+    // Keep this test per argument: another formal may legitimately need a factory.
+    return TypeArgumentInstantiation.ListFromClass(udt.ResolvedClass, udt.TypeArgs)
+      .All(ta => !ta.Formal.Characteristics.HasCompiledValue ||
+        !RequiresConstrainedDefaultDescriptor(ta.Actual) ||
+        udt.ResolvedClass is ClassDecl && NeedsTypeDescriptor(ta.Formal));
+  }
+
   private bool RequiresConstrainedDefaultDescriptor(Type type) {
     var normalized = type.NormalizeExpandKeepConstraints();
+    // The empty sequence carrier default does not consult element defaults.
+    if (normalized is SeqType) { return false; }
     // A retained datatype wrapper carries its checked default in its own constructor.
     // Erasing it to its field type would lose that default without a descriptor.
     if (normalized is UserDefinedType { ResolvedClass: InvariantTypeDecl { Owner: DatatypeDecl datatype } }) {
       return DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, datatype, out _) ||
         type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor);
     }
-    return normalized is UserDefinedType {
+    return normalized is UserDefinedType { ResolvedClass: TypeParameter parameter } && NeedsTypeDescriptor(parameter) ||
+      normalized.IsArrayType && normalized.IsNonNullRefType ||
+      normalized is UserDefinedType {
       ResolvedClass: SubsetTypeDecl { WitnessKind: SubsetTypeDecl.WKind.Compiled } or
         NewtypeDecl { WitnessKind: SubsetTypeDecl.WKind.Compiled }
     } || type.TypeArgs.Any(RequiresConstrainedDefaultDescriptor);
@@ -104,13 +156,20 @@ partial class CppCodeGenerator {
       body.WriteLine("throw std::logic_error(\"invalid datatype destructor\");");
     }
     var grounding = dt.GetGroundingCtor();
-    bodies.WriteLine(template);
-    if (dt.InvariantTypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } invariant) {
-      var invariantType = UserDefinedType.FromTopLevelDecl(dt.Origin, invariant);
-      bodies.WriteLine("{0}::{1}() : {0}({2}) {{}}", self, name, DefaultValue(invariantType, bodies, dt.Origin));
-    } else {
-      bodies.WriteLine("{0}::{1}() : {0}(create_{2}({3})) {{}}", self, name, grounding.GetCompileName(Options),
-        string.Join(", ", grounding.Formals.Where(f => !f.IsGhost).Select(f => DefaultValue(f.Type, bodies, f.Origin))));
+    // Keep the existing carrier-only C++ constructor available for native code.
+    // Dafny defaults use the explicit grounding factory with source descriptors.
+    recursiveCarrierDefaults = true;
+    try {
+      bodies.WriteLine(template);
+      if (dt.InvariantTypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } invariant) {
+        var invariantType = UserDefinedType.FromTopLevelDecl(dt.Origin, invariant);
+        bodies.WriteLine("{0}::{1}() : {0}({2}) {{}}", self, name, DefaultValue(invariantType, bodies, dt.Origin));
+      } else {
+        bodies.WriteLine("{0}::{1}() : {0}(create_{2}({3})) {{}}", self, name, grounding.GetCompileName(Options),
+          string.Join(", ", grounding.Formals.Where(f => !f.IsGhost).Select(f => DefaultValue(f.Type, bodies, f.Origin))));
+      }
+    } finally {
+      recursiveCarrierDefaults = false;
     }
     bodies.NewBlock(template + " bool " + self + "::operator==(const " + self + "& other) const")
       .WriteLine("return data == other.data || data->value == other.data->value;");

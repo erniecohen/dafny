@@ -6,5 +6,5 @@ module {:extern} A {
 module B { import A function G(): int { A.F() } }
 abstract module Mid refines A { }
 module {:extern} Final refines Mid {
-  class T ... { var GeneratedStorage: int }
+  class T ... { var GeneratedStorage: array<int> }
 }
