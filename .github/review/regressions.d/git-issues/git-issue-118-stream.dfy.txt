@@ -1,0 +1,2 @@
+# Verification result streams are validated before a terminal result is published (https://github.com/erniecohen/dafny/issues/118).
+git-issues/git-issue-118-stream.dfy

@@ -322,8 +322,8 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch builds against that fork's release `v3.5.5+review.dcd726f6`, whose
-packages have the version `3.5.5-review.dcd726f6`.  The release carries them with
+This branch builds against that fork's release `v3.5.5+review.1f559969`, whose
+packages have the version `3.5.5-review.1f559969`.  The release carries them with
 their sha256 sums, and its `REVIEW.md` says what the fork changes and how its
 version is computed.  Besides that fix, it brings:
 
@@ -384,10 +384,10 @@ version is computed.  Besides that fix, it brings:
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.dcd726f6`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.1f559969`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.dcd726f6`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.1f559969`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -434,6 +434,56 @@ check.  Its release note is `docs/dev/news/241-boogie-cache-background.feat`.
 **To build this branch, run `sh Scripts/fetch-boogie-packages.sh` once first.**
 CI does so in every job that builds.
 
+The move from `dcd726f6` to `a38b89f9` adopts
+[erniecohen/boogie#14](https://github.com/erniecohen/boogie/pull/14).
+Pass `--boogie "/typeEncoding:m /monomorphicSharedLiterals:1"` to preserve the
+existing shared Boolean constants during monomorphization. Their built-in Boolean
+type needs no instantiation. Passification can then recognize equal incoming
+definite-assignment trackers at joins. This adds no axiom, assumption or asserted
+fact. It defaults to 0, retains ordinary cloning for other expressions, and is
+ignored by the arguments and predicates encodings. It is opt-in because changing
+proof contexts and names can increase as well as decrease solver costs.
+The prover-interface option inventory includes `CoreOptions.MonomorphicSharedLiterals`.
+
+The complete commit range between those release tags is:
+
+- `83733108`: split canonical map rows by native result sort
+  ([erniecohen/boogie#12](https://github.com/erniecohen/boogie/pull/12));
+- `7b17437c`: revert that split
+  ([erniecohen/boogie#13](https://github.com/erniecohen/boogie/pull/13));
+- `32b013b1`: add the opt-in shared-Boolean policy, its controls and documentation
+  ([erniecohen/boogie#14](https://github.com/erniecohen/boogie/pull/14)).
+
+The intermediate `5d9897bc` release was withdrawn because the split's apparent
+benefit came from renaming later symbols, rather than useful instantiations of
+the split rows, and the renaming also caused resource regressions. PR 13 explains
+the renaming controls. Its revert restores the entire `Source` tree of the
+`dcd726f6` release. The `a38b89f9` release retains that revert: its map-encoding
+source is identical to `dcd726f6`. The shared-Boolean policy changes only the
+monomorphizer and its option interface; it does not reintroduce the map-row split.
+The regression is `git-issues/git-issue-281-shared-literals.dfy`; the release note
+is `docs/dev/news/281-shared-literals.feat`.
+
+The move from `a38b89f9` to `76ad65b4` adopts
+[erniecohen/boogie#16](https://github.com/erniecohen/boogie/pull/16):
+`CheckerPool.Release(Program)`, which makes the idle checkers last set up for a program
+forget it and drop their prover's managed context, including the VC variables the
+translator keeps for every program it has translated.  The solver process is sent nothing
+and gets the same commands with or without a release.  It adds no option and changes no
+output.  `Compilation.ClearModuleCache` calls it once a module is reported, so that a
+one-shot run does not keep every finished module alive through the checkers
+([#241](https://github.com/erniecohen/dafny/issues/241), F4).  The complete commit range
+between those release tags is:
+
+- `6a393d66`: CI on self-hosted runners, skipping draft pull requests
+  ([erniecohen/boogie#15](https://github.com/erniecohen/boogie/pull/15)); no product file;
+- `a93a02c8`: `CheckerPool.Release(Program)`, its tests and documentation
+  ([erniecohen/boogie#16](https://github.com/erniecohen/boogie/pull/16)).
+
+The regressions are `MemoryReleaseTests` and
+`git-issues/github-issue-241-release-verified-modules.dfy`; the release note is
+`docs/dev/news/241-memory-release.fix`.
+
 ## Tests, release notes and the manual
 
 Each fix after the first has a follow-up commit, as in upstream's pull
@@ -476,7 +526,7 @@ eight Dafny fixes for every test under `dafny0` to `dafny4`, `git-issues` and
 `logger` (run with the C# backend only).
 
 The Boogie fix changes how much work some proofs take.  Upstream's harness was
-run for it on the tests named in `.github/review/regressions` only, not on every
+run for it on the tests named in `.github/review/regressions.d/` only, not on every
 test.  There it cost one proof in `dafny4/GHC-MergeSort.dfy`, which was already
 dear, and `cf5c56e` repairs it with one assertion, as upstream's own fix for #6366
 added hints to that file.  In the suite, at its resource limit, it moves the
@@ -588,21 +638,30 @@ requests to upstream, which branch from `master`, never carry it.
 `.github/workflows/review.yml` replaces upstream's workflows on this branch and
 on `dev`, which exercise every compiler backend.  On this branch it fetches the
 Boogie packages, builds Dafny, runs the programs of Dafny's own test suite that
-verify (under `LitTest/dafny0` to `dafny4` and `git-issues`) at a resource limit
+verify (under `LitTest/dafny0` to `dafny4`, `git-issues` and `hofs`) at a resource limit
 of 16,000,000 with Z3 5.1.0, taken from Z3's public GitHub release by checksum,
 and reports each program's verdict.  It verifies Dafny's standard library,
 `Source/DafnyStandardLibraries`, as the library's Makefile's `verify` target does,
 once with Z3 5.1.0 and once with the Z3 that the tree's own tests expect (4.12.1 on
-this branch), and reports each declaration's verdict.  It also runs the tests named in `.github/review/regressions` in
+this branch), and reports each declaration's verdict.  It also runs the tests named in `.github/review/regressions.d/` in
 upstream's own harness.  On a tag it attaches self-contained binaries for `linux-x64` and `osx-arm64`
 to a GitHub release, with their sha256 sums.  The `osx-arm64` binary and the release
-itself are built on the self-hosted Apple-silicon pool (label `mac-studio`).
+itself are built on the self-hosted Apple-silicon pool (label `fork-ci`); Linux x64
+is cross-published there, with Linux execution qualified downstream.
 The framework-dependent build, artifact reports and portable regression tests
 also use this pool, together with JavaScript runtime tests, resolver matrix and unit tests,
 finite-support controls, statement-expression controls and verification-batch controls. The test `dafny0/CoinductiveProofs.dfy` declares macOS
 unsupported because its expected resource counts differ, so it stays in a
-separate hosted Linux job. `.github/review/regression-filter.py` partitions the
-standing manifest without dropping or duplicating entries. Every
+separate Linux job that is explicitly skipped until a Linux self-hosted runner is
+available. `.github/review/regression-filter.py` partitions the
+standing manifest without dropping or duplicating entries. Each test has its own
+fragment under `.github/review/regressions.d/`, mirroring its path relative to
+`TestFiles/LitTests/LitTest` with `.txt` appended. The fragment contains that one
+test path (or harness class selector), optionally with comments and blank lines.
+Independent test additions therefore do not edit a shared list or allocate sequence numbers. Fragments are
+read in sorted path order for deterministic filters; the harness receives an OR
+filter, so manifest order does not prescribe test execution order. The separate
+`regressions-linux` list still selects the Linux partition. Every
 self-hosted job has an explicit repository/event guard: only pushes, manual
 runs, or pull requests whose head repository is `erniecohen/dafny` are admitted.
 
@@ -1128,24 +1187,27 @@ changes, and every verdict and resource count is as before.  The option does not
 resolver, and the regression runs under both.  The regression is
 `git-issues/github-issue-88.dfy`; the release note is `docs/dev/news/88.feat`.
 
-Two neighbouring cases needed no change to the product, only regressions.  With
-`--modular-termination`, the added parent meets the existing rules where a new declaration would:
+Two neighbouring cases needed no change to the product, only regressions. Under the default
+trait-extension termination rules, also selected explicitly by `--modular-termination`,
+the added parent meets the existing rules where a new declaration would:
 the bound of an inherited member that becomes an override is compared with the parent's, an
 inherited call that the new overrides put on a cycle is checked, and an inherited member that
 becomes an implementation of a member of another module that has no bound must be a leaf
 (`git-issues/github-issue-88-modular-termination.dfy`, each case beside a one-module control with
-the same verdict).  One case is open, and it does not need this option:
-[issue 493](https://github.com/erniecohen/dafny/issues/493).  A member that has no bound of its
-own and gets one in a refining module, here from the added parent, keeps the calls of its
-inherited body unchecked against that bound, and a program proves `false` with it.  The base
-line has the same gap where a refinement turns an abstract type into a class that extends a
-trait.  Datatypes, codatatypes and newtypes keep the grammar they had,
+the same verdict). The fix for [issue 493](https://github.com/erniecohen/dafny/issues/493)
+also checks an inherited body's calls against a bound acquired from an added parent, even
+when its local call-graph component is unchanged. `git-issues/github-issue-88-inherited-bounds.dfy`
+covers that route under both resolvers, with the default and explicit modular rules; the legacy
+elision makes its `WouldBeBad` method prove `false` again. Compiled generic diamonds, inherited
+constructors, fields and default methods, and parents added directly to a class are covered by
+`git-issues/github-issue-88-runtime.dfy` for C# and JavaScript, with a failing false control.
+These regressions change no product file. Datatypes, codatatypes and newtypes keep the grammar they had,
 `datatype D extends S ...`, which needs no option, and the same default-on fixes cover the parents
 they add: override checks at inherited members, termination, name capture, the cardinality
 admission, and trait axioms under `--inherited-trait-axioms`
 (`git-issues/github-issue-88-value-types.dfy`).  The legacy resolver has no conversion from a
-datatype or a newtype to a trait, so the cases that upcast run under the new resolver only.  Not
-covered: member invariants, whose option is not in this line yet.
+datatype or a newtype to a trait, so the cases that upcast run under the new resolver only.
+Member invariants use the inherited-conjunct checks described in the member-invariant implementation.
 
 ## Comparing crossed component types ([issue 47](https://github.com/erniecohen/dafny/issues/47))
 
@@ -1196,7 +1258,7 @@ had been rewritten to the broken output when dependency-local translation became
 now lists the declarations again, as 4.11.0 did.  Its kind is **no effect on
 verification**: the translator does nothing for these declarations, the solver input of each of the
 four tests is byte-identical with and without the change, under both resolvers, and so is compiled
-output.  The four tests are now in `.github/review/regressions`; the release note is
+output.  The four tests are now in `.github/review/regressions.d/`; the release note is
 `docs/dev/news/441.fix`.  The fifth test of the issue, `dafny0/Superposition.legacy.dfy`, is left
 to [issue 436](https://github.com/erniecohen/dafny/issues/436).
 
@@ -1380,8 +1442,8 @@ The regression is `git-issues/github-issue-106.dfy` with its inputs; the release
 
 ## Copying imports ([issue 107](https://github.com/erniecohen/dafny/issues/107))
 
-`--copy-imports` is an opt-in feature: stage 4 of the refinement design draft
-([pull request 401](https://github.com/erniecohen/dafny/pull/401), sections 3.2, 3.3 and 3.5).  It adds one
+`--copy-imports` is an opt-in feature: stages 4 and 5 of the refinement design draft
+([pull request 401](https://github.com/erniecohen/dafny/pull/401), sections 3.2 to 3.5).  It adds one
 declaration, `import [opened] X := Q` with an optional export suffix, which gives the importing
 module `M` a copy of `Q` named `X`.  With the option off, the parser does not accept the
 declaration, and nothing else in this change is reached.
@@ -1410,8 +1472,34 @@ error for a written-out refinement.
 `X` (which would give `M'` the types of `M.X`) but declares a new copying import of the same
 module, with the same export suffix.  That module is not a declaration of the program's module
 graph, so `M'` resolves it itself, before its own declarations, and hands its signature to the
-program with its own.  A redeclaration of `X` in `M'` is an error.  The same holds for each
-further refinement.
+program with its own. `M'` may instead rebind `X` with `import X := Q2`, where `Q2` is the
+previous copied target or refines it transitively. The test is against the preceding step, so a
+later rebinding cannot go backwards or sideways in the target's refinement chain. An alias,
+abstract import, literal module or other declaration is rejected: it would lose the freshness
+that inherited distinctness proofs require. The new import must keep `opened` and every
+explicitly named export set, and may add export sets.
+
+The inherited code of the importing module is not verified again, so what the rebound copy may
+change must be checked.  The inherited-name check of issue 410 checks the inherited text against
+the rebound copy; in particular, an abstract type made into a datatype cannot turn an inherited
+pattern variable into a constructor.  The override check of issue 404 is made again for each
+inherited class that extends a trait of the copy, so a specification that the new target
+strengthens is checked, and a trait member that it adds must be implemented.  Under
+`--member-invariants` (issue 105), the new target may add invariants to a type of the copy.  The
+verifier treats a rebinding as it treats an abstract import bound to a refinement
+(`BindsAbstractImport` in `BoogieGenerator.InheritedInvariants.cs`): at an inherited site that
+converts to a type of the copy, only the conjuncts of the first declaration that the type refines
+are taken as checked, and the others are checked.  That is conservative.  It is the only verifier
+change; no axiom or assumption is added.  With the option off the parser still rejects copying
+imports, so none of this is reached.
+
+The rebinding regression is `git-issues/git-issue-107-rebind.dfy`, with accepted chains, fresh
+identities, nested and opened copies, export sets, generic declarations, an implemented inner
+abstract import, rejected bindings and captures, a trait member that the new target adds, and
+failing identity and vacuity controls under both resolvers.  Its input
+`git-issue-107-rebind-invariants.dfy` has counterexamples for invariants that the new target adds
+(also through a nested rebound copy) and for strengthened trait specifications, with positive and
+vacuity controls.  Its release note is `docs/dev/news/107-rebind.feat`.
 
 *What is deliberately unknown.*  An abstract import `import A : B` inside `Q` stands for an
 unknown refinement of `B`.  Each copy gets a signature of its own for it, so nothing relates
@@ -1512,3 +1600,65 @@ and failed downcast, newtype-constraint and argument-constraint checks. It runs
 with and without additional axioms and member invariants.
 These are regression additions only: the verifier implementation, axioms and
 options are unchanged. The release note is `docs/dev/news/472.fix`.
+
+## Trait receivers in visible newtype checks (https://github.com/erniecohen/dafny/issues/516)
+
+Under `--consistent-obligation-checks`, the visible newtype-constraint check
+adapted a boxed trait receiver as if only a type parameter could need unboxing.
+Substituting that receiver into an integer constraint then produced a Boogie
+type error. Visible constraints and member invariants now share a representation
+adapter that unboxes any source modeled as a box before substituting the value
+into the base constraint. This also repairs trait-to-newtype casts with actual
+member invariants. A boxed source must satisfy base membership before
+the numeric constraint is checked; a true constraint alone cannot establish that
+the box contains an integer. Its kind is **weakens only**: it retains the
+constraint checks and adds the required base check, with no new fact, axiom or
+trusted assumption. With consistent obligation checks and member invariants
+off, translation is unchanged. The hidden `--legacy-boxed-newtype-obligations`
+option restores the old lowering, including its missing base check, for migration
+and comparison. This option is necessary for the membership repair: even when
+the constraint is `true`, the old lowering accepts a trait value without evidence
+that its representation belongs to the newtype's base type.
+
+`git-issues/git-issue-516.dfy` covers the reported program, inhabited round trips,
+constants with several result types, and real and bitvector bases.
+`git-issue-516-controls.dfy` retains failing constraints, downcasts without
+membership, and reachable false assertions. The legacy resolver's existing
+rejection of these general-newtype conversions is retained too.
+`git-issue-516-representation.dfy` checks a datatype behind the same trait as an
+unconstrained integer newtype; its downcasts must fail even though the newtype
+constraint is true. The release
+note is `docs/dev/news/516.fix`. `git-issue-516-member-invariants.dfy` covers
+inherited and local member invariants, a round-trip witness, and failing
+downcasts, constraints, invariants and a reachable false assertion.
+
+## Implementation resource totals
+
+The repair for https://github.com/erniecohen/dafny/issues/659 widens Dafny's
+implementation log entries and live/cached IDE aggregates to 64-bit integers.
+JSON and text logs, CLI performance summaries (including rounding), and
+`measure-complexity` sum per-batch counts in that type too. Per-batch counts,
+verification conditions, outcomes and output field names are unchanged.
+Synthetic-statistic unit and IDE tests cross `int.MaxValue` without requiring
+billions of solver steps. Driving the overflow with a real-solver lit test
+would require a costly and solver-sensitive workload, so the boundary cases
+are unit tests of the aggregation and reporting paths. Real-verifier controls
+separately retain successful proofs and rejection of `assert false`.
+
+This line adopts [the released Boogie fix](https://github.com/erniecohen/boogie/releases/tag/v3.5.5%2Breview.1f559969),
+from [the companion pull request](https://github.com/erniecohen/boogie/pull/17).
+The move from `76ad65b4` to `1f559969` widens Boogie's task and sequential
+implementation totals, including their text/XML consumers. Per-batch resource
+counts and solver commands retain their existing types and meanings. The
+14 package digests in `Scripts/boogie-packages.sha256` are the release's
+published `SHA256SUMS`; the fetch script checks the downloaded packages against
+them. `Source/DafnyCore/DafnyCore.csproj` and `dotnet-tools.json` select
+`3.5.5-review.1f559969`.
+
+The release tag contains `a996d624` (job admission, CI only), `86f643c0`
+(the resource-total repair and its tests), and `11a0df7b` (job time limits,
+CI only), after the preceding release.
+
+The dependency changes no command-line or prover option input. The provenance
+comment in `docs/dev/design/241-option-audit.tsv` records the adopted version;
+the complete option-inventory test checks that all classifications still match.

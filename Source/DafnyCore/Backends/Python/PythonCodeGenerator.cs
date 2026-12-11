@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using DafnyCore.Backends.Python;
 using DafnyCore.Options;
 using JetBrains.Annotations;
@@ -12,8 +13,46 @@ namespace Microsoft.Dafny.Compilers {
 
   class PythonCodeGenerator : SinglePassCodeGenerator {
 
+    protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
+      ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var width = expression.IntegerBitwiseWidth.Value;
+      var name = ((FunctionCallExpr)expression.E.Resolved).Function.Name;
+      var operands = expression.IntegerBitwiseOperands.ToList();
+      var variables = operands.Select(_ => ProtectedFreshId("_integerBitwise")).ToList();
+      var x = variables[0];
+      var y = variables.Last();
+      var mask = $"((1 << {width}) - 1)";
+      // Python integers preserve every source bit, regardless of nativeType.
+      // Mask only the operations that can introduce digits outside the word.
+      var operation = name switch {
+        "andNat" => $"{x} & {y}",
+        "orNat" => $"{x} | {y}",
+        "xorNat" => $"{x} ^ {y}",
+        "notNat" => $"(~{x}) & {mask}",
+        "shlNat" => $"0 if {y} >= {width} else ({x} << {y}) & {mask}",
+        "shrNat" => $"0 if {y} >= {width} else {x} >> {y}",
+        "rolNat" => $"{x} if {y} == 0 or {y} == {width} else " +
+          $"(({x} << {y}) & {mask}) | ({x} >> ({width} - {y}))",
+        "rorNat" => $"{x} if {y} == 0 or {y} == {width} else " +
+          $"({x} >> {y}) | (({x} << ({width} - {y})) & {mask})",
+        // bin/count is available on every supported Python version (including
+        // versions before int.bit_count), and source operands are nonnegative.
+        "popNat" => $"bin({x}).count('1')",
+        _ => throw new InvalidOperationException("unexpected integer bitwise reference")
+      };
+      // Arguments are evaluated once in source order, outside the lambda's
+      // scope. Its fresh parameters also avoid capturing caller locals.
+      wr.Write($"(lambda {string.Join(", ", variables)}: {operation})(");
+      for (var i = 0; i < operands.Count; i++) {
+        if (i != 0) { wr.Write(", "); }
+        EmitExpr(operands[i], inLetExprBody, wr, wStmts);
+      }
+      wr.Write(")");
+    }
+
     private bool PythonModuleMode;
     private string PythonModuleName;
+    private bool HasRecursiveGroups;
 
     public PythonCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
       var pythonModuleName = Options.Get(PythonBackend.PythonModuleNameCliOption);
@@ -29,9 +68,168 @@ namespace Microsoft.Dafny.Compilers {
 
     // Key: Fully-qualified module name with python-module-name/outer-module
     // Value: Dafny-generated Python module name without python-module-name/outer-module
-    // This separation is used to identify nested extern modules,
-    //   which currently cannot be used with python-module-name/outer-module.
+    // Ordinary dotted extern imports retain their package restriction. Foreign
+    // recursive-group bindings instead use the separately qualified lazy tree.
     private readonly Dictionary<string, string> Imports = new Dictionary<string, string>();
+    private readonly HashSet<string> ForeignImports = new();
+
+    private sealed class ForeignImport {
+      public string Path;
+      public readonly SortedDictionary<string, ForeignImport> Children = new(StringComparer.Ordinal);
+
+      public string Expression() => $"_dafny_lazy_module({(Path == null ? "None" : JsonSerializer.Serialize(Path))}, " +
+        "{" + string.Join(", ", Children.Select(child => $"{JsonSerializer.Serialize(child.Key)}: {child.Value.Expression()}")) + "})";
+    }
+
+    private sealed class GroupEmission {
+      public ConcreteSyntaxTree File;
+      public readonly Dictionary<TopLevelDecl, ConcreteSyntaxTree> Declarations = new();
+      public readonly Dictionary<ModuleDefinition, ConcreteSyntaxTree> Modules = new();
+    }
+
+    private readonly Dictionary<RecursiveModuleGroup, GroupEmission> Groups = new();
+
+    // Python foreign inputs replace a complete module, rather than individual members.
+    // Keep that interface outside the group's generated implementation file.
+    private bool IsForeignGroupModule(ModuleDefinition module) =>
+      module.RecursiveGroup != null && (!ProgramResolver.ShouldCompile(module) || module.IsExtern(Options) ||
+        module.TopLevelDecls.Any(declaration => !ProgramResolver.ShouldCompile(declaration) || declaration.IsExtern(Options) ||
+          declaration is TopLevelDeclWithMembers type && type.Members.Any(member =>
+            !ProgramResolver.ShouldCompile(member) || member.IsExtern(Options))));
+
+    protected override bool ShouldCompileModule(Program program, ModuleDefinition module) {
+      var shouldCompile = !IsForeignGroupModule(module) && base.ShouldCompileModule(program, module);
+      if (shouldCompile && module.RecursiveGroup is { } group && !Groups.ContainsKey(group)) {
+        // A foreign sibling can follow the first generated member. Register this group's
+        // foreign interfaces before its import snapshot, after lower dependencies are emitted.
+        foreach (var sibling in GroupMembers(group).Where(IsForeignGroupModule)) {
+          DependOnModule(program, sibling, null, null);
+        }
+      }
+      return shouldCompile;
+    }
+
+    // These identities depend on module names, not source-file positions or archive layout.
+    private static List<ModuleDefinition> GroupMembers(RecursiveModuleGroup group) =>
+      group.Members.Select(member => member.ModuleDef).OrderBy(member => member.FullDafnyName, StringComparer.Ordinal).ToList();
+
+    // Foreign names can be dotted import paths; a generated member names the implementation file.
+    private string GroupFileName(RecursiveModuleGroup group) =>
+      "_dafny_group_" + PublicModuleIdProtect(GroupMembers(group).First(module => !IsForeignGroupModule(module)).GetCompileName(Options));
+
+    protected override string IdName(TopLevelDecl declaration) {
+      var name = base.IdName(declaration);
+      return declaration.EnclosingModuleDefinition.RecursiveGroup is { } group
+        ? $"_module{GroupMembers(group).IndexOf(declaration.EnclosingModuleDefinition)}_{name}"
+        : name;
+    }
+
+    private ConcreteSyntaxTree DeclarationWriter(TopLevelDecl declaration, ConcreteSyntaxTree writer) {
+      if (declaration.EnclosingModuleDefinition.RecursiveGroup is not { } group) {
+        return writer;
+      }
+      var declarations = Groups[group].Declarations;
+      if (!declarations.TryGetValue(declaration, out var result)) {
+        result = new ConcreteSyntaxTree();
+        declarations.Add(declaration, result);
+      }
+      return result;
+    }
+
+    protected override void EmitFooter(Program program, ConcreteSyntaxTree wr) {
+      foreach (var (group, emission) in Groups) {
+        var foreign = GroupMembers(group).Any(IsForeignGroupModule);
+        var exports = emission.Modules.Keys.ToDictionary(module => module,
+          _ => new List<(string Public, string Implementation)>());
+        var emitted = new HashSet<TopLevelDecl>();
+        void Emit(TopLevelDecl declaration) {
+          if (!emission.Declarations.ContainsKey(declaration) || !emitted.Add(declaration)) {
+            return;
+          }
+          if (declaration is TopLevelDeclWithMembers type) {
+            foreach (var parent in type.ParentTraitHeads) {
+              Emit(parent);
+            }
+          }
+          emission.File.Append(emission.Declarations[declaration]);
+          emission.File.WriteLine();
+
+          // Keep ordinary module-qualified names available to clients and separate compilation.
+          var wrapper = emission.Modules[declaration.EnclosingModuleDefinition];
+          var modulePrefix = PythonModuleMode ? PythonModuleName + "." : "";
+          var import = $"from {modulePrefix}{GroupFileName(group)} import ";
+          void Export(string implementation, string name) {
+            if (foreign) {
+              exports[declaration.EnclosingModuleDefinition].Add((name, implementation));
+            } else {
+              wrapper.WriteLine($"{import}{implementation} as {name}");
+            }
+          }
+          Export(IdName(declaration), base.IdName(declaration));
+          if (declaration is DatatypeDecl datatype) {
+            foreach (var ctor in datatype.Ctors.Where(ctor => !ctor.IsGhost)) {
+              Export($"{IdName(datatype)}_{ctor.GetCompileName(Options)}", $"{base.IdName(datatype)}_{ctor.GetCompileName(Options)}");
+            }
+          }
+        }
+        foreach (var declaration in emission.Declarations.Keys
+                   // Companion bodies defer their references until invocation. Defining
+                   // them first lets foreign class initialization call ready functions.
+                   .OrderBy(declaration => foreign && declaration is DefaultClassDecl ? 0 : 1)
+                   .ThenBy(declaration => declaration.EnclosingModuleDefinition.FullDafnyName, StringComparer.Ordinal)
+                   .ThenBy(declaration => declaration.GetCompileName(Options), StringComparer.Ordinal)) {
+          Emit(declaration);
+        }
+        if (foreign) {
+          foreach (var (module, names) in exports) {
+            EmitEarlyGroupExports(group, names, emission.Modules[module]);
+          }
+          // Wrappers imported reentrantly took a snapshot of a partial group.
+          // Complete their ordinary namespaces without importing new wrappers.
+          var modules = ProtectedFreshId("_dafny_modules");
+          emission.File.WriteLine("from sys import modules as {0}", modules);
+          foreach (var (module, names) in exports) {
+            if (names.Count == 0) {
+              continue;
+            }
+            var path = (PythonModuleMode ? PythonModuleName + "." : "") + PublicModuleIdProtect(module.GetCompileName(Options));
+            var bindings = emission.File.NewBlockPy($"if \"{path}\" in {modules}:");
+            foreach (var (name, implementation) in names) {
+              bindings.WriteLine("{0}[\"{1}\"].__dict__[\"{2}\"] = {3}", modules, path, name, implementation);
+            }
+          }
+          emission.File.WriteLine("del {0}", modules);
+        }
+      }
+    }
+
+    private void EmitEarlyGroupExports(RecursiveModuleGroup group,
+      List<(string Public, string Implementation)> names, ConcreteSyntaxTree wrapper) {
+      var path = (PythonModuleMode ? PythonModuleName + "." : "") + GroupFileName(group);
+      // Install lookup before entering the implementation. Reentrant foreign imports
+      // may ask for declarations that have finished, but never receive placeholders.
+      var lookup = wrapper.NewBlockPy("def __getattr__(name):");
+      lookup.WriteLine("import builtins");
+      lookup.WriteLine("from importlib import import_module");
+      lookup.WriteLine("exports = {{{0}}}", names.Comma(pair => $"\"{pair.Public}\": \"{pair.Implementation}\""));
+      lookup.NewBlockPy("if name not in exports:").WriteLine("raise builtins.AttributeError(name)");
+      var implementationModule = ProtectedFreshId("_dafny_module");
+      lookup.WriteLine("{0} = import_module(\"{1}\")", implementationModule, path);
+      var unavailable = lookup.NewBlockPy($"if exports[name] not in {implementationModule}.__dict__:");
+      unavailable.WriteLine("raise builtins.AttributeError(\"Python recursive-group initialization needs an unfinished generated declaration: \" + name + \"; foreign initialization must defer this callback\")");
+      lookup.WriteLine("return builtins.getattr({0}, exports[name])", implementationModule);
+      // Preserve eager group initialization and ordinary bindings where available.
+      // A wrapper imported during class creation must not demand unfinished exports.
+      var importer = ProtectedFreshId("_dafny_import");
+      var implementation = ProtectedFreshId("_dafny_implementation");
+      wrapper.WriteLine("from importlib import import_module as {0}", importer);
+      wrapper.WriteLine("{0} = {1}(\"{2}\")", implementation, importer, path);
+      foreach (var (name, internalName) in names) {
+        wrapper.NewBlockPy($"if \"{internalName}\" in {implementation}.__dict__:")
+          .WriteLine("{0} = {1}.{2}", name, implementation, internalName);
+      }
+      wrapper.WriteLine("del {0}, {1}", importer, implementation);
+    }
 
     public override IReadOnlySet<Feature> UnsupportedFeatures => new HashSet<Feature> {
       Feature.SubsetTypeTests,
@@ -90,6 +288,7 @@ namespace Microsoft.Dafny.Compilers {
       , "zip"
     };
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      HasRecursiveGroups = program.RawModules().Any(module => module.RecursiveGroup != null);
       wr.WriteLine($"# Dafny program {program.Name} compiled into Python");
       if (Options.IncludeRuntime) {
         EmitRuntimeSource("DafnyRuntimePython", wr);
@@ -145,33 +344,46 @@ namespace Microsoft.Dafny.Compilers {
         if (!module.CanCompile() || !available.Contains(module) || visited.Contains(module)) {
           return;
         }
-        if (!active.Add(module)) {
+        var unit = module.RecursiveGroup is { } group
+          ? GroupMembers(group).Where(available.Contains).ToList()
+          : new List<ModuleDefinition> { module };
+        if (unit.Any(active.Contains)) {
           Reporter.Error(MessageSource.Compiler, module.Origin,
             "Python compilation dependencies contain a cycle through module '{0}' after applying replacements", module.Name);
           cyclic = true;
           return;
         }
+        foreach (var member in unit) {
+          active.Add(member);
+        }
 
         void VisitDependency(ModuleDefinition dependency) {
           if (dependency != null) {
-            Visit(program.Replacements.GetValueOrDefault(dependency, dependency));
+            dependency = program.Replacements.GetValueOrDefault(dependency, dependency);
+            if (module.RecursiveGroup == null || module.RecursiveGroup != dependency.RecursiveGroup) {
+              Visit(dependency);
+            }
           }
         }
 
-        foreach (var declaration in module.TopLevelDecls) {
-          if (declaration is AliasModuleDecl alias) {
-            VisitDependency(alias.Dereference());
-          } else if (declaration is LiteralModuleDecl literal) {
-            VisitDependency(literal.ModuleDef);
+        foreach (var member in unit) {
+          foreach (var declaration in member.TopLevelDecls) {
+            if (declaration is AliasModuleDecl alias) {
+              VisitDependency(alias.Dereference());
+            } else if (declaration is LiteralModuleDecl literal) {
+              VisitDependency(literal.ModuleDef);
+            }
+          }
+          // A replacement's implementation edge points back to its own compiled module.
+          if (member.Implements is { Kind: ImplementationKind.Refinement } refinement) {
+            VisitDependency(refinement.Target.Def);
           }
         }
-        // A replacement's implementation edge points back to its own compiled module.
-        if (module.Implements is { Kind: ImplementationKind.Refinement } refinement) {
-          VisitDependency(refinement.Target.Def);
+        foreach (var member in unit) {
+          active.Remove(member);
+          visited.Add(member);
+          ordered.Add(member);
         }
-        active.Remove(module);
-        visited.Add(module);
-        ordered.Add(module);
       }
 
       foreach (var module in modules) {
@@ -186,9 +398,25 @@ namespace Microsoft.Dafny.Compilers {
       var pythonModuleName = PythonModuleMode ? PythonModuleName + "." : "";
 
       moduleName = PublicModuleIdProtect(moduleName);
+      if (module.RecursiveGroup is { } group) {
+        if (!Groups.TryGetValue(group, out var emission)) {
+          emission = new GroupEmission { File = wr.NewFile($"{GroupFileName(group)}.py") };
+          Groups.Add(group, emission);
+          // Import dependencies below the group, before registering its members. Siblings
+          // share this file and use its local names, so they never import each other.
+          EmitImports(null, null, emission.File, includeDefaultModule: false);
+          foreach (var sibling in GroupMembers(group).Where(sibling => !IsForeignGroupModule(sibling))) {
+            var siblingName = PublicModuleIdProtect(sibling.GetCompileName(Options));
+            Imports.Add(pythonModuleName + siblingName, siblingName);
+          }
+        }
+        emission.Modules.Add(module, wr.NewFile($"{moduleName}.py"));
+        // Declarations are collected separately and emitted in parent-before-child order.
+        return new ConcreteSyntaxTree();
+      }
       // Nested extern modules should be written inside a folder
       var file = wr.NewFile($"{moduleName.Replace(".", "/")}.py");
-      EmitImports(moduleName, pythonModuleName, file);
+      EmitImports(moduleName, pythonModuleName, file, includeDefaultModule: !HasRecursiveGroups);
       return file;
     }
 
@@ -201,6 +429,13 @@ namespace Microsoft.Dafny.Compilers {
       // even if this module is not using module mode
       var translatedRecord = program.Compilation.AlreadyTranslatedRecord;
       translatedRecord.OptionsByModule.TryGetValue(module.FullDafnyName, out var moduleOptions);
+      if (moduleOptions == null && IsForeignGroupModule(module)) {
+        // Older producer records omit wholly foreign members. Recover their package
+        // from a compiled sibling when that record has no dedicated row.
+        moduleOptions = GroupMembers(module.RecursiveGroup)
+          .Select(sibling => translatedRecord.OptionsByModule.GetValueOrDefault(sibling.FullDafnyName))
+          .FirstOrDefault(options => options != null);
+      }
       object dependencyModuleName = null;
       moduleOptions?.TryGetValue(PythonBackend.PythonModuleNameCliOption.Name, out dependencyModuleName);
       if (dependencyModuleName is string && !string.IsNullOrEmpty((string)dependencyModuleName)) {
@@ -212,6 +447,18 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       var dependencyCompileName = IdProtect(module.GetCompileName(Options));
+      if (IsForeignGroupModule(module)) {
+        // Populate UrisToCompile even for a module carrying {:compile false}.
+        base.ShouldCompileModule(program, module);
+        if (program.Compilation.UrisToCompile.Contains(module.Origin.Uri)) {
+          dependencyPythonModuleName = PythonModuleMode ? PythonModuleName + "." : "";
+        }
+        var importPath = dependencyPythonModuleName + module.GetCompileName(Options);
+        var localName = string.Join('.', module.GetCompileName(Options).Split('.').Select(PublicModuleIdProtect));
+        Imports.TryAdd(importPath, localName);
+        ForeignImports.Add(importPath);
+        return;
+      }
       // Don't import an empty module.
       // Empty modules aren't generated, so their imports aren't valid.
       if (!TranslationRecord.ModuleEmptyForCompilation(module)) {
@@ -219,7 +466,7 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    private void EmitImports(string moduleName, string pythonModuleName, ConcreteSyntaxTree wr) {
+    private void EmitImports(string moduleName, string pythonModuleName, ConcreteSyntaxTree wr, bool includeDefaultModule = true) {
       wr.WriteLine("import sys");
       wr.WriteLine("from typing import Callable, Any, TypeVar, NamedTuple");
       wr.WriteLine("from math import floor");
@@ -227,10 +474,16 @@ namespace Microsoft.Dafny.Compilers {
       wr.WriteLine();
       // Don't emit `import module_` for generated modules in the DafnyRuntimePython.
       // The DafnyRuntimePython doesn't have a module.py file, so the import isn't valid.
-      if (!(DafnyRuntimeGeneratedModuleNames.Contains(moduleName))) {
+      // In a program with groups the default module can import the group's wrappers.
+      // Import it only in the entry point, so dependencies cannot re-enter those wrappers
+      // before the implementation file has defined their exported classes.
+      if (includeDefaultModule && !(DafnyRuntimeGeneratedModuleNames.Contains(moduleName))) {
         wr.WriteLine($"import {(PythonModuleMode ? PythonModuleName + "." + DafnyDefaultModule : DafnyDefaultModule)} as {DafnyDefaultModule}");
       }
       foreach (var module in Imports) {
+        if (ForeignImports.Contains(module.Key)) {
+          continue;
+        }
         if (module.Value.Contains(".")) {
           // This code branch only applies to extern modules. (ex. module {:extern "a.b.c"})
           // If module.Value has `.`s in it, it is a nested extern module.
@@ -284,6 +537,47 @@ namespace Microsoft.Dafny.Compilers {
           wr.WriteLine($"import {module.Key} as {module.Value}");
         }
       }
+      var foreignRoots = new ForeignImport();
+      foreach (var module in Imports.Where(module => ForeignImports.Contains(module.Key))) {
+        var node = foreignRoots;
+        foreach (var segment in module.Value.Split('.')) {
+          if (!node.Children.TryGetValue(segment, out var child)) {
+            child = new ForeignImport();
+            node.Children.Add(segment, child);
+          }
+          node = child;
+        }
+        node.Path = module.Key;
+      }
+      // An ordinary acyclic owner can share a namespace prefix with foreign
+      // group children. Preserve its exports when replacing that prefix binding.
+      foreach (var module in Imports.Where(module => !ForeignImports.Contains(module.Key))) {
+        var node = foreignRoots;
+        foreach (var segment in module.Value.Split('.')) {
+          if (!node.Children.TryGetValue(segment, out node)) {
+            break;
+          }
+        }
+        if (node != null) {
+          node.Path ??= module.Key;
+        }
+      }
+      if (foreignRoots.Children.Count > 0) {
+        // Resolve foreign exports on first use, after generated class definitions
+        // and wrapper exports are available. Native module objects remain cached by
+        // Python's ordinary importer; exported classes and callables are not copied.
+        var factory = wr.NewBlockPy("def _dafny_lazy_module(path, children):");
+        var proxy = factory.NewBlockPy("class Module:");
+        var lookup = proxy.NewBlockPy("def __getattribute__(self, name):");
+        lookup.NewBlockPy("if name in children:").WriteLine("return children[name]");
+        lookup.NewBlockPy("if path is None:").WriteLine("raise AttributeError(name)");
+        lookup.WriteLine("from importlib import import_module");
+        lookup.WriteLine("return getattr(import_module(path), name)");
+        factory.WriteLine("return Module()");
+        foreach (var root in foreignRoots.Children) {
+          wr.WriteLine($"{root.Key} = {root.Value.Expression()}");
+        }
+      }
       if (moduleName != null) {
         wr.WriteLine();
         wr.WriteLine($"# Module: {moduleName}");
@@ -309,12 +603,13 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateClass(string moduleName, bool isExtern, string/*?*/ fullPrintName,
       List<TypeParameter> typeParameters, TopLevelDecl cls, List<Type> superClasses, IOrigin tok, ConcreteSyntaxTree wr) {
+      wr = DeclarationWriter(cls, wr);
       var realSuperClasses = superClasses?.Where(trait => !trait.IsObject).ToList() ?? [];
       var baseClasses = realSuperClasses.Any()
         ? $"({realSuperClasses.Comma(trait => TypeName(trait, wr, tok))})"
         : "";
       var name = IdName(cls);
-      var methodWriter = wr.NewBlockPy(header: $"class {IdProtect(name)}{baseClasses}:");
+      var methodWriter = wr.NewBlockPy(header: $"class {name}{baseClasses}:");
 
       var relevantTypeParameters = typeParameters.Where(NeedsTypeDescriptor).ToList();
       var args = relevantTypeParameters.Comma(tp => tp.GetCompileName(Options));
@@ -344,7 +639,8 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters,
       TraitDecl trait, List<Type> superClasses, IOrigin tok, ConcreteSyntaxTree wr) {
-      var methodWriter = wr.NewBlockPy(header: $"class {IdProtect(name)}:");
+      wr = DeclarationWriter(trait, wr);
+      var methodWriter = wr.NewBlockPy(header: $"class {IdName(trait)}:");
       // Avoids problems with member-less traits 
       if (trait is TraitDecl tr && tr.Members.All(m => m.IsGhost || !m.IsStatic)) {
         methodWriter.WriteLine("pass");
@@ -397,7 +693,8 @@ namespace Microsoft.Dafny.Compilers {
         return null;
       }
 
-      var DtT = IdProtect(dt.GetCompileName(Options));
+      wr = DeclarationWriter(dt, wr);
+      var DtT = IdName(dt);
 
       var baseClasses = dt.ParentTypeInformation.UniqueParentTraits().Any()
         ? $"({dt.ParentTypeInformation.UniqueParentTraits().Comma(trait => TypeName(trait, wr, dt.Origin))})"
@@ -529,7 +826,9 @@ namespace Microsoft.Dafny.Compilers {
 
     private string DtCtorDeclarationName(DatatypeCtor ctor, bool full = false) {
       var dt = ctor.EnclosingDatatype;
-      return $"{(full ? dt.GetFullCompileName(Options) : IdProtect(dt.GetCompileName(Options)))}_{ctor.GetCompileName(Options)}";
+      var local = !IsForeignGroupModule(dt.EnclosingModuleDefinition) &&
+        (!full || dt.EnclosingModuleDefinition.RecursiveGroup is { } group && group == enclosingModule?.RecursiveGroup);
+      return $"{(local ? IdName(dt) : dt.GetFullCompileName(Options))}_{ctor.GetCompileName(Options)}";
     }
 
     protected IClassWriter DeclareType(TopLevelDecl d, SubsetTypeDecl.WKind witnessKind, Expression witness, ConcreteSyntaxTree wr) {
@@ -878,6 +1177,13 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private string FullName(TopLevelDecl decl) {
+      if (IsForeignGroupModule(decl.EnclosingModuleDefinition)) {
+        return string.Join('.', decl.EnclosingModuleDefinition.GetCompileName(Options).Split('.').Select(PublicModuleIdProtect)
+          .Append(base.IdName(decl)));
+      }
+      if (decl.EnclosingModuleDefinition.RecursiveGroup is { } group && group == enclosingModule?.RecursiveGroup) {
+        return IdName(decl);
+      }
       var segments = new List<string> { IdProtect(decl.GetCompileName(Options)) };
       if (decl.EnclosingModuleDefinition != enclosingModule) {
         segments = decl.EnclosingModuleDefinition.GetCompileName(Options).Split('.').Select(PublicModuleIdProtect).Concat(segments).ToList();

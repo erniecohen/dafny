@@ -1,0 +1,3 @@
+
+Dafny program verifier did not attempt verification
+Error: module 'A' is in a recursive module group; recursive module groups are not supported for target 'dfy': the DAST pretty printer is not implemented and the backend has no execution pipeline

@@ -1,0 +1,156 @@
+
+Dafny program verifier finished with 18 verified, 0 errors
+
+Dafny program verifier finished with 11 verified, 0 errors
+git-issue-374-finite-collection-results.dfy(20,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(26,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(32,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(38,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(44,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(50,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(55,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(61,43): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(81,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(82,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 2 verified, 10 errors
+git-issue-374-finite-collection-results.dfy(20,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(20,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(20,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(26,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(26,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(26,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(32,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(32,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(32,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(38,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(38,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(38,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(44,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(44,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(44,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(50,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(50,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(50,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(55,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(55,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(55,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(61,43): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(61,43): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(54,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(61,43): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(55,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(67,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(67,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(67,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(72,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(72,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(72,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(81,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(81,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(81,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(82,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results.dfy(82,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 35 errors
+git-issue-374-finite-collection-results-negative.dfy(7,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(12,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(17,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(22,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(27,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(32,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(37,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(42,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(47,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(53,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(57,9): Error: function precondition could not be proved
+git-issue-374-finite-collection-results-negative.dfy(64,1): Error: assertion might not hold
+git-issue-374-finite-collection-results-negative.dfy(71,1): Error: assertion might not hold
+git-issue-374-finite-collection-results-negative.dfy(78,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 14 errors
+git-issue-374-finite-collection-results-negative.dfy(7,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(12,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(17,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(22,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(27,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(32,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(37,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(42,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(47,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(53,24): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-finite-collection-results-negative.dfy(57,9): Error: function precondition could not be proved
+git-issue-374-finite-collection-results-negative.dfy(64,1): Error: assertion might not hold
+git-issue-374-finite-collection-results-negative.dfy(71,1): Error: assertion might not hold
+git-issue-374-finite-collection-results-negative.dfy(78,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 14 errors
+
+Dafny program verifier did not attempt verification
+0 2 1
+
+Dafny program verifier did not attempt verification
+0 2 1

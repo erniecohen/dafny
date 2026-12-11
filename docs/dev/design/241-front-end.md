@@ -382,7 +382,137 @@ peak RSS, and must not raise it beyond the K-window baseline by more than `W·B�
 
 F1-2's dry run is the first deliverable. It measures `f` and `c_m` before any concurrency exists.
 
+### 2.7 As implemented
+
+F1 shipped as one change, `--translation-workers N`, after history-free translation (#285, #393) had
+already landed. That change runs each module's translation in its own `ModuleNamingScope`
+(`Resolver/ModuleNamingScope.cs`), opened by `BoogieGenerator.DoTranslation`. The scope is
+thread-static, and every name and counter that §2.2 found shared is routed through it. A
+module's names are then a function of that module alone. Two consequences follow:
+
+- **The relocate-after-the-fact overlay and the journal are not needed.** The scope *is* the
+  overlay. Names are module-scoped from the start, not provisional placeholders patched at
+  commit, so there is nothing to replay. N = 1 and N > 1 produce the same names because they
+  run the same code with the same scope.
+- **What stays ordered is small.** The commit cursor of §2.3 survives as a per-pipeline chain of
+  tickets in `VerificationPreparationPipeline`. A call takes its ticket synchronously, before
+  its first `await`, so tickets follow the caller's order, which is the module window's
+  canonical order. Commit k (the capture callback, that is `--bprint`) runs only after commit
+  k − 1 has completed or failed. Diagnostics need no new buffer: the CLI module window already
+  defers each module's diagnostics and publishes them in canonical order (T14).
+
+Admission follows §2.4. A translation starts when none is running, or when fewer than N are
+running and `GC.GetTotalMemory + (#translating)·B̂ < budget`. Here B̂ is the running mean of the
+bytes a finished translation allocated, and the budget is `--verification-module-window-memory`
+(otherwise half the available memory). Boogie preparation of up to N modules runs after the
+commit. Because the window admits the modules, `--translation-workers` has an effect only with
+`--verification-module-window` ≥ 2. It composes with `--resolution-threads`, which runs
+earlier, and with `--translation-cache`, whose table serializes lookups under its own lock and
+whose results commit through the same cursor.
+
+The rows of §2.2, rechecked on the implementation:
+
+| Row | Disposition |
+|---|---|
+| T1 | Privatized: `NonglobalVariable`/`LocalVariable` unique names go through the scope |
+| T2–T4 | Privatized: `FreshIdGenerator.Scoped` gives each scope its own generator per shared generator, with the module prefix |
+| T5 | Privatized: `Label` ids go through the scope |
+| T6 | Privatized: `LetExpr` desugarings are stored in the scope |
+| T7 | Privatized: `AssertLabel.E` is stored in the scope |
+| T8 | Privatized: each module gets its own `ProofDependencyManager`, and ids are `id{prefix}{n}` with the scope's counter |
+| T9 | Privatized with T8: the manager is per module |
+| T10 | Locked: `VisibilityScope.VisibleInScope` reads and writes its memo under the scope's lock |
+| T11 | Thread-local: `Type.ResetScopes()` runs first in every translation, on its own large-stack thread |
+| T12 | Privatized: `FuelSetting` saved contexts are stored in the scope |
+| T13 | Read only: translation reads each module's own `TranslationInputs.Bitwidths` |
+| T14 | Ordered by the module window's per-module deferral |
+| T15 | Eligibility: a verbose log level falls back to one worker |
+| T16 | Eligibility: any non-default plugin falls back to one worker |
+| T17 | Benign idempotent caches; scoped names (`SanitizedName`, compile names) go through the scope. Exercised by the stress schedules |
+| T18, T19, T21 | Read only, or per translator |
+| T20 | Benign; exercised by the stress schedules |
+| T22, B2 | Eligibility: debug information falls back to one worker |
+| B1 | Eligibility: a type encoding other than `Arguments`, or printed AST ids, falls back |
+| B3 | Proxy names reach only type-error messages, which a verified Dafny translation never produces |
+| B4 | Boogie caches widths 0–127 only; the pipeline fills that cache once, under its lock, before the first parallel translation. Wider widths get a new object on every call, serial or not |
+| B6 | Not reachable: Dafny never emits `{:pool}` |
+| B7 | Eligibility: Boogie print and trace options fall back; `--bprint` is the ordered commit |
+| B5, B8–B12 | None needed |
+| `/verifySnapshots` | Eligibility: falls back (checksums and snapshot state are process history) |
+
+The hidden option `--translation-workers-stress S` delays each translation's start: S = −1 makes
+each group of four admitted translations finish in reverse order, and a positive S draws random
+delays. `git-issues/github-issue-241-translation-workers.dfy` compares the output and every
+module's Boogie text at N = 1, 2 and 4 under both kinds of schedule. Its vacuity control reads
+the profile: a translation finished before an earlier one, so translations overlapped, and the
+commits appear in ticket order. Its negative controls cover the fallback (`/typeEncoding:m`) and
+the rejected configurations.
+
+Printed Boogie text omits tokens, and error locations come from them. Under the stress option,
+the profile's `translate` span also records a digest of the Dafny source location of every node
+of the module's Boogie graph. Tokens that are not Dafny origins are left out: Boogie's printer
+resets the token of every node it prints, including singletons such as `Expr.True` and
+`Type.Bool` (T20), so another module's preparation changes them. The digests found two more
+shared writes, issue 569. The witness check of a constraint that does not mention its bound
+variable set the origin of the declaration's own constraint, which its importers translate; the
+check now clones such a constraint. The termination check of an `iset` component set the Dafny
+origin of the shared literal `Expr.False`; it now makes a fresh literal. Over the 452
+multi-module lit programs, the digests at N = 1 and N = 4 then agree, and
+`git-issues/github-issue-569-witness-race.dfy` compares them at N = 1, 2 and 4 under both kinds
+of schedule.
+
+### 2.8 Single-worker follow-up: translation graph copying
+
+Every uncached translation also materializes a private Boogie graph before preparation.
+Removing that copy would change the fresh node identities and identity-derived expression
+hashes on which solver emission depends. The opt-in `--optimize-translation-copy` instead
+reduces its reflection work, including with one translation worker. It uses a cached open
+delegate for `MemberwiseClone` and generates a field-copy routine per runtime type.
+
+The equivalence argument is local: allocate the same shallow copy, allocate the same fresh
+node identity, enter it in the same reference map, traverse fields in the existing order,
+then recompute immutable expression hashes. Each generated field operation performs the
+same read, recursive copy and write. A statically known primitive, enum, string, decimal,
+big-number value, URI or runtime type can be assigned directly because `Copy` returns it
+unchanged. Other fields, including tokens, still recurse; `CanVerifyOrigin` must bind to the
+current resolved program. Collections and unsupported-type rejection are unchanged.
+Generated delegates retain metadata only, never a program. Unsupported generation and
+runtimes without dynamic code support use reflection.
+
+The option is wired through ordinary translation, cold and warm in-process translation
+caches, their bypass path, and persistent translation recording. Unit controls require the
+selected copier to run, private inherited and readonly fields to copy, distinct node IDs,
+preserved aliases and hashes, current-symbol rebinding, and unsupported metadata rejection.
+The paired real-solver regression compares Boogie bytes, raw SMT, diagnostics and per-VC
+obligations and resources with the default under both resolvers, additional axioms and the
+translation cache. Its positive lemma must pass and its false assertion must fail.
+
 ---
+
+### 2.8 Ready module verification
+
+`--ready-module-verification` is an experimental hidden, default-off follow-up to F1.
+It requires `--translation-workers` and `--verification-module-window` greater than one,
+and an explicitly fresh solver per proof (`--boogie /restartProver`). It removes two
+ordering dependencies: an unfinished earlier translation need not block a later module's
+capture and preparation, and an unprepared earlier module need not block a ready module's
+proof-task submission. Submission remains ordered within each module.
+
+This relies on F1's private translation state and eligibility guards. Captures remain
+mutually exclusive and happen before their own module's preparation; the CLI writes each
+module to its own Boogie file. The existing module window still bounds admission and
+publishes results and diagnostics in canonical order. A module's submission queue is
+released together with its reported translation, including between position-filter batches.
+Neither obligations nor axioms change. Fresh solver histories prevent submission order
+from becoming solver-history input; equality controls compare complete per-proof SMT
+streams, assertion maps, verdicts and resource counts, together with Boogie text.
+
+The performance decision distinguishes translation and preparation from proof-task SMT
+generation. A preparation-only probe must count the prepared work before suppressing its
+execution; its empty solver log is no proof result. Acceptance also needs independent
+real-solver positive and false-assertion controls. Removing either ordering barrier must
+be observable in a held-predecessor control. Reduced readiness latency alone does not
+establish an end-to-end verification speedup.
 
 ## 3. F2 — Parallel module resolution (D8)
 
@@ -731,6 +861,191 @@ C ∈ {4, 8, 16} decides whether one process saturates the machine.
 | F4-2 | Change 3 (Boogie PR plus adoption) | ~60 + repin | low |
 | F4-3 | Change 4, after F1-2 (needs the commit cursor) | ~300 | medium |
 | F4-M | Heap-snapshot measurement of `A_clone`, `A_res`, `A_cache`, `A_body`, `B_m`, `T_m` and checker retention, in a workflow | ~200 | — |
+
+### 5.3 As implemented and the remaining measurement boundary
+
+PR #562 implements F4-1, F4-2 and F4-3. One-shot CLI compilations discard the parsed clone and
+do not retain parser or resolver caches for another edit. Reported modules release their idle
+Boogie checkers, using the adopted `CheckerPool.Release` API, and window slots discard their
+reported symbol state. `--release-verified-modules` additionally detaches method and iterator
+bodies, with a throwing hook for a later read. These are shipped changes, not pending items.
+
+F4-M's heap points and dump-collection workflow shipped with front-end profiling (#259).
+`.github/review/retention-profile.py run` adds a sequential paired experiment for the body-release
+option to the workflow's `std-heap` job. For example, after building Dafny:
+
+```sh
+python3 .github/review/retention-profile.py run --dafny Binaries/Dafny \
+  --project Source/DafnyStandardLibraries/src/Std/dfyconfig.toml \
+  --windows 1 4 --reps 3 --cores 2 --out work/body-release
+```
+
+The output directory must be new. Each pair checks the child exit, diagnostics and every module's
+Boogie text. It requires complete forced-GC observations, translation/report coverage, finished
+verification tasks and an actual body release. `comparison.json` records signed live-heap deltas
+at matching reporting points. Its decision compares the **final** live-heap difference with 10%
+of baseline peak process RSS, obtained from `wait4` in bytes. Earlier points at K > 1 can contain
+different modules still in flight; their deltas are descriptive and are never summed. Raw profiles,
+Boogie files, output and process accounting remain beside the decision for review. The lit control
+uses a real solver, checks Boogie, diagnostics and per-VC outcomes/resource counts, and retains a
+false assertion. No-op resource counts are never used as the real-solver equality oracle.
+
+**Decision boundary.** This experiment uses the no-op solver and forced full collections. A `go`
+or `no-go` applies only to that instrumented workload. A below-threshold body-release difference
+does not justify another F4 implementation, and does not rescind the already shipped releases.
+It says nothing about `A_clone` or idle solver contexts, which one-shot runs already release.
+The live-heap difference is not root-exclusive `A_body`, and is not an observed reduction in peak
+RSS. Type tables from `dotnet-gcdump report` likewise do not establish root ownership. Attribution
+of `A_res`, `A_cache`, `B_m` and `T_m` still needs analysis of the saved heap graph; it must not be
+inferred from the sum of type sizes or labeled complete by this experiment. Measurements from
+private runs stay outside this document.
+
+#### Observed heap-graph cuts
+
+The opt-in offline analyzer `.github/review/heap-retention.py` reads existing
+`.gcdump` files with a pinned version of the collector's graph reader. For example:
+
+```sh
+python3 .github/review/heap-retention.py -- --self-test
+python3 .github/review/heap-retention.py --work work/retention-roots -- \
+  work/capture.gcdump '^Microsoft.Dafny.Program$' '^Microsoft.Dafny.ModuleResolver$'
+```
+
+Each regular expression selects **all rooted nodes** with matching collector type
+names. `ReachableBytes` counts their union of descendants. `RetainedBytes` is the
+rooted heap size minus the size still reachable from the synthetic GC root when
+the selected nodes are blocked. It includes the selected nodes' shallow sizes.
+`SharedBytes` is the difference: bytes reachable through the selection that also
+have an unblocked root path. A collective cut can retain more than the sum of
+individual cuts, while nested selections must not double-count descendants.
+These quantities are not additive across selectors. To measure a union, use one
+expression with alternatives, rather than adding report rows.
+
+Reports include the input digest and intentionally exclude dump process metadata,
+addresses and root labels. Empty or unrooted selections, a cut of the synthetic
+root, sampled graphs and reachable undefined non-null nodes are rejected. The
+collector can represent a null stack target as an undefined zero-address node;
+this contributes no size or edges. The controls cover shared descendants, cycles,
+nested and collective cuts, disconnected nodes, invalid evidence and a round trip
+through the actual gcdump writer/reader, including rejection of a sampled file.
+Run `.github/review/heap-retention-mutations.py --work work/retention-mutations`
+to test the analysis boundaries sequentially.
+
+**Scope.** This is retention in the **observed graph**, not a proof that EventPipe
+captured every runtime edge. Preserve and inspect the capture log for truncation,
+event loss and collector warnings; graph closure and unit sampling multipliers
+alone cannot establish capture completeness. Collector type names can abbreviate
+nested types; a matching type is not a field-level ownership certificate. Cutting
+an owner does not establish that a supported product operation can release it.
+In particular, do not equate a program's entire reachable graph with `A_res`, add
+overlapping cache/AST cuts, or apply the 10% gate to these cuts without establishing
+capture completeness, the intended ownership boundary and the matching process
+peak. Field-level attribution of `A_res`, `A_cache`, `B_m` and `T_m` remains open.
+
+---
+
+### 5.4 Opt-in GC throughput policy
+
+`dafny verify --batch-gc` disables background collection from process startup.
+This addresses runtime work caused by allocation in translation, Boogie
+preparation, type erasure and SMT expression construction. It is hidden and off
+by default, changes neither obligation generation nor solver settings, and is
+independent of the module window and worker counts. It can reduce throughput
+costs on allocation-heavy workloads while increasing individual collection
+pauses. A runtime latency-mode switch is insufficient to reproduce startup GC
+configuration; the command-line entry point starts a child using the same host,
+runtime version, arguments and inherited standard streams, with concurrent GC
+disabled in its environment. Already-configured processes verify directly.
+
+Project binding precedes the decision, so project-only activation works. The
+parent defers preflight diagnostics and discards them only after the child starts;
+the child repeats project validation and publishes diagnostics once. It forwards
+the child's exit code and waits for cleanup on cancellation. A restart marker
+rejects an unexpectedly unconfigured child before verification instead of
+restarting indefinitely. In-process verification APIs reject the option because
+they cannot configure an initialized runtime. The default path publishes its
+preflight diagnostics and runs verification in the original process.
+
+The identity control compares complete per-module Boogie files and per-VC
+verdicts, resource counts and assertion records against the default. Profile
+manifests must show Batch only in opted-in runs, and completed nonempty task
+coverage prevents an identity check from succeeding without verification. A
+reachable false assertion still fails. Separate launcher controls exercise stdin,
+project diagnostics, restart rejection, argument preservation, child exit codes
+and cancellation cleanup. Performance measurements and runtime traces from
+private runs remain outside this document.
+
+#### Bounded parallel collection
+
+The hidden opt-in `--server-gc-memory M`, with `--batch-gc`, selects server GC
+with at most two collector heaps and an explicit managed-heap limit of M MiB.
+Zero leaves the collector policy unchanged; a positive value must be at least
+256 MiB. The limit covers GC heap commitment and bookkeeping, not total process
+memory or native solver memory (see [.NET GC configuration](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector)). The language server and ordinary verification
+keep their existing startup policy.
+
+The launcher sets both the initial and maximum collector heap counts, removes
+inherited competing per-object-heap limits, and preserves the existing host,
+runtime, arguments, streams, exit propagation and cancellation cleanup. Before
+verification the child checks the runtime's actual collector configuration: Batch
+server GC, one or two heaps, a maximum of two, the requested overall limit, and
+no overriding per-object-heap limits. A failed restart guard rejects verification.
+An already configured process verifies directly.
+
+A module window greater than one also requires an explicit
+`--verification-module-window-memory` budget. Its automatic default is half the
+memory available to the GC, which becomes half the new hard limit. Retaining
+that implicit default can introduce preparation gaps and mask the collector's
+throughput benefit. The admission budget is a scheduling threshold, not another
+heap limit; choose it separately from the GC commitment limit.
+
+The identity control compares complete Boogie text, diagnostics, assertion records,
+verdicts and per-VC resource counts. It covers default, batch-only, explicit zero,
+command-line and project activation, with fresh and pooled provers. Positive proofs
+and a reachable failing false assertion are required in every comparison. A
+`verification-gc` profile event reports the runtime heap counts and limit only
+when bounded collection was requested and its startup checks succeeded.
+
+#### Completed cache recordings
+
+The hidden, default-off `--release-cache-recordings` makes each completed task
+attempt's captured execution context forget its solver transports and releases
+the completed native split's error reporter. A transport's
+error subscription points back to its prover and its setup graph, so retaining
+only the recording transport can keep much more than its SMT strings alive.
+
+The transport list is cleared in the attempt's existing finalization path, after
+Boogie result extraction, final handshake, publication and replay validation, or
+after failure/fallback handling. The split reporter is cleared only when that
+attempt completed; the completed result already owns diagnostics, coverage and
+models, including the context needed by a counterexample. Clearing this owner reference neither modifies
+the transport nor closes a solver. A checker or pending operation that still
+needs a transport retains its own reference. Execution identity, replay status,
+mismatch quarantine, retries and publication ordering remain unchanged.
+
+Lifetime controls keep a captured context alive with a completed transport and
+an error-subscriber cycle, and keep a native split alive with its reporter. Both objects must become collectible after release,
+and must remain alive without release, including for a disabled retry. An
+incomplete attempt must retain its reporter. Existing
+transport controls cover publication, mismatched replay, quarantine and final
+handshake races. Integration controls compare complete Boogie text, per-VC
+verdicts, resources and assertion records, and persistent table keys and payloads.
+Module-report runtime ticks are the sole payload exception, as in the existing
+persistent report equality rule; they vary between fresh executions. Positive
+proofs, a fresh reachable false assertion, warm replay, independent audit and an
+explicit-false run prevent vacuous cache or identity acceptance.
+
+The recording-lifetime regression pins its baseline to `%review-z3`, the same
+solver passed to the comparison helper. An implicit `%verify` solver selects the
+harness default instead, so comparing its resource counts with the helper can
+fail even when verdicts and assertion reports match. This is a test setup
+correction, not a relaxation of the exact per-VC or cache-payload oracle; no
+recorded resource counts are regenerated. The first RUN line performs only
+verification, so the canonical verdict planner does not strip an output-path
+placeholder while leaving its option without a value. A separate RUN line
+captures the identity baseline. The reachable false assertion remains on source
+line 17, which both verdict tables must record.
+
 
 ---
 
