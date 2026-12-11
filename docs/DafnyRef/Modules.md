@@ -1208,6 +1208,10 @@ that a later stage would have to reject:
   implementations and upcast support for wholly foreign types and parent traits not
   implemented by generated class methods; an empty implementation can use a trait's
   generated default methods. Ghost fields are erased.
+  In group members and concrete refinements, mutable trait fields, trait constants without defining expressions, and generated
+  bodies with a foreign enclosing path are diagnosed before Rust lowering. Ghost
+  and non-compilable declarations remain erased; metadata-only libraries are not
+  required to emit their storage.
   Rust group programs may omit an array initializer when some dimension is zero,
   including a zero computed at runtime. All dimensions are evaluated once, in order;
   for auto-initializable elements, a runtime check halts a nonempty allocation
@@ -1296,7 +1300,9 @@ that a later stage would have to reject:
   for the linkage restrictions and qualification tests.
   C++ groups support the same runtime matrix using immutable datatype payloads,
   lazy constants, trait dispatch and GMP integers. They require C++17 and GMP
-  development files. Closed native integer newtypes may use compiled witnesses;
+  development files. Native integer newtypes without auto-initializable type
+  parameters may use compiled witnesses; type arguments remain on each companion
+  witness definition and call. Closed native newtypes are included;
   their exact native value is obtained lazily, including defaults in arrays and
   datatype fields. Constrained generic defaults and parameterized native newtype
   witnesses requiring runtime descriptors remain unsupported; see the
@@ -1332,7 +1338,10 @@ defined before classes, so foreign initialization may call their ready functions
 The called function must not demand another declaration that is still unfinished.
 Such a genuine class-definition cycle still requires foreign code to defer its
 callback. Export lookup returns the actual generated class or callable; it does
-not substitute temporary classes or change native bases.
+not substitute temporary classes or change native bases. A callback requesting a
+known but unfinished generated export raises `AttributeError` explaining that
+foreign initialization must defer the callback; unknown exports retain ordinary
+attribute lookup failure.
 
 With `--python-module-name`, place foreign files inside the producer's package.
 Dotted foreign group names retain their public spelling and resolve relative to
