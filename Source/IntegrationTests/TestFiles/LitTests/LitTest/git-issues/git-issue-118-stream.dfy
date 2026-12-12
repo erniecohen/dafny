@@ -36,4 +36,4 @@ module OtherStream {
 // A position outside every declaration selects no work and must fail the nonempty expectation.
 // RUN: %exits-with 0 %verify "%s" --filter-position :10 > "%t.empty"
 // RUN: %diff "%s.empty.expect" "%t.empty"
-// RUN: %exits-with 1 %diff "%s.part.expect" "%t.empty"
+// RUN: %exits-with 1 %diff "%t.part" "%t.empty"
