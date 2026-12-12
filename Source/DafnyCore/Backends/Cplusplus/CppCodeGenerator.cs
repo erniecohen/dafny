@@ -208,6 +208,7 @@ namespace Microsoft.Dafny.Compilers {
       headerFileWr.WriteLine("#include \"{0}\"", RecursiveCompilation ? "DafnyRecursiveRuntime.h" : "DafnyRuntime.h");
 
       this.modDeclsWr = headerFileWr.Fork();
+      recursiveAliasWr = headerFileWr.Fork();
       this.dtDeclsWr = headerFileWr.Fork();
       this.classDeclsWr = headerFileWr.Fork();
       recursiveDefaultWr = headerFileWr.Fork();
@@ -789,22 +790,26 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void DeclareSubsetType(SubsetTypeDecl sst, ConcreteSyntaxTree wr) {
-      if (RecursiveCompilation && sst.WitnessKind == SubsetTypeDecl.WKind.Compiled && sst.TypeArgs.Any(NeedsTypeDescriptor)) {
-        throw new UnsupportedFeatureException(sst.Origin, Feature.RuntimeTypeDescriptors,
-          "generic subset witnesses require a default-factory companion interface");
-      }
       if (sst.Name == "nat") {
         return;  // C++ does not support Nats
       }
 
       string templateDecl = "";
-      if (sst.Var.Type is SeqType s) {
+      if (RecursiveCompilation) {
+        // The alias binds the subset's formals, including unused and reordered ones;
+        // the carrier's type arguments need not be those formals.
+        templateDecl = DeclareTemplate(sst.TypeArgs);
+      } else if (sst.Var.Type is SeqType s) {
         templateDecl = DeclareTemplate(s.TypeArgs[0].TypeArgs);  // We want the type args (if any) for the seq-elt type, not the seq
       } else {
         templateDecl = DeclareTemplate(sst.Var.Type.TypeArgs);
       }
 
-      this.modDeclWr.WriteLine("{0} using {1} = {2};", templateDecl, IdName(sst), TypeName(sst.Var.Type, wr, sst.Origin));
+      // Every sibling's carrier is forward-declared before aliases name it.
+      var aliasWriter = RecursiveCompilation
+        ? recursiveAliasWr.NewBlock("namespace " + sst.EnclosingModuleDefinition.GetCompileName(Options))
+        : modDeclWr;
+      aliasWriter.WriteLine("{0} using {1} = {2};", templateDecl, IdName(sst), TypeName(sst.Var.Type, wr, sst.Origin));
 
       var cw = CreateClass(sst.EnclosingModuleDefinition.GetCompileName(Options), sst, wr) as ClassWriter;
       var className = clName(sst);
@@ -813,9 +818,9 @@ namespace Microsoft.Dafny.Compilers {
       if (sst.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
         if (RecursiveCompilation) {
           var witnessType = TypeName(sst.Rhs, w, sst.Origin);
-          w.WriteLine("static {0} Witness();", witnessType);
+          w.WriteLine("static {0} Witness({1});", witnessType, DefaultFactoryFormals(sst.TypeArgs));
           wr.WriteLine(DeclareTemplate(sst.TypeArgs));
-          var body = wr.NewBlock(witnessType + " " + className + InstantiateTemplate(sst.TypeArgs) + "::Witness()");
+          var body = wr.NewBlock(witnessType + " " + className + InstantiateTemplate(sst.TypeArgs) + "::Witness(" + DefaultFactoryFormals(sst.TypeArgs) + ")");
           var witness = Expr(sst.Witness, false, body);
           body.WriteLine("return {0};", witness);
         } else {
@@ -825,7 +830,8 @@ namespace Microsoft.Dafny.Compilers {
         }
       }
 
-      var wDefault = w.NewBlock(String.Format("static {0}{1} get_Default()", IdName(sst), InstantiateTemplate(sst.TypeArgs)));
+      var wDefault = w.NewBlock(String.Format("static {0}{1} get_Default({2})", IdName(sst), InstantiateTemplate(sst.TypeArgs),
+        RecursiveCompilation ? DefaultFactoryFormals(sst.TypeArgs) : ""));
       var udt = new UserDefinedType(sst.Origin, sst.Name, sst,
         sst.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp)));
       var d = TypeInitializationValue(udt, wr, sst.Origin, false, false);
@@ -1256,7 +1262,8 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) + "::Witness" + (RecursiveCompilation ? "()" : "");
+          return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) +
+            (RecursiveCompilation ? InstantiateTemplate(udt.TypeArgs) + "::Witness(" + DefaultFactoryActuals(td, udt.TypeArgs, wr, tok) + ")" : "::Witness");
         } else if (td.WitnessKind == SubsetTypeDecl.WKind.Special) {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);

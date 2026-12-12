@@ -1330,8 +1330,11 @@ that a later stage would have to reject:
   carrier defaults for unconstrained actuals. Transport through unconstrained
   generic formals, trait views and opaque signatures requests no default factory.
   Factory-dependent trait-derived instantiations, auto-initializable trait
-  parameters, generic subset-witness companions and constrained datatype-invariant
-  witnesses remain unsupported; the shared runtime ABI is unchanged. See the
+  parameters and constrained datatype-invariant witnesses remain unsupported;
+  the shared runtime ABI is unchanged.
+  Generic compiled subset-witness companions also receive these factories, keeping
+  their own type parameters even when the carrier erases them. Descriptor-dependent
+  trait inheritance remains diagnosed. See the
   [C++ compilation boundary](../dev/recursive-module-compilation.md#c-group-emission).
   The internal resolved-Dafny target (`dfy`) remains rejected because its DAST
   pretty printer is not implemented and it has no execution pipeline. These
