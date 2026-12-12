@@ -260,8 +260,8 @@ finishes, it publishes the remaining ordinary bindings to wrappers already loade
 it does not import new wrappers to do so. A wrapper reentered
 during native class initialization can therefore expose a completed companion or
 class without demanding every other export. Datatype constructor aliases use the
-same mapping. Unknown names raise `AttributeError`; a known but unfinished class
-also fails through the implementation module's ordinary attribute lookup.
+same mapping. Unknown names raise `AttributeError`; known unfinished exports
+raise the explanatory `AttributeError` described below.
 
 This admits foreign initialization callbacks that use completed declarations,
 including functions that do not depend on the unfinished class. It does not
@@ -271,6 +271,35 @@ a foreign base whose initialization demands that same unfinished class, foreign
 code must still defer the callback. This is a foreign-code initialization
 requirement, not an extra verifier assumption. Groups without foreign members
 retain their previous declaration order and eager export emission.
+
+After the companions, these groups complete generated classes whose only possible
+base is `object`, before emitting other declarations. Such a class definition only
+installs generated methods and properties: calls, constants and field defaults stay
+inside their bodies. It cannot import a foreign base or run a foreign metaclass or
+subclass hook. A later declaration can therefore import native code that calls back
+into this actual completed class, even when its module sorts after the importing
+declaration. No placeholder or replay is needed. Classes with nontrivial bases are
+excluded from this early phase; groups without foreign members keep their existing
+order.
+
+The remaining runtime rejection is emitted by `EmitEarlyGroupExports`: a known
+export absent from the implementation module raises `AttributeError` with
+`Python recursive-group initialization needs an unfinished generated declaration: <name>; foreign initialization must defer this callback`.
+Module attribute lookup is already late-bound, and foreign imports already occur
+inside that lookup. Moving an import into a function or adding another getter
+helps only when native code invokes it after the required class has finished.
+It cannot resolve a base-import cycle or a subclass hook demanding its own
+unpublished class. Python must obtain bases before constructing the class and
+bind its name after class creation; replacing either object changes identity and
+creation hooks. See the [Python class definition semantics](https://docs.python.org/3.13/reference/compound_stmts.html#class-definitions)
+and [class creation protocol](https://docs.python.org/3.13/reference/datamodel.html#creating-the-class-object).
+
+`git-issue-466-python-unfinished-callbacks.dfy` compares independent C# execution
+with Python source and package execution. Native initialization uses a completed
+base-free class from a later module, audits its public/internal identity and the
+native subclass hook, and checks unknown exports. Base-import and subclass-hook
+self cycles remain rejected. Wrong results, reachable false assertions and
+option-off cycles provide negative and exclusion controls.
 
 Ordinary builds copy foreign files supplied with `--input` using the existing
 backend convention. For package translation, place those files in the generated
@@ -795,7 +824,7 @@ boundaries include:
 | Target | Remaining boundary |
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
-| Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
+| Python | Callbacks requesting any export that is still unfinished remain rejected, including base-import and class-creation-hook cycles. Generated classes without nontrivial bases complete before foreign-base imports and are available to initialization callbacks. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; unannotated storage and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
 | C++ | Descriptor-dependent trait inheritance, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding, native newtype witnesses and generic subset-witness companions carry lazy default factories under the option. |

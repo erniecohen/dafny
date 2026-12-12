@@ -173,9 +173,12 @@ namespace Microsoft.Dafny.Compilers {
           }
         }
         foreach (var declaration in emission.Declarations.Keys
-                   // Companion bodies defer their references until invocation. Defining
-                   // them first lets foreign class initialization call ready functions.
-                   .OrderBy(declaration => foreign && declaration is DefaultClassDecl ? 0 : 1)
+                   // Companions and classes without nontrivial bases only define bodies;
+                   // their calls, constants and field defaults remain deferred. Complete
+                   // these exports before another class can import a foreign base. Never
+                   // hoist a class whose base lookup or class-creation hooks can run code.
+                   .OrderBy(declaration => !foreign || declaration is DefaultClassDecl ? 0 :
+                     declaration is ClassDecl cls && cls.ParentTraitHeads.All(parent => parent.IsObjectTrait) ? 1 : 2)
                    .ThenBy(declaration => declaration.EnclosingModuleDefinition.FullDafnyName, StringComparer.Ordinal)
                    .ThenBy(declaration => declaration.GetCompileName(Options), StringComparer.Ordinal)) {
           Emit(declaration);

@@ -1202,6 +1202,7 @@ git-issues/git-issue-466-js-trait-static-fields.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors
+git-issues/git-issue-466-python-unfinished-callbacks.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-rust-boundaries.dfy	0	6 verified, 0 errors
 git-issues/git-issue-466-rust-foreign-groups.dfy	0	19 verified, 0 errors	
 git-issues/git-issue-466-rust-foreign-storage.dfy	0	6 verified, 0 errors
