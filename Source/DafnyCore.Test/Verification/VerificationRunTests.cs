@@ -77,6 +77,28 @@ public class VerificationRunTests {
     Assert.False(next.IsComplete);
   }
 
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task ForeignFailureDoesNotThrowOrCompleteRun(bool sameIdentity) {
+    var owner = await Owner();
+    var expected = new Work(owner, new("Scope", 1));
+    var foreign = new Work(owner, sameIdentity ? expected.Source.Id : new("Foreign", 0));
+    var run = new VerificationRun(owner, [expected]);
+    var error = new InvalidOperationException("foreign worker error");
+
+    Assert.Null(Record.Exception(() => run.Fail(foreign, error)));
+    Assert.False(run.IsComplete);
+    Assert.False(run.IsVerified);
+    Assert.Empty(run.Results);
+    Assert.Empty(run.Failures);
+
+    // Ignoring foreign work must still allow the actual expected result to finish.
+    run.Complete(expected, new(VerificationOutcome.Verified));
+    Assert.True(run.IsComplete);
+    Assert.True(run.IsVerified);
+  }
+
   [Fact]
   public async Task ManifestChecksTheWholeModuleAndRequestsSelectTheirOwnWork() {
     var owner = await Owner();

@@ -1,0 +1,3 @@
+Ignore foreign verification work when recording request failures, so error handling
+cannot itself throw or complete unrelated work. Add controls for late CLI completion
+updates and require position-filtered stream tests to verify a nonempty selection.
