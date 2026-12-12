@@ -77,9 +77,14 @@ public class PersistentTranslationOptionClassesTest(ITestOutputHelper output) {
       await File.WriteAllTextAsync(Path.Combine(directory.FullName, "prelude-a.bpl"), shipped);
       await File.WriteAllTextAsync(Path.Combine(directory.FullName, "prelude-b.bpl"), shipped + "\n// another prelude\n");
       var run = 0;
-      // The pinned solver, when it is present, so that the module-results environment is identified.
-      var solver = Path.Combine(Root(), "Binaries", "z3", "bin", "z3-5.1.0");
-      var solverArgs = File.Exists(solver) ? new[] { "--solver-path", solver } : [];
+      // Use the pinned solver copied alongside the test assembly, just as the other solver-backed
+      // unit tests do. Falling back to the default solver can make the results environment
+      // ineligible, hiding fields that only its frozen prover options distinguish.
+      var solver = Path.Combine(AppContext.BaseDirectory, "z3", "bin",
+        "z3-5.1.0" + (OperatingSystem.IsWindows() ? ".exe" : ""));
+      Assert.True(File.Exists(solver),
+        "Install the pinned Z3 5.1.0 in Binaries/z3/bin before building DafnyDriver.Test; this audit requires real module-results keys.");
+      var solverArgs = new[] { "--solver-path", solver };
       // The digests of the options alone that verify reports before it resolves anything, and the
       // keys module M is then looked up under (null when the module is translated afresh).
       async Task<(Dictionary<string, string> Model, Dictionary<string, string?>? Keys)?> Digests(IEnumerable<string> extra) {
@@ -117,6 +122,13 @@ public class PersistentTranslationOptionClassesTest(ITestOutputHelper output) {
         output.WriteLine(string.Join(' ', args) + "\n" + writer);
         return null;
       }
+
+      // Fail on a broken fixture before interpreting unavailable results keys as option behavior.
+      // Some individual samples intentionally disable caching, so their model fallback below
+      // remains necessary; the ordinary invocation must have an eligible environment.
+      var baseline = await Digests([]);
+      Assert.True(baseline is { } ready && ready.Keys != null && ready.Keys["results"] != null,
+        "The pinned solver must produce an eligible module-results environment before auditing option classes.");
 
       var observedKeys = 0;
       var observedResultKeys = 0;
