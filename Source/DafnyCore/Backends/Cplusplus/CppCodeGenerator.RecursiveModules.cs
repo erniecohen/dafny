@@ -12,6 +12,7 @@ partial class CppCodeGenerator {
   private ConcreteSyntaxTree recursiveDefaultWr;
   private ConcreteSyntaxTree recursiveHashWr;
   private ConcreteSyntaxTree recursiveBodyWr;
+  private ConcreteSyntaxTree recursiveAliasWr;
   private readonly List<(TopLevelDecl Declaration, List<Type> Parents, ConcreteSyntaxTree Body)> recursiveClasses = [];
 
   // These factories belong to generated code, not to the shared runtime ABI.
@@ -48,6 +49,14 @@ partial class CppCodeGenerator {
       .Where(ta => NeedsTypeDescriptor(ta.Formal)).Select(ta => TypeDescriptor(ta.Actual, writer, origin)));
 
   private bool SupportsConstrainedDefaultFactories(Type type) {
+    if (type.NormalizeExpandKeepConstraints() is UserDefinedType {
+        ResolvedClass: SubsetTypeDecl { WitnessKind: SubsetTypeDecl.WKind.Compiled } subset
+      } subsetType) {
+      // A subset companion receives its own factories; its erased carrier still
+      // has to satisfy the existing storage restrictions (notably inherited fields).
+      var carrier = subset.RhsWithArgument(subsetType.TypeArgs);
+      return !carrier.TypeArgs.Any(RequiresConstrainedDefaultDescriptor) || SupportsConstrainedDefaultFactories(carrier);
+    }
     if (type.NormalizeExpand() is not UserDefinedType udt) { return type is SeqType or SetType or MapType; }
     // Trait and opaque views transport type arguments without introducing default storage.
     if (udt.ResolvedClass is TraitDecl or AbstractTypeDecl) { return true; }

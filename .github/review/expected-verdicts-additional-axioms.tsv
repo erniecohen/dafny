@@ -1183,6 +1183,7 @@ git-issues/git-issue-466-cpp-factory-scopes.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-cpp-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-cpp-native-witnesses.dfy	0	23 verified, 0 errors
 git-issues/git-issue-466-cpp-receiving-formals.dfy	0	15 verified, 0 errors
+git-issues/git-issue-466-cpp-subset-companions.dfy	0	14 verified, 0 errors
 git-issues/git-issue-466-dfy-source.dfy	0	8 verified, 0 errors
 git-issues/git-issue-466-go-module-groups.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-go-package.dfy	0	1 verified, 0 errors
@@ -1201,6 +1202,7 @@ git-issues/git-issue-466-js-trait-static-fields.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-persistent-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors
+git-issues/git-issue-466-python-unfinished-callbacks.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-rust-boundaries.dfy	0	6 verified, 0 errors
 git-issues/git-issue-466-rust-foreign-groups.dfy	0	19 verified, 0 errors	
 git-issues/git-issue-466-rust-foreign-storage.dfy	0	6 verified, 0 errors
