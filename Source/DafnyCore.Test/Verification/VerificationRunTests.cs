@@ -110,7 +110,10 @@ public class VerificationRunTests {
     // Ignoring foreign work must still allow the actual expected result to finish.
     run.Complete(expected, new(VerificationOutcome.Verified));
     Assert.True(run.IsComplete);
+    Assert.False(run.IsVerified); // Audited success also needs the expected work's clean closure.
+    run.Close(expected, VerificationCompletionKind.StreamClosed);
     Assert.True(run.IsVerified);
+    Assert.True(run.AuditCompletion.IsCompletedSuccessfully);
   }
 
   [Fact]
