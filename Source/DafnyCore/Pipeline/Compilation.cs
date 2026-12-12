@@ -566,8 +566,18 @@ public class Compilation : IDisposable {
   }
 
   private void VerifyTask(ICanVerify canVerify, IVerificationWork task, VerificationRun run) {
+    var failed = 0;
+    // A work item fails at most once and then never closes. A requested cancellation that closed the
+    // work before a result is recorded as cancelled, not reported as an error.
     void Fail(Exception error) {
+      if (Interlocked.Exchange(ref failed, 1) != 0) {
+        return;
+      }
       run.Fail(task, error);
+      if (error is VerificationWorkCancelledException) {
+        logger.LogDebug($"Verification work for {task.Source.Origin.OriginToString(Options)} was cancelled");
+        return;
+      }
       updates.OnNext(new VerificationException(canVerify, task, error) { Run = run });
       if (error is not OperationCanceledException) {
         logger.LogError(error, "Caught error in verification work.");
@@ -599,6 +609,9 @@ public class Compilation : IDisposable {
           Fail(e);
         },
         () => {
+          if (Volatile.Read(ref failed) != 0) {
+            return;
+          }
           try {
             run.Close(task, VerificationCompletionKind.StreamClosed);
           } catch (Exception error) {

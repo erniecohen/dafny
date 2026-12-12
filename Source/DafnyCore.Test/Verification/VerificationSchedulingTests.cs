@@ -331,6 +331,82 @@ public class VerificationSchedulingTests {
     if (!hasResult) { Assert.IsType<InvalidOperationException>(Assert.Single(run.Failures).Value.Exception); }
   }
 
+  // Native-faithful cancellation: Stale and completion after Cancel, before or after the result.
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task RequestedCancellationIsRecordedAsCancelledNotPublishedAsAnError(bool afterResult) {
+    var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
+    var owner = Owner(program);
+    using var source = new System.Reactive.Subjects.Subject<VerificationWorkStatus>();
+    var work = new CancellableWork(new(new("Good", 0), owner.Origin, owner.Origin) { CanVerify = owner }, source);
+    using var compilation = Create(program, new Verifier(new(VerificationPreparation.Ready([work]), new())),
+      new(false, () => throw new Exception()));
+    var started = new TaskCompletionSource<VerificationRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var errors = new ConcurrentQueue<VerificationException>();
+    var stale = 0;
+    using var events = compilation.Updates.Subscribe(update => {
+      if (update is VerificationRunStarted run) { started.TrySetResult(run.Run); }
+      if (update is VerificationException error) { errors.Enqueue(error); }
+      if (update is VerificationUpdate { Status: VerificationWorkStale }) { Interlocked.Increment(ref stale); }
+    });
+    compilation.Start();
+    await compilation.VerifyCanVerify(owner, _ => true);
+    var run = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    if (afterResult) { source.OnNext(new VerificationWorkCompleted(new(VerificationOutcome.Verified))); }
+    compilation.CancelCanVerify(owner);
+    source.OnNext(new VerificationWorkStale());
+    source.OnCompleted();
+    await run.AuditCompletion.WaitAsync(TimeSpan.FromSeconds(5));
+    await Task.Delay(200);
+    Assert.Equal(1, work.Cancellations);
+    Assert.Empty(errors);
+    Assert.Equal(1, stale);
+    if (afterResult) {
+      Assert.True(run.IsClosed);
+      Assert.True(run.IsVerified);
+      Assert.Empty(run.Failures);
+    } else {
+      var failure = Assert.Single(run.Failures).Value;
+      Assert.Equal(VerificationOutcome.Cancelled, failure.Outcome);
+      Assert.IsType<VerificationWorkCancelledException>(failure.Exception);
+      Assert.False(run.IsClosed);
+      Assert.False(run.IsVerified);
+    }
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task AWorkItemThatFailedIsReportedOnceAndNeverClosed(bool laterStreamError) {
+    var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
+    var owner = Owner(program);
+    using var source = new System.Reactive.Subjects.Subject<VerificationWorkStatus>();
+    var work = new ScriptedWork(new(new("Good", 0), owner.Origin, owner.Origin) { CanVerify = owner }, source, raw: true);
+    using var compilation = Create(program, new Verifier(new(VerificationPreparation.Ready([work]), new())),
+      new(false, () => throw new Exception()));
+    var started = new TaskCompletionSource<VerificationRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var errors = new ConcurrentQueue<VerificationException>();
+    using var events = compilation.Updates.Subscribe(update => {
+      if (update is VerificationRunStarted run) { started.TrySetResult(run.Run); }
+      if (update is VerificationException error) { errors.Enqueue(error); }
+    });
+    // A consumer that fails on the terminal result makes the work fail after its result was recorded.
+    using var failing = compilation.Updates.Subscribe(update => {
+      if (update is VerificationUpdate { Status: VerificationWorkCompleted }) { throw new InvalidOperationException("reporter failed"); }
+    });
+    compilation.Start();
+    await compilation.VerifyCanVerify(owner, _ => true);
+    var run = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    source.OnNext(new VerificationWorkCompleted(new(VerificationOutcome.Verified)));
+    if (laterStreamError) { source.OnError(new InvalidOperationException("late stream error")); } else { source.OnCompleted(); }
+    await run.AuditCompletion.WaitAsync(TimeSpan.FromSeconds(5));
+    await Task.Delay(200);
+    Assert.Equal("reporter failed", Assert.Single(errors).Exception.Message);
+    Assert.Empty(run.Closures);
+    Assert.False(run.IsVerified);
+  }
+
   [Fact]
   public async Task AlreadyRunningWorkDoesNotInventAResultOrClosure() {
     var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
@@ -537,6 +613,21 @@ public class VerificationSchedulingTests {
     public IObservable<VerificationWorkStatus> TryRun() => statuses;
     public IObservable<VerificationWorkStatus> TryRunForScheduling() => raw ? statuses : VerificationWorkStream.Validate(statuses);
     public void Cancel() { }
+  }
+
+  // Models the native adapter: closure is audited and a cancel request during the run is visible to it.
+  private sealed class CancellableWork(VerificationSource source, IObservable<VerificationWorkStatus> statuses) : IVerificationWork {
+    public int Cancellations;
+    public VerificationSource Source => source;
+    public VerificationWorkStatus CacheStatus => new VerificationWorkStale();
+    public bool IsIdle => true;
+    public IVerificationWork FromSeed(int seed) => this;
+    public IObservable<VerificationWorkStatus> TryRun() => statuses;
+    public IObservable<VerificationWorkStatus> TryRunForScheduling() {
+      var start = Volatile.Read(ref Cancellations);
+      return VerificationWorkStream.Audit(statuses, () => Volatile.Read(ref Cancellations) != start);
+    }
+    public void Cancel() => Interlocked.Increment(ref Cancellations);
   }
 
   private sealed class PendingWork(VerificationSource source) : IVerificationWork {
