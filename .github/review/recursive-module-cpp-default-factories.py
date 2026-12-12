@@ -137,7 +137,6 @@ def main():
     for label, declaration, diagnostic in [
         ('trait', 'trait Storage<T(0)> { var value: T }', 'trait default factories require an inherited descriptor placement contract'),
         ('inherited', 'type Positive = x: int | x > 0 witness 17 trait Base<T> { var value: T } class Child<T(0)> extends Base<T> { constructor() {} } method Bad() { var c := new Child<Positive>(); }', 'trait default factories require an inherited descriptor placement contract'),
-        ('subset', 'type Limited<T(0)> = x: int | x > 0 witness 7', 'generic subset witnesses require a default-factory companion interface'),
     ]:
         unsupported = write(label + '.dfy', 'include "producer.dfy"\nmodule Unsupported { ' + declaration + ' }\n')
         errors = run(label, 'translate', [unsupported], ['--no-verify'], 3)

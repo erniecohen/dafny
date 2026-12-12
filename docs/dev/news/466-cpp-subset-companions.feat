@@ -1,0 +1,1 @@
+Under the hidden `--recursive-modules` option, C++ generic subset-witness companions forward lazy default factories and preserve their own type parameters. Sibling carriers are forward-declared before subset aliases. Descriptor-dependent trait inheritance remains diagnosed; ordinary compilation is unchanged.

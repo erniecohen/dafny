@@ -798,7 +798,7 @@ boundaries include:
 | Python | Foreign initialization demanding an unfinished generated declaration still requires callbacks to be deferred. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; unannotated storage and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
-| C++ | Descriptor-dependent trait inheritance and generic subset-witness companions, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding and native newtype witnesses carry lazy default factories under the option. |
+| C++ | Descriptor-dependent trait inheritance, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding, native newtype witnesses and generic subset-witness companions carry lazy default factories under the option. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
 The Python milestone depends on https://github.com/erniecohen/dafny/pull/535,
@@ -846,10 +846,10 @@ The group-specific paths therefore preserve the following boundaries:
   early-export runtime matrix retains class, constructor, companion and
   separate-package identity checks and tests the diagnostic during a real
   class-definition cycle.
-- C++ uses generated default factories for the qualified generic cases below.
-  Descriptor-dependent trait inheritance and generic subset-witness companions
-  retain explicit diagnostics: the factory placement and companion interfaces for
-  those cases have not been qualified. The shared runtime ABI is unchanged.
+- C++ uses generated default factories for the qualified generic cases below,
+  including generic subset-witness companions. Descriptor-dependent trait
+  inheritance retains its explicit diagnostic: factory placement across inherited
+  storage has not been qualified. The shared runtime ABI is unchanged.
 
 JavaScript constructor/storage combinations retain the initialization-order
 rejections explained above. Acyclic library-only ancestor producers remain
@@ -1151,8 +1151,8 @@ Wrong-result and reachable-false controls must fail before native emission.
 
 The backend's ordinary runtime-descriptor limitation remains outside the opt-in
 path. With the option, generated default factories preserve the qualified
-constrained defaults described below. Descriptor-dependent trait inheritance,
-generic subset-witness companions and constrained datatype-invariant witnesses
+constrained defaults described below. Descriptor-dependent trait inheritance
+and constrained datatype-invariant witnesses
 retain checked boundaries. This qualification
 does not add support for higher-order values, codatatypes, external classes,
 multidimensional arrays, ordinals or real arithmetic. It changes no verification
@@ -1258,9 +1258,9 @@ than selecting one allowed boolean value.
 Trait-derived classes have no inherited factory-placement contract. Instantiations
 requiring a constrained witness, an outer default factory or a non-null array
 default therefore remain rejected at the use site, rather than rejecting every
-generic class declaration. Auto-initializable trait parameters, generic
-subset-witness companions and constrained datatype-invariant witnesses retain
-their diagnostics. No native storage contract is introduced for those cases.
+generic class declaration. Auto-initializable trait parameters and constrained
+datatype-invariant witnesses retain their diagnostics. No native storage
+contract is introduced for those cases.
 
 `git-issue-466-cpp-receiving-formals.dfy` qualifies transport through unconstrained
 class formals, generic trait views and opaque extern signatures. Default factories
@@ -1283,6 +1283,36 @@ retained on a nongeneric owner instead. The ordinary client calls an
 unconstrained boolean identity because concrete descriptor actuals are already
 unsupported without the flag. Its C++ source and header must match checked-in
 SHA-256 digests produced by the review commit named in the oracle file. Both baseline and candidate compile and execute that variant.
+
+### Generic subset-witness companions
+
+Under `--recursive-modules`, a compiled subset witness receives lazy default
+factories for its `(0)` parameters, just as a native newtype witness does. Both
+`Witness` and `get_Default` preserve the subset's complete type-argument list and
+factory prefix. A default in a generic class, array or enclosing witness therefore
+uses the source subset witness rather than the erased carrier's default. Aliases
+bind the subset's own formals, including unused and reordered parameters, after
+every sibling carrier has been forward-declared. Witness bodies remain after the
+completed declarations; no eager static witness or shared runtime ABI is added.
+The carrier still has to satisfy the existing storage restrictions.
+
+`git-issue-466-cpp-subset-companions.dfy` compares scalar, sequence, nested and
+crossing datatype carriers with independent C# source/archive execution, including
+refinements, multiple factories and descriptor-free generic subsets. C# has an
+existing static-witness descriptor-capture limitation, so its oracle inlines only
+the definitionally equal `Seed` and `Empty` witness bodies (`7` and `[]`), retaining
+the original constraints, type parameters and clients. Direct native companion
+calls, fresh/cold/warm/audited per-VC identity, wrong-result, reachable-false and
+trait-exclusion controls qualify the new path. Native probes specialize the
+witness callees to observe the forwarded factory values; the independent Dafny
+runtime comparisons use the original function bodies. The ordinary C++ output
+oracle in the factory-scope test is unchanged.
+
+Forward declarations alone do not solve descriptor-dependent trait inheritance:
+the most-derived C++ constructor must initialize virtual trait bases, and inherited
+field defaults need factories for the substituted ancestor formals. No placement
+or multiple-inheritance initialization contract is introduced here. Those cases
+retain `trait default factories require an inherited descriptor placement contract`.
 
 ## Resolved-Dafny qualification boundary
 
