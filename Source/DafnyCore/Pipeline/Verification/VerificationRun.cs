@@ -103,7 +103,10 @@ public sealed class VerificationRun {
 
   internal void Fail(IVerificationWork work, Exception error) {
     lock (gate) {
-      var id = expected.Single(pair => ReferenceEquals(pair.Value, work)).Key;
+      var id = work.Source.Id;
+      if (!expected.TryGetValue(id, out var task) || !ReferenceEquals(task, work)) {
+        return; // A foreign response cannot fail or complete an expected item.
+      }
       failures.TryAdd(id, new(error is OperationCanceledException ? VerificationOutcome.Cancelled : VerificationOutcome.ToolError, error));
     }
   }
