@@ -1475,8 +1475,9 @@ other pointer/runtime configurations require their corresponding provider ABI.
 
 External storage classes cannot declare generated inherent functions, methods or
 constant getters; their native crate owns those members. Constructors remain
-bodiless extern declarations. Invalid contract arguments and generated inherent
-bodies receive explicit compiler diagnostics. An omitted provider runtime upcast
+bodiless extern declarations. The contract may appear only once per declaration.
+Duplicate annotations, invalid contract arguments and generated inherent bodies
+receive explicit compiler diagnostics. An omitted provider runtime upcast
 or hook remains a checked Rust compilation error. Argument-free annotations do
 not silently transfer ownership: an external reexport under that form retains
 Rust's coherence error. External native traits themselves remain outside the

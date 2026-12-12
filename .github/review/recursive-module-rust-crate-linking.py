@@ -255,6 +255,10 @@ fn main() { consumer::Client::_default::Main(&dafny_runtime::Sequence::from_arra
     cargo('restored-native-write', source_manifest)
 
     for label, changed, diagnostic in [
+        ('duplicate-external-bare', text.replace('{:rust_trait_storage "external"}', '{:rust_trait_storage "external"} {:rust_trait_storage}'), 'may appear only once per declaration'),
+        ('duplicate-bare-external', text.replace('{:rust_trait_storage "external"}', '{:rust_trait_storage} {:rust_trait_storage "external"}'), 'may appear only once per declaration'),
+        ('duplicate-bogus-bare', text.replace('{:rust_trait_storage "external"}', '{:rust_trait_storage "bogus"} {:rust_trait_storage}'), 'may appear only once per declaration'),
+        ('duplicate-bare-bogus', text.replace('{:rust_trait_storage "external"}', '{:rust_trait_storage} {:rust_trait_storage "bogus"}'), 'may appear only once per declaration'),
         ('invalid-argument', text.replace('"external"}', '"unknown"}'), 'accepts no arguments or the string "external"'),
         ('invalid-argument-type', text.replace('"external"}', 'true}'), 'accepts no arguments or the string "external"'),
         ('invalid-argument-count', text.replace('"external"}', '"external", "external"}'), 'accepts no arguments or the string "external"'),

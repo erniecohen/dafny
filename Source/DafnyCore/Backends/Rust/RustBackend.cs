@@ -170,6 +170,11 @@ public class RustBackend : DafnyExecutableBackend {
       if (hasRecursiveGroups && module.ShouldCompile(dafnyProgram.Compilation)) {
         foreach (var type in module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(type =>
                    ProgramResolver.ShouldCompile(type) && Attributes.Contains(type.Attributes, "rust_trait_storage"))) {
+          if (type.Attributes.AsEnumerable().Count(attribute => attribute.Name == "rust_trait_storage") > 1) {
+            Reporter.Error(MessageSource.Compiler, type.Origin,
+              "Rust native trait-storage contract may appear only once per declaration");
+            return;
+          }
           var arguments = Attributes.Find(type.Attributes, "rust_trait_storage").Args;
           if (arguments.Count != 0 &&
               (arguments.Count != 1 || arguments[0] is not StringLiteralExpr { Value: "external" })) {

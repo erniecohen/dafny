@@ -1200,7 +1200,8 @@ that a later stage would have to reject:
   for signatures, borrowing and ownership restrictions. A class reexported from
   an external Rust crate uses `{:rust_trait_storage "external"}`: its defining
   crate also supplies runtime upcasting, and the class may not contain generated
-  inherent bodies. Unannotated owners remain rejected.
+  inherent bodies. A class may carry only one `rust_trait_storage` annotation.
+  Unannotated owners remain rejected.
   Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename
