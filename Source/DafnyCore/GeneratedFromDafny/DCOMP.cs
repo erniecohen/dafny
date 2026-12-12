@@ -66,6 +66,12 @@ namespace DCOMP {
         return ((_0_attributes).Contains(_2_attribute)) && ((((_2_attribute).dtor_name).Equals(_1_name)) && ((new BigInteger(((_2_attribute).dtor_args).Count)).Sign == 0));
       }))))(attributes, name);
     }
+    public bool HasExternalTraitStorage(Dafny.ISequence<DAST._IAttribute> attributes) {
+      return Dafny.Helpers.Id<Func<Dafny.ISequence<DAST._IAttribute>, bool>>((_0_attributes) => Dafny.Helpers.Quantifier<DAST._IAttribute>((_0_attributes).UniqueElements, false, (((_exists_var_0) => {
+        DAST._IAttribute _1_attribute = (DAST._IAttribute)_exists_var_0;
+        return ((_0_attributes).Contains(_1_attribute)) && ((((_1_attribute).dtor_name).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("rust_trait_storage"))) && (((_1_attribute).dtor_args).Equals(Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("external")))));
+      }))))(attributes);
+    }
     public DafnyCompilerRustUtils._ISeqMap<Dafny.ISequence<Dafny.Rune>, DafnyCompilerRustUtils._IGatheringModule> GenModule(DAST._IModule mod, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> containingPath)
     {
       DafnyCompilerRustUtils._ISeqMap<Dafny.ISequence<Dafny.Rune>, DafnyCompilerRustUtils._IGatheringModule> s = DafnyCompilerRustUtils.SeqMap<Dafny.ISequence<Dafny.Rune>, DafnyCompilerRustUtils._IGatheringModule>.Default();
@@ -548,7 +554,7 @@ namespace DCOMP {
       RAST._IType _out13;
       _out13 = (this).GenPathType(path);
       _29_genSelfPath = _out13;
-      if (!(_16_className).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_default"))) {
+      if ((!(_16_className).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_default"))) && (!((this.recursiveForeign) && ((this).HasExternalTraitStorage((c).dtor_attributes))))) {
         s = Dafny.Sequence<RAST._IModDecl>.Concat(s, Dafny.Sequence<RAST._IModDecl>.FromElements(RAST.ModDecl.create_ImplDecl(RAST.Impl.create_ImplFor(_2_rTypeParamsDecls, (((RAST.__default.dafny__runtime).MSel((this).Upcast)).AsType()).Apply(Dafny.Sequence<RAST._IType>.FromElements((this).DynAny)), RAST.Type.create_TypeApp(_29_genSelfPath, _1_rTypeParams), Dafny.Sequence<RAST._IImplMember>.FromElements(RAST.ImplMember.create_ImplMemberMacro((((RAST.__default.dafny__runtime).MSel((this).UpcastFnMacro)).AsExpr()).Apply1(RAST.Expr.create_ExprFromType((this).DynAny))))))));
       }
       Dafny.ISequence<DAST._IType> _30_superTraitTypes;
@@ -559,7 +565,7 @@ namespace DCOMP {
       }
       Dafny.ISequence<RAST._IModDecl> _31_superTraitImplementations;
       Dafny.ISequence<RAST._IModDecl> _out14;
-      _out14 = (this).GenTraitImplementations(path, _1_rTypeParams, _2_rTypeParamsDecls, _30_superTraitTypes, _20_traitBodies, (((this.recursiveForeign) && ((this).HasAttribute((c).dtor_attributes, Dafny.Sequence<Dafny.Rune>.UnicodeFromString("rust_trait_storage")))) ? (Defs.ExternAttribute.create_NoExtern()) : (_17_extern)), true, Dafny.Sequence<Dafny.Rune>.UnicodeFromString("class"));
+      _out14 = (this).GenTraitImplementations(path, _1_rTypeParams, _2_rTypeParamsDecls, _30_superTraitTypes, _20_traitBodies, (((this.recursiveForeign) && (((this).HasAttribute((c).dtor_attributes, Dafny.Sequence<Dafny.Rune>.UnicodeFromString("rust_trait_storage"))) || ((this).HasExternalTraitStorage((c).dtor_attributes)))) ? (Defs.ExternAttribute.create_NoExtern()) : (_17_extern)), true, Dafny.Sequence<Dafny.Rune>.UnicodeFromString("class"));
       _31_superTraitImplementations = _out14;
       s = Dafny.Sequence<RAST._IModDecl>.Concat(s, _31_superTraitImplementations);
       return s;

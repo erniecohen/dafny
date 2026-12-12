@@ -170,9 +170,23 @@ public class RustBackend : DafnyExecutableBackend {
       if (hasRecursiveGroups && module.ShouldCompile(dafnyProgram.Compilation)) {
         foreach (var type in module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(type =>
                    ProgramResolver.ShouldCompile(type) && Attributes.Contains(type.Attributes, "rust_trait_storage"))) {
+          var arguments = Attributes.Find(type.Attributes, "rust_trait_storage").Args;
+          if (arguments.Count != 0 &&
+              (arguments.Count != 1 || arguments[0] is not StringLiteralExpr { Value: "external" })) {
+            Reporter.Error(MessageSource.Compiler, type.Origin,
+              "Rust native trait-storage contract accepts no arguments or the string \"external\"");
+            return;
+          }
           if (!HasNativeTraitStorageContract(type, Options)) {
             Reporter.Error(MessageSource.Compiler, type.Origin,
               "Rust native trait-storage contract requires an extern class with only bodiless extern constructors");
+            return;
+          }
+          if (HasExternalNativeTraitStorageContract(type, Options) &&
+              type.Members.Any(member => !member.IsGhost && member is
+                Function { Body: not null } or MethodOrConstructor { Body: not null } or ConstantField { Rhs: not null })) {
+            Reporter.Error(MessageSource.Compiler, type.Origin,
+              "Rust external native trait-storage classes cannot have generated inherent members; the defining crate must supply native members and runtime upcasting");
             return;
           }
         }
@@ -232,6 +246,11 @@ public class RustBackend : DafnyExecutableBackend {
     options.Get(CommonOptionBag.RecursiveModules) && declaration is ClassDecl cl && cl.IsExtern(options) &&
     Attributes.Contains(cl.Attributes, "rust_trait_storage") &&
     cl.Members.OfType<Constructor>().All(constructor => constructor.Body == null && constructor.IsExtern(options));
+
+  internal static bool HasExternalNativeTraitStorageContract(TopLevelDecl declaration, DafnyOptions options) =>
+    HasNativeTraitStorageContract(declaration, options) &&
+    Attributes.Find(declaration.Attributes, "rust_trait_storage").Args is
+      [StringLiteralExpr { Value: "external" }];
 
   // Import the refining foreign type once, then let ordinary class lowering
   // generate its inherent members and ordinary trait implementations. Foreign
