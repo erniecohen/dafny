@@ -3,6 +3,8 @@
 # the option (miss) or must not (hit), or n/a when verify does not accept it; two sample values, or
 # fixed when only one is observable; the reason a stage ignores it. PersistentTranslationOptionClassesTest
 # fails when an option has no row, and runs verify with both samples to check every stage.
+# The audit requires the pinned Z3 5.1.0 copied alongside the test assembly: cores, pprint,
+# solver-log and sprint are distinguished by frozen prover options, not options-only digests.
 # The preparation stage is not persisted: it is keyed as the results stage is.
 additional-axioms	miss	miss	miss	false | true	
 allow-axioms	miss	miss	miss	false | true	
