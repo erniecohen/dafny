@@ -70,7 +70,10 @@ def run(label, files, *, command='run', target='go', flags=(), expected=0,
         text, _ = child.communicate(timeout=180)
     finally:
         if child.poll() is None:
-            os.killpg(child.pid, signal.SIGKILL)
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
             child.wait()
     (output / 'run.log').write_text(text)
     assert child.returncode == expected, (label, child.returncode, expected, text)

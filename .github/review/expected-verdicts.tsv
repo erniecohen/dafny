@@ -1178,8 +1178,11 @@ git-issues/git-issue-452.dfy	0	0 verified, 0 errors
 git-issues/git-issue-452a.dfy	2		20,25
 git-issues/git-issue-452b.dfy	2		13
 git-issues/git-issue-452c.dfy	0	0 verified, 0 errors	
+git-issues/git-issue-466-cpp-default-factories.dfy	0	17 verified, 0 errors
+git-issues/git-issue-466-cpp-factory-scopes.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-cpp-groups.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-cpp-native-witnesses.dfy	0	23 verified, 0 errors
+git-issues/git-issue-466-cpp-receiving-formals.dfy	0	15 verified, 0 errors
 git-issues/git-issue-466-dfy-source.dfy	0	8 verified, 0 errors
 git-issues/git-issue-466-go-module-groups.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-go-package.dfy	0	1 verified, 0 errors
@@ -1188,6 +1191,8 @@ git-issues/git-issue-466-js-foreign-members.dfy	0	10 verified, 0 errors
 git-issues/git-issue-466-js-group-ancestor-libraries.dfy	0	6 verified, 0 errors
 git-issues/git-issue-466-js-native-subnamespaces.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-js-partial-native-constructors.dfy	0	3 verified, 0 errors
+git-issues/git-issue-466-js-prototype-boundaries.dfy	0	3 verified, 0 errors
+git-issues/git-issue-466-js-prototype-defaults.dfy	0	10 verified, 0 errors
 git-issues/git-issue-466-js-qualified-partials.dfy	0	7 verified, 0 errors
 git-issues/git-issue-466-js-require-refinements.dfy	0	3 verified, 0 errors
 git-issues/git-issue-466-js-required-ancestors.dfy	0	4 verified, 0 errors
@@ -1198,6 +1203,9 @@ git-issues/git-issue-466-python-early-exports.dfy	0	1 verified, 0 errors
 git-issues/git-issue-466-python-foreign-groups.dfy	0	8 verified, 0 errors
 git-issues/git-issue-466-rust-boundaries.dfy	0	6 verified, 0 errors
 git-issues/git-issue-466-rust-foreign-groups.dfy	0	19 verified, 0 errors	
+git-issues/git-issue-466-rust-foreign-storage.dfy	0	6 verified, 0 errors
+git-issues/git-issue-466-rust-nested-storage.dfy	0	6 verified, 0 errors
+git-issues/git-issue-466-rust-trait-storage.dfy	0	11 verified, 0 errors
 git-issues/git-issue-4684.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-471-controls.dfy	4	0 verified, 5 errors	19,23,27,32,35
 git-issues/git-issue-471.dfy	0	17 verified, 0 errors	

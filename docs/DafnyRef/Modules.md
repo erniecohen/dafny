@@ -1189,8 +1189,16 @@ that a later stage would have to reject:
   continue to supply their own trait implementations and upcast support. Abstract
   refinements with extern types emit no code and are allowed. Concrete refinements
   may inherit, extend or introduce extern classes with native-owned storage using
-  the ordinary Rust layout (`dafny_runtime::Field<T>` for mutable fields). Fields inherited from traits still
-  require getter/setter lowering and are rejected. Executable members
+  the ordinary Rust layout (`dafny_runtime::Field<T>` for mutable fields).
+  Generated classes support inherited mutable trait fields and constructor-assigned
+  trait constants through generated backing storage and trait accessors, including
+  generic and acyclic ancestor traits. Foreign classes with inherited trait storage
+  require the explicit `{:rust_trait_storage}` native class contract under
+  `--recursive-modules`. Native allocation and private storage remain with the
+  provider, and generated trait accessors call its `__dafny_trait_get_<field>` and
+  `__dafny_trait_set_<field>` hooks. See the [native storage contract](../dev/recursive-module-compilation.md#rust-native-trait-storage-contract)
+  for signatures, borrowing and ownership restrictions. Unannotated owners remain rejected.
+  Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename
   itself, but may not name a different foreign enclosing path. Generic classes and
@@ -1208,8 +1216,10 @@ that a later stage would have to reject:
   implementations and upcast support for wholly foreign types and parent traits not
   implemented by generated class methods; an empty implementation can use a trait's
   generated default methods. Ghost fields are erased.
-  In group members and concrete refinements, mutable trait fields, trait constants without defining expressions, and generated
-  bodies with a foreign enclosing path are diagnosed before Rust lowering. Ghost
+  In group members and concrete refinements, unannotated foreign-owned trait
+  storage, extern trait/field declarations, non-class trait-storage implementations,
+  and generated bodies with a foreign
+  enclosing path are diagnosed before Rust lowering. Ghost
   and non-compilable declarations remain erased; metadata-only libraries are not
   required to emit their storage.
   Rust group programs may omit an array initializer when some dimension is zero,
@@ -1256,13 +1266,24 @@ that a later stage would have to reject:
   concrete refinements support native constructors: generated calls pass type
   descriptors followed by non-ghost arguments. This includes require-based group
   members. Partial extern classes use generated subclasses. They may use Dafny
-  constructor bodies, or native constructors when their compiled instance
-  fields are declared directly and imported. Native constructors receive type
-  descriptors followed by non-ghost arguments; the generated subclass forwards those arguments to its
-  native base and supplies generated methods. Native bases must defer calls into
-  generated members until initialization completes. Generated instance storage
-  (including inherited compiled fields, even when marked `extern`) and mixing
-  native constructors with Dafny constructor bodies remain unsupported.
+  constructor bodies or native constructors. A class may combine them only when
+  it declares a bodiless nullary extern constructor: Dafny-bodied allocation
+  passes the descriptor prefix without native arguments. Native constructors receive
+  type descriptors followed by non-ghost arguments; the generated subclass
+  forwards those arguments to its native base and supplies generated methods.
+  With native constructors, shareable Dafny field defaults are installed as
+  non-enumerable, writable prototype properties after all translated classes are
+  defined. This includes generated direct and inherited backing fields. Native
+  `super(...)` reads see these defaults, and native writes create instance
+  properties that are preserved. Explicit Dafny constructor assignments execute
+  afterward and take precedence. Native bases must accept the descriptor-only
+  allocation declared by that nullary constructor when Dafny bodies are present.
+  Codatatype defaults remain unsupported. Defaults containing mutable storage
+  (such as non-null arrays), defaults requiring per-instance type descriptors and
+  witness representations that cannot be established shareable remain unsupported.
+  Nullable class and array references default to null; empty immutable collections
+  can be shared. Native bases must defer callbacks needing instance descriptors
+  until their initialization completes.
   Generated trait companion members extend the native trait object without
   replacing its identity or prototype. Native trait objects must permit generated
   companion properties. Native implementations provide forwarding
@@ -1300,12 +1321,17 @@ that a later stage would have to reject:
   for the linkage restrictions and qualification tests.
   C++ groups support the same runtime matrix using immutable datatype payloads,
   lazy constants, trait dispatch and GMP integers. They require C++17 and GMP
-  development files. Native integer newtypes without auto-initializable type
-  parameters may use compiled witnesses; type arguments remain on each companion
-  witness definition and call. Closed native newtypes are included;
-  their exact native value is obtained lazily, including defaults in arrays and
-  datatype fields. Constrained generic defaults and parameterized native newtype
-  witnesses requiring runtime descriptors remain unsupported; see the
+  development files. Generated classes, generic calls and native newtype witnesses
+  preserve auto-initializable type parameters using lazy default factories.
+  Constrained generic defaults retain their source witnesses in class storage,
+  arrays and datatype grounding. Companion witness definitions and calls retain
+  type arguments and factories. Retained datatype instance members receive factory
+  arguments without changing their payload layout. Trait-derived classes retain
+  carrier defaults for unconstrained actuals. Transport through unconstrained
+  generic formals, trait views and opaque signatures requests no default factory.
+  Factory-dependent trait-derived instantiations, auto-initializable trait
+  parameters, generic subset-witness companions and constrained datatype-invariant
+  witnesses remain unsupported; the shared runtime ABI is unchanged. See the
   [C++ compilation boundary](../dev/recursive-module-compilation.md#c-group-emission).
   The internal resolved-Dafny target (`dfy`) remains rejected because its DAST
   pretty printer is not implemented and it has no execution pipeline. These

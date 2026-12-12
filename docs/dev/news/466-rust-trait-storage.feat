@@ -1,0 +1,1 @@
+With `--recursive-modules`, Rust generated classes support inherited mutable trait fields and constructor-assigned trait constants, including generic and acyclic ancestor traits. Foreign-owned trait storage retains an explicit diagnostic.

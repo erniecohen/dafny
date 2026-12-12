@@ -1,0 +1,1 @@
+Review harness cleanup now tolerates process groups that have exited or cannot be signalled, including groups containing only zombie processes on macOS. Cleanup preserves the original test result and timeout behavior.

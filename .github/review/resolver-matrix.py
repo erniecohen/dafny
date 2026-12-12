@@ -70,7 +70,7 @@ def execute(command, cwd, seconds):
             timed_out = True
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 # The group may exit between the deadline and the kill.
                 pass
             stdout, stderr = process.communicate()
