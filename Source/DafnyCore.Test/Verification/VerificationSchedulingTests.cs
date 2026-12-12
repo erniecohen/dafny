@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reactive.Linq;
 using DafnyCore.Test.Resolver;
 using Microsoft.Dafny;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -125,6 +126,14 @@ public class VerificationSchedulingTests {
     Assert.True(await compilation.VerifyCanVerify(owner, w => w.Source.Id.Part == 1, 73));
     var parts = await identified.Task.WaitAsync(TimeSpan.FromSeconds(30));
     var result = await completed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    var run = Assert.Single(events.OfType<VerificationRunStarted>()).Run;
+    Assert.Same(run, result.Run);
+    Assert.Single(run.Work);
+    Assert.Equal(2, run.Manifest!.Expected.Count);
+    Assert.Same(run.Manifest, Assert.Single(events.OfType<ModuleVerificationWorkIdentified>()).Manifest);
+    Assert.True(run.IsComplete);
+    Assert.False(run.IsVerified);
+    Assert.Equal(VerificationOutcome.Unsupported, Assert.Single(run.Results).Value.Outcome);
     Assert.Equal(new IVerificationWork[] { kept, excluded }, parts.Parts);
     Assert.Same(request, verifier.Request);
     Assert.Same(dependencies, result.ProofDependencyManager);
@@ -184,6 +193,108 @@ public class VerificationSchedulingTests {
     Assert.Same(owner, result.CanVerify);
     Assert.Same(work, result.Task);
     Assert.Same(error, result.Exception);
+    Assert.Same(error, Assert.Single(result.Run!.Failures).Value.Exception);
+    Assert.True(result.Run.IsComplete);
+    Assert.False(result.Run.IsVerified);
+  }
+
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  public async Task ModuleIdentityChecksPrecedeRequestFiltering(bool foreignOwner, bool duplicateOwner) {
+    var program = await ModuleTranslationCacheTests.Resolve("""
+      lemma Good() { assert true; }
+      lemma Sibling() { assert true; }
+      module Other { lemma Foreign() { assert true; } }
+      """, cached: false);
+    var owner = Owner(program);
+    var other = program.Modules().SelectMany(m => m.TopLevelDecls).OfType<TopLevelDeclWithMembers>()
+      .SelectMany(d => d.Members).OfType<Method>().Single(m => m.Name == (foreignOwner ? "Foreign" : "Sibling"));
+    var source = new VerificationSource(new("Good", 1), owner.Origin, owner.Origin) { CanVerify = owner };
+    var first = new Work(source, false);
+    var invalid = new Work(foreignOwner ? source with { Id = new("Other", 2), CanVerify = other } :
+      source with { CanVerify = duplicateOwner ? other : owner }, false);
+    var verifier = new Verifier(new(VerificationPreparation.Ready([first, invalid]), new()));
+    using var compilation = Create(program, verifier, new(false, () => throw new Exception()));
+    var failure = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var parts = new ConcurrentQueue<CanVerifyPartsIdentified>();
+    using var subscription = compilation.Updates.Subscribe(update => {
+      if (update is InternalCompilationException error) { failure.TrySetResult(error.Exception); }
+      if (update is CanVerifyPartsIdentified identified) { parts.Enqueue(identified); }
+    });
+    compilation.Start();
+    Assert.True(await compilation.VerifyCanVerify(owner, _ => false, null));
+    Assert.IsType<InvalidOperationException>(await failure.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    Assert.Empty(parts);
+    Assert.Equal(0, first.Runs);
+    Assert.Equal(0, invalid.Runs);
+  }
+
+  [Fact]
+  public async Task SeedingCannotSubstituteWorkAndSynchronousStartErrorsAreAccountedFor() {
+    var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
+    var owner = Owner(program);
+    var source = new VerificationSource(new("Good", 1), owner.Origin, owner.Origin) { CanVerify = owner };
+    var error = new InvalidOperationException("failed before returning a stream");
+    var work = new StartFailureWork(source, error);
+    var excluded = new Work(source with { Id = new("Other", 0) }, false);
+    var verifier = new Verifier(new(VerificationPreparation.Ready([work, excluded]), new()));
+    using var compilation = Create(program, verifier, new(false, () => throw new Exception()));
+    var rejected = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var failure = new TaskCompletionSource<VerificationException>(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var subscription = compilation.Updates.Subscribe(update => {
+      if (update is InternalCompilationException exception) { rejected.TrySetResult(exception.Exception); }
+      if (update is VerificationException workFailure) { failure.TrySetResult(workFailure); }
+    });
+    compilation.Start();
+    Assert.True(await compilation.VerifyCanVerify(owner, w => w.Source.Id.Scope == "Good", 73));
+    Assert.IsType<InvalidOperationException>(await rejected.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    Assert.True(await compilation.VerifyCanVerify(owner, w => w.Source.Id.Scope == "Good", 74));
+    var failed = await failure.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Assert.Same(error, failed.Exception);
+    Assert.Same(error, Assert.Single(failed.Run!.Failures).Value.Exception);
+  }
+
+  [Theory]
+  [InlineData("empty")]
+  [InlineData("progress-only")]
+  [InlineData("duplicate")]
+  [InlineData("after-terminal")]
+  [InlineData("unknown-status")]
+  [InlineData("unknown-outcome")]
+  [InlineData("null-result")]
+  public async Task MalformedWorkStreamsFailWithoutPublishingAProofResult(string script) {
+    var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
+    var owner = Owner(program);
+    var terminal = new VerificationWorkCompleted(new(VerificationOutcome.Verified));
+    VerificationWorkStatus[] statuses = script switch {
+      "empty" => [],
+      "progress-only" => [new VerificationWorkRunning()],
+      "duplicate" => [terminal, terminal],
+      "after-terminal" => [terminal, new VerificationWorkRunning()],
+      "unknown-status" => [null!],
+      "unknown-outcome" => [new VerificationWorkCompleted(new((VerificationOutcome)12345))],
+      "null-result" => [new VerificationWorkCompleted(null!)],
+      _ => throw new ArgumentOutOfRangeException(nameof(script))
+    };
+    var work = new ScriptedWork(new(new("Good", 0), owner.Origin, owner.Origin) { CanVerify = owner },
+      statuses.ToObservable());
+    var verifier = new Verifier(new(VerificationPreparation.Ready([work]), new()));
+    using var compilation = Create(program, verifier, new(false, () => throw new Exception()));
+    var failure = new TaskCompletionSource<VerificationException>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var results = new ConcurrentQueue<VerificationWorkResult>();
+    using var subscription = compilation.Updates.Subscribe(update => {
+      if (update is VerificationException error) { failure.TrySetResult(error); }
+      if (update is VerificationUpdate { Status: VerificationWorkCompleted completed }) { results.Enqueue(completed.Result); }
+    });
+    compilation.Start();
+    Assert.True(await compilation.VerifyCanVerify(owner, _ => true, null));
+    var rejected = await failure.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Assert.Same(work, rejected.Task);
+    Assert.Same(owner, rejected.CanVerify);
+    Assert.IsType<InvalidOperationException>(rejected.Exception);
+    Assert.Empty(results);
   }
 
   [Fact]
@@ -359,5 +470,24 @@ public class VerificationSchedulingTests {
       });
     }
     public void Cancel() { Cancellations++; }
+  }
+
+  private sealed class ScriptedWork(VerificationSource source, IObservable<VerificationWorkStatus> statuses) : IVerificationWork {
+    public VerificationSource Source => source;
+    public VerificationWorkStatus CacheStatus => new VerificationWorkStale();
+    public bool IsIdle => true;
+    public IVerificationWork FromSeed(int seed) => this;
+    public IObservable<VerificationWorkStatus> TryRun() => statuses;
+    public void Cancel() { }
+  }
+
+  private sealed class StartFailureWork(VerificationSource source, Exception error) : IVerificationWork {
+    public VerificationSource Source => source;
+    public VerificationWorkStatus CacheStatus => new VerificationWorkStale();
+    public bool IsIdle => true;
+    public IVerificationWork FromSeed(int seed) => seed == 73
+      ? new StartFailureWork(source with { Id = new("Other", 0) }, error) : this;
+    public IObservable<VerificationWorkStatus>? TryRun() => throw error;
+    public void Cancel() { }
   }
 }

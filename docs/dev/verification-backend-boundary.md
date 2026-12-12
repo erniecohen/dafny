@@ -1,4 +1,4 @@
-# Verification backend boundary: P1 preparation and scheduling slices
+# Verification backend boundary: P1 preparation, scheduling and result streams
 
 These are the preparation and scheduling slices of [P1](https://github.com/erniecohen/dafny/issues/118).
 They introduce work, result and preparation types, the native Boogie adapter,
@@ -59,6 +59,79 @@ and its original exception, and `GetWorkOrThrow` rethrows it. The Boogie adapter
 records resolution/type/admission errors this way; cancellation and other
 exceptions retain their existing exceptional completion. No empty successful
 work list is substituted. The explicit native reporting bridge rejects work or results without native evidence.
+
+## Checked result streams
+
+Scheduling calls `IVerificationWork.TryRunForScheduling`. Its default implementation
+validates each newly started backend stream before publishing a terminal result.
+Progress is forwarded immediately. Exactly one `VerificationWorkCompleted`
+must be followed by clean observable completion; its original result, diagnostics,
+metrics and evidence are then forwarded without reconstruction. Every defined
+outcome is retained, and only `Verified` denotes proof success at this seam.
+
+Empty or progress-only completion, repeated terminal results, statuses after a
+terminal result, unknown status kinds and malformed results produce a
+`VerificationException` for the original work and source owner. A pending result
+is discarded on observable error, retaining the original exception, including
+cancellation. Holding the terminal result until completion prevents a malformed
+stream from publishing a successful proof before its protocol error is observed.
+This checks the stream envelope, not the truth or completeness of backend evidence.
+
+The Boogie adapter overrides this entry point to retain the native engine's existing
+publication point. Withholding native results until observable completion changes
+which task log receives prover-reset commands after a query, even when the queries,
+diagnostics and proof resources are unchanged. The adapter therefore preserves
+native publication and completion timing; it does not apply the new envelope check
+to native streams. Shared scheduling contains no native type test. Alternative
+backend work inherits checked completion unless its adapter explicitly overrides
+the scheduling entry point. These callbacks are an implementation contract, not
+a sandbox against a malicious backend.
+
+This does not add a timeout to a stream that never closes. P2 transport remains
+responsible for liveness and matching worker responses to requested work. Native
+cached completion and the native `TryRun() == null` already-running convention
+retain their existing behavior. Transport response correlation and reporting
+capabilities remain separate work.
+
+The stream controls cover every outcome, withheld completion, evidence identity,
+errors before/after a result, cancellation, subscription isolation and disposal.
+Engine-free scheduling controls reject malformed streams without publishing a
+terminal result. Native lit controls cover isolated assertion batches, a failing
+assertion, module windows, filters and translation caching.
+
+## Module manifests and request accounting
+
+After preparation, `Compilation` checks the whole module's work before refinement
+and request filtering. A scope/part identity must be nonempty and unique within
+that module, and every work item must have an owner in that module. The immutable
+identity map is published as `ModuleVerificationWorkIdentified`. It describes the
+backend's prepared work; it does not independently establish that translation or
+the backend generated every required obligation.
+
+Each selected, seeded request gets a distinct `VerificationRun`, linked to the
+module manifest and published before its work starts. Seeding must preserve the
+original source identity and owner. The run records its expected identities,
+original result objects and original errors. Missing identities leave it incomplete;
+duplicate, substituted, malformed or foreign results cannot fill the missing work.
+All outcomes remain distinct, and only a complete set of `Verified` results with
+no errors satisfies the neutral `IsVerified` predicate. Cancellation errors remain
+`Cancelled`; other execution errors remain `ToolError`. Read snapshots cannot
+change the ledger, and later errors remain non-success even after a result.
+
+CLI state accepts only results recorded for its current run, once per identity.
+It finishes after every selected result has been delivered, preserving the native
+publication point and completion order. Late errors from an older request update
+that run's ledger and cannot finish or fault a new request for the same source
+identities. Synchronous start errors and status-handler errors use the existing
+verification-exception path. Preparation exceptions still use the existing
+internal-compilation-exception path and never publish an empty ready manifest.
+
+This is accounting at the scheduling/publication boundary, not a stream-closure
+certificate. The native adapter still publishes before observable completion and
+retains the already-running convention. Native completion auditing, IDE handling
+of superseded requests and transport-level response correlation remain open.
+CLI aggregate outcomes still use genuine native evidence, including its historical
+treatment of `Bounded`; the neutral ledger never labels `Bounded` as verified.
 
 ## Compatibility and controls
 
@@ -136,10 +209,13 @@ an implementation of alternative backend reporting. The remaining milestones are
 
 - Replace the reporting bridge with optional diagnostic, model, dependency, logger
   and gutter capabilities, including neutral CLI aggregate results.
-- Account for expected/completed work and every non-success outcome end to end,
-  including failed preparation, unsupported input, cancellation and worker errors.
-  The current scheduler propagates errors, but does not yet audit observable completion
-  without a terminal result or repeated/missing task results.
+- Finish non-success accounting through reporting consumers, including failed
+  preparation, unsupported input, cancellation and worker errors.
+  The default scheduling entry point now rejects malformed completion before publishing
+  a terminal result. Module manifests and request ledgers now account for prepared
+  and selected work identities and observed outcomes. Native stream auditing,
+  superseded IDE requests and transport response correlation remain open; the
+  native adapter retains its engine's publication timing.
 - Cover legacy entry points and opt-in translation/result caches explicitly, and
   repeat default-Boogie compatibility and full harness checks after reporting migration.
 
