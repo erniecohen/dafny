@@ -1,0 +1,1 @@
+Audit native task streams in the shared scheduler while preserving result publication timing. Request ledgers distinguish published results, clean stream closure and cached delivery; audited success requires completion of every selected identity.
