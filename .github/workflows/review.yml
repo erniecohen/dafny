@@ -1538,8 +1538,10 @@ jobs:
       - name: Backend-neutral work and Boogie preparation controls
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter 'FullyQualifiedName~VerificationRunTests|FullyQualifiedName~VerificationWorkStreamTests|FullyQualifiedName~VerificationWorkTests|FullyQualifiedName~BoogieVerificationBackendTests|FullyQualifiedName~VerificationPreparationPipelineTests|FullyQualifiedName~VerificationSchedulingTests' --logger "console;verbosity=normal"
-      - name: B3 transport protocol and adversarial process controls
+      - name: B3 transport protocol, solver shim and adversarial process controls
         timeout-minutes: 90
+        env:
+          Z3: ${{ github.workspace }}/Binaries/z3/bin/z3-5.1.0
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyB3.Test -c Release --logger "console;verbosity=normal"
       - name: Persistent task cache storage, lifecycle and option inventory
         timeout-minutes: 90
