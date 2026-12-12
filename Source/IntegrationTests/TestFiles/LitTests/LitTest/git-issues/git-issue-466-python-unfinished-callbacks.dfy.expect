@@ -1,0 +1,4 @@
+Base-free Python exports precede foreign initialization and retain real class identities.
+Independent C# source and Python source/package runtimes agree.
+8 negative/reachable-false assertions, 2 unfinished-class cycles, missing-export and option-off controls passed.
+Dafny commands checked: 6.
