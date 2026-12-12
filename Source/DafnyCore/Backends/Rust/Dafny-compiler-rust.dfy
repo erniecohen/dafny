@@ -73,6 +73,8 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
                         R.IntersectionType(R.dafny_runtime.MSel("Any").AsType(), SyncSendType)
     const DynAny := R.dafny_runtime.MSel("DynAny").AsType()
 
+    // Enabled only for a program containing an opt-in recursive module group.
+    var recursiveForeign: bool
     var error: Option<string>
 
     var optimizations: seq<R.Mod -> R.Mod>
@@ -85,6 +87,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       // Before `new;`, `this` may not be read, so the constants thisFile and rcNew
       // cannot be used here; recompute their values from the parameters.
       var thisFilePath: R.Path := if rootType.RootCrate? then R.crate else R.crate.MSel(rootType.moduleName);
+      this.recursiveForeign := false;
       this.error := None; // If error, then the generated code contains <i>Unsupported: .*</i>
       this.optimizations := [
         ExpressionOptimization.apply,
@@ -118,7 +121,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           attributes := [R.Attribute.CfgTest];
         }
         var body, allmodules := GenModuleBody(mod, mod.body.value, containingPath + [Ident.Ident(innerName)]);
-        if optExtern.SimpleExtern? {
+        if optExtern.SimpleExtern? || (recursiveForeign && optExtern.AdvancedExtern?) {
           if mod.requiresExterns {
             body := [R.UseDecl(R.Use(R.PUB, thisFile.MSel(DAFNY_EXTERN_MODULE).MSels(SplitRustPathElement(ReplaceDotByDoubleColon(optExtern.overrideName))).MSel("*")))] + body;
           }
@@ -275,7 +278,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
     {
       extern := ExtractExtern(attributes, name);
 
-      if extern.SimpleExtern? {
+      if extern.SimpleExtern? || (recursiveForeign && kind == "classes" && extern.AdvancedExtern?) {
         rName := extern.overrideName;
       } else {
         rName := escapeName(name);
@@ -492,7 +495,8 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       if extern.NoExtern? || extern.UnsupportedExtern? {
         selfTypeForImpl := R.TIdentifier(className);
       } else if extern.AdvancedExtern? {
-        selfTypeForImpl := R.crate.MSels(extern.enclosingModule).MSel(extern.overrideName).AsType();
+        var owner := if recursiveForeign then thisFile.MSel(DAFNY_EXTERN_MODULE) else R.crate;
+        selfTypeForImpl := owner.MSels(extern.enclosingModule).MSel(extern.overrideName).AsType();
       } else if extern.SimpleExtern? {
         selfTypeForImpl := R.TIdentifier(extern.overrideName);
       }
@@ -550,7 +554,9 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         rTypeParamsDecls,
         superTraitTypes,
         traitBodies,
-        extern,
+        // The explicit native-storage contract owns every generated trait impl.
+        // Native hooks supply storage, not a second implementation of the trait.
+        if recursiveForeign && HasAttribute(c.attributes, "rust_trait_storage") then NoExtern else extern,
         true,
         "class");
       s := s + superTraitImplementations;
@@ -1754,6 +1760,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       for i := 0 to |body| {
         match body[i] {
           case Method(m) => {
+            // Native-only parents retain their own impls and upcasts. For a mixed
+            // parent, keep its foreign slots so GenMethod can forward them using
+            // the same signature and borrowing rules as generated slots.
+            if recursiveForeign && !forTrait && !m.hasBody &&
+               (!m.overridingPath.Some? ||
+                !(exists item <- body :: (match item case Method(other) =>
+                  other.hasBody && other.overridingPath == m.overridingPath))) {
+              continue;
+            }
             match m.overridingPath {
               case Some(p) => {
                 var existing: seq<R.ImplMember> := [];
@@ -1940,6 +1955,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       } else {
         env := Environment(paramNames, paramTypes, {});
         fBody := None;
+        if recursiveForeign && forTrait && !EnclosingIsTrait(enclosingType) && m.overridingPath.Some? {
+          var native := ExtractExtern(m.attributes, m.name);
+          if native.SimpleExtern? {
+            var args := seq(|params|, i requires 0 <= i < |params| => R.Identifier(params[i].name));
+            fBody := Some(R.Identifier("Self").FSel(native.overrideName).Apply(args));
+          } else {
+            error := Some("A foreign slot in a mixed Rust trait implementation must have an unqualified extern name");
+          }
+        }
       }
       s := R.FnDecl(
         m.docString, R.NoAttr,

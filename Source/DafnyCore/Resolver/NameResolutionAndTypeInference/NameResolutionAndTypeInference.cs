@@ -425,7 +425,12 @@ namespace Microsoft.Dafny {
       // of this method will assign proxy type to the expression, which reduces the number of error messages that are produced
       // while type checking the rest of the program.
 
-      if (expr is ParensExpression) {
+      if (expr is IntegerBitwiseSyntaxExpr bitwise) {
+        ResolveExpression(bitwise.Syntax, resolutionContext);
+        bitwise.ResolvedExpression = bitwise.Syntax;
+        bitwise.Type = bitwise.Syntax.Type;
+
+      } else if (expr is ParensExpression) {
         var e = (ParensExpression)expr;
         ResolveExpression(e.E, resolutionContext);
         var innerRange = e.E.Origin;
@@ -759,7 +764,7 @@ namespace Microsoft.Dafny {
         Contract.Assert(e.E.Type != null);  // follows from postcondition of ResolveExpression
         switch (e.Op) {
           case UnaryOpExpr.Opcode.Not:
-            AddXConstraint(e.E.Origin, "BooleanBits", e.E.Type, "logical/bitwise negation expects a boolean or bitvector argument (instead got {0})");
+            AddXConstraint(e.E.Origin, IntegerBitwiseOperations.Enabled(this, expr.Origin) ? "BooleanIntegerBits" : "BooleanBits", e.E.Type, "logical/bitwise negation expects a boolean or bitvector argument (instead got {0})");
             expr.Type = e.E.Type;
             break;
           case UnaryOpExpr.Opcode.Cardinality:
@@ -901,7 +906,7 @@ namespace Microsoft.Dafny {
           case BinaryExpr.Opcode.LeftShift:
           case BinaryExpr.Opcode.RightShift: {
               expr.Type = new InferredTypeProxy();
-              AddXConstraint(e.Origin, "IsBitvector", expr.Type, "type of " + BinaryExpr.OpcodeString(e.Op) + " must be a bitvector type (instead got {0})");
+              AddXConstraint(e.Origin, IntegerBitwiseOperations.Enabled(this, expr.Origin) ? "IntegerBits" : "IsBitvector", expr.Type, "type of " + BinaryExpr.OpcodeString(e.Op) + " must be a bitvector type (instead got {0})");
               ConstrainSubtypeRelation(expr.Type, e.E0.Type, expr.Origin, "type of left argument to " + BinaryExpr.OpcodeString(e.Op) + " ({0}) must agree with the result type ({1})", e.E0.Type, expr.Type);
               AddXConstraint(expr.Origin, "IntLikeOrBitvector", e.E1.Type, "type of right argument to " + BinaryExpr.OpcodeString(e.Op) + " ({0}) must be an integer-numeric or bitvector type");
             }
@@ -981,10 +986,10 @@ namespace Microsoft.Dafny {
             expr.Type = NewIntegerBasedProxy(expr.Origin);
             var errFormat = "first argument to " + BinaryExpr.OpcodeString(e.Op) + " must be of a bitvector type (instead got {0})";
             ConstrainSubtypeRelation(expr.Type, e.E0.Type, expr, errFormat, e.E0.Type);
-            AddXConstraint(expr.Origin, "IsBitvector", e.E0.Type, errFormat);
+            AddXConstraint(expr.Origin, IntegerBitwiseOperations.Enabled(this, expr.Origin) ? "IntegerBits" : "IsBitvector", e.E0.Type, errFormat);
             errFormat = "second argument to " + BinaryExpr.OpcodeString(e.Op) + " must be of a bitvector type (instead got {0})";
             ConstrainSubtypeRelation(expr.Type, e.E1.Type, expr, errFormat, e.E1.Type);
-            AddXConstraint(expr.Origin, "IsBitvector", e.E1.Type, errFormat);
+            AddXConstraint(expr.Origin, IntegerBitwiseOperations.Enabled(this, expr.Origin) ? "IntegerBits" : "IsBitvector", e.E1.Type, errFormat);
             break;
 
           default:
@@ -5820,6 +5825,20 @@ namespace Microsoft.Dafny {
           // "c.requires" and "c.reads", for a value "c" of a bounded type, are those of "c.erase" (issue 266)
           expr.Lhs = erased;
         }
+        if (args != null && IntegerBitwiseOperations.IsSourceMember(name) && IntegerBitwiseOperations.Enabled(this, expr.Origin) &&
+            IntegerBitwiseOperations.DeclaredWidth(PartiallyResolveTypeForMemberSelection(expr.Origin, expr.Lhs.Type)) != null) {
+          foreach (var binding in args) {
+            ResolveExpression(binding.Actual, resolutionContext);
+            AddAssignableConstraint(binding.Actual.Origin, Type.Int, binding.Actual.Type,
+              "integer bitwise count or index must have type int (got {1})");
+          }
+          var result = IntegerBitwiseOperations.ElaborateMember(this, expr,
+            PartiallyResolveTypeForMemberSelection(expr.Origin, expr.Lhs.Type), args);
+          ResolveExpression(result, resolutionContext);
+          expr.ResolvedExpression = result;
+          expr.Type = result.Type;
+          return result;
+        }
         member = ResolveMember(expr.Origin, expr.Lhs.Type, name, out var tentativeReceiverType);
         if (member != null) {
           Expression receiver;
@@ -5978,6 +5997,10 @@ namespace Microsoft.Dafny {
       if (e.Lhs.Type == null) {
         // some error had been detected during the attempted resolution of e.Lhs
         e.Lhs.Type = new InferredTypeProxy();
+      }
+      if ((r is StmtExpr or ConversionExpr { IntegerBitwiseWidth: not null }) && e.AtTok != null &&
+          e.Lhs is ExprDotName dot && IntegerBitwiseOperations.IsSourceMember(dot.SuffixName)) {
+        reporter.Error(MessageSource.Resolver, e.AtTok, "an @-label cannot be applied to an integer bitwise member");
       }
       Label atLabel = null;
       if (e.AtTok != null) {

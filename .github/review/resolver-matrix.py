@@ -70,7 +70,7 @@ def execute(command, cwd, seconds):
             timed_out = True
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 # The group may exit between the deadline and the kill.
                 pass
             stdout, stderr = process.communicate()
@@ -116,7 +116,7 @@ def main(argv=None):
     parser.add_argument("--dafny", required=True, type=Path)
     parser.add_argument("--expected", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--probe", action="store_true",
                         help="Record outcomes and differences; never approve or replace the baseline")
     args = parser.parse_args(argv)

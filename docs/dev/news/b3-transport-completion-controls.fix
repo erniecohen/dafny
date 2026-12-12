@@ -1,0 +1,3 @@
+Add independent controls for non-Proved B3 transport completion after all-Proved
+results and for worker request validation. Preserve the original transport error
+alongside a process cleanup failure instead of replacing it.

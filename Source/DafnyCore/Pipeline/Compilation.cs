@@ -61,6 +61,8 @@ public class Compilation : IDisposable {
   public CompilationInput Input { get; }
   public DafnyProject Project => Input.Project;
   private readonly Func<ResolutionResult, ModuleDefinition, VerificationPreparationRequest> createPreparationRequest;
+  /// <summary>Lets the backend forget a reported module's work (F4 change 3); null releases nothing.</summary>
+  private readonly Func<IEnumerable<IVerificationWork>, int>? releaseWork;
 
   private readonly Subject<ICompilationEvent> updates = new();
   public IObservable<ICompilationEvent> Updates => updates;
@@ -90,7 +92,8 @@ public class Compilation : IDisposable {
     ExecutionEngine boogieEngine,
     CompilationInput input
     ) : this(logger, fileSystem, documentLoader, verifier, input,
-      (resolution, module) => BoogieVerificationBackend.CreateRequest(boogieEngine, resolution, module)) { }
+      (resolution, module) => BoogieVerificationBackend.CreateRequest(boogieEngine, resolution, module),
+      work => BoogieVerificationBackend.ReleasePrograms(boogieEngine, work)) { }
 
   /// <summary>The common scheduling path requires a backend request factory, not a Boogie engine.</summary>
   public Compilation(
@@ -99,9 +102,11 @@ public class Compilation : IDisposable {
     ITextDocumentLoader documentLoader,
     IProgramVerifier verifier,
     CompilationInput input,
-    Func<ResolutionResult, ModuleDefinition, VerificationPreparationRequest> createPreparationRequest) {
+    Func<ResolutionResult, ModuleDefinition, VerificationPreparationRequest> createPreparationRequest,
+    Func<IEnumerable<IVerificationWork>, int>? releaseWork = null) {
     Input = input;
     this.createPreparationRequest = createPreparationRequest;
+    this.releaseWork = releaseWork;
     profile = PipelineProfile.For(input.Options);
 
     this.documentLoader = documentLoader;
@@ -289,6 +294,13 @@ public class Compilation : IDisposable {
     updates.OnNext(new FinishedParsing(parseResult with { Program = programAfterParsing }));
     logger.LogDebug(
       $"Passed parsedCompilation to documentUpdates.OnNext, resolving ParsedCompilation task for version {Input.Version}.");
+    if (Input.OneShot) {
+      // Only formatting and the IDE read the parsed program after FinishedParsing; a one-shot run has
+      // neither, so the clone, about a whole AST, need not live while the program is resolved and
+      // verified.  It is still made, so that the run is otherwise the same.
+      programAfterParsing = null;
+      return null;
+    }
     return programAfterParsing;
   }
 
@@ -359,6 +371,18 @@ public class Compilation : IDisposable {
 
   // When verifying a symbol, a ticket must be acquired before the SMT part of verification may start.
   private readonly AsyncQueue<Unit> verificationTickets = new();
+  private readonly ConcurrentDictionary<ModuleDefinition, AsyncQueue<Unit>> moduleVerificationTickets = new();
+
+  private AsyncQueue<Unit> VerificationTickets(ModuleDefinition module) {
+    if (!Options.Get(CommonOptionBag.ReadyModuleVerification) || !Options.RestartProverPerVC) {
+      return verificationTickets;
+    }
+    return moduleVerificationTickets.GetOrAdd(module, _ => {
+      var tickets = new AsyncQueue<Unit>();
+      tickets.Enqueue(Unit.Default);
+      return tickets;
+    });
+  }
   public async Task<bool> VerifyLocation(FilePosition verifiableLocation, Func<IVerificationWork, bool>? taskFilter = null,
     int? randomSeed = null,
     bool onlyPrepareVerificationForGutterTests = false) {
@@ -421,9 +445,10 @@ public class Compilation : IDisposable {
 
   private async Task VerifyUnverifiedSymbol(bool onlyPrepareVerificationForGutterTests, ICanVerify canVerify,
     ResolutionResult resolution, Func<IVerificationWork, bool> taskFilter, int? randomSeed) {
+    var tickets = VerificationTickets(canVerify.ContainingModule);
     try {
 
-      var ticket = verificationTickets.Dequeue();
+      var ticket = tickets.Dequeue();
       var containingModule = canVerify.ContainingModule;
 
       var tasksForModule = await translatedModules.GetOrAdd(containingModule, async () => {
@@ -454,11 +479,22 @@ public class Compilation : IDisposable {
         updated = true;
         return result;
       });
+      // Portable Boogie reports need native preparation for a different seed. Other backend
+      // work keeps its own FromSeed implementation and need not carry Boogie task evidence.
+      if (randomSeed != null && tasks.Any(task => task.Payload is BoogieVerificationTask nativeTask &&
+          !Caching.VerificationTaskFacts.HasSplit(nativeTask.NativeTask))) {
+        var native = await verifier.GetVerificationTasksAsync(createPreparationRequest(resolution, containingModule) with {
+          RequiresNativeTasks = true, AcceptsCachedIdeReports = false
+        }, resolution, containingModule, cancellationSource.Token);
+        moduleProofDependencies[containingModule] = native.ProofDependencies;
+        tasks = native.Preparation.GetWorkOrThrow().Where(task => GetCanVerify(task) == canVerify &&
+          (!canVerify.Origin.IsCopy || task.Source.IsReverifiedInheritedCheck)).ToList();
+      }
       if (updated || randomSeed != null) {
         updates.OnNext(new CanVerifyPartsIdentified(canVerify, tasks));
       }
 
-      // When multiple calls to VerifyUnverifiedSymbol are made, the order in which they pass this await matches the call order.
+      // Preserve call order globally by default, or within each module with ready-module verification.
       await ticket;
 
       if (!onlyPrepareVerificationForGutterTests) {
@@ -493,7 +529,7 @@ public class Compilation : IDisposable {
     } catch (Exception error) {
       HandleException(error);
     } finally {
-      verificationTickets.Enqueue(Unit.Default);
+      tickets.Enqueue(Unit.Default);
     }
   }
 
@@ -614,6 +650,9 @@ public class Compilation : IDisposable {
   }
 
   public async Task<TextEditContainer?> GetTextEditToFormatCode(Uri uri) {
+    if (Input.OneShot) {
+      throw new InvalidOperationException("A one-shot compilation does not keep the parsed program that formatting reads");
+    }
     var program = await ParsedProgram;
     if (program == null) {
       return null;
@@ -662,7 +701,7 @@ public class Compilation : IDisposable {
     errorReporter.Updates.Subscribe(d => diagnostics.Add(d.Diagnostic));
 
     ReportDiagnosticsInResult(options, canVerify.NavigationRange.StartToken.val, BoogieGenerator.ToDafnyToken(task.Token),
-      task.Split.Implementation.GetTimeLimit(options), result, errorReporter);
+      Caching.VerificationTaskFacts.TimeLimit(task, options), result, errorReporter, task);
 
     return diagnostics.OrderBy(d => d.Range.StartToken.GetLspPosition()).ToList();
   }
@@ -670,7 +709,11 @@ public class Compilation : IDisposable {
   public static void ReportDiagnosticsInResult(DafnyOptions options, string name, IOrigin token,
     uint timeLimit,
     VerificationRunResult result,
-    ErrorReporter errorReporter) {
+    ErrorReporter errorReporter, IVerificationTask? task = null, bool includeModels = true) {
+    if (Caching.VerificationTaskFacts.FailureDiagnostics(task) is { } cached) {
+      foreach (var diagnostic in cached) { errorReporter.MessageCore(diagnostic); }
+      return;
+    }
     var outcome = GetOutcome(result.Outcome);
     result.CounterExamples.Sort(new CounterexampleComparer());
     foreach (var counterExample in result.CounterExamples) {
@@ -684,7 +727,7 @@ public class Compilation : IDisposable {
         if (options.ShowProofObligationExpressions) {
           AddAssertedExprToCounterExampleErrorInfo(options, counterExample, errorInformation);
         }
-        var dafnyCounterExampleModel = options.ExtractCounterexample ? new DafnyModel(counterExample.Model, options) : null;
+        var dafnyCounterExampleModel = options.ExtractCounterexample && includeModels ? new DafnyModel(counterExample.Model, options) : null;
         errorReporter.ReportBoogieError(errorInformation, dafnyCounterExampleModel);
       }
     }
@@ -853,10 +896,78 @@ public class Compilation : IDisposable {
     }
   }
 
+  /// <summary>
+  /// Forgets the module's translation, after its symbols are reported.  Its Boogie programs will not
+  /// be verified again (a later request translates the module again), so the idle solver checkers
+  /// last set up for them forget them too; otherwise each keeps its last program, and that program's
+  /// prover context, alive until it is set up for another (issue 241, F4 change 3).  That sends the
+  /// solvers nothing and changes nothing they receive.
+  /// </summary>
   public void ClearModuleCache(ModuleDefinition moduleDefinition) {
+    translatedModules.TryGetValue(moduleDefinition, out var translation);
     translatedModules.Remove(moduleDefinition);
     moduleProofDependencies.TryRemove(moduleDefinition, out _);
     moduleWork.TryRemove(moduleDefinition, out _);
+    moduleVerificationTickets.TryRemove(moduleDefinition, out _);
+    if (translation is { IsCompletedSuccessfully: true }) {
+      ReleaseBoogiePrograms(translation.Result.Values.SelectMany(tasks => tasks));
+    }
+  }
+
+  /// <summary>
+  /// For --release-verified-modules: drops the bodies of the module's methods, lemmas, constructors
+  /// and iterators once the module is verified and reported.  Translating another module reads only
+  /// their signatures and specifications, so nothing reads the bodies again; a read that does throws
+  /// (see <see cref="MethodOrConstructor.ReleaseBody"/>) rather than see a body that is gone.  Returns
+  /// the number of bodies released.
+  /// </summary>
+  public int ReleaseModuleBodies(ModuleDefinition moduleDefinition) {
+    var released = 0;
+    foreach (var decl in moduleDefinition.TopLevelDecls) {
+      if (decl is IteratorDecl iterator) {
+        iterator.ReleaseBody();
+        released++;
+      }
+      if (decl is TopLevelDeclWithMembers withMembers) {
+        // The translation of every module visits each member for {:only} assertions; a body that
+        // holds one is kept, so that the visit of the member without its body finds the same ones.
+        foreach (var member in withMembers.Members.OfType<MethodOrConstructor>()) {
+          if (member.Body == null || !HoldsAssertOnly(member.Body)) {
+            member.ReleaseBody();
+            released++;
+          }
+        }
+      }
+    }
+    Interlocked.Add(ref releasedBodies, released);
+    profile?.Point("release", new Dictionary<string, object?> {
+      ["module"] = PipelineProfile.ModuleName(moduleDefinition),
+      ["bodies"] = released
+    });
+    return released;
+  }
+
+  private static bool HoldsAssertOnly(Node body) {
+    var holds = false;
+    body.Visit(node => {
+      holds |= node is AssertStmt assertStmt && assertStmt.HasAssertOnlyAttribute(out _);
+      return !holds;
+    });
+    return holds;
+  }
+
+  /// <summary>The number of bodies released by <see cref="ReleaseModuleBodies"/>, for tests.</summary>
+  public int ReleasedBodies => releasedBodies;
+  private int releasedBodies;
+
+  /// <summary>The number of solver checkers released by <see cref="ClearModuleCache"/>, for tests.</summary>
+  public int ReleasedCheckers => releasedCheckers;
+  private int releasedCheckers;
+
+  private void ReleaseBoogiePrograms(IEnumerable<IVerificationWork> work) {
+    if (releaseWork != null) {
+      Interlocked.Add(ref releasedCheckers, releaseWork(work));
+    }
   }
 
   public void ClearCanVerifyCache(ICanVerify canVerify, bool allowRepeat = false) {
