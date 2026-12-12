@@ -103,6 +103,10 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       exists attribute <- attributes :: attribute.name == name && |attribute.args| == 0
     }
 
+    predicate HasExternalTraitStorage(attributes: seq<Attribute>) {
+      exists attribute <- attributes :: attribute.name == "rust_trait_storage" && attribute.args == ["external"]
+    }
+
     // Returns a top-level gathering module that can be merged with other gathering modules
     method GenModule(mod: Module, containingPath: seq<Ident>) returns (s: SeqMap<string, GatheringModule>)
       decreases mod, 1
@@ -530,7 +534,9 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         s := s + testMethods;
       }
       var genSelfPath := GenPathType(path);
-      if className != "_default" {
+      // An external provider owns the runtime trait and concrete type impl.
+      // Emitting it here would violate Rust's orphan rule even through a reexport.
+      if className != "_default" && !(recursiveForeign && HasExternalTraitStorage(c.attributes)) {
         s := s + [
           R.ImplDecl(
             R.ImplFor(
@@ -556,7 +562,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         traitBodies,
         // The explicit native-storage contract owns every generated trait impl.
         // Native hooks supply storage, not a second implementation of the trait.
-        if recursiveForeign && HasAttribute(c.attributes, "rust_trait_storage") then NoExtern else extern,
+        if recursiveForeign && (HasAttribute(c.attributes, "rust_trait_storage") || HasExternalTraitStorage(c.attributes)) then NoExtern else extern,
         true,
         "class");
       s := s + superTraitImplementations;

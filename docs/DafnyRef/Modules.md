@@ -1197,7 +1197,10 @@ that a later stage would have to reject:
   `--recursive-modules`. Native allocation and private storage remain with the
   provider, and generated trait accessors call its `__dafny_trait_get_<field>` and
   `__dafny_trait_set_<field>` hooks. See the [native storage contract](../dev/recursive-module-compilation.md#rust-native-trait-storage-contract)
-  for signatures, borrowing and ownership restrictions. Unannotated owners remain rejected.
+  for signatures, borrowing and ownership restrictions. A class reexported from
+  an external Rust crate uses `{:rust_trait_storage "external"}`: its defining
+  crate also supplies runtime upcasting, and the class may not contain generated
+  inherent bodies. Unannotated owners remain rejected.
   Executable members
   may be bodiless foreign members or implemented functions, methods and constructors,
   including functions with method bodies. An implemented extern member may rename

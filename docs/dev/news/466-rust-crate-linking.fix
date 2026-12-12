@@ -1,0 +1,5 @@
+The experimental `--recursive-modules` Rust backend supports native trait storage
+on external-crate type reexports with `{:rust_trait_storage "external"}` and
+provider-owned runtime upcasting. Generated inherent bodies remain rejected.
+Runtime controls qualify complete native-group archives and separate Cargo
+producer/client linkage without weakening modular-termination certificate checks.
