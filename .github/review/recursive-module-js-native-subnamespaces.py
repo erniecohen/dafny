@@ -151,11 +151,12 @@ new Function('require', '"use strict";\\n' + program)(require);
     for label, extra in [('plain', []), ('axioms', ['--additional-axioms'])]:
         errors = run('negative-' + label, 'verify', [negative], extra, 4)
         assert errors.count('Error: assertion might not hold') == 4 and '4 errors' in errors, errors
+    # A tuple containing an array still needs the mutable-payload exclusion.
     for label, bad, message in [
-        ('storage', text.replace('    function Twice():', '    var GeneratedStorage: array<int>\n    function Twice():'),
+        ('storage', text.replace('    function Twice():', '    var GeneratedStorage: (array<int>, int)\n    function Twice():'),
          'native constructors require shareable prototype defaults'),
         ('inherited-storage', text.replace('module {:extern "ForeignA", "./ForeignA.js"} A {',
-             'module {:extern "ForeignA", "./ForeignA.js"} A { trait {:extern "ForeignB.Native", "Storage"} Storage extends object { var {:extern} Number: int var Unsafe: array<int> }').replace(
+             'module {:extern "ForeignA", "./ForeignA.js"} A { trait {:extern "ForeignB.Native", "Storage"} Storage extends object { var {:extern} Number: int var Unsafe: (array<int>, int) }').replace(
              '"Box"} Box {\n    var {:extern "number"} Number: int', '"Box"} Box extends A.Storage {'),
          'native constructors require shareable prototype defaults'),
         ('qualified-constructor', text.replace('constructor {:extern}', 'constructor {:extern "Bad", "Init"}'),
