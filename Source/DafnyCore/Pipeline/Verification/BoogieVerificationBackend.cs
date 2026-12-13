@@ -95,6 +95,9 @@ public sealed class BoogieVerificationWork(IVerificationTask nativeTask) : IVeri
   // Audit the stream envelope while retaining native publication, prover reuse and teardown logging.
   // A run counts as cancelled if a cancel began after it started, or was still in flight when it
   // started: that cancel may reach the new run, even synchronously, before its counter moves again.
+  // The counters cannot tell which run an in-flight cancel was aimed at. A cancel meant for the previous
+  // run that is still in flight when this run starts therefore marks this run cancelled too. That
+  // ambiguity is deliberate: reporting such a Stale ending as a tool error would be the worse mistake.
   public IObservable<VerificationWorkStatus>? TryRunForScheduling() {
     var requests = Requests;
     var finished = Volatile.Read(ref requests.Finished);

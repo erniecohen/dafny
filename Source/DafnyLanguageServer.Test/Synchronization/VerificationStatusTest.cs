@@ -461,11 +461,14 @@ method Bar() { assert false; }";
 
   // A cancel request leaves the symbol stale: the native engine's Stale closure is not an internal error.
   // With the opt-in caches the native task is a wrapper (issue 690); a cancel must close it the same way.
-  [Theory]
+  [SkippableTheory]
   [InlineData("none")]
   [InlineData("verification-cache")]
   [InlineData("persistent-module-cache")]
   public async Task CancellingARunningSymbolLeavesItStaleWithoutAnError(string cache) {
+    // The persistent module cache needs a known solver to digest; without one the case cannot run.
+    Skip.If(cache == "persistent-module-cache" && !File.Exists(PinnedSolver),
+      $"The persistent-module-cache case needs Z3 5.1.0: set DAFNY_TEST_Z3, or install it at {PinnedSolver}.");
     var directory = Path.Combine(Path.GetTempPath(), "cancel-running-symbol-" + Guid.NewGuid());
     try {
       await CancelRunningSymbol(cache, directory);
@@ -474,6 +477,9 @@ method Bar() { assert false; }";
     }
   }
 
+  private static string PinnedSolver => Environment.GetEnvironmentVariable("DAFNY_TEST_Z3") ??
+    Path.Combine(AppContext.BaseDirectory, "z3", "bin", "z3-5.1.0");
+
   private async Task CancelRunningSymbol(string cache, string directory) {
     await SetUp(options => {
       options.Set(ProjectManager.Verification, VerifyOnMode.Never);
@@ -481,8 +487,7 @@ method Bar() { assert false; }";
       options.Set(CommonOptionBag.VerificationCache, directory);
       if (cache == "persistent-module-cache") {
         // The module recorder wraps tasks only in a known solver environment.
-        var solver = Environment.GetEnvironmentVariable("DAFNY_TEST_Z3") ??
-          Path.Combine(AppContext.BaseDirectory, "z3", "bin", "z3-5.1.0");
+        var solver = PinnedSolver;
         options.Set(BoogieOptionBag.SolverPath, new FileInfo(solver));
         options.Set(CommonOptionBag.VerificationCacheSolverDigest, new[] {
           Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(solver))).ToLowerInvariant()

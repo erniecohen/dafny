@@ -199,10 +199,13 @@ public class CliCompilation {
           canVerifyResult.Finished.TrySetResult();
         }
         // A cancelled work item publishes neither a result nor a VerificationException, so a wait
-        // on events alone could hang. Settle on the run's audit when it records a failure.
+        // on events alone could hang. Settle on the run's audit when it records a failure. A tool error
+        // outranks a cancellation, whichever was recorded first: it is an internal error, not a skip.
         var run = started.Run;
         _ = run.AuditCompletion.ContinueWith(_ => {
-          if (ReferenceEquals(canVerifyResult.Run, run) && run.Failures.Values.FirstOrDefault() is { } failure) {
+          var failures = run.Failures.Values;
+          var failure = failures.FirstOrDefault(f => f.Outcome != VerificationOutcome.Cancelled) ?? failures.FirstOrDefault();
+          if (ReferenceEquals(canVerifyResult.Run, run) && failure != null) {
             canVerifyResult.Finished.TrySetException(failure.Exception);
           }
         }, TaskScheduler.Default);
