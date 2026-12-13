@@ -1,0 +1,1 @@
+Under --recursive-modules, Go module build/run now emits a manifest, embeds a module-qualified runtime and executes Go, propagating failures. Externally managed runtime dependencies remain available through translation.

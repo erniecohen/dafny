@@ -187,9 +187,29 @@ The gate supplies local `go.mod` files and the ordinary external Go runtime
 module, then executes the emitted module with Go directly. It compares source,
 archive and separate-module execution with independent C#, checks both wrapper
 erasure modes, and retains cache-hit, wrong-result, invalid-invariant and
-reachable-false controls. This does not change the backend's existing policy of
-skipping native build/run in module mode, or qualify `--include-runtime`'s
-embedded GOPATH runtime for module emission.
+reachable-false controls.
+
+`git-issue-466-go-module-launcher.dfy` additionally exercises Dafny's own
+`build` and `run` commands with `--recursive-modules --go-module-name`.
+Translation emits a `go.mod` with the declared module name and Go 1.21 language
+version. With `--include-runtime`, both runtime packages live under that module;
+`System_` imports its sibling `dafny` package through the module prefix. Native
+build/run executes Go in this root, with module mode enabled and workspace
+inheritance disabled. Relative executable outputs remain relative to the
+caller's directory. Nonzero native exits fail the Dafny command; package cycles
+retain the checked diagnostic in module mode as well as GOPATH mode.
+
+The launcher requires the embedded runtime. `--include-runtime:false` fails
+explicitly for module-mode build/run under the option. Translation remains
+available for externally managed runtime versions and foreign dependencies:
+callers provide their dependency directives and execute Go themselves. The
+compiler does not invent dependency versions or rewrite foreign package
+identities. The launcher gate compares source, complete archives, generic
+and non-generic defaults, argument forwarding and native callbacks with
+independent C# execution. It checks native compilation/exit failures, libraries
+without a main method, inherited environment isolation, ordinary emission and
+reachable false assertions. With the option off, the historical translation
+and launcher behavior is unchanged.
 
 This is an opt-in compilation feature. It adds no verification condition, axiom,
 trusted assumption or verifier-lowering site. With recursive modules off, the
@@ -828,7 +848,7 @@ boundaries include:
 
 | Target | Remaining boundary |
 | --- | --- |
-| Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
+| Go | Cycles across packages that remain separate (diagnosed for GOPATH and module build/run), generated methods outside the chosen native owner, and module execution without the embedded runtime. Externally managed runtime/dependency versions require translation and an external Go build. Native-owner placement, module-qualified imports and embedded-runtime module build/run are supported. |
 | Python | Callbacks requesting any export that is still unfinished remain rejected, including base-import and class-creation-hook cycles. Generated classes without nontrivial bases complete before foreign-base imports and are available to initialization callbacks. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or in-group owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; unannotated storage and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |

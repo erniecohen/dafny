@@ -1,0 +1,2 @@
+Go module build/run and embedded runtime match independent C#
+Native failures, archive, exclusion and reachable-false controls pass

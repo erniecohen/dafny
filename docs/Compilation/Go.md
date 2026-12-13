@@ -603,21 +603,29 @@ an explicitly specified foreign path must match it to count as local. An
 unrelated module's package with the same final name is not the same owner.
 Separate translation records preserve the producer's module prefix for clients.
 
-As with ordinary Go module output, provide a `go.mod` file and the external
-`github.com/dafny-lang/DafnyRuntimeGo/v4` runtime module, then build or run the
-emitted module with Go. The backend's native build/run skip in module mode is
-unchanged. The embedded `--include-runtime` GOPATH runtime is not qualified for
-this module-mode path.
+Under `--recursive-modules`, `build` and `run` accept `--go-module-name` and
+execute Go in the generated module directory. Translation emits `go.mod` with
+that module name and Go 1.21 language version. The default embedded runtime is
+placed under the same module, including the `System_` package's runtime import.
+Execution enables module mode and disables inherited Go workspaces. Native
+build or execution failures fail the command.
+
+Module-mode build/run requires `--include-runtime` under this option. For an
+externally managed runtime or foreign dependency versions, use `translate go`,
+provide the required `go.mod` dependency directives (including the external
+`github.com/dafny-lang/DafnyRuntimeGo/v4` runtime when not embedded), and execute
+Go yourself. Translation regenerates the manifest; keep dependency management
+in the external build workflow. With `--recursive-modules` off, the historical
+translation and launcher behavior is unchanged.
 
 This co-location preserves the native package identity and never rewrites or moves
 native source to another package. Native sources must use local names for local
 siblings; an import of the old separate group package does not become an alias.
 Foreign dependencies that remain separate still obey Go's import-cycle and method
 ownership rules. Without the annotation, the separate-package layout is retained.
-For recursive groups, GOPATH builds and runs use Go's package loader to report an
-actual import cycle and its package chain before native compilation or execution.
-Translation alone and module-mode translation retain their external build
-workflow. See [the separate-package design note](../dev/recursive-module-go-separate-packages.md)
+For recursive groups, GOPATH and module builds and runs use Go's package loader
+to report an actual import cycle and its package chain before native compilation
+or execution. Translation alone retains its external build workflow. See [the separate-package design note](../dev/recursive-module-go-separate-packages.md)
 for the checked boundary and alternatives. A partial extern class can also retain the
 existing supported arrangement: declare it in a non-extern group member and
 complete it in the shared generated package.

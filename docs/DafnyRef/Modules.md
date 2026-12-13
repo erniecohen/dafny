@@ -1236,7 +1236,10 @@ that a later stage would have to reject:
   generated methods on partial extern classes owned by the selected package.
   With `--go-module-name`, the owner remains a package identifier and its import
   path includes that Go module prefix. Separate clients retain the producer's
-  recorded module prefix. See [Go extern linkage](../Compilation/Go.md#recursive-module-groups)
+  recorded module prefix. Under `--recursive-modules`, module-mode `build` and
+  `run` emit a manifest and execute Go with the embedded runtime; execution
+  without that runtime is diagnosed. Translation supports externally managed
+  runtime and dependency versions. See [Go extern linkage](../Compilation/Go.md#recursive-module-groups)
   for names and foreign source-file conventions.
   JavaScript groups support preloaded extern module objects, CommonJS libraries
   named by two-argument module externs, extern types in those modules, and

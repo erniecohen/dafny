@@ -85,6 +85,7 @@ public static class DafnyCommands {
     CommonOptionBag.Target,
     CommonOptionBag.ProjectOutput,
     CommonOptionBag.SpillTranslation,
+    GoBackend.GoModuleNameCliOption,
     CommonOptionBag.InternalIncludeRuntimeOptionForExecution,
     CommonOptionBag.ExecutionCoverageReport
   }.Concat(TranslationOptions).ToList();
