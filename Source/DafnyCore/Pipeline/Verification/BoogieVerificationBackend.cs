@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Boogie;
@@ -86,10 +87,22 @@ public sealed class BoogieVerificationWork(IVerificationTask nativeTask) : IVeri
   public bool IsIdle => NativeTask.IsIdle;
   public IVerificationWork FromSeed(int seed) => new BoogieVerificationWork(NativeTask.FromSeed(seed));
   public IObservable<VerificationWorkStatus>? TryRun() => NativeTask.TryRun()?.Select(ConvertStatus);
-  // Native task completion is owned by the engine. Retain its publication point, including
-  // prover reuse and teardown logging; future backend streams use the interface's checked path.
-  public IObservable<VerificationWorkStatus>? TryRunForScheduling() => TryRun();
-  public void Cancel() => NativeTask.Cancel();
+  // Cancellation requests per native task, whichever adapter instance forwarded them.
+  private static readonly ConditionalWeakTable<IVerificationTask, StrongBox<int>> CancelRequests = new();
+  private StrongBox<int> Requests => CancelRequests.GetValue(NativeTask, _ => new StrongBox<int>());
+  // Audit the stream envelope while retaining native publication, prover reuse and teardown logging.
+  // A run counts as cancelled only if Cancel was requested after it started.
+  public IObservable<VerificationWorkStatus>? TryRunForScheduling() {
+    var requests = Requests;
+    var start = Volatile.Read(ref requests.Value);
+    var source = TryRun();
+    return source == null ? null
+      : VerificationWorkStream.Audit(source, () => Volatile.Read(ref requests.Value) != start);
+  }
+  public void Cancel() {
+    Interlocked.Increment(ref Requests.Value);
+    NativeTask.Cancel();
+  }
 
   internal static VerificationWorkStatus ConvertStatus(IVerificationStatus status) => status switch {
     Stale => new VerificationWorkStale(),

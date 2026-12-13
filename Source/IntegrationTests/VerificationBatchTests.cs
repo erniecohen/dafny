@@ -45,6 +45,9 @@ public class VerificationBatchTests {
       cli.Start();
       Assert.NotEmpty(await Request(cli, "input.dfy"));
       var oldRun = Assert.Single(runs);
+      // Audited success needs the stream's clean closure, which may follow the published result.
+      await oldRun.AuditCompletion.WaitAsync(TimeSpan.FromSeconds(30));
+      Assert.True(oldRun.IsClosed);
       Assert.True(oldRun.IsVerified);
       Assert.NotNull(oldCompletion);
       Assert.Same(oldRun, oldCompletion!.Run);
@@ -61,6 +64,7 @@ public class VerificationBatchTests {
         ((IObserver<ICompilationEvent>)compilation.Updates).OnNext(oldCompletion);
         Assert.False(newer.IsComplete);
         Assert.Equal(0, newer.CompletedCount);
+        Assert.False(newer.IsClosed);
         Assert.Empty(newer.Failures);
         Assert.Empty(oldRun.Failures);
       };
@@ -71,8 +75,10 @@ public class VerificationBatchTests {
       Assert.Empty(runs[1].Failures);
       Assert.Null(error);
       Assert.NotEmpty(await next);
+      await runs[1].AuditCompletion.WaitAsync(TimeSpan.FromSeconds(30));
       Assert.True(oldRun.IsVerified);
       Assert.True(runs[1].IsVerified);
+      Assert.Equal(VerificationCompletionKind.StreamClosed, Assert.Single(runs[1].Closures.Values));
     } finally {
       Directory.Delete(directory, true);
     }
@@ -94,19 +100,25 @@ public class VerificationBatchTests {
       });
       cli.Start();
       Assert.NotEmpty(await Request(cli, "input.dfy"));
-      Assert.True(Assert.Single(runs).IsVerified);
+      var first = Assert.Single(runs);
+      Assert.True(first.IsComplete);
+      Assert.False(first.IsVerified);
+      Assert.False(first.IsClosed);
+      Assert.False(first.AuditCompletion.IsCompleted);
       Assert.NotEmpty(await Request(cli, "input.dfy"));
       Assert.Equal(2, runs.Count);
       Assert.Same(verifier.LateError, Assert.Single(runs[0].Failures).Value.Exception);
       Assert.False(runs[0].IsVerified);
-      Assert.True(runs[1].IsVerified);
+      Assert.False(runs[1].IsVerified);
+      Assert.False(runs[1].IsClosed);
+      Assert.True(runs[0].AuditCompletion.IsCompletedSuccessfully);
     } finally {
       Directory.Delete(directory, true);
     }
   }
 
-  // Retain native publication but leave its stream open so an older request can fail
-  // while a new request for the same source identities is starting.
+  // Retain native publication. With EmitLateError the stream is left open so an older request can
+  // fail while a new request for the same source identities is starting; otherwise it closes normally.
   private sealed class RetainedResultVerifier : IProgramVerifier {
     private readonly DafnyProgramVerifier inner = new(NullLogger<DafnyProgramVerifier>.Instance);
     private Subject<VerificationWorkStatus>? previous;
@@ -136,7 +148,9 @@ public class VerificationBatchTests {
         owner.previous = subject;
         return Observable.Create<VerificationWorkStatus>(observer => {
           var subscription = subject.Subscribe(observer);
-          inner.TryRunForScheduling()!.Subscribe(subject.OnNext, subject.OnError);
+          inner.TryRunForScheduling()!.Subscribe(subject.OnNext, subject.OnError, () => {
+            if (!owner.EmitLateError) { subject.OnCompleted(); }
+          });
           return subscription;
         });
       }
@@ -178,6 +192,11 @@ public class VerificationBatchTests {
       var negative = await Request(cli, "second.dfy");
       var afterNegative = await Request(cli, "first.dfy");
       Assert.Equal(5, runs.Count);
+      foreach (var run in runs) {
+        await run.AuditCompletion.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(run.IsClosed);
+        Assert.All(run.Closures.Values, kind => Assert.Equal(VerificationCompletionKind.StreamClosed, kind));
+      }
       Assert.All(runs, run => {
         Assert.True(run.IsComplete);
         Assert.Equal(run.ExpectedCount, run.Results.Count);
