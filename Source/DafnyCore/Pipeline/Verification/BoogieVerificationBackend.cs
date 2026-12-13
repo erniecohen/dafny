@@ -87,21 +87,31 @@ public sealed class BoogieVerificationWork(IVerificationTask nativeTask) : IVeri
   public bool IsIdle => NativeTask.IsIdle;
   public IVerificationWork FromSeed(int seed) => new BoogieVerificationWork(NativeTask.FromSeed(seed));
   public IObservable<VerificationWorkStatus>? TryRun() => NativeTask.TryRun()?.Select(ConvertStatus);
-  // Cancellation requests per native task, whichever adapter instance forwarded them.
-  private static readonly ConditionalWeakTable<IVerificationTask, StrongBox<int>> CancelRequests = new();
-  private StrongBox<int> Requests => CancelRequests.GetValue(NativeTask, _ => new StrongBox<int>());
+  // Cancellation requests per native task, whichever adapter instance forwarded them. Begun counts
+  // requests that entered Cancel; Finished counts those whose native cancel has returned.
+  private sealed class CancelCounters { public int Begun; public int Finished; }
+  private static readonly ConditionalWeakTable<IVerificationTask, CancelCounters> CancelRequests = new();
+  private CancelCounters Requests => CancelRequests.GetValue(NativeTask, _ => new CancelCounters());
   // Audit the stream envelope while retaining native publication, prover reuse and teardown logging.
-  // A run counts as cancelled only if Cancel was requested after it started.
+  // A run counts as cancelled if a cancel began after it started, or was still in flight when it
+  // started: that cancel may reach the new run, even synchronously, before its counter moves again.
   public IObservable<VerificationWorkStatus>? TryRunForScheduling() {
     var requests = Requests;
-    var start = Volatile.Read(ref requests.Value);
+    var finished = Volatile.Read(ref requests.Finished);
+    var begun = Volatile.Read(ref requests.Begun);
+    var inFlight = finished != begun;
     var source = TryRun();
     return source == null ? null
-      : VerificationWorkStream.Audit(source, () => Volatile.Read(ref requests.Value) != start);
+      : VerificationWorkStream.Audit(source, () => inFlight || Volatile.Read(ref requests.Begun) != begun);
   }
   public void Cancel() {
-    Interlocked.Increment(ref Requests.Value);
-    NativeTask.Cancel();
+    var requests = Requests;
+    Interlocked.Increment(ref requests.Begun);
+    try {
+      NativeTask.Cancel();
+    } finally {
+      Interlocked.Increment(ref requests.Finished);
+    }
   }
 
   internal static VerificationWorkStatus ConvertStatus(IVerificationStatus status) => status switch {
