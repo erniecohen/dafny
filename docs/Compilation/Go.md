@@ -603,20 +603,25 @@ an explicitly specified foreign path must match it to count as local. An
 unrelated module's package with the same final name is not the same owner.
 Separate translation records preserve the producer's module prefix for clients.
 
-Under `--recursive-modules`, `build` and `run` accept `--go-module-name` and
-execute Go in the generated module directory. Translation emits `go.mod` with
-that module name and Go 1.21 language version. The default embedded runtime is
+Under `--recursive-modules`, `build`, `run` and `test` accept `--go-module-name` and
+execute Go in the generated module directory. With the runtime embedded,
+translation emits `go.mod` with that module name and Go 1.21 language version. The default embedded runtime is
 placed under the same module, including the `System_` package's runtime import.
 Execution enables module mode and disables inherited Go workspaces. Native
-build or execution failures fail the command.
+build or execution failures fail the command. Module execution without
+`--recursive-modules` is an error, never a successful build/run skip.
 
-Module-mode build/run requires `--include-runtime` under this option. For an
+Module execution requires `--include-runtime` and `--standard-libraries:false`.
+The native standard-library sources still use unqualified GOPATH imports;
+module execution with `--standard-libraries` receives a checked diagnostic.
+Use GOPATH mode for standard-library execution. For an
 externally managed runtime or foreign dependency versions, use `translate go`,
 provide the required `go.mod` dependency directives (including the external
 `github.com/dafny-lang/DafnyRuntimeGo/v4` runtime when not embedded), and execute
-Go yourself. Translation regenerates the manifest; keep dependency management
-in the external build workflow. With `--recursive-modules` off, the historical
-translation and launcher behavior is unchanged.
+Go yourself. Without the embedded runtime, translation neither creates nor
+overwrites `go.mod`: the caller owns its runtime version and dependency
+directives. With the runtime embedded, translation regenerates the manifest.
+With `--recursive-modules` off, ordinary Go translation remains unchanged.
 
 This co-location preserves the native package identity and never rewrites or moves
 native source to another package. Native sources must use local names for local

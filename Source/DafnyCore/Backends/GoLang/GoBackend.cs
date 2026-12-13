@@ -47,7 +47,7 @@ public class GoBackend : ExecutableBackend {
   public string GoModuleName;
 
   public static readonly Option<string> GoModuleNameCliOption = new("--go-module-name",
-    "Set the Go module path for translated code. With --recursive-modules, build/run use a generated go.mod and require the embedded runtime.") {
+    "Set the Go module path for translated code. Execution requires --recursive-modules, the embedded runtime and --standard-libraries:false.") {
   };
   public override IEnumerable<Option<string>> SupportedOptions => new List<Option<string>> { GoModuleNameCliOption };
 
@@ -62,6 +62,15 @@ public class GoBackend : ExecutableBackend {
       GoModuleName = goModuleName;
     }
     return new GoCodeGenerator(Options, Reporter);
+  }
+
+  public override void OnPreCompile(ErrorReporter reporter, ReadOnlyCollection<string> otherFileNames) {
+    base.OnPreCompile(reporter, otherFileNames);
+    if (Options.Compile && GoModuleMode && Options.Get(CommonOptionBag.UseStandardLibraries)) {
+      Reporter.Error(MessageSource.Compiler, Token.Cli,
+        "Go module execution does not support --standard-libraries: its native standard-library imports are not module-qualified. " +
+        "Use GOPATH mode or --standard-libraries:false.");
+    }
   }
 
   public override async Task<bool> OnPostGenerate(string dafnyProgramName, string targetDirectory, IDafnyOutputWriter outputWriter) {
@@ -129,8 +138,9 @@ public class GoBackend : ExecutableBackend {
 
     if (GoModuleMode) {
       if (!Options.Get(CommonOptionBag.RecursiveModules)) {
-        Reporter.Info(MessageSource.Compiler, Token.Cli, "go build/run skipped in Go Module Mode");
-        return true;
+        Reporter.Error(MessageSource.Compiler, Token.Cli,
+          "Go module execution requires --recursive-modules. Use translate go for module output without execution.");
+        return false;
       }
       if (!Options.IncludeRuntime) {
         Reporter.Error(MessageSource.Compiler, Token.Cli,

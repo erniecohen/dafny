@@ -279,7 +279,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       ImportsNotFromDafnyModules.Add(new Import { Name = "_dafny", Path = $"{path}dafny" });
 
-      if (GoModuleMode && Options.Get(CommonOptionBag.RecursiveModules)) {
+      if (GoModuleMode && Options.Get(CommonOptionBag.RecursiveModules) && Options.IncludeRuntime) {
         wr.NewFile("go.mod").WriteLine("module {0}\n\ngo 1.21", JsonSerializer.Serialize(GoModuleName));
       }
 

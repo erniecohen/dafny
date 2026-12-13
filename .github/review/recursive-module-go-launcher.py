@@ -78,12 +78,18 @@ os.execv(''' + repr(real_go) + ''', ['go', *sys.argv[1:]])
                     child.wait()
 
     def run(label, files, *, target='go', command='run', extra=(), expected=0,
-            arguments=(), recursive=True, module_mode=True, fail=None, verify=False):
+            arguments=(), recursive=True, module_mode=True, fail=None, verify=False,
+            standard_libraries=False, manifest=None):
         output = directory / label
         output.mkdir()
+        if manifest is not None:
+            (output / 'program-go').mkdir()
+            (output / 'program-go/go.mod').write_text(manifest)
         args = ['dotnet', dll, *command.split(), *files, *flags]
         if not recursive:
             args[args.index('--recursive-modules')] = '--recursive-modules:false'
+        if standard_libraries:
+            args[args.index('--standard-libraries:false')] = '--standard-libraries'
         if command != 'verify':
             if not command.startswith('translate '):
                 args += ['--target', target]
@@ -94,7 +100,8 @@ os.execv(''' + repr(real_go) + ''', ['go', *sys.argv[1:]])
             args += ['--no-verify']
         trace = output / 'go-invocations.jsonl'
         environment = dict(os.environ, PATH=str(wrapper.parent) + os.pathsep + os.environ['PATH'],
-                           GO111MODULE='off', GOWORK=str(workspace), GO_LAUNCH_TRACE=str(trace))
+                           GO111MODULE='off', GOWORK=str(workspace) if module_mode else 'off',
+                           GO_LAUNCH_TRACE=str(trace))
         environment.pop('GO_LAUNCH_FAIL', None)
         if fail:
             environment['GO_LAUNCH_FAIL'] = fail
@@ -210,10 +217,41 @@ method Main() { var n := B.Value(); print n, "\\n"; }
     assert rc == 0, text
     after = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*.go')}
     assert before == after and not any(root.rglob('go.mod')), 'GOPATH exclusion changed'
-    _, excluded, calls = run('module-excluded', [plain], recursive=False)
-    root = excluded / 'program-go'
-    assert not calls and not (root / 'go.mod').exists(), (excluded, calls)
-    assert '"dafny"' in (root / 'System_/System_.go').read_text(), excluded
+    tests = write('tests.dfy', '''module A { import B method {:test} Good() { print B.Value(), "\\n"; } }
+module B { import A function Value(): int { 42 } }
+''')
+    actual, _, calls = run('test', [tests], command='test')
+    assert calls and calls[-1]['args'][0] == 'run' and '42' in runtime(actual), actual
+    plain_tests = write('plain-tests.dfy', 'method {:test} Good() { print "executed\\n"; }\n')
+    for command, input_file in [('run', plain), ('build', plain), ('test', plain_tests)]:
+        errors, excluded, calls = run('module-excluded-' + command, [input_file], command=command,
+                                      recursive=False, expected=3)
+        assert 'Go module execution requires --recursive-modules' in errors and not calls, errors
+        root = excluded / 'program-go'
+        assert not (root / 'go.mod').exists(), excluded
+        assert '"dafny"' in (root / 'System_/System_.go').read_text(), excluded
+
+    # External runtime versions and dependency directives belong to the caller.
+    _, external, _ = run('external-translate', [plain], command='translate go', extra=['--include-runtime:false'])
+    assert not (external / 'program-go/go.mod').exists(), external
+    assert any('github.com/dafny-lang/DafnyRuntimeGo/v4/' in p.read_text()
+               for p in (external / 'program-go').rglob('*.go')), external
+    managed = 'module example.test/launcher\n\ngo 1.21\n\nrequire github.com/dafny-lang/DafnyRuntimeGo/v4 v4.11.0\n'
+    _, external, _ = run('managed-manifest', [plain], command='translate go',
+                         extra=['--include-runtime:false'], manifest=managed)
+    assert (external / 'program-go/go.mod').read_text() == managed, 'user manifest overwritten'
+
+    # Module standard-library linkage remains outside this launcher's admission.
+    for command in ['run', 'build', 'test']:
+        errors, _, calls = run('stdlib-' + command, [tests if command == 'test' else plain], command=command,
+                               standard_libraries=True, expected=3)
+        assert 'Go module execution does not support --standard-libraries' in errors and not calls, errors
+    reference, _, _ = run('stdlib-cs', [plain], target='cs', standard_libraries=True)
+    actual, _, _ = run('stdlib-gopath', [plain], module_mode=False, standard_libraries=True)
+    assert runtime(actual) == runtime(reference) == 'ordinary', (actual, reference)
+    _, translated, _ = run('stdlib-translate', [plain], command='translate go', standard_libraries=True,
+                           extra=['--include-runtime', '--allow-warnings'])
+    assert '"Std_Wrappers"' in (translated / 'program-go/Std_Concurrent/Std_Concurrent.go').read_text(), translated
     wrong = write('wrong.dfy', source + '\nmethod Wrong() { assert A.Start == 11; }\nmethod Live() { var n := A.Count(3); assert false; }\n')
     errors, _, _ = run('false', [wrong], command='verify', expected=4, verify=True)
     assert errors.count('assertion might not hold') == 2, errors
