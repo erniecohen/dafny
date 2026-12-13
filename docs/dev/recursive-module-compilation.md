@@ -557,8 +557,8 @@ to populate it breaks execution. The test also checks that each required object
 is bound once outside the group closure. Dotted, empty and punctuated required
 module names, unescaped keywords and runtime binding collisions are rejected.
 Generic native constructors in required group members check descriptor-backed
-defaults and ghost erasure against C#. Native constructors with generated
-instance storage retain explicit negative controls. Require-based refinements are
+defaults and ghost erasure against C#. Native constructors with non-shareable generated
+instance defaults retain explicit negative controls. Require-based refinements are
 qualified separately below.
 Incorrect-result and inhabited false
 assertions fail with additional axioms off and on. The existing certificate
@@ -669,7 +669,7 @@ The matrix includes concrete refinements through an abstract intermediate,
 preloaded and require-based owners, both wrapper modes, scheduled resolution with
 additional axioms, a relocated ancestor-owner archive and separately translated
 producer/client execution. Wrong results and reachable false assertions must fail
-with additional axioms off and on. Native constructors with generated storage,
+with additional axioms off and on. Native constructors with unshareable generated defaults,
 qualified constructor members and unsupported trait static fields, unbound receiver members, missing owners and
 acyclic library-only ancestor producers retain explicit rejection controls.
 
@@ -681,10 +681,11 @@ and independent C# execution cover source, archive input and a separately emitte
 JavaScript client. Native-side checks retain the base identities, require distinct
 module-local wrappers and reject copying generated material onto the native base.
 Incorrect-value and reachable-`assert false` controls run with and without
-`--additional-axioms`. Native constructors with direct generated storage or
-inherited extern storage, and qualified constructor members, remain rejected.
-Qualified native bases that overlap generated declaration slots or use owners
-not preloaded with their group remain rejected. Native and generated owners
+`--additional-axioms`. Native constructors with shareable direct and inherited
+storage defaults are qualified by the prototype-default controls above.
+Unshareable defaults and qualified constructor members retain their diagnostics.
+Qualified native bases that overlap generated declaration slots or use in-group
+owners not preloaded with their group remain rejected. Native and generated owners
 must be distinct.
 
 ### Qualified static fields
@@ -774,13 +775,17 @@ rejected. Milestone 7 remains open for the other documented boundaries.
 
 ### Initialization boundaries retained
 
-Inherited extern instance fields on partial classes with native constructors
-remain rejected. A native constructor can
-both read the inherited default and write a replacement value. Omitting generated
-initialization repairs only the latter, while moving it before `super` cannot use
-`this` legally. A descriptor-dependent default also needs the descriptors that the
-generated wrapper installs after `super`. This change does not alter the field
-lowering or relax that rejection.
+Native constructors can read shareable generated defaults from subclass
+prototypes, including defaults for inherited backing storage. Native writes
+create instance properties and survive `super`; explicit Dafny constructor
+assignments still run afterward. This is the prototype-default lowering
+qualified by https://github.com/erniecohen/dafny/pull/685.
+
+Mutable or per-instance-descriptor-dependent generated defaults retain the
+shareability diagnostic, and codatatype defaults remain excluded. Mixed native
+and Dafny constructor bodies require a declared bodiless nullary extern
+constructor. Native callbacks requiring generated instance descriptors must wait
+until those descriptors have been initialized after `super`.
 
 Python's deferred foreign imports, qualified separately in
 https://github.com/erniecohen/dafny/pull/638, allow callbacks after the generated
@@ -825,7 +830,7 @@ boundaries include:
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Callbacks requesting any export that is still unfinished remain rejected, including base-import and class-creation-hook cycles. Generated classes without nontrivial bases complete before foreign-base imports and are available to initialization callbacks. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
-| JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
+| JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or in-group owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; unannotated storage and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
 | C++ | Descriptor-dependent trait inheritance, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding, native newtype witnesses and generic subset-witness companions carry lazy default factories under the option. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
