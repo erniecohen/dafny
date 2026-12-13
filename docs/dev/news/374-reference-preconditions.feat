@@ -1,0 +1,6 @@
+With `--heap-free-lambda-facts`, heap-independent lambda bodies and preconditions
+may quantify over types that cannot contain references. Together with
+`--additional-axioms`, this supports explicit partial-function extensionality
+over reference-containing argument types with quantified preconditions, such as
+integer-indexed predicates over sequences of references. Both options remain
+disabled by default.

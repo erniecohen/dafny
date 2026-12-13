@@ -1,0 +1,172 @@
+
+Dafny program verifier finished with 21 verified, 0 errors
+
+Dafny program verifier finished with 16 verified, 0 errors
+git-issue-374-array-lengths.dfy(20,2): Error: assertion might not hold
+git-issue-374-array-lengths.dfy(26,2): Error: assertion might not hold
+git-issue-374-array-lengths.dfy(32,2): Error: assertion might not hold
+git-issue-374-array-lengths.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(80,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(83,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-array-lengths.dfy(84,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-array-lengths.dfy(85,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(93,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(105,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 17 errors
+git-issue-374-array-lengths.dfy(20,2): Error: assertion might not hold
+git-issue-374-array-lengths.dfy(21,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(21,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(26,2): Error: assertion might not hold
+git-issue-374-array-lengths.dfy(27,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(27,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(32,2): Error: assertion might not hold
+git-issue-374-array-lengths.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(80,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(80,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(80,40): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(83,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-array-lengths.dfy(84,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-array-lengths.dfy(85,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(85,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(85,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(93,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(93,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(93,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(105,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(105,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-array-lengths.dfy(105,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 47 errors
+git-issue-374-array-lengths-negative.dfy(4,73): Error: target object might be null
+git-issue-374-array-lengths-negative.dfy(5,66): Error: target object might be null
+git-issue-374-array-lengths-negative.dfy(7,45): Error: target object might be null
+git-issue-374-array-lengths-negative.dfy(10,31): Error: index out of range
+git-issue-374-array-lengths-negative.dfy(13,27): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-array-lengths-negative.dfy(16,29): Error: function precondition could not be proved
+git-issue-374-array-lengths-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-array-lengths-negative.dfy(19,29): Error: function precondition could not be proved
+git-issue-374-array-lengths-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-array-lengths-negative.dfy(22,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-array-lengths-negative.dfy(27,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(32,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(37,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(42,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(48,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(55,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(62,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(69,2): Error: assertion might not hold
+
+Dafny program verifier finished with 7 verified, 16 errors
+git-issue-374-array-lengths-negative.dfy(4,73): Error: target object might be null
+git-issue-374-array-lengths-negative.dfy(5,66): Error: target object might be null
+git-issue-374-array-lengths-negative.dfy(7,45): Error: target object might be null
+git-issue-374-array-lengths-negative.dfy(10,31): Error: index out of range
+git-issue-374-array-lengths-negative.dfy(13,27): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-array-lengths-negative.dfy(16,29): Error: function precondition could not be proved
+git-issue-374-array-lengths-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-array-lengths-negative.dfy(19,29): Error: function precondition could not be proved
+git-issue-374-array-lengths-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-array-lengths-negative.dfy(22,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-array-lengths-negative.dfy(27,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(32,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(37,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(42,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(48,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(55,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(62,2): Error: assertion might not hold
+git-issue-374-array-lengths-negative.dfy(69,2): Error: assertion might not hold
+
+Dafny program verifier finished with 7 verified, 16 errors
+
+Dafny program verifier did not attempt verification
+array lengths agree before and after mutation
+
+Dafny program verifier did not attempt verification
+array lengths agree before and after mutation

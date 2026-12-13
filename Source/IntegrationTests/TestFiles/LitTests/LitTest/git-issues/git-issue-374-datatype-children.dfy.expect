@@ -1,0 +1,154 @@
+
+Dafny program verifier finished with 19 verified, 0 errors
+
+Dafny program verifier finished with 14 verified, 0 errors
+git-issue-374-datatype-children.dfy(23,2): Error: assertion might not hold
+git-issue-374-datatype-children.dfy(29,2): Error: assertion might not hold
+git-issue-374-datatype-children.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(40,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(45,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(50,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(65,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(80,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(85,37): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 14 errors
+git-issue-374-datatype-children.dfy(23,2): Error: assertion might not hold
+git-issue-374-datatype-children.dfy(24,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(24,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(29,2): Error: assertion might not hold
+git-issue-374-datatype-children.dfy(30,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(30,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(35,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(40,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(40,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(40,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(45,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(45,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(45,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(50,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(50,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(50,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(55,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(60,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(65,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(65,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(65,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(70,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(75,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(80,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(80,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(80,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(85,37): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(85,37): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(85,37): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-datatype-children.dfy(92,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 42 errors
+git-issue-374-datatype-children-negative.dfy(8,33): Error: function precondition could not be proved
+git-issue-374-datatype-children-negative.dfy(6,38): Related location: this proposition could not be proved
+git-issue-374-datatype-children-negative.dfy(11,36): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-datatype-children-negative.dfy(14,36): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-datatype-children-negative.dfy(17,33): Error: destructor 'value' can only be applied to datatype values constructed by 'Value'
+git-issue-374-datatype-children-negative.dfy(20,25): Error: destructor 'value' can only be applied to datatype values constructed by 'Value'
+git-issue-374-datatype-children-negative.dfy(23,47): Error: destructor 'value' can only be applied to datatype values constructed by 'Value'
+git-issue-374-datatype-children-negative.dfy(26,31): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-datatype-children-negative.dfy(31,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(36,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(41,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(47,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(54,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(61,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 13 errors
+git-issue-374-datatype-children-negative.dfy(8,33): Error: function precondition could not be proved
+git-issue-374-datatype-children-negative.dfy(6,38): Related location: this proposition could not be proved
+git-issue-374-datatype-children-negative.dfy(11,36): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-datatype-children-negative.dfy(14,36): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-datatype-children-negative.dfy(17,33): Error: destructor 'value' can only be applied to datatype values constructed by 'Value'
+git-issue-374-datatype-children-negative.dfy(20,25): Error: destructor 'value' can only be applied to datatype values constructed by 'Value'
+git-issue-374-datatype-children-negative.dfy(23,47): Error: destructor 'value' can only be applied to datatype values constructed by 'Value'
+git-issue-374-datatype-children-negative.dfy(26,31): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-datatype-children-negative.dfy(31,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(36,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(41,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(47,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(54,2): Error: assertion might not hold
+git-issue-374-datatype-children-negative.dfy(61,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 13 errors
+
+Dafny program verifier did not attempt verification
+8 8
+
+Dafny program verifier did not attempt verification
+8 8

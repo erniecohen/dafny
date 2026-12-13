@@ -1,0 +1,6 @@
+With both `--additional-axioms` and `--heap-free-lambda-facts`, checked all-heaps
+lambda introduction now supports immutable sequence, finite/infinite map and
+multiset updates. Collection, index/key and replacement/count children retain
+their existing bounds, subset, multiplicity and reads checks in the same
+arbitrary heap. Both options remain disabled by default. This does not admit
+infinite or function-valued reads frames.

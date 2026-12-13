@@ -1,0 +1,2 @@
+# The B3 transport scaffold rejects every obligation until an adapter is admitted (https://github.com/erniecohen/dafny/issues/119).
+git-issues/git-issue-119.dfy

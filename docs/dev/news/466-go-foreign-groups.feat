@@ -1,0 +1,1 @@
+Go recursive module groups can opt into a native owner package with `{:goGroupPackage "Name"}`, supporting native callbacks and generated methods on partial extern classes in that package without cyclic imports.

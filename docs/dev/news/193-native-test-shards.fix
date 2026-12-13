@@ -1,0 +1,1 @@
+Split native integer-bitwise regression controls by word width to keep individual tests within the integration harness timeout.

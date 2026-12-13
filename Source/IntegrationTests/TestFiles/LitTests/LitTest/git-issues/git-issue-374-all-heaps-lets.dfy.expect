@@ -1,0 +1,116 @@
+
+Dafny program verifier finished with 15 verified, 0 errors
+
+Dafny program verifier finished with 10 verified, 0 errors
+git-issue-374-all-heaps-lets.dfy(19,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets.dfy(25,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets.dfy(29,56): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-lets.dfy(30,40): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-lets.dfy(31,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(56,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 6 verified, 6 errors
+git-issue-374-all-heaps-lets.dfy(19,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets.dfy(20,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(20,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(25,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets.dfy(26,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(26,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(29,56): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-lets.dfy(30,40): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-lets.dfy(31,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(31,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(31,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(36,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(36,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(36,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(41,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(41,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(41,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(46,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(46,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(46,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(51,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(51,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(51,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(56,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(56,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(56,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(61,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(61,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(61,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-all-heaps-lets.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 32 errors
+git-issue-374-all-heaps-lets-negative.dfy(5,39): Error: function precondition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(8,44): Error: function precondition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(11,37): Error: function precondition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(15,53): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-all-heaps-lets-negative.dfy(18,47): Error: index out of range
+git-issue-374-all-heaps-lets-negative.dfy(21,37): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-lets-negative.dfy(26,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(31,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(36,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(42,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(49,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(56,2): Error: assertion might not hold
+
+Dafny program verifier finished with 2 verified, 12 errors
+git-issue-374-all-heaps-lets-negative.dfy(5,39): Error: function precondition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(8,44): Error: function precondition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(11,37): Error: function precondition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-all-heaps-lets-negative.dfy(15,53): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-374-all-heaps-lets-negative.dfy(18,47): Error: index out of range
+git-issue-374-all-heaps-lets-negative.dfy(21,37): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-all-heaps-lets-negative.dfy(26,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(31,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(36,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(42,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(49,2): Error: assertion might not hold
+git-issue-374-all-heaps-lets-negative.dfy(56,2): Error: assertion might not hold
+
+Dafny program verifier finished with 2 verified, 12 errors
+
+Dafny program verifier did not attempt verification
+8 8
+
+Dafny program verifier did not attempt verification
+8 8

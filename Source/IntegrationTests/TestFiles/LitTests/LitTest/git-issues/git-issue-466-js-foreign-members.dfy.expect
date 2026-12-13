@@ -1,0 +1,4 @@
+Foreign trait companions, qualified owners and receiver runtime comparisons passed.
+Source, preloaded owners, both wrapper modes, scheduled resolution, archive and separate link checked.
+20 negative/vacuity assertions and 6 rejection controls passed.
+Dafny commands checked: 20.

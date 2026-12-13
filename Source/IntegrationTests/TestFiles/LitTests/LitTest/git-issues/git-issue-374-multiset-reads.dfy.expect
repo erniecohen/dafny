@@ -1,0 +1,146 @@
+
+Dafny program verifier finished with 17 verified, 0 errors
+
+Dafny program verifier finished with 12 verified, 0 errors
+git-issue-374-multiset-reads.dfy(17,2): Error: assertion might not hold
+git-issue-374-multiset-reads.dfy(23,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(63,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(67,43): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-multiset-reads.dfy(67,49): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-multiset-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(77,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 14 errors
+git-issue-374-multiset-reads.dfy(17,2): Error: assertion might not hold
+git-issue-374-multiset-reads.dfy(18,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(18,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(23,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(23,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(23,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(48,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(53,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(58,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(63,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(63,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(63,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(67,43): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-multiset-reads.dfy(67,49): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-374-multiset-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(77,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(77,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-374-multiset-reads.dfy(77,46): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 38 errors
+git-issue-374-multiset-reads-negative.dfy(5,57): Error: index out of range
+git-issue-374-multiset-reads-negative.dfy(8,27): Error: function precondition could not be proved
+git-issue-374-multiset-reads-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-multiset-reads-negative.dfy(11,39): Error: function precondition could not be proved
+git-issue-374-multiset-reads-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-multiset-reads-negative.dfy(14,37): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-multiset-reads-negative.dfy(19,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(24,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(29,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(35,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(38,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-multiset-reads-negative.dfy(45,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(52,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(55,57): Error: lower bound out of range
+git-issue-374-multiset-reads-negative.dfy(62,2): Error: assertion might not hold
+
+Dafny program verifier finished with 2 verified, 13 errors
+git-issue-374-multiset-reads-negative.dfy(5,57): Error: index out of range
+git-issue-374-multiset-reads-negative.dfy(8,27): Error: function precondition could not be proved
+git-issue-374-multiset-reads-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-multiset-reads-negative.dfy(11,39): Error: function precondition could not be proved
+git-issue-374-multiset-reads-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-374-multiset-reads-negative.dfy(14,37): Error: insufficient reads clause to read field; Consider adding 'reads d' in the enclosing lambda specification for resolution
+git-issue-374-multiset-reads-negative.dfy(19,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(24,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(29,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(35,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(38,22): Error: value of expression (of type '() ~> int') is not known to be an instance of type '() ~> nat'
+git-issue-374-multiset-reads-negative.dfy(45,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(52,2): Error: assertion might not hold
+git-issue-374-multiset-reads-negative.dfy(55,57): Error: lower bound out of range
+git-issue-374-multiset-reads-negative.dfy(62,2): Error: assertion might not hold
+
+Dafny program verifier finished with 2 verified, 13 errors
+
+Dafny program verifier did not attempt verification
+9 9
+
+Dafny program verifier did not attempt verification
+9 9

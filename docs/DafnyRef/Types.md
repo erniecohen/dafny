@@ -1822,6 +1822,57 @@ restriction that the functions must not impose any precondition. That is,
 values of type `(TT) -> U` are _total functions_, and the subset type
 `(TT) -> U` is called the _total arrow type_.
 
+The opt-in source library `function-domains/Partial.dfy` supplies explicit
+extensionality lemmas for heap-independent partial functions under
+`--additional-axioms`. Two values with the same exact declared argument domain
+are equal if their preconditions agree everywhere on that domain and their
+results agree wherever the precondition holds. The library's `Pointwise`
+predicate expresses this full-domain premise, including unallocated arguments.
+Agreement only where two different preconditions overlap is insufficient.
+Equality does not authorize a call outside the common precondition. See the
+[source-library guide](../../Source/DafnyStandardLibraries/function-domains/README.md)
+for the checked interface and its scope.
+
+The hidden, default-off `--function-collection-results` option, together with
+`--additional-axioms`, can expose existing collection equality rules while checking
+the explicit total, heap-independent partial-function or heap-reading `Pointwise` premise. It
+preserves boxed Leibniz equality, exact domains and preconditions; it does not authorize calls
+outside the common precondition. Finite/infinite sets and maps, sequences and
+multisets are supported.
+Source lambdas requiring full-domain facts still need `--heap-free-lambda-facts`.
+See the [encoding argument](../dev/additional-axioms.md#collection-valued-partial-function-results)
+and its [sequence/multiset extension](../dev/additional-axioms.md#sequence-and-multiset-function-results-issue-374).
+
+The hidden, default-off `--set-comprehension-emptiness` option, together with
+`--additional-axioms`, can translate equality of a supported set comprehension
+and an empty set as absence of a range witness. This can establish equivalent
+universal or existential partial-function preconditions. Finite witness bounds
+are required for finite sets, and the existing allocation-independent binder
+rules apply. The original image/range definedness and finiteness checks remain.
+See the [derivation and scope](../dev/additional-axioms.md#empty-set-comprehension-preconditions).
+
+For heap-reading arrows (`~>`), the opt-in source library
+`function-domains/Heap.dfy` supplies `Std.HeapFunctionDomains.Arity0` through
+`Arity4` under `--additional-axioms`. Its `Pointwise(f, g)` predicate compares
+preconditions and reads sets at every correctly typed argument in **every
+translated heap**, including unallocated states, and compares results wherever
+the common precondition holds. With matching exact domains, this is sufficient
+for the checked `Extensionality` lemma to prove Leibniz equality. Agreement only
+in the current heap, only where both closures are allocated, or only of results
+is insufficient. This explicit interface does not change automatic equality
+or supply a heap-reading restriction operation. The premise is deliberately
+stronger than agreement in source-accessible states; a failure to prove it does
+not establish inequality. Supported source lambdas can additionally use
+`--heap-free-lambda-facts` with `--additional-axioms`: the verifier checks them
+under the unrestricted heap domain before exporting the corresponding facts.
+Supported constructs include universal and existential quantifiers and set/map
+comprehensions over allocation-independent domains, sequence and multiset reads
+frames, and formation of multisets from finite sets or sequences. Source-bound
+provenance keeps reference-containing generic binders excluded even after
+instantiation.
+See [the checked introduction rule](../dev/additional-axioms.md#checked-all-heaps-source-introduction-issue-374)
+for its conservative expression and call restrictions.
+
 The built-in total arrow type is defined as follows (here shown
 for arrows with arity 1):
 <!-- %no-check -->
@@ -5161,7 +5212,10 @@ types they use), must not:
 4. call a dynamically bound function, since its overrides are not all known;
 5. test a raw value against, or convert it to, a type that depends on `D`,
    explicitly or implicitly. In particular, a raw member cannot pass `this`
-   where a `D` is expected.
+   where a `D` is expected. A value of a type that does not depend on `D`
+   counts as raw here: for a newtype `N` with invariants, a literal of type
+   `N`, a conversion `e as N` of a value of its base type, and a test
+   `e is N` of one, all test that value against the invariants of `N`.
 
 Dependence follows every path through a cycle of datatype components, regardless
 of the type at which the search enters the cycle. A cycle with no path to `D`
@@ -5169,7 +5223,37 @@ is independent of `D`. The hidden `--legacy-member-invariant-dependence` option
 restores the former unsound cache of provisional negative answers, for migration
 and comparison only.
 
-Statements inside expressions are proof hints, and are not checked. A bound
+Statements inside expressions are proof hints. They do not change what an
+expression means, but they are checked, together with the lemmas they call: the
+well-formedness proof of a function, hints included, justifies its `ensures`
+clauses, its termination and the preconditions of its calls, which the
+definition of `D` assumes. A proof that learns that a value is in `D` learns
+`D`'s invariants, and could then assume what it is meant to prove. Under
+`--lemma-bindings`, a binding of a lemma's results also contributes the bound
+lemma's `requires` and `ensures` clauses to this check, and its body is a proof
+that is checked as a hint is.
+
+So the check also reaches the statements inside the expressions it reaches, the
+bodies of bound lemmas, and the lemmas these call, with their specifications and
+bodies. In them, rules 1 to 5 apply, and moreover:
+
+- a local variable of a type that depends on `D` must be given a value where it
+  is declared;
+- a `:|` or `forall` statement follows rule 1;
+- no lemma has an out-parameter of such a type, a bound lemma included;
+- no dynamically bound lemma is called, since its overrides are not all known.
+
+Anywhere the check reaches, expressions and proofs alike, no field or array
+element of a type that depends on `D` is read from the heap, since the heap says
+that the value is in `D`: a function could pass it to another whose proof then
+learns `D`'s invariants. So the invariant of a class `C` may not read a field of
+type `C?`, although it may compare `null` with a value of that type.
+
+The hidden `--legacy-unchecked-member-invariant-proofs` option restores the
+former, unsound check, which follows only the specifications of bound lemmas and
+none of the proofs above, for migration and comparison only.
+
+A bound
 variable whose type is inferred as `raw D` makes a test `k is D` a test of a raw
 value; write `k: D` to range over values of `D`.
 

@@ -1,0 +1,4 @@
+Completed Python exports retain class, constructor and companion identities during native initialization.
+Independent C# source, archive and separate-package runtime comparisons passed.
+8 negative/vacuity assertions, unfinished-class, missing-export and option-off controls passed.
+Dafny commands checked: 18.

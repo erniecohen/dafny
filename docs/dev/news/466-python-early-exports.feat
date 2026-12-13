@@ -1,0 +1,5 @@
+With the hidden experimental `--recursive-modules` option, Python groups with
+foreign members expose completed generated declarations during native class
+initialization. Foreign callbacks can use ready module-level functions without
+temporary classes or changed native bases. Callbacks demanding an unfinished
+class still require deferral by foreign code.

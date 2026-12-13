@@ -1,0 +1,1 @@
+Give every self-hosted admission action invocation its own grant marker under RUNNER_TEMP, preventing jobs that share TMPDIR from observing each other's grants.

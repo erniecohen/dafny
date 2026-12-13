@@ -1,0 +1,5 @@
+Under --additional-axioms, the opt-in function-domains/Heap.dfy source library
+supplies explicit extensionality for heap-reading functions with exact domains.
+Its premise compares preconditions, reads sets and defined results in every
+translated heap, including unallocated states. Current-heap agreement alone
+does not imply equality. Default translation and automatic equality are unchanged.

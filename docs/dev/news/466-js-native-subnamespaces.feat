@@ -1,0 +1,1 @@
+Under --recursive-modules, JavaScript partial classes may extend native bases below disjoint native subnamespaces of foreign members preloaded with their group. Paths overlapping generated declaration slots and owners not preloaded with that group remain rejected.

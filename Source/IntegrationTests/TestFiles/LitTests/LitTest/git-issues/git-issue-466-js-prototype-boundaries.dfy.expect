@@ -1,0 +1,3 @@
+Nullary native and Dafny constructor bodies run with expected values.
+Arguments-required native bases and frozen codatatype storage are rejected.
+4 negative/vacuity assertion failures checked with additional axioms off/on.

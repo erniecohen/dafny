@@ -141,7 +141,10 @@ def execute(command, cwd, directory, timeout):
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
             # POSIX is required, as for the other review runners.
             import os
-            os.killpg(process.pid, signal.SIGKILL)
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
             process.wait()
             (directory / 'exit.json').write_text(json.dumps({'exit': process.returncode, 'interrupted': True}))
             raise

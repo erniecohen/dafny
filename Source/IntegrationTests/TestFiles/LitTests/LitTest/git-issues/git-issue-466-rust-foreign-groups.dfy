@@ -1,0 +1,5 @@
+// RUN: %verify --cores 2 --type-system-refresh --member-invariants --recursive-modules --allow-deprecation --allow-external-contracts --general-traits=legacy --enforce-determinism --verify-included-files --solver-path %review-z3 "%s" > "%t-verify.out"
+// RUN: python3 "%repositoryRoot/.github/review/recursive-module-rust-foreign.py" "%binaryDir/Dafny.dll" "%review-z3" "%S/Inputs" "%t-controls" > "%t-controls.out"
+// RUN: %OutputCheck --file-to-check "%t-controls.out" "%S/Inputs/issue466_rust_foreign_controls.check"
+include "Inputs/git-issue-466-rust-foreign-library.dfy"
+include "Inputs/git-issue-466-rust-foreign-client.dfy"

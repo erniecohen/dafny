@@ -1,0 +1,1 @@
+With `--additional-axioms --heap-free-lambda-facts`, checked all-heaps source introduction also supports unrefined positive-width bitvector fields. Zero-width, refined and generic fields retain their existing guards.

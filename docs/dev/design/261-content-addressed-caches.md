@@ -433,6 +433,13 @@ The other reviewed postpasses separate as follows:
 
 `FinalResolutionKey.FinalizeKey` in the patch frames `L` and canonical `G` bytes. It does **not** implement the global-view extraction or modify the translator's global-analysis access; those remain implementation requirements. Until they exist, the prototype is not sufficient to enable translation-cache hits under modular termination or any other unprojected global dependency.
 
+The opt-in [frozen global input implementation](261-global-inputs.md) supplies the
+modular-termination query projection and makes the three translator query sites
+consume it. It finalizes the translation's local resolution identity without
+changing the local snapshot table. Unlisted reads prevent publication; external
+plugins and generated test runners remain ineligible. This is permission for the
+covered translation route, not a general purity contract for other postpasses.
+
 ### Persistent `ModuleResolutionResult` format
 
 Use a typed, versioned graph format, never `BinaryFormatter`, reflection-deserialized CLR objects, a `.doo` printed AST or a previously mutated live result. The snapshot boundary is the return of `ResolveModuleDeclaration`, before program postpasses and translation mutate objects. Freeze/copy at publication.
@@ -573,6 +580,25 @@ temporary files only after a conservative stale interval. No eviction changes a
 logical result. Unsupported filesystems fail closed to ordinary execution rather
 than emulate atomic publication with overwrite-in-place.
 
+As implemented for `--persistent-translation`, translation records and the Boogie
+texts they name are entries of the resolution cache's artifact store, in its
+`translations` table (`v1/artifacts/translations`); a text's key is a digest of its
+hash under its own domain, so it never collides with a translation key. The store's
+partitions, budgets, cap, tags and sweeps (see the resolution cache's design)
+bound them; a translation hit also holds the text it names. Only the large tier is
+evicted; module results, verdicts and resource counts are kept. Races are misses: a
+translation entry evicted under a reader is retranslated, and a Boogie text is
+never read as an input. `.github/review/persistent-translation.py` checks that a run
+in one partition hits another's entries and holds them in its own, and that an
+evicted translation ends in early cutoff, not in a re-solve.
+
+A translation key is a resolution identity, which leaves out where the source is,
+so translations under one key may differ in the positions and paths their Boogie
+texts record. Only the graph fingerprint, which records positions relative to
+their declarations and files by content, must agree: a hit replays results by the
+fingerprint alone, audit compares fingerprints, and two different fingerprints
+published under one key quarantine it.
+
 [model_storage.py](261/models/model_storage.py) exercises actual filesystem no-clobber publication,
 separate processes, conflicts, corrupt/truncated/version-mismatched entries,
 abandoned temporary files, and eviction. It is a POSIX executable model; a product
@@ -677,6 +703,21 @@ option disabled or its unsupported case on the old route.
 persist that result only under verified executable, dependency and relevant
 environment bytes. A path-based process-local memo is not the cross-process
 identity cache. [Version probe][version-probe]
+
+**Which environment variables are keyed.** One cache per machine is shared by
+every shell, checkout, project and runner, so neither the task results nor the
+validated solver version hash the whole process environment. They key the
+solver image's bytes and audited dependencies, the operating-system family, the
+effective options (classified in `261-option-classes.tsv`), the Dafny and Boogie
+builds, and only the variables in `TaskExecutionEnvironment.ResultVariables`.
+Z3 reads no variable that changes a verdict or resource count. The list holds
+the dynamic loader's variables (`DYLD_*`, `LD_LIBRARY_PATH`, `LD_PRELOAD`,
+`LD_AUDIT`), which can change the code the solver image runs. Each listed
+variable is keyed by a digest of its relocated value. `TaskEnvironmentVariablesTests`
+checks that `PATH`, `HOME`, `DAFNY_CACHE_DIR` and `DAFNY_CACHE_PARTITION` are not
+keyed, and that each listed variable is. The integration script checks that a run
+with another `PATH` order, home directory and partition hits without probing the
+solver version again, and that a run with a loader variable set misses.
 
 ## 9. Next question answered: can BPL text stand for the live translated graph?
 

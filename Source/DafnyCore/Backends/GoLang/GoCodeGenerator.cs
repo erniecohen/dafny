@@ -18,12 +18,142 @@ using Tomlyn.Model;
 using static Microsoft.Dafny.ConcreteSyntaxTreeUtils;
 
 namespace Microsoft.Dafny.Compilers {
-  class GoCodeGenerator : SinglePassCodeGenerator {
+  partial class GoCodeGenerator : SinglePassCodeGenerator {
+    protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
+      ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var width = expression.IntegerBitwiseWidth.Value;
+      var name = ((FunctionCallExpr)expression.E.Resolved).Function.Name;
+      var operands = expression.IntegerBitwiseOperands.ToList();
+      var variables = operands.Select(_ => ProtectedFreshId("_integerBitwise")).ToList();
+      // Function arguments are evaluated once, left to right, outside the body.
+      var body = EmitBetaRedex(variables, operands, operands.Select(e => e.Type).ToList(),
+        expression.Type, expression.Origin, inLetExprBody, wr, ref wStmts);
+      var sourceNative = AsNativeType(operands[0].Type);
+      string BigIntegerValue(string value) => sourceNative == null ? value :
+        $"_dafny.IntOfUint64(uint64({value}))";
+      var native = sourceNative != null && (width <= 64 || name == "popNat");
+      var x = native ? $"uint64({variables[0]})" : BigIntegerValue(variables[0]);
+      var y = operands.Count < 2 ? "" : native ? $"uint64({variables[1]})" : BigIntegerValue(variables[1]);
+      var count = operands.Count < 2 ? "" : AsNativeType(operands[1].Type) == null
+        ? variables[1] : $"_dafny.IntOfUint64(uint64({variables[1]}))";
+      if (name == "popNat") {
+        var bits = ProtectedFreshId("_bits");
+        var total = ProtectedFreshId("_count");
+        body.Write(native
+          ? $"(func() _dafny.Int {{ {total} := 0; for {bits} := {x}; {bits} != 0; {bits} &= {bits} - 1 {{ {total}++ }}; return _dafny.IntOf({total}) }})()"
+          : $"(func() _dafny.Int {{ {total} := _dafny.Zero; for {bits} := {x}; {bits}.Sign() != 0; {bits} = {bits}.And({bits}.Minus(_dafny.One)) {{ {total} = {total}.Plus(_dafny.One) }}; return {total} }})()");
+        return;
+      }
+      string operation;
+      if (native) {
+        var mask = width == 64 ? "^uint64(0)" : $"uint64({(1UL << width) - 1})";
+        var shift = $"({count}).Uint64()";
+        operation = name switch {
+          "andNat" => $"{x} & {y}",
+          "orNat" => $"{x} | {y}",
+          "xorNat" => $"{x} ^ {y}",
+          "notNat" => $"(^{x}) & {mask}",
+          "shlNat" => $"({x} << {shift}) & {mask}",
+          "shrNat" => $"{x} >> {shift}",
+          "rolNat" => $"(({x} << {shift}) & {mask}) | ({x} >> ({width} - {shift}))",
+          "rorNat" => $"({x} >> {shift}) | (({x} << ({width} - {shift})) & {mask})",
+          _ => throw new InvalidOperationException("unexpected integer bitwise reference")
+        };
+        // Go shifts by the full word width yield zero; counts never wrap.
+        operation = AsNativeType(expression.Type) is { } resultNative
+          ? $"{GetNativeTypeName(resultNative)}({operation})"
+          : $"_dafny.IntOfUint64({operation})";
+      } else {
+        var mask = $"_dafny.One.Lsh(_dafny.IntOf({width})).Minus(_dafny.One)";
+        var otherCount = $"_dafny.IntOf({width}).Minus({count})";
+        operation = name switch {
+          "andNat" => $"{x}.And({y})",
+          "orNat" => $"{x}.Or({y})",
+          "xorNat" => $"{x}.Xor({y})",
+          "notNat" => $"{x}.Not().And({mask})",
+          "shlNat" => $"{x}.Lsh({count}).And({mask})",
+          "shrNat" => $"{x}.Rsh({count})",
+          "rolNat" => $"{x}.Lsh({count}).And({mask}).Or({x}.Rsh({otherCount}))",
+          "rorNat" => $"{x}.Rsh({count}).Or({x}.Lsh({otherCount}).And({mask}))",
+          _ => throw new InvalidOperationException("unexpected integer bitwise reference")
+        };
+        if (AsNativeType(expression.Type) is { } resultNative) {
+          operation = $"({operation}).{Capitalize(GetNativeTypeName(resultNative))}()";
+        }
+      }
+      body.Write(operation);
+    }
+
     protected override void EmitStaticExternMethodQualifier(string qual, ConcreteSyntaxTree wr) {
       if (qual != null) {
-        qual = ImportPrefix + qual;
+        qual = ExternQualifier(qual);
       }
       base.EmitStaticExternMethodQualifier(qual, wr);
+    }
+
+    private string ExternQualifier(string qualifier) {
+      var imports = ExternModuleImports.AsEnumerable();
+      if (Options.Get(CommonOptionBag.RecursiveModules)) {
+        imports = imports.Concat(ModuleImports.Where(entry => entry.Key.RecursiveGroup == null &&
+          entry.Key.IsExtern(Options, out _, out _)));
+      }
+      foreach (var (module, import) in imports) {
+        var name = module.GetCompileName(Options);
+        if (qualifier == name || qualifier.StartsWith(name + ".", StringComparison.Ordinal)) {
+          if (LocalGroupImportPath == import.Path) {
+            return qualifier == name ? "" : qualifier.Substring(name.Length + 1);
+          }
+          return import.Name + qualifier.Substring(name.Length);
+        }
+      }
+      if (LocalGroupPackage is { } owner && (qualifier == owner || qualifier.StartsWith(owner + ".", StringComparison.Ordinal))) {
+        return qualifier == owner ? "" : qualifier.Substring(owner.Length + 1);
+      }
+      return ImportPrefix + qualifier;
+    }
+
+    protected override void CompileFunctionCallExpr(FunctionCallExpr e, ConcreteSyntaxTree wr, bool inLetExprBody,
+      ConcreteSyntaxTree wStmts, FCE_Arg_Translator tr, bool alreadyCoerced = false) {
+      var function = e.Function;
+      if (!Options.Get(CommonOptionBag.RecursiveModules) || function.Body != null ||
+          !function.IsExtern(Options, out var qualifier, out var name) ||
+          qualifier == null && !(function.EnclosingClass is DefaultClassDecl && IsLocalForeignModule(function.EnclosingClass.EnclosingModuleDefinition))) {
+        base.CompileFunctionCallExpr(e, wr, inLetExprBody, wStmts, tr, alreadyCoerced);
+        return;
+      }
+
+      // The base generator separates a qualified function with ModuleSeparator ("_").
+      // Foreign Go selectors use a dot, just as qualified extern methods do.
+      // This also applies to inherited functions in refinements above a group.
+      if (!alreadyCoerced) {
+        var toType = thisContext == null ? e.Type : e.Type.Subst(thisContext.ParentFormalTypeParametersToActuals);
+        wr = EmitCoercionIfNecessary(function.Original.ResultType, toType, e.Origin, wr);
+      }
+      if (qualifier != null) { EmitExternPrefix(qualifier, ".", wr); }
+      name ??= IdName(function);
+      wr.Write("{0}(", name);
+      var typeArgs = CombineAllTypeArguments(function, e.TypeApplication_AtEnclosingClass, e.TypeApplication_JustFunction);
+      var separator = "";
+      EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, function.EnclosingClass, function, false), e.Origin, wr, ref separator);
+      if (NeedsCustomReceiverNotTrait(function)) {
+        wr.Write(separator);
+        var receiver = EmitCoercionIfNecessary(e.Receiver.Type,
+          UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, function), e.Origin, wr);
+        EmitExpr(e.Receiver, inLetExprBody, receiver, wStmts);
+        separator = ", ";
+      }
+      for (var i = 0; i < e.Args.Count; i++) {
+        if (!function.Ins[i].IsGhost) {
+          wr.Write(separator);
+          var fromType = e.Args[i].Type;
+          var toType = function.Ins[i].Type.Subst(e.TypeArgumentSubstitutionsWithParents());
+          var argument = EmitCoercionIfNecessary(fromType, toType, e.Origin, wr, function.Original.Ins[i].Type);
+          argument = EmitDowncastIfNecessary(fromType, toType, e.Origin, argument);
+          tr(e.Args[i], argument, inLetExprBody, wStmts);
+          separator = ", ";
+        }
+      }
+      wr.Write(")");
     }
 
     protected override bool RequiresAllVariablesToBeUsed => true;
@@ -61,6 +191,45 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private readonly Dictionary<ModuleDefinition, Import> ModuleImports = new();
+    private readonly Dictionary<ModuleDefinition, Import> ExternModuleImports = new();
+    private readonly Dictionary<RecursiveModuleGroup, ConcreteSyntaxTree> GroupWriters = new();
+
+    // Package and declaration identities must survive source-file relocation.
+    // Full module names do not depend on source positions or archive layout.
+    private static IEnumerable<ModuleDefinition> GroupMembers(RecursiveModuleGroup group) =>
+      group.Members.Select(member => member.ModuleDef).OrderBy(member => member.FullDafnyName, StringComparer.Ordinal);
+
+    private string GroupPackage(ModuleDefinition module) {
+      if (GroupOwners.TryGetValue(module.RecursiveGroup, out var owner)) { return owner; }
+      var members = GroupMembers(module.RecursiveGroup).ToList();
+      var first = members[0];
+      // An extern module's package is foreign code, not the generated group's package.
+      return members.Any(member => member.IsExtern(Options, out _, out _))
+        ? "DafnyGroup_" + PublicModuleIdProtect(first.GetCompileName(Options))
+        : PublicModuleIdProtect(first.GetCompileName(Options));
+    }
+
+    private void RegisterGroupExterns(RecursiveModuleGroup group, string goModulePrefix) {
+      foreach (var member in GroupMembers(group)) {
+        if (!ExternModuleImports.ContainsKey(member) && member.IsExtern(Options, out _, out _)) {
+          var args = Attributes.FindExpressions(member.Attributes, "extern");
+          var library = args.Count == 2 ? (args[1] as StringLiteralExpr)?.Value as string : null;
+          var import = CreateImport(PublicModuleIdProtect(member.GetCompileName(Options)), member, library);
+          if (GoModuleMode && GroupOwners.TryGetValue(group, out var owner) && import.Path == owner) {
+            // A bare owner names the package generated alongside this group.
+            // Separate clients must use the producer's recorded module prefix.
+            import.Path = goModulePrefix + owner;
+          }
+          if (import.Path == "") {
+            // An empty extern module names Go's built-in scope.
+            import.Name = "";
+          }
+          ExternModuleImports.Add(member, import);
+          EmitImport(import, RootImportWriter, RootImportDummyWriter);
+        }
+      }
+    }
+
     private readonly List<Import> ImportsNotFromDafnyModules = [.. StandardImports];
     private string ModuleName;
     private ModuleDefinition CurrentModule;
@@ -80,6 +249,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      RegisterGroupOwners(program);
       wr.WriteLine("// Dafny program {0} compiled into Go", program.Name);
 
       CurrentModule = null;
@@ -134,7 +304,9 @@ namespace Microsoft.Dafny.Compilers {
       wr.WriteLine(")");
       importDummyWriter = wr.Fork();
       if (ModuleName != "dafny") {
-        foreach (var import in ImportsNotFromDafnyModules.Concat(ModuleImports.Values)) {
+        foreach (var import in ImportsNotFromDafnyModules.Concat(ModuleImports.Values).Concat(ExternModuleImports.Values)) {
+          if (LocalGroupImportPath is { } owner &&
+              import.Path == owner) { continue; }
           EmitImport(import, importWriter, importDummyWriter);
         }
       }
@@ -222,6 +394,23 @@ namespace Microsoft.Dafny.Compilers {
       }
       ModuleName = PublicModuleIdProtect(moduleName);
       CurrentModule = module;
+      if (module.RecursiveGroup is { } group) {
+        ModuleName = GroupPackage(module);
+        if (GroupWriters.TryGetValue(group, out var groupWriter)) {
+          return groupWriter;
+        }
+        RegisterGroupExterns(group, goModuleName);
+        var groupImport = CreateImport(ModuleName, null, null);
+        groupWriter = wr.NewFile($"{groupImport.Path}/{groupImport.Path}.go");
+        EmitModuleHeader(groupWriter);
+        GroupWriters.Add(group, groupWriter);
+        groupImport.Path = goModuleName + groupImport.Path;
+        // Every sibling is available before any declaration is emitted.
+        foreach (var sibling in group.Members) {
+          AddImport(sibling.ModuleDef, groupImport);
+        }
+        return groupWriter;
+      }
       var import = CreateImport(ModuleName, externModule, libraryName);
       var filename = string.Format("{0}/{0}.go", import.Path);
       var w = wr.NewFile(filename);
@@ -266,7 +455,13 @@ namespace Microsoft.Dafny.Compilers {
         }
       }
 
-      var publicModuleName = PublicModuleIdProtect(module.GetCompileName(Options));
+      var publicModuleName = module.RecursiveGroup == null
+        ? PublicModuleIdProtect(module.GetCompileName(Options)) : GroupPackage(module);
+      if (module.RecursiveGroup is { } group) {
+        RegisterGroupExterns(group, goModuleName);
+        externModule = null;
+        libraryName = null;
+      }
       var import = CreateImport(publicModuleName, externModule, libraryName);
       import.Path = goModuleName + import.Path;
       AddImport(module, import);
@@ -332,6 +527,15 @@ namespace Microsoft.Dafny.Compilers {
     protected override IClassWriter CreateClass(string moduleName, bool isExtern, string/*?*/ fullPrintName,
       List<TypeParameter> typeParameters, TopLevelDecl cls, List<Type>/*?*/ superClasses, IOrigin tok, ConcreteSyntaxTree wr) {
       var isDefaultClass = cls is DefaultClassDecl;
+
+      if (!isDefaultClass && isExtern && cls.EnclosingModuleDefinition.RecursiveGroup != null &&
+          (cls.EnclosingModuleDefinition.IsExtern(Options, out _, out _) ||
+           cls.IsExtern(Options, out var qualifier, out _) && qualifier != null) && !IsLocalForeignType(cls)) {
+        Reporter.Error(MessageSource.Compiler, tok,
+          $"Go cannot generate members of partial extern class '{cls.Name}' owned by a foreign package in a recursive module group: " +
+          "declare the partial class in a non-extern member without a foreign type qualifier, and complete it in the shared package");
+        return new NullClassWriter(this);
+      }
 
       bool isSequence = superClasses.Any(superClass => superClass is UserDefinedType udt && IsDafnySequence(udt.ResolvedClass));
       return CreateClass(cls, isExtern, fullPrintName, typeParameters, superClasses, tok, wr, includeRtd: !isDefaultClass, includeEquals: !isSequence, includeString: !isSequence);
@@ -428,7 +632,11 @@ namespace Microsoft.Dafny.Compilers {
           var wString = w.NewNamedBlock("func (*{0}) String() string", name);
           // Be consistent with other back ends, which don't fold _module into the main module
           var module = ModuleName == MainModuleName ? "_module" : ModuleName;
-          wString.WriteLine("return \"{0}.{1}\"", module, name);
+          if (classContext.EnclosingModuleDefinition.RecursiveGroup != null) {
+            wString.WriteLine("return \"{0}\"", fullPrintName ?? classContext.FullName);
+          } else {
+            wString.WriteLine("return \"{0}.{1}\"", module, name);
+          }
         }
       }
 
@@ -469,6 +677,9 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
       TraitDecl trait, List<Type> superClasses /*?*/, IOrigin tok, ConcreteSyntaxTree wr) {
+      if (trait.EnclosingModuleDefinition.RecursiveGroup != null) {
+        name = IdName(trait);
+      }
       //
       // type Trait interface {
       //   String() string
@@ -783,7 +994,8 @@ namespace Microsoft.Dafny.Compilers {
         return null;
       }
 
-      string name = Capitalize(dt.GetCompileName(Options));
+      string name = dt.EnclosingModuleDefinition.RecursiveGroup == null
+        ? Capitalize(dt.GetCompileName(Options)) : IdName(dt);
       string companionTypeName = FormatCompanionTypeName(name);
       string dataName = FormatDatatypeInterfaceName(name);
       string ifaceName = FormatLazyInterfaceName(name);
@@ -1866,6 +2078,11 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     internal override string TypeName_Companion(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl/*?*/ member) {
+      if (member is Function { Body: null } &&
+          member.EnclosingClass.EnclosingModuleDefinition.RecursiveGroup != null &&
+          member.IsExtern(Options, out var qualifier, out _) && qualifier != null) {
+        return ExternQualifier(qualifier);
+      }
       type = UserDefinedType.UpcastToMemberEnclosingType(type, member);
       // XXX This duplicates some of the logic in UserDefinedTypeName, but if we
       // don't do it here, we end up passing the name of the module to
@@ -1873,7 +2090,8 @@ namespace Microsoft.Dafny.Compilers {
       if (type is UserDefinedType { ResolvedClass: not null } udt && IsExternMemberOfExternModule(member, udt.ResolvedClass)) {
         // omit the default class name ("_default") in extern modules, when the class is used to qualify an extern member
         Contract.Assert(!udt.ResolvedClass.EnclosingModuleDefinition.IsDefaultModule);  // default module is not marked ":extern"
-        return IdProtect(ModuleImports[udt.ResolvedClass.EnclosingModuleDefinition].Name);
+        var module = udt.ResolvedClass.EnclosingModuleDefinition;
+        return IsLocalForeignModule(module) ? "" : IdProtect((ExternModuleImports.GetValueOrDefault(module, ModuleImports[module])).Name);
       }
       return TypeName_Related(FormatCompanionName, type, wr, tok, member);
     }
@@ -2530,6 +2748,14 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private string IdName(Declaration decl) {
+      if (decl is TopLevelDecl top && top.EnclosingModuleDefinition.RecursiveGroup is { } group &&
+          !top.IsExtern(Options, out _, out _)) {
+        // A package contains several Dafny namespaces, including their default classes.
+        // Prefix every top-level name; helpers derive their names from this same identity.
+        var index = GroupMembers(group).ToList().IndexOf(top.EnclosingModuleDefinition);
+        return $"G{index}_" + (HasCapitalizationConflict(decl)
+          ? "Go__" + decl.GetCompileName(Options) : IdProtect(Capitalize(decl.GetCompileName(Options))));
+      }
       if (HasCapitalizationConflict(decl)) {
         // Don't use Go_ because Capitalize might use it and we know there's a conflict
         return "Go__" + decl.GetCompileName(Options);
@@ -2723,8 +2949,18 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private string UserDefinedTypeName(TopLevelDecl cl, bool full, MemberDecl/*?*/ member = null) {
+      if (cl is NonNullTypeDecl nonNull && Options.Get(CommonOptionBag.RecursiveModules) &&
+          nonNull.Class.IsExtern(Options, out _, out _)) {
+        cl = nonNull.Class;
+      }
       string enclosingModuleDefinitionId;
-      if (CurrentModule == cl.EnclosingModuleDefinition || cl.EnclosingModuleDefinition.IsDefaultModule) {
+      if ((cl.IsExtern(Options, out _, out _) || IsExternMemberOfExternModule(member, cl)) &&
+          ExternModuleImports.TryGetValue(cl.EnclosingModuleDefinition, out var externImport)) {
+        enclosingModuleDefinitionId = externImport.Name;
+      } else if (CurrentModule?.RecursiveGroup != null &&
+          ModuleDefinition.InSameRecursiveGroup(CurrentModule, cl.EnclosingModuleDefinition)) {
+        enclosingModuleDefinitionId = ModuleName;
+      } else if (CurrentModule == cl.EnclosingModuleDefinition || cl.EnclosingModuleDefinition.IsDefaultModule) {
         enclosingModuleDefinitionId = PublicModuleIdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options));
       } else {
         enclosingModuleDefinitionId = ModuleImports[cl.EnclosingModuleDefinition].Name;
@@ -2732,13 +2968,15 @@ namespace Microsoft.Dafny.Compilers {
       if (IsExternMemberOfExternModule(member, cl)) {
         // omit the default class name ("_default") in extern modules, when the class is used to qualify an extern member
         Contract.Assert(!cl.EnclosingModuleDefinition.IsDefaultModule);  // default module is not marked ":extern"
-        return enclosingModuleDefinitionId;
+        return IsLocalForeignModule(cl.EnclosingModuleDefinition) ? "" : enclosingModuleDefinitionId;
       } else {
         if (cl.IsExtern(Options, out var qual, out _)) {
           // No need to take into account the second argument to extern, since
           // it'll already be cl.CompileName
-          if (qual == null) {
-            if (this.ModuleName == enclosingModuleDefinitionId) {
+          if (qual != null && cl.EnclosingModuleDefinition.RecursiveGroup != null && qual != "") {
+            qual = ExternQualifier(qual);
+          } else if (qual == null) {
+            if (this.ModuleName == enclosingModuleDefinitionId || IsLocalForeignModule(cl.EnclosingModuleDefinition)) {
               qual = "";
             } else {
               qual = enclosingModuleDefinitionId;
@@ -2909,7 +3147,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (member is Function fn) {
         typeArgs = typeArgs.Where(ta => NeedsTypeDescriptor(ta.Formal)).ToList();
         if (typeArgs.Count == 0 && additionalCustomParameter == null) {
-          var lvalue = SuffixLvalue(obj, ".{0}", IdName(member));
+          var lvalue = SuffixLvalue(obj, LocalGroupPackage != null && fn.IsStatic && TypeName_Companion(objType, new ConcreteSyntaxTree(), fn.Origin, fn) == "" ? "{0}" : ".{0}", IdName(member));
           return CoercedLvalue(lvalue, fn.GetMemberType((ArrowTypeDecl)expectedType.AsArrowType.ResolvedClass), expectedType);
         } else {
           // We need an eta conversion to adjust for the difference in arity.
@@ -2947,7 +3185,7 @@ namespace Microsoft.Dafny.Compilers {
             wr => {
               var wCall = EmitCoercionIfNecessary(fn.ResultType, resultType, Token.NoToken, wr: wr);
               obj(wCall);
-              wCall.Write(".");
+              if (LocalGroupPackage == null || !fn.IsStatic || TypeName_Companion(objType, wCall, fn.Origin, fn) != "") { wCall.Write("."); }
               wCall.Write(suffix);
               wr.Write("; }");
             },

@@ -1,0 +1,88 @@
+
+Dafny program verifier finished with 11 verified, 0 errors
+
+Dafny program verifier finished with 8 verified, 0 errors
+git-issue-374-emptiness.dfy(23,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(29,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(34,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(39,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(46,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(51,1): Error: assertion might not hold
+
+Dafny program verifier finished with 2 verified, 6 errors
+git-issue-374-emptiness.dfy(23,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(23,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(23,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(29,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(29,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(29,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(34,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(34,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(34,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(39,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(39,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(39,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(46,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,23): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(46,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,38): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(46,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness.dfy(51,1): Error: assertion might not hold
+
+Dafny program verifier finished with 2 verified, 16 errors
+git-issue-374-emptiness-negative.dfy(3,19): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(4,24): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(5,24): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(6,23): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(7,31): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(8,68): Error: function precondition could not be proved
+git-issue-374-emptiness-decls.dfy(3,13): Related location: this proposition could not be proved
+git-issue-374-emptiness-negative.dfy(9,68): Error: function precondition could not be proved
+git-issue-374-emptiness-decls.dfy(3,13): Related location: this proposition could not be proved
+git-issue-374-emptiness-negative.dfy(13,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness-negative.dfy(20,1): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(27,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 10 errors
+git-issue-374-emptiness-negative.dfy(3,19): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(4,24): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(5,24): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(6,23): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(7,31): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(8,68): Error: function precondition could not be proved
+git-issue-374-emptiness-decls.dfy(3,13): Related location: this proposition could not be proved
+git-issue-374-emptiness-negative.dfy(9,68): Error: function precondition could not be proved
+git-issue-374-emptiness-decls.dfy(3,13): Related location: this proposition could not be proved
+git-issue-374-emptiness-negative.dfy(13,41): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-emptiness-negative.dfy(20,1): Error: assertion might not hold
+git-issue-374-emptiness-negative.dfy(27,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 10 errors
+
+Dafny program verifier did not attempt verification
+2 2
+false false
+
+Dafny program verifier did not attempt verification
+2 2
+false false

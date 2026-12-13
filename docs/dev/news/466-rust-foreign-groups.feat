@@ -1,0 +1,1 @@
+With `--recursive-modules`, Rust supports compiled fields on refined foreign classes, qualified module and class externs, and mixed generated/foreign trait implementations. Native code supplies the ordinary field layout and allocation hooks.

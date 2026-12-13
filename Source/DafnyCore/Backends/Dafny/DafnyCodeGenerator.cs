@@ -29,6 +29,9 @@ namespace Microsoft.Dafny.Compilers {
     // by calling the trait implementation in B
     protected override bool InstanceMethodsCanOnlyCallOverridenTraitMethods => true;
 
+    // Backends may keep a trait slot's name distinct from its native entry point.
+    protected virtual string GetMethodDeclarationName(MemberDecl member, string name) => name;
+
     public void Start() {
       if (items != null) {
         throw new InvalidOperationException("");
@@ -438,7 +441,7 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    private DAST.Type GenType(Type typ) {
+    protected virtual DAST.Type GenType(Type typ) {
       // TODO(shadaj): this is leaking Rust types into the AST, but we do need native types
       var xType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, typ);
 
@@ -563,18 +566,99 @@ namespace Microsoft.Dafny.Compilers {
       return params_;
     }
 
+    private IEnumerable<MemberDecl> ConstructorFields(Constructor constructor) {
+      var owner = (TopLevelDeclWithMembers)constructor.EnclosingClass;
+      return SupportsTraitInstanceStorage
+        ? owner.Members.Concat(owner.InheritedMembers).Where(member =>
+          member is Field and not ConstantField { Rhs: not null } && !member.IsGhost && !member.IsStatic)
+        : owner.Members.Where(member => member is Field and not ConstantField { Rhs: not null });
+    }
+
+    private string StorageName(MemberDecl field) =>
+      (field is ConstantField || SupportsTraitInstanceStorage && field.EnclosingClass is TraitDecl
+        ? InternalFieldPrefix : "") + field.GetCompileName(Options);
+
+    // Native providers retain private storage. A distinct hook name cannot
+    // accidentally resolve to the generated trait accessor itself.
+    protected virtual bool UsesNativeTraitStorage => false;
+
+    private DAST.CallName NativeTraitStorageHook(Field field, Type instantiatedType, bool setter) {
+      var parameter = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+        GenType(instantiatedType), Sequence<DAST._IAttribute>.Empty);
+      var context = thisContext;
+      DAST.Formal inherited;
+      try {
+        thisContext = null;
+        inherited = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+          GenType(field.Type), Sequence<DAST._IAttribute>.Empty);
+      } finally {
+        thisContext = context;
+      }
+      var signature = setter ? DAST.CallSignature.create_CallSignature(
+        Sequence<DAST.Formal>.FromElements(parameter), Sequence<DAST.Formal>.FromElements(inherited)) :
+        DAST.CallSignature.create_CallSignature(Sequence<DAST.Formal>.Empty, Sequence<DAST.Formal>.Empty);
+      return (DAST.CallName)DAST.CallName.create_CallName(
+        Sequence<Rune>.UnicodeFromString((setter ? "_dafny_trait_set_" : "_dafny_trait_get_") + field.GetCompileName(Options)),
+        Option<DAST.Type>.create_None(), Option<DAST._IFormal>.create_None(), false, signature);
+    }
+
+    protected override void EmitInheritedFieldGetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      if (UsesNativeTraitStorage) {
+        var call = (DAST.Expression)DAST.Expression.create_Call(DAST.Expression.create_This(),
+          NativeTraitStorageHook(field, instantiatedType, false), Sequence<DAST.Type>.Empty,
+          Sequence<DAST._IExpression>.Empty);
+        new ExprLvalue(call, null, this).EmitRead(EmitReturnExpr(writer));
+        return;
+      }
+      if (!SupportsTraitInstanceStorage) {
+        base.EmitInheritedFieldGetter(field, instantiatedType, writer);
+        return;
+      }
+      var value = (DAST.Expression)DAST.Expression.create_Select(DAST.Expression.create_This(),
+        Sequence<Rune>.UnicodeFromString(StorageName(field)), FieldMutabilityOf(field, true),
+        SelectContext.create_SelectContextClassOrObjectTrait(), GenType(instantiatedType));
+      new ExprLvalue(value, null, this).EmitRead(EmitReturnExpr(writer));
+    }
+
+    protected override void EmitInheritedFieldSetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      if (UsesNativeTraitStorage) {
+        var name = NativeTraitStorageHook(field, instantiatedType, true);
+        var statements = ((BuilderSyntaxTree<StatementContainer>)writer).Builder;
+        var call = statements.Call(name.dtor_signature);
+        call.SetName(name);
+        call.SetTypeArgs([]);
+        call.AddExpr((DAST.Expression)DAST.Expression.create_This());
+        EmitIdentifier("_value", new BuilderSyntaxTree<ExprContainer>(call, this));
+        return;
+      }
+      if (!SupportsTraitInstanceStorage) {
+        base.EmitInheritedFieldSetter(field, instantiatedType, writer);
+        return;
+      }
+      var lhs = (DAST.AssignLhs)DAST.AssignLhs.create_Select(DAST.Expression.create_This(),
+        Sequence<Rune>.UnicodeFromString(StorageName(field)), false);
+      var rhs = new ExprLvalue(null, lhs, this).EmitWrite(writer);
+      EmitIdentifier("_value", rhs);
+    }
+
+    protected override string EmitAssignmentLhs(Expression expression, ConcreteSyntaxTree writer) {
+      // The constructor's receiver is stable. Preserve its identity for the Rust
+      // initialization macros instead of aliasing uninitialized storage in a
+      // parallel assignment. Other receivers still evaluate exactly once.
+      return SupportsTraitInstanceStorage && enclosingMethod is Constructor && expression.Resolved is ThisExpr
+        ? "this" : base.EmitAssignmentLhs(expression, writer);
+    }
+
     protected override void TrDividedBlockStmt(Constructor m, DividedBlockStmt dividedBlockStmt, ConcreteSyntaxTree writer) {
       TrStmtList(dividedBlockStmt.BodyInit, writer);
       if (writer is BuilderSyntaxTree<StatementContainer> builder) {
-        var membersToInitialize = ((TopLevelDeclWithMembers)m.EnclosingClass).Members.Where((md =>
-          md is Field and not ConstantField { Rhs: { } }));
+        var membersToInitialize = ConstructorFields(m);
         var outFields = membersToInitialize.Select((MemberDecl md) => {
           var formal = DAST.Formal.create_Formal(
             Sequence<Rune>.UnicodeFromString(
-              (md is ConstantField ? InternalFieldPrefix : "") +
-              md.GetCompileName(Options)),
-            GenType(((Field)md).Type.Subst(((TopLevelDeclWithMembers)((Field)md).EnclosingClass)
-              .ParentFormalTypeParametersToActuals))
+              StorageName(md)),
+            GenType(((Field)md).Type.Subst(((TopLevelDeclWithMembers)(SupportsTraitInstanceStorage
+              ? m.EnclosingClass : ((Field)md).EnclosingClass)).ParentFormalTypeParametersToActuals))
             , ParseAttributes(md.Attributes)
           );
           return DAST.Field.create_Field(formal, md is ConstantField,
@@ -633,12 +717,10 @@ namespace Microsoft.Dafny.Compilers {
         var overridingTrait = overriddenMethod?.EnclosingClass;
         if (m is Constructor { EnclosingClass: TopLevelDeclWithMembers cm }) {
           // Constructors need to assign all fields without RHS
-          var membersToInitialize = cm.Members.Where((md =>
-            md is Field and not ConstantField { Rhs: { } } && !md.IsGhost));
+          var membersToInitialize = compiler.ConstructorFields((Constructor)m).Where(md => !md.IsGhost);
           outVars = membersToInitialize.Select((MemberDecl md) =>
             Sequence<Rune>.UnicodeFromString(
-              (md is ConstantField ? compiler.InternalFieldPrefix : "") +
-              md.GetCompileName(compiler.Options))
+              compiler.StorageName(md))
           ).ToList();
           /*outTypes = membersToInitialize.Select((MemberDecl md) =>
             GenType(md.GetType())
@@ -651,7 +733,7 @@ namespace Microsoft.Dafny.Compilers {
           overridingTrait != null ? compiler.PathFromTopLevel(overridingTrait) : null,
           compiler.GetDocString(m),
           attributes,
-          m.GetCompileName(compiler.Options),
+          compiler.GetMethodDeclarationName(m, m.GetCompileName(compiler.Options)),
           astTypeArgs, params_, inheritedParams,
           outTypes, outVars);
         methods.Add(builder);
@@ -694,7 +776,7 @@ namespace Microsoft.Dafny.Compilers {
           overridingTrait != null ? compiler.PathFromTopLevel(overridingTrait) : null,
           compiler.GetDocString(member),
           attributes,
-          name,
+          compiler.GetMethodDeclarationName(member, name),
           astTypeArgs, params_, inheritedParams,
           [compiler.GenType(resultType)], null);
         methods.Add(builder);
@@ -708,7 +790,8 @@ namespace Microsoft.Dafny.Compilers {
 
       public ConcreteSyntaxTree CreateGetter(string name, TopLevelDecl enclosingDecl, Type resultType, IOrigin tok,
           bool isStatic, bool isConst, bool createBody, MemberDecl member, bool forBodyInheritance) {
-        var overridingTrait = compiler.GetTopMostOverriddenMemberDeclIfDifferent(member)?.EnclosingClass;
+        var overridingTrait = compiler.SupportsTraitInstanceStorage && forBodyInheritance && member.EnclosingClass is TraitDecl
+          ? member.EnclosingClass : compiler.GetTopMostOverriddenMemberDeclIfDifferent(member)?.EnclosingClass;
 
         var attributes = compiler.ParseAttributes(enclosingDecl.Attributes);
 
@@ -732,6 +815,31 @@ namespace Microsoft.Dafny.Compilers {
 
       public ConcreteSyntaxTree CreateGetterSetter(string name, Type resultType, IOrigin tok,
           bool createBody, MemberDecl member, out ConcreteSyntaxTree setterWriter, bool forBodyInheritance) {
+        if (compiler.SupportsTraitInstanceStorage) {
+          var path = forBodyInheritance ? compiler.PathFromTopLevel(member.EnclosingClass) : null;
+          var empty = (Sequence<DAST.Formal>)Sequence<DAST.Formal>.Empty;
+          var attributes = Sequence<DAST._IAttribute>.Empty;
+          var getter = builder.Method(false, createBody, false, true, path,
+            compiler.GetDocString(member), attributes, "_get_" + name, [], empty, empty,
+            [compiler.GenType(resultType)], null);
+          var parameter = DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+            compiler.GenType(resultType), attributes);
+          // Inherited generic formals keep their original borrowing convention,
+          // even when this class instantiates one with a copyable concrete type.
+          var context = compiler.thisContext;
+          compiler.thisContext = null;
+          var inheritedParameter = DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+            compiler.GenType(resultType), attributes);
+          compiler.thisContext = context;
+          var setter = builder.Method(false, createBody, false, false, path,
+            compiler.GetDocString(member), attributes, "_set_" + name, [],
+            (Sequence<DAST.Formal>)Sequence<DAST.Formal>.FromElements((DAST.Formal)parameter),
+            (Sequence<DAST.Formal>)Sequence<DAST.Formal>.FromElements((DAST.Formal)inheritedParameter), [], null);
+          methods.Add(getter);
+          methods.Add(setter);
+          setterWriter = createBody ? new BuilderSyntaxTree<StatementContainer>(setter, compiler) : null;
+          return createBody ? new BuilderSyntaxTree<StatementContainer>(getter, compiler) : null;
+        }
         compiler.AddUnsupported(tok, "<i>Create Getter Setter</i>");
         if (createBody) {
           setterWriter = new BuilderSyntaxTree<StatementContainer>(new StatementBuffer(), this.compiler);
@@ -1174,6 +1282,52 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    private class TraitFieldLvalue : ILvalue {
+      private readonly DafnyCodeGenerator compiler;
+      private readonly DAST.Expression receiver;
+      private readonly DAST.Type receiverType;
+      private readonly Field field;
+      private readonly CallSignature signature;
+
+      public TraitFieldLvalue(DafnyCodeGenerator compiler, DAST.Expression receiver, Type receiverType,
+        Field field, Type fieldType) {
+        this.compiler = compiler;
+        this.receiver = receiver;
+        this.receiverType = compiler.GenType(UserDefinedType.UpcastToMemberEnclosingType(receiverType, field));
+        this.field = field;
+        var parameter = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+          compiler.GenType(fieldType), Sequence<DAST._IAttribute>.Empty);
+        var context = compiler.thisContext;
+        compiler.thisContext = null;
+        var inherited = (DAST.Formal)DAST.Formal.create_Formal(Sequence<Rune>.UnicodeFromString("_value"),
+          compiler.GenType(field.Type), Sequence<DAST._IAttribute>.Empty);
+        compiler.thisContext = context;
+        signature = (CallSignature)DAST.CallSignature.create_CallSignature(
+          Sequence<DAST.Formal>.FromElements(parameter), Sequence<DAST.Formal>.FromElements(inherited));
+      }
+
+      private DAST.CallName Name(bool setter) => (DAST.CallName)DAST.CallName.create_CallName(
+        Sequence<Rune>.UnicodeFromString((field is ConstantField ? "" : setter ? "_set_" : "_get_") +
+          field.GetCompileName(compiler.Options)), Option<DAST.Type>.create_Some(receiverType),
+        Option<DAST._IFormal>.create_None(), false, setter ? signature : DAST.CallSignature.create_CallSignature(
+          Sequence<DAST.Formal>.Empty, Sequence<DAST.Formal>.Empty));
+
+      public void EmitRead(ConcreteSyntaxTree writer) {
+        var expression = (DAST.Expression)DAST.Expression.create_Call(receiver, Name(false),
+          Sequence<DAST.Type>.Empty, Sequence<DAST._IExpression>.Empty);
+        new ExprLvalue(expression, null, compiler).EmitRead(writer);
+      }
+
+      public ConcreteSyntaxTree EmitWrite(ConcreteSyntaxTree writer) {
+        var statements = ((BuilderSyntaxTree<StatementContainer>)writer).Builder;
+        var call = statements.Call(signature);
+        call.SetName(Name(true));
+        call.SetTypeArgs([]);
+        call.AddExpr(receiver);
+        return new BuilderSyntaxTree<ExprContainer>(call, compiler);
+      }
+    }
+
     private class ExprLvalue : ILvalue {
       readonly DAST.Expression expr;
       readonly DAST.AssignLhs assignExpr;
@@ -1524,11 +1678,14 @@ namespace Microsoft.Dafny.Compilers {
       return new BuilderSyntaxTree<StatementContainer>(new StatementBuffer(), this);
     }
 
+    protected virtual bool UseExternalConstructorArguments(Constructor constructor) =>
+      constructor.IsExtern(Options, out _, out _);
+
     protected override void EmitNew(Type type, IOrigin tok, CallStmt initCall, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       if (GetExprConverter(wr, wStmts, out var builder, out var convert)) {
         var ctor = (Constructor)initCall?.Method;
         var arguments = Enumerable.Empty<DAST.Expression>();
-        if (ctor != null && ctor.IsExtern(Options, out _, out _)) {
+        if (ctor != null && UseExternalConstructorArguments(ctor)) {
           // the arguments of any external constructor are placed here
           arguments = ctor.Ins.Select((f, i) => (f, i))
             .Where(tp => !tp.f.IsGhost)
@@ -2128,6 +2285,12 @@ namespace Microsoft.Dafny.Compilers {
       string additionalCustomParameter = null, bool internalAccess = false) {
       var objReceiver = new ExprBuffer(null);
 
+      if (SupportsTraitInstanceStorage && member is Field { IsStatic: false, EnclosingClass: TraitDecl } field &&
+          !(internalAccess && objType.AsTopLevelTypeWithMembers is ClassDecl)) {
+        obj(new BuilderSyntaxTree<ExprContainer>(objReceiver, this));
+        return new TraitFieldLvalue(this, objReceiver.Finish(), objType, field, expectedType);
+      }
+
       var memberStatus = DatatypeWrapperEraser.GetMemberStatus(Options, member);
 
       if (memberStatus == DatatypeWrapperEraser.MemberCompileStatus.Identity) {
@@ -2216,7 +2379,10 @@ namespace Microsoft.Dafny.Compilers {
         obj(new BuilderSyntaxTree<ExprContainer>(objReceiver, this));
         var objExpr = objReceiver.Finish();
 
-        if (expectedType.IsArrowType) {
+        // A function-valued backing field is still storage, not a selected
+        // method. Constructor writes must retain its assignable field lvalue.
+        if (expectedType.IsArrowType && !(SupportsTraitInstanceStorage && internalAccess &&
+            member is Field { EnclosingClass: TraitDecl })) {
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_SelectFn(
             objExpr,
             Sequence<Rune>.UnicodeFromString(member.GetCompileName(Options)),

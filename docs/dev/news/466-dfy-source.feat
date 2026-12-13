@@ -1,0 +1,1 @@
+Adds an experimental hidden dfy-source translation target for proof-preserving Dafny source round trips, including recursive module groups. The existing compiled-DAST dfy target is unchanged.

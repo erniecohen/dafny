@@ -1,0 +1,6 @@
+Under `--additional-axioms --heap-free-lambda-facts`, supported scalar-field
+source lambdas now receive the checked all-heaps rule when their preconditions
+or bodies contain allocation-independent universal or existential quantifiers.
+This allows equivalent quantified preconditions and boolean results to establish
+explicit heap-reading extensionality. Source-bound provenance and all existing
+well-formedness, domain, precondition, reads and result checks are preserved.

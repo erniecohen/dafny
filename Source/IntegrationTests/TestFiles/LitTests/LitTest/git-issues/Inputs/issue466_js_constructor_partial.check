@@ -1,0 +1,1 @@
+// CHECK: JavaScript recursive groups' native constructors require shareable prototype defaults: the default may contain mutable reference storage

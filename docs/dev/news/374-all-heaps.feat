@@ -1,0 +1,1 @@
+With `--additional-axioms` and `--heap-free-lambda-facts`, supported scalar-field-reading source lambdas receive a stronger arbitrary-heap check and can establish the full heap-reading extensionality premise.

@@ -10,10 +10,102 @@ namespace DafnyCore.Test.Verification;
 [Collection("Cardinality resolution")]
 public class VerificationSchedulingTests {
   [Theory]
-  [InlineData(false)]
-  [InlineData(true)]
-  public async Task EngineFreeSchedulingPreservesFiltersSeedsCacheAndCancellation(bool cached) {
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  [InlineData(true, true)]
+  public async Task ReadyTasksPassAnUnpreparedModuleOnlyWithFreshSolvers(bool ready, bool fresh) {
+    var program = await ModuleTranslationCacheTests.Resolve("""
+      module A { lemma First() {} lemma Second() {} }
+      module B { lemma Later() {} }
+      """, cached: false);
+    program.Options.Set(CommonOptionBag.ReadyModuleVerification, ready);
+    program.Options.RestartProverPerVC = fresh;
+    var owners = program.Modules().SelectMany(m => m.TopLevelDecls).OfType<TopLevelDeclWithMembers>()
+      .SelectMany(d => d.Members).OfType<Method>().ToDictionary(m => m.Name);
+    var works = owners.ToDictionary(p => p.Key,
+      p => new Work(new(new(p.Key, 0), p.Value.Origin, p.Value.Origin) { CanVerify = p.Value }, false));
+    var earlier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var preparedLater = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var verifier = new ModuleVerifier(async module => {
+      if (module.Name == "A") { await earlier.Task; }
+      else { preparedLater.TrySetResult(); }
+      return new(VerificationPreparation.Ready(works.Values.Where(w =>
+        ReferenceEquals(w.Source.CanVerify!.ContainingModule, module)).ToArray()), new());
+    });
+    using var compilation = Create(program, verifier, new(false, () => throw new Exception()));
+    var finishedLater = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var finishedAll = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var order = new ConcurrentQueue<string>();
+    using var subscription = compilation.Updates.Subscribe(update => {
+      if (update is VerificationUpdate { Status: VerificationWorkCompleted } result) {
+        order.Enqueue(((Method)result.CanVerify).Name);
+        if (((Method)result.CanVerify).Name == "Later") { finishedLater.TrySetResult(); }
+        if (order.Count == 3) { finishedAll.TrySetResult(); }
+      }
+    });
+    compilation.Start();
+    foreach (var name in new[] { "First", "Second", "Later" }) {
+      Assert.True(await compilation.VerifyCanVerify(owners[name], _ => true, null));
+    }
+    await preparedLater.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    try {
+      if (ready && fresh) {
+        await finishedLater.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(0, works["First"].Runs);
+      } else {
+        Assert.NotSame(finishedLater.Task, await Task.WhenAny(finishedLater.Task, Task.Delay(100)));
+        Assert.Equal(0, works["Later"].Runs);
+      }
+    } finally {
+      earlier.TrySetResult();
+      await finishedLater.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+    await finishedAll.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    Assert.All(works.Values, work => Assert.Equal(1, work.Runs));
+    Assert.True(Array.IndexOf(order.ToArray(), "First") < Array.IndexOf(order.ToArray(), "Second"));
+    Assert.Equal(2, verifier.Calls);
+    var queues = (System.Collections.IDictionary)typeof(Compilation).GetField("moduleVerificationTickets",
+      System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(compilation)!;
+    Assert.Equal(ready && fresh ? 2 : 0, queues.Count);
+    foreach (var module in owners.Values.Select(o => o.ContainingModule).Distinct()) {
+      compilation.ClearModuleCache(module);
+    }
+    Assert.Empty(queues);
+    foreach (var owner in owners.Values) {
+      compilation.ClearCanVerifyCache(owner, allowRepeat: true);
+    }
+    order.Clear();
+    finishedAll = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    foreach (var name in new[] { "First", "Second", "Later" }) {
+      Assert.True(await compilation.VerifyCanVerify(owners[name], _ => true, null));
+    }
+    await finishedAll.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    Assert.All(works.Values, work => Assert.Equal(2, work.Runs));
+    Assert.Equal(4, verifier.Calls);
+    foreach (var module in owners.Values.Select(o => o.ContainingModule).Distinct()) {
+      compilation.ClearModuleCache(module);
+    }
+    Assert.Empty(queues);
+  }
+
+  private sealed class ModuleVerifier(Func<ModuleDefinition, Task<ModuleVerificationPreparation>> prepare) : IProgramVerifier {
+    public int Calls;
+    public Task<ModuleVerificationPreparation> GetVerificationTasksAsync(VerificationPreparationRequest request,
+      ResolutionResult resolution, ModuleDefinition moduleDefinition, CancellationToken cancellationToken) {
+      Interlocked.Increment(ref Calls);
+      return prepare(moduleDefinition);
+    }
+  }
+
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(true, false)]
+  [InlineData(false, true)]
+  [InlineData(true, true)]
+  public async Task EngineFreeSchedulingPreservesFiltersSeedsCacheAndCancellation(bool cached, bool ready) {
     var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
+    program.Options.Set(CommonOptionBag.ReadyModuleVerification, ready);
+    program.Options.RestartProverPerVC = true;
     var owner = Owner(program);
     var kept = new Work(new(new("Good", 1), owner.Origin, owner.Origin) { CanVerify = owner }, cached);
     var excluded = new Work(kept.Source with { Id = new("Good", 2) }, cached);
@@ -239,6 +331,82 @@ public class VerificationSchedulingTests {
     if (!hasResult) { Assert.IsType<InvalidOperationException>(Assert.Single(run.Failures).Value.Exception); }
   }
 
+  // Native-faithful cancellation: Stale and completion after Cancel, before or after the result.
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task RequestedCancellationIsRecordedAsCancelledNotPublishedAsAnError(bool afterResult) {
+    var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
+    var owner = Owner(program);
+    using var source = new System.Reactive.Subjects.Subject<VerificationWorkStatus>();
+    var work = new CancellableWork(new(new("Good", 0), owner.Origin, owner.Origin) { CanVerify = owner }, source);
+    using var compilation = Create(program, new Verifier(new(VerificationPreparation.Ready([work]), new())),
+      new(false, () => throw new Exception()));
+    var started = new TaskCompletionSource<VerificationRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var errors = new ConcurrentQueue<VerificationException>();
+    var stale = 0;
+    using var events = compilation.Updates.Subscribe(update => {
+      if (update is VerificationRunStarted run) { started.TrySetResult(run.Run); }
+      if (update is VerificationException error) { errors.Enqueue(error); }
+      if (update is VerificationUpdate { Status: VerificationWorkStale }) { Interlocked.Increment(ref stale); }
+    });
+    compilation.Start();
+    await compilation.VerifyCanVerify(owner, _ => true);
+    var run = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    if (afterResult) { source.OnNext(new VerificationWorkCompleted(new(VerificationOutcome.Verified))); }
+    compilation.CancelCanVerify(owner);
+    source.OnNext(new VerificationWorkStale());
+    source.OnCompleted();
+    await run.AuditCompletion.WaitAsync(TimeSpan.FromSeconds(5));
+    await Task.Delay(200);
+    Assert.Equal(1, work.Cancellations);
+    Assert.Empty(errors);
+    Assert.Equal(1, stale);
+    if (afterResult) {
+      Assert.True(run.IsClosed);
+      Assert.True(run.IsVerified);
+      Assert.Empty(run.Failures);
+    } else {
+      var failure = Assert.Single(run.Failures).Value;
+      Assert.Equal(VerificationOutcome.Cancelled, failure.Outcome);
+      Assert.IsType<VerificationWorkCancelledException>(failure.Exception);
+      Assert.False(run.IsClosed);
+      Assert.False(run.IsVerified);
+    }
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task AWorkItemThatFailedIsReportedOnceAndNeverClosed(bool laterStreamError) {
+    var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
+    var owner = Owner(program);
+    using var source = new System.Reactive.Subjects.Subject<VerificationWorkStatus>();
+    var work = new ScriptedWork(new(new("Good", 0), owner.Origin, owner.Origin) { CanVerify = owner }, source, raw: true);
+    using var compilation = Create(program, new Verifier(new(VerificationPreparation.Ready([work]), new())),
+      new(false, () => throw new Exception()));
+    var started = new TaskCompletionSource<VerificationRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var errors = new ConcurrentQueue<VerificationException>();
+    using var events = compilation.Updates.Subscribe(update => {
+      if (update is VerificationRunStarted run) { started.TrySetResult(run.Run); }
+      if (update is VerificationException error) { errors.Enqueue(error); }
+    });
+    // A consumer that fails on the terminal result makes the work fail after its result was recorded.
+    using var failing = compilation.Updates.Subscribe(update => {
+      if (update is VerificationUpdate { Status: VerificationWorkCompleted }) { throw new InvalidOperationException("reporter failed"); }
+    });
+    compilation.Start();
+    await compilation.VerifyCanVerify(owner, _ => true);
+    var run = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    source.OnNext(new VerificationWorkCompleted(new(VerificationOutcome.Verified)));
+    if (laterStreamError) { source.OnError(new InvalidOperationException("late stream error")); } else { source.OnCompleted(); }
+    await run.AuditCompletion.WaitAsync(TimeSpan.FromSeconds(5));
+    await Task.Delay(200);
+    Assert.Equal("reporter failed", Assert.Single(errors).Exception.Message);
+    Assert.Empty(run.Closures);
+    Assert.False(run.IsVerified);
+  }
+
   [Fact]
   public async Task AlreadyRunningWorkDoesNotInventAResultOrClosure() {
     var program = await ModuleTranslationCacheTests.Resolve("lemma Good() { assert true; }", cached: false);
@@ -445,6 +613,21 @@ public class VerificationSchedulingTests {
     public IObservable<VerificationWorkStatus> TryRun() => statuses;
     public IObservable<VerificationWorkStatus> TryRunForScheduling() => raw ? statuses : VerificationWorkStream.Validate(statuses);
     public void Cancel() { }
+  }
+
+  // Models the native adapter: closure is audited and a cancel request during the run is visible to it.
+  private sealed class CancellableWork(VerificationSource source, IObservable<VerificationWorkStatus> statuses) : IVerificationWork {
+    public int Cancellations;
+    public VerificationSource Source => source;
+    public VerificationWorkStatus CacheStatus => new VerificationWorkStale();
+    public bool IsIdle => true;
+    public IVerificationWork FromSeed(int seed) => this;
+    public IObservable<VerificationWorkStatus> TryRun() => statuses;
+    public IObservable<VerificationWorkStatus> TryRunForScheduling() {
+      var start = Volatile.Read(ref Cancellations);
+      return VerificationWorkStream.Audit(statuses, () => Volatile.Read(ref Cancellations) != start);
+    }
+    public void Cancel() => Interlocked.Increment(ref Cancellations);
   }
 
   private sealed class PendingWork(VerificationSource source) : IVerificationWork {

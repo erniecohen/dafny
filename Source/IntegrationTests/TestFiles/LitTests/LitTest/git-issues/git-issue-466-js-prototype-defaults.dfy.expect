@@ -1,0 +1,4 @@
+Native super reads, preserved writes, explicit initialization and independent C# runtimes agree.
+Both wrapper modes, refinements, archive and separate-link initialization passed.
+16 negative/vacuity assertions and 14 rejection controls passed.
+Dafny commands checked: 30.

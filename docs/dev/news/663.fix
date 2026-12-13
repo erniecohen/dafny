@@ -1,0 +1,4 @@
+Bitvector narrowing, widening, and composite shift amounts inside lambdas no longer
+crash Boogie preparation. The translation uses the same SMT extraction and
+concatenation operations through builtin function calls; conversion bounds,
+shift bounds, and lambda reads checks are preserved.

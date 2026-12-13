@@ -1315,8 +1315,11 @@ namespace Microsoft.Dafny {
             // With --heap-free-lambda-facts, a lambda that LambdaFactsInEveryHeap selects is checked in an
             // arbitrary good heap, not only in the current heap and its successors, and without assuming
             // that its formals are allocated.  This only removes assumptions from a check; the permissions
-            // exported for the lambda in every good heap (LambdaCanCallInEveryHeap) are what it checks.
-            var lambdaInEveryHeap = lam != null && LambdaFactsInEveryHeap(lam);
+            // exported for the lambda in every good heap are what it checks. The bounded
+            // all-heaps source rule additionally drops goodness, and is selected by
+            // the same predicate here and in LambdaCanCallAssumption.
+            var lambdaInArbitraryHeap = lam != null && LambdaFactsInArbitraryHeap(lam);
+            var lambdaInEveryHeap = lambdaInArbitraryHeap || lam != null && LambdaFactsInEveryHeap(lam);
             if (lam != null) {
               EnterLambda(lam, codeContext, wfOptions.CallerTerminationTranslator ?? builder.Context.CallerTerminationTranslator ?? etran);
             }
@@ -1327,7 +1330,9 @@ namespace Microsoft.Dafny {
                 locals.GetOrAdd(BplLocalVar(CurrentIdGenerator.FreshId((etran.UsesOldHeap ? "$Heap_at_" : "") + "$lambdaHeap#"), Predef.HeapType, out var lambdaHeap));
                 comprehensionEtran = new ExpressionTranslator(comprehensionEtran, lambdaHeap);
                 nextBuilder.Add(new HavocCmd(e.Origin, Singleton((Bpl.IdentifierExpr)comprehensionEtran.HeapExpr)));
-                nextBuilder.Add(new AssumeCmd(e.Origin, FunctionCall(e.Origin, BuiltinFunction.IsGoodHeap, null, comprehensionEtran.HeapExpr)));
+                if (!lambdaInArbitraryHeap) {
+                  nextBuilder.Add(new AssumeCmd(e.Origin, FunctionCall(e.Origin, BuiltinFunction.IsGoodHeap, null, comprehensionEtran.HeapExpr)));
+                }
                 if (!lambdaInEveryHeap) {
                   nextBuilder.Add(new AssumeCmd(e.Origin, HeapSameOrSucc(etran.HeapExpr, comprehensionEtran.HeapExpr)));
                 }
@@ -1353,7 +1358,7 @@ namespace Microsoft.Dafny {
                   var frameName = CurrentIdGenerator.FreshId("$_Frame#l");
                   reads = lam.Reads.Expressions.ConvertAll(s.SubstFrameExpr);
                   comprehensionEtran = comprehensionEtran.WithReadsFrame(frameName, lam);
-                  DefineFrame(e.Origin, comprehensionEtran.ReadsFrame(e.Origin), reads, newBuilder, locals, frameName, comprehensionEtran);
+                  DefineFrame(e.Origin, comprehensionEtran.ReadsFrame(e.Origin), reads, newBuilder, locals, frameName, comprehensionEtran, useSequenceContains: lambdaInArbitraryHeap);
 
                   // Check frame WF and that it read covers itself
                   var delayer = new ReadsCheckDelayer(comprehensionEtran, wfOptions.SelfCallsAllowance, locals, builder, newBuilder,
@@ -1393,7 +1398,10 @@ namespace Microsoft.Dafny {
 
                   void AddResultCommands(BoogieStmtListBuilder returnBuilder, Expression result) {
                     if (rangeType != null) {
-                      CheckSubsetType(etran, result, resultIe, rangeType, returnBuilder, "lambda expression");
+                      // The stronger rule must check the result in the same arbitrary
+                      // heap as the body, without importing formation-heap permissions.
+                      CheckSubsetType(lambdaInArbitraryHeap ? comprehensionEtran : etran,
+                        result, resultIe, rangeType, returnBuilder, "lambda expression");
                     }
                   }
 

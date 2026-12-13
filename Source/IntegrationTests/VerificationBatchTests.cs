@@ -152,6 +152,68 @@ public class VerificationBatchTests {
   }
 
   [Fact]
+  public async Task LateCompletionCannotCompleteOrFailANewerRequest() {
+    var directory = Path.Combine(Path.GetTempPath(), "verification-late-completion-" + Guid.NewGuid());
+    Directory.CreateDirectory(directory);
+    var source = Path.Combine(directory, "input.dfy");
+    await File.WriteAllTextAsync(source, "lemma Good() { assert true; }\n");
+    try {
+      var verifier = new RetainedResultVerifier { EmitLateError = false };
+      var cli = CliCompilation.Create(Options(true, source), verifier);
+      using var compilation = cli.Compilation;
+      var runs = new List<VerificationRun>();
+      VerificationUpdate? oldCompletion = null;
+      var lateCompletions = 0;
+      using var events = compilation.Updates.Subscribe(update => {
+        if (update is VerificationRunStarted started) { runs.Add(started.Run); }
+        if (runs.Count > 1 && ReferenceEquals(update, oldCompletion)) { lateCompletions++; }
+        if (runs.Count == 1 && update is VerificationUpdate { Status: VerificationWorkCompleted } completed) {
+          oldCompletion = completed;
+        }
+      });
+      cli.Start();
+      Assert.NotEmpty(await Request(cli, "input.dfy"));
+      var oldRun = Assert.Single(runs);
+      // Audited success needs the stream's clean closure, which may follow the published result.
+      await oldRun.AuditCompletion.WaitAsync(TimeSpan.FromSeconds(30));
+      Assert.True(oldRun.IsClosed);
+      Assert.True(oldRun.IsVerified);
+      Assert.NotNull(oldCompletion);
+      Assert.Same(oldRun, oldCompletion!.Run);
+
+      verifier.BeforeNextRun = () => {
+        Assert.Equal(2, runs.Count);
+        var newer = runs[1];
+        Assert.NotSame(oldRun, newer);
+        Assert.Same(oldRun.Owner, newer.Owner);
+        Assert.NotEmpty(newer.Work);
+        Assert.Equal(oldRun.Work.Select(work => work.Source.Id), newer.Work.Select(work => work.Source.Id));
+        // Deliver a delayed publication event, not a duplicate result to the old ledger.
+        // The newer CLI subscriber has seen RunStarted but no genuine completion yet.
+        ((IObserver<ICompilationEvent>)compilation.Updates).OnNext(oldCompletion);
+        Assert.False(newer.IsComplete);
+        Assert.Equal(0, newer.CompletedCount);
+        Assert.False(newer.IsClosed);
+        Assert.Empty(newer.Failures);
+        Assert.Empty(oldRun.Failures);
+      };
+      var next = Request(cli, "input.dfy");
+      var error = await Record.ExceptionAsync(() => next.WaitAsync(TimeSpan.FromSeconds(30)));
+      Assert.Equal(1, lateCompletions);
+      Assert.Empty(oldRun.Failures);
+      Assert.Empty(runs[1].Failures);
+      Assert.Null(error);
+      Assert.NotEmpty(await next);
+      await runs[1].AuditCompletion.WaitAsync(TimeSpan.FromSeconds(30));
+      Assert.True(oldRun.IsVerified);
+      Assert.True(runs[1].IsVerified);
+      Assert.Equal(VerificationCompletionKind.StreamClosed, Assert.Single(runs[1].Closures.Values));
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  [Fact]
   public async Task LateErrorsBelongToTheirOriginalRequest() {
     var directory = Path.Combine(Path.GetTempPath(), "verification-request-" + Guid.NewGuid());
     Directory.CreateDirectory(directory);
@@ -184,11 +246,13 @@ public class VerificationBatchTests {
     }
   }
 
-  // Retain native publication but leave its stream open so an older request can fail
-  // while a new request for the same source identities is starting.
+  // Retain native publication. With EmitLateError the stream is left open so an older request can
+  // fail while a new request for the same source identities is starting; otherwise it closes normally.
   private sealed class RetainedResultVerifier : IProgramVerifier {
     private readonly DafnyProgramVerifier inner = new(NullLogger<DafnyProgramVerifier>.Instance);
     private Subject<VerificationWorkStatus>? previous;
+    public bool EmitLateError { get; init; } = true;
+    public System.Action? BeforeNextRun { get; set; }
     public Exception LateError { get; } = new InvalidOperationException("late worker error");
     public async Task<ModuleVerificationPreparation> GetVerificationTasksAsync(VerificationPreparationRequest request,
       ResolutionResult resolution, ModuleDefinition moduleDefinition, CancellationToken cancellationToken) {
@@ -205,12 +269,17 @@ public class VerificationBatchTests {
       public IVerificationWork FromSeed(int seed) => new RetainedWork(inner.FromSeed(seed), owner);
       public IObservable<VerificationWorkStatus>? TryRun() => TryRunForScheduling();
       public IObservable<VerificationWorkStatus>? TryRunForScheduling() {
-        owner.previous?.OnError(owner.LateError);
+        if (owner.EmitLateError) { owner.previous?.OnError(owner.LateError); }
+        var beforeRun = owner.BeforeNextRun;
+        owner.BeforeNextRun = null;
+        beforeRun?.Invoke();
         var subject = new Subject<VerificationWorkStatus>();
         owner.previous = subject;
         return Observable.Create<VerificationWorkStatus>(observer => {
           var subscription = subject.Subscribe(observer);
-          inner.TryRunForScheduling()!.Subscribe(subject.OnNext, subject.OnError);
+          inner.TryRunForScheduling()!.Subscribe(subject.OnNext, subject.OnError, () => {
+            if (!owner.EmitLateError) { subject.OnCompleted(); }
+          });
           return subscription;
         });
       }

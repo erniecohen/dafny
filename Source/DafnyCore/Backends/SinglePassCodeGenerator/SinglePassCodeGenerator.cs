@@ -59,6 +59,7 @@ namespace Microsoft.Dafny.Compilers {
     public virtual string ModuleSeparator => ".";
     protected virtual string StaticClassAccessor => ".";
     protected virtual string InstanceClassAccessor => ".";
+    protected virtual string InstanceClassAccessorForType(Type type) => InstanceClassAccessor;
     protected virtual string IsMethodName => "_Is";
 
     public ErrorReporter Reporter;
@@ -382,6 +383,16 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write(TypeName_Companion(type, surrounding, tok, member));
     }
 
+    protected virtual void EmitCompanionPrefix(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl member) {
+      EmitTypeName_Companion(type, wr, wr, tok, member);
+      wr.Write(StaticClassAccessor);
+    }
+
+    protected virtual void EmitExternPrefix(string qualifier, string separator, ConcreteSyntaxTree wr) {
+      EmitStaticExternMethodQualifier(qualifier, wr);
+      wr.Write(separator);
+    }
+
     internal string TypeName_Companion(TopLevelDecl cls, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(cls != null);
       Contract.Requires(wr != null);
@@ -443,6 +454,10 @@ namespace Microsoft.Dafny.Compilers {
     protected virtual bool SupportsMultipleReturns { get => false; }
     protected virtual bool SupportsAmbiguousTypeDecl { get => true; }
     protected virtual bool ClassesRedeclareInheritedFields => true;
+
+    // Backends with a trait-storage ABI opt into inherited constant accessors
+    // and constructor bookkeeping. Other backends retain their member policy.
+    protected virtual bool SupportsTraitInstanceStorage => false;
     public int TargetTupleSize = 0;
     /// The punctuation that comes at the end of a statement.  Note that
     /// statements are followed by newlines regardless.
@@ -578,6 +593,21 @@ namespace Microsoft.Dafny.Compilers {
         ConcreteSyntaxTree wRhsVar = EmitAssignment(lhssn[i], lhsTypes[i], rhsTypes[i], wr, Token.NoToken);
         EmitIdentifier(rhsVars[i], wRhsVar);
       }
+    }
+
+    protected virtual void EmitInheritedFieldGetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      var result = EmitReturnExpr(writer);
+      result = EmitCoercionIfNecessary(instantiatedType, field.Type, field.Origin, result);
+      EmitThis(result);
+      result.Write(".{0}{1}", InternalFieldPrefix, field.GetCompileName(Options));
+    }
+
+    protected virtual void EmitInheritedFieldSetter(Field field, Type instantiatedType, ConcreteSyntaxTree writer) {
+      EmitThis(writer);
+      writer.Write(".{0}{1}", InternalFieldPrefix, field.GetCompileName(Options));
+      var value = EmitAssignmentRhs(writer);
+      value = EmitCoercionIfNecessary(field.Type, instantiatedType, field.Origin, value);
+      EmitSetterParameter(value);
     }
 
     protected virtual void EmitSetterParameter(ConcreteSyntaxTree wr) {
@@ -1553,7 +1583,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected virtual bool AllowMixingImportsAndNonImports => true;
 
-    protected (bool ClassIsExtern, bool Included) GetIsExternAndIncluded(ClassLikeDecl cl) {
+    protected virtual (bool ClassIsExtern, bool Included) GetIsExternAndIncluded(ClassLikeDecl cl) {
       var include = true;
       var classIsExtern = cl.IsExtern(Options);
       var nonGhost = cl.Members.Where(m => !m.IsGhost).ToList();
@@ -2191,7 +2221,8 @@ namespace Microsoft.Dafny.Compilers {
           } else if (c is TraitDecl) {
             RedeclareInheritedMember(member, classWriter);
           } else if (member is ConstantField) {
-            if (canRedeclareMemberDefinedInTrait) {
+            if (canRedeclareMemberDefinedInTrait ||
+                SupportsTraitInstanceStorage && member is ConstantField { Rhs: null } && c is ClassDecl) {
               var cf = (ConstantField)member;
               var cfType = cf.Type.Subst(c.ParentFormalTypeParametersToActuals);
               if (cf.Rhs == null && c is ClassLikeDecl) {
@@ -2206,11 +2237,7 @@ namespace Microsoft.Dafny.Compilers {
               if (cf.Rhs != null) {
                 EmitCallToInheritedConstRHS(cf, w);
               } else if (!cf.IsStatic && c is ClassLikeDecl) {
-                var sw = EmitReturnExpr(w);
-                sw = EmitCoercionIfNecessary(cfType, cf.Type, cf.Origin, sw);
-                // get { return this._{0}; }
-                EmitThis(sw);
-                sw.Write(".{0}{1}", InternalFieldPrefix, cf.GetCompileName(Options));
+                EmitInheritedFieldGetter(cf, cfType, w);
               } else {
                 EmitReturnExpr(PlaceboValue(cfType, errorWr, cf.Origin, true), w);
               }
@@ -2220,21 +2247,8 @@ namespace Microsoft.Dafny.Compilers {
             // every field is inherited
             classWriter.DeclareField(InternalFieldPrefix + f.GetCompileName(Options), c, false, false, fType, f.Origin, PlaceboValue(fType, errorWr, f.Origin, true), f);
             var wGet = classWriter.CreateGetterSetter(IdName(f), f.Type, f.Origin, true, member, out var wSet, true);
-            {
-              var sw = EmitReturnExpr(wGet);
-              sw = EmitCoercionIfNecessary(fType, f.Type, f.Origin, sw);
-              // get { return this._{0}; }
-              EmitThis(sw);
-              sw.Write(".{0}{1}", InternalFieldPrefix, f.GetCompileName(Options));
-            }
-            {
-              // set { this._{0} = value; }
-              EmitThis(wSet);
-              wSet.Write(".{0}{1}", InternalFieldPrefix, f.GetCompileName(Options));
-              var sw = EmitAssignmentRhs(wSet);
-              sw = EmitCoercionIfNecessary(f.Type, fType, f.Origin, sw);
-              EmitSetterParameter(sw);
-            }
+            EmitInheritedFieldGetter(f, fType, wGet);
+            EmitInheritedFieldSetter(f, fType, wSet);
           } else if (member is Function fn) {
             if (!IsExternallyImported(fn) && canRedeclareMemberDefinedInTrait) {
               Contract.Assert(fn.Body != null);
@@ -4570,11 +4584,10 @@ namespace Microsoft.Dafny.Compilers {
         }
         var protectedName = receiverReplacement == null && customReceiver ? CompanionMemberIdName(s.Method) : IdName(s.Method);
         if (customReceiver) {
-          EmitTypeName_Companion(s.Receiver.Type, wr, wr, s.Origin, s.Method);
-          wr.Write(StaticClassAccessor);
+          EmitCompanionPrefix(s.Receiver.Type, wr, s.Origin, s.Method);
         } else if (receiverReplacement != null) {
           EmitIdentifier(IdProtect(receiverReplacement), wr);
-          wr.Write(InstanceClassAccessor);
+          wr.Write(InstanceClassAccessorForType(s.Receiver.Type));
         } else if (!s.Method.IsStatic) {
           wr.Write("(");
           var wReceiver = wr;
@@ -4582,14 +4595,12 @@ namespace Microsoft.Dafny.Compilers {
             wReceiver = EmitCoercionIfNecessary(s.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(s.Receiver.Type, s.Method), s.Origin, wr);
           }
           EmitExpr(s.Receiver, false, wReceiver, wStmts);
-          wr.Write($"){InstanceClassAccessor}");
+          wr.Write($"){InstanceClassAccessorForType(s.Receiver.Type)}");
         } else if (s.Method.IsExtern(Options, out var qual, out var compileName) && qual != null) {
-          EmitStaticExternMethodQualifier(qual, wr);
-          wr.Write("{0}", StaticClassAccessor);
+          EmitExternPrefix(qual, StaticClassAccessor, wr);
           protectedName = compileName;
         } else {
-          EmitTypeName_Companion(s.Receiver.Type, wr, wr, s.Origin, s.Method);
-          wr.Write(StaticClassAccessor);
+          EmitCompanionPrefix(s.Receiver.Type, wr, s.Origin, s.Method);
         }
         var typeArgs = CombineAllTypeArguments(s.Method, s.MethodSelect.TypeApplicationAtEnclosingClass, s.MethodSelect.TypeApplicationJustMember);
         var firstReceiverArg = receiverReplacement != null ?
@@ -5374,8 +5385,7 @@ namespace Microsoft.Dafny.Compilers {
 
       var customReceiver = NeedsCustomReceiverNotTrait(f);
       if (f.Body == null && f.IsExtern(Options, out var qual, out var compileName) && qual != null) {
-        EmitStaticExternMethodQualifier(qual, wr);
-        wr.Write("{1}", qual, ModuleSeparator);
+        EmitExternPrefix(qual, ModuleSeparator, wr);
       } else if (f.IsStatic || customReceiver) {
         wr.Write("{0}{1}", TypeName_Companion(e.Receiver.Type, wr, e.Origin, f), StaticClassAccessor);
         compileName = customReceiver ? CompanionMemberIdName(f) : IdName(f);
@@ -5386,7 +5396,7 @@ namespace Microsoft.Dafny.Compilers {
           wReceiver = EmitCoercionIfNecessary(e.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, f), e.Origin, wr);
         }
         tr(e.Receiver, wReceiver, inLetExprBody, wStmts);
-        wr.Write($"){InstanceClassAccessor}");
+        wr.Write($"){InstanceClassAccessorForType(e.Receiver.Type)}");
         compileName = IdName(f);
       }
       var typeArgs = CombineAllTypeArguments(f, e.TypeApplication_AtEnclosingClass, e.TypeApplication_JustFunction);

@@ -1,0 +1,1 @@
+The opt-in all-heaps source-introduction rule now supports reference-sequence reads frames, using the existing sequence membership predicate for checked frames and boxed footprints. Requires `--additional-axioms` and `--heap-free-lambda-facts`.

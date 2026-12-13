@@ -1,0 +1,1 @@
+Added hidden, default-off `--set-comprehension-emptiness`. With `--additional-axioms`, supported empty set-comprehension comparisons use absence of a range witness, allowing equivalent universal/existential partial-function preconditions to verify. The original bound domain, image/range definedness and finiteness checks are retained.

@@ -1,0 +1,4 @@
+Qualified partial-class native and generated constructors matched independent C# execution.
+Required, preloaded and local owners, refinements, descriptors, archive and separate link checked.
+8 negative/vacuity assertions and 7 rejection controls passed.
+Dafny commands checked: 20.

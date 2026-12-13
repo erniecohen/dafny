@@ -45,7 +45,7 @@ def check(dafny, solver, fixture, output, target):
             # The session belongs only to this invocation and its solver/runtime children.
             try:
                 os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
             try:
                 process.wait(timeout=10)
@@ -53,7 +53,7 @@ def check(dafny, solver, fixture, output, target):
                 pass
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
             process.wait()
             exit_code = 124

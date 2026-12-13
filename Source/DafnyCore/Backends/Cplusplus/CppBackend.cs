@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.CommandLine;
 using System.Diagnostics.Contracts;
@@ -40,6 +42,34 @@ public class CppBackend : ExecutableBackend {
       "-o", ComputeExeName(targetFilename),
       targetFilename
     });
+    if (Options.Get(CommonOptionBag.RecursiveModules)) {
+      // GMP headers/libraries use the compiler's normal search path. Homebrew does
+      // not add its package prefix to Apple's compiler search path automatically.
+      if (OperatingSystem.IsMacOS()) {
+        try {
+          using var brew = Process.Start(new ProcessStartInfo("brew", "--prefix gmp") {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false
+          });
+          var prefixTask = brew.StandardOutput.ReadToEndAsync();
+          var errorTask = brew.StandardError.ReadToEndAsync();
+          await brew.WaitForExitAsync();
+          var prefix = (await prefixTask).Trim();
+          await errorTask;
+          if (brew.ExitCode != 0 || prefix.Length == 0) {
+            await outputWriter.Status("Error: recursive C++ compilation requires GMP development files (brew --prefix gmp)");
+            return (false, null);
+          }
+          psi.ArgumentList.Add("-isystem");
+          psi.ArgumentList.Add(Path.Combine(prefix, "include"));
+          psi.ArgumentList.Add("-L" + Path.Combine(prefix, "lib"));
+        } catch (System.ComponentModel.Win32Exception) {
+          await outputWriter.Status("Error: recursive C++ compilation requires GMP development files (brew --prefix gmp)");
+          return (false, null);
+        }
+      }
+      psi.ArgumentList.Add("-lgmpxx");
+      psi.ArgumentList.Add("-lgmp");
+    }
     await using var statusWriter = outputWriter.StatusWriter();
     return (0 == await RunProcess(psi, statusWriter, statusWriter, "Error while compiling C++ files."), null);
   }
@@ -59,9 +89,10 @@ public class CppBackend : ExecutableBackend {
     var cmd = base.GetCommand();
     cmd.Description = $@"Translate Dafny sources to {TargetName} source and build files.
 
-This back-end has various limitations (see Docs/Compilation/Cpp.md).
-This includes lack of support for BigIntegers (aka int), most higher order functions,
-and advanced features like traits or co-inductive types.";
+This back-end has various limitations (see docs/dev/recursive-module-compilation.md).
+Ordinary compilation does not support BigIntegers (aka int), traits or most higher order functions.
+The experimental --recursive-modules path supports integers, traits and compiled witnesses for closed native newtypes. It requires C++17 and GMP development files.
+Co-inductive types and runtime type descriptors remain unsupported.";
     return cmd;
   }
 

@@ -1,0 +1,37 @@
+
+Dafny program verifier finished with 9 verified, 0 errors
+
+Dafny program verifier finished with 7 verified, 0 errors
+git-issue-374-reference-preconditions.dfy(18,2): Error: assertion might not hold
+git-issue-374-reference-preconditions.dfy(35,47): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-reference-preconditions.dfy(44,42): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-reference-preconditions.dfy(51,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 3 verified, 4 errors
+git-issue-374-reference-preconditions-negative.dfy(7,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(12,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(17,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(21,9): Error: function precondition could not be proved
+git-issue-374-reference-preconditions-negative.dfy(28,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(35,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(40,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 7 errors
+git-issue-374-reference-preconditions-negative.dfy(7,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(12,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(17,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(21,9): Error: function precondition could not be proved
+git-issue-374-reference-preconditions-negative.dfy(28,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(35,2): Error: assertion might not hold
+git-issue-374-reference-preconditions-negative.dfy(40,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 7 errors
+
+Dafny program verifier did not attempt verification
+2
+
+Dafny program verifier did not attempt verification
+2

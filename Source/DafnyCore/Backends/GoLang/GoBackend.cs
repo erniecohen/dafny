@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.CommandLine;
 using System.Diagnostics.Contracts;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DafnyCore.Options;
@@ -30,6 +32,15 @@ public class GoBackend : ExecutableBackend {
 
   public override bool SupportsInMemoryCompilation => false;
   public override bool TextualTargetIsExecutable => false;
+
+  // Only executable compilation of an admitted recursive group needs this check.
+  private bool hasRecursiveModuleGroups;
+
+  public override void Compile(Program program, string dafnyProgramName, ConcreteSyntaxTree output) {
+    hasRecursiveModuleGroups = Options.Get(CommonOptionBag.RecursiveModules) &&
+      program.CompileModules.Any(module => module.RecursiveGroup != null);
+    base.Compile(program, dafnyProgramName, output);
+  }
 
   public bool GoModuleMode { get; set; } = true;
   public string GoModuleName;
@@ -102,13 +113,15 @@ public class GoBackend : ExecutableBackend {
     ReadOnlyCollection<string> otherFileNames,
     IDafnyOutputWriter outputWriter, bool hasMain, bool run) {
 
+    var externIndex = 0;
     foreach (var otherFileName in otherFileNames) {
       if (Path.GetExtension(otherFileName) != ".go") {
         await outputWriter.Status($"Unrecognized file as extra input for Go compilation: {otherFileName}");
         return false;
       }
 
-      if (!await CopyExternLibraryIntoPlace(mainProgram: targetFilename, externFilename: otherFileName, outputWriter: outputWriter)) {
+      if (!await CopyExternLibraryIntoPlace(mainProgram: targetFilename, externFilename: otherFileName,
+            externIndex: externIndex++, outputWriter: outputWriter)) {
         return false;
       }
     }
@@ -120,6 +133,10 @@ public class GoBackend : ExecutableBackend {
     if (GoModuleMode) {
       Reporter.Info(MessageSource.Compiler, Token.Cli, "go build/run skipped in Go Module Mode");
       return true;
+    }
+
+    if (hasRecursiveModuleGroups && !await CheckPackageCycles(targetFilename)) {
+      return false;
     }
 
     List<string> goArgs = [];
@@ -178,6 +195,63 @@ public class GoBackend : ExecutableBackend {
     return 0 == await RunProcess(psi, sw, ew);
   }
 
+  private async Task<bool> CheckPackageCycles(string targetFilename) {
+    // Ask Go's loader, rather than approximating imports in foreign source text.
+    // -e returns dependency errors as JSON and does not compile or execute packages.
+    var psi = PrepareProcessStartInfo("go", ["list", "-e", "-json", targetFilename]);
+    psi.EnvironmentVariables["GOPATH"] = GoPath(targetFilename);
+    psi.EnvironmentVariables["GO111MODULE"] = "auto";
+    using var output = new StringWriter();
+    using var errors = new StringWriter();
+    if (await RunProcess(psi, output, errors) != 0) {
+      // Preserve ordinary compiler diagnostics for missing tools, dependencies,
+      // malformed files and other errors that cannot be classified here.
+      return true;
+    }
+    try {
+      using var json = JsonDocument.Parse(output.ToString());
+      var root = json.RootElement;
+      if (root.ValueKind != JsonValueKind.Object) {
+        return true;
+      }
+      var packageErrors = new List<JsonElement>();
+      if (root.TryGetProperty("Error", out var error)) {
+        packageErrors.Add(error);
+      }
+      if (root.TryGetProperty("DepsErrors", out var dependencies) &&
+          dependencies.ValueKind == JsonValueKind.Array) {
+        packageErrors.AddRange(dependencies.EnumerateArray());
+      }
+      foreach (var packageError in packageErrors) {
+        if (packageError.ValueKind == JsonValueKind.Object &&
+            packageError.TryGetProperty("Err", out var message) &&
+            message.ValueKind == JsonValueKind.String &&
+            message.GetString() == "import cycle not allowed" &&
+            packageError.TryGetProperty("ImportStack", out var stack) &&
+            stack.ValueKind == JsonValueKind.Array &&
+            stack.EnumerateArray().All(import => import.ValueKind == JsonValueKind.String)) {
+          var imports = stack.EnumerateArray().Select(import => import.GetString()).ToList();
+          // Omit the non-cyclic prefix when Go returns a closed cycle.
+          if (imports.Count > 1) {
+            var first = imports.IndexOf(imports[^1]);
+            if (first < imports.Count - 1) {
+              imports = imports.Skip(first).ToList();
+            }
+          }
+          Reporter.Error(MessageSource.Compiler, Token.Cli,
+            "Go recursive-module compilation cannot preserve separate packages with an import cycle: " +
+            string.Join(" -> ", imports) + ". Go forbids cyclic package imports (import cycle not allowed). " +
+            "Use one compatible goGroupPackage owner or remove the native import back-edge.");
+          return false;
+        }
+      }
+    } catch (JsonException) {
+      // An unrecognized loader response must not make an invalid program pass:
+      // the ordinary go build/run below still performs the complete check.
+    }
+    return true;
+  }
+
   static string GoPath(string filename) {
     var dirName = Path.GetDirectoryName(Path.GetDirectoryName(filename));
 
@@ -187,7 +261,7 @@ public class GoBackend : ExecutableBackend {
     return Path.GetFullPath(dirName);
   }
 
-  async Task<bool> CopyExternLibraryIntoPlace(string externFilename, string mainProgram, IDafnyOutputWriter outputWriter) {
+  async Task<bool> CopyExternLibraryIntoPlace(string externFilename, string mainProgram, int externIndex, IDafnyOutputWriter outputWriter) {
     // Grossly, we need to look in the file to figure out where to put it
     var pkgName = FindPackageName(externFilename);
     if (pkgName == null) {
@@ -205,7 +279,11 @@ public class GoBackend : ExecutableBackend {
     Contract.Assert(mainDir != null);
 
     var tgtDir = Path.Combine(mainDir, pkgName);
-    var tgtFilename = Path.Combine(tgtDir, pkgName + ".go");
+    // Group members can supply methods in the generated package, in several files.
+    // Preserve the historical file layout when the experimental option is off.
+    var targetName = Options.Get(CommonOptionBag.RecursiveModules)
+      ? $"dafny_extern_{externIndex}.go" : pkgName + ".go";
+    var tgtFilename = Path.Combine(tgtDir, targetName);
 
     Directory.CreateDirectory(tgtDir);
     File.Copy(externFilename, tgtFilename, overwrite: true);

@@ -1,0 +1,1 @@
+With `--additional-axioms`, the existing hidden `--function-collection-results` option also exposes native finite/infinite set/map equality for defined results in explicit heap-reading `Pointwise` agreement. All-heaps, exact-domain, precondition and reads requirements remain unchanged.

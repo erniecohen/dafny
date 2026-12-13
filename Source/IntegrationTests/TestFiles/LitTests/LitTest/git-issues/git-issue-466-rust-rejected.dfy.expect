@@ -1,0 +1,10 @@
+
+Dafny program verifier did not attempt verification
+(0,-1): Error: Unsupported Invalid Operation: {:extern} supports only 0, 1 or 2 attributes, got 3
+
+Dafny program verifier did not attempt verification
+
+Dafny program verifier did not attempt verification
+(0,-1): Error: Unsupported Invalid Operation: A foreign slot in a mixed Rust trait implementation must have an unqualified extern name
+
+Dafny program verifier did not attempt verification

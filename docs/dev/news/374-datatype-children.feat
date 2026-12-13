@@ -1,0 +1,7 @@
+With both `--additional-axioms` and `--heap-free-lambda-facts`, checked all-heaps
+lambda introduction now supports ordinary inductive datatype construction,
+projection and constructor queries, including tuples. Existing argument,
+subset, destructor-availability and reads checks remain required in the same
+arbitrary heap. Defaulted constructors, codatatypes and invariant-bearing
+datatypes retain their previous treatment. Both options remain disabled by
+default.

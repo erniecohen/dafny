@@ -1,0 +1,1 @@
+// CHECK: JavaScript recursive groups require an extern module or a two-argument type owner for extern types

@@ -1,0 +1,1 @@
+With both `--additional-axioms` and `--heap-free-lambda-facts`, checked all-heaps lambdas support map and imap `Keys`, `Values` and `Items` projections, including finite reference-valued map projections in reads frames. Receiver well-formedness checks remain mandatory; defaults are unchanged.

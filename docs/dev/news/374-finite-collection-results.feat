@@ -1,0 +1,1 @@
+The opt-in `--function-collection-results` encoding also exposes existing sequence and multiset equality when proving explicit partial or heap-reading function agreement, with `--additional-axioms`.

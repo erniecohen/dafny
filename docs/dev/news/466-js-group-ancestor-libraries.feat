@@ -1,0 +1,1 @@
+With `--recursive-modules`, JavaScript groups can extend native traits supplied by a separately compiled recursive group or its concrete refinement through a complete library archive. Link the ancestor producer before the dependent group. Library-only acyclic ancestors remain rejected.

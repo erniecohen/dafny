@@ -1,0 +1,100 @@
+
+Dafny program verifier finished with 10 verified, 0 errors
+
+Dafny program verifier finished with 8 verified, 0 errors
+git-issue-374-collection-results.dfy(19,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(31,48): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(37,53): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(43,49): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(49,58): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 2 verified, 6 errors
+git-issue-374-collection-results.dfy(19,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(19,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(19,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(25,49): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(25,49): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(31,48): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(31,48): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(31,48): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(37,53): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(37,53): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(37,53): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(43,49): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(43,49): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(43,49): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(49,58): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(49,58): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(49,58): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(17,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,23): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,38): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results.dfy(56,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 20 errors
+git-issue-374-collection-results-negative.dfy(6,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(11,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(16,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(21,39): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(26,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(31,42): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(38,1): Error: assertion might not hold
+git-issue-374-collection-results-negative.dfy(45,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 8 errors
+git-issue-374-collection-results-negative.dfy(6,52): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(11,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(16,38): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(21,39): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(26,43): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(31,42): Error: a precondition for this call could not be proved
+git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is the precondition that could not be proved
+git-issue-374-collection-results-negative.dfy(38,1): Error: assertion might not hold
+git-issue-374-collection-results-negative.dfy(45,1): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 8 errors
+
+Dafny program verifier did not attempt verification
+true true false 3
+true 2
+
+Dafny program verifier did not attempt verification
+true true false 3
+true 2

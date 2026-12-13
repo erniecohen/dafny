@@ -1,0 +1,6 @@
+With `--heap-free-lambda-facts`, allocation-independent lambda bodies and
+preconditions may contain set/map comprehensions over types that cannot contain
+references. This supports more checked explicit function extensionality proofs
+under `--additional-axioms`, including partial functions on sequences of
+references. Both options remain disabled by default, and collection finiteness,
+definedness and map key-collision checks are preserved.

@@ -25,12 +25,12 @@ public class JsonVerificationLogger : IVerificationResultFormatLogger {
     output = parameters.TryGetValue("LogFileName", out string filename) ? new StreamWriter(filename) : fallbackOutput.StatusWriter();
   }
 
-  private static JsonNode SerializeAssertion(AssertCmd assertion) {
+  private static JsonNode SerializeAssertion(Caching.VerificationAssertionReport assertion) {
     return new JsonObject {
-      ["filename"] = assertion.tok.filename,
-      ["line"] = assertion.tok.line,
-      ["col"] = assertion.tok.col,
-      ["description"] = assertion.Description.SuccessDescription
+      ["filename"] = assertion.Filename,
+      ["line"] = assertion.Line,
+      ["col"] = assertion.Column,
+      ["description"] = assertion.Description
     };
   }
 
@@ -43,7 +43,7 @@ public class JsonVerificationLogger : IVerificationResultFormatLogger {
       ["endLine"] = dependency.Range.EndToken.line,
       ["endCol"] = dependency.Range.EndToken.col,
       ["description"] = dependency.Description,
-      ["originalText"] = dependency.OriginalString()
+      ["originalText"] = dependency is Caching.ReplayedProofDependency replayed ? replayed.OriginalText : dependency.OriginalString()
     };
   }
 
@@ -54,11 +54,13 @@ public class JsonVerificationLogger : IVerificationResultFormatLogger {
       ["outcome"] = SerializeOutcome(vcResult.Outcome),
       ["runTime"] = SerializeTimeSpan(vcResult.RunTime),
       ["resourceCount"] = vcResult.ResourceCount,
-      ["assertions"] = new JsonArray(vcResult.Asserts.Select(SerializeAssertion).ToArray()),
+      ["assertions"] = new JsonArray((Caching.VerificationTaskFacts.AssertionReport(taskResult.Task) ??
+        vcResult.Asserts.Select(a => new Caching.VerificationAssertionReport(a.tok.filename, a.tok.line, a.tok.col,
+          a.Description.SuccessDescription)).ToList()).Select(SerializeAssertion).ToArray()),
     };
     if (taskResult.Task is Caching.IReplayedVerificationTask { IsReplayed: true }) { result["timingReplayed"] = true; }
-    if (taskResult.Task != null && taskResult.Task.Split.RandomSeed != 0) {
-      result["randomSeed"] = taskResult.Task.Split.RandomSeed.ToString();
+    if (taskResult.Task != null && Caching.VerificationTaskFacts.RandomSeed(taskResult.Task) != 0) {
+      result["randomSeed"] = Caching.VerificationTaskFacts.RandomSeed(taskResult.Task).ToString();
     }
     if (potentialDependencies is not null) {
       var fullDependencySet = dependencyManager.GetOrderedFullDependencies(vcResult.CoveredElements).ToHashSet();
@@ -91,7 +93,7 @@ public class JsonVerificationLogger : IVerificationResultFormatLogger {
       ["name"] = scope.Name,
       ["outcome"] = SerializeOutcome(results.Aggregate(VcOutcome.Correct, (o, r) => MergeOutcomes(o, r.Result.Outcome))),
       ["runTime"] = SerializeTimeSpan(TimeSpan.FromSeconds(results.Sum(r => r.Result.RunTime.Seconds))),
-      ["resourceCount"] = results.Sum(r => r.Result.ResourceCount),
+      ["resourceCount"] = results.Sum(r => (long)r.Result.ResourceCount),
       ["vcResults"] = new JsonArray(results.Select(r => SerializeVcResult(dependencyManager, potentialDependencies, r)).ToArray())
     };
     if (results.Any(r => r.Task is Caching.IReplayedVerificationTask { IsReplayed: true })) { result["timingReplayed"] = true; }

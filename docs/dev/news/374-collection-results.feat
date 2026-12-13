@@ -1,0 +1,1 @@
+Added the hidden, default-off `--function-collection-results` option. With `--additional-axioms`, it exposes existing finite/infinite set and map equality rules when checking explicit heap-independent partial-function extensionality, without changing the equality relation or its domain and precondition requirements.

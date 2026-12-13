@@ -91,11 +91,16 @@ decides otherwise.
 
 ## Merging fix pull requests
 
-Every product change derives its version from HEAD and appends its test to
-`.github/review/regressions`; it does not restamp `.github/review/base`.
+Every product change derives its version from HEAD and registers each test in
+its own file under `.github/review/regressions.d/`; it does not restamp
+`.github/review/base`. Mirror the test's path under `TestFiles/LitTests/LitTest`
+and append `.txt`: for example, `regressions.d/git-issues/git-issue-123.dfy.txt`
+contains the single entry `git-issues/git-issue-123.dfy`. Comments and blank lines
+are allowed. Harness class selectors use the same rule (for example,
+`LitHarnessTimeoutTests.txt` contains `LitHarnessTimeoutTests`). No shared index
+needs updating.
 Fix pull requests are merged one at a time. After one merges, the next is rebased
-onto `review/4.11.0`, any regression-list conflicts are resolved, and its CI is
-run again before it merges.
+onto `review/4.11.0`, and its CI is run again before it merges.
 
 ## New axioms are where soundness is lost
 
@@ -154,10 +159,14 @@ Label its issue `needs-owner-approval` before any pull request upstream.
 
 - **Build:** run `sh Scripts/fetch-boogie-packages.sh` once, then build as upstream
   does.  The script fetches the fixed Boogie packages and checks their hashes.
-- **Test in this repository's CI.**  It is free for a public repository.  The
-  workflow `review.yml` runs on pushes to `review/**` and `dev`, on pull requests to
-  them, on `v*` tags, and on demand.  To run it on a scratch branch, use
-  `gh workflow run review.yml --ref scratch/<name>/...`.
+- **Test in this repository's CI.** Actions run only on self-hosted runners,
+  never on GitHub-hosted runners. The
+  workflow `review.yml` runs on pushes to `review/**` and `dev`, on `v*` tags, on
+  demand, and on a pull request to them when it is marked ready for review or reopened.
+  A push to a pull request starts no run, draft or not: GitHub throttles a fork's
+  Actions by run count, and pushes to drafts once made most of ours.  To run CI again
+  after a push, convert the pull request to a draft and mark it ready.  To run it on a
+  scratch branch, use `gh workflow run review.yml --ref scratch/<name>/...`.
 - **Push to `review/**` or `dev` only a tree whose CI already ran green on a
   scratch branch.**  Then fast-forward.
 - **Never rewrite history.**  GitHub rulesets forbid force-pushing and deleting on
