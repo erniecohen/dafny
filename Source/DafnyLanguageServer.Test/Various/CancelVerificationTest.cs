@@ -88,9 +88,15 @@ method {:resource_limit ""10e6""} test() {
   assert Ack(5, 5) == 0;
 }".TrimStart();
 
+    // Waits for the edited document's verification to finish. A cancelled earlier run must leave nothing
+    // queued and must not turn the current version's symbols into errors; the edited program verifies.
     private async Task AssertNothingIsQueued(TextDocumentItem documentItem) {
       var status = await verificationStatusReceiver.AwaitNextNotificationAsync(CancellationToken);
-      while (status.NamedVerifiables.Any(v => v.Status < PublishedVerificationStatus.Error)) {
+      while (status.Version != documentItem.Version ||
+             status.NamedVerifiables.Any(v => v.Status != PublishedVerificationStatus.Correct)) {
+        if (status.Version == documentItem.Version) {
+          Assert.DoesNotContain(status.NamedVerifiables, v => v.Status == PublishedVerificationStatus.Error);
+        }
         if (status.NamedVerifiables.Any(v => v.Status == PublishedVerificationStatus.Queued)) {
           var time = DateTime.Now;
           status = await verificationStatusReceiver.AwaitNextNotificationAsync(CancellationToken);

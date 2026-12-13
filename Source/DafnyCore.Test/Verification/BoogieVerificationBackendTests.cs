@@ -53,6 +53,8 @@ public class BoogieVerificationBackendTests {
     native.NoRun = true;
     Assert.Null(work.TryRun());
     Assert.Equal(1, native.Runs);
+    Assert.Null(work.TryRunForScheduling());
+    Assert.Equal(2, native.Runs);
   }
 
   [Fact]
@@ -102,6 +104,128 @@ public class BoogieVerificationBackendTests {
     native.Updates.OnCompleted();
     Assert.True(closed);
     Assert.Single(received);
+  }
+
+  [Theory]
+  [InlineData("empty", 0)]
+  [InlineData("progress-only", 1)]
+  [InlineData("duplicate", 1)]
+  [InlineData("after-terminal", 1)]
+  public void NativeSchedulingAuditsMalformedClosure(string script, int delivered) {
+    var native = new NativeTask();
+    IVerificationWork work = new BoogieVerificationWork(native);
+    var received = new List<VerificationWorkStatus>();
+    var errors = new List<Exception>();
+    var closed = false;
+    using var subscription = work.TryRunForScheduling()!.Subscribe(received.Add, errors.Add, () => closed = true);
+    var result = new Completed(new VerificationRunResult(0, 0, DateTime.UnixEpoch, SolverOutcome.Valid,
+      TimeSpan.Zero, 5, [], [], [], 99, null, []));
+    if (script == "progress-only") { native.Updates.OnNext(new Running()); }
+    if (script is "duplicate" or "after-terminal") {
+      native.Updates.OnNext(result);
+      Assert.Single(received); // Native publication must still precede closure.
+      native.Updates.OnNext(script == "duplicate" ? result : new Running());
+    }
+    native.Updates.OnCompleted();
+    Assert.IsType<InvalidOperationException>(Assert.Single(errors));
+    Assert.False(closed);
+    Assert.Equal(delivered, received.Count);
+  }
+
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  [InlineData(true, true)]
+  public void NativeAuditRetainsOriginalErrorsAfterPublication(bool afterResult, bool cancelled) {
+    var native = new NativeTask();
+    IVerificationWork work = new BoogieVerificationWork(native);
+    var received = new List<VerificationWorkStatus>();
+    Exception? failure = null;
+    var closed = false;
+    using var subscription = work.TryRunForScheduling()!.Subscribe(received.Add, e => failure = e, () => closed = true);
+    if (afterResult) {
+      native.Updates.OnNext(new Completed(new VerificationRunResult(0, 0, DateTime.UnixEpoch, SolverOutcome.Valid,
+        TimeSpan.Zero, 5, [], [], [], 99, null, [])));
+    }
+    var error = cancelled ? (Exception)new OperationCanceledException() : new InvalidOperationException("native worker error");
+    native.Updates.OnError(error);
+    Assert.Same(error, failure);
+    Assert.False(closed);
+    Assert.Equal(afterResult ? 1 : 0, received.Count);
+  }
+
+  // Boogie's VerificationTask turns its own cancellation into Stale and then completes; it never errors.
+  // A queued run cancelled before it starts emits its cache status, Stale, and completes.
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(true, false)]
+  [InlineData(false, true)]
+  public void RequestedNativeCancellationBeforeAResultIsNotAToolError(bool queued, bool otherAdapter) {
+    var native = new NativeTask();
+    IVerificationWork work = new BoogieVerificationWork(native);
+    var received = new List<VerificationWorkStatus>();
+    var errors = new List<Exception>();
+    var closed = false;
+    using var subscription = work.TryRunForScheduling()!.Subscribe(received.Add, errors.Add, () => closed = true);
+    if (!queued) { native.Updates.OnNext(new Running()); }
+    (otherAdapter ? new BoogieVerificationWork(native) : work).Cancel();
+    native.Updates.OnNext(new Stale());
+    native.Updates.OnCompleted();
+    Assert.IsType<VerificationWorkCancelledException>(Assert.Single(errors));
+    Assert.False(closed);
+    Assert.IsType<VerificationWorkStale>(received.Last());
+    Assert.Equal(1, native.Cancellations);
+  }
+
+  // Only the native cancellation shape counts: Stale last, after a cancel requested during the run.
+  [Theory]
+  [InlineData("not-cancelled")]
+  [InlineData("cancelled-before-the-run")]
+  [InlineData("cancelled-but-closed-after-running")]
+  public void ResultlessClosureIsAToolErrorUnlessItIsANativeCancellation(string script) {
+    var native = new NativeTask();
+    IVerificationWork work = new BoogieVerificationWork(native);
+    if (script == "cancelled-before-the-run") { work.Cancel(); }
+    var errors = new List<Exception>();
+    using var subscription = work.TryRunForScheduling()!.Subscribe(_ => { }, errors.Add);
+    if (script == "cancelled-but-closed-after-running") {
+      native.Updates.OnNext(new Stale());
+      work.Cancel();
+      native.Updates.OnNext(new Running());
+    } else {
+      native.Updates.OnNext(new Stale());
+    }
+    native.Updates.OnCompleted();
+    Assert.IsType<InvalidOperationException>(Assert.Single(errors));
+  }
+
+  // A cancel during the prover's teardown (GoBackToIdle) reaches the native stream after its result.
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void StaleAfterAResultIsTeardownCancellationOnlyAfterARequest(bool requested) {
+    var native = new NativeTask();
+    IVerificationWork work = new BoogieVerificationWork(native);
+    var received = new List<VerificationWorkStatus>();
+    var errors = new List<Exception>();
+    var closed = false;
+    using var subscription = work.TryRunForScheduling()!.Subscribe(received.Add, errors.Add, () => closed = true);
+    native.Updates.OnNext(new Completed(new VerificationRunResult(0, 0, DateTime.UnixEpoch, SolverOutcome.Valid,
+      TimeSpan.Zero, 5, [], [], [], 99, null, [])));
+    if (requested) { work.Cancel(); }
+    native.Updates.OnNext(new Stale());
+    native.Updates.OnCompleted();
+    if (requested) {
+      Assert.Empty(errors);
+      Assert.True(closed);
+      Assert.IsType<VerificationWorkCompleted>(received[0]);
+      Assert.IsType<VerificationWorkStale>(received[1]);
+    } else {
+      Assert.IsType<InvalidOperationException>(Assert.Single(errors));
+      Assert.False(closed);
+      Assert.Single(received);
+    }
   }
 
   [Theory]

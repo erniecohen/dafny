@@ -1570,6 +1570,9 @@ jobs:
       - name: Member invariants in the editor (issue 105)
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyLanguageServer.Test -c Release --filter FullyQualifiedName~MemberInvariantsTest --logger "console;verbosity=normal"
+      - name: Cancelling editor verification leaves work stale without an internal error
+        timeout-minutes: 90
+        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyLanguageServer.Test -c Release --filter 'FullyQualifiedName~CancelVerificationTest|FullyQualifiedName~VerificationStatusTest.CancellingARunningSymbolLeavesItStaleWithoutAnError|FullyQualifiedName~VerificationStatusTest.ManualRunCancelCancelRunRun' --logger "console;verbosity=normal"
       - name: Remove job temporary directory
         if: always()
         shell: bash

@@ -459,6 +459,26 @@ method Bar() { assert false; }";
     Assert.False(failedRun);
   }
 
+  // A cancel request leaves the symbol stale: the native engine's Stale closure is not an internal error.
+  [Fact]
+  public async Task CancellingARunningSymbolLeavesItStaleWithoutAnError() {
+    await SetUp(options => {
+      options.Set(ProjectManager.Verification, VerifyOnMode.Never);
+    });
+    var documentItem = CreateTestDocument(SlowToVerify, "CancellingARunningSymbolLeavesItStale.dfy");
+    await client.OpenDocumentAndWaitAsync(documentItem, CancellationToken);
+    var methodHeader = new Position(0, 32);
+    var range = new Range(0, 31, 0, 53);
+    Assert.True(await client.RunSymbolVerification(new TextDocumentIdentifier(documentItem.Uri), methodHeader, CancellationToken));
+    await WaitForStatus(range, PublishedVerificationStatus.Running, CancellationToken);
+    await client.CancelSymbolVerification(new TextDocumentIdentifier(documentItem.Uri), methodHeader, CancellationToken);
+    await WaitForStatus(range, PublishedVerificationStatus.Stale, CancellationToken);
+    // An internal error would publish an Error diagnostic and an Error status for this symbol.
+    await AssertNoDiagnosticsAreComing(CancellationToken, documentItem, DiagnosticSeverity.Error);
+    Assert.DoesNotContain(verificationStatusReceiver.History, status => status.Uri == documentItem.Uri &&
+      status.NamedVerifiables.Any(v => v.Status == PublishedVerificationStatus.Error));
+  }
+
   [Fact]
   public async Task SingleMethodGoesThroughAllPhases() {
     var source = @"method Foo() { assert false; }";
