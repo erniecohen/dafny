@@ -1,0 +1,4 @@
+Generated Python ancestor DAG exports precede foreign initialization and retain real class identities.
+Independent C# source and Python source/package runtimes agree.
+16 negative/reachable-false assertions, 4 unfinished-class cycles, out-of-group-ancestor, missing-export and option-off controls passed.
+Dafny commands checked: 11.

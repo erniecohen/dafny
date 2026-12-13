@@ -1,0 +1,5 @@
+Under `--recursive-modules`, Python recursive groups complete classes with an
+entirely generated, hook-free ancestor DAG before importing foreign bases.
+Native initialization callbacks can use those completed classes. Foreign
+ancestry and callbacks requesting unfinished classes retain their existing
+initialization behavior and diagnostics.
