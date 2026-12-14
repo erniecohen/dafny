@@ -136,11 +136,32 @@ namespace Microsoft.Dafny.Compilers {
       return result;
     }
 
+    // Declaration writers exist only for generated members of this group. A
+    // foreign module (including one with extern members) has no such writers.
+    // Generated class/trait bodies install methods and properties, not native
+    // metaclasses or __init_subclass__ hooks. Check the entire ancestor DAG before
+    // letting its definitions precede imports that can execute foreign code.
+    internal static IReadOnlySet<TopLevelDecl> EarlyGroupDeclarations(IEnumerable<TopLevelDecl> declarations) {
+      var generated = declarations.ToHashSet();
+      var eligible = new Dictionary<TopLevelDecl, bool>();
+      bool CanComplete(TopLevelDecl declaration) {
+        if (eligible.TryGetValue(declaration, out var result)) {
+          return result;
+        }
+        // A back edge must not turn an uncompleted ancestor into a permission.
+        eligible[declaration] = false;
+        return eligible[declaration] = generated.Contains(declaration) && declaration is ClassLikeDecl type &&
+          type.ParentTraitHeads.All(parent => parent.IsObjectTrait || CanComplete(parent));
+      }
+      return generated.Where(CanComplete).ToHashSet();
+    }
+
     protected override void EmitFooter(Program program, ConcreteSyntaxTree wr) {
       foreach (var (group, emission) in Groups) {
         var foreign = GroupMembers(group).Any(IsForeignGroupModule);
         var exports = emission.Modules.Keys.ToDictionary(module => module,
           _ => new List<(string Public, string Implementation)>());
+        var early = foreign ? EarlyGroupDeclarations(emission.Declarations.Keys) : new HashSet<TopLevelDecl>();
         var emitted = new HashSet<TopLevelDecl>();
         void Emit(TopLevelDecl declaration) {
           if (!emission.Declarations.ContainsKey(declaration) || !emitted.Add(declaration)) {
@@ -173,12 +194,11 @@ namespace Microsoft.Dafny.Compilers {
           }
         }
         foreach (var declaration in emission.Declarations.Keys
-                   // Companions and classes without nontrivial bases only define bodies;
-                   // their calls, constants and field defaults remain deferred. Complete
-                   // these exports before another class can import a foreign base. Never
-                   // hoist a class whose base lookup or class-creation hooks can run code.
+                   // Complete checked generated ancestor DAGs before any foreign-base
+                   // import. Emit recursively defines their parents first; native or
+                   // out-of-group ancestry retains the ordinary late emission path.
                    .OrderBy(declaration => !foreign || declaration is DefaultClassDecl ? 0 :
-                     declaration is ClassDecl cls && cls.ParentTraitHeads.All(parent => parent.IsObjectTrait) ? 1 : 2)
+                     early.Contains(declaration) ? 1 : 2)
                    .ThenBy(declaration => declaration.EnclosingModuleDefinition.FullDafnyName, StringComparer.Ordinal)
                    .ThenBy(declaration => declaration.GetCompileName(Options), StringComparer.Ordinal)) {
           Emit(declaration);
