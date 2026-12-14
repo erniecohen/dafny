@@ -153,16 +153,16 @@ public class B3LoweringTests {
   /// <summary>A B3 program too large for the worker's frame is not proved, and never truncated.</summary>
   [Fact]
   public async Task AProgramOverTheFrameLimitIsUnsupported() {
-    // A chain of 4000 axioms, each relevant through the one before it.
-    var count = 4000;
-    var program = string.Join("\n", Enumerable.Range(0, count).Select(i => $"const k{i}: int;")) + "\n" +
-                  string.Join("\n", Enumerable.Range(0, count - 1).Select(i => $"axiom k{i} == k{i + 1};")) +
-                  "\nprocedure Q(); implementation Q() { assert k0 == k" + (count - 1) + "; }";
-    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    // A chain of four constants whose names are so long that the program, with the axioms relevant to the
+    // check, is larger than the frame. (Native Boogie is not run: the case is only about the frame.)
+    var names = Enumerable.Range(0, 4).Select(i => $"k{i}_" + new string('x', Protocol.MaxFrameBytes / 6)).ToList();
+    var program = string.Join("\n", names.Select(name => $"const {name}: int;")) + "\n" +
+                  string.Join("\n", Enumerable.Range(0, names.Count - 1).Select(i => $"axiom {names[i]} == {names[i + 1]};")) +
+                  $"\nprocedure Q(); implementation Q() {{ assert {names[0]} == {names[^1]}; }}";
     var result = await Verify(program);
     var obligation = Assert.Single(result.Obligations);
     Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains("over the worker's limit of 65536", obligation.Reason);
+    Assert.Contains($"over the worker's limit of {Protocol.MaxFrameBytes}", obligation.Reason);
   }
 
   /// <summary>The B3 program of the first obligation of the program's one implementation.</summary>

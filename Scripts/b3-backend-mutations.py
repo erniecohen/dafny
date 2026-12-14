@@ -2,9 +2,9 @@
 """Mutation run for the experimental B3 backend (docs/dev/b3/backend.md).
 
 Each mutation changes one site of the lowering, the names, the verdict, the selection, the option
-checks or the backend switch; rebuilds the driver; and runs the backend's tests (B3LoweringTests on
-Boogie programs, then B3BackendTests end to end, which is skipped once the first suite has killed
-the mutation). A failing test kills the mutation; a build failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
+checks, the backend switch or the worker's framing; rebuilds the driver; and runs the backend's tests
+(B3LoweringTests on Boogie programs, B3BackendTests end to end, then the framing's TransportTests;
+each suite is skipped once an earlier one has killed the mutation). A failing test kills the mutation; a build failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
 
     Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
 
@@ -104,9 +104,14 @@ M = [
   ('relevance-nested-triggers-ignored', L, '          foreach (var arg in nary.Args) { WalkTriggers(arg, result); }\n', ''),
   ('relevance-ignores-uses', L, '      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||',
    '      if (false && used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||'),
+  # The worker's frame: each direction checks the bound before it writes or buffers a byte past it.
+  ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',
+   '      if (frame.Length == MaxFrameBytes) { throw new ProtocolException("Protocol frame exceeds limit"); }\n', ''),
+  ('frame-write-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs', 'if (bytes.Length > MaxFrameBytes) {', 'if (false) {'),
 ]
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
-TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests')]
+TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
+         ('Source/DafnyB3.Test', 'TransportTests')]
 
 
 def run(arguments):

@@ -391,7 +391,7 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
   result logs.
 - The fragment has no heap (a global), no polymorphic maps, no other polymorphism,
   no lambdas, no loops and no reals or bitvectors. Those are later milestones of the campaign.
-- A request is at most 65,536 bytes, the worker's frame. An obligation whose B3
+- A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
 
@@ -460,8 +460,10 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 56 mutations, runs `B3LoweringTests` and
-then `B3BackendTests` after each, and restores the tree. All 56 are killed. M3 adds
+`Scripts/b3-backend-mutations.py` applies the 58 mutations, runs `B3LoweringTests`,
+`B3BackendTests` and then the framing's `TransportTests` after each, and restores the
+tree. All 58 are killed. Raising the worker's frame to 16 MiB adds two: the reader's
+bound dropped, and the writer's. M3 adds
 nine: R0 dropped, R1's guard dropped, R1's disjunction made a conjunction, a
 consequence of extensionality added (writing back what was read leaves a map
 unchanged), the result left out of a map sort's signature, select and store swapped,
