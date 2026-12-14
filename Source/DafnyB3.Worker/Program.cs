@@ -55,7 +55,7 @@ static (SolverCommand Solver, SolverOptions Options)? ParseV2(string[] args) {
   string? solver = null;
   var solverArguments = new List<string>();
   long? rlimit = null;
-  var goalDeadline = TimeSpan.FromSeconds(120);
+  TimeSpan? deadline = null;
   for (var i = 1; i < args.Length; i += 2) {
     if (i + 1 >= args.Length) { return null; }
     var value = args[i + 1];
@@ -66,11 +66,11 @@ static (SolverCommand Solver, SolverOptions Options)? ParseV2(string[] args) {
       case "--solver-arg":
         solverArguments.Add(value);
         break;
-      case "--rlimit" when long.TryParse(value, out var limit) && limit > 0:
+      case "--rlimit" when rlimit == null && long.TryParse(value, out var limit) && limit > 0:
         rlimit = limit;
         break;
-      case "--goal-deadline-seconds" when int.TryParse(value, out var seconds) && seconds is > 0 and <= 3600:
-        goalDeadline = TimeSpan.FromSeconds(seconds);
+      case "--goal-deadline-seconds" when deadline == null && int.TryParse(value, out var seconds) && seconds is > 0 and <= 3600:
+        deadline = TimeSpan.FromSeconds(seconds);
         break;
       default:
         return null;
@@ -78,5 +78,5 @@ static (SolverCommand Solver, SolverOptions Options)? ParseV2(string[] args) {
   }
   if (solver == null) { return null; }
   return (new SolverCommand(solver, solverArguments.Count == 0 ? ["-in"] : solverArguments),
-    new SolverOptions(goalDeadline, rlimit));
+    new SolverOptions(deadline ?? TimeSpan.FromSeconds(120), rlimit));
 }

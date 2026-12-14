@@ -30,9 +30,10 @@ gives 481 verified and 0 errors.
 
 `B3SourcePolicyTests` makes three checks:
 
-- every vendored file matches the hashes in `UPSTREAM.json`;
-- nothing the worker consumes contains an assumption, an axiom, unchecked
-  termination, or the pinned `Incarnations.Expect` helper of
+- every vendored file matches the hashes in `UPSTREAM.json`, and every snapshot
+  file the worker consumes is listed there;
+- nothing the worker consumes contains an assumption, an axiom, an attribute that
+  turns verification off or narrows it, unchecked termination, or the pinned `Incarnations.Expect` helper of
   [issue 689](https://github.com/erniecohen/dafny/issues/689);
 - the only native code is the process handle.
 
@@ -96,15 +97,18 @@ A unit is `Proved` only if all of these hold:
 - B3's goals and the session's goals agree one for one, in order, with B3's
   reading of each answer;
 - there is at least one goal;
-- every check got an exact `unsat`, and every reach goal an exact `sat`;
-- no reach statement went unreached;
+- every check got an exact `unsat`, and every goal got an exact answer;
+- every reach statement was reached: at least one of its goals got an exact `sat`.
+  A reach statement is decided per statement, not per goal. B3 submits a goal for
+  it on each path that leads to it, until one is satisfiable. An `unsat` on one
+  path is not a failure when another path reaches the statement.
 - the session then closed cleanly: an acknowledged `(exit)`, end of output, and
   exit status zero.
 
 Any other result is one of the following:
 
-- `Failed`: a check got `sat`, a reach goal got `unsat`, or a reach statement
-  was never reached. A definite failure outranks an undecided goal.
+- `Failed`: a check got `sat`, or a reach statement was not reached on any path. A
+  definite failure outranks an undecided goal.
 - `Unknown`, `Timeout` or `ResourceLimit`: a goal was not decided, whatever its
   polarity. A goal that exceeds its deadline ends its session, and the unit
   reports that timeout.
@@ -153,15 +157,20 @@ It fails without it.
     false postcondition;
   - vacuity: `check false` fails; it is proved only under `assume false`, and not
     under a satisfiable assumption;
-  - reach statements in both polarities, and reach statements that are never
-    reached;
+  - reach statements in both polarities, reach statements that are never
+    reached, and one that is unreachable on one branch but reached on the other;
   - unit selection;
   - front-end errors;
   - the fake-solver matrix;
   - explicit solver arguments;
   - repeated failures with a solver process tree, after which no solver process
     remains.
-- `B3SourcePolicyTests`: provenance and the source policy above.
+- `B3SourcePolicyTests`: provenance, including that every consumed snapshot file is
+  listed and hash-checked, and the source policy above. The policy scans match tokens,
+  not spellings: assumptions; axioms; attributes that disable or narrow verification
+  (`{:verify false}`, `@Verify(false)`, `{:only}`); unchecked termination; `Expect`;
+  and every form of `{:extern}`. Their own controls include lines the scan must and
+  must not match.
 
 ## Not established here
 

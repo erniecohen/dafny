@@ -27,11 +27,15 @@
     <PropertyGroup>
       <B3Translation>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)B3/B3.cs</B3Translation>
     </PropertyGroup>
-  </Target>
-  <Target Name="TranslateB3" BeforeTargets="CoreCompile" DependsOnTargets="B3TranslationPath" Inputs="@(B3Source)" Outputs="$(B3Translation)">
     <MSBuild Projects="../DafnyDriver/DafnyDriver.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" PropertyName="DafnyDriverPath" />
     </MSBuild>
+    <ItemGroup>
+      <!-- The translator is an input too: a rebuilt Dafny retranslates, so no stale B3.cs survives it. -->
+      <B3Translator Include="$([System.IO.Path]::GetDirectoryName($(DafnyDriverPath)))/*.dll" />
+    </ItemGroup>
+  </Target>
+  <Target Name="TranslateB3" BeforeTargets="CoreCompile" DependsOnTargets="B3TranslationPath" Inputs="@(B3Source);@(B3Translator)" Outputs="$(B3Translation)">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName($(B3Translation)))" />
     <Exec Command="dotnet &quot;$(DafnyDriverPath)&quot; translate cs &quot;$(B3Project)&quot; --no-verify --output &quot;$(B3Translation)&quot;" />
   </Target>

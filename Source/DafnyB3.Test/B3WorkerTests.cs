@@ -24,11 +24,19 @@ public class UnitVerdictTests {
     Assert.Equal(Outcome.Failed, result.Outcome);
   }
 
-  // A reach goal is the negation of the reached condition: an exact sat means reachable, which is success.
+  // A reach goal is the negation of the reached condition: an exact sat means reachable. A reach
+  // statement is decided per statement: it fails only if none of its goals was sat, which B3 counts.
   [Fact]
-  public void AReachGoalSucceedsOnlyOnAnExactSat() {
+  public void AReachStatementIsDecidedPerStatement() {
     Assert.Equal(Outcome.Proved, UnitVerdict.Decide(Report((true, false)), [Goal(0, Outcome.Failed)], null).Outcome);
-    Assert.Equal(Outcome.Failed, UnitVerdict.Decide(Report((true, true)), [Goal(0, Outcome.Proved)], null).Outcome);
+    // Unreachable on one path, reached on another: proved.
+    Assert.Equal(Outcome.Proved, UnitVerdict.Decide(Report((true, true), (true, false)),
+      [Goal(0, Outcome.Proved), Goal(1, Outcome.Failed)], null).Outcome);
+    // Unreachable on every path: B3 counts the statement as unreached, and the unit fails.
+    Assert.Equal(Outcome.Failed, UnitVerdict.Decide(new B3Report([new B3Goal(true, true)], 1),
+      [Goal(0, Outcome.Proved)], null).Outcome);
+    // An exact unsat to a reach goal with nothing counted unreached is not a failure; a check's is.
+    Assert.Equal(Outcome.Failed, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Failed)], null).Outcome);
   }
 
   [Theory]
@@ -38,6 +46,9 @@ public class UnitVerdictTests {
   public void AnUndecidedGoalIsNeverSuccessWhateverItsPolarity(Outcome undecided) {
     Assert.Equal(undecided, UnitVerdict.Decide(Report((false, false)), [Goal(0, undecided)], null).Outcome);
     Assert.Equal(undecided, UnitVerdict.Decide(Report((true, false)), [Goal(0, undecided)], null).Outcome);
+    // B3 counts a reach statement reached on an unknown; it still must not prove the unit.
+    Assert.Equal(undecided, UnitVerdict.Decide(Report((true, true), (true, false)),
+      [Goal(0, Outcome.Proved), Goal(1, undecided)], null).Outcome);
   }
 
   [Fact]
@@ -235,6 +246,10 @@ public class B3WorkerTests {
   [InlineData("procedure P(x: int) requires x < 100 { reach x == 120 }", Outcome.Failed)]
   [InlineData("procedure P() { return reach true }", Outcome.Failed)]
   [InlineData("procedure P() { assume false reach true }", Outcome.Failed)]
+  // Unreachable on one branch, reachable on the other: reached (upstream test/verifier/reach.b3).
+  [InlineData("procedure P(x: int) { if x > 10 { } else { } reach x == 5 }", Outcome.Proved)]
+  // Unreachable on both branches: not reached.
+  [InlineData("procedure P(x: int) requires x > 10 { if x > 20 { } else { } reach x == 5 }", Outcome.Failed)]
   public async Task ReachStatementsAreDecidedWithTheirOwnPolarity(string source, Outcome expected) {
     Assert.Equal(expected, await Verify("P", source));
   }
@@ -283,10 +298,20 @@ public class B3WorkerTests {
   [InlineData("--protocol-v2", "--solver", "z3")]                 // no PATH lookup
   [InlineData("--protocol-v2", "--solver", "/a", "--rlimit", "0")]
   [InlineData("--protocol-v2", "--solver", "/a", "--unknown", "1")]
+  [InlineData("--protocol-v2", "--solver", "/a", "--solver", "/b")]
+  [InlineData("--protocol-v2", "--solver", "/a", "--rlimit", "5", "--rlimit", "6")]
+  [InlineData("--protocol-v2", "--solver", "/a", "--goal-deadline-seconds", "5", "--goal-deadline-seconds", "6")]
   public async Task TheWorkerRequiresAnExplicitSolver(params string[] arguments) {
     var (code, output) = await RunWorker(arguments, JsonSerializer.Serialize(Request("P", "procedure P() { check true }")) + "\n");
     Assert.Equal(2, code);
     Assert.Equal("", output);
+  }
+
+  // The positive control for the option checks: each option given once is accepted.
+  [Fact]
+  public async Task EachOptionOnceIsAccepted() {
+    var command = Worker(["--rlimit", "100000000", "--goal-deadline-seconds", "60"], B3Fixtures.Z3);
+    Assert.Equal(Outcome.Proved, await Verify("P", "procedure P() { check true }", command));
   }
 
   [Fact]
@@ -342,9 +367,14 @@ public class B3WorkerTests {
       UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
       ArgumentList = { B3Fixtures.WorkerDll }
     }.WithArguments(arguments))!;
-    await worker.StandardInput.WriteAsync(input);
-    worker.StandardInput.Close();
-    var output = await worker.StandardOutput.ReadToEndAsync();
+    var reading = worker.StandardOutput.ReadToEndAsync();
+    try {
+      await worker.StandardInput.WriteAsync(input);
+      worker.StandardInput.Close();
+    } catch (IOException) {
+      // A worker that rejects its arguments may exit before it reads its input: the exit code decides.
+    }
+    var output = await reading;
     await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));
     return (worker.ExitCode, output);
   }
@@ -353,7 +383,8 @@ public class B3WorkerTests {
 /// <summary>
 /// What the worker consumes is the checked snapshot and nothing else: every vendored file matches the
 /// provenance manifest, the worker's Dafny project excludes only the three files it names, and no trusted
-/// premise (assumption, axiom, unchecked termination, or the pinned Expect helper) is in consumed source.
+/// premise (assumption, axiom, disabled or narrowed verification, unchecked termination, or the pinned
+/// Expect helper) is in consumed source.
 /// </summary>
 public class B3SourcePolicyTests {
   private static string Root => B3Fixtures.RepositoryRoot;
@@ -368,26 +399,73 @@ public class B3SourcePolicyTests {
       var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
       Assert.True(hash == file.GetProperty("sha256").GetString(), $"{path} does not match UPSTREAM.json");
     }
+    // Everything the worker consumes from the snapshot is listed, so it is hash-checked.
+    var listed = files.Select(file => Path.GetFullPath(Path.Combine(Root, "ThirdParty/B3", file.GetProperty("path").GetString()!))).ToHashSet();
+    var vendored = Path.GetFullPath(Path.Combine(Root, "ThirdParty/B3")) + Path.DirectorySeparatorChar;
+    var consumed = ConsumedSource().Select(Path.GetFullPath).Where(file => file.StartsWith(vendored)).ToList();
+    Assert.True(consumed.Count > 30, "the worker consumes the snapshot's source");
+    Assert.All(consumed, file => Assert.True(listed.Contains(file), $"{file} is consumed but not in UPSTREAM.json"));
   }
 
   [Fact]
   public void ConsumedSourceHasNoTrustedPremise() {
     var consumed = ConsumedSource().ToList();
     Assert.True(consumed.Count > 30, "the worker consumes the snapshot's source");
-    var premise = new Regex(@"\bassume\s|\{:axiom\}|@Axiom|\{:termination\s+false\}|@AssumeCrossModuleTermination|decreases\s+\*|\bExpect\s*\(");
     foreach (var file in consumed) {
       var lines = File.ReadAllLines(file);
       for (var i = 0; i < lines.Length; i++) {
-        var code = lines[i].Split("//")[0];
-        Assert.False(premise.IsMatch(code), $"{file}:{i + 1}: {lines[i].Trim()}");
+        Assert.False(IsTrustedPremise(lines[i]), $"{file}:{i + 1}: {lines[i].Trim()}");
       }
     }
+  }
+
+  // Tokens, not spellings: any spacing inside an attribute, and attributes that turn verification off
+  // or narrow it ({:verify false}, @Verify(false), {:only}), which Dafny accepts without a warning.
+  private static readonly Regex Premise = new(
+    @"\bassume\b|\{\s*:\s*(axiom|verify|only|termination)\b|@(Axiom|Verify|VerifyOnly|Only|AssumeCrossModuleTermination)\b|\bdecreases\s*\*|\bExpect\s*\(");
+
+  private static string Code(string line) => Regex.Replace(line, @"""(?:[^""\\]|\\.)*""", "\"\"").Split("//")[0];
+
+  internal static bool IsTrustedPremise(string line) => Premise.IsMatch(Code(line));
+
+  internal static bool IsExtern(string line) => Regex.IsMatch(Code(line), @"\{\s*:\s*extern\b|@Extern\b");
+
+  [Theory]
+  [InlineData("lemma {:verify false} L() ensures false {}", true)]
+  [InlineData("lemma @Verify(false) L() ensures false {}", true)]
+  [InlineData("@Verify(false) lemma L() ensures false {}", true)]
+  [InlineData("lemma { :axiom } L() ensures false", true)]
+  [InlineData("lemma {:axiom} L() ensures false", true)]
+  [InlineData("@Axiom lemma L() ensures false", true)]
+  [InlineData("method {:only} M() {}", true)]
+  [InlineData("function {:termination false} F(): int", true)]
+  [InlineData("  assume x;", true)]
+  [InlineData("  assume{:axiom} x;", true)]
+  [InlineData("method M() decreases * {}", true)]
+  [InlineData("var b := Expect(x, \"m\");", true)]
+  [InlineData("T(\"assume\").e_I(parseExpr)", false)]
+  [InlineData("case Assume(cond) =>", false)]
+  [InlineData("// assume nothing", false)]
+  [InlineData("lemma L() ensures true {}", false)]
+  [InlineData("var assumed := 1;", false)]
+  public void ThePremiseScanMatchesTokens(string line, bool premise) {
+    Assert.Equal(premise, IsTrustedPremise(line));
+  }
+
+  [Theory]
+  [InlineData("method {:extern} M()", true)]
+  [InlineData("method {:extern \"Name\"} M()", true)]
+  [InlineData("class { : extern \"N\", \"M\" } C", true)]
+  [InlineData("@Extern(\"N\") method M()", true)]
+  [InlineData("method External()", false)]
+  public void TheNativeScanMatchesTokens(string line, bool native) {
+    Assert.Equal(native, IsExtern(line));
   }
 
   [Fact]
   public void OnlyTheProcessHandleIsNative() {
     var externs = ConsumedSource().SelectMany(file => File.ReadAllLines(file)
-      .Where(line => line.Contains("{:extern}")).Select(line => (file, line.Trim()))).ToList();
+      .Where(IsExtern).Select(line => (file, line.Trim()))).ToList();
     Assert.All(externs, e => Assert.EndsWith(Path.Combine("Util", "OSProcesses.dfy"), e.file));
     Assert.Equal(5, externs.Count); // the class and its four contract-free methods
   }

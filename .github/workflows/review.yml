@@ -1557,6 +1557,7 @@ jobs:
           set -o pipefail
           # Exactly the project the worker translates (Source/DafnyB3.Worker/B3/dfyconfig.toml).
           dotnet Binaries/net10.0/Dafny.dll verify Source/DafnyB3.Worker/B3/dfyconfig.toml --cores 2 \
+            --allow-axioms:false --allow-warnings:false \
             --solver-path "$Z3" --resource-limit 100000000 --verification-time-limit 120 | tee b3-bootstrap.log
           grep -Eq 'finished with [1-9][0-9]* verified, 0 errors$' b3-bootstrap.log
       - name: Persistent task cache storage, lifecycle and option inventory

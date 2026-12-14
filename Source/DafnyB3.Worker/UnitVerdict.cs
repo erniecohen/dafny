@@ -42,16 +42,22 @@ public static class UnitVerdict {
         ? new(Outcome.Failed, $"{report.UnreachedReach} reach statements were not reached")
         : new(Outcome.Unsupported, "The unit produced no solver goals");
     }
-    // A check succeeds only on an exact unsat; a reach check succeeds only on an exact sat (the state
-    // is reachable). Unknown, a timeout or a limit is never success, whatever the polarity.
+    // A check succeeds only on an exact unsat. A reach statement is decided per statement, not per goal:
+    // it is reached if any of its goals is satisfiable (B3 stops submitting its goals once one is), and
+    // B3 counts the statements none of whose goals was (UnreachedReach). So an exact answer to a reach
+    // goal is never a failure by itself. Unknown, a timeout or a limit is never success, whatever the
+    // polarity: B3 counts a reach statement as reached on an unknown, so an undecided goal must block Proved.
     var failed = new List<int>();
     Outcome? inconclusive = null;
     for (var i = 0; i < session.Count; i++) {
       var outcome = session[i].Outcome;
-      var success = report.Goals[i].Refute ? Outcome.Failed : Outcome.Proved;
-      var failure = report.Goals[i].Refute ? Outcome.Proved : Outcome.Failed;
-      if (outcome == success) { continue; }
-      if (outcome == failure) { failed.Add(i); } else { inconclusive ??= outcome; }
+      if (report.Goals[i].Refute) {
+        if (outcome is Outcome.Proved or Outcome.Failed) { continue; }
+      } else {
+        if (outcome == Outcome.Proved) { continue; }
+        if (outcome == Outcome.Failed) { failed.Add(i); continue; }
+      }
+      inconclusive ??= outcome;
     }
     if (failed.Count != 0 || report.UnreachedReach != 0) {
       return new(Outcome.Failed, $"{failed.Count} goals failed; {report.UnreachedReach} reach statements were not reached");
