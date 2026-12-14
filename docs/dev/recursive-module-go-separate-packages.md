@@ -5,7 +5,7 @@ resulting Go package graph. A recursive Dafny group shares one generated package
 foreign Go packages can remain separate when their actual imports are acyclic.
 Mutual Dafny imports alone do not imply a cycle between those native packages.
 
-When building or running a recursive group in GOPATH mode, Dafny asks `go list
+When building or running a recursive group in GOPATH or module mode, Dafny asks `go list
 -e -json` to load the generated program and its dependencies after copying the
 native inputs. A reported import cycle produces a compiler diagnostic naming the
 closed package chain, before invoking `go build` or `go run`. The loader handles

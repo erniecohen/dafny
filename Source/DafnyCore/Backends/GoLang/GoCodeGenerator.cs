@@ -10,6 +10,7 @@ using System.Linq;
 using System.Numerics;
 using System.IO;
 using System.Diagnostics.Contracts;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using DafnyCore;
 using DafnyCore.Options;
@@ -260,12 +261,27 @@ namespace Microsoft.Dafny.Compilers {
 
       string path;
       if (Options.IncludeRuntime) {
-        EmitRuntimeSource("DafnyRuntimeGo", wr);
+        if (GoModuleMode && Options.Get(CommonOptionBag.RecursiveModules)) {
+          var runtime = new ConcreteSyntaxTree();
+          EmitRuntimeSource("DafnyRuntimeGo", runtime);
+          foreach (var file in runtime.Nodes.OfType<FileSyntax>()) {
+            // System_ shares the embedded runtime's module, rather than a bare GOPATH package.
+            var source = file.Tree.ToString().Replace("_dafny \"dafny\"",
+              "_dafny " + JsonSerializer.Serialize(GoModuleName + "/dafny"), StringComparison.Ordinal);
+            wr.NewFile(file.Filename).Append(new Verbatim()).Write(source);
+          }
+        } else {
+          EmitRuntimeSource("DafnyRuntimeGo", wr);
+        }
         path = GoModuleMode ? GoModuleName + "/" : "";
       } else {
         path = GoModuleMode ? DafnyRuntimeGoModule : "";
       }
       ImportsNotFromDafnyModules.Add(new Import { Name = "_dafny", Path = $"{path}dafny" });
+
+      if (GoModuleMode && Options.Get(CommonOptionBag.RecursiveModules) && Options.IncludeRuntime) {
+        wr.NewFile("go.mod").WriteLine("module {0}\n\ngo 1.21", JsonSerializer.Serialize(GoModuleName));
+      }
 
       if (Options.Get(CommonOptionBag.UseStandardLibraries) && Options.Get(CommonOptionBag.TranslateStandardLibrary)) {
         EmitRuntimeSource("DafnyStandardLibraries_go", wr);

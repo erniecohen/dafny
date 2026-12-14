@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.CommandLine;
+using System.Diagnostics;
 using System.Diagnostics.Contracts;
 using System.IO;
 using System.Linq;
@@ -46,7 +47,7 @@ public class GoBackend : ExecutableBackend {
   public string GoModuleName;
 
   public static readonly Option<string> GoModuleNameCliOption = new("--go-module-name",
-    @"This Option is used to specify the Go Module Name for the translated code".TrimStart()) {
+    "Set the Go module path for translated code. Execution requires --recursive-modules, the embedded runtime and --standard-libraries:false.") {
   };
   public override IEnumerable<Option<string>> SupportedOptions => new List<Option<string>> { GoModuleNameCliOption };
 
@@ -61,6 +62,15 @@ public class GoBackend : ExecutableBackend {
       GoModuleName = goModuleName;
     }
     return new GoCodeGenerator(Options, Reporter);
+  }
+
+  public override void OnPreCompile(ErrorReporter reporter, ReadOnlyCollection<string> otherFileNames) {
+    base.OnPreCompile(reporter, otherFileNames);
+    if (Options.Compile && GoModuleMode && Options.Get(CommonOptionBag.UseStandardLibraries)) {
+      Reporter.Error(MessageSource.Compiler, Token.Cli,
+        "Go module execution does not support --standard-libraries: its native standard-library imports are not module-qualified. " +
+        "Use GOPATH mode or --standard-libraries:false.");
+    }
   }
 
   public override async Task<bool> OnPostGenerate(string dafnyProgramName, string targetDirectory, IDafnyOutputWriter outputWriter) {
@@ -126,13 +136,18 @@ public class GoBackend : ExecutableBackend {
       }
     }
 
-    // Dafny used to compile to the old Go package system only, but Go has moved on to a module
-    // system. Although compiler has moved to new system, it still doesn't generate the go.mod file which
-    // is required by go run. It also supports backwards compatability with GOPATH hence those env variables
-    // are still being used while running in GOPATH mode.
     if (GoModuleMode) {
-      Reporter.Info(MessageSource.Compiler, Token.Cli, "go build/run skipped in Go Module Mode");
-      return true;
+      if (!Options.Get(CommonOptionBag.RecursiveModules)) {
+        Reporter.Error(MessageSource.Compiler, Token.Cli,
+          "Go module execution requires --recursive-modules. Use translate go for module output without execution.");
+        return false;
+      }
+      if (!Options.IncludeRuntime) {
+        Reporter.Error(MessageSource.Compiler, Token.Cli,
+          "Go module build/run with --recursive-modules requires --include-runtime. " +
+          "Use translate go for an externally managed runtime and dependencies.");
+        return false;
+      }
     }
 
     if (hasRecursiveModuleGroups && !await CheckPackageCycles(targetFilename)) {
@@ -182,25 +197,34 @@ public class GoBackend : ExecutableBackend {
       goArgs.Add(output);
     }
 
-    goArgs.Add(targetFilename);
+    goArgs.Add(GoModuleMode ? "." : targetFilename);
     goArgs.AddRange(Options.MainArgs);
 
     var psi = PrepareProcessStartInfo("go", goArgs);
 
-    psi.EnvironmentVariables["GOPATH"] = GoPath(targetFilename);
-    psi.EnvironmentVariables["GO111MODULE"] = "auto";
+    ConfigureGoProcess(psi, targetFilename);
 
     await using var sw = outputWriter.StatusWriter();
     await using var ew = outputWriter.ErrorWriter();
     return 0 == await RunProcess(psi, sw, ew);
   }
 
+  private void ConfigureGoProcess(ProcessStartInfo psi, string targetFilename) {
+    if (GoModuleMode) {
+      psi.WorkingDirectory = Path.GetFullPath(Path.GetDirectoryName(targetFilename)!);
+      psi.EnvironmentVariables["GO111MODULE"] = "on";
+      psi.EnvironmentVariables["GOWORK"] = "off";
+    } else {
+      psi.EnvironmentVariables["GOPATH"] = GoPath(targetFilename);
+      psi.EnvironmentVariables["GO111MODULE"] = "auto";
+    }
+  }
+
   private async Task<bool> CheckPackageCycles(string targetFilename) {
     // Ask Go's loader, rather than approximating imports in foreign source text.
     // -e returns dependency errors as JSON and does not compile or execute packages.
-    var psi = PrepareProcessStartInfo("go", ["list", "-e", "-json", targetFilename]);
-    psi.EnvironmentVariables["GOPATH"] = GoPath(targetFilename);
-    psi.EnvironmentVariables["GO111MODULE"] = "auto";
+    var psi = PrepareProcessStartInfo("go", ["list", "-e", "-json", GoModuleMode ? "." : targetFilename]);
+    ConfigureGoProcess(psi, targetFilename);
     using var output = new StringWriter();
     using var errors = new StringWriter();
     if (await RunProcess(psi, output, errors) != 0) {

@@ -187,9 +187,35 @@ The gate supplies local `go.mod` files and the ordinary external Go runtime
 module, then executes the emitted module with Go directly. It compares source,
 archive and separate-module execution with independent C#, checks both wrapper
 erasure modes, and retains cache-hit, wrong-result, invalid-invariant and
-reachable-false controls. This does not change the backend's existing policy of
-skipping native build/run in module mode, or qualify `--include-runtime`'s
-embedded GOPATH runtime for module emission.
+reachable-false controls.
+
+`git-issue-466-go-module-launcher.dfy` additionally exercises Dafny's own
+`build`, `run` and `test` commands with `--recursive-modules --go-module-name`.
+With the runtime embedded, translation emits a `go.mod` with the declared module
+name and Go 1.21 language version. With `--include-runtime`, both runtime
+packages live under that module;
+`System_` imports its sibling `dafny` package through the module prefix. Native
+build/run executes Go in this root, with module mode enabled and workspace
+inheritance disabled. Relative executable outputs remain relative to the
+caller's directory. Nonzero native exits fail the Dafny command; package cycles
+retain the checked diagnostic in module mode as well as GOPATH mode.
+
+Module execution requires `--recursive-modules` and the embedded runtime.
+Omitting the option is a checked error, never a successful skip.
+`--include-runtime:false` fails explicitly for module-mode build/run/test.
+Translation remains
+available for externally managed runtime versions and foreign dependencies:
+without the embedded runtime, translation preserves a caller-supplied `go.mod`
+and does not create a manifest when none exists. Callers provide their
+dependency directives and execute Go themselves. The compiler does not invent
+dependency versions or rewrite foreign package identities. The launcher gate compares source, complete archives, generic
+and non-generic defaults, argument forwarding and native callbacks with
+independent C# execution. It checks native compilation/exit failures, libraries
+without a main method, inherited environment isolation, ordinary emission and
+reachable false assertions. Native standard-library imports are not qualified
+for module mode; module execution with `--standard-libraries` is diagnosed
+before native compilation. GOPATH execution and translation retain their
+standard-library paths. With the option off, ordinary translation is unchanged.
 
 This is an opt-in compilation feature. It adds no verification condition, axiom,
 trusted assumption or verifier-lowering site. With recursive modules off, the
@@ -854,7 +880,7 @@ boundaries include:
 
 | Target | Remaining boundary |
 | --- | --- |
-| Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
+| Go | Cycles across packages that remain separate (diagnosed for GOPATH and module build/run), generated methods outside the chosen native owner, and module execution without the embedded runtime or with `--standard-libraries`. Externally managed runtime/dependency versions require translation and an external Go build. Native-owner placement, module-qualified imports and embedded-runtime module build/run are supported. |
 | Python | Callbacks requesting any export that is still unfinished remain rejected, including base-import and class-creation-hook cycles. Classes with a checked entirely generated ancestor DAG complete in topological order before foreign-base imports and are available to initialization callbacks; native ancestors, including those reached through generated traits, stay on the late path. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with codatatype, mutable datatype/witness payloads or instance-descriptor-dependent generated defaults; direct descriptor-free fresh-array defaults are supported; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or in-group owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; external-crate reexports use its `"external"` form with provider-owned runtime upcasting and no generated inherent bodies. Complete native groups support archive and separate Cargo producer/client linkage when their unchecked extern contracts require no modular-termination certificate; cross-module inheritance requiring such a certificate remains rejected. Unannotated/non-class storage, extern trait/field declarations and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. |
