@@ -301,8 +301,12 @@ an implementation of alternative backend reporting. The remaining milestones are
   a terminal result. Module manifests and request ledgers now account for prepared
   and selected work identities, observed outcomes and native stream closure.
   Reporting consumers still need to consume the separate audit before claiming
-  audited completion. Superseded IDE requests and transport response correlation
-  remain open; the native adapter retains its engine's publication timing.
+  audited completion. IDE reporting now correlates selected requests as described
+  above; transport response correlation remains open. The native adapter retains
+  its engine's publication timing.
+- Define wide per-batch resource reporting. Implementation totals use 64-bit
+  counters, but the native per-VC maximum and some reporting projections remain
+  32-bit.
 - Migrate legacy entry points to the neutral boundary. The deprecated CLI,
   synchronous build/run path, `DafnyMain.BoogieOnce` and the legacy server still
   invoke native Boogie directly. Legacy CLI compatibility controls cover positive,
