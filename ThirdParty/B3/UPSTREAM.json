@@ -20,8 +20,12 @@
       "change": "Check both automatic invariants and return Fail for malformed expressions."
     },
     {
+      "path": "src/Solver/RSolver.dfy",
+      "change": "Record every solver goal the engine submits, in order, with its polarity and result (REngine.Goals), for a caller that must not rely on printed diagnostics."
+    },
+    {
       "path": "src/Verifier/Verifier.dfy",
-      "change": "Check automatic invariants and procedure headers; sequence the now-method-based type translations."
+      "change": "Check automatic invariants and procedure headers; sequence the now-method-based type translations. Return a structured report from each procedure (its solver goals and its unreached reach statements), mark reach goals as refutations, and add VerifyUnit, which verifies exactly one named procedure; printed diagnostics are unchanged."
     },
     {
       "path": "src/Solver/ExternalSolvers.dfy",
@@ -201,7 +205,7 @@
       "path": "src/Solver/RSolver.dfy",
       "upstream_path": "src/Solver/RSolver.dfy",
       "upstream_sha256": "82fadbf1be1f6e6e75546e9b0b6c9a3419f6507ba155d44432481c7e2f1291df",
-      "sha256": "82fadbf1be1f6e6e75546e9b0b6c9a3419f6507ba155d44432481c7e2f1291df"
+      "sha256": "c547ccbc01b707a4d59505d4ac3e262d697f1baf95840485de203b957ceb42f2"
     },
     {
       "path": "src/Solver/SmtEngines.dfy",
@@ -279,7 +283,7 @@
       "path": "src/Verifier/Verifier.dfy",
       "upstream_path": "src/Verifier/Verifier.dfy",
       "upstream_sha256": "35e8a45c26e3d72d5536d6834b02e2929987e479619c845bcae0e6fcc84bab96",
-      "sha256": "a2bf994d7978408119bf3518d6dff51bd8e73cd33365820e0ccae0ef7f4e28ed"
+      "sha256": "ba0200ceb9dadb31d02b138997cd564543cb3a6d738639baf4ed7c148977d4cb"
     },
     {
       "path": "src/dfyconfig.toml",

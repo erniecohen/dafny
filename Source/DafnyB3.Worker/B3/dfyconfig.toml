@@ -1,0 +1,15 @@
+# The checked B3 snapshot as the worker consumes it: every source file except the command-line
+# driver, its standard-input helper and the developer solver test, plus the worker's entry point.
+includes = ["../../../ThirdParty/B3/src/**/*.dfy", "B3Unit.dfy"]
+excludes = [
+  "../../../ThirdParty/B3/src/Driver/Main.dfy",
+  "../../../ThirdParty/B3/src/Util/StdinReader.dfy",
+  "../../../ThirdParty/B3/src/Solver/TestExternalSolvers.dfy",
+  "../../../ThirdParty/B3/**/flycheck_*",
+]
+
+[options]
+type-system-refresh = true
+general-traits = "datatype"
+general-newtypes = true
+standard-libraries = true

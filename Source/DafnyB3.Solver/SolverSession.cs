@@ -41,6 +41,10 @@ public sealed class SolverSession : IAsyncDisposable {
     "define-funs-rec", "declare-datatype", "declare-datatypes"
   };
   private static readonly SAtom Success = new("success");
+  // Options a client may set after start: they steer the search, not the transcript or the limits.
+  private static readonly HashSet<string> ConfigurableOptions = new(StringComparer.Ordinal) {
+    ":produce-models", ":auto_config", ":smt.mbqi"
+  };
 
   private readonly Process process;
   private readonly SolverOptions options;
@@ -53,11 +57,14 @@ public sealed class SolverSession : IAsyncDisposable {
   // Held for the whole of one exchange; taken only without waiting, so an overlapping call is detected.
   private readonly SemaphoreSlim exchangeGate = new(1, 1);
   private int syncCounter;
+  private int depth;
   private volatile bool poisoned;
   private volatile bool closed;
   private int disposed;
 
   public bool Poisoned => poisoned;
+  /// <summary>The number of client scopes opened by <see cref="PushAsync"/> and not yet popped.</summary>
+  public int Depth => Volatile.Read(ref depth);
 
   private SolverSession(Process process, SolverOptions options) {
     this.process = process;
@@ -112,7 +119,41 @@ public sealed class SolverSession : IAsyncDisposable {
     return RunAsync(token => CommandAsync(parsed.ToString(), token), cancellationToken);
   }
 
-  /// <summary>Asserts one background term at the outermost level and requires its acknowledgement.</summary>
+  /// <summary>
+  /// Submits <c>(set-logic L)</c> or <c>(set-option K V)</c> for an option that steers the search
+  /// (<c>:produce-models</c>, <c>:auto_config</c>, <c>:smt.mbqi</c>) and requires its acknowledgement.
+  /// The session's own options (<c>:print-success</c> and its limits) cannot be changed.
+  /// </summary>
+  public Task ConfigureAsync(string command, CancellationToken cancellationToken = default) {
+    var parsed = Parse(command);
+    var allowed = parsed switch {
+      SList { Items: [SAtom { Text: "set-logic" }, SAtom] } => true,
+      SList { Items: [SAtom { Text: "set-option" }, SAtom option, SAtom] } => ConfigurableOptions.Contains(option.Text),
+      _ => false
+    };
+    if (!allowed) {
+      throw new ArgumentException("Not a permitted configuration command", nameof(command));
+    }
+    return RunAsync(token => CommandAsync(parsed.ToString(), token), cancellationToken);
+  }
+
+  /// <summary>Opens a client scope with an acknowledged <c>(push 1)</c>.</summary>
+  public Task PushAsync(CancellationToken cancellationToken = default) =>
+    RunAsync(async token => {
+      await CommandAsync("(push 1)", token);
+      depth++;
+    }, cancellationToken);
+
+  /// <summary>Closes the innermost client scope with an acknowledged <c>(pop 1)</c>. Popping with no
+  /// client scope open is a client error: it poisons the session.</summary>
+  public Task PopAsync(CancellationToken cancellationToken = default) =>
+    RunAsync(async token => {
+      if (depth == 0) { throw new SolverException("Pop without an open scope"); }
+      await CommandAsync("(pop 1)", token);
+      depth--;
+    }, cancellationToken);
+
+  /// <summary>Asserts one background term in the current scope and requires its acknowledgement.</summary>
   public Task AssertAsync(string term, CancellationToken cancellationToken = default) {
     var parsed = Parse(term);
     return RunAsync(token => CommandAsync($"(assert {parsed})", token), cancellationToken);

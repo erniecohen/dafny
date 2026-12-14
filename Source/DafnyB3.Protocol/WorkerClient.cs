@@ -5,6 +5,10 @@ namespace DafnyB3;
 
 public sealed record WorkerCommand(string Executable, IReadOnlyList<string> Arguments);
 public sealed record TransportReceipt(string StandardError, bool StandardErrorTruncated);
+/// <summary>A complete, correlated account of every obligation, proved or not.</summary>
+public sealed record WorkerReport(IReadOnlyDictionary<string, Outcome> Outcomes, TransportReceipt Receipt) {
+  public bool AllProved => Outcomes.Count != 0 && Outcomes.Values.All(o => o == Outcome.Proved);
+}
 
 /// <summary>
 /// One process per request. A failed process is never reused. No CLI output scraping or fallback.
@@ -18,7 +22,20 @@ public static class WorkerClient {
     CheckAsync(command, request, deadline, cancellationToken, (process, token) => process.WaitForExitAsync(token));
 
   internal static async Task<TransportReceipt> CheckAsync(WorkerCommand command, Request request,
-    TimeSpan deadline, CancellationToken cancellationToken, Func<Process, CancellationToken, Task> reap) {
+    TimeSpan deadline, CancellationToken cancellationToken, Func<Process, CancellationToken, Task> reap) =>
+    (await RunAsync(command, request, deadline, cancellationToken, reap, requireProof: true)).Receipt;
+
+  /// <summary>
+  /// Like <see cref="CheckAsync"/>, but an obligation that was not proved is a result, not an error: the
+  /// worker must still complete the whole manifest, and exit 0 if and only if it proved all of it, or 1
+  /// otherwise. Every transport, framing or correlation failure still throws.
+  /// </summary>
+  public static Task<WorkerReport> VerifyAsync(WorkerCommand command, Request request,
+    TimeSpan deadline, CancellationToken cancellationToken = default) =>
+    RunAsync(command, request, deadline, cancellationToken, (process, token) => process.WaitForExitAsync(token), requireProof: false);
+
+  private static async Task<WorkerReport> RunAsync(WorkerCommand command, Request request,
+    TimeSpan deadline, CancellationToken cancellationToken, Func<Process, CancellationToken, Task> reap, bool requireProof) {
     Protocol.Validate(request);
     request = request with { Obligations = request.Obligations.ToArray() };
     if (deadline <= TimeSpan.Zero || deadline > TimeSpan.FromHours(1)) {
@@ -51,9 +68,16 @@ public static class WorkerClient {
       await send;
       await process.WaitForExitAsync(timeout.Token);
       var receipt = await drain;
-      if (process.ExitCode != 0) { throw new ProtocolException("Worker exited unsuccessfully"); }
-      ledger.RequireProved();
-      return receipt;
+      if (requireProof) {
+        if (process.ExitCode != 0) { throw new ProtocolException("Worker exited unsuccessfully"); }
+        ledger.RequireProved();
+        return new WorkerReport(ledger.RequireComplete(), receipt);
+      }
+      var outcomes = ledger.RequireComplete();
+      if (process.ExitCode != (ledger.AllProved ? 0 : 1)) {
+        throw new ProtocolException("Worker exit status does not match its results");
+      }
+      return new WorkerReport(outcomes, receipt);
     } catch (Exception error) {
       primaryError = error;
       throw;

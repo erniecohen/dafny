@@ -7,7 +7,13 @@ namespace DafnyB3;
 // This assembly deliberately has no dependency on Dafny, Boogie or a B3 implementation.
 public enum Outcome { ToolError, Proved, Failed, Unknown, Unsupported, Cancelled, Timeout, ResourceLimit }
 
-public sealed record Request(int Version, string RequestId, string UnitId, string[] Obligations);
+/// <summary>
+/// Version 1 is the envelope alone. Version 2 also carries <see cref="Source"/>, the text of a B3 program,
+/// and its manifest is exactly its unit: the unit is the B3 procedure to verify, and the worker accounts
+/// for that procedure's solver goals itself.
+/// </summary>
+public sealed record Request(int Version, string RequestId, string UnitId, string[] Obligations,
+  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null);
 public sealed record Response(int Version, string RequestId, string UnitId, int Sequence,
   string Kind, string? ObligationId, Outcome Outcome, int Completed);
 
@@ -15,6 +21,7 @@ public sealed class ProtocolException(string message) : IOException(message);
 
 public static class Protocol {
   public const int Version = 1;
+  public const int SourceVersion = 2;
   public const int MaxFrameBytes = 64 * 1024;
   public const int MaxObligations = 256;
   private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -41,11 +48,16 @@ public static class Protocol {
   }
 
   public static void Validate(Request request) {
-    if (request.Version != Version || !Identity(request.RequestId) || !Identity(request.UnitId) ||
+    if (request.Version is not (Version or SourceVersion) || !Identity(request.RequestId) || !Identity(request.UnitId) ||
         request.Obligations == null || request.Obligations.Length is 0 or > MaxObligations ||
         request.Obligations.Any(id => !Identity(id)) ||
         request.Obligations.Distinct(StringComparer.Ordinal).Count() != request.Obligations.Length) {
       throw new ProtocolException("Invalid verification request or empty manifest");
+    }
+    var sourced = request.Version == SourceVersion;
+    if (sourced != (request.Source != null) ||
+        (sourced && (request.Source!.Length == 0 || request.Obligations is not [var only] || only != request.UnitId))) {
+      throw new ProtocolException("Invalid request source or unit manifest");
     }
   }
 
@@ -98,6 +110,7 @@ public static class Protocol {
 public sealed class ResponseLedger {
   private readonly Request request;
   private readonly HashSet<string> remaining;
+  private readonly Dictionary<string, Outcome> outcomes = new(StringComparer.Ordinal);
   private int sequence;
   private bool complete;
   private bool allProved = true;
@@ -112,7 +125,7 @@ public sealed class ResponseLedger {
 
   public void Accept(Response response) {
     try {
-      if (poisoned || complete || response.Version != Protocol.Version ||
+      if (poisoned || complete || response.Version != request.Version ||
           response.RequestId != request.RequestId || response.UnitId != request.UnitId ||
           response.Sequence != sequence || !Enum.IsDefined(response.Outcome)) {
         throw new ProtocolException("Uncorrelated, out-of-order or trailing response");
@@ -123,6 +136,7 @@ public sealed class ResponseLedger {
           throw new ProtocolException("Foreign, duplicate or malformed result");
         }
         allProved &= response.Outcome == Outcome.Proved;
+        outcomes[response.ObligationId] = response.Outcome;
       } else if (response.Kind == "complete") {
         if (response.ObligationId != null || remaining.Count != 0 ||
             response.Completed != request.Obligations.Length ||
@@ -139,6 +153,16 @@ public sealed class ResponseLedger {
       throw;
     }
   }
+
+  /// <summary>Every obligation's outcome, once the traversal is complete and nothing was rejected.</summary>
+  public IReadOnlyDictionary<string, Outcome> RequireComplete() {
+    if (poisoned || !complete || remaining.Count != 0) {
+      throw new ProtocolException("Worker did not complete the manifest");
+    }
+    return outcomes;
+  }
+
+  public bool AllProved => !poisoned && complete && remaining.Count == 0 && allProved;
 
   // The client must additionally establish clean stdout EOF, exit zero and successful I/O cleanup.
   public void RequireProved() {

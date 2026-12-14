@@ -20,6 +20,8 @@ module RSolvers {
     provides Record, RecordTracePoint, PrintTrace
     reveals REngine
     provides CreateEngine, REngine.Repr, REngine.Valid, REngine.Prove, REngine.Options
+    reveals GoalRecord
+    provides REngine.Goals
     provides SolverExpr, Solvers, Ast, CLI, Wrappers
 
   // ===== RExpr =====
@@ -338,11 +340,16 @@ module RSolvers {
 
   // ===== REngine =====
 
+  // One solver goal, in the order the engine submitted it. A goal with refute set is a reach
+  // check: it succeeds when the solver cannot prove it, so its result must not be read as a proof.
+  datatype GoalRecord = GoalRecord(refute: bool, result: Solvers.ProofResult)
+
   class REngine {
     ghost const Repr: set<object>
     const state: Solvers.SolverState<RContext>
     const axiomMap: map<Ast.Axiom, RExpr>
     const Options: CLI.CliOptions
+    var Goals: seq<GoalRecord>
 
     ghost predicate Valid()
       reads Repr
@@ -361,6 +368,7 @@ module RSolvers {
       this.state := state;
       this.axiomMap := axiomMap;
       this.Options := options;
+      this.Goals := [];
       Repr := {this} + state.Repr;
     }
 
@@ -370,7 +378,7 @@ module RSolvers {
       map["%tag" := SExpr.S(Int2String(|state.declarations| + |state.additionalDeclaredNames|))]
     }
 
-    method Prove(context: RContext, expr: RExpr) returns (result: Solvers.ProofResult)
+    method Prove(context: RContext, expr: RExpr, refute: bool := false) returns (result: Solvers.ProofResult)
       requires Valid()
       modifies Repr
       ensures Valid()
@@ -384,6 +392,7 @@ module RSolvers {
       DeclareNewSymbols(expr);
       result := state.Prove(expr.ToSExpr(LiteralMapper()));
       state.Pop();
+      Goals := Goals + [GoalRecord(refute, result)];
     }
 
     method SetContext(context: RContext)

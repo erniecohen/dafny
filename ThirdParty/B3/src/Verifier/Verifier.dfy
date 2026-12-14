@@ -13,10 +13,43 @@ module Verifier {
   import CLI = CommandLineOptions
 
   export
-    provides Verify
-    provides Ast, AstValid, CLI, StaticConsistency
+    provides Verify, VerifyUnit
+    reveals UnitReport
+    provides Ast, AstValid, CLI, StaticConsistency, RSolvers, Wrappers
+
+  // What one procedure's verification submitted and concluded, for a caller that must not rely on
+  // printed diagnostics. goals lists every solver goal in submission order; unreachedReach counts the
+  // reach statements reported as not reached.
+  datatype UnitReport = UnitReport(goals: seq<RSolvers.GoalRecord>, unreachedReach: nat)
 
   method Verify(b3: Ast.Program, options: CLI.CliOptions)
+    requires AstValid.Program(b3)
+  {
+    var _ := VerifySelected(b3, options, None);
+  }
+
+  // Verify exactly the procedure named unit. Fails, without verifying anything, unless exactly one
+  // procedure has that name; the rest of the program is still the context of that procedure.
+  method VerifyUnit(b3: Ast.Program, unit: string, options: CLI.CliOptions) returns (r: Result<UnitReport, string>)
+    requires AstValid.Program(b3)
+  {
+    var matches := 0;
+    for i := 0 to |b3.procedures| {
+      if b3.procedures[i].Name == unit {
+        matches := matches + 1;
+      }
+    }
+    if matches != 1 {
+      return Failure("expected exactly one procedure named " + unit);
+    }
+    var reports := VerifySelected(b3, options, Some(unit));
+    if |reports| != 1 {
+      return Failure("procedure " + unit + " was not verified exactly once");
+    }
+    r := reports[0];
+  }
+
+  method VerifySelected(b3: Ast.Program, options: CLI.CliOptions, selected: Option<string>) returns (reports: seq<Result<UnitReport, string>>)
     requires AstValid.Program(b3)
   {
     // Create STypeDecl and SConstant declarations for the B3 types, taggers, and functions
@@ -61,10 +94,14 @@ module Verifier {
 
     // Verify each procedure
 
+    reports := [];
     for i := 0 to |b3.procedures| {
       var proc := b3.procedures[i];
-      print "Verifying ", proc.Name, " ...\n";
-      VerifyProcedure(proc, context, declMap, axiomMap, options);
+      if selected.None? || selected.value == proc.Name {
+        print "Verifying ", proc.Name, " ...\n";
+        var report := VerifyProcedure(proc, context, declMap, axiomMap, options);
+        reports := reports + [report];
+      }
     }
   }
 
@@ -77,12 +114,13 @@ module Verifier {
   }
 
   method VerifyProcedure(proc: Ast.Procedure, context_in: RSolvers.RContext, declMap: I.DeclMappings, axiomMap: map<Axiom, RSolvers.RExpr>, options: CLI.CliOptions)
+      returns (report: Result<UnitReport, string>)
     requires AstValid.Procedure(proc)
   {
     var result := RSolvers.CreateEngine(axiomMap, options);
     if result.Failure? {
       print result.error, "\n";
-      return;
+      return Failure(result.error);
     }
     var smtEngine := result.value;
     var preIncarnations, bodyIncarnations, postIncarnations := CreateProcIncarnations(proc.Parameters, declMap);
@@ -95,6 +133,7 @@ module Verifier {
       var _ := VetSpecification(proc.Post, postIncarnations, context, smtEngine);
     }
 
+    var unreachedReach := 0;
     if proc.Body.Some? {
       var body := proc.Body.value;
       var context := context_in;
@@ -106,8 +145,9 @@ module Verifier {
       var postCheck := SpecConversions.ToCheck(proc.Post);
       var procOutcomes := new ProcedureOutcomes();
       Process([body] + postCheck, bodyIncarnations, context, BC.Empty(), smtEngine, procOutcomes);
-      ReportUnreachedReachStatements(body, procOutcomes);
+      unreachedReach := ReportUnreachedReachStatements(body, procOutcomes);
     }
+    report := Success(UnitReport(smtEngine.Goals, unreachedReach));
   }
 
   method CreateProcIncarnations(parameters: seq<PParameter>, declMap: I.DeclMappings)
@@ -327,7 +367,7 @@ module Verifier {
       if location !in procOutcomes.reachableReachStatements {
         var rCond := incarnations.REval(cond);
         var negatedCondition := RSolvers.FuncAppl(RSolvers.RExpr.Operator2ROperator(Operator.LogicalNot), [rCond]);
-        var result := smtEngine.Prove(context, negatedCondition);
+        var result := smtEngine.Prove(context, negatedCondition, true);
         match result
         case Proved =>
         case Unproved(_) =>
@@ -531,15 +571,17 @@ module Verifier {
       }
   }
 
-  method ReportUnreachedReachStatements(stmt: Stmt, procOutcomes: ProcedureOutcomes) {
+  method ReportUnreachedReachStatements(stmt: Stmt, procOutcomes: ProcedureOutcomes) returns (unreached: nat) {
+    unreached := 0;
     match stmt
     case VarDecl(_, _, body) =>
-      ReportUnreachedReachStatements(body, procOutcomes);
+      unreached := ReportUnreachedReachStatements(body, procOutcomes);
     case Assign(_, _) =>
     case Reinit(_) =>
     case Block(stmts) =>
       for i := 0 to |stmts| {
-        ReportUnreachedReachStatements(stmts[i], procOutcomes);
+        var n := ReportUnreachedReachStatements(stmts[i], procOutcomes);
+        unreached := unreached + n;
       }
     case Call(_, _) =>
     case Check(_, _) =>
@@ -547,17 +589,19 @@ module Verifier {
     case Reach(_, location) =>
       if location !in procOutcomes.reachableReachStatements {
         print "Error: Failed to ", location.description, "\n";
+        unreached := 1;
       }
     case Assert(_, _) =>
     case AForall(_, _) =>
     case Choose(branches) =>
       for i := 0 to |branches| {
-        ReportUnreachedReachStatements(branches[i], procOutcomes);
+        var n := ReportUnreachedReachStatements(branches[i], procOutcomes);
+        unreached := unreached + n;
       }
     case Loop(_, body) =>
-      ReportUnreachedReachStatements(body, procOutcomes);
+      unreached := ReportUnreachedReachStatements(body, procOutcomes);
     case LabeledStmt(_, body) =>
-      ReportUnreachedReachStatements(body, procOutcomes);
+      unreached := ReportUnreachedReachStatements(body, procOutcomes);
     case Exit(_) =>
     case Probe(_) =>
  }
