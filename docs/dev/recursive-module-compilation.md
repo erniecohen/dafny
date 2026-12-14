@@ -814,7 +814,7 @@ concrete refinements. It covers complete archive inputs and two separately
 translated recursive groups, including a refined ancestor owner. Wrong-result
 and `assert false` controls remain verification errors with additional axioms
 off and on; an acyclic library-only ancestor and the option-off cycle remain
-rejected. Milestone 7 remains open for the other documented boundaries.
+rejected.
 
 ### Initialization boundaries retained
 
@@ -949,7 +949,9 @@ foreign owner cannot receive generated bodies by ignoring its path.
 The compiled-DAST `dfy` target still has neither a printer nor an execution
 pipeline; `dfy-source` remains the supported proof-preserving source round trip.
 These are intentional checked or runtime boundaries, not new support claims.
-Milestone 7 remains open for the documented unsupported shapes.
+With these boundaries diagnosed, milestone 7 is complete: each admitted
+target runs the three required shapes and the `dfy` target is rejected by name
+(https://github.com/erniecohen/dafny/issues/466#issuecomment-7693824019).
 
 No verifier rule, axiom, assumption or obligation producer changes. The new
 emission and diagnostics are confined to `--recursive-modules`; ordinary
