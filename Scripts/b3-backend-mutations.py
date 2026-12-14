@@ -59,7 +59,7 @@ M = [
   ('filter-position-accepted', B, '      (options.Get(VerifyCommand.FilterPosition) != null, "--filter-position"),\n', ''),
   ('b3-never-selected', 'Source/DafnyDriver/CliCompilation.cs', 'return DafnyB3.Backend.B3Options.Selected(options)', 'return false'),
   # M1: canonical names and nominal sorts.
-  ('names-not-injective', N, "result.Append('$').Append(((int)c).ToString(\"x4\"));", "result.Append('_');"),
+  ('names-not-injective', N, "result.Append('$').Append(code);", "result.Append('_');"),
   ('escape-character-kept', N, "if (char.IsAsciiLetterOrDigit(c) || c == '_') {", "if (char.IsAsciiLetterOrDigit(c) || c == '_' || c == '$') {"),
   ('constants-named-as-functions', N, 'public static string Constant(string name) => "C." + Encode(name);',
    'public static string Constant(string name) => "F." + Encode(name);'),
@@ -73,7 +73,7 @@ M = [
   # M2: typed expressions, the attribute and builtin table, recorded losses.
   ('builtin-as-identity', L, ' ||\n          B3Attributes.Rejection(function.Attributes) != null) {\n        continue;', ') {\n        continue;'),
   ('builtin-function-uninterpreted', L,
-   'why ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;', ''),
+   'failure ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;', ''),
   ('unknown-attribute-ignored', A, 'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Rejected',
    'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Ignored'),
   ('builtin-row-ignored', A, 'new("builtin", B3Disposition.Rejected', 'new("builtin", B3Disposition.Ignored'),
@@ -108,6 +108,15 @@ M = [
   ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',
    '      if (frame.Length == MaxFrameBytes) { throw new ProtocolException("Protocol frame exceeds limit"); }\n', ''),
   ('frame-write-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs', 'if (bytes.Length > MaxFrameBytes) {', 'if (false) {'),
+  # M4: polymorphic functions and axioms over types, specialized on demand.
+  ('reverse-box-law-added', L, '      declarations.Add(body == null ? header : $"{header} {{ {body} }}");\n      return name;',
+   '      declarations.Add(body == null ? header : $"{header} {{ {body} }}");\n'
+   '      if (function.Name == "$Unbox") { declarations.Add($"axiom (forall G.q0: T.Box pattern {name}(G.q0) {B3Names.Instance("$Box", typeSorts)}({name}(G.q0)) == G.q0)"); }\n'
+   '      return name;'),
+  ('instance-dropped', L, '      foreach (var types in product) {', '      foreach (var types in product.Skip(1)) {'),
+  ('specialization-depth-unbounded', L, 'if (typeArguments.Max(Depth) > MaxTypeDepth) {', 'if (false) {'),
+  ('identity-any-instance', L, 'SortOf(call.Type) is { } sort && sort == SortOf(call.Args[0].Type);', 'true;'),
+  ('instance-key-ignores-types', L, 'var key = (function, string.Join(",", typeSorts));', 'var key = (function, "");'),
 ]
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),

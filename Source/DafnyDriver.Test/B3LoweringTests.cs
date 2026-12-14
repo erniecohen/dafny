@@ -50,17 +50,22 @@ public class B3LoweringTests {
   // M1 (https://github.com/erniecohen/dafny/issues/121): canonical names and nominal sorts.
 
   /// <summary>
-  /// Distinct Boogie names stay distinct: each of these four would collide with another under a mangling
-  /// that replaced every other character by one character, or that kept <c>$</c>, the escape character.
+  /// Distinct Boogie names stay distinct: each of these would collide with another under a mangling that
+  /// replaced every other character by one character, or that kept <c>$</c>, the escape character, in either
+  /// form of escape.
   /// </summary>
   [Fact]
   public async Task CanonicalNamesAreInjective() {
-    const string program = "const a#b: int; const a_b: int; const a.b: int; const a$0023b: int;\n" +
-                           "axiom a#b == 1; axiom a_b == 2; axiom a.b == 3; axiom a$0023b == 4;\n" +
+    const string program = "const a#b: int; const a_b: int; const a.b: int; const a$hb: int; const a$0023b: int;\n" +
+                           "axiom a#b == 1; axiom a_b == 2; axiom a.b == 3; axiom a$hb == 4; axiom a$0023b == 5;\n" +
                            "procedure Q(); implementation Q() { assert {0}; }";
-    await Agree(program.Replace("{0}", "a#b == 1 && a_b == 2 && a.b == 3 && a$0023b == 4"), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", "a#b == 1 && a_b == 2 && a.b == 3 && a$hb == 4 && a$0023b == 5"),
+      VerificationOutcome.Verified);
     await Agree(program.Replace("{0}", "a#b == 2"), VerificationOutcome.Failed);
+    await Agree(program.Replace("{0}", "a$hb == 1"), VerificationOutcome.Failed);
     await Agree(program.Replace("{0}", "a$0023b == 1"), VerificationOutcome.Failed);
+    Assert.Equal("a$hb", B3Names.Encode("a#b"));
+    Assert.Equal("a$sh$0001", B3Names.Encode("a$h\u0001"));
   }
 
   /// <summary>A type, a constant, a function and a local may share a Boogie name: they are distinct symbols.</summary>
@@ -528,6 +533,87 @@ public class B3LoweringTests {
     var obligation = Assert.Single((await Verify(program)).Obligations);
     Assert.Equal(Outcome.Unsupported, obligation.Outcome);
     Assert.Contains("the polymorphic map type", obligation.Reason);
+  }
+
+  // M4 (https://github.com/erniecohen/dafny/issues/121): polymorphic functions and axioms, specialized on demand.
+
+  /// <summary>As Dafny's prelude declares boxing, Lit and AtLayer, with a two-parameter identity besides.</summary>
+  private const string Boxes =
+    "type Box; type DT; type LayerType;\n" +
+    "function $Box<T>(T): Box; function $Unbox<T>(Box): T;\n" +
+    "axiom (forall<T> x: T :: { $Box(x) } $Unbox($Box(x)) == x);\n" +
+    "function {:identity} Lit<T>(x: T): T { x }\n" +
+    "axiom (forall<T> x: T :: { $Box(Lit(x)) } $Box(Lit(x)) == Lit($Box(x)));\n" +
+    "function AtLayer<A>([LayerType]A, LayerType): A;\n" +
+    "axiom (forall<A> f: [LayerType]A, ly: LayerType :: { AtLayer(f, ly) } AtLayer(f, ly) == f[ly]);\n" +
+    "function {:identity} Conv<T, U>(x: T): U;\naxiom (forall<T> x: T :: (Conv(x): T) == x);\n" +
+    "procedure Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, l: LayerType);\n" +
+    "implementation Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, l: LayerType) { {0} }";
+
+  /// <summary>
+  /// Positive controls: unboxing a box gives back the value at int, bool and a datatype, Lit passes through
+  /// Box, AtLayer reads a map sort at its instance, and boxing is injective at a type.
+  /// </summary>
+  [Theory]
+  [InlineData("assert ($Unbox($Box(i)): int) == i;")]
+  [InlineData("assert ($Unbox($Box(b)): bool) == b;")]
+  [InlineData("assert ($Unbox($Box(d)): DT) == d;")]
+  [InlineData("assert ($Unbox($Box(Lit(i))): int) == i;")]
+  [InlineData("assert $Box(Lit(i)) == Lit($Box(i));")]
+  [InlineData("assert AtLayer(m, l) == m[l];")]
+  [InlineData("assume $Box(d) == $Box(d2); assert d == d2;")]
+  [InlineData("assert (Conv(i): int) == i;")]
+  public async Task EachInstanceHasItsLaws(string body) =>
+    await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: the reverse law, which no box has; boxes of different types are neither equal nor
+  /// distinct; a wrong value; an identity at an instance whose types differ is not the identity; and a vacuity
+  /// control with the laws instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert $Box(($Unbox(x): int)) == x;")]
+  [InlineData("assert $Box(i) == $Box(b);")]
+  [InlineData("assert $Box(i) != $Box(b);")]
+  [InlineData("assert ($Unbox($Box(i)): int) == i + 1;")]
+  [InlineData("assert (Conv(i): bool);")]
+  [InlineData("assume $Box(d) == x && ($Unbox($Box(i)): int) == i && AtLayer(m, l) == m[l]; assert false;")]
+  public async Task NothingBeyondTheInstancesHolds(string body) =>
+    await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>Each instance is a function of its own, named by the function and the sorts of its type arguments.</summary>
+  [Fact]
+  public void InstancesAreNamedBySort() {
+    var lowered = Lowered(Boxes.Replace("{0}", "assert ($Unbox($Box(i)): int) == i && ($Unbox($Box(d)): DT) == d;"));
+    Assert.Contains("function I.$sBox$lint$g(G.p0: int): T.Box", lowered);
+    Assert.Contains("function I.$sBox$lT$pDT$g(G.p0: T.DT): T.Box", lowered);
+    Assert.Contains("function I.$sUnbox$lint$g(G.p0: T.Box): int", lowered);
+    Assert.DoesNotContain("I.$sBox$lbool$g", lowered);
+  }
+
+  /// <summary>
+  /// An axiom over types whose instances keep producing deeper types is not truncated: the obligation is
+  /// unsupported, with the bound it passed. Native Boogie proves it.
+  /// </summary>
+  [Fact]
+  public async Task ExpansiveSpecializationIsUnsupported() {
+    const string program = "function F<T>(x: T): bool; function Poly<T>(x: T): T;\n" +
+                           "axiom (forall<T> x: T, m: [int]T :: F(x) ==> F(m));\n" +
+                           "procedure Q(i: int); implementation Q(i: int) { assume F(i); assert F(i); }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("nested deeper than 8", obligation.Reason);
+  }
+
+  /// <summary>An axiom over types that no instance in use determines is dropped, and the loss recorded.</summary>
+  [Fact]
+  public void AnUndeterminedTypeVariableIsLost() {
+    const string program = "function K(): int; function P<T>(x: T): bool;\n" +
+                           "axiom (forall<T> x: T :: P(x) || K() >= 0);\n" +
+                           "procedure Q(); implementation Q() { assert K() == K(); }";
+    Assert.Contains(Lowering(program).Losses,
+      loss => loss.StartsWith("an axiom over types at input.bpl(2,") && loss.Contains("no instance in use"));
   }
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
