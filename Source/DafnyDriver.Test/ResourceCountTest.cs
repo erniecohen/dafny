@@ -16,6 +16,14 @@ public class ResourceCountTest {
         new VerificationRunResult(i, 0, DateTime.UnixEpoch, outcome, TimeSpan.Zero, 0,
           [], [], [], count, null, []))).ToList());
 
+  // The CLI summaries read the backend-neutral work results; keep the native evidence as the payload.
+  private static IReadOnlyList<VerificationWorkItemResult> WorkResults(VerificationScopeResult scope) =>
+    scope.Results.Select(r => new VerificationWorkItemResult(new BoogieVerificationWork(r.Task),
+      new VerificationWorkResult(
+        r.Result.Outcome == SolverOutcome.Valid ? VerificationOutcome.Verified : VerificationOutcome.Failed,
+        null, new VerificationMetrics(r.Result.ResourceCount, r.Result.RunTime),
+        new BoogieVerificationResult(r.Result, r.Task)))).ToList();
+
   [Theory]
   [InlineData(123)]
   [InlineData(int.MaxValue)]
@@ -90,7 +98,7 @@ public class ResourceCountTest {
     try {
       using var results = new Subject<CanVerifyResult>();
       var report = VerifyCommand.ReportVerificationSummary(compilation, results);
-      results.OnNext(new CanVerifyResult(null!, Scope(int.MaxValue).Results));
+      results.OnNext(new CanVerifyResult(null!, WorkResults(Scope(int.MaxValue))));
       results.OnCompleted();
       await report;
       Assert.Contains($"Total resources used is {expected}", output.ToString());
@@ -110,7 +118,7 @@ public class ResourceCountTest {
     try {
       using var results = new Subject<CanVerifyResult>();
       var report = (Task)command.GetMethod("ReportResourceSummary")!.Invoke(null, new object[] { compilation, results })!;
-      results.OnNext(new CanVerifyResult(null!, Scope(int.MaxValue).Results));
+      results.OnNext(new CanVerifyResult(null!, WorkResults(Scope(int.MaxValue))));
       results.OnCompleted();
       await report;
       Assert.Contains("The total consumed resources are 6442450941", output.ToString());

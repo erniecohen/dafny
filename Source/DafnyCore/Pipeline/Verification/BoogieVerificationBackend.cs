@@ -65,10 +65,22 @@ public sealed class BoogieVerificationBackend(ExecutionEngine engine, TaskCacheS
       : throw new InvalidOperationException("Expected Boogie verification work")).ToList();
 }
 
-/// <summary>Native evidence retains its object identity, including models and assertion batches.</summary>
-public sealed record BoogieVerificationResult(VerificationRunResult NativeResult)
-  : IVerificationPayload, IVerificationOutcomeLabel {
+/// <summary>Native evidence retains its object identity, including models and assertion batches.
+/// The native task, when known, supplies a persisted task's own counterexample count and diagnostics.</summary>
+public sealed record BoogieVerificationResult(VerificationRunResult NativeResult, IVerificationTask? NativeTask = null)
+  : IVerificationPayload, IVerificationOutcomeLabel, IVerificationAssertionStatistics, IVerificationDiagnosticReporting {
   public string OutcomeLabel => NativeResult.Outcome.ToString();
+  public bool UsesLegacyDiagnosticPolicy => true;
+  public int AssertionCount => NativeResult.Asserts.Count;
+  public int FailedAssertionCount => NativeTask == null
+    ? NativeResult.CounterExamples.Count
+    : Caching.VerificationTaskFacts.Counterexamples(NativeTask, NativeResult);
+
+  public void ReportDiagnostics(IVerificationWork work, DafnyOptions options, string name, ErrorReporter reporter) {
+    var task = BoogieVerificationReporting.GetTask(work);
+    Compilation.ReportDiagnosticsInResult(options, name, BoogieGenerator.ToDafnyToken(task.Token),
+      (uint)NativeResult.RunTime.TotalSeconds, NativeResult, reporter, task);
+  }
 }
 
 public record AssertionBatchResult(Implementation Implementation, VerificationRunResult Result);
@@ -83,10 +95,10 @@ public sealed class BoogieVerificationWork(IVerificationTask nativeTask) : IVeri
     IsReverifiedInheritedCheck = (NativeTask.ScopeToken as CanVerifyOrigin)?.IsReverifiedInheritedCheck ?? false
   };
   public IReadOnlyList<Function> HiddenFunctions => VerificationTaskFacts.HiddenFunctions(NativeTask).ToList();
-  public VerificationWorkStatus CacheStatus => ConvertStatus(NativeTask.CacheStatus);
+  public VerificationWorkStatus CacheStatus => ConvertStatus(NativeTask.CacheStatus, NativeTask);
   public bool IsIdle => NativeTask.IsIdle;
   public IVerificationWork FromSeed(int seed) => new BoogieVerificationWork(NativeTask.FromSeed(seed));
-  public IObservable<VerificationWorkStatus>? TryRun() => NativeTask.TryRun()?.Select(ConvertStatus);
+  public IObservable<VerificationWorkStatus>? TryRun() => NativeTask.TryRun()?.Select(status => ConvertStatus(status, NativeTask));
   // Cancellation requests per native task, whichever adapter instance forwarded them. Begun counts
   // requests that entered Cancel; Finished counts those whose native cancel has returned.
   private sealed class CancelCounters { public int Begun; public int Finished; }
@@ -117,14 +129,14 @@ public sealed class BoogieVerificationWork(IVerificationTask nativeTask) : IVeri
     }
   }
 
-  internal static VerificationWorkStatus ConvertStatus(IVerificationStatus status) => status switch {
+  internal static VerificationWorkStatus ConvertStatus(IVerificationStatus status, IVerificationTask? task = null) => status switch {
     Stale => new VerificationWorkStale(),
     Queued => new VerificationWorkQueued(),
     Running => new VerificationWorkRunning(),
     Completed completed => new VerificationWorkCompleted(new VerificationWorkResult(
       ConvertOutcome(completed.Result.Outcome), null,
       new VerificationMetrics(completed.Result.ResourceCount, completed.Result.RunTime),
-      new BoogieVerificationResult(completed.Result))),
+      new BoogieVerificationResult(completed.Result, task))),
     _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown Boogie verification status")
   };
 
