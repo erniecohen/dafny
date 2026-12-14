@@ -104,6 +104,13 @@ M = [
   ('relevance-nested-triggers-ignored', L, '          foreach (var arg in nary.Args) { WalkTriggers(arg, result); }\n', ''),
   ('relevance-ignores-uses', L, '      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||',
    '      if (false && used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||'),
+  # M5: lambdas lifted to functions of their captures.
+  ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
+  ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"',
+   '$"axiom (forall {string.Join(", ", bindings)} ({read} == {body}))"'),
+  ('lambda-merged-by-body-text', L, 'var key = (lambda, map.Sort + "(" + string.Join(",", captureSorts) + ")");',
+   'var key = (lifted.Keys.Select(k => k.Item1).FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda, "");'),
+  ('lambda-old-allowed', L, 'if (symbols.HasGlobals && Captures.ContainsOld(lambda.Body)) {', 'if (false) {'),
   # The worker's frame: each direction checks the bound before it writes or buffers a byte past it.
   ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',
    '      if (frame.Length == MaxFrameBytes) { throw new ProtocolException("Protocol frame exceeds limit"); }\n', ''),

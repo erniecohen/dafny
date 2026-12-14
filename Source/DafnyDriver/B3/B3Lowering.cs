@@ -53,6 +53,7 @@ public sealed class B3Lowering {
   private readonly Implementation implementation;
   private readonly IReadOnlyList<Axiom> axioms;
   private readonly HashSet<Function> identities;
+  private readonly bool hasGlobals;
   private readonly ReturnCmd fallOffReturn;
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
@@ -63,6 +64,7 @@ public sealed class B3Lowering {
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
     identities = ProvenIdentities(program, axioms);
+    hasGlobals = program.GlobalVariables.Any();
     fallOffReturn = new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok);
     if (implementation.StructuredStmts == null) {
       Unsupported = "the implementation has no structured body";
@@ -154,8 +156,13 @@ public sealed class B3Lowering {
   /// Sorts, functions and constants, declared on demand under their canonical names (<see cref="B3Names"/>),
   /// and the axioms that are relevant to them.
   /// </summary>
-  internal sealed class Symbols(IReadOnlySet<Function> identities) {
+  internal sealed class Symbols(IReadOnlySet<Function> identities, bool hasGlobals) {
     public IReadOnlySet<Function> Identities => identities;
+
+    /// <summary>Whether the Boogie program declares a global variable (see <see cref="ExprLowering"/>'s lambdas).</summary>
+    public bool HasGlobals => hasGlobals;
+    private readonly Dictionary<(LambdaExpr, string), string> lifted = new();
+    private int lambdas;
     private readonly Dictionary<Declaration, string?> names = new();
     private readonly List<string> typeDeclarations = [];
     private readonly HashSet<string> sorts = [];
@@ -191,7 +198,7 @@ public sealed class B3Lowering {
     /// variables from zero: they need only be distinct within it. The numbering of whatever is being lowered
     /// around it resumes afterwards.
     /// </summary>
-    private T Closed<T>(Func<T> lower) {
+    public T Closed<T>(Func<T> lower) {
       var saved = bound;
       bound = 0;
       try {
@@ -199,6 +206,25 @@ public sealed class B3Lowering {
       } finally {
         bound = saved;
       }
+    }
+
+    /// <summary>
+    /// The lifted function of a lambda occurrence with the given capture and map sorts, declared on first use by
+    /// <paramref name="declare"/>, which returns the function's declaration and axiom, or null with the lowering
+    /// failure recorded. Each occurrence is lifted on its own; the same occurrence lowered again at the same
+    /// sorts (an axiom or a function body met twice) reuses its function.
+    /// </summary>
+    public string? Lift(LambdaExpr lambda, IReadOnlyList<string> captureSorts, MapSort map,
+      Func<string, IReadOnlyList<string>?> declare) {
+      var key = (lambda, map.Sort + "(" + string.Join(",", captureSorts) + ")");
+      if (lifted.TryGetValue(key, out var known)) { return known; }
+      // Numbered when allocated: a lambda inside this one is lifted while this one is.
+      var name = B3Names.Generated("lambda", lambdas++);
+      var lines = Closed(() => declare(name));
+      if (lines == null) { return null; }
+      lifted[key] = name;
+      declarations.AddRange(lines);
+      return name;
     }
 
     /// <summary>The most instances of polymorphic functions one program may have.</summary>
@@ -575,6 +601,55 @@ public sealed class B3Lowering {
     }
   }
 
+  /// <summary>The variables a lambda captures, and whether an expression contains <c>old</c>.</summary>
+  private static class Captures {
+    /// <summary>The variables free in the lambda, other than globals, in the order they first occur.</summary>
+    public static List<Variable> Of(LambdaExpr lambda) {
+      var result = new List<Variable>();
+      Walk(lambda.Body, [.. lambda.Dummies], result);
+      return result;
+    }
+
+    private static void Walk(Expr? expr, HashSet<Variable> bound, List<Variable> result) {
+      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return; }
+      switch (expr) {
+        case IdentifierExpr { Decl: Variable variable and not Constant and not GlobalVariable }:
+          if (!bound.Contains(variable) && !result.Contains(variable)) { result.Add(variable); }
+          break;
+        case NAryExpr nary:
+          foreach (var arg in nary.Args) { Walk(arg, bound, result); }
+          break;
+        case OldExpr old:
+          Walk(old.Expr, bound, result);
+          break;
+        case BinderExpr binder:
+          var inner = new HashSet<Variable>(bound);
+          inner.UnionWith(binder.Dummies);
+          if (binder is QuantifierExpr quantifier) {
+            for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
+              foreach (var term in trigger.Tr) { Walk(term, inner, result); }
+            }
+          }
+          Walk(binder.Body, inner, result);
+          break;
+        case LetExpr let:
+          foreach (var rhs in let.Rhss) { Walk(rhs, bound, result); }
+          var letBound = new HashSet<Variable>(bound);
+          letBound.UnionWith(let.Dummies);
+          Walk(let.Body, letBound, result);
+          break;
+      }
+    }
+
+    public static bool ContainsOld(Expr? expr) => RuntimeHelpers.TryEnsureSufficientExecutionStack() ? expr switch {
+      OldExpr => true,
+      NAryExpr nary => nary.Args.Any(ContainsOld),
+      BinderExpr binder => ContainsOld(binder.Body),
+      LetExpr let => let.Rhss.Any(ContainsOld) || ContainsOld(let.Body),
+      _ => false
+    } : true;
+  }
+
   /// <summary>The calls of polymorphic functions in an expression, triggers included.</summary>
   private static class PolymorphicCalls {
     public static List<NAryExpr> Collect(Expr expr) {
@@ -598,6 +673,9 @@ public sealed class B3Lowering {
             foreach (var term in trigger.Tr) { Walk(term, calls); }
           }
           Walk(quantifier.Body, calls);
+          break;
+        case LambdaExpr lambda:
+          Walk(lambda.Body, calls);
           break;
         case LetExpr let:
           foreach (var rhs in let.Rhss) { Walk(rhs, calls); }
@@ -642,6 +720,9 @@ public sealed class B3Lowering {
           }
           WalkTriggers(quantifier.Body, result);
           break;
+        case LambdaExpr lambda:
+          WalkTriggers(lambda.Body, result);
+          break;
         case LetExpr let:
           foreach (var rhs in let.Rhss) { WalkTriggers(rhs, result); }
           WalkTriggers(let.Body, result);
@@ -668,6 +749,9 @@ public sealed class B3Lowering {
           for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
             foreach (var term in trigger.Tr) { Walk(term, symbols); }
           }
+          break;
+        case LambdaExpr lambda:
+          Walk(lambda.Body, symbols);
           break;
         case LetExpr let:
           foreach (var rhs in let.Rhss) { Walk(rhs, symbols); }
@@ -736,6 +820,8 @@ public sealed class B3Lowering {
           return LowerQuantifier(quantifier);
         case LetExpr let:
           return LowerLet(let);
+        case LambdaExpr lambda:
+          return LowerLambda(lambda);
         default:
           return Fail($"an expression of the unsupported kind {expr.GetType().Name}");
       }
@@ -843,6 +929,70 @@ public sealed class B3Lowering {
       return $"({kind} {string.Join(", ", bindings)}{patterns} {body})";
     }
 
+    /// <summary>
+    /// A lambda is lifted: a fresh function <c>L</c> over the variables it captures, in the order they first occur,
+    /// whose value is the map, defined by <c>forall caps, args :: {L(caps)[args]} L(caps)[args] == body</c>, the
+    /// axiom Boogie's own lifting gives it. The body is lowered over the axiom's bound variables, never the
+    /// enclosing scope's names, so substitution cannot capture. A call of <c>L</c> at the captures' current values
+    /// is the lambda's value. <c>old</c> inside a lambda is outside the fragment in a program with global
+    /// variables, whose old state no lambda captures yet.
+    /// </summary>
+    private string? LowerLambda(LambdaExpr lambda) {
+      if (lambda.TypeParameters.Count != 0) { return Fail("a polymorphic lambda"); }
+      if (B3Attributes.Rejection(lambda.Attributes) is { } rejected) { return Fail($"a lambda with {rejected}"); }
+      if (symbols.HasGlobals && Captures.ContainsOld(lambda.Body)) {
+        return Fail("old inside a lambda, in a program with global variables");
+      }
+      if (symbols.Map(lambda.Type is { } lambdaType ? Symbols.Ground(lambdaType, types) : null, out var mapWhy) is not { } map) {
+        return Fail(mapWhy!);
+      }
+      var captures = Captures.Of(lambda);
+      var arguments = new List<string>();
+      var captureSorts = new List<string>();
+      foreach (var capture in captures) {
+        if (environment.GetValueOrDefault(capture) is not { } current) {
+          return Fail($"the variable {capture.Name}, which is not modeled here");
+        }
+        if (SortOf(capture.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the variable {capture.Name}: {why}"); }
+        arguments.Add(current);
+        captureSorts.Add(sort);
+      }
+      var argumentSorts = new List<string>();
+      foreach (var dummy in lambda.Dummies) {
+        if (SortOf(dummy.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the bound variable {dummy.Name}: {why}"); }
+        argumentSorts.Add(sort);
+      }
+      var name = symbols.Lift(lambda, captureSorts, map, lifted => {
+        var inner = new Dictionary<Variable, string>();
+        var bindings = new List<string>();
+        var capturedNames = new List<string>();
+        for (var i = 0; i < captures.Count; i++) {
+          var bound = symbols.NewBound();
+          inner[captures[i]] = bound;
+          capturedNames.Add(bound);
+          bindings.Add($"{bound}: {captureSorts[i]}");
+        }
+        var argumentNames = new List<string>();
+        for (var i = 0; i < lambda.Dummies.Count; i++) {
+          var bound = symbols.NewBound();
+          inner[lambda.Dummies[i]] = bound;
+          argumentNames.Add(bound);
+          bindings.Add($"{bound}: {argumentSorts[i]}");
+        }
+        var body = new ExprLowering(symbols, inner, types, Root).Lower(lambda.Body);
+        if (body == null) { return null; }
+        // The function's parameters are exactly the captures.
+        var parameters = capturedNames;
+        var formals = parameters.Select((_, i) => $"{B3Names.Generated("p", i)}: {captureSorts[i]}");
+        var read = $"{map.Select}({lifted}({string.Join(", ", parameters)}), {string.Join(", ", argumentNames)})";
+        return [
+          $"function {lifted}({string.Join(", ", formals)}): {map.Sort}",
+          $"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"
+        ];
+      });
+      return name == null ? null : $"{name}({string.Join(", ", arguments)})";
+    }
+
     private string? LowerLet(LetExpr let) {
       if (B3Attributes.Rejection(let.Attributes) is { } rejected) { return Fail($"a let with {rejected}"); }
       var inner = new Dictionary<Variable, string>(environment);
@@ -870,7 +1020,7 @@ public sealed class B3Lowering {
   /// target k it emits the body of the program that checks obligation k. Both use the same order.
   /// </summary>
   private sealed class Emitter(B3Lowering owner, int target) {
-    public readonly Symbols Symbols = new(owner.identities);
+    public readonly Symbols Symbols = new(owner.identities, owner.hasGlobals);
     public readonly List<B3Obligation> Collected = [];
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }

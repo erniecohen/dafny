@@ -80,7 +80,7 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int`); equality, `if then else` and `let` over
-  every modeled sort; map reads and writes; `old`; and `forall`/`exists` over the modeled sorts, with their
+  every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
   dropped.
@@ -271,6 +271,47 @@ values of those types: a consequence of the axiom. Neither adds a fact.
 - *Structure:* instances are named by their sorts, and no instance is declared that
   nothing uses.
 
+### Lambdas
+
+**Lifting.** Each lambda occurrence becomes a fresh function `G.lambdaN` whose
+parameters are the variables the lambda captures, in the order they first occur in
+its body, and whose result is the lambda's map sort. Its one axiom is
+
+    forall caps, args :: {select(L(caps), args)} select(L(caps), args) == body
+
+and the lambda's value is `L` applied to the captures' current values, so a capture
+keeps the value it had when the lambda was evaluated, whatever is assigned to its
+variable later. The body is lowered over the axiom's own bound variables, never the
+enclosing scope's names, so the substitution cannot capture. Occurrences are never
+merged, even with equal text: two lambdas with the same body over different captures
+are not known to be equal. Native Boogie merges alpha-equivalent lambdas, after it
+abstracts their captures, so it proves `(lambda y: int :: y) == (lambda y: int :: y)`,
+which the lowering does not: there the lowering is the weaker of the two.
+A lambda over types, a lambda whose map sort is not modeled, and one with a rejected
+attribute stay outside the fragment.
+
+**`old`.** No lambda captures the old state of a global yet
+([P5](https://github.com/erniecohen/dafny/issues/121)). So `old` inside a lambda is
+outside the fragment when the program declares any global variable. Without globals,
+`old` is the identity there, as everywhere else.
+
+**Why it is sound.** The axiom is the one Boogie's own lambda lifting gives the lambda:
+interpret `L(caps)` as the map that Boogie's lifted function denotes at those captures,
+and the axiom holds in every model of the Boogie program. Lifting each occurrence on
+its own only makes fewer maps known equal.
+
+**Controls** (`B3LoweringTests`, each compared with native Boogie):
+
+- *Positive:* application; a capture read after its local is reassigned; a lambda in
+  a quantifier and a quantifier in a lambda; a lambda in a lambda; lambdas of two map
+  sorts with the same body text.
+- *Negative:* equal bodies over different captures are not equal; a wrong value; a
+  capture is not another variable; `assert false` with the axiom instantiated.
+- *Structure:* two equal occurrences are two functions, each over its captures, with
+  the axiom triggered on its application; native Boogie proves two alpha-equivalent
+  lambdas equal, and the lowering does not.
+- *Unsupported:* `old` in a lambda, in a program with a global variable.
+
 ### Attributes and builtins
 
 Every Boogie attribute the lowering meets is looked up in one table
@@ -383,7 +424,9 @@ natively verifies, never the reverse.
 | Global variables (`$Heap` and the rest) | A check that reads the heap is unsupported; an assumption that reads it is dropped. |
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
-| Lambdas (frames such as `$_ModifiesFrame`) | The assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
+| Lambdas that read a global (frames such as `$_ModifiesFrame`, which read `$Heap`) | The lambda cannot be lowered: the assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
+| Equality of alpha-equivalent lambdas | Native Boogie merges them; the lowering lifts each on its own, so their equality is not known. |
+| `old` inside a lambda, in a program with globals | The lambda cannot be lowered (until P5). |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -447,7 +490,7 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
 - The fragment has no heap (a global), no polymorphic maps, no polymorphic
-  procedures, no lambdas, no loops and no reals or bitvectors. Those are later milestones of the campaign.
+  procedures, no loops and no reals or bitvectors. Those are later milestones of the campaign.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
@@ -500,7 +543,8 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   native Boogie nor B3 proves the instance, and the axiom is not even relevant;
 - relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
   a triggered axiom whose trigger is not in use is not, nested triggers included;
-- the map controls listed under "Maps", and the controls listed under "Polymorphism";
+- the map controls listed under "Maps", and the controls listed under "Polymorphism"
+  and "Lambdas";
 - lost assumptions and axioms are recorded with their place and reason.
 
 Each of these runs on native Boogie too, with its default options but Dafny's type
@@ -517,9 +561,11 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 63 mutations, runs `B3LoweringTests`,
+`Scripts/b3-backend-mutations.py` applies the 67 mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. All 63 are killed. M4 adds five: the reverse box law added, an instance of an
+tree. All 67 are killed. M5 adds four: a lifted function without its captures as
+parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
+`old` allowed in a lambda in a program with globals. M4 adds five: the reverse box law added, an instance of an
 axiom over types dropped, the depth bound removed, `{:identity}` applied at every
 instance, and instances keyed without their types. Raising the worker's frame to
 16 MiB adds two: the reader's bound dropped, and the writer's. M3 adds
