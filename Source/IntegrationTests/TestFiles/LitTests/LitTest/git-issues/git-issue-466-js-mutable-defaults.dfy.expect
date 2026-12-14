@@ -1,0 +1,5 @@
+Receiver identity, prototype reads, reentrancy and native writes agree with independent C# runtimes.
+Both wrapper modes, refinements, archive and separate-link initialization passed.
+Fresh/cold/warm/audit verdicts and per-VC resources agree; warm hits are checked.
+16 negative/vacuity assertions and 6 rejection controls passed.
+Dafny commands checked: 30.

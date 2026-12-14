@@ -601,7 +601,7 @@ constructors, ghost parameters, descriptor-backed defaults and observable argume
 order. Source builds, both wrapper-erasure settings, archives rebuilt from relocated
 source, and separately translated producers and clients agree with C#. Wrong
 constructor results and a reachable false assertion remain verification errors.
-A native constructor with a mutable array default retains its explicit
+A native constructor with an array nested in a tuple retains its explicit
 rejection, and an acyclic extern constructor retains the option-off allocation output.
 `git-issue-466-js-refinement.dfy` repeats the runtime matrix with fully imported
 classes in a direct refinement and a concrete descendant of an abstract refinement.
@@ -610,7 +610,7 @@ so aliasing an ancestor or dropping native arguments changes the result. Source
 builds, both wrapper-erasure settings, relocated archives and separately translated
 clients agree with independently emitted C#. Wrong constructor results and a
 reachable false assertion remain errors. Bodiless native constructors with
-mutable array defaults, traits requiring generated members and refinements
+mutable tuple payload defaults, traits requiring generated members and refinements
 without their own preloaded extern owner retain tested rejections.
 `git-issue-466-js-partial-refinement.dfy` repeats the matrix with partial classes in
 the group and both refining namespaces. Generic fields, generated constructors,
@@ -798,8 +798,17 @@ create instance properties and survive `super`; explicit Dafny constructor
 assignments still run afterward. This is the prototype-default lowering
 qualified by https://github.com/erniecohen/dafny/pull/685.
 
-Mutable or per-instance-descriptor-dependent generated defaults retain the
-shareability diagnostic, and codatatype defaults remain excluded. Mixed native
+Direct non-null array defaults use per-receiver lazy accessors. Each field's
+WeakMap caches the fresh empty array for that receiver, including reads during
+`super` and reentrant construction. A prototype read does not replace the
+accessor or share its array with instances. Native writes before or after a read
+install an ordinary own property, so generated initialization cannot reset them.
+Empty multidimensional arrays and arrays with generic element types need no
+instance descriptors and use this same lowering.
+
+Arrays inside datatype payloads or compiled witnesses, other mutable defaults,
+and per-instance-descriptor-dependent defaults retain the shareability diagnostic;
+codatatype defaults remain excluded. Mixed native
 and Dafny constructor bodies require a declared bodiless nullary extern
 constructor. Native callbacks requiring generated instance descriptors must wait
 until those descriptors have been initialized after `super`.
@@ -847,7 +856,7 @@ boundaries include:
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
 | Python | Callbacks requesting any export that is still unfinished remain rejected, including base-import and class-creation-hook cycles. Classes with a checked entirely generated ancestor DAG complete in topological order before foreign-base imports and are available to initialization callbacks; native ancestors, including those reached through generated traits, stay on the late path. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
-| JavaScript | Native constructors with codatatype, mutable or instance-descriptor-dependent generated defaults; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or in-group owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
+| JavaScript | Native constructors with codatatype, mutable datatype/witness payloads or instance-descriptor-dependent generated defaults; direct descriptor-free fresh-array defaults are supported; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or in-group owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
 | Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; external-crate reexports use its `"external"` form with provider-owned runtime upcasting and no generated inherent bodies. Complete native groups support archive and separate Cargo producer/client linkage when their unchecked extern contracts require no modular-termination certificate; cross-module inheritance requiring such a certificate remains rejected. Unannotated/non-class storage, extern trait/field declarations and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. |
 | C++ | Descriptor-dependent trait inheritance, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding, native newtype witnesses and generic subset-witness companions carry lazy default factories under the option. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
@@ -1437,7 +1446,7 @@ concrete refinements, both datatype wrapper modes and scheduled resolution.
 Preloaded, CommonJS and qualified native owners, sibling datatype/subset defaults,
 archive consumers and separate translation
 exercise deferred prototype installation. Wrong-result and reachable-false
-controls fail with additional axioms off and on. Direct/nested mutable arrays,
+controls fail with additional axioms off and on. Mutable datatype payloads,
 per-instance descriptor defaults and reference-valued compiled witnesses retain
 checked rejection. Removing prototype defaults or restoring post-`super` resets
 breaks runtime controls. `git-issue-466-js-prototype-boundaries.dfy` checks the
@@ -1532,3 +1541,19 @@ verification through fresh, cold, warm and audited caches. Wrong native writes,
 missing hooks, absent contracts, unsupported owners and reachable-false controls
 retain failures. The existing rejection of extern trait/field declarations and
 non-class storage implementations remains in force.
+
+### Receiver-local JavaScript array defaults
+
+`git-issue-466-js-mutable-defaults.dfy` compares independent C# and JavaScript
+native constructors. The native implementations check distinct arrays across
+instances and fields, stable repeated reads, reentrant construction, writes both
+before and after reads, inherited backing fields and constructor-assigned constants.
+JavaScript additionally reads the generated prototype before constructing each
+instance; that receiver must not poison subsequent defaults. Source runs cover
+both wrapper modes, concrete refinements, scheduled resolution and additional
+axioms, qualified/preloaded/CommonJS native owners, complete archives and separate
+producer/client linkage. Fresh/cold/warm/audit verification preserves every VC
+verdict and resource count, with explicit warm-hit and audit controls. Wrong-result
+and reachable-false assertions still fail,
+and descriptor-dependent, nested mutable, compiled-witness and codatatype shapes
+remain excluded. No verifier emission, option default or ordinary compilation changes.

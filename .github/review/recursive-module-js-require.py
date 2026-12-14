@@ -121,7 +121,7 @@ method Main() { print Native.Same(4, 4), "\\n"; }
             assert "require-based extern module names to be unqualified ASCII identifiers" in rejected
     partial = write("partial-constructor.dfy", library.replace(
         'class {:extern} RequiredCell<T(0)> {',
-        'class {:extern} RequiredCell<T(0)> { var GeneratedStorage: array<int>'))
+        'class {:extern} RequiredCell<T(0)> { var GeneratedStorage: (array<int>, int)'))
     rejected = run("partial-constructor", "translate", [partial], ["--no-verify"], 3)
     assert "native constructors require shareable prototype defaults" in rejected
     # Refinement owners have their own runtime qualification matrix. Keep name
