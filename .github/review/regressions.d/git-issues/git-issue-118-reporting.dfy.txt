@@ -1,0 +1,2 @@
+# Verification results are summarized and reported through the backend-neutral seam (https://github.com/erniecohen/dafny/issues/118).
+git-issues/git-issue-118-reporting.dfy
