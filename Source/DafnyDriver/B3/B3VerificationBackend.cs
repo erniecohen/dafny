@@ -315,6 +315,11 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
   private async Task<B3ObligationResult> ProveAsync(B3Obligation obligation, string text, CancellationToken cancellationToken) {
     var request = new Request(Protocol.SourceVersion, Guid.NewGuid().ToString("N"), B3Lowering.UnitName,
       [B3Lowering.UnitName], text);
+    // A program too large for one frame is never truncated or split: the obligation is not proved.
+    if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {
+      return new B3ObligationResult(obligation, Outcome.Unsupported,
+        $"its B3 program needs a request of {bytes} bytes, over the worker's limit of {Protocol.MaxFrameBytes}");
+    }
     var deadline = TimeSpan.FromSeconds(Math.Min(3600, 10 * configuration.GoalDeadlineSeconds + 60));
     try {
       var report = await WorkerClient.VerifyAsync(configuration.Worker, request, deadline, cancellationToken);

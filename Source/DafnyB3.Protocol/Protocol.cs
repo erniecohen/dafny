@@ -64,6 +64,9 @@ public static class Protocol {
   private static bool Identity(string? text) => text is { Length: > 0 and <= 128 } &&
     text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or ':');
 
+  /// <summary>The size of the frame that <see cref="WriteAsync{T}"/> writes for a value, without its LF.</summary>
+  public static int FrameBytes<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Json).Length;
+
   public static async Task WriteAsync<T>(Stream stream, T value, CancellationToken cancellationToken) {
     var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
     if (bytes.Length > MaxFrameBytes) {

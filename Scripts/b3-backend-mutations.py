@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Mutation run for the experimental B3 backend (docs/dev/b3/backend.md).
 
-Each mutation changes one site of the lowering, the verdict, the selection, the option checks or the
-backend switch; rebuilds the driver; and runs the backend's tests (B3BackendTests end to end, and
-B3LoweringTests on Boogie programs). A failing test kills the mutation; a build failure makes it
-invalid. Every file is restored after each mutation, and the restored tree must pass.
+Each mutation changes one site of the lowering, the names, the verdict, the selection, the option
+checks or the backend switch; rebuilds the driver; and runs the backend's tests (B3LoweringTests on
+Boogie programs, then B3BackendTests end to end, which is skipped once the first suite has killed
+the mutation). A failing test kills the mutation; a build failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
 
     Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
 
@@ -21,6 +21,7 @@ WRAPPER = shlex.split(os.environ.get('B3_MUTATION_WRAPPER', ''))
 FLAGS = ['-p:UseSharedCompilation=false', '-nodeReuse:false', '-p:NuGetAudit=false']
 L = 'Source/DafnyDriver/B3/B3Lowering.cs'
 B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
+N = 'Source/DafnyDriver/B3/B3Names.cs'
 M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = "its condition is outside the supported fragment";', ''),
@@ -56,8 +57,21 @@ M = [
   ('logging-accepted', B, '      (options.Get(CommonOptionBag.VerificationLogFormat).Any(), "--log-format"),\n', ''),
   ('filter-position-accepted', B, '      (options.Get(VerifyCommand.FilterPosition) != null, "--filter-position"),\n', ''),
   ('b3-never-selected', 'Source/DafnyDriver/CliCompilation.cs', 'return DafnyB3.Backend.B3Options.Selected(options)', 'return false'),
+  # M1: canonical names and nominal sorts.
+  ('names-not-injective', N, "result.Append('$').Append(((int)c).ToString(\"x4\"));", "result.Append('_');"),
+  ('escape-character-kept', N, "if (char.IsAsciiLetterOrDigit(c) || c == '_') {", "if (char.IsAsciiLetterOrDigit(c) || c == '_' || c == '$') {"),
+  ('constants-named-as-functions', N, 'public static string Constant(string name) => "C." + Encode(name);',
+   'public static string Constant(string name) => "F." + Encode(name);'),
+  ('synonym-not-expanded', L, '      TypeSynonymAnnotation synonym => Expand(synonym.ExpandedType),\n', ''),
+  ('sorts-merged-into-int', L, '      if (sorts.Add(name)) { typeDeclarations.Add($"type {name}"); }\n      return name;', '      return "int";'),
+  ('sorts-merged', L, 'var name = B3Names.Type(decl.Name);', 'var name = B3Names.Type("Any");'),
+  ('constructor-arguments-ignored', L, 'CtorType { Arguments.Count: 0, Decl: { } decl }', 'CtorType { Decl: { } decl }'),
+  ('builtin-type-modeled', L, ' ||\n          decl.FindStringAttribute("builtin") != null', ''),
+  ('oversized-program-sent', B, 'if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {',
+   'if (Protocol.FrameBytes(request) is var bytes && false) {'),
 ]
-TESTS = [('Source/DafnyB3.Test', 'B3BackendTests'), ('Source/DafnyDriver.Test', 'B3LoweringTests')]
+# The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
+TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests')]
 
 
 def run(arguments):
@@ -68,9 +82,11 @@ def build():
   return all(run(['dotnet', 'build', project, '-v', 'q'] + FLAGS).returncode == 0 for project, _ in TESTS)
 
 
-def test():
+def test(complete=False):
   failed = []
   for project, name in TESTS:
+    if failed and not complete:
+      break
     result = run(['dotnet', 'test', project, '--no-build'] + FLAGS +
                  ['--filter', f'FullyQualifiedName~{name}', '--', 'xUnit.MaxParallelThreads=3'])
     failed += [line.strip().split(' [')[0].replace('Failed ', '') for line in result.stdout.splitlines()
@@ -107,7 +123,7 @@ def main():
     results.append((name, verdict))
     print(name, verdict, flush=True)
   assert build(), 'the restored tree does not build'
-  failed = test()
+  failed = test(complete=True)
   print('restored tree:', 'PASS' if not failed else f'FAIL {failed}')
   print('\nSUMMARY')
   for name, verdict in results:
