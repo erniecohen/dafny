@@ -6,3 +6,6 @@ limit is reported unsupported, never truncated.
 Every Boogie attribute and builtin it meets is honored, ignored or rejected by one
 documented table, and an unknown one is rejected. A check it cannot lower now says why,
 and every assumption it leaves out is recorded.
+Map types without type parameters are modeled, with exactly the read-over-write axioms
+of Dafny's type encoding and no extensionality, and the axioms it includes follow
+Boogie's own pruning.

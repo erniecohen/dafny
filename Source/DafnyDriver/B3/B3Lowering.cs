@@ -32,8 +32,10 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// treats every other site as an assumption, as Boogie's own per-assertion splitting does.
 ///
 /// The fragment is deliberately small: variables, functions and constants of the modeled sorts (int,
-/// bool, and each zero-arity type constructor as a sort of its own, see <see cref="Symbols.Sort"/>);
-/// arithmetic, comparisons, equality, connectives, conditionals, lets and quantifiers over them;
+/// bool, each zero-arity type constructor as a sort of its own, and each monomorphic map type as a sort
+/// with select and store, see <see cref="Symbols.Sort"/>);
+/// arithmetic, comparisons, equality, map reads and writes, connectives, conditionals, lets and
+/// quantifiers over them;
 /// assignments, havoc, assume, assert, if (deterministic or not), return, and calls by their
 /// specifications. Symbols get canonical names (<see cref="B3Names"/>). No global variable is
 /// modeled. Everything else is handled so that no result rests on it:
@@ -153,6 +155,7 @@ public sealed class B3Lowering {
     private readonly Dictionary<Declaration, string?> names = new();
     private readonly List<string> typeDeclarations = [];
     private readonly HashSet<string> sorts = [];
+    private readonly Dictionary<string, MapSort> maps = new();
     private readonly List<string> declarations = [];
     private readonly HashSet<Declaration> used = [];
     private readonly Dictionary<Declaration, string> unmodeled = new();
@@ -182,7 +185,8 @@ public sealed class B3Lowering {
     /// synonyms, and becomes a B3 <c>type</c> of its own, declared on first use: an uninterpreted, nonempty
     /// sort, as the Boogie type is. Distinct constructors are distinct sorts. Not modeled: a constructor
     /// with arguments, a constructor with a <c>{:builtin}</c> interpretation or a Boogie datatype, a map
-    /// type, a type variable, and <c>real</c> and bitvectors.
+    /// type with type parameters, a type variable, and <c>real</c> and bitvectors. A map type whose indexes and
+    /// result are modeled is a sort of its own, one per signature (<see cref="Map"/>).
     /// </summary>
     public string? Sort(Microsoft.Boogie.Type? type) => Sort(type, out _);
 
@@ -196,6 +200,7 @@ public sealed class B3Lowering {
       var expanded = Expand(type);
       if (expanded.IsInt) { return "int"; }
       if (expanded.IsBool) { return "bool"; }
+      if (expanded is MapType) { return Map(expanded, out why)?.Sort; }
       if (expanded is not CtorType { Arguments.Count: 0, Decl: { } decl }) {
         why = $"the type {type}, which is not modeled";
         return null;
@@ -211,6 +216,74 @@ public sealed class B3Lowering {
       var name = B3Names.Type(decl.Name);
       if (sorts.Add(name)) { typeDeclarations.Add($"type {name}"); }
       return name;
+    }
+
+    /// <summary>
+    /// The sort of a map type and its select and store functions, declared on first use with the axioms of
+    /// the pinned arguments encoding (<c>/typeEncoding:a</c>, which Dafny sets): R0, a read of the index just
+    /// written gives the value written, and for each index coordinate one R1, a read that differs from the
+    /// write in that coordinate reads the map before the write. Nothing else: no extensionality, so maps that
+    /// agree everywhere are not thereby equal. One sort per signature: the sorts of all the indexes and of
+    /// the result. Null, with the reason, for a polymorphic map type (<c>&lt;a&gt;[Field a]a</c>) or one with a
+    /// component that is not modeled.
+    /// </summary>
+    public MapSort? Map(Microsoft.Boogie.Type? type, out string? why) {
+      why = null;
+      if (type == null || Expand(type) is not MapType map) {
+        why = $"the type {type}, which is not a map type";
+        return null;
+      }
+      if (map.TypeParameters.Count != 0 || map.FreeVariables.Count != 0) {
+        why = $"the polymorphic map type {type}, which is not modeled";
+        return null;
+      }
+      var indexes = new List<string>();
+      foreach (var argument in map.Arguments) {
+        if (Sort(argument, out var argumentWhy) is not { } sort) {
+          why = $"the map type {type}: {argumentWhy}";
+          return null;
+        }
+        indexes.Add(sort);
+      }
+      if (Sort(map.Result, out var resultWhy) is not { } result) {
+        why = $"the map type {type}: {resultWhy}";
+        return null;
+      }
+      // Sort names contain no comma, so the key is injective on signatures.
+      var key = string.Join(",", indexes) + "->" + result;
+      if (maps.TryGetValue(key, out var known)) { return known; }
+      var index = maps.Count;
+      var declared = new MapSort(B3Names.Generated("map", index), B3Names.Generated("select", index),
+        B3Names.Generated("store", index));
+      maps[key] = declared;
+      DeclareMap(declared, indexes, result);
+      return declared;
+    }
+
+    private void DeclareMap(MapSort map, IReadOnlyList<string> indexes, string result) {
+      var (sort, select, store) = map;
+      typeDeclarations.Add($"type {sort}");
+      var m = NewBound();
+      var v = NewBound();
+      var i = indexes.Select(_ => NewBound()).ToList();
+      var j = indexes.Select(_ => NewBound()).ToList();
+      var keys = indexes.Select((k, n) => $"{i[n]}: {k}");
+      var formals = indexes.Select((k, n) => $"{B3Names.Generated("p", n + 1)}: {k}").Prepend($"{B3Names.Generated("p", 0)}: {sort}");
+      typeDeclarations.Add($"function {select}({string.Join(", ", formals)}): {result}");
+      typeDeclarations.Add($"function {store}({string.Join(", ", formals)}, {B3Names.Generated("p", indexes.Count + 1)}: {result}): {sort}");
+      var written = $"{store}({m}, {string.Join(", ", i)}, {v})";
+      // R0. The pinned encoding guards it, for a native result sort, by the value being canonical: a value of
+      // int or bool always is (its encoding decodes to itself), so the guard is true of every B3 value.
+      var readBack = $"{select}({written}, {string.Join(", ", i)})";
+      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {v}: {result} pattern {readBack} ({readBack} == {v}))");
+      // R1, once per index coordinate, as the pinned encoding states it.
+      var readOther = $"{select}({written}, {string.Join(", ", j)})";
+      var readBefore = $"{select}({m}, {string.Join(", ", j)})";
+      var otherKeys = indexes.Select((k, n) => $"{j[n]}: {k}");
+      for (var n = 0; n < indexes.Count; n++) {
+        typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {string.Join(", ", otherKeys)}, {v}: {result} " +
+                             $"pattern {readOther} ({i[n]} == {j[n]} || {readOther} == {readBefore}))");
+      }
     }
 
     /// <summary>A type with its synonyms expanded and its resolved proxies followed, at the top.</summary>
@@ -282,8 +355,12 @@ public sealed class B3Lowering {
     }
 
     /// <summary>
-    /// The axioms that mention a symbol in use, to a fixpoint, each lowered whole: an axiom the fragment
-    /// cannot express is dropped, which only weakens what the solver may use.
+    /// The axioms relevant to the symbols in use, to a fixpoint, each lowered whole: an axiom the fragment
+    /// cannot express is dropped, which only weakens what the solver may use. Relevance follows Boogie's own
+    /// pruning, which Dafny turns on, over the symbols of what is lowered: an axiom in the definition
+    /// (<c>uses</c>) of a function or constant in use; an axiom with triggers (on any of its quantifiers) when
+    /// every function and constant of one of them is in use, as only then can the solver instantiate it; and
+    /// any other axiom, or one marked <c>{:include_dep}</c>, when it mentions a symbol in use.
     /// </summary>
     public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates) {
       var included = new List<string>();
@@ -293,8 +370,7 @@ public sealed class B3Lowering {
         changed = false;
         foreach (var axiom in candidates) {
           if (done.Contains(axiom)) { continue; }
-          var mentioned = SymbolCollector.Collect(axiom.Expr);
-          if (!mentioned.Any(used.Contains)) { continue; }
+          if (!Relevant(axiom)) { continue; }
           done.Add(axiom);
           if (B3Attributes.Rejection(axiom.Attributes) is { } rejected) {
             Lose("an axiom", axiom.tok, $"it carries {rejected}");
@@ -312,7 +388,26 @@ public sealed class B3Lowering {
       } while (changed);
       return included;
     }
+
+    private bool Relevant(Axiom axiom) {
+      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||
+                             symbol is Constant { DefinitionAxioms: var constantDefinitions } &&
+                             constantDefinitions.Contains(axiom))) {
+        return true;
+      }
+      // Boogie takes an axiom's incoming edges from the triggers of every quantifier in it, and also from every
+      // symbol it mentions under {:include_dep}. An axiom with neither, Boogie never includes; the mention rule
+      // below keeps more than that.
+      var triggers = SymbolCollector.Triggers(axiom.Expr).Where(symbols => symbols.Count != 0).ToList();
+      if (triggers.Count != 0 && !axiom.Attributes.FindBoolAttribute("include_dep")) {
+        return triggers.Any(symbols => symbols.All(used.Contains));
+      }
+      return SymbolCollector.Collect(axiom.Expr).Any(used.Contains);
+    }
   }
+
+  /// <summary>The B3 sort of a map type, and its select and store functions.</summary>
+  internal sealed record MapSort(string Sort, string Select, string Store);
 
   /// <summary>The functions and constants an expression mentions, in the expression forms the fragment lowers.</summary>
   private static class SymbolCollector {
@@ -320,6 +415,37 @@ public sealed class B3Lowering {
       var symbols = new HashSet<Declaration>();
       Walk(expr, symbols);
       return symbols;
+    }
+
+    /// <summary>The functions and constants of each trigger of each quantifier in an expression, nested ones included.</summary>
+    public static List<HashSet<Declaration>> Triggers(Expr expr) {
+      var result = new List<HashSet<Declaration>>();
+      WalkTriggers(expr, result);
+      return result;
+    }
+
+    private static void WalkTriggers(Expr? expr, List<HashSet<Declaration>> result) {
+      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return; }
+      switch (expr) {
+        case NAryExpr nary:
+          foreach (var arg in nary.Args) { WalkTriggers(arg, result); }
+          break;
+        case OldExpr old:
+          WalkTriggers(old.Expr, result);
+          break;
+        case QuantifierExpr quantifier:
+          for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
+            var symbols = new HashSet<Declaration>();
+            foreach (var term in trigger.Tr) { Walk(term, symbols); }
+            result.Add(symbols);
+          }
+          WalkTriggers(quantifier.Body, result);
+          break;
+        case LetExpr let:
+          foreach (var rhs in let.Rhss) { WalkTriggers(rhs, result); }
+          WalkTriggers(let.Body, result);
+          break;
+      }
     }
 
     private static void Walk(Expr? expr, HashSet<Declaration> symbols) {
@@ -404,7 +530,8 @@ public sealed class B3Lowering {
 
     private string? LowerNAry(NAryExpr nary) {
       // An operator outside the table below fails explicitly, before its arguments are looked at.
-      if (nary.Fun is not (BinaryOperator or UnaryOperator or FunctionCall or IfThenElse or TypeCoercion)) {
+      if (nary.Fun is not (BinaryOperator or UnaryOperator or FunctionCall or IfThenElse or TypeCoercion or MapSelect
+          or MapStore)) {
         return Fail($"the operator {nary.Fun.FunctionName}");
       }
       var args = nary.Args.Select(Lower).ToList();
@@ -442,6 +569,9 @@ public sealed class B3Lowering {
         case FunctionCall { Func: { } function }:
           return symbols.Function(function) is { } name ? $"{name}({string.Join(", ", args)})"
             : Fail(symbols.WhyUnmodeled(function));
+        case MapSelect or MapStore:
+          if (symbols.Map(nary.Args[0].Type, out var mapWhy) is not { } map) { return Fail(mapWhy!); }
+          return $"{(nary.Fun is MapSelect ? map.Select : map.Store)}({string.Join(", ", args)})";
         case IfThenElse:
           return $"(if {args[0]} {args[1]} else {args[2]})";
         case TypeCoercion coercion:

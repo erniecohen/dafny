@@ -293,7 +293,10 @@ public class B3BackendTests {
     // References are modeled, but $Is is not yet (a polymorphic function), so the where clause that makes c
     // non-null is dropped and the null checks fail: a conservative loss, never a proof.
     Assert.Contains("input.dfy(7,39): Error: target object might be null", run.Output);
-    Assert.EndsWith("0 verified, 2 errors, 1 solver exceptions", run.Output.Trim());
+    // The modifies frame is a map, so it is modeled, but its value is a lambda, which is not yet: the assignment
+    // leaves it arbitrary, and the frame check fails rather than being proved.
+    Assert.Contains("input.dfy(7,50): Error: assignment might update an object not in the enclosing context's modifies clause", run.Output);
+    Assert.EndsWith("0 verified, 3 errors, 1 solver exceptions", run.Output.Trim());
   }
 
   /// <summary>

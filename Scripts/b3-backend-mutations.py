@@ -87,6 +87,23 @@ M = [
    'if (terms.All(t => t != null)) { patterns.Append(string.Concat(terms.Select(t => $" pattern {t}"))); }'),
   ('let-right-side-bare', L, '$"(val {b.Name}: {b.Type} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Type} := {b.Rhs} {acc})"'),
   ('lost-assumption-unrecorded', L, '          Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");\n', ''),
+  # M3: raw maps with only the read-over-write axioms.
+  ('map-r0-dropped', L, '      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {v}: {result} pattern {readBack} ({readBack} == {v}))");', ''),
+  ('map-r1-guard-dropped', L, '$"pattern {readOther} ({i[n]} == {j[n]} || {readOther} == {readBefore}))"',
+   '$"pattern {readOther} ({readOther} == {readBefore}))"'),
+  ('map-r1-conjunction', L, '$"pattern {readOther} ({i[n]} == {j[n]} || {readOther} == {readBefore}))"',
+   '$"pattern {readOther} ({i[n]} == {j[n]} && {readOther} == {readBefore}))"'),
+  # A consequence of extensionality: writing back what was read leaves the map unchanged.
+  ('map-extensionality-added', L, '      // R1, once per index coordinate, as the pinned encoding states it.',
+   '      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)} pattern {store}({m}, {string.Join(", ", i)}, {select}({m}, {string.Join(", ", i)})) '
+   '{store}({m}, {string.Join(", ", i)}, {select}({m}, {string.Join(", ", i)})) == {m})");'),
+  ('map-result-not-in-key', L, 'var key = string.Join(",", indexes) + "->" + result;', 'var key = string.Join(",", indexes);'),
+  ('map-select-store-swapped', L, '{(nary.Fun is MapSelect ? map.Select : map.Store)}', '{(nary.Fun is MapSelect ? map.Store : map.Select)}'),
+  ('relevance-any-trigger-symbol', L, 'return triggers.Any(symbols => symbols.All(used.Contains));',
+   'return triggers.Any(symbols => symbols.Any(used.Contains));'),
+  ('relevance-nested-triggers-ignored', L, '          foreach (var arg in nary.Args) { WalkTriggers(arg, result); }\n', ''),
+  ('relevance-ignores-uses', L, '      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||',
+   '      if (false && used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||'),
 ]
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests')]
