@@ -145,8 +145,8 @@ and invalidate success even after publication. Empty selected requests close imm
 This audits stream envelopes and selected identities, not backend evidence or
 translation completeness. Native publication, CLI result delivery and reporting
 retain their existing timing; CLI aggregate results do not yet await this separate
-audit. Propagating audited success through reporting consumers, IDE handling of
-superseded requests and transport-level response correlation remain open.
+audit. Propagating audited success through reporting consumers and transport-level
+response correlation remain open. IDE request correlation is described below.
 Native CLI reporting retains its historical treatment of `Bounded`; the neutral
 ledger never labels `Bounded` as verified.
 
@@ -182,6 +182,30 @@ projection for loggers, dependency consumers and complexity reporting; it reject
 evidence. Batch-progress descriptions, IDE model/gutter/dependency reporting and legacy
 entry points retain their native paths. This change does not claim that a foreign backend
 can use those capabilities or the complete CLI reporting workflow yet.
+
+## IDE request correlation
+
+`IdeState` records `VerificationRunStarted` per source owner and selected work
+identity. A new request supersedes only the parts it selects; disjoint selections,
+other declarations and refinement copies at the same range remain independent.
+An empty selection does not supersede existing parts. Document migration clears
+request ownership together with the transition to the new document version.
+
+Both status updates and execution errors must name the current run, its exact
+source owner and one of its original work objects. A display name or equal work
+identity alone is insufficient. Missing, unregistered, substituted and superseded
+responses are ignored before interpreting backend evidence or changing status,
+diagnostics, counterexamples, dependency warnings or mutable gutter trees. A late
+error still belongs to the older run's ledger; ignoring its display event does
+not convert that run to success.
+
+Current native and cached reports retain their existing publication timing and
+reporting adapters. This correlation does not make IDE status an audited closure
+certificate, add a liveness guarantee, or migrate native model/gutter capabilities.
+Deterministic reducer controls cover stale progress, successful and failed results,
+late errors, foreign responses, overlapping and disjoint selections, separate
+owners and edits. Native controls exercise current positive and negative reports
+without a cache, with the task cache and with persistent module reporting.
 
 ## Compatibility and controls
 
