@@ -90,11 +90,11 @@ backend work inherits checked completion unless its adapter explicitly overrides
 the scheduling entry point. These callbacks are an implementation contract, not
 a sandbox against a malicious backend.
 
-This does not add a timeout to a stream that never closes. P2 transport remains
-responsible for liveness and matching worker responses to requested work. Native
-cached completion and the native `TryRun() == null` already-running convention
-retain their existing behavior. Transport response correlation and reporting
-capabilities remain separate work.
+This does not add a timeout to a stream that never closes. The separate
+[P2 transport](b3/transport.md) supplies process deadlines and worker response
+identity checks. Native cached completion and the native `TryRun() == null`
+already-running convention retain their existing behavior. Integrating the
+transport with backend reporting remains separate work.
 
 The stream controls cover every outcome, withheld and immediate native completion, evidence identity,
 errors before/after a result, cancellation, subscription isolation and disposal.
@@ -145,8 +145,9 @@ and invalidate success even after publication. Empty selected requests close imm
 This audits stream envelopes and selected identities, not backend evidence or
 translation completeness. Native publication, CLI result delivery and reporting
 retain their existing timing; CLI aggregate results do not yet await this separate
-audit. Propagating audited success through reporting consumers and transport-level
-response correlation remain open. IDE request correlation is described below.
+audit. Propagating audited success through reporting consumers remains open.
+The P2 protocol checks worker response identities separately; IDE request
+correlation is described below.
 Native CLI reporting retains its historical treatment of `Bounded`; the neutral
 ledger never labels `Bounded` as verified.
 
@@ -302,8 +303,9 @@ an implementation of alternative backend reporting. The remaining milestones are
   and selected work identities, observed outcomes and native stream closure.
   Reporting consumers still need to consume the separate audit before claiming
   audited completion. IDE reporting now correlates selected requests as described
-  above; transport response correlation remains open. The native adapter retains
-  its engine's publication timing.
+  above. P2 checks worker response identities separately; its backend/reporting
+  integration is outside this slice. The native adapter retains its engine's
+  publication timing.
 - Define wide per-batch resource reporting. Implementation totals use 64-bit
   counters, but the native per-VC maximum and some reporting projections remain
   32-bit.
