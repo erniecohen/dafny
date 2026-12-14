@@ -178,6 +178,36 @@ public class BoogieVerificationBackendTests {
     Assert.Equal(1, native.Cancellations);
   }
 
+  // A run that starts while a cancel is in flight can receive that cancel: issue 690. The native
+  // cancel may close the new run before Cancel returns, or after.
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void ARunStartedDuringACancelIsCancelledNotAToolError(bool closesInsideCancel) {
+    var native = new NativeTask();
+    IVerificationWork work = new BoogieVerificationWork(native);
+    var errors = new List<Exception>();
+    var closed = false;
+    IDisposable? subscription = null;
+    native.OnCancel = () => {
+      native.OnCancel = null;
+      subscription = work.TryRunForScheduling()!.Subscribe(_ => { }, errors.Add, () => closed = true);
+      native.Updates.OnNext(new Running());
+      if (closesInsideCancel) {
+        native.Updates.OnNext(new Stale());
+        native.Updates.OnCompleted();
+      }
+    };
+    work.Cancel();
+    if (!closesInsideCancel) {
+      native.Updates.OnNext(new Stale());
+      native.Updates.OnCompleted();
+    }
+    subscription!.Dispose();
+    Assert.IsType<VerificationWorkCancelledException>(Assert.Single(errors));
+    Assert.False(closed);
+  }
+
   // Only the native cancellation shape counts: Stale last, after a cancel requested during the run.
   [Theory]
   [InlineData("not-cancelled")]
@@ -357,6 +387,7 @@ public class BoogieVerificationBackendTests {
       return NoRun ? null : Updates;
     }
     public bool IsIdle => true;
-    public void Cancel() => Cancellations++;
+    public System.Action? OnCancel;
+    public void Cancel() { Cancellations++; OnCancel?.Invoke(); }
   }
 }

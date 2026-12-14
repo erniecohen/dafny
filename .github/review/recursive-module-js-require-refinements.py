@@ -331,7 +331,7 @@ module Negative {
     for label, before, after in [
             ("name", '"ForeignFinal",', '"bad-name",'),
             ("constructor", 'class {:extern "NativeCell"} Cell<T(0)> {',
-             'class {:extern "NativeCell"} Cell<T(0)> { var GeneratedStorage: array<int>')]:
+             'class {:extern "NativeCell"} Cell<T(0)> { var GeneratedStorage: (array<int>, int)')]:
         invalid = write("invalid-" + label + ".dfy", library.replace(before, after))
         errors = run("invalid-" + label, "translate", [invalid], ["--no-verify"], 3)
         message = ("require-based extern module names to be unqualified ASCII identifiers" if label == "name"
@@ -357,7 +357,7 @@ module Negative {
         assert "native constructors cannot be mixed with Dafny constructor bodies" in errors, errors
         for label, text, message in [
                 ("inherited-storage", library.replace('class {:extern "NativeCell"} Cell<T(0)> {',
-                    'trait Storage { var Stored: array<int> }\n  class {:extern "NativeCell"} Cell<T(0)> extends Storage {'),
+                    'trait Storage { var Stored: (array<int>, int) }\n  class {:extern "NativeCell"} Cell<T(0)> extends Storage {'),
                  "native constructors require shareable prototype defaults"),
                 ("nonextern-class", library.replace('class {:extern "NativeInt"} IntCell', 'class IntCell'),
                  "extern constructors in extern classes")]:

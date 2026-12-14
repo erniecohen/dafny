@@ -1,0 +1,1 @@
+Under `--recursive-modules`, JavaScript native constructors can read descriptor-free fresh-array defaults through receiver-local lazy accessors. Each instance receives separate storage, and native writes survive generated construction. Mutable datatype/witness payloads, codatatypes and descriptor-dependent defaults remain excluded.

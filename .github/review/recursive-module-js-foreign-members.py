@@ -139,9 +139,10 @@ new Function('require', '"use strict";\\n' + program)(require);
         errors = run('negative-' + label, 'verify', [negative], extra, 4)
         assert errors.count('Error: assertion might not hold') == 10, errors
         assert '10 errors' in errors, errors
+    # A tuple containing an array still needs the mutable-payload exclusion.
     for label, bad, message in [
         ('qualified-storage', text.replace('class {:extern "Qualified.Owner", "Box"} Box {',
-             'class {:extern "Qualified.Owner", "Box"} Box { var GeneratedStorage: array<int>'),
+             'class {:extern "Qualified.Owner", "Box"} Box { var GeneratedStorage: (array<int>, int)'),
          'native constructors require shareable prototype defaults'),
         ('qualified-constructor', text.replace('constructor {:extern} (value: int)',
              'constructor {:extern "Ignored.Owner", "Init"} (value: int)'),

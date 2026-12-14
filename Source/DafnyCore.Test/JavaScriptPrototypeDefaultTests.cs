@@ -45,6 +45,37 @@ public class JavaScriptPrototypeDefaultTests {
     Assert.Equal(diagnostic, generator.PrototypeDefaultProblem(fieldType));
   }
 
+  [Theory]
+  [InlineData("array<int>", true, null)]
+  [InlineData("array2<int>", true, null)]
+  [InlineData("array3<T>", true, null)]
+  [InlineData("Alias<T>", true, null)]
+  [InlineData("array?<T>", false, null)]
+  [InlineData("int", false, null)]
+  [InlineData("T", false, "the default requires a per-instance type descriptor")]
+  [InlineData("Box<array<int>>", false, "the default may contain mutable reference storage")]
+  [InlineData("Shared", false, "the witness may return mutable reference storage")]
+  [InlineData("Selected", false, "the default may contain mutable reference storage")]
+  public async Task OnlyDirectFreshArraysUseReceiverLocalDefaults(string type, bool perReceiver, string? diagnostic) {
+    var (generator, fieldType) = await FieldDefault($$"""
+      module {:extern "Native"} Owner {
+        type Alias<T> = array<T>
+        datatype Box<T(0)> = Box(value: T)
+        function {:extern} Witness(): array?<int>
+        type Shared = a: array?<int> | true witness Witness()
+        function {:extern} NonNullWitness(): array<int>
+        type Selected = a: array<int> | true witness NonNullWitness()
+        class {:extern} Cell<T(0)> {
+          var Value: {{type}}
+          constructor {:extern} ()
+          function Read(): int reads this { 0 }
+        }
+      }
+      """);
+    Assert.Equal(perReceiver, generator.UsesPerReceiverPrototypeDefault(fieldType));
+    Assert.Equal(diagnostic, generator.PrototypeDefaultProblem(fieldType));
+  }
+
   private static async Task<(JavaScriptCodeGenerator Generator, DafnyType FieldType)> FieldDefault(string source) {
     DafnyType.ResetScopes();
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
