@@ -60,7 +60,7 @@ namespace Microsoft.Dafny.Compilers {
     private readonly Dictionary<RecursiveModuleGroup, ConcreteSyntaxTree> groupWriters = new();
     private readonly Dictionary<RecursiveModuleGroup, ConcreteSyntaxTree> foreignGroupWriters = new();
     internal readonly HashSet<TraitDecl> ImportedTraitAncestors = new();
-    private readonly List<(string Owner, string Name, string Value)> prototypeDefaults = new();
+    private readonly List<(string Owner, string Name, string Value, bool PerReceiver)> prototypeDefaults = new();
 
     internal bool UsesPrototypeDefaults(TopLevelDecl type) =>
       Options.Get(CommonOptionBag.RecursiveModules) && type is ClassDecl cls &&
@@ -68,12 +68,21 @@ namespace Microsoft.Dafny.Compilers {
       cls.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost &&
         constructor.Body == null && IsExternallyImported(constructor));
 
+    // Only a direct non-null array has a descriptor-free, fresh runtime default.
+    // Preserve subset/witness and datatype boundaries here: their defaults need
+    // not be fresh arrays, even when their representation erases to an array.
+    internal bool UsesPerReceiverPrototypeDefault(Type type) =>
+      type.NormalizeExpandKeepConstraints() is UserDefinedType {
+        ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl }
+      };
+
     // Follow the value actually constructed by DefaultValue. Empty collections and
-    // null references are immutable defaults; non-null arrays allocate mutable storage.
+    // null references are immutable defaults; direct arrays use receiver-local storage.
     // A compiled witness may choose any value of its representation, rather than
     // just that representation's default, so inspect its contents as well.
     internal string PrototypeDefaultProblem(Type type) =>
-      PrototypeDefaultProblem(type, false, new HashSet<DatatypeDecl>());
+      UsesPerReceiverPrototypeDefault(type) ? null :
+        PrototypeDefaultProblem(type, false, new HashSet<DatatypeDecl>());
 
     private string PrototypeDefaultProblem(Type type, bool arbitraryValue, HashSet<DatatypeDecl> visiting, bool deferred = false) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
@@ -304,9 +313,28 @@ namespace Microsoft.Dafny.Compilers {
     protected override void EmitFooter(Program program, ConcreteSyntaxTree wr) {
       // A default can name a sibling datatype or witness. Install it only after
       // every module/refinement class has been defined, before any call to Main.
-      foreach (var (owner, name, value) in prototypeDefaults) {
-        wr.WriteLine("Object.defineProperty({0}.prototype, {1}, {{value: {2}, writable: true, configurable: true, enumerable: false}});",
-          owner, ToStringLiteral(name), value);
+      foreach (var (owner, name, value, perReceiver) in prototypeDefaults) {
+        if (perReceiver) {
+          // Do not replace the getter on a read: the receiver could itself be a
+          // prototype. A WeakMap keeps even those reads separate from instances,
+          // and does not retain receivers after they become unreachable.
+          var block = wr.NewBlock("((prototype) =>", $")({owner}.prototype);");
+          block.WriteLine("const defaults = new WeakMap();");
+          var descriptor = block.NewBlock($"Object.defineProperty(prototype, {ToStringLiteral(name)},", ");");
+          var getter = descriptor.NewBlock("get()", ",");
+          getter.NewBlock("if (!defaults.has(this))").WriteLine("defaults.set(this, {0});", value);
+          getter.WriteLine("return defaults.get(this);");
+          var setter = descriptor.NewBlock("set(value)", ",");
+          // A native write before or after a read wins, just like an ordinary
+          // instance field. No post-super initializer may reset this property.
+          setter.WriteLine("Object.defineProperty(this, {0}, {{value, writable: true, configurable: true, enumerable: true}});",
+            ToStringLiteral(name));
+          setter.WriteLine("defaults.delete(this);");
+          descriptor.WriteLine("configurable: true, enumerable: false");
+        } else {
+          wr.WriteLine("Object.defineProperty({0}.prototype, {1}, {{value: {2}, writable: true, configurable: true, enumerable: false}});",
+            owner, ToStringLiteral(name), value);
+        }
       }
     }
 
@@ -1048,9 +1076,10 @@ namespace Microsoft.Dafny.Compilers {
       }
       public void DeclareField(string name, TopLevelDecl enclosingDecl, bool isStatic, bool isConst, Type type, IOrigin tok, string rhs, Field field) {
         if (prototypeOwner != null && !isStatic) {
-          // Native reads see the shared immutable default during super(). Native
-          // writes create own properties; a post-super reset would destroy them.
-          CodeGenerator.prototypeDefaults.Add((prototypeOwner, name, rhs));
+          // Native reads see either an immutable default or a receiver-local
+          // fresh array during super(). Writes must survive that constructor.
+          CodeGenerator.prototypeDefaults.Add((prototypeOwner, name, rhs,
+            CodeGenerator.UsesPerReceiverPrototypeDefault(type)));
         } else {
           CodeGenerator.DeclareField(name, isStatic, isConst, type, tok, rhs, FieldWriter);
         }

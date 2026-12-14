@@ -106,8 +106,6 @@ module Negative {
         assert errors.count('Error: assertion might not hold') == 8 and '8 errors' in errors, errors
 
     for label, field, declarations, diagnostic in [
-            ('array', 'array<int>', '', 'mutable reference storage'),
-            ('array2', 'array2<int>', '', 'mutable reference storage'),
             ('phantom-descriptor', 'B.Phantom<T>', '', 'per-instance type descriptor'),
             ('function-descriptor', '() -> T', '', 'per-instance type descriptor'),
             ('generic-newtype', 'B.GenericDefault<T>',
@@ -133,16 +131,19 @@ module Negative {
         flags = ['--no-verify'] + (['--extended-newtype-bases'] if label == 'generic-newtype' else [])
         errors = run('invalid-' + label, 'translate js', [invalid], flags, 3)
         assert 'require shareable prototype defaults' in errors and diagnostic in errors, errors
-    inherited = write('invalid-inherited-array.dfy', producer_text.replace(
+    for field in ['array<int>', 'array2<int>']:
+        admitted = write('admitted-' + field.split('<')[0] + '.dfy', producer_text.replace(
+            '    var Empty: seq<T>', '    var Empty: seq<T>\n    var Fresh: ' + field))
+        run('admitted-' + field.split('<')[0], 'translate js', [admitted], ['--no-verify'])
+    inherited = write('admitted-inherited-array.dfy', producer_text.replace(
         'trait Storage extends object { var Inherited: bool }',
         'trait Storage extends object { var Inherited: bool var Unsafe: array<int> }'))
-    errors = run('invalid-inherited-array', 'translate js', [inherited], ['--no-verify'], 3)
-    assert 'require shareable prototype defaults' in errors and 'mutable reference storage' in errors, errors
+    run('admitted-inherited-array', 'translate js', [inherited], ['--no-verify'])
     off = run('option-off', 'resolve', [source], ['--recursive-modules:false'], 2)
     assert 'cycle' in off.lower(), off
     print('Native super reads, preserved writes, explicit initialization and independent C# runtimes agree.')
     print('Both wrapper modes, refinements, archive and separate-link initialization passed.')
-    print('16 negative/vacuity assertions and 14 rejection controls passed.')
+    print('16 negative/vacuity assertions, 3 fresh-array admissions and 11 rejection controls passed.')
     print(f'Dafny commands checked: {commands}.')
 
 
