@@ -246,6 +246,160 @@ public class VerificationBatchTests {
     }
   }
 
+  // A part cancelled before its result publishes neither a result nor a VerificationException. The CLI
+  // wait ends on the run's audit, and the symbol reports an error rather than counting as done (issue 690).
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task ACancelledPartEndsTheCliWaitWithAnError(bool repeat) {
+    var directory = Path.Combine(Path.GetTempPath(), "verification-cancelled-part-" + Guid.NewGuid());
+    Directory.CreateDirectory(directory);
+    var source = Path.Combine(directory, "input.dfy");
+    await File.WriteAllTextAsync(source, "lemma Good() { assert true; }\n");
+    try {
+      var cli = CliCompilation.Create(Options(true, source), new CancelledWorkVerifier());
+      using var compilation = cli.Compilation;
+      var runs = new List<VerificationRun>();
+      using var events = compilation.Updates.Subscribe(update => {
+        if (update is VerificationRunStarted started) { lock (runs) { runs.Add(started.Run); } }
+      });
+      cli.Start();
+      var request = Task.Run(async () => {
+        var results = 0;
+        await foreach (var _ in cli.VerifyAllLazily(filterPosition: repeat ? "input.dfy" : null, repeatVerification: repeat)) {
+          results++;
+        }
+        return results;
+      });
+      var error = await Record.ExceptionAsync(() => request.WaitAsync(TimeSpan.FromSeconds(30)));
+      Assert.IsNotType<TimeoutException>(error);
+      if (repeat) {
+        Assert.IsType<VerificationWorkCancelledException>(error);
+      } else {
+        Assert.Null(error);
+        Assert.Equal(1, await request);
+      }
+      var run = Assert.Single(runs);
+      Assert.NotEmpty(run.Failures);
+      Assert.All(run.Failures.Values, failure => Assert.Equal(VerificationOutcome.Cancelled, failure.Outcome));
+      Assert.False(run.IsVerified);
+      Assert.True(compilation.Reporter.ErrorCount > 0);
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  // A cancelled part followed by a tool error is an internal error, not a cancellation, whichever the run
+  // recorded first. The tool error's event is held back so the CLI must settle on the run's audit,
+  // which then sees the cancellation first in its failures (issue 690).
+  [Fact]
+  public async Task AToolErrorAfterACancelledPartIsAnInternalError() {
+    var directory = Path.Combine(Path.GetTempPath(), "verification-cancel-then-error-" + Guid.NewGuid());
+    Directory.CreateDirectory(directory);
+    var source = Path.Combine(directory, "input.dfy");
+    await File.WriteAllTextAsync(source, "lemma Two(x: int) { assert x == x; assert x + 0 == x; }\n");
+    try {
+      var runs = new List<VerificationRun>();
+      var verifier = new CancelThenErrorVerifier(() => {
+        lock (runs) { return runs.Count == 1 && runs[0].Failures.Count == runs[0].Work.Count - 1; }
+      });
+      var cli = CliCompilation.Create(Options(true, source), verifier);
+      using var compilation = cli.Compilation;
+      var requestDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+      var heldEvents = 0;
+      // Subscribed before the CLI, so the tool error's event reaches the CLI only after the request ends.
+      using var events = compilation.Updates.Subscribe(update => {
+        if (update is VerificationRunStarted started) { lock (runs) { runs.Add(started.Run); } }
+        if (update is VerificationException) {
+          Interlocked.Increment(ref heldEvents);
+          requestDone.Task.Wait(TimeSpan.FromSeconds(30));
+        }
+      });
+      cli.Start();
+      var request = Task.Run(async () => {
+        try {
+          var results = 0;
+          await foreach (var _ in cli.VerifyAllLazily()) { results++; }
+          return results;
+        } finally {
+          requestDone.TrySetResult();
+        }
+      });
+      var error = await Record.ExceptionAsync(() => request.WaitAsync(TimeSpan.FromSeconds(60)));
+      Assert.IsNotType<TimeoutException>(error);
+      var run = Assert.Single(runs);
+      Assert.True(run.Work.Count >= 2, $"the lemma must split into several parts, got {run.Work.Count}");
+      var failures = run.Failures.Values.ToList();
+      Assert.Equal(run.Work.Count, failures.Count);
+      Assert.Equal(VerificationOutcome.Cancelled, failures[0].Outcome);
+      Assert.Equal(VerificationOutcome.ToolError, failures[^1].Outcome);
+      Assert.Equal(1, heldEvents);
+      Assert.Same(verifier.ToolError, error);
+      Assert.False(run.IsVerified);
+      Assert.True(compilation.Reporter.ErrorCount > 0);
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  // Every part but the last is cancelled before its result. The last waits until the others are
+  // recorded as failed, then fails with a tool error.
+  private sealed class CancelThenErrorVerifier(Func<bool> othersFailed) : IProgramVerifier {
+    private readonly DafnyProgramVerifier inner = new(NullLogger<DafnyProgramVerifier>.Instance);
+    public Exception ToolError { get; } = new InvalidOperationException("tool error after a cancelled part");
+    public async Task<ModuleVerificationPreparation> GetVerificationTasksAsync(VerificationPreparationRequest request,
+      ResolutionResult resolution, ModuleDefinition moduleDefinition, CancellationToken cancellationToken) {
+      var result = await inner.GetVerificationTasksAsync(request, resolution, moduleDefinition, cancellationToken);
+      var work = result.Preparation.GetWorkOrThrow().ToList();
+      return result with {
+        Preparation = VerificationPreparation.Ready(work.Select((w, i) => (IVerificationWork)new ScriptedWork(w, i == work.Count - 1, this)))
+      };
+    }
+
+    private sealed class ScriptedWork(IVerificationWork inner, bool last, CancelThenErrorVerifier owner) : IVerificationWork {
+      public VerificationSource Source => inner.Source;
+      public IVerificationPayload? Payload => inner.Payload;
+      public IReadOnlyList<Microsoft.Dafny.Function> HiddenFunctions => inner.HiddenFunctions;
+      public VerificationWorkStatus CacheStatus => new VerificationWorkStale();
+      public bool IsIdle => true;
+      public IVerificationWork FromSeed(int seed) => new ScriptedWork(inner.FromSeed(seed), last, owner);
+      public IObservable<VerificationWorkStatus>? TryRun() => TryRunForScheduling();
+      public IObservable<VerificationWorkStatus>? TryRunForScheduling() => last
+        ? Observable.Return<VerificationWorkStatus>(new VerificationWorkRunning()).Concat(Observable.FromAsync<VerificationWorkStatus>(async () => {
+          for (var i = 0; i < 3000 && !owner.OthersFailed; i++) { await Task.Delay(10); }
+          throw owner.ToolError;
+        }))
+        : Observable.Return<VerificationWorkStatus>(new VerificationWorkRunning())
+          .Concat(Observable.Throw<VerificationWorkStatus>(new VerificationWorkCancelledException()));
+      public void Cancel() { }
+    }
+
+    private bool OthersFailed => othersFailed();
+  }
+
+  private sealed class CancelledWorkVerifier : IProgramVerifier {
+    private readonly DafnyProgramVerifier inner = new(NullLogger<DafnyProgramVerifier>.Instance);
+    public async Task<ModuleVerificationPreparation> GetVerificationTasksAsync(VerificationPreparationRequest request,
+      ResolutionResult resolution, ModuleDefinition moduleDefinition, CancellationToken cancellationToken) {
+      var result = await inner.GetVerificationTasksAsync(request, resolution, moduleDefinition, cancellationToken);
+      return result with { Preparation = VerificationPreparation.Ready(result.Preparation.GetWorkOrThrow().Select(w => new CancelledWork(w))) };
+    }
+
+    private sealed class CancelledWork(IVerificationWork inner) : IVerificationWork {
+      public VerificationSource Source => inner.Source;
+      public IVerificationPayload? Payload => inner.Payload;
+      public IReadOnlyList<Microsoft.Dafny.Function> HiddenFunctions => inner.HiddenFunctions;
+      public VerificationWorkStatus CacheStatus => new VerificationWorkStale();
+      public bool IsIdle => true;
+      public IVerificationWork FromSeed(int seed) => new CancelledWork(inner.FromSeed(seed));
+      public IObservable<VerificationWorkStatus>? TryRun() => TryRunForScheduling();
+      public IObservable<VerificationWorkStatus>? TryRunForScheduling() =>
+        Observable.Return<VerificationWorkStatus>(new VerificationWorkRunning())
+          .Concat(Observable.Throw<VerificationWorkStatus>(new VerificationWorkCancelledException()));
+      public void Cancel() { }
+    }
+  }
+
   // Retain native publication. With EmitLateError the stream is left open so an older request can
   // fail while a new request for the same source identities is starting; otherwise it closes normally.
   private sealed class RetainedResultVerifier : IProgramVerifier {

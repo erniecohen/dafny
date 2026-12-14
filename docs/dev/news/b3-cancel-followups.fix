@@ -1,0 +1,1 @@
+A cancel that reaches a native verification run just as it starts is no longer reported as an internal error. The command line no longer waits indefinitely for a verification part that was cancelled before producing a result; it reports an error for that symbol instead.

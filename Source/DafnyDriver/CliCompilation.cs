@@ -201,6 +201,17 @@ public class CliCompilation {
         if (started.Run.IsComplete) {
           canVerifyResult.Finished.TrySetResult();
         }
+        // A cancelled work item publishes neither a result nor a VerificationException, so a wait
+        // on events alone could hang. Settle on the run's audit when it records a failure. A tool error
+        // outranks a cancellation, whichever was recorded first: it is an internal error, not a skip.
+        var run = started.Run;
+        _ = run.AuditCompletion.ContinueWith(_ => {
+          var failures = run.Failures.Values;
+          var failure = failures.FirstOrDefault(f => f.Outcome != VerificationOutcome.Cancelled) ?? failures.FirstOrDefault();
+          if (ReferenceEquals(canVerifyResult.Run, run) && failure != null) {
+            canVerifyResult.Finished.TrySetException(failure.Exception);
+          }
+        }, TaskScheduler.Default);
       }
       if (ev is InternalCompilationException internalCompilationException) {
         var states = currentModuleSlot.Value is { } slot
@@ -370,6 +381,14 @@ public class CliCompilation {
             throw; // Abort a batch before a later request can use an unhealthy solver session.
           }
           yield break;
+        } catch (VerificationWorkCancelledException) when (!Compilation.CancellationToken.IsCancellationRequested) {
+          // A part of this symbol was cancelled before its result, without the run being cancelled.
+          // It must not count as verified.
+          Compilation.Reporter.Error(MessageSource.Verifier, ResolutionErrors.ErrorId.none, canVerify.Origin,
+            $"Verification of {canVerify.FullDafnyName} was cancelled before it produced a result");
+          if (repeatVerification) {
+            throw;
+          }
         } catch (OperationCanceledException) {
           if (repeatVerification) {
             throw;
@@ -535,6 +554,14 @@ public class CliCompilation {
               throw; // Abort a batch before a later request can use an unhealthy solver session.
             }
             yield break;
+          } catch (VerificationWorkCancelledException) when (!Compilation.CancellationToken.IsCancellationRequested) {
+            // A part of this symbol was cancelled before its result, without the run being cancelled.
+            // It must not count as verified.
+            Compilation.Reporter.Error(MessageSource.Verifier, ResolutionErrors.ErrorId.none, canVerify.Origin,
+              $"Verification of {canVerify.FullDafnyName} was cancelled before it produced a result");
+            if (repeatVerification) {
+              throw;
+            }
           } catch (OperationCanceledException) {
             if (repeatVerification) {
               throw;
