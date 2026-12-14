@@ -1,0 +1,4251 @@
+{
+ "cases": [
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "control"
+   ],
+   "id": "int-bool-control",
+   "implementations": [
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "AbsFalse (correctness)",
+     "native": "failed",
+     "symbol": "AbsFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "AbsTrue (correctness)",
+     "native": "verified",
+     "symbol": "AbsTrue",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "AssertFalse (correctness)",
+     "native": "failed",
+     "symbol": "AssertFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-impl",
+     "name": "LoopFalse (correctness)",
+     "native": "failed",
+     "symbol": "LoopFalse",
+     "unsupported": "the implementation contains a WhileCmd"
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-impl",
+     "name": "LoopTrue (correctness)",
+     "native": "verified",
+     "symbol": "LoopTrue",
+     "unsupported": "the implementation contains a WhileCmd"
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "agree",
+     "location": "int-bool-control.dfy(10,0)",
+     "owner": null,
+     "reason": null
+    },
+    {
+     "class": "agree",
+     "location": "int-bool-control.dfy(16,2)",
+     "owner": null,
+     "reason": null
+    },
+    {
+     "class": "owner-unsupported",
+     "location": "int-bool-control.dfy(35,0)",
+     "owner": null,
+     "reason": null
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/int-bool-control.dfy",
+   "source": "pair",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "boxing",
+    "generic"
+   ],
+   "id": "guarded-boxing",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "BoxDatatypeFalse (correctness)",
+     "native": "failed",
+     "symbol": "BoxDatatypeFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "BoxFalse (correctness)",
+     "native": "failed",
+     "symbol": "BoxFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "BoxTrue (correctness)",
+     "native": "verified",
+     "symbol": "BoxTrue",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "guarded-boxing.dfy(13,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "guarded-boxing.dfy(17,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/guarded-boxing.dfy",
+   "source": "pair",
+   "undecided": {
+    "guarded-boxing.dfy(13,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "guarded-boxing.dfy(17,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "guarded-boxing.dfy(7,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "guarded-boxing.dfy(8,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "guarded-boxing.dfy(9,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map",
+    "cardinality"
+   ],
+   "id": "map-glue",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "IMapFalse (correctness)",
+     "native": "failed",
+     "symbol": "IMapFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "MapFalse (correctness)",
+     "native": "failed",
+     "symbol": "MapFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "MapTrue (correctness)",
+     "native": "verified",
+     "symbol": "MapTrue",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "map-glue.dfy(14,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "map-glue.dfy(19,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/map-glue.dfy",
+   "source": "pair",
+   "undecided": {
+    "map-glue.dfy(14,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(14,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(19,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(19,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(4,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(4,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(5,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(7,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(7,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(7,25)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(7,29)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "map-glue.dfy(8,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [
+    "tuples.dfy(6,11)",
+    "tuples.dfy(6,19)"
+   ],
+   "categories": [
+    "tuple",
+    "boxing",
+    "generic"
+   ],
+   "id": "tuples",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "SwapFalse (correctness)",
+     "native": "failed",
+     "symbol": "SwapFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "TupleFalse (correctness)",
+     "native": "failed",
+     "symbol": "TupleFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "b3-weaker",
+     "name": "TupleTrue (correctness)",
+     "native": "verified",
+     "symbol": "TupleTrue",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "tuples.dfy(11,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "tuples.dfy(17,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/tuples.dfy",
+   "source": "pair",
+   "undecided": {
+    "tuples.dfy(11,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "tuples.dfy(17,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "tuples.dfy(4,13)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "tuples.dfy(4,23)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "cardinality",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "CardTrue (correctness)",
+     "native": "verified",
+     "symbol": "CardTrue",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "SeqCardFalse (correctness)",
+     "native": "failed",
+     "symbol": "SeqCardFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "SetCardFalse (correctness)",
+     "native": "failed",
+     "symbol": "SetCardFalse",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "cardinality.dfy(10,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "cardinality.dfy(14,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/cardinality.dfy",
+   "source": "pair",
+   "undecided": {
+    "cardinality.dfy(10,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "cardinality.dfy(14,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "cardinality.dfy(3,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "cardinality.dfy(4,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "cardinality.dfy(5,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "cardinality.dfy(6,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "generic",
+    "boxing"
+   ],
+   "id": "generic-source",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "AppendFalse (correctness)",
+     "native": "failed",
+     "symbol": "AppendFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "AppendTrue (correctness)",
+     "native": "verified",
+     "symbol": "AppendTrue",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "AppendTrue (well-formedness)",
+     "native": "verified",
+     "symbol": "AppendTrue",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Length (well-formedness)",
+     "native": "verified",
+     "symbol": "Length",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "LengthFalse (correctness)",
+     "native": "failed",
+     "symbol": "LengthFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "LengthTrue (correctness)",
+     "native": "verified",
+     "symbol": "LengthTrue",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "generic-source.dfy(17,0)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "generic-source.dfy(24,39)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/generic-source.dfy",
+   "source": "pair",
+   "undecided": {
+    "generic-source.dfy(12,19)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "generic-source.dfy(13,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "generic-source.dfy(17,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "generic-source.dfy(20,30)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "generic-source.dfy(24,39)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "generic-source.dfy(6,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "generic-source.dfy(7,23)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "generic-source.dfy(7,31)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "nested",
+    "cardinality"
+   ],
+   "id": "nested-binders",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "ComprehensionFalse (correctness)",
+     "native": "failed",
+     "symbol": "ComprehensionFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "NestedFalse (correctness)",
+     "native": "failed",
+     "symbol": "NestedFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "NestedTrue (correctness)",
+     "native": "verified",
+     "symbol": "NestedTrue",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "nested-binders.dfy(14,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "agree",
+     "location": "nested-binders.dfy(9,2)",
+     "owner": null,
+     "reason": null
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/nested-binders.dfy",
+   "source": "pair",
+   "undecided": {
+    "nested-binders.dfy(14,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "nested-binders.dfy(5,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "lambda-state",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "CaptureFalse (correctness)",
+     "native": "failed",
+     "symbol": "CaptureFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "CaptureTrue (correctness)",
+     "native": "verified",
+     "symbol": "CaptureTrue",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "HigherOrderFalse (correctness)",
+     "native": "failed",
+     "symbol": "HigherOrderFalse",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "HigherOrderTrue (correctness)",
+     "native": "verified",
+     "symbol": "HigherOrderTrue",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "lambda-state.dfy(13,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "lambda-state.dfy(27,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "docs/dev/b3/acceptance/programs/lambda-state.dfy",
+   "source": "pair",
+   "undecided": {
+    "lambda-state.dfy(13,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "lambda-state.dfy(20,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "lambda-state.dfy(27,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "lambda-state.dfy(6,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map",
+    "cardinality"
+   ],
+   "id": "git-issue-284-map",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "IsetEquality (correctness)",
+     "native": "verified",
+     "symbol": "IsetEquality",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "IsetNegative (correctness)",
+     "native": "failed",
+     "symbol": "IsetNegative",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "agree",
+     "location": "git-issue-284-map.dfy(17,2)",
+     "owner": null,
+     "reason": null
+    }
+   ],
+   "options": [
+    "--general-traits=datatype",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--type-system-refresh:false",
+    "--general-newtypes:false",
+    "--legacy-noncanonical-map-payloads:false"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-284-map.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-284-map.dfy(13,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-284-map.dfy(16,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map"
+   ],
+   "id": "bug73",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "L (correctness)",
+     "native": "failed",
+     "symbol": "L",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "L2 (correctness)",
+     "native": "failed",
+     "symbol": "L2",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "Bug73.dfy(13,13)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "Bug73.dfy(7,13)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug73.dfy",
+   "source": "regression",
+   "undecided": {
+    "Bug73.dfy(13,13)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug73.dfy(7,13)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map"
+   ],
+   "id": "git-issue75",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "L1 (correctness)",
+     "native": "verified",
+     "symbol": "L1",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "L2 (correctness)",
+     "native": "verified",
+     "symbol": "L2",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "t (well-formedness)",
+     "native": "verified",
+     "symbol": "t",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue75.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue75.dfy(17,34)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map"
+   ],
+   "id": "git-issue-6537",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "IMapItems (correctness)",
+     "native": "verified",
+     "symbol": "IMapItems",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "MapItems (correctness)",
+     "native": "verified",
+     "symbol": "MapItems",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-6537.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-6537.dfy(11,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6537.dfy(15,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "map"
+   ],
+   "id": "git-issue-4394",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "newT (well-formedness)",
+     "native": "verified",
+     "symbol": "newT",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--general-traits=datatype",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--type-system-refresh=false",
+    "--general-newtypes=false"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4394.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map",
+    "tuple",
+    "cardinality"
+   ],
+   "id": "boogie-issue-1168",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "ArrayOfSubsetType (correctness)",
+     "native": "verified",
+     "symbol": "ArrayOfSubsetType",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "FieldOfSubsetType (correctness)",
+     "native": "verified",
+     "symbol": "FieldOfSubsetType",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "MapOfSubsetType (correctness)",
+     "native": "verified",
+     "symbol": "MapOfSubsetType",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "SeqOfSubsetType (correctness)",
+     "native": "verified",
+     "symbol": "SeqOfSubsetType",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Six (well-formedness)",
+     "native": "verified",
+     "symbol": "Six",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "SuchThatInASet (correctness)",
+     "native": "verified",
+     "symbol": "SuchThatInASet",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/boogie-issue-1168.dfy",
+   "source": "regression",
+   "undecided": {
+    "boogie-issue-1168.dfy(19,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(19,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(19,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(25,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(25,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(31,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(31,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(40,16)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(40,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(46,8)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "boogie-issue-1168.dfy(49,4)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map",
+    "tuple"
+   ],
+   "id": "ironclad-map-trigger",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "HashtableAgreement (correctness)",
+     "native": "verified",
+     "symbol": "HashtableAgreement",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/triggers/auto-triggers-fix-an-issue-listed-in-the-ironclad-notebook.dfy",
+   "source": "regression",
+   "undecided": {
+    "auto-triggers-fix-an-issue-listed-in-the-ironclad-notebook.dfy(22,4)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "map",
+    "generic"
+   ],
+   "id": "bug162",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "bar (correctness)",
+     "native": "verified",
+     "symbol": "bar",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--relax-definite-assignment"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug162.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [
+    "git-issue-3059.dfy(40,0)"
+   ],
+   "categories": [
+    "map",
+    "cardinality",
+    "generic"
+   ],
+   "id": "git-issue-3059",
+   "implementations": [
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "AddInMap0_Proxy_Rejects (correctness)",
+     "native": "failed",
+     "symbol": "AddInMap0_Proxy_Rejects",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "AddInMap0_Rejects (well-formedness)",
+     "native": "failed",
+     "symbol": "AddInMap0_Rejects",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "ReplaceInMultiset2_Accepts (well-formedness)",
+     "native": "verified",
+     "symbol": "ReplaceInMultiset2_Accepts",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "ReplaceInMultiset2_Rejects (well-formedness)",
+     "native": "failed",
+     "symbol": "ReplaceInMultiset2_Rejects",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "ReplaceInSeq0_Accepts (well-formedness)",
+     "native": "verified",
+     "symbol": "ReplaceInSeq0_Accepts",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "ReplaceInSeq0_Rejects (well-formedness)",
+     "native": "failed",
+     "symbol": "ReplaceInSeq0_Rejects",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "map0 (well-formedness)",
+     "native": "verified",
+     "symbol": "map0",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "multiset2 (well-formedness)",
+     "native": "verified",
+     "symbol": "multiset2",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "seq0 (well-formedness)",
+     "native": "verified",
+     "symbol": "seq0",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "agree",
+     "location": "git-issue-3059.dfy(12,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "agree",
+     "location": "git-issue-3059.dfy(28,3)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue-3059.dfy(43,8)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "agree",
+     "location": "git-issue-3059.dfy(68,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--relax-definite-assignment"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3059.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-3059.dfy(10,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(11,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(11,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(12,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(18,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(19,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(19,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(23,49)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(23,5)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(28,3)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(4,5)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(43,8)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(67,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(68,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3059.dfy(74,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "tuple"
+   ],
+   "id": "bug168",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Crash (well-formedness)",
+     "native": "failed",
+     "symbol": "Crash",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Crash2 (well-formedness)",
+     "native": "verified",
+     "symbol": "Crash2",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Crash3 (well-formedness)",
+     "native": "verified",
+     "symbol": "Crash3",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "Bug168.dfy(10,14)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug168.dfy",
+   "source": "regression",
+   "undecided": {
+    "Bug168.dfy(10,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(10,26)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "Bug168.dfy(10,6)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(13,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "Bug168.dfy(15,16)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(15,27)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(17,24)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "Bug168.dfy(17,6)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(20,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "Bug168.dfy(21,26)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(22,16)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(22,27)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(24,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(24,26)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "Bug168.dfy(24,6)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(6,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "Bug168.dfy(8,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "Bug168.dfy(8,26)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "tuple",
+    "lambda"
+   ],
+   "id": "git-issue-4000",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Gas.MatchIsCorrect (correctness)",
+     "native": "verified",
+     "symbol": "Gas.MatchIsCorrect",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Gas.STATICCALL (well-formedness)",
+     "native": "verified",
+     "symbol": "Gas.STATICCALL",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Gas.f (well-formedness)",
+     "native": "verified",
+     "symbol": "Gas.f",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4000.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-4000.dfy(15,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "tuple"
+   ],
+   "id": "git-issue-276r",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b0 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b0",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b1 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b1",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b10 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b10",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b11 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b11",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b12 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b12",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b13 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b13",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b14 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b14",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b15 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b15",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b16 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b16",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b2 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b2",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b3 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b3",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b4 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b4",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b5 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b5",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b6 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b6",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b7 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b7",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b8 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b8",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main.b9 (well-formedness)",
+     "native": "verified",
+     "symbol": "Main.b9",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--general-traits=datatype",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--type-system-refresh=false",
+    "--general-newtypes=false"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-276r.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-276r.dfy(10,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(10,43)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(11,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(11,41)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(12,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(12,40)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(13,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(13,49)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(14,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(15,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(16,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(16,42)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(17,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(18,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(19,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(20,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(21,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(22,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(6,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(6,38)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(7,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(7,38)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(8,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(8,38)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(9,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(9,32)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-276r.dfy(9,38)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue147",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "CallFoo (correctness)",
+     "native": "verified",
+     "symbol": "CallFoo",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Foo (correctness)",
+     "native": "failed",
+     "symbol": "Foo",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Foo (well-formedness)",
+     "native": "verified",
+     "symbol": "Foo",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue147.dfy(7,0)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue147.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue147.dfy(13,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "precondition"
+    },
+    "git-issue147.dfy(6,13)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue147.dfy(6,21)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue147.dfy(7,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue-2211",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "M (correctness)",
+     "native": "failed",
+     "symbol": "M",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "M (well-formedness)",
+     "native": "verified",
+     "symbol": "M",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Q (well-formedness)",
+     "native": "verified",
+     "symbol": "Q",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue-2211.dfy(17,0)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2211.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-2211.dfy(10,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-2211.dfy(14,42)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-2211.dfy(17,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-2211.dfy(9,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue-2211a",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "M (correctness)",
+     "native": "failed",
+     "symbol": "M",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "M (well-formedness)",
+     "native": "verified",
+     "symbol": "M",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Q (well-formedness)",
+     "native": "verified",
+     "symbol": "Q",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue-2211a.dfy(18,0)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2211a.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-2211a.dfy(10,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-2211a.dfy(11,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-2211a.dfy(15,42)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-2211a.dfy(15,54)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-2211a.dfy(15,66)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-2211a.dfy(18,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue-4724",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "TakeThis (correctness)",
+     "native": "failed",
+     "symbol": "TakeThis",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "TakeThis (well-formedness)",
+     "native": "verified",
+     "symbol": "TakeThis",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "seq31 (well-formedness)",
+     "native": "verified",
+     "symbol": "seq31",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue-4724.dfy(8,10)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4724.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-4724.dfy(4,5)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-4724.dfy(6,33)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-4724.dfy(8,10)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue98",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "One.StateNextSeq (well-formedness)",
+     "native": "verified",
+     "symbol": "One.StateNextSeq",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--disable-nonlinear-arithmetic"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue98.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue98.dfy(13,57)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue98.dfy(13,66)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue98.dfy(13,80)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [
+    "git-issue-6531.dfy(31,36)"
+   ],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue-6531",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Bad (correctness)",
+     "native": "failed",
+     "symbol": "Bad",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Bad (well-formedness)",
+     "native": "verified",
+     "symbol": "Bad",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "b3-weaker",
+     "name": "Contradiction (correctness)",
+     "native": "verified",
+     "symbol": "Contradiction",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "F (well-formedness)",
+     "native": "verified",
+     "symbol": "F",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "G (well-formedness)",
+     "native": "verified",
+     "symbol": "G",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue-6531.dfy(25,0)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-6531.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-6531.dfy(14,44)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(14,55)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(18,33)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(18,45)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(18,48)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(24,18)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(25,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-6531.dfy(27,23)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(32,13)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(32,5)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "precondition"
+    },
+    "git-issue-6531.dfy(33,18)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(33,22)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(33,33)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6531.dfy(33,48)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue-3358",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "warningTriggerTest (well-formedness)",
+     "native": "verified",
+     "symbol": "warningTriggerTest",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3358.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-3358.dfy(6,45)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3358.dfy(6,61)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3358.dfy(6,65)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "generic",
+    "boxing"
+   ],
+   "id": "git-issue-4202",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Main (correctness)",
+     "native": "verified",
+     "symbol": "Main",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4202.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-4202.dfy(15,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "generic",
+    "boxing"
+   ],
+   "id": "git-issue-757",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "M.A.New (correctness)",
+     "native": "verified",
+     "symbol": "M.A.New",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "M2.test (correctness)",
+     "native": "verified",
+     "symbol": "M2.test",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-757.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "generic",
+    "boxing"
+   ],
+   "id": "git-issue-3995",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Animal.depends_on_iam_opaque (well-formedness)",
+     "native": "verified",
+     "symbol": "Animal.depends_on_iam_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Animal.depends_on_not_opaque (well-formedness)",
+     "native": "verified",
+     "symbol": "Animal.depends_on_not_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "C.MyMethod (override check)",
+     "native": "verified",
+     "symbol": "C.MyMethod",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "C.Valid (override check)",
+     "native": "verified",
+     "symbol": "C.Valid",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "CC.Valid (override check)",
+     "native": "verified",
+     "symbol": "CC.Valid",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "CC.Valid (well-formedness)",
+     "native": "verified",
+     "symbol": "CC.Valid",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Cat.depends_on_iam_opaque (override check)",
+     "native": "verified",
+     "symbol": "Cat.depends_on_iam_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Cat.depends_on_iam_opaque (well-formedness)",
+     "native": "verified",
+     "symbol": "Cat.depends_on_iam_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Cat.depends_on_not_opaque (override check)",
+     "native": "verified",
+     "symbol": "Cat.depends_on_not_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Cat.depends_on_not_opaque (well-formedness)",
+     "native": "verified",
+     "symbol": "Cat.depends_on_not_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Cat.iam_opaque (override check)",
+     "native": "verified",
+     "symbol": "Cat.iam_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Cat.iam_opaque (well-formedness)",
+     "native": "verified",
+     "symbol": "Cat.iam_opaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Cat.not_opaque (override check)",
+     "native": "verified",
+     "symbol": "Cat.not_opaque",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3995.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-3995.dfy(10,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-3995.dfy(15,23)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3995.dfy(16,23)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3995.dfy(20,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3995.dfy(21,35)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-3995.dfy(22,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3995.dfy(23,56)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-3995.dfy(32,22)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3995.dfy(33,9)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3995.dfy(45,19)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3995.dfy(8,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [
+    "git-issue-4224.dfy(42,4)"
+   ],
+   "categories": [
+    "generic",
+    "boxing"
+   ],
+   "id": "git-issue-4224",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Client.Different (correctness)",
+     "native": "failed",
+     "symbol": "Client.Different",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "b3-weaker",
+     "name": "Contradiction.Main (correctness)",
+     "native": "verified",
+     "symbol": "Contradiction.Main",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue-4224.dfy(22,2)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--general-traits=datatype",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--type-system-refresh=false",
+    "--general-newtypes=false"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4224.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-4224.dfy(22,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    }
+   }
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "generic"
+   ],
+   "id": "git-issue-944",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "MyClass.M (correctness)",
+     "native": "verified",
+     "symbol": "MyClass.M",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--relax-definite-assignment"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-944.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "generic"
+   ],
+   "id": "git-issue-945",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "B.M (correctness)",
+     "native": "verified",
+     "symbol": "B.M",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--relax-definite-assignment"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-945.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "git-issue-3411",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Test (correctness)",
+     "native": "verified",
+     "symbol": "Test",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3411.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-3411.dfy(5,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3411.dfy(5,26)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3411.dfy(5,9)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3411.dfy(6,18)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3411.dfy(6,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3411.dfy(6,9)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "github-issue-3797",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "M (correctness)",
+     "native": "verified",
+     "symbol": "M",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "uint16 (well-formedness)",
+     "native": "verified",
+     "symbol": "uint16",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-3797.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "github-issue-4017",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Crash (well-formedness)",
+     "native": "verified",
+     "symbol": "Crash",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-4017.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "git-issue-3719",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "inc (well-formedness)",
+     "native": "verified",
+     "symbol": "inc",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "one (well-formedness)",
+     "native": "verified",
+     "symbol": "one",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "test (correctness)",
+     "native": "failed",
+     "symbol": "test",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "test2 (correctness)",
+     "native": "verified",
+     "symbol": "test2",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue-3719.dfy(12,18)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--allow-axioms"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3719.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-3719.dfy(12,18)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3719.dfy(12,29)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3719.dfy(17,18)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3719.dfy(17,29)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3719.dfy(4,37)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-3719.dfy(9,25)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [
+    "git-issue-3792.dfy(10,41)"
+   ],
+   "categories": [
+    "lambda",
+    "generic"
+   ],
+   "id": "git-issue-3792",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "ImapSimulator (well-formedness)",
+     "native": "verified",
+     "symbol": "ImapSimulator",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "b3-weaker",
+     "name": "ImapSimulator_.Valid (well-formedness)",
+     "native": "verified",
+     "symbol": "ImapSimulator_.Valid",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3792.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-3792.dfy(16,22)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "hofs-consequence",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Check (correctness)",
+     "native": "verified",
+     "symbol": "Check",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Nat (well-formedness)",
+     "native": "verified",
+     "symbol": "Nat",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--relax-definite-assignment",
+    "--allow-axioms"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/hofs/Consequence.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "git-issue-1992",
+   "implementations": [
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "foo (well-formedness)",
+     "native": "failed",
+     "symbol": "foo",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "agree",
+     "location": "git-issue-1992.dfy(5,2)",
+     "owner": null,
+     "reason": null
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-1992.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda",
+    "boxing"
+   ],
+   "id": "asis-verify",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "CompareRegression (correctness)",
+     "native": "failed",
+     "symbol": "CompareRegression",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "ImplicitConversions (correctness)",
+     "native": "failed",
+     "symbol": "ImplicitConversions",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Test0 (correctness)",
+     "native": "verified",
+     "symbol": "Test0",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Test1 (correctness)",
+     "native": "verified",
+     "symbol": "Test1",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "pos (well-formedness)",
+     "native": "verified",
+     "symbol": "pos",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "AsIs-Verify.dfy(14,13)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    },
+    {
+     "class": "b3-unsupported",
+     "location": "AsIs-Verify.dfy(9,24)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/AsIs-Verify.dfy",
+   "source": "regression",
+   "undecided": {
+    "AsIs-Verify.dfy(14,13)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "AsIs-Verify.dfy(25,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "AsIs-Verify.dfy(31,11)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "AsIs-Verify.dfy(9,24)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda"
+   ],
+   "id": "git-issue-3804c",
+   "implementations": [
+    {
+     "b3": "failed",
+     "class": "agree-failed",
+     "name": "Test (well-formedness)",
+     "native": "failed",
+     "symbol": "Test",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "agree",
+     "location": "git-issue-3804c.dfy(15,8)",
+     "owner": null,
+     "reason": null
+    },
+    {
+     "class": "agree",
+     "location": "git-issue-3804c.dfy(20,8)",
+     "owner": null,
+     "reason": null
+    }
+   ],
+   "options": [
+    "--general-traits=datatype",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--type-system-refresh=false",
+    "--general-newtypes=false"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3804c.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "map",
+    "tuple",
+    "cardinality"
+   ],
+   "id": "git-issue63",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "GlobalUpdate (well-formedness)",
+     "native": "verified",
+     "symbol": "GlobalUpdate",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "GlobalWord (well-formedness)",
+     "native": "verified",
+     "symbol": "GlobalWord",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "ValidGlobalStateOpaque (well-formedness)",
+     "native": "verified",
+     "symbol": "ValidGlobalStateOpaque",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "sp_update_reg (well-formedness)",
+     "native": "verified",
+     "symbol": "sp_update_reg",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "test (correctness)",
+     "native": "verified",
+     "symbol": "test",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "test2 (correctness)",
+     "native": "verified",
+     "symbol": "test2",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--relax-definite-assignment",
+    "--allow-axioms"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue63.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue63.dfy(10,60)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(17,6)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(17,9)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(20,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue63.dfy(22,47)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(25,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(25,18)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(25,6)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue63.dfy(34,30)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(41,27)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(42,16)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(42,25)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(52,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue63.dfy(54,39)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(57,14)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(57,6)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue63.dfy(68,26)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue63.dfy(68,42)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 0,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda",
+    "tuple",
+    "cardinality"
+   ],
+   "id": "github-issue-3658",
+   "implementations": [
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Foo (correctness)",
+     "native": "verified",
+     "symbol": "Foo",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "mmm (correctness)",
+     "native": "verified",
+     "symbol": "mmm",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-3658.dfy",
+   "source": "regression",
+   "undecided": {}
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda",
+    "tuple",
+    "cardinality",
+    "nested"
+   ],
+   "id": "git-issue-6158",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-impl",
+     "name": "MMM (correctness)",
+     "native": "failed",
+     "symbol": "MMM",
+     "unsupported": "the implementation contains a WhileCmd"
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "lsb (well-formedness)",
+     "native": "verified",
+     "symbol": "lsb",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "sum (well-formedness)",
+     "native": "verified",
+     "symbol": "sum",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "owner-unsupported",
+     "location": "git-issue-6158.dfy(40,14)",
+     "owner": null,
+     "reason": null
+    },
+    {
+     "class": "owner-unsupported",
+     "location": "git-issue-6158.dfy(45,24)",
+     "owner": null,
+     "reason": null
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/wishlist/git-issue-6158.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-6158.dfy(15,9)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-6158.dfy(19,21)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-6158.dfy(19,30)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-6158.dfy(19,38)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6158.dfy(24,27)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6158.dfy(24,36)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue-6158.dfy(24,38)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [
+    "InSetComprehension.dfy(25,0)",
+    "InSetComprehension.dfy(7,0)"
+   ],
+   "categories": [
+    "lambda",
+    "cardinality",
+    "generic",
+    "nested"
+   ],
+   "id": "in-set-comprehension",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Container.Add (correctness)",
+     "native": "verified",
+     "symbol": "Container.Add",
+     "unsupported": null
+    },
+    {
+     "b3": "verified",
+     "class": "agree-verified",
+     "name": "Even (well-formedness)",
+     "native": "verified",
+     "symbol": "Even",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "IntContainer.Add (correctness)",
+     "native": "verified",
+     "symbol": "IntContainer.Add",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "b3-weaker",
+     "name": "Tests (correctness)",
+     "native": "verified",
+     "symbol": "Tests",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Tests (well-formedness)",
+     "native": "verified",
+     "symbol": "Tests",
+     "unsupported": null
+    },
+    {
+     "b3": "failed",
+     "class": "b3-weaker",
+     "name": "TestsWhereTriggersMatter (correctness)",
+     "native": "verified",
+     "symbol": "TestsWhereTriggersMatter",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "TestsWhereTriggersMatter (well-formedness)",
+     "native": "verified",
+     "symbol": "TestsWhereTriggersMatter",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "UnboxedBoundVariables (correctness)",
+     "native": "verified",
+     "symbol": "UnboxedBoundVariables",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/InSetComprehension.dfy",
+   "source": "regression",
+   "undecided": {
+    "InSetComprehension.dfy(23,27)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(5,27)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(54,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "InSetComprehension.dfy(55,4)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(56,4)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(68,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "InSetComprehension.dfy(69,4)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(70,4)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(79,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(82,42)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "InSetComprehension.dfy(83,4)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "lambda",
+    "cardinality"
+   ],
+   "id": "github-issue-4144",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "EmptySet.m (well-formedness)",
+     "native": "verified",
+     "symbol": "EmptySet.m",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "EmptySet.m' (well-formedness)",
+     "native": "verified",
+     "symbol": "EmptySet.m'",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-4144.dfy",
+   "source": "regression",
+   "undecided": {
+    "github-issue-4144.dfy(36,13)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "github-issue-4144.dfy(36,8)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "github-issue-4144.dfy(43,33)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "git-issue-697h",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "substring (well-formedness)",
+     "native": "verified",
+     "symbol": "substring",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-impl",
+     "name": "test (correctness)",
+     "native": "verified",
+     "symbol": "test",
+     "unsupported": "the implementation contains a WhileCmd"
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "testf (well-formedness)",
+     "native": "verified",
+     "symbol": "testf",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--relax-definite-assignment"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-697h.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue-697h.dfy(30,15)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-697h.dfy(34,2)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue-697h.dfy(6,5)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "cardinality"
+   ],
+   "id": "bug166",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "test (well-formedness)",
+     "native": "verified",
+     "symbol": "test",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 0,
+   "obligations": [],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120",
+    "--disable-nonlinear-arithmetic",
+    "--allow-axioms"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug166.dfy",
+   "source": "regression",
+   "undecided": {
+    "Bug166.dfy(8,44)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  },
+  {
+   "b3_exit": 4,
+   "b3_only_failures": [],
+   "categories": [
+    "tuple",
+    "generic",
+    "boxing"
+   ],
+   "id": "git-issue129",
+   "implementations": [
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "Bar (correctness)",
+     "native": "verified",
+     "symbol": "Bar",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "BarPoint (correctness)",
+     "native": "verified",
+     "symbol": "BarPoint",
+     "unsupported": null
+    },
+    {
+     "b3": "unsupported",
+     "class": "unsupported-obligations",
+     "name": "UseOption (correctness)",
+     "native": "failed",
+     "symbol": "UseOption",
+     "unsupported": null
+    }
+   ],
+   "native_exit": 4,
+   "obligations": [
+    {
+     "class": "b3-unsupported",
+     "location": "git-issue129.dfy(35,8)",
+     "owner": null,
+     "reason": "its condition is outside the supported fragment"
+    }
+   ],
+   "options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+   ],
+   "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue129.dfy",
+   "source": "regression",
+   "undecided": {
+    "git-issue129.dfy(11,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue129.dfy(24,0)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "postcondition"
+    },
+    "git-issue129.dfy(33,8)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    },
+    "git-issue129.dfy(35,8)": {
+     "outcome": "Unsupported",
+     "reason": "its condition is outside the supported fragment",
+     "what": "assertion"
+    }
+   }
+  }
+ ],
+ "summary": {
+  "alarms": [],
+  "b3_only_failures": 8,
+  "cases": 50,
+  "compared": 50,
+  "errors": [],
+  "implementations": {
+   "ALARM": 0,
+   "agree-failed": 10,
+   "agree-verified": 24,
+   "b3-stronger": 0,
+   "b3-undecided": 0,
+   "b3-weaker": 6,
+   "missing": 0,
+   "native-undecided": 0,
+   "unsupported-impl": 4,
+   "unsupported-obligations": 122
+  },
+  "native_failed_obligations": {
+   "ALARM": 0,
+   "agree": 10,
+   "b3-undecided": 0,
+   "b3-unsupported": 27,
+   "owner-unsupported": 3,
+   "unresolved": 0
+  },
+  "unsupported_reasons": {
+   "obligation: its condition is outside the supported fragment": 235,
+   "the implementation contains a WhileCmd": 4
+  }
+ }
+}
