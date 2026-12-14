@@ -1,0 +1,4 @@
+The experimental B3 worker (Source/DafnyB3.Worker), invoked only explicitly, now
+verifies one B3 procedure with the checked B3 snapshot, through the hardened solver
+session, and returns a fail-closed structured result. No Dafny program is lowered to
+B3, and no option or default changes.

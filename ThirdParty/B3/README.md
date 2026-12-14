@@ -9,11 +9,15 @@ and patched SHA-256, and the complete patch list.
 
 The snapshot includes all 36 Dafny source files, the C# native I/O adapter,
 and all 42 upstream examples with their expected output. Other native targets,
-upstream build scripts and reference documentation are omitted. No compiler,
-build target, CI workflow, default option or backend registration consumes this
-directory. The commands below are explicit developer checks. This is the proof
-repair milestone for [issue 119](https://github.com/erniecohen/dafny/issues/119),
-dependent on [PR 539](https://github.com/erniecohen/dafny/pull/539).
+upstream build scripts and reference documentation are omitted. This is the proof
+repair milestone for [issue 119](https://github.com/erniecohen/dafny/issues/119).
+
+One build consumes this directory: the B3 worker (`Source/DafnyB3.Worker`,
+[docs/dev/b3/worker.md](../../docs/dev/b3/worker.md)). It translates the source,
+without the command-line driver, and replaces the native process adapter with a
+broker on the hardened solver session. A CI step verifies that project with
+Z3 5.1.0. No compiler, default option or backend registration consumes it, and no
+Dafny program is lowered to B3. The commands below are explicit developer checks.
 
 ## Repair and acceptance boundary
 
@@ -89,9 +93,17 @@ The `test/` files retain upstream lit-style comments as corpus data. They are no
 registered as new fork integration tests; the controls are standalone and no
 expected-verdict inventory or regression manifest is changed.
 
+## Patches for the worker
+
+The worker needs B3's results without parsing its printed output, so two more
+files are patched; `UPSTREAM.json` records both. `RSolver.REngine` records every
+goal it submits, in order, with its polarity and result. `Verifier` returns that
+record, with the count of unreached reach statements, from each procedure, and
+adds `VerifyUnit`, which verifies exactly one named procedure. Printed output and
+`Verify` are unchanged.
+
 ## Remaining issue 119 work
 
-This snapshot is not yet an opt-in backend. A subsequent PR must implement and
-validate the structured worker, fail-closed transport and result decoding,
-process lifetime/cancellation, source/obligation identity, and differential
-Boogie/B3 coverage on the P0/P1 census. No existing Dafny program uses B3 here.
+This snapshot is not an opt-in backend. Still open: lowering Dafny units to B3,
+source and obligation identity for goals, and differential Boogie/B3 coverage on
+the P0/P1 census. No existing Dafny program uses B3 here.

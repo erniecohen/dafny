@@ -1,0 +1,175 @@
+# The B3 worker
+
+This is a milestone of [P2](https://github.com/erniecohen/dafny/issues/119). The
+worker now runs the checked B3 P0 snapshot in [`ThirdParty/B3`](../../../ThirdParty/B3/README.md),
+which [PR 547](https://github.com/erniecohen/dafny/pull/547) vendored. It verifies
+one B3 procedure through the hardened solver session of
+[solver-shim.md](solver-shim.md), and returns a structured, fail-closed result
+over the transport of [transport.md](transport.md).
+
+Nothing in ordinary Dafny calls the worker. Dafny programs are not lowered to B3
+yet, so the worker's input is a B3 program written by hand.
+
+```sh
+dotnet build Source/DafnyB3.Worker -p:NuGetAudit=false
+dotnet Source/DafnyB3.Worker/bin/Debug/net10.0/DafnyB3.Worker.dll --protocol-v2 --solver <absolute path to z3-5.1.0>
+```
+
+## What runs
+
+The worker's build translates the snapshot to C# with this repository's own Dafny,
+whenever its sources change. The translated project is
+[`Source/DafnyB3.Worker/B3/dfyconfig.toml`](../../../Source/DafnyB3.Worker/B3/dfyconfig.toml).
+It contains every snapshot source file except three: the command-line driver, its
+standard-input helper and a developer solver test. It adds one file of the worker's own,
+`B3Unit.dfy`.
+
+The translation never verifies. A separate CI step verifies exactly that project
+with Z3 5.1.0 ("The checked B3 snapshot that the worker runs verifies"). Locally it
+gives 481 verified and 0 errors.
+
+`B3SourcePolicyTests` makes three checks:
+
+- every vendored file matches the hashes in `UPSTREAM.json`;
+- nothing the worker consumes contains an assumption, an axiom, unchecked
+  termination, or the pinned `Incarnations.Expect` helper of
+  [issue 689](https://github.com/erniecohen/dafny/issues/689);
+- the only native code is the process handle.
+
+So no verified result rests on `Expect`. The snapshot removed the helper, and the
+policy test rejects any return of it.
+
+`B3Unit.VerifyUnit` runs the same front end as B3's driver: parse, resolve, type
+check, and check static consistency. It then calls `Verifier.VerifyUnit`. That
+verifies exactly the procedure named by the request, and fails if no procedure or
+more than one procedure has that name. The rest of the program is the procedure's
+context.
+
+## The patch to B3
+
+The pinned B3 reports results only by printing. Its `reach` statements also invert
+the meaning of a solver answer: a reach goal is the negation of the reached
+condition, so `unsat` there means the statement is *not* reachable. A caller that
+reads only the solver's answers cannot tell a proof from a failure.
+
+Two vendored files are patched. Both are recorded in `UPSTREAM.json`, and the
+printed output is unchanged.
+
+- `RSolver.REngine` records every goal it submits, in order, with its polarity and
+  B3's result (`REngine.Goals`).
+- `Verifier.VerifyProcedure` returns a `UnitReport`: those goals, plus the number of
+  reach statements reported as not reached. Reach goals are marked as refutations.
+  `Verify` keeps its upstream behavior.
+
+## The solver broker
+
+The snapshot's native process handle is replaced by
+[`OSProcessHandle.cs`](../../../Source/DafnyB3.Worker/OSProcessHandle.cs). B3's
+request to start `z3 -in` is served by a `SolverBroker` on the worker's configured
+solver. The solver is an absolute path with an explicit argument list, with no PATH
+lookup. Any other request fails.
+
+B3 checks every goal the same way: `(push)`, `(assert (not E))`, `(check-sat)`, an
+optional `(get-model)`, then `(pop)`. The broker holds that push and that assertion
+back until it sees the check. It then submits E through
+`SolverSession.CheckGoalAsync`, which alone can answer `unsat`, and only for an
+exact `unsat` to that goal in its own scope.
+
+Every other command must be acknowledged:
+
+- options: `set-logic`, plus an allowlist of `set-option` keys that steer the
+  search but not the transcript or the limits;
+- scopes (`push`, `pop`);
+- declarations;
+- assertions.
+
+Anything else poisons the broker, and from then on B3 gets no answer to anything.
+That covers a check in any other shape, a command B3 never sends, a read without a
+pending reply, and any session failure. A model is never reported: the goal's scope
+is already closed, and B3 only appends a model to its failure message.
+
+## The outcome
+
+A unit is `Proved` only if all of these hold:
+
+- the front end succeeded and B3 opened exactly one solver session;
+- B3's goals and the session's goals agree one for one, in order, with B3's
+  reading of each answer;
+- there is at least one goal;
+- every check got an exact `unsat`, and every reach goal an exact `sat`;
+- no reach statement went unreached;
+- the session then closed cleanly: an acknowledged `(exit)`, end of output, and
+  exit status zero.
+
+Any other result is one of the following:
+
+- `Failed`: a check got `sat`, a reach goal got `unsat`, or a reach statement
+  was never reached. A definite failure outranks an undecided goal.
+- `Unknown`, `Timeout` or `ResourceLimit`: a goal was not decided, whatever its
+  polarity. A goal that exceeds its deadline ends its session, and the unit
+  reports that timeout.
+- `Unsupported`: the unit produced no goals, so nothing was proved.
+- `ToolError`: the front end failed, the two accounts disagree, the broker was
+  poisoned, the session failed or did not close cleanly, or B3 halted at a
+  runtime guard.
+
+The solver is trusted for its answers, and nothing else about it is trusted. The
+tests show this with a solver that answers `unsat` to everything. Through the
+worker, it proves a false check, as any trusted solver could. It still cannot make
+a reach statement succeed, and every transcript fault in the fake-solver matrix is
+a tool error or a timeout.
+
+## Protocol version 2
+
+[`protocol-v2.schema.json`](protocol-v2.schema.json) describes version 2. A version 2
+request adds `Source`, the text of a B3 program, within the same 65,536-byte frame.
+Its manifest must be exactly `[UnitId]`.
+
+The worker answers with one `result` and one `complete`, both with the unit's
+outcome. It exits 0 if and only if the unit was proved, and 1 otherwise. A request
+the worker cannot serve exits 2 with a fixed diagnostic. A request whose version
+does not match the worker's mode is one such request.
+
+`WorkerClient.VerifyAsync` returns every obligation's outcome. It requires a
+complete, correlated manifest and an exit status that matches it.
+`WorkerClient.CheckAsync` still requires a proof. Version 1 and the `--protocol-v1`
+scaffold are unchanged.
+
+Diagnostics, including B3's printed output, go to standard error. Their length is
+bounded, and nothing parses them for a result.
+
+## Tests
+
+`Source/DafnyB3.Test` runs with Z3 5.1.0, from `Z3` or `Binaries/z3/bin/z3-5.1.0`.
+It fails without it.
+
+- `UnitVerdictTests`: the outcome rules, including polarity, disagreeing accounts,
+  empty accounts, and undecided goals.
+- `SolverBrokerTests`, against Z3: scoped goals, a popped context that must not
+  prove a later goal, and every unexpected shape poisoning the broker.
+- `B3WorkerTests`, end to end through the client:
+  - positive controls;
+  - negative controls: a false check, one failing check among proved ones, and a
+    false postcondition;
+  - vacuity: `check false` fails; it is proved only under `assume false`, and not
+    under a satisfiable assumption;
+  - reach statements in both polarities, and reach statements that are never
+    reached;
+  - unit selection;
+  - front-end errors;
+  - the fake-solver matrix;
+  - explicit solver arguments;
+  - repeated failures with a solver process tree, after which no solver process
+    remains.
+- `B3SourcePolicyTests`: provenance and the source policy above.
+
+## Not established here
+
+- B3's encoding is not shown to be sound. A `Proved` result is as good as B3's
+  verifier, the solver, and the B3 program submitted.
+- Dafny programs are not lowered to B3, and nothing connects this worker to P1's
+  request ledger.
+- Per-goal identities are reported only as counts in the diagnostics. Source and
+  obligation identity for goals waits for the lowering.
+- The broker parses submitted terms with the shim's depth bound of 64. A deeper
+  goal is a tool error, not a proof.

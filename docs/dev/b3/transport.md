@@ -81,22 +81,23 @@ success and all failure paths, including repeated cancellation with a child,
 bounded stderr flooding, write/read errors and a peer that never finishes. The
 shipped scaffold has a separate negative control: it cannot produce proof success.
 
-Still required before any Dafny-to-B3 proof result:
+The [worker document](worker.md) describes protocol version 2 and the worker that
+now consumes the checked B3 snapshot. The milestones listed here as remaining are
+in this state:
 
-- Admit a repaired, pinned B3 implementation and bootstrap with no added trusted
-  premises; maintain its provenance and patch list.
-- Construct and check RawAst for exactly the selected unit; resolve, typecheck
-  and check static consistency before traversal.
-- Account for generated obligations and traversal independently of the response
-  manifest, and connect this transport to P1's request ledger and consumers.
-- Connect the worker to the solver shim described in [solver-shim.md](solver-shim.md),
-  which acknowledges declarations, assertions and stack operations, parses bounded
-  SMT responses and admits only a correlated exact `unsat` for the submitted
-  negated goal. The scaffold does not call it yet.
+- Admitting a repaired, pinned B3 implementation with no added trusted premises:
+  done in [PR 547](https://github.com/erniecohen/dafny/pull/547). Its provenance
+  and patch list are in `ThirdParty/B3/UPSTREAM.json`.
+- Checking the selected unit: done. The worker parses, resolves, type checks and
+  checks static consistency, then verifies exactly the selected B3 procedure.
+- Obligation accounting: done for B3 programs. The worker's goals and B3's
+  structured report must agree one for one. Connecting this transport to P1's
+  request ledger waits for the Dafny-to-B3 lowering.
+- Connecting the solver shim: done. B3's process handle is a broker on the
+  session in [solver-shim.md](solver-shim.md).
 
-No existing B3 source is vendored or patched here, so its original OSProcess and
-solver defects remain open. No completion of P2, semantic lowering, source/model
-correspondence or release acceptance is claimed.
+No semantic lowering, source/model correspondence or release acceptance is claimed.
+Version 1 and its scaffold below are unchanged.
 
 Run the transport controls with:
 
