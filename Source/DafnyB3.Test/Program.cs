@@ -61,4 +61,4 @@ if (mode != "no-completion") { await Protocol.WriteAsync(output, complete, Cance
 if (mode == "trailing") { Console.WriteLine("{}"); }
 if (mode == "late-error") { Console.WriteLine("solver error"); }
 if (mode == "no-exit") { await Task.Delay(Timeout.Infinite); }
-return mode == "crash" ? 3 : 0;
+return mode switch { "crash" => 3, "proved-exit-1" => 1, _ => 0 };

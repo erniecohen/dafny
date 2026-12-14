@@ -3,11 +3,17 @@
 This is a milestone of [P2](https://github.com/erniecohen/dafny/issues/119), stacked on
 the [transport milestone](https://github.com/erniecohen/dafny/pull/556). It adds
 `DafnyB3.Solver`, a framework-only library that drives one SMT-LIB solver process
-and decides, for each goal, whether the solver proved it. Nothing calls it yet:
-the worker scaffold still answers `Unsupported`, ordinary Dafny does not reference
-the assembly, and no Dafny option selects it. It is the boundary that a future
-B3 lowering will submit its declarations and goals through, in place of the
-original B3 process shim, which treats EOF and unparsed output as answers.
+and decides, for each goal, whether the solver proved it. The [B3 worker](worker.md)
+submits the checked B3 snapshot's declarations and goals through it. They go through
+a broker that takes the place of the original B3 process shim, which treats EOF and
+unparsed output as answers. Ordinary Dafny does not reference the assembly, and no
+Dafny option selects it.
+
+Besides goals, a client may open and close acknowledged scopes (`PushAsync`,
+`PopAsync`; popping with no scope open poisons the session). It may also submit
+`set-logic`, or `set-option` for `:produce-models`, `:auto_config` or `:smt.mbqi`
+(`ConfigureAsync`). Those options steer the search; the session's own options, which
+fix the transcript and the limits, cannot be changed.
 
 ## What counts as a proof
 
@@ -105,6 +111,5 @@ a timeout.
 
 This shim decides what a solver's transcript means; it does not make the solver
 trustworthy. A `Proved` result is exactly as good as the solver and the premises
-the caller submitted. The B3 source admission, the lowering of a Dafny unit to
-these commands, and the accounting of its obligations remain the other P2
-milestones listed in [the transport document](transport.md).
+the caller submitted. The B3 worker ([worker.md](worker.md)) admits the checked B3
+source and accounts for its goals. The lowering of a Dafny unit to B3 remains open.

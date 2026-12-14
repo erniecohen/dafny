@@ -105,6 +105,18 @@ public class TransportTests {
       request, TimeSpan.FromMilliseconds(500)));
   }
 
+  // VerifyAsync reports outcomes, but the exit status must agree with them: 0 exactly when all were proved.
+  [Fact]
+  public async Task VerifyReportsOutcomesWhoseExitStatusAgrees() {
+    var report = await WorkerClient.VerifyAsync(DotnetPeer("success"), ValidRequest(), TimeSpan.FromSeconds(10));
+    Assert.All(report.Outcomes, outcome => Assert.Equal(Outcome.Proved, outcome.Value));
+    // Unknown outcomes with exit 0, and proved outcomes with exit 1, are both protocol errors.
+    await Assert.ThrowsAsync<ProtocolException>(() =>
+      WorkerClient.VerifyAsync(DotnetPeer("unknown"), ValidRequest(), TimeSpan.FromSeconds(10)));
+    await Assert.ThrowsAsync<ProtocolException>(() =>
+      WorkerClient.VerifyAsync(DotnetPeer("proved-exit-1"), ValidRequest(), TimeSpan.FromSeconds(10)));
+  }
+
   [Fact]
   public async Task StartupFailureIsAnError() {
     await Assert.ThrowsAnyAsync<Exception>(() => WorkerClient.CheckAsync(new WorkerCommand(

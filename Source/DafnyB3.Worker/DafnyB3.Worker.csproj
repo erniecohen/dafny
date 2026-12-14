@@ -5,8 +5,47 @@
     <Nullable>enable</Nullable>
     <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
     <IsPackable>false</IsPackable>
+    <B3Project>$(MSBuildThisFileDirectory)B3/dfyconfig.toml</B3Project>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DafnyB3.Protocol/DafnyB3.Protocol.csproj" />
+    <ProjectReference Include="../DafnyB3.Solver/DafnyB3.Solver.csproj" />
+    <ProjectReference Include="../DafnyRuntime/DafnyRuntime.csproj" />
+    <!-- Built only to translate the checked B3 snapshot; the worker does not load it. -->
+    <ProjectReference Include="../DafnyDriver/DafnyDriver.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <InternalsVisibleTo Include="DafnyB3.Test" />
+    <B3Source Include="$(MSBuildThisFileDirectory)../../ThirdParty/B3/src/**/*.dfy" />
+    <B3Source Include="$(MSBuildThisFileDirectory)B3/*.dfy;$(B3Project)" />
   </ItemGroup>
+
+  <!--
+    The worker runs the checked B3 snapshot (ThirdParty/B3), translated to C# by this repository's own
+    Dafny whenever its sources change, so the code that runs is the code that the bootstrap step verifies.
+    Verification itself is a separate CI step with the pinned solver; the translation never verifies.
+  -->
+  <Target Name="B3TranslationPath">
+    <PropertyGroup>
+      <B3Translation>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)B3/B3.cs</B3Translation>
+    </PropertyGroup>
+    <MSBuild Projects="../DafnyDriver/DafnyDriver.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" PropertyName="DafnyDriverPath" />
+    </MSBuild>
+    <ItemGroup>
+      <!-- The translator is an input too: a rebuilt Dafny retranslates, so no stale B3.cs survives it. -->
+      <B3Translator Include="$([System.IO.Path]::GetDirectoryName($(DafnyDriverPath)))/*.dll" />
+    </ItemGroup>
+  </Target>
+  <Target Name="TranslateB3" BeforeTargets="CoreCompile" DependsOnTargets="B3TranslationPath" Inputs="@(B3Source);@(B3Translator)" Outputs="$(B3Translation)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName($(B3Translation)))" />
+    <Exec Command="dotnet &quot;$(DafnyDriverPath)&quot; translate cs &quot;$(B3Project)&quot; --no-verify --output &quot;$(B3Translation)&quot;" />
+  </Target>
+  <Target Name="CompileB3Translation" BeforeTargets="CoreCompile" DependsOnTargets="TranslateB3">
+    <ItemGroup>
+      <!-- Generated code: its nullable and style warnings are not this project's. -->
+      <Compile Include="$(B3Translation)" />
+    </ItemGroup>
+  </Target>
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS0162;CS0164;CS0168;CS0219;CS0105;CS1717;CS8600;CS8601;CS8602;CS8603;CS8604;CS8605;CS8618;CS8625;CS8714;CS8765;CS8767;CS8981</NoWarn>
+  </PropertyGroup>
 </Project>
