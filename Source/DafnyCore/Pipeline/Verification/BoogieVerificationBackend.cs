@@ -88,11 +88,18 @@ public record AssertionBatchResult(Implementation Implementation, VerificationRu
 public sealed class BoogieVerificationWork(IVerificationTask nativeTask) : IVerificationWork {
   public IVerificationTask NativeTask { get; } = nativeTask;
   public IVerificationPayload Payload => new BoogieVerificationTask(NativeTask);
-  public VerificationSource Source => new(
-    new VerificationWorkId(NativeTask.ScopeId, VerificationTaskFacts.SplitIndex(NativeTask)),
-    BoogieGenerator.ToDafnyToken(NativeTask.Token), BoogieGenerator.ToDafnyToken(NativeTask.ScopeToken)) {
-    CanVerify = (NativeTask.ScopeToken as CanVerifyOrigin)?.CanVerify,
-    IsReverifiedInheritedCheck = (NativeTask.ScopeToken as CanVerifyOrigin)?.IsReverifiedInheritedCheck ?? false
+  public VerificationSource Source => SourceOf(NativeTask.ScopeId, VerificationTaskFacts.SplitIndex(NativeTask),
+    NativeTask.Token, NativeTask.ScopeToken);
+
+  /// <summary>
+  /// The source of a part of a Boogie implementation: its scope is the implementation (its verbose name
+  /// and token), and the Dafny member it verifies is the one the implementation's token records. Shared
+  /// by every backend that verifies Boogie implementations, so their work has the same identity.
+  /// </summary>
+  public static VerificationSource SourceOf(string scopeId, int part, IToken token, IToken scopeToken) => new(
+    new VerificationWorkId(scopeId, part), BoogieGenerator.ToDafnyToken(token), BoogieGenerator.ToDafnyToken(scopeToken)) {
+    CanVerify = (scopeToken as CanVerifyOrigin)?.CanVerify,
+    IsReverifiedInheritedCheck = (scopeToken as CanVerifyOrigin)?.IsReverifiedInheritedCheck ?? false
   };
   public IReadOnlyList<Function> HiddenFunctions => VerificationTaskFacts.HiddenFunctions(NativeTask).ToList();
   public VerificationWorkStatus CacheStatus => ConvertStatus(NativeTask.CacheStatus, NativeTask);
