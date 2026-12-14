@@ -27,6 +27,8 @@
 
     <ItemGroup>
         <ProjectReference Include="..\DafnyDriver\DafnyDriver.csproj" />
+        <!-- The B3 worker that B3LoweringTests runs. -->
+        <ProjectReference Include="..\DafnyB3.Worker\DafnyB3.Worker.csproj" />
     </ItemGroup>
 
     <ItemGroup>

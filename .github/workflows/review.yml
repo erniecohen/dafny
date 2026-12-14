@@ -1549,6 +1549,9 @@ jobs:
         env:
           Z3: ${{ github.workspace }}/Binaries/z3/bin/z3-5.1.0
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyB3.Test -c Release --logger "console;verbosity=normal"
+      - name: The experimental B3 backend's lowering on Boogie programs (call outputs, dropped axioms, identity functions)
+        timeout-minutes: 30
+        run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyDriver.Test -c Release --filter FullyQualifiedName~B3LoweringTests --logger "console;verbosity=normal"
       - name: The checked B3 snapshot that the worker runs verifies
         timeout-minutes: 60
         env:

@@ -77,7 +77,10 @@ public class B3BackendTests {
     }
     """;
 
-  /// <summary>Each fails, and would verify if the lowering skipped an early return or a havoc.</summary>
+  /// <summary>
+  /// Each fails, and would verify if the lowering skipped an early return or a havoc, except the last,
+  /// which verifies by the where clause of the havocked nat.
+  /// </summary>
   private const string StateChanges = """
     method Early(x: int) returns (y: int)
       ensures y > 0
@@ -95,6 +98,16 @@ public class B3BackendTests {
       var x := 1;
       x := *;
       assert x == 1;
+    }
+    method HavocNat(start: nat) {
+      var n: nat := start;
+      n := *;
+      assert n >= 1;
+    }
+    method HavocNatKeepsItsType(start: nat) {
+      var n: nat := start;
+      n := *;
+      assert n >= 0;
     }
     """;
 
@@ -264,6 +277,9 @@ public class B3BackendTests {
     var logging = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker", B3Fixtures.WorkerDll,
       "--log-format", "csv"], null);
     Assert.Contains("--verification-backend b3 cannot be combined with --log-format", logging.Output);
+    var position = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker", B3Fixtures.WorkerDll,
+      "--filter-position", "x.dfy:3"], null);
+    Assert.Contains("--verification-backend b3 cannot be combined with --filter-position", position.Output);
   }
 
   private static async Task<(int ExitCode, string Output)> Verify(string source, string? backend,

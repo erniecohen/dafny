@@ -68,6 +68,9 @@ public static class B3Options {
       (options.VerifySnapshots > 0, "--verify-snapshots"),
       (options.Get(BoogieOptionBag.VerificationErrorLimit) == 0, "--error-limit 0"),
       (options.ExtractCounterexample, "--extract-counterexample"),
+      // Its positions select native splits (an assertion under {:isolate_assertions}); B3 work is per
+      // implementation, so a selection by position could silently select nothing.
+      (options.Get(VerifyCommand.FilterPosition) != null, "--filter-position"),
       (options.Get(CommonOptionBag.VerificationLogFormat).Any(), "--log-format"),
       (options.Get(CommonOptionBag.WarnContradictoryAssumptions), "--warn-contradictory-assumptions"),
       (options.Get(CommonOptionBag.WarnRedundantAssumptions), "--warn-redundant-assumptions"),
@@ -88,7 +91,9 @@ public sealed record B3Configuration(WorkerCommand Worker, int GoalDeadlineSecon
 
   public static B3Configuration For(DafnyOptions options) {
     var worker = options.Get(B3Options.Worker)!.FullName;
-    var goalDeadline = options.TimeLimit is > 0 and <= 3600 ? (int)options.TimeLimit : 120;
+    // The worker needs a finite goal deadline of at most an hour: no --time-limit (0) means 120 seconds,
+    // and a longer one is capped at an hour.
+    var goalDeadline = options.TimeLimit == 0 ? 120 : (int)Math.Min(options.TimeLimit, 3600);
     long? rlimit = options.ResourceLimit > 0 ? (long)options.ResourceLimit : null;
     var arguments = new List<string>();
     string executable;

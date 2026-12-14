@@ -60,9 +60,10 @@ Around the sites, the lowering keeps Boogie's meaning:
   clauses of its parameters and locals;
 - each `return` checks the checked `ensures` in order, and assumes each free
   `ensures {:always_assume}`;
-- a call checks the checked `requires` in order, assumes each free
-  `requires {:always_assume}`, havocs its outputs, assumes their where clauses, and
-  assumes the callee's `ensures`;
+- a call checks the checked `requires` in order, and assumes each free
+  `requires {:always_assume}`. It then havocs its outputs, assumes the where clauses
+  of the *callee's* output formals and the callee's `ensures`. It never assumes the
+  where clause of a caller's target, which Boogie does not assume either;
 - `x := *` havocs `x`, then assumes its where clause.
 
 ## The fragment
@@ -82,9 +83,11 @@ locals. Within it, the lowering covers:
   is added. Each axiom is lowered whole or dropped.
 
 A one-argument function marked `{:identity}`, such as `Lit`, `LitInt` or `LitReal`,
-is replaced by its argument when it does not change the type. Boogie's own abstract
-interpreter trusts the attribute the same way, and Dafny's prelude also states the
-identity axiom for each.
+is replaced by its argument when it does not change the type. The attribute alone
+is not trusted. The program must also define the function as the identity: either
+its body is its argument, or an axiom states exactly `forall x :: f(x) == x`, as
+Dafny's prelude does for each of the three. That axiom is an assumption of the
+Boogie program anyway.
 
 `old(e)` lowers as `e`, because nothing the fragment models is global: in-parameters
 are immutable, and `old` has no effect on locals or outputs.
@@ -138,6 +141,9 @@ evidence:
 - `--verify-snapshots`;
 - `--error-limit 0`;
 - `--extract-counterexample`;
+- `--filter-position`, whose positions select native splits, such as an assertion
+  under `{:isolate_assertions}`. B3 work is per implementation, so a selection by
+  position could silently select nothing;
 - `--log-format`;
 - the proof-dependency analyses: `--warn-contradictory-assumptions`,
   `--warn-redundant-assumptions`, `--suggest-proof-refactoring` and `--analyze-proofs`.
@@ -150,6 +156,8 @@ The worker runs as
 --protocol-v2 --solver <solver> --goal-deadline-seconds <--time-limit, else 120> [--rlimit <--resource-limit>]
 ```
 
+The worker needs a finite goal deadline of at most an hour. Without `--time-limit`
+(or with 0), the goal deadline is 120 seconds; a longer limit is capped at an hour.
 Each request has a deadline of ten goal deadlines plus a minute, capped at an hour.
 
 ## Limits of the slice
@@ -170,7 +178,7 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - **Negative:** a false postcondition fails at the return, with the `ensures` as its
   related location. A failing precondition fails at the call, with the `requires` as
   its related location. A reachable false assertion fails. Failures through an early
-  return, a call's havocked output and `x := *` are also caught.
+  return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
 - **Agreement:** inside the fragment, the report is the native report, byte for byte.
 - **Unsupported:** a loop and a heap update are explicit non-success. A broken worker
@@ -179,7 +187,17 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - **Native prover:** the prover substitution described above.
 - **Options:** the option checks.
 
+`Source/DafnyDriver.Test/B3LoweringTests.cs` runs hand-written Boogie through the
+lowering, the worker and Z3, for what Dafny's translation never emits:
+
+- a call output is not constrained by the where clause of the caller's target, but is
+  constrained by the callee's;
+- an axiom whose antecedent cannot be lowered is dropped whole;
+- `{:identity}` without a defining body or axiom is not trusted.
+
 The mutation run changes one site of the lowering, the verdict, the selection or the
-option checks at a time. Each change must be killed by a failing test. Of 22
-mutations, 21 are killed. The one survivor drops the havoc of a call's outputs. It is
-equivalent on Dafny's translation, which always calls into a fresh `$rhs` temporary.
+option checks at a time. Each change must be killed by a failing test.
+`Scripts/b3-backend-mutations.py` applies the 25 mutations, runs `B3BackendTests` and
+`B3LoweringTests` after each, and restores the tree. All 25 are killed. Dropping the
+havoc of a call's outputs is equivalent on Dafny's translation, which always calls
+into a fresh `$rhs` temporary; the Boogie-level call-output control kills it.

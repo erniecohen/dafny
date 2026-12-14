@@ -41,6 +41,7 @@ public sealed class B3Lowering {
 
   private readonly Implementation implementation;
   private readonly IReadOnlyList<Axiom> axioms;
+  private readonly HashSet<Function> identities;
   private readonly ReturnCmd fallOffReturn;
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
@@ -50,6 +51,7 @@ public sealed class B3Lowering {
   public B3Lowering(Program program, Implementation implementation) {
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
+    identities = ProvenIdentities(program, axioms);
     fallOffReturn = new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok);
     if (implementation.StructuredStmts == null) {
       Unsupported = "the implementation has no structured body";
@@ -92,13 +94,45 @@ public sealed class B3Lowering {
 
   private sealed class UnsupportedException(string reason) : Exception(reason);
 
+  /// <summary>
+  /// The one-argument functions marked {:identity} that the program itself defines as the identity:
+  /// by their body, or by an axiom <c>forall x :: f(x) == x</c> (Dafny's Lit, LitInt and LitReal).
+  /// The attribute alone is not trusted.
+  /// </summary>
+  private static HashSet<Function> ProvenIdentities(Program program, IReadOnlyList<Axiom> axioms) {
+    var result = new HashSet<Function>();
+    foreach (var function in program.Functions) {
+      var claimed = false;
+      if (function.InParams.Count != 1 || !function.CheckBooleanAttribute("identity", ref claimed) || !claimed) {
+        continue;
+      }
+      if (Bare(function.Body) is IdentifierExpr { Decl: { } formal } && formal == function.InParams[0] ||
+          axioms.Any(axiom => StatesIdentity(axiom.Expr, function))) {
+        result.Add(function);
+      }
+    }
+    return result;
+  }
+
+  private static Expr? Bare(Expr? expr) =>
+    expr is NAryExpr { Fun: TypeCoercion } coercion ? Bare(coercion.Args[0]) : expr;
+
+  private static bool StatesIdentity(Expr expr, Function function) =>
+    expr is ForallExpr { Dummies.Count: 1 } forall &&
+    Bare(forall.Body) is NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.Eq } } equality &&
+    Bare(equality.Args[0]) is NAryExpr { Fun: FunctionCall call, Args.Count: 1 } application &&
+    call.Func == function &&
+    Bare(application.Args[0]) is IdentifierExpr { Decl: { } argument } && argument == forall.Dummies[0] &&
+    Bare(equality.Args[1]) is IdentifierExpr { Decl: { } result } && result == forall.Dummies[0];
+
   internal static string? TypeName(Microsoft.Boogie.Type? type) {
     if (type == null) { return null; }
     return type.IsInt ? "int" : type.IsBool ? "bool" : null;
   }
 
   /// <summary>Functions and constants, declared on demand, and the axioms that are relevant to them.</summary>
-  internal sealed class Symbols {
+  internal sealed class Symbols(IReadOnlySet<Function> identities) {
+    public IReadOnlySet<Function> Identities => identities;
     private readonly Dictionary<Declaration, string?> names = new();
     private readonly List<string> declarations = [];
     private readonly HashSet<Declaration> used = [];
@@ -255,8 +289,8 @@ public sealed class B3Lowering {
             _ => null
           };
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
-          // Boogie's own abstract interpreter trusts this attribute the same way; Dafny's prelude gives
-          // each such function (Lit, LitInt, LitReal) the identity axiom as well.
+          // The program defines the function as the identity (see ProvenIdentities), so a call is its
+          // argument; the defining axiom is an assumption of the Boogie program in any case.
           return args[0];
         case FunctionCall { Func: { } function }:
           return symbols.Function(function) is { } name ? $"{name}({string.Join(", ", args)})" : null;
@@ -269,9 +303,8 @@ public sealed class B3Lowering {
       }
     }
 
-    private static bool IsIdentity(Function function, NAryExpr call) {
-      var claimed = false;
-      return call.Args.Count == 1 && function.CheckBooleanAttribute("identity", ref claimed) && claimed &&
+    private bool IsIdentity(Function function, NAryExpr call) {
+      return call.Args.Count == 1 && symbols.Identities.Contains(function) &&
              call.Type != null && call.Args[0].Type != null && call.Type.Equals(call.Args[0].Type);
     }
 
@@ -323,7 +356,7 @@ public sealed class B3Lowering {
   /// target k it emits the body of the program that checks obligation k. Both use the same order.
   /// </summary>
   private sealed class Emitter(B3Lowering owner, int target) {
-    public readonly Symbols Symbols = new();
+    public readonly Symbols Symbols = new(owner.identities);
     public readonly List<B3Obligation> Collected = [];
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }
@@ -529,15 +562,17 @@ public sealed class B3Lowering {
           Assume(requires.Condition, environment);
         }
       }
-      var assigned = new List<Variable>();
+      // As Boogie's call: the outputs are havocked and constrained by the *callee's* formals (their
+      // where clauses and the ensures), never by the where clauses of the caller's targets.
       for (var i = 0; i < callee.OutParams.Count; i++) {
         if (call.Outs[i]?.Decl is { } variable && variables.TryGetValue(variable, out var name)) {
           Line($"reinit {name}");
           environment[callee.OutParams[i]] = name;
-          assigned.Add(variable);
         }
       }
-      foreach (var variable in assigned) { AssumeWhere(variable); }
+      foreach (var formal in callee.OutParams) {
+        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment); }
+      }
       foreach (var ensures in callee.Ensures) { Assume(ensures.Condition, environment); }
     }
   }
