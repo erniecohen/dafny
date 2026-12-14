@@ -272,14 +272,22 @@ code must still defer the callback. This is a foreign-code initialization
 requirement, not an extra verifier assumption. Groups without foreign members
 retain their previous declaration order and eager export emission.
 
-After the companions, these groups complete generated classes whose only possible
-base is `object`, before emitting other declarations. Such a class definition only
-installs generated methods and properties: calls, constants and field defaults stay
-inside their bodies. It cannot import a foreign base or run a foreign metaclass or
-subclass hook. A later declaration can therefore import native code that calls back
-into this actual completed class, even when its module sorts after the importing
-declaration. No placeholder or replay is needed. Classes with nontrivial bases are
-excluded from this early phase; groups without foreign members keep their existing
+After the companions, these groups complete classes and traits whose entire
+ancestor graph is generated in the same group, in parent-before-child order. Apart
+from the built-in `object` root, every ancestor must have its own generated group
+declaration. An absent ancestor or an ancestry cycle excludes the declaration and
+all its descendants from this early phase. This includes foreign ancestors reached
+through generated traits and generated ancestors outside the group.
+
+These class definitions only install generated methods and properties: calls,
+constants and field defaults stay inside their bodies. The Python backend does not
+emit native metaclasses or subclass hooks for these generated declarations, and
+extern declarations or members make their module foreign rather than generated.
+The ancestry check therefore cannot import a foreign base or run a foreign
+metaclass or subclass hook. A later declaration can import native code that calls
+back into the actual completed classes, even when their modules sort after the
+importing declaration. No placeholder or replay is needed. Foreign ancestry stays
+on the existing late path; groups without foreign members keep their existing
 order.
 
 The remaining runtime rejection is emitted by `EmitEarlyGroupExports`: a known
@@ -300,6 +308,15 @@ base-free class from a later module, audits its public/internal identity and the
 native subclass hook, and checks unknown exports. Base-import and subclass-hook
 self cycles remain rejected. Wrong results, reachable false assertions and
 option-off cycles provide negative and exclusion controls.
+
+`git-issue-466-python-generated-ancestors.dfy` extends that comparison to a
+generic diamond spanning generated group members. Source execution with both
+wrapper settings and scheduled resolution, and package-qualified execution, agree
+with C#. Native metaclass and subclass hooks audit completed class identities and
+run once. Direct and transitive native ancestry remains late; base-import,
+metaclass and subclass-hook cycles still raise the existing explanatory
+`AttributeError`. Incorrect results, reachable false assertions and option-off
+cycles remain controls.
 
 Ordinary builds copy foreign files supplied with `--input` using the existing
 backend convention. For package translation, place those files in the generated
@@ -838,9 +855,9 @@ boundaries include:
 | Target | Remaining boundary |
 | --- | --- |
 | Go | Cycles across packages that remain separate (diagnosed for GOPATH build/run by https://github.com/erniecohen/dafny/pull/653), generated methods outside the chosen native owner, and the existing embedded-runtime/module-launcher limits. Native-owner placement and module-qualified imports are supported. |
-| Python | Callbacks requesting any export that is still unfinished remain rejected, including base-import and class-creation-hook cycles. Generated classes without nontrivial bases complete before foreign-base imports and are available to initialization callbacks. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
+| Python | Callbacks requesting any export that is still unfinished remain rejected, including base-import and class-creation-hook cycles. Classes with a checked entirely generated ancestor DAG complete in topological order before foreign-base imports and are available to initialization callbacks; native ancestors, including those reached through generated traits, stay on the late path. Completed exports, wholly omitted package groups and dotted foreign owners are supported. Ordinary acyclic dotted-package restrictions remain. |
 | JavaScript | Native constructors with codatatype, mutable datatype/witness payloads or instance-descriptor-dependent generated defaults; direct descriptor-free fresh-array defaults are supported; mixed native/Dafny constructors without a declared bodiless nullary extern constructor; qualified partial bases through generated declaration slots or in-group owners not preloaded with their group; qualified constructor members; qualified static fields on generated-only traits or acyclic imported ancestors; library-only acyclic imported ancestor producers. Disjoint preloaded native subnamespace bases, module/class/foreign-trait qualified static constants and separately produced ancestor groups are supported. |
-| Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; unannotated storage and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. Generated classes support inherited mutable fields and constructor-assigned trait constants. Refined foreign classes, two-argument type/module externs and mixed implementations with unqualified native hooks are supported. |
+| Rust | Native-owned trait storage requires the explicit `rust_trait_storage` contract below; external-crate reexports use its `"external"` form with provider-owned runtime upcasting and no generated inherent bodies. Complete native groups support archive and separate Cargo producer/client linkage when their unchecked extern contracts require no modular-termination certificate; cross-module inheritance requiring such a certificate remains rejected. Unannotated/non-class storage, extern trait/field declarations and foreign enclosing paths on generated bodies retain diagnostics; ordinary trait/implicit-default restrictions remain. |
 | C++ | Descriptor-dependent trait inheritance, constrained datatype-invariant witnesses, and the ordinary backend limitations documented below. Generated class defaults, generic calls, datatype grounding, native newtype witnesses and generic subset-witness companions carry lazy default factories under the option. |
 | Compiled-DAST Dafny (`dfy`) | The printer and execution pipeline are unimplemented even for acyclic programs. This is distinct from the supported proof-preserving `dfy-source` mode. |
 
@@ -1470,16 +1487,52 @@ ancestors use the same convention, including function-valued and reference-value
 fields. Each concrete refinement supplies its own native type in its recorded
 foreign namespace; it does not reuse its ancestor's native storage identity.
 
-This contract uses the existing source-input extern convention: provider types
-are defined in the generated crate, even when their modules lie outside the
-recursive group. Generated trait implementations consequently satisfy Rust's
-orphan rule; module placement does not establish a new crate. It does not add
-inherent methods to a type defined in another crate or implement a foreign
-trait for a foreign type. A provider that reexports an external-crate type still
-has to satisfy Rust's ordinary coherence and existing runtime upcast rules;
-such reexports are not qualified by this contract. No extra runtime crate or
-object wrapper is introduced. Public module/type extern paths and native object
-identity remain unchanged. Non-group output without the flag is unchanged.
+With no argument, this contract uses the existing source-input extern convention:
+provider types are defined in the generated crate, even when their modules lie
+outside the recursive group. The compiler supplies runtime upcasting as before.
+
+For a type reexported from another Rust crate, use
+`{:rust_trait_storage "external"}`. Its defining crate supplies both the native
+hooks and the runtime `UpcastObject<dafny_runtime::DynAny>` implementation, using
+the same runtime crate as the generated program. That conversion must preserve
+the object and allocation, as the runtime's `UpcastObjectFn!` macro does; this is
+part of the provider's unchecked native contract. The generated crate supplies
+only its local Dafny trait implementations and upcasts to those traits. It omits
+the wholly foreign runtime upcast implementation that would violate
+[Rust's orphan rule](https://doc.rust-lang.org/reference/items/implementations.html#trait-implementation-coherence).
+This introduces no runtime crate, wrapper or changed object identity.
+The default object-pointer configuration is qualified by the regression below;
+other pointer/runtime configurations require their corresponding provider ABI.
+
+External storage classes cannot declare generated inherent functions, methods or
+constant getters; their native crate owns those members. Constructors remain
+bodiless extern declarations. The contract may appear only once per declaration.
+Duplicate annotations, invalid contract arguments and generated inherent bodies
+receive explicit compiler diagnostics. An omitted provider runtime upcast
+or hook remains a checked Rust compilation error. Argument-free annotations do
+not silently transfer ownership: an external reexport under that form retains
+Rust's coherence error. External native traits themselves remain outside the
+contract. Unannotated/non-class storage and extern trait/field declarations remain
+rejected. Public module/type extern paths and native object identity remain
+unchanged. With recursive modules off, the argument is inert and ordinary output
+is byte-identical.
+
+`git-issue-466-rust-crate-linking.dfy` compares external-crate generic, concrete,
+function-valued and reference-valued storage with an independent C# constructor
+implementation, including cross-module diamond and ancestor inheritance. Ghost
+member bodies are checked to remain erased. It builds a complete native-group `.doo`, recompiles it, separately
+translates its producer and a translation-record client, and links the producer as
+a Cargo library dependency. The Rust paths agree with independent C# source and
+archive execution. The complete-group manifest and erased client emission are
+checked, along with fresh/cold/warm/audit verdict/resource identity in both axiom
+modes, missing-upcast and incorrect-write controls, ordinary-output exclusion,
+and reachable-false failures.
+
+This native archive has its trait and class in the same Dafny module, so it uses
+no modular-termination design and claims no certificate for its unchecked native
+constructor contracts. Cross-module inheritance activating modular termination
+still refuses such an archive; the regression checks that diagnostic and absence
+of an output archive. Qualification does not bypass or weaken certificate checks.
 
 `git-issue-466-rust-foreign-storage.dfy` compares native execution with an
 independent C# constructor implementation, exercises private native storage,

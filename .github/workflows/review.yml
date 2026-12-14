@@ -1532,6 +1532,9 @@ jobs:
       - name: Literal identities are option guarded and local to each module
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/IntegrationTests -c Release --no-build --filter FullyQualifiedName~AdditionalAxiomsTranslationTests --logger "console;verbosity=normal"
+      - name: Python generated ancestor initialization controls
+        timeout-minutes: 90
+        run: dotnet test -p:NuGetAudit=false -p:UseSharedCompilation=false -nodeReuse:false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter FullyQualifiedName~PythonGeneratedAncestorTests --logger "console;verbosity=normal"
       - name: Function-result representation controls
         timeout-minutes: 90
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter FullyQualifiedName~FunctionCollectionResultAxiomTests --logger "console;verbosity=normal"
