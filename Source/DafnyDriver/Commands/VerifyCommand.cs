@@ -112,9 +112,9 @@ public static class VerifyCommand {
         VerificationModuleWindowMemory,
         ReleaseVerifiedModules,
         DafnyFile.DoNotVerifyDependencies
-      }.Concat(DafnyCommands.VerificationOptions).
+      }.Concat(DafnyB3.Backend.B3Options.All).Concat(DafnyCommands.VerificationOptions).
       Concat(DafnyCommands.ConsoleOutputOptions).
-      Concat(DafnyCommands.ResolverOptions);
+      Concat(DafnyCommands.ResolverOptions).ToList();
 
   public static Task<int> HandleVerification(DafnyOptions options) =>
     VerificationGc.RunVerification(options, () => HandleVerificationCore(options));
@@ -132,6 +132,8 @@ public static class VerifyCommand {
       conflict = "--release-verified-modules cannot be combined with --filter-position-batch";
     } else if (options.Get(ReleaseVerifiedModules) && options.Get(CommonOptionBag.VerificationCoverageReport) != null) {
       conflict = "--release-verified-modules cannot be combined with --verification-coverage-report";
+    } else if (DafnyB3.Backend.B3Options.Conflict(options) is { } b3Conflict) {
+      conflict = b3Conflict;
     }
     if (conflict != null) {
       ErrorReporter reporter = options.DiagnosticsFormat switch {
@@ -397,6 +399,10 @@ public static class VerifyCommand {
     }
 
     verificationResults.Subscribe(result => {
+      // The loggers read native evidence; the B3 backend rejects --log-format.
+      if (result.WorkResults.Any(part => part.Task.Payload is not BoogieVerificationTask)) {
+        return;
+      }
       // A later module may be being translated meanwhile (--verification-module-window).
       lock ((result.ProofDependencies ?? proofDependencyManager).SyncRoot) {
         verificationResultLogger?.Report(result);
@@ -421,6 +427,11 @@ public static class VerifyCommand {
     var coverageReportDir = cliCompilation.Options.Get(CommonOptionBag.VerificationCoverageReport);
 
     verificationResults.Subscribe(result => {
+      // Proof dependencies come from native evidence; other backends report none (the B3 backend
+      // rejects the options that would need them).
+      if (result.WorkResults.Any(part => part.Task.Payload is not BoogieVerificationTask)) {
+        return;
+      }
       var manager = result.ProofDependencies ?? proofDependencyManager;
       // A later module may be being translated meanwhile (--verification-module-window).
       lock (manager.SyncRoot) {

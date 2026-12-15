@@ -111,15 +111,20 @@ public class CliCompilation {
     var telemetryPublisher = new CliTelemetryPublisher(factory.CreateLogger<TelemetryPublisherBase>());
     return new CliCompilation(CreateCompilation, options);
 
-    Compilation CreateCompilation(ExecutionEngine engine, CompilationInput input) =>
-      new(factory.CreateLogger<Compilation>(), fileSystem,
-        new TextDocumentLoader(factory.CreateLogger<ITextDocumentLoader>(),
-          new DafnyLangParser(options, fileSystem, telemetryPublisher,
-            factory.CreateLogger<DafnyLangParser>(),
-            factory.CreateLogger<CachingParser>(), oneShot: input.OneShot),
-          new DafnyLangSymbolResolver(factory.CreateLogger<DafnyLangSymbolResolver>(), factory.CreateLogger<CachingResolver>(),
-            telemetryPublisher, oneShot: input.OneShot)),
-        programVerifier ?? new DafnyProgramVerifier(factory.CreateLogger<DafnyProgramVerifier>()), engine, input);
+    Compilation CreateCompilation(ExecutionEngine engine, CompilationInput input) {
+      var loader = new TextDocumentLoader(factory.CreateLogger<ITextDocumentLoader>(),
+        new DafnyLangParser(options, fileSystem, telemetryPublisher,
+          factory.CreateLogger<DafnyLangParser>(),
+          factory.CreateLogger<CachingParser>(), oneShot: input.OneShot),
+        new DafnyLangSymbolResolver(factory.CreateLogger<DafnyLangSymbolResolver>(), factory.CreateLogger<CachingResolver>(),
+          telemetryPublisher, oneShot: input.OneShot));
+      var verifier = programVerifier ?? new DafnyProgramVerifier(factory.CreateLogger<DafnyProgramVerifier>());
+      // The experimental B3 backend is selected only explicitly; it never prepares native Boogie tasks.
+      return DafnyB3.Backend.B3Options.Selected(options)
+        ? new(factory.CreateLogger<Compilation>(), fileSystem, loader, verifier, input,
+          (_, _) => DafnyB3.Backend.B3VerificationBackend.CreateRequest(options))
+        : new(factory.CreateLogger<Compilation>(), fileSystem, loader, verifier, engine, input);
+    }
   }
 
   public void Start() {
