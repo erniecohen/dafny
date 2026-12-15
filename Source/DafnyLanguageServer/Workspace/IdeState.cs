@@ -68,6 +68,29 @@ public record IdeState(
   ImmutableDictionary<Uri, DocumentVerificationTree> VerificationTrees
 ) {
 
+  // Selected parts supersede only the same owner's same identities. Disjoint selections and
+  // refinement copies at one source range may still be reporting concurrently.
+  private static readonly ImmutableDictionary<ICanVerify, ImmutableDictionary<VerificationWorkId, VerificationRun>>
+    NoVerificationRuns = ImmutableDictionary.Create<ICanVerify, ImmutableDictionary<VerificationWorkId, VerificationRun>>(
+      System.Collections.Generic.ReferenceEqualityComparer.Instance);
+  private ImmutableDictionary<ICanVerify, ImmutableDictionary<VerificationWorkId, VerificationRun>> VerificationRuns {
+    get; init;
+  } = NoVerificationRuns;
+
+  private IdeState HandleVerificationRunStarted(VerificationRun run) {
+    var parts = VerificationRuns.GetValueOrDefault(run.Owner) ?? ImmutableDictionary<VerificationWorkId, VerificationRun>.Empty;
+    return this with {
+      VerificationRuns = VerificationRuns.SetItem(run.Owner,
+        parts.SetItems(run.Work.Select(work => new KeyValuePair<VerificationWorkId, VerificationRun>(work.Source.Id, run))))
+    };
+  }
+
+  private bool IsCurrentVerificationRun(VerificationRun? run, ICanVerify owner, IVerificationWork work) =>
+    run != null && ReferenceEquals(run.Owner, owner) &&
+    run.Work.Any(selected => ReferenceEquals(selected, work)) &&
+    VerificationRuns.TryGetValue(run.Owner, out var parts) &&
+    parts.TryGetValue(work.Source.Id, out var current) && ReferenceEquals(current, run);
+
   public ImmutableList<FileDiagnostic> FastDiagnostics => Status is CompilationStatus.Parsing or CompilationStatus.ResolutionStarted
     ? PreviousFastDiagnostics
     : CurrentFastDiagnostics;
@@ -121,6 +144,7 @@ public record IdeState(
       CurrentFastDiagnostics = ImmutableList<FileDiagnostic>.Empty,
       Status = CompilationStatus.Parsing,
       CanVerifyStates = verificationResults,
+      VerificationRuns = NoVerificationRuns,
       SignatureAndCompletionTable = options.Get(LegacySignatureAndCompletionTable.MigrateSignatureAndCompletionTable)
         ? migrator.MigrateSymbolTable(SignatureAndCompletionTable) : LegacySignatureAndCompletionTable.Empty(options, Input.Project),
       VerificationTrees = migratedVerificationTrees
@@ -199,8 +223,9 @@ public record IdeState(
     IProjectDatabase projectDatabase, ICompilationEvent e) {
     switch (e) {
       case ModuleVerificationWorkIdentified:
-      case VerificationRunStarted:
         return this;
+      case VerificationRunStarted started:
+        return HandleVerificationRunStarted(started.Run);
       case DeterminedRootFiles determinedRootFiles:
         return await HandleDeterminedRootFiles(options, logger, projectDatabase, determinedRootFiles);
       case VerificationUpdate verificationUpdate:
@@ -481,6 +506,9 @@ public record IdeState(
   }
 
   private IdeState HandleVerificationException(VerificationException verificationException) {
+    if (!IsCurrentVerificationRun(verificationException.Run, verificationException.CanVerify, verificationException.Task)) {
+      return this;
+    }
     var previousState = this;
 
     var name = Compilation.GetTaskName(verificationException.Task);
@@ -511,6 +539,9 @@ public record IdeState(
   }
 
   private IdeState HandleVerificationUpdate(DafnyOptions options, ILogger logger, VerificationUpdate verificationUpdate) {
+    if (!IsCurrentVerificationRun(verificationUpdate.Run, verificationUpdate.CanVerify, verificationUpdate.VerificationTask)) {
+      return this;
+    }
     var previousState = this;
 
     var name = Compilation.GetTaskName(verificationUpdate.VerificationTask);

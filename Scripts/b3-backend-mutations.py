@@ -22,19 +22,20 @@ FLAGS = ['-p:UseSharedCompilation=false', '-nodeReuse:false', '-p:NuGetAudit=fal
 L = 'Source/DafnyDriver/B3/B3Lowering.cs'
 B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
 N = 'Source/DafnyDriver/B3/B3Names.cs'
+A = 'Source/DafnyDriver/B3/B3Attributes.cs'
 M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
-  ('unlowerable-site-silent', L, 'TargetUnsupported = "its condition is outside the supported fragment";', ''),
+  ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
   ('early-return-skips-ensures', L, '            Return(returnCmd);\n            Line("return");', '            Line("return");'),
   ('fall-off-skips-ensures', L, '        Return(owner.fallOffReturn);', ''),
   ('free-ensures-checked', L, '        if (!ensures.Free) {\n          Site(B3ObligationKind.Postcondition',
    '        if (true) {\n          Site(B3ObligationKind.Postcondition'),
-  ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment); }', ''),
+  ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }', ''),
   ('call-requires-unchecked', L, '        if (!requires.Free) {\n          Site(B3ObligationKind.Precondition',
    '        if (false) {\n          Site(B3ObligationKind.Precondition'),
   ('call-outs-kept', L, '          Line($"reinit {name}");\n          environment[callee.OutParams[i]] = name;',
    '          environment[callee.OutParams[i]] = name;'),
-  ('callee-where-dropped', L, '        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment); }', ''),
+  ('callee-where-dropped', L, '        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment, formal.Attributes); }', ''),
   ('havoc-keeps-value', L, '            Line($"reinit {variables[variable]}");', ''),
   ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
    'if (value != null) { Line($"{target} := {value}"); }'),
@@ -66,9 +67,43 @@ M = [
   ('sorts-merged-into-int', L, '      if (sorts.Add(name)) { typeDeclarations.Add($"type {name}"); }\n      return name;', '      return "int";'),
   ('sorts-merged', L, 'var name = B3Names.Type(decl.Name);', 'var name = B3Names.Type("Any");'),
   ('constructor-arguments-ignored', L, 'CtorType { Arguments.Count: 0, Decl: { } decl }', 'CtorType { Decl: { } decl }'),
-  ('builtin-type-modeled', L, ' ||\n          decl.FindStringAttribute("builtin") != null', ''),
+  ('builtin-type-modeled', L, 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected && false) {'),
   ('oversized-program-sent', B, 'if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {',
    'if (Protocol.FrameBytes(request) is var bytes && false) {'),
+  # M2: typed expressions, the attribute and builtin table, recorded losses.
+  ('builtin-as-identity', L, ' ||\n          B3Attributes.Rejection(function.Attributes) != null) {\n        continue;', ') {\n        continue;'),
+  ('builtin-function-uninterpreted', L,
+   'why ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;', ''),
+  ('unknown-attribute-ignored', A, 'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Rejected',
+   'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Ignored'),
+  ('builtin-row-ignored', A, 'new("builtin", B3Disposition.Rejected', 'new("builtin", B3Disposition.Ignored'),
+  ('rejected-assumption-kept', L, '      if (B3Attributes.Rejection(attributes) is { } rejected) {\n        Symbols.Lose("an assumption", condition.tok, $"it carries {rejected}");\n        return;\n      }\n', ''),
+  ('rejected-check-lowered', L, 'var why = B3Attributes.Rejection(attributes) is { } rejected ? $"it carries {rejected}" : null;', 'string? why = null;'),
+  ('rejected-axiom-kept', L, 'if (B3Attributes.Rejection(axiom.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(axiom.Attributes) is { } rejected && false) {'),
+  ('rejected-implementation-kept', L, '        is { } rejected) {\n      Unsupported = $"the implementation carries {rejected}";', '        is { } rejected && false) {\n      Unsupported = $"the implementation carries {rejected}";'),
+  ('rejected-quantifier-lowered', L, 'if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected && false) {'),
+  ('rejected-variable-modeled', L, '&& B3Attributes.Rejection(variable.Attributes) == null) {', ') {'),
+  ('multi-trigger-split', L, 'if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }',
+   'if (terms.All(t => t != null)) { patterns.Append(string.Concat(terms.Select(t => $" pattern {t}"))); }'),
+  ('let-right-side-bare', L, '$"(val {b.Name}: {b.Type} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Type} := {b.Rhs} {acc})"'),
+  ('lost-assumption-unrecorded', L, '          Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");\n', ''),
+  # M3: raw maps with only the read-over-write axioms.
+  ('map-r0-dropped', L, '      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {v}: {result} pattern {readBack} ({readBack} == {v}))");', ''),
+  ('map-r1-guard-dropped', L, '$"pattern {readOther} ({i[n]} == {j[n]} || {readOther} == {readBefore}))"',
+   '$"pattern {readOther} ({readOther} == {readBefore}))"'),
+  ('map-r1-conjunction', L, '$"pattern {readOther} ({i[n]} == {j[n]} || {readOther} == {readBefore}))"',
+   '$"pattern {readOther} ({i[n]} == {j[n]} && {readOther} == {readBefore}))"'),
+  # A consequence of extensionality: writing back what was read leaves the map unchanged.
+  ('map-extensionality-added', L, '      // R1, once per index coordinate, as the pinned encoding states it.',
+   '      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)} pattern {store}({m}, {string.Join(", ", i)}, {select}({m}, {string.Join(", ", i)})) '
+   '{store}({m}, {string.Join(", ", i)}, {select}({m}, {string.Join(", ", i)})) == {m})");'),
+  ('map-result-not-in-key', L, 'var key = string.Join(",", indexes) + "->" + result;', 'var key = string.Join(",", indexes);'),
+  ('map-select-store-swapped', L, '{(nary.Fun is MapSelect ? map.Select : map.Store)}', '{(nary.Fun is MapSelect ? map.Store : map.Select)}'),
+  ('relevance-any-trigger-symbol', L, 'return triggers.Any(symbols => symbols.All(used.Contains));',
+   'return triggers.Any(symbols => symbols.Any(used.Contains));'),
+  ('relevance-nested-triggers-ignored', L, '          foreach (var arg in nary.Args) { WalkTriggers(arg, result); }\n', ''),
+  ('relevance-ignores-uses', L, '      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||',
+   '      if (false && used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||'),
 ]
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests')]
