@@ -29,10 +29,10 @@ public class B3LoweringTests {
   /// <summary>An axiom the fragment cannot lower is dropped whole, never weakened to a part of it.</summary>
   [Fact]
   public async Task AnAxiomWithAnUnlowerableAntecedentIsDroppedWhole() {
-    const string program = "function F(x: int): int;\nconst M: [int]int;\naxiom {0} ==> F(1) == 1;\n" +
+    const string program = "function F(x: int): int;\nconst M: [int]real;\naxiom {0} ==> F(1) == 1;\n" +
                            "procedure Q(); implementation Q() { assert F(1) == 1; }";
     // Natively the axiom is used, so only the lowering is compared here.
-    Assert.Equal(VerificationOutcome.Failed, (await Verify(program.Replace("{0}", "M[0] == 0"))).Outcome);
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program.Replace("{0}", "M[0] == 0.0"))).Outcome);
     // Control: the same axiom with a lowerable antecedent is used.
     await Agree(program.Replace("{0}", "0 == 0"), VerificationOutcome.Verified);
   }
@@ -232,6 +232,8 @@ public class B3LoweringTests {
     { "trigger", "function f(y: int): int; axiom (forall y: int :: {:trigger f(y)} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
     { "nopats", "function f(y: int): int; function g(y: int): int;\naxiom (forall y: int :: {:nopats g(y)} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
     { "never_pattern", "function {:never_pattern} f(y: int): int; function g(y: int): int; axiom (forall y: int :: {g(y)} f(y) == y && g(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume g(x) > 0 && f(x) > 0; assert {C}; }" },
+    { "include_dep", "function f(y: int): int; axiom {:include_dep} (forall y: int :: {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "keep", "function f(y: int): int; axiom {:keep} (forall y: int :: {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
     { "inline (function)", "function {:inline} f(y: int): int { y }\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
     { "identity", "function {:identity} f(y: int): int { y }\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
     { "extern (function)", "function {:extern} f(y: int): int; axiom (forall y: int :: {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
@@ -356,15 +358,15 @@ public class B3LoweringTests {
 
   /// <summary>
   /// An expression the lowering does not know fails explicitly, with the construct named: a bitvector literal,
-  /// Boogie's subtype operator, a lambda, a map read and a quantifier over types.
+  /// Boogie's subtype operator, a lambda, a read of a polymorphic map and a quantifier over types.
   /// </summary>
   [Theory]
   [InlineData("1bv8 == 1bv8", "the literal 1bv8")]
   [InlineData("(lambda y: int :: y) == (lambda y: int :: y)", "LambdaExpr")]
-  [InlineData("m[x] == m[x]", "the operator MapSelect")]
+  [InlineData("pm()[x] == pm()[x]", "the polymorphic map type")]
   [InlineData("(forall<T> y: T :: y == y)", "a quantifier over types")]
   public async Task AnUnknownNodeFailsExplicitly(string condition, string reason) {
-    var program = "var m: [int]int; procedure Q(x: int); implementation Q(x: int) { assert " + condition + "; }";
+    var program = "function pm(): <a>[a]int; procedure Q(x: int); implementation Q(x: int) { assert " + condition + "; }";
     var obligation = Assert.Single((await Verify(program)).Obligations);
     Assert.Equal(Outcome.Unsupported, obligation.Outcome);
     Assert.Contains(reason, obligation.Reason);
@@ -396,21 +398,136 @@ public class B3LoweringTests {
     const string program = "function f(x: int): bool; function g(x: int): bool; function h(x: int): bool;\n" +
                            "axiom (forall x: int :: {f(x), g(x)} h(x));\n" +
                            "procedure Q(); implementation Q() { assert {0}; }";
-    Assert.Contains("pattern F.f(G.q0), F.g(G.q0)", Lowered(program.Replace("{0}", "f(1) ==> h(1)")));
+    Assert.Contains("pattern F.f(G.q0), F.g(G.q0)", Lowered(program.Replace("{0}", "f(1) && g(1) ==> h(1)")));
+    // As in Boogie's pruning, the axiom is relevant only once every symbol of its trigger is in use.
+    Assert.DoesNotContain("axiom", Lowered(program.Replace("{0}", "f(1) ==> h(1)")));
     await Agree(program.Replace("{0}", "f(1) ==> h(1)"), VerificationOutcome.Failed);
     await Agree(program.Replace("{0}", "f(1) && g(1) ==> h(1)"), VerificationOutcome.Verified);
+  }
+
+  /// <summary>
+  /// An axiom in the definition (<c>uses</c>) of a function in use is relevant, whatever its triggers; a triggered
+  /// axiom outside one, nested triggers included, is relevant only once every symbol of one of its triggers is in use.
+  /// </summary>
+  [Fact]
+  public void RelevanceFollowsBoogiesPruning() {
+    const string program = "function G(x: int): int; function H(x: int): int;\n" +
+                           "function F(x: int): int uses { axiom (forall x: int :: {G(x)} G(x) == F(x)); }\n" +
+                           "axiom (forall x: int :: {H(x)} H(x) == F(x));\n" +
+                           "function K(x: int): int; axiom F(0) == 7 && (forall x: int :: {K(x)} K(x) == F(x));\n" +
+                           "procedure Q(); implementation Q() { assert F(1) == F(1); }";
+    var lowered = Lowered(program);
+    Assert.Contains("pattern F.G(G.q0)", lowered);
+    Assert.DoesNotContain("F.H", lowered);
+    // The triggers of a nested quantifier count too.
+    Assert.DoesNotContain("F.K", lowered);
   }
 
   /// <summary>Every assumption that cannot be lowered is recorded with its place and the reason.</summary>
   [Fact]
   public async Task LostAssumptionsAreRecorded() {
-    const string program = "var m: [int]int; function f(x: int): int; function g(x: int): [int]int;\n" +
-                           "axiom (forall x: int :: {f(x)} f(x) == g(x)[x]);\n" +
+    const string program = "var m: [int]int; function f(x: int): int; function g(x: int): [int]real;\n" +
+                           "axiom (forall x: int :: {f(x)} f(x) == 0 || g(x)[x] == 0.0);\n" +
                            "procedure Q(x: int); requires m[x] == 0;\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
     var losses = Lowering(program).Losses;
-    Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the operator MapSelect"));
-    Assert.Contains(losses, loss => loss.StartsWith("an assumption at input.bpl(3,") && loss.Contains("the operator MapSelect"));
+    Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the map type [int]real"));
+    Assert.Contains(losses, loss => loss.StartsWith("an assumption at input.bpl(3,") && loss.Contains("the global variable m"));
     await Agree(program, VerificationOutcome.Verified);
+  }
+
+
+  // M3 (https://github.com/erniecohen/dafny/issues/121): raw maps, with only the read-over-write axioms.
+
+  /// <summary>
+  /// The map sorts are those of the encoding Dafny pins, <c>/typeEncoding:a</c>, whose maps have the two
+  /// read-over-write laws and no extensionality. Were that to change, so must the lowering of maps.
+  /// </summary>
+  [Fact]
+  public void ThePinnedTypeEncodingIsArguments() {
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    Assert.Equal(Bpl.CoreOptions.TypeEncoding.Arguments, options.TypeEncodingMethod);
+  }
+
+  /// <summary>
+  /// The controls below compare with native Boogie under the arguments encoding. Native Boogie uses it only for a
+  /// polymorphic program (it switches a monomorphic one to SMT arrays, see
+  /// <see cref="AMonomorphicProgramIsNativelyExtensional"/>), so each declares one polymorphic function, as every
+  /// program Dafny produces does.
+  /// </summary>
+  private const string Maps =
+    "type Ref; type Fld; function Poly<T>(x: T): T;\n" +
+    "procedure Q(m: [int]int, m2: [int]int, bm: [int]bool, n: [int, bool]int, h: [Ref][Fld]int,\n" +
+    "  i: int, j: int, v: int, b: bool, o: Ref, p: Ref, f: Fld, g: Fld);\n" +
+    "implementation Q(m: [int]int, m2: [int]int, bm: [int]bool, n: [int, bool]int, h: [Ref][Fld]int,\n" +
+    "  i: int, j: int, v: int, b: bool, o: Ref, p: Ref, f: Fld, g: Fld) { {0} }";
+
+  /// <summary>Positive controls: R0, R1 in each coordinate, nested heap-like updates, and both laws universally.</summary>
+  [Theory]
+  [InlineData("assert m[i := v][i] == v;")]
+  [InlineData("assert bm[i := true][i] && !bm[i := false][i];")]
+  [InlineData("assume i != j; assert m[i := v][j] == m[j];")]
+  [InlineData("assume i != j; assert n[i, b := v][j, b] == n[j, b];")]
+  [InlineData("assert n[i, true := v][i, false] == n[i, false];")]
+  [InlineData("assert n[i, b := v][i, b] == v;")]
+  [InlineData("assert h[o := h[o][f := v]][o][f] == v;")]
+  [InlineData("assume o != p; assert h[o := h[o][f := v]][p][g] == h[p][g];")]
+  [InlineData("assume f != g; assert h[o := h[o][f := v]][o][g] == h[o][g];")]
+  [InlineData("assert (forall a: [int]int, x: int, w: int :: a[x := w][x] == w);")]
+  [InlineData("assert (forall a: [int]int, x: int, y: int, w: int :: x != y ==> a[x := w][y] == a[y]);")]
+  [InlineData("assert m[i := v] == m[i := v];")]
+  public async Task TheReadOverWriteLawsHold(string body) =>
+    await Agree(Maps.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: a wrong value, a wrong index, the coordinate that does not differ, and extensionality,
+  /// which the pinned encoding does not have; and a vacuity control, with both laws triggered.
+  /// </summary>
+  [Theory]
+  [InlineData("assert m[i := v][i] == v + 1;")]
+  [InlineData("assert m[i := v][j] == v;")]
+  [InlineData("assert m[i := v][j] == m[j];")]
+  [InlineData("assert n[i, true := v][j, true] == n[j, true];")]
+  [InlineData("assert n[i, b := v][i, b] == n[i, b];")]
+  [InlineData("assume f != g; assert h[o := h[o][f := v]][p][f] == h[p][f];")]
+  [InlineData("assume (forall x: int :: m[x] == m2[x]); assert m == m2;")]
+  [InlineData("assert m[i := m[i]] == m;")]
+  [InlineData("assume i != j; assume m[i := v][j] == m[j] && m[i := v][i] == v; assert false;")]
+  public async Task NothingBeyondTheReadOverWriteLawsHolds(string body) =>
+    await Agree(Maps.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// Native Boogie verifies a monomorphic program with extensional SMT arrays, whatever the type encoding asked
+  /// for. No program from Dafny is monomorphic, and the lowering follows the arguments encoding throughout, so
+  /// there it is weaker than native Boogie, never stronger.
+  /// </summary>
+  [Fact]
+  public async Task AMonomorphicProgramIsNativelyExtensional() {
+    var program = Maps.Replace(" function Poly<T>(x: T): T;", "")
+      .Replace("{0}", "assume (forall x: int :: m[x] == m2[x]); assert m == m2;");
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
+  }
+
+  /// <summary>One sort per signature, the result included, each with its own select and store.</summary>
+  [Fact]
+  public void EachSignatureIsASortOfItsOwn() {
+    var lowered = Lowered(Maps.Replace("{0}", "assert m[i] == m[i] && bm[i] == bm[i] && n[i, b] == n[i, b];"));
+    var sorts = lowered.Split('\n').Where(line => line.StartsWith("type G.map")).ToList();
+    // [int]int, [int]bool, [int, bool]int, [Fld]int and [Ref][Fld]int.
+    Assert.Equal(5, sorts.Distinct().Count());
+    Assert.Equal(5, sorts.Count);
+    // R0 and one R1 per index coordinate, and nothing else: 2 + 2 + 3 + 2 + 2.
+    Assert.Equal(11, lowered.Split('\n').Count(line => line.StartsWith("axiom")));
+  }
+
+  /// <summary>A polymorphic map type is not modeled, and says so.</summary>
+  [Fact]
+  public async Task APolymorphicMapIsNotModeled() {
+    const string program = "type Fld a; function H(): <a>[Fld a]a; const f: Fld int;\n" +
+                           "procedure Q(); implementation Q() { assert H()[f := 1][f] == 1; }";
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("the polymorphic map type", obligation.Reason);
   }
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
@@ -420,12 +537,14 @@ public class B3LoweringTests {
   }
 
   /// <summary>
-  /// What native Boogie concludes about the program's one implementation, with its default options and the
-  /// pinned Z3.
+  /// What native Boogie concludes about the program's one implementation, with its default options but Dafny's
+  /// type encoding, and the pinned Z3.
   /// </summary>
   private static async Task<VerificationOutcome> Native(string text) {
     var options = new Bpl.CommandLineOptions(TextWriter.Null, new Bpl.ConsolePrinter());
-    Assert.True(options.Parse([$"/proverOpt:PROVER_PATH={Z3}"]));
+    // Dafny's own type encoding (see ThePinnedTypeEncodingIsArguments), not Boogie's default, whose maps are
+    // extensional arrays.
+    Assert.True(options.Parse([$"/proverOpt:PROVER_PATH={Z3}", "/typeEncoding:a"]));
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     using var engine = Bpl.ExecutionEngine.CreateWithoutSharedCache(options);
     Assert.Equal(Bpl.PipelineOutcome.ResolvedAndTypeChecked, engine.ResolveAndTypecheck(program, "input.bpl", out _));
