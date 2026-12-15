@@ -1,0 +1,5 @@
+Add an experimental, opt-in B3 verification backend for `dafny verify`
+(`--verification-backend b3 --b3-worker <worker>`). It lowers a small int/bool fragment
+of the shared Boogie translation, prelude included, to B3 and proves one program per
+checked site with the B3 worker. Inside the fragment it reports what the native
+backend reports; anything outside it is explicit non-success. Boogie stays the default.

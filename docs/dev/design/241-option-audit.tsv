@@ -9,6 +9,8 @@ cli	allow-warnings	--allow-warnings	System.CommandLine.Option`1[System.Boolean]	
 cli	analyze-proofs	--analyze-proofs	System.CommandLine.Option`1[System.Boolean]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces
 cli	ancestor-qualified-module-ids	--ancestor-qualified-module-ids	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	arithmetic-solver	--arithmetic-solver	System.CommandLine.Option`1[System.Int32]	execution	effective prover interfaces/options plus exact SMT command stream; overrides retained
+cli	b3-solver	--b3-solver	System.CommandLine.Option`1[System.IO.FileInfo]	bypass	the experimental B3 backend; --verification-backend b3 rejects --verification-cache, so a cached run is always native
+cli	b3-worker	--b3-worker	System.CommandLine.Option`1[System.IO.FileInfo]	bypass	the experimental B3 backend; --verification-backend b3 rejects --verification-cache, so a cached run is always native
 cli	batch-gc	--batch-gc	System.CommandLine.Option`1[System.Boolean]	execution	startup GC execution policy; child preserves arguments and solver capacity; changes no generated obligation or solver option
 cli	bitvector-map-keys	--bitvector-map-keys	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	boogie	--boogie	System.CommandLine.Option`1[System.Collections.Generic.IEnumerable`1[System.String]]	execution	effective prover interfaces/options plus exact SMT command stream; overrides retained
@@ -56,6 +58,7 @@ cli	go-module-name	--go-module-name	System.CommandLine.Option`1[System.String]	c
 cli	function-extensionality-axiom	--function-extensionality-axiom	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	function-collection-results	--function-collection-results	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	detect-witness-matching-loops	--detect-witness-matching-loops	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	in-place-translation	--in-place-translation	System.CommandLine.Option`1[System.Boolean]	execution	graph-copy replacement for uncached translations; preserves traversal, identity-hash lookups, fresh IDs, expression hashes, Boogie text, exact SMT and current assertion map
 cli	inlined-body-call-permissions	--inlined-body-call-permissions	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	heap-free-lambda-facts	--heap-free-lambda-facts	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	help	--help,-?,-h,/?,/h	System.CommandLine.Help.HelpOption	command-setup	setup or another command; executes before/outside proof transport
@@ -217,6 +220,7 @@ cli	use-basename-for-filename	--use-basename-for-filename	System.CommandLine.Opt
 cli	use-caching	--use-caching	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
 cli	user-defined-operators	--user-defined-operators	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	verbose	--verbose	System.CommandLine.Option`1[System.Boolean]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces
+cli	verification-backend	--verification-backend	System.CommandLine.Option`1[System.String]	bypass	the experimental B3 backend; --verification-backend b3 rejects --verification-cache, so a cached run is always native
 cli	verification-cache	--cache-dir,--verification-cache	System.CommandLine.Option`1[System.String]	profile	explicit opt-in lifecycle/naming/history; unknown profile bypasses
 cli	verification-cache-solver-digest	--verification-cache-solver-digest	System.CommandLine.Option`1[System.Collections.Generic.IList`1[System.String]]	profile	admits a declared solver image digest besides the built-in ones; the actual image is still hashed at run time and its digest is keyed, so the declaration itself is never in a key
 cli	verification-coverage-report	--verification-coverage-report	System.CommandLine.Option`1[System.String]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces

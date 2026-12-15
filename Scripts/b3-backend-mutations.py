@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Mutation run for the experimental B3 backend (docs/dev/b3/backend.md).
+
+Each mutation changes one site of the lowering, the names, the verdict, the selection, the option
+checks or the backend switch; rebuilds the driver; and runs the backend's tests (B3LoweringTests on
+Boogie programs, then B3BackendTests end to end, which is skipped once the first suite has killed
+the mutation). A failing test kills the mutation; a build failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
+
+    Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
+
+Set B3_MUTATION_WRAPPER to a command prefix (for example a memory guard) to run each build and test
+under it.
+"""
+import os
+import shlex
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WRAPPER = shlex.split(os.environ.get('B3_MUTATION_WRAPPER', ''))
+FLAGS = ['-p:UseSharedCompilation=false', '-nodeReuse:false', '-p:NuGetAudit=false']
+L = 'Source/DafnyDriver/B3/B3Lowering.cs'
+B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
+N = 'Source/DafnyDriver/B3/B3Names.cs'
+A = 'Source/DafnyDriver/B3/B3Attributes.cs'
+M = [
+  ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
+  ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
+  ('early-return-skips-ensures', L, '            Return(returnCmd);\n            Line("return");', '            Line("return");'),
+  ('fall-off-skips-ensures', L, '        Return(owner.fallOffReturn);', ''),
+  ('free-ensures-checked', L, '        if (!ensures.Free) {\n          Site(B3ObligationKind.Postcondition',
+   '        if (true) {\n          Site(B3ObligationKind.Postcondition'),
+  ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }', ''),
+  ('call-requires-unchecked', L, '        if (!requires.Free) {\n          Site(B3ObligationKind.Precondition',
+   '        if (false) {\n          Site(B3ObligationKind.Precondition'),
+  ('call-outs-kept', L, '          Line($"reinit {name}");\n          environment[callee.OutParams[i]] = name;',
+   '          environment[callee.OutParams[i]] = name;'),
+  ('callee-where-dropped', L, '        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment, formal.Attributes); }', ''),
+  ('havoc-keeps-value', L, '            Line($"reinit {variables[variable]}");', ''),
+  ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
+   'if (value != null) { Line($"{target} := {value}"); }'),
+  ('guard-dropped', L, 'Line(guard == null ? "choose {" : $"if {guard} {{");', 'Line("choose {");'),
+  ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);',
+   '      var elseFalls = true;'),
+  ('identity-unproven', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&',
+   'return call.Args.Count == 1 &&'),
+  ('identity-any-axiom', L, 'axioms.Any(axiom => StatesIdentity(axiom.Expr, function))',
+   'axioms.Any(axiom => axiom.Expr.ToString().Contains(function.Name))'),
+  ('identity-never', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&', 'return false &&'),
+  ('unsupported-impl-verified', B, '      if (Unsupported != null) { return VerificationOutcome.Unsupported; }', ''),
+  ('undecided-obligation-ignored', B, 'if (Obligations.FirstOrDefault(o => o.Outcome != DafnyB3.Outcome.Proved) is { } first) {',
+   'if (Obligations.FirstOrDefault(o => false) is { } first) {'),
+  ('unknown-not-failure', B, 'outcome is DafnyB3.Outcome.Failed or DafnyB3.Outcome.Unknown;', 'outcome is DafnyB3.Outcome.Failed;'),
+  ('worker-failure-proved', B, 'return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");',
+   'return new B3ObligationResult(obligation, Outcome.Proved, null);'),
+  ('selection-ignores-filter', B, '((Bpl.ExecutionEngineOptions)options).UserWantsToCheckRoutine(implementation.VerboseName) &&', ''),
+  ('missing-worker-accepted', B, 'if (options.Get(Worker) is not { Exists: true }) {', 'if (options.Get(Worker) is null) {'),
+  ('logging-accepted', B, '      (options.Get(CommonOptionBag.VerificationLogFormat).Any(), "--log-format"),\n', ''),
+  ('filter-position-accepted', B, '      (options.Get(VerifyCommand.FilterPosition) != null, "--filter-position"),\n', ''),
+  ('b3-never-selected', 'Source/DafnyDriver/CliCompilation.cs', 'return DafnyB3.Backend.B3Options.Selected(options)', 'return false'),
+  # M1: canonical names and nominal sorts.
+  ('names-not-injective', N, "result.Append('$').Append(((int)c).ToString(\"x4\"));", "result.Append('_');"),
+  ('escape-character-kept', N, "if (char.IsAsciiLetterOrDigit(c) || c == '_') {", "if (char.IsAsciiLetterOrDigit(c) || c == '_' || c == '$') {"),
+  ('constants-named-as-functions', N, 'public static string Constant(string name) => "C." + Encode(name);',
+   'public static string Constant(string name) => "F." + Encode(name);'),
+  ('synonym-not-expanded', L, '      TypeSynonymAnnotation synonym => Expand(synonym.ExpandedType),\n', ''),
+  ('sorts-merged-into-int', L, '      if (sorts.Add(name)) { typeDeclarations.Add($"type {name}"); }\n      return name;', '      return "int";'),
+  ('sorts-merged', L, 'var name = B3Names.Type(decl.Name);', 'var name = B3Names.Type("Any");'),
+  ('constructor-arguments-ignored', L, 'CtorType { Arguments.Count: 0, Decl: { } decl }', 'CtorType { Decl: { } decl }'),
+  ('builtin-type-modeled', L, 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected && false) {'),
+  ('oversized-program-sent', B, 'if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {',
+   'if (Protocol.FrameBytes(request) is var bytes && false) {'),
+  # M2: typed expressions, the attribute and builtin table, recorded losses.
+  ('builtin-as-identity', L, ' ||\n          B3Attributes.Rejection(function.Attributes) != null) {\n        continue;', ') {\n        continue;'),
+  ('builtin-function-uninterpreted', L,
+   'why ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;', ''),
+  ('unknown-attribute-ignored', A, 'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Rejected',
+   'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Ignored'),
+  ('builtin-row-ignored', A, 'new("builtin", B3Disposition.Rejected', 'new("builtin", B3Disposition.Ignored'),
+  ('rejected-assumption-kept', L, '      if (B3Attributes.Rejection(attributes) is { } rejected) {\n        Symbols.Lose("an assumption", condition.tok, $"it carries {rejected}");\n        return;\n      }\n', ''),
+  ('rejected-check-lowered', L, 'var why = B3Attributes.Rejection(attributes) is { } rejected ? $"it carries {rejected}" : null;', 'string? why = null;'),
+  ('rejected-axiom-kept', L, 'if (B3Attributes.Rejection(axiom.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(axiom.Attributes) is { } rejected && false) {'),
+  ('rejected-implementation-kept', L, '        is { } rejected) {\n      Unsupported = $"the implementation carries {rejected}";', '        is { } rejected && false) {\n      Unsupported = $"the implementation carries {rejected}";'),
+  ('rejected-quantifier-lowered', L, 'if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected && false) {'),
+  ('rejected-variable-modeled', L, '&& B3Attributes.Rejection(variable.Attributes) == null) {', ') {'),
+  ('multi-trigger-split', L, 'if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }',
+   'if (terms.All(t => t != null)) { patterns.Append(string.Concat(terms.Select(t => $" pattern {t}"))); }'),
+  ('let-right-side-bare', L, '$"(val {b.Name}: {b.Type} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Type} := {b.Rhs} {acc})"'),
+  ('lost-assumption-unrecorded', L, '          Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");\n', ''),
+]
+# The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
+TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests')]
+
+
+def run(arguments):
+  return subprocess.run(WRAPPER + arguments, cwd=ROOT, capture_output=True, text=True)
+
+
+def build():
+  return all(run(['dotnet', 'build', project, '-v', 'q'] + FLAGS).returncode == 0 for project, _ in TESTS)
+
+
+def test(complete=False):
+  failed = []
+  for project, name in TESTS:
+    if failed and not complete:
+      break
+    result = run(['dotnet', 'test', project, '--no-build'] + FLAGS +
+                 ['--filter', f'FullyQualifiedName~{name}', '--', 'xUnit.MaxParallelThreads=3'])
+    failed += [line.strip().split(' [')[0].replace('Failed ', '') for line in result.stdout.splitlines()
+               if line.strip().startswith('Failed ') and '.' in line]
+    if result.returncode != 0 and not failed:
+      failed.append(f'{name}: exit {result.returncode}')
+  return failed
+
+
+def main():
+  only = set(sys.argv[1:])
+  results = []
+  for name, relative, original, mutated in M:
+    if only and name not in only:
+      continue
+    path = os.path.join(ROOT, relative)
+    with open(path) as file:
+      saved = file.read()
+    if saved.count(original) != 1:
+      results.append((name, 'SITE NOT FOUND EXACTLY ONCE'))
+      print(name, results[-1][1], flush=True)
+      continue
+    try:
+      with open(path, 'w') as file:
+        file.write(saved.replace(original, mutated))
+      if not build():
+        verdict = 'INVALID (build)'
+      else:
+        failed = test()
+        verdict = f'KILLED by {len(failed)}: ' + '; '.join(failed[:3]) if failed else 'SURVIVED'
+    finally:
+      with open(path, 'w') as file:
+        file.write(saved)
+    results.append((name, verdict))
+    print(name, verdict, flush=True)
+  assert build(), 'the restored tree does not build'
+  failed = test(complete=True)
+  print('restored tree:', 'PASS' if not failed else f'FAIL {failed}')
+  print('\nSUMMARY')
+  for name, verdict in results:
+    print(f'{name}: {verdict}')
+  killed = sum(verdict.startswith('KILLED') for _, verdict in results)
+  print(f'{killed} of {len(results)} killed')
+
+
+if __name__ == '__main__':
+  main()

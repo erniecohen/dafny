@@ -859,7 +859,15 @@ public class Compilation : IDisposable {
       default:
         throw new ArgumentOutOfRangeException($"Unexpected ErrorKind: {errorInformation.Kind}");
     }
+    AddAssertedExprToErrorInfo(options, boogieProofObligationDesc, errorInformation);
+  }
 
+  /// <summary>
+  /// Adds the asserted expression of a failed proof obligation, as the native reporting does for a
+  /// counterexample. Shared with backends that report failures without a Boogie counterexample.
+  /// </summary>
+  public static void AddAssertedExprToErrorInfo(DafnyOptions options,
+    Boogie.ProofObligationDescription? boogieProofObligationDesc, ErrorInformation errorInformation) {
     if (boogieProofObligationDesc is ProofObligationDescription dafnyProofObligationDesc) {
       var expr = dafnyProofObligationDesc.GetAssertedExpr(options);
       string? msg = null;

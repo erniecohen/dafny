@@ -1,0 +1,550 @@
+{
+  "schema": 1,
+  "description": "B3 P4 acceptance corpus (issue 121, milestone M6). Each case runs under native Boogie and under the B3 backend; Scripts/b3-acceptance.py compares the two.",
+  "default_options": [
+    "--type-system-refresh",
+    "--general-traits=datatype",
+    "--general-newtypes",
+    "--use-basename-for-filename",
+    "--show-snippets:false",
+    "--standard-libraries:false",
+    "--allow-warnings",
+    "--cores:1",
+    "--resource-limit:50e6",
+    "--verification-time-limit:120"
+  ],
+  "categories": {
+    "control": "int and bool only: inside the P3 fragment",
+    "boxing": "guarded boxing: $Box, $Unbox and $Is at generic boundaries",
+    "map": "maps and imaps: the prelude map glue, and raw Boogie maps",
+    "tuple": "tuples: built-in datatypes with boxed components",
+    "cardinality": "cardinality of sets, multisets, sequences and maps",
+    "generic": "generic sources: type parameters on methods, functions and datatypes",
+    "nested": "nested binders: quantifiers and comprehensions inside one another",
+    "lambda": "lambdas and lambda state: captures, application and handles"
+  },
+  "cases": [
+    {
+      "id": "int-bool-control",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/int-bool-control.dfy",
+      "categories": [
+        "control"
+      ],
+      "options": []
+    },
+    {
+      "id": "guarded-boxing",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/guarded-boxing.dfy",
+      "categories": [
+        "boxing",
+        "generic"
+      ],
+      "options": []
+    },
+    {
+      "id": "map-glue",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/map-glue.dfy",
+      "categories": [
+        "map",
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "tuples",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/tuples.dfy",
+      "categories": [
+        "tuple",
+        "boxing",
+        "generic"
+      ],
+      "options": []
+    },
+    {
+      "id": "cardinality",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/cardinality.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "generic-source",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/generic-source.dfy",
+      "categories": [
+        "generic",
+        "boxing"
+      ],
+      "options": []
+    },
+    {
+      "id": "nested-binders",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/nested-binders.dfy",
+      "categories": [
+        "nested",
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "lambda-state",
+      "source": "pair",
+      "path": "docs/dev/b3/acceptance/programs/lambda-state.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-284-map",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-284-map.dfy",
+      "categories": [
+        "map",
+        "cardinality"
+      ],
+      "options": [
+        "--type-system-refresh:false",
+        "--general-newtypes:false",
+        "--legacy-noncanonical-map-payloads:false"
+      ]
+    },
+    {
+      "id": "bug73",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug73.dfy",
+      "categories": [
+        "map"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue75",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue75.dfy",
+      "categories": [
+        "map"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-6537",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-6537.dfy",
+      "categories": [
+        "map"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-4394",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4394.dfy",
+      "categories": [
+        "map"
+      ],
+      "options": [
+        "--type-system-refresh=false",
+        "--general-newtypes=false"
+      ]
+    },
+    {
+      "id": "boogie-issue-1168",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/boogie-issue-1168.dfy",
+      "categories": [
+        "map",
+        "tuple",
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "ironclad-map-trigger",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/triggers/auto-triggers-fix-an-issue-listed-in-the-ironclad-notebook.dfy",
+      "categories": [
+        "map",
+        "tuple"
+      ],
+      "options": []
+    },
+    {
+      "id": "bug162",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug162.dfy",
+      "categories": [
+        "map",
+        "generic"
+      ],
+      "options": [
+        "--relax-definite-assignment"
+      ]
+    },
+    {
+      "id": "git-issue-3059",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3059.dfy",
+      "categories": [
+        "map",
+        "cardinality",
+        "generic"
+      ],
+      "options": [
+        "--relax-definite-assignment"
+      ]
+    },
+    {
+      "id": "bug168",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug168.dfy",
+      "categories": [
+        "tuple"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-4000",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4000.dfy",
+      "categories": [
+        "tuple",
+        "lambda"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-276r",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-276r.dfy",
+      "categories": [
+        "tuple"
+      ],
+      "options": [
+        "--type-system-refresh=false",
+        "--general-newtypes=false"
+      ]
+    },
+    {
+      "id": "git-issue147",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue147.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-2211",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2211.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-2211a",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2211a.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-4724",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4724.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue98",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue98.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": [
+        "--disable-nonlinear-arithmetic"
+      ]
+    },
+    {
+      "id": "git-issue-6531",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-6531.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-3358",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3358.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-4202",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4202.dfy",
+      "categories": [
+        "generic",
+        "boxing"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-757",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-757.dfy",
+      "categories": [
+        "generic",
+        "boxing"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-3995",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3995.dfy",
+      "categories": [
+        "generic",
+        "boxing"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-4224",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4224.dfy",
+      "categories": [
+        "generic",
+        "boxing"
+      ],
+      "options": [
+        "--type-system-refresh=false",
+        "--general-newtypes=false"
+      ]
+    },
+    {
+      "id": "git-issue-944",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-944.dfy",
+      "categories": [
+        "generic"
+      ],
+      "options": [
+        "--relax-definite-assignment"
+      ]
+    },
+    {
+      "id": "git-issue-945",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-945.dfy",
+      "categories": [
+        "generic"
+      ],
+      "options": [
+        "--relax-definite-assignment"
+      ]
+    },
+    {
+      "id": "git-issue-3411",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3411.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": []
+    },
+    {
+      "id": "github-issue-3797",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-3797.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": []
+    },
+    {
+      "id": "github-issue-4017",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-4017.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-3719",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3719.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": [
+        "--allow-axioms"
+      ]
+    },
+    {
+      "id": "git-issue-3792",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3792.dfy",
+      "categories": [
+        "lambda",
+        "generic"
+      ],
+      "options": []
+    },
+    {
+      "id": "hofs-consequence",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/hofs/Consequence.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": [
+        "--relax-definite-assignment",
+        "--allow-axioms"
+      ]
+    },
+    {
+      "id": "git-issue-1992",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-1992.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": []
+    },
+    {
+      "id": "asis-verify",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/AsIs-Verify.dfy",
+      "categories": [
+        "lambda",
+        "boxing"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-3804c",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3804c.dfy",
+      "categories": [
+        "lambda"
+      ],
+      "options": [
+        "--type-system-refresh=false",
+        "--general-newtypes=false"
+      ]
+    },
+    {
+      "id": "git-issue63",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue63.dfy",
+      "categories": [
+        "map",
+        "tuple",
+        "cardinality"
+      ],
+      "options": [
+        "--relax-definite-assignment",
+        "--allow-axioms"
+      ]
+    },
+    {
+      "id": "github-issue-3658",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-3658.dfy",
+      "categories": [
+        "lambda",
+        "tuple",
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-6158",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/wishlist/git-issue-6158.dfy",
+      "categories": [
+        "lambda",
+        "tuple",
+        "cardinality",
+        "nested"
+      ],
+      "options": []
+    },
+    {
+      "id": "in-set-comprehension",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/InSetComprehension.dfy",
+      "categories": [
+        "lambda",
+        "cardinality",
+        "generic",
+        "nested"
+      ],
+      "options": []
+    },
+    {
+      "id": "github-issue-4144",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-4144.dfy",
+      "categories": [
+        "lambda",
+        "cardinality"
+      ],
+      "options": []
+    },
+    {
+      "id": "git-issue-697h",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-697h.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": [
+        "--relax-definite-assignment"
+      ]
+    },
+    {
+      "id": "bug166",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug166.dfy",
+      "categories": [
+        "cardinality"
+      ],
+      "options": [
+        "--disable-nonlinear-arithmetic",
+        "--allow-axioms"
+      ]
+    },
+    {
+      "id": "git-issue129",
+      "source": "regression",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/git-issue129.dfy",
+      "categories": [
+        "tuple",
+        "generic",
+        "boxing"
+      ],
+      "options": []
+    }
+  ]
+}

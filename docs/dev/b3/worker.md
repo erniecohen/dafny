@@ -7,8 +7,10 @@ one B3 procedure through the hardened solver session of
 [solver-shim.md](solver-shim.md), and returns a structured, fail-closed result
 over the transport of [transport.md](transport.md).
 
-Nothing in ordinary Dafny calls the worker. Dafny programs are not lowered to B3
-yet, so the worker's input is a B3 program written by hand.
+Nothing in ordinary Dafny calls the worker. Only the experimental backend of
+[backend.md](backend.md) does, and only when it is selected explicitly
+(`dafny verify --verification-backend b3`). That backend lowers a small fragment of
+real Dafny methods to B3. Otherwise, the worker's input is a B3 program written by hand.
 
 ```sh
 dotnet build Source/DafnyB3.Worker -p:NuGetAudit=false

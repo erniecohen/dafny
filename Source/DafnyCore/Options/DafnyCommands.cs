@@ -63,7 +63,8 @@ public static class DafnyCommands {
     CommonOptionBag.StatementExpressionConclusions,
     CommonOptionBag.QuantifiedCheckCallFacts,
     CommonOptionBag.TraitRankDecreases,
-    CommonOptionBag.ShowProofObligationExpressions
+    CommonOptionBag.ShowProofObligationExpressions,
+    CommonOptionBag.InPlaceTranslation
   }.ToList();
 
   public static readonly IReadOnlyList<Option> TranslationOptions = new Option[] {

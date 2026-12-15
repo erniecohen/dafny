@@ -61,6 +61,7 @@ public static class ModuleResolutionKey {
     ["translation-cache"] = "a later stage's cache",
     ["translation-global-inputs"] = "freezes a later stage's analysis inputs; changes no local resolution result",
     ["optimize-translation-copy"] = "a later stage's graph copier; preserves the copied graph and its traversal order",
+    ["in-place-translation"] = "a later stage's graph copier, replaced in place; preserves the graph and its traversal order",
     ["translation-workers"] = "a later stage's scheduling: any number of workers commits the same translations",
     ["translation-workers-stress"] = "test-only delays of a later stage's scheduling",
     ["ready-module-verification"] = "a later stage's scheduling; changes neither resolution nor module translations",

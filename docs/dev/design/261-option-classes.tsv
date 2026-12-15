@@ -14,6 +14,8 @@ allow-warnings	miss	miss	miss	false | true
 analyze-proofs	miss	miss	miss	false | true	
 ancestor-qualified-module-ids	miss	miss	miss	false | true	
 arithmetic-solver	miss	miss	miss	1 | 2	
+b3-solver	miss	miss	miss	fixed	the experimental B3 backend: --verification-backend b3 rejects --persistent-translation, so only the default is observable; conservatively keyed by the default-deny inventory
+b3-worker	miss	miss	miss	fixed	the experimental B3 backend: --verification-backend b3 rejects --persistent-translation, so only the default is observable; conservatively keyed by the default-deny inventory
 batch-gc	miss	miss	miss	fixed	startup GC policy requires the command-line executable; in-process opt-in is rejected; conservatively keyed by the default-deny inventory
 bitvector-map-keys	miss	miss	miss	false | true	
 boogie	miss	miss	miss	(none) | /vcsSplitOnEveryAssert	
@@ -67,6 +69,7 @@ help-internal	n/a	n/a	n/a	-	not an option of verify
 hidden-no-verify	n/a	n/a	n/a	-	not an option of verify
 ignore-indentation	miss	miss	miss	false | true	
 ignore-warnings	n/a	n/a	n/a	-	not an option of verify
+in-place-translation	hit	hit	hit	false | true	replaces the graph copy of an uncached translation only: preserves aliases, generated names, solver commands and resource counts; the persistent tables keep their copies
 include-runtime	n/a	n/a	n/a	-	not an option of verify
 include-test-runner	n/a	n/a	n/a	-	not an option of verify
 inherited-trait-axioms	miss	miss	miss	false | true	
@@ -221,6 +224,7 @@ use-basename-for-filename	hit	miss	miss	false | true	resolution: changes only ho
 use-caching	n/a	n/a	n/a	-	not an option of verify
 user-defined-operators	miss	miss	miss	false | true	
 verbose	miss	miss	miss	false | true	
+verification-backend	miss	miss	miss	fixed	the experimental B3 backend: --verification-backend b3 rejects --persistent-translation, so only the default is observable; conservatively keyed by the default-deny inventory
 verification-cache	hit	hit	hit	{dir}/a.dfy | {dir}/b.dfy	names the store root, which is never part of a key
 verification-cache-solver-digest	hit	hit	hit	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	declares which solver images are audited; the digest of the image actually run is keyed, never the declaration
 verification-coverage-report	hit	hit	hit	{dir}/a.dfy | {dir}/b.dfy	coverage reports; replay is bypassed while it is set (proof-dependency reporting)
