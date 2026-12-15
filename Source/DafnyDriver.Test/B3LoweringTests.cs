@@ -47,6 +47,13 @@ public class B3LoweringTests {
     await Agree("function {:identity} G(x: int): int { x }" + check, VerificationOutcome.Verified);
   }
 
+  /// <summary>A proven identity is lowered to its argument: the call is gone from the check.</summary>
+  [Fact]
+  public void AProvenIdentityIsLoweredAway() {
+    var lowered = Lowered("function {:identity} G(x: int): int { x }\nprocedure Q(y: int); implementation Q(y: int) { assert G(y) == y; }");
+    Assert.Contains("check (V.y == V.y)", lowered);
+  }
+
   // M1 (https://github.com/erniecohen/dafny/issues/121): canonical names and nominal sorts.
 
   /// <summary>
