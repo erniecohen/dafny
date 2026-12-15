@@ -180,8 +180,8 @@ retains publication timing: CLI aggregates do not wait for `AuditCompletion`, so
 result may still be reported before a late closure error. Propagating that audit through
 all consumers remains a follow-up. `CanVerifyResult.Results` is a temporary native
 projection for loggers, dependency consumers and complexity reporting; it rejects foreign
-evidence. Batch-progress descriptions, IDE model/gutter/dependency reporting and legacy
-entry points retain their native paths. This change does not claim that a foreign backend
+evidence. Batch-progress descriptions and IDE model/gutter/dependency reporting retain their
+native paths. Whole-program legacy execution is described below. This change does not claim that a foreign backend
 can use those capabilities or the complete CLI reporting workflow yet.
 
 ## IDE request correlation
@@ -273,6 +273,51 @@ caching. The serial reporting counterfactuals exercise these controls:
 python3 .github/review/verification-reporting-mutations.py --work work/reporting-mutations
 ```
 
+## Whole-program legacy execution
+
+`IVerificationProgramBackend<TInput>` is the execution boundary for consumers of
+an opaque whole-program API. It returns `VerificationProgramResult`, whose status
+records an execution stage and whose immutable failure counters preserve the
+historical CLI acceptance predicate. `Done` can mean verification was disabled.
+Neither `Completed` nor `Succeeded` claims per-task proof success, translation
+completeness or audited stream closure. No task manifest is synthesized for an
+API that does not expose selected work identities.
+
+`BoogieProgramVerificationBackend` owns the native resolve/typecheck, preparation
+passes and `InferAndVerify` calls formerly embedded in `DafnyMain` and the old
+server. CLI preparation retains translation-error printing and reparsing, module
+filename suffixes, and the snapshot program-id threshold and fallback. The server
+retains direct graph resolution/typechecking without that rerun, its original
+program id, null error callback and late request-id generation. Both retain the
+original pass order and native whole-program execution; they do not switch to
+`GetVerificationTasks` or add a scheduler. Synchronous server preparation errors
+remain synchronous; inference errors retain their original exception object and
+the old server's `Task.Result` aggregate wrapping.
+
+`DafnyMain.VerifyOnce` returns the neutral result; `BoogieOnce` remains a native
+compatibility facade. The deprecated CLI and synchronous build/run consume the
+neutral stage fold and acceptance predicate. Existing compilation and reporting
+APIs explicitly project original native evidence for their outcome and statistics;
+trailers, logger callbacks, model files and dependency reporting retain their native
+owners. `BoogieProgramVerificationReporting` rejects evidence from another backend
+rather than manufacturing statistics. It preserves the native statistics object,
+including cached and solver-exception counters that the historical acceptance
+predicate does not examine.
+
+The old server consumes `Completed`, preserving its stage-only module policy: after
+a module completes verification with reported assertion failures, the server still
+verifies the remaining modules. Its protocol success marker does not depend on this
+result. The server regression `server/git-issue-118-legacy.transcript` has a failing
+assertion in each of two modules and expects both to be reported. The CLI consumes `Succeeded`, which additionally
+rejects errors, inconclusive results, timeouts, resource exhaustion and memory
+exhaustion. These different compatibility policies are explicit; neither is
+renamed to a verified proof result.
+
+Native snapshot/cache arguments are unchanged. Whole-program routes do not gain
+the modern opt-in task-cache wrapper or translation preparation cache in this
+migration; those require task-level preparation and remain separate work. Existing
+modern cache consumers keep their current execution and reporting paths.
+
 ## Remaining P1 work
 
 `IProgramVerifier` accepts a `VerificationPreparationRequest` and returns explicit
@@ -309,10 +354,11 @@ an implementation of alternative backend reporting. The remaining milestones are
 - Define wide per-batch resource reporting. Implementation totals use 64-bit
   counters, but the native per-VC maximum and some reporting projections remain
   32-bit.
-- Migrate legacy entry points to the neutral boundary. The deprecated CLI,
-  synchronous build/run path, `DafnyMain.BoogieOnce` and the legacy server still
-  invoke native Boogie directly. Legacy CLI compatibility controls cover positive,
-  negative and filtered runs; they do not migrate those entry points.
+- Finish neutral reporting capabilities for whole-program compatibility consumers.
+  Deprecated CLI, synchronous build/run, `DafnyMain.BoogieOnce` and old-server
+  execution now cross the whole-program boundary above; compilation and reporting
+  retain explicit native projections. Task-level caching and closure audits are
+  not supplied by the opaque native API.
 - Complete opt-in translation/result-cache coverage and repeat default-Boogie
   compatibility and full harness checks after reporting migration.
 
