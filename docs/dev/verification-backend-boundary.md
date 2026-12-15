@@ -304,9 +304,11 @@ rather than manufacturing statistics. It preserves the native statistics object,
 including cached and solver-exception counters that the historical acceptance
 predicate does not examine.
 
-The old server consumes `Completed`, preserving its stage-only protocol policy:
-a completed verification with reported assertion failures still produces its
-historical success marker. The CLI consumes `Succeeded`, which additionally
+The old server consumes `Completed`, preserving its stage-only module policy: after
+a module completes verification with reported assertion failures, the server still
+verifies the remaining modules. Its protocol success marker does not depend on this
+result. The server regression `server/git-issue-118-legacy.transcript` has a failing
+assertion in each of two modules and expects both to be reported. The CLI consumes `Succeeded`, which additionally
 rejects errors, inconclusive results, timeouts, resource exhaustion and memory
 exhaustion. These different compatibility policies are explicit; neither is
 renamed to a verified proof result.

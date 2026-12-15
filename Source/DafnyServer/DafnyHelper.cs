@@ -78,7 +78,8 @@ namespace Microsoft.Dafny {
       var result = backend.VerifyAsync(new(boogieProgram, null, "ServerProgram_" + moduleName,
         BoogieProgramPreparation.LegacyServer)).Result;
 #pragma warning restore VSTHRD002
-      // Preserve the old protocol's stage-only success policy, including verification failures.
+      // Preserve the old stage-only policy: a module with verification failures does not stop
+      // Boogie() from verifying the remaining modules.
       return result.Completed;
     }
 
