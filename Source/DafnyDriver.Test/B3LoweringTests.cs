@@ -574,12 +574,14 @@ public class B3LoweringTests {
     await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Verified);
 
   /// <summary>
-  /// Negative controls: the reverse law, which no box has; boxes of different types are neither equal nor
+  /// Negative controls: the reverse law, which no box has, at int and at a nominal type (at int the cast normal
+  /// form hides it); boxes of different types are neither equal nor
   /// distinct; a wrong value; an identity at an instance whose types differ is not the identity; and a vacuity
   /// control with the laws instantiated.
   /// </summary>
   [Theory]
   [InlineData("assert $Box(($Unbox(x): int)) == x;")]
+  [InlineData("assert $Box(($Unbox(x): DT)) == x;")]
   [InlineData("assert $Box(i) == $Box(b);")]
   [InlineData("assert $Box(i) != $Box(b);")]
   [InlineData("assert ($Unbox($Box(i)): int) == i + 1;")]
