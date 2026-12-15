@@ -69,23 +69,30 @@ Around the sites, the lowering keeps Boogie's meaning:
 ## The fragment
 
 The slice models variables of the *modeled sorts*: parameters, outputs and locals. The
-modeled sorts are `int`, `bool`, and every Boogie type constructor without arguments,
+modeled sorts are `int`, `bool`, every Boogie type constructor without arguments,
 after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
-M1; see "Sorts" below). Within it, the lowering covers:
+M1; see "Sorts" below), and every map type without type parameters over modeled sorts
+(M3; see "Maps" below). Within it, the lowering covers:
 
 - **Statements:** assignment, simultaneous assignment, havoc, assume, assert, calls,
   `if` with or without a guard, and `return`. Comments and Boogie's solver-scope hints
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int`); equality, `if then else` and `let` over
-  every modeled sort; `old`; and `forall`/`exists` over the modeled sorts, with their
+  every modeled sort; map reads and writes; `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
   dropped.
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
   when it can be, and otherwise the function is uninterpreted.
-- **Axioms:** every axiom that mentions a symbol in use, repeated until nothing new
-  is added. Each axiom is lowered whole or dropped.
+- **Axioms:** the axioms relevant to the symbols in use, repeated until nothing new
+  is added. Relevance follows Boogie's own pruning, which Dafny turns on, over the
+  symbols of what is lowered: an axiom in the definition (`uses`) of a function or constant in
+  use; an axiom with triggers (on any of its quantifiers, nested ones included) once
+  every function and constant of one of them is in use, since only then can the solver
+  instantiate it; and any other axiom, or one marked `{:include_dep}`, once it mentions
+  a symbol in use. Each axiom is lowered whole or dropped. Relevance
+  only decides what the solver may use, so it can make a check fail, never pass.
 
 A one-argument function marked `{:identity}`, such as `Lit`, `LitInt` or `LitReal`,
 is replaced by its argument when it does not change the type. The attribute alone
@@ -138,8 +145,8 @@ lowered text, and check that single-element axiom semantically.
 
 These types are not modeled, so any variable, symbol or check that mentions one is
 handled as below: a type constructor with arguments, a constructor with a `{:builtin}`
-interpretation, a Boogie `datatype`, a map type (`Heap`, `ISet` and the other map
-synonyms), a type variable, `real` and bitvectors.
+interpretation, a Boogie `datatype`, a map type with type parameters or with an index
+or result that is not modeled, a type variable, `real` and bitvectors.
 
 Where the fragment cannot express something, the lowering only weakens what it
 assumes, and never what it checks:
@@ -152,8 +159,62 @@ assumes, and never what it checks:
 - an expression too deep to lower on the lowering's stack is treated as one the
   fragment cannot express.
 
-Every variable outside the fragment (the heap, maps, every global) is left out
+Every variable outside the fragment (every global, the heap among them) is left out
 entirely, so no lowered expression can read it.
+
+### Maps
+
+**The reference semantics is the pinned arguments encoding.** Dafny sets Boogie's
+type encoding to `:a` (`TypeEncodingMethod = Arguments` in `DafnyOptions`, checked by
+`ThePinnedTypeEncodingIsArguments`). Under it, the pinned Boogie
+([TypeErasureArguments](https://github.com/erniecohen/boogie/blob/677b5f6cfd74207612865adf1ecc08887ae15953/Source/VCExpr/TypeErasure/TypeErasureArguments.cs#L359))
+gives each map type a select and a store function and exactly two kinds of axiom:
+
+- **R0**, read over the same write: `select(store(m, i, v), i) == v`. The fork's
+  repair guards it, for a native result type, by the value being canonical (its
+  encoding decodes to itself);
+- **R1**, read over another write, one axiom per index coordinate *k*:
+  `i_k == j_k || select(store(m, i, v), j) == select(m, j)`.
+
+There is no extensionality axiom: two maps that agree at every index are not thereby
+equal. Native Boogie switches a program with no polymorphism at all to its monomorphic
+encoding and extensional SMT arrays, whatever was asked for. No program Dafny produces
+is monomorphic (its prelude is not), so that never happens to Dafny's output.
+`AMonomorphicProgramIsNativelyExtensional` records the difference on hand-written Boogie,
+where the lowering is the weaker of the two.
+
+**The lowering.** Each map type whose indexes and result are modeled sorts becomes a
+B3 sort `G.mapN`, one per signature: the sorts of all the indexes and of the result,
+in order. It gets `G.selectN` and `G.storeN`, n-ary in the indexes, and R0 and one R1
+per index coordinate, each with the pattern of its read. Reads `m[i, j]` and writes
+`m[i, j := v]` lower to them. A map type with type parameters (`<a>[Field a]a`) is not
+modeled yet ([P4](https://github.com/erniecohen/dafny/issues/121), M4). Dafny's own
+`Map#Equal`, `IMap#Equal` and collection extensionality are prelude axioms over other
+functions, and are lowered like any other axiom.
+
+**Why the axioms hold.** Interpret each map sort as the domain `U` of the pinned
+encoding, `G.selectN(m, i)` as the encoding's select at the encoded indexes, decoded
+at the result type, and `G.storeN(m, i, v)` as its store of the encoded value. For a
+non-native index or result type, encoding and decoding are the identity; for `int`
+and `bool` they are the encoding's casts, and decoding an encoded value gives it back
+(the casts' forward axiom, which the repair keeps). So an encoded B3 value is
+canonical, R0's guard holds, and B3's R0 follows. Distinct B3 indexes have distinct
+encodings, so B3's R1 follows from the encoding's R1 for the same coordinate. The
+model-extension argument under "Sorts" then carries over: whatever the B3 program
+proves holds in every model of the Boogie program.
+
+**Controls** (`B3LoweringTests`, each compared with native Boogie under `:a`):
+
+- *Positive:* R0, over `int` and `bool` results; R1 in each coordinate of a two-index
+  map, and in the coordinate that differs; nested heap-like updates
+  `h[o := h[o][f := v]]`, read at the same and at other references and fields; both
+  laws stated universally; a map equal to itself.
+- *Negative:* a wrong value; a wrong index; the coordinate that does not differ; a
+  nested read at another reference; two maps equal at every index are not proved
+  equal, nor is a write of the value already there.
+- *Vacuity:* `assert false` fails with both laws instantiated.
+- *Structure:* five signatures give five sorts and exactly the eleven axioms R0 and R1
+  call for; a polymorphic map is unsupported, with its reason.
 
 ### Attributes and builtins
 
@@ -195,6 +256,8 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:inline}` | honored | a function's body is its definition, as natively; a call to an inlined procedure makes the implementation unsupported |
 | `{:always_assume}` | honored | a free requires or ensures is assumed only with it, as natively |
 | `{:verify}` | honored | selects implementations exactly as natively |
+| `{:include_dep}` | honored | an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning |
+| `{:keep}` | ignored | forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens |
 | `{:id}` | ignored | names or reports a site; no fact depends on it |
 | `{:verboseName}` | ignored | names or reports a site; no fact depends on it |
 | `{:checksum}` | ignored | names or reports a site; no fact depends on it |
@@ -261,7 +324,9 @@ natively verifies, never the reverse.
 | Distinctness of `unique` constants | Datatype constructors, type tags and field names are not known to differ: `A(n) != B` fails. |
 | Polymorphic functions (`$Is`, `$IsAlloc`, `$Box`, `$Unbox`, `Lit`) | Where clauses that give a variable its Dafny type are dropped: a non-null reference is not known to be non-null, and a `nat` from a polymorphic source is not known to be non-negative. |
 | Global variables (`$Heap` and the rest) | A check that reads the heap is unsupported; an assumption that reads it is dropped. |
-| Map types | As globals: a check over a map is unsupported. |
+| Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
+| Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
+| Lambdas (frames such as `$_ModifiesFrame`) | The assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -324,8 +389,8 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - Each obligation is one worker process: correct, but slow for large methods.
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
-- The fragment has no heap, no maps, no polymorphism, no loops and no reals or
-  bitvectors. Those are later milestones of the campaign.
+- The fragment has no heap (a global), no polymorphic maps, no other polymorphism,
+  no lambdas, no loops and no reals or bitvectors. Those are later milestones of the campaign.
 - A request is at most 65,536 bytes, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
@@ -375,10 +440,14 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
 - an unknown construct fails with its name;
 - every operator over `int`, `bool` and a nominal sort, with a true and a false check;
 - a multi-term trigger stays one pattern: with one of its terms present, neither
-  native Boogie nor B3 proves the instance;
+  native Boogie nor B3 proves the instance, and the axiom is not even relevant;
+- relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
+  a triggered axiom whose trigger is not in use is not, nested triggers included;
+- the map controls listed under "Maps";
 - lost assumptions and axioms are recorded with their place and reason.
 
-Each of these runs on native Boogie too, with its default options and the same Z3,
+Each of these runs on native Boogie too, with its default options but Dafny's type
+encoding (`/typeEncoding:a`), and the same Z3,
 and the two verdicts must agree, except where the lowering is expected to be weaker
 (the dropped axiom) or unsupported, or where the pinned native Boogie cannot run the
 program (the `{:builtin}` type).
@@ -391,8 +460,13 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 47 mutations, runs `B3LoweringTests` and
-then `B3BackendTests` after each, and restores the tree. All 47 are killed. M2 adds
+`Scripts/b3-backend-mutations.py` applies the 56 mutations, runs `B3LoweringTests` and
+then `B3BackendTests` after each, and restores the tree. All 56 are killed. M3 adds
+nine: R0 dropped, R1's guard dropped, R1's disjunction made a conjunction, a
+consequence of extensionality added (writing back what was read leaves a map
+unchanged), the result left out of a map sort's signature, select and store swapped,
+a trigger made relevant by any one of its symbols, nested triggers ignored, and `uses`
+axioms ignored. M2 adds
 thirteen: a builtin trusted as the identity, a builtin lowered as uninterpreted, an
 unknown attribute ignored, the builtin row ignored, a rejected assumption kept, a
 rejected check lowered, a rejected axiom kept, a rejected implementation verified, a

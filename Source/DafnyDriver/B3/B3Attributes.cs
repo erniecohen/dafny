@@ -44,6 +44,10 @@ public static class B3Attributes {
       "a function's body is its definition, as natively; a call to an inlined procedure makes the implementation unsupported"),
     new("always_assume", B3Disposition.Honored, "a free requires or ensures is assumed only with it, as natively"),
     new("verify", B3Disposition.Honored, "selects implementations exactly as natively"),
+    new("include_dep", B3Disposition.Honored,
+      "an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning"),
+    // Ignored: pruning. Leaving out an axiom that Boogie would keep only weakens what the solver may use.
+    new("keep", B3Disposition.Ignored, "forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens"),
     // Ignored: naming and reporting.
     new("id", B3Disposition.Ignored, Naming),
     new("verboseName", B3Disposition.Ignored, Naming),
