@@ -283,7 +283,9 @@ encoding's own, with only the law it has. None of this adds a fact.
 - *Positive:* `$Unbox($Box(x)) == x` at `int`, `bool` and a datatype; `Lit` through
   `$Box`; `AtLayer` over a map sort; boxing injective at one type; `Conv<int, int>` is
   the identity.
-- *Negative:* the reverse law `$Box($Unbox(b)) == b`, which no box has; `$Box` of
+- *Negative:* the reverse law `$Box($Unbox(b)) == b`, which no box has, at `int` and at a nominal
+  type (at `int` the cast normal form alone would refute it, so the nominal row is the one
+  that catches the law); `$Box` of
   different types neither equal nor distinct; a wrong value; `Conv<int, bool>` not the
   identity; and `assert false` with the laws instantiated. From the review of M4: no
   reverse cast, at `int` or `bool`, through one call's result passed to another at a
