@@ -32,6 +32,8 @@
     
   <ItemGroup>
     <ProjectReference Include="..\DafnyCore\DafnyCore.csproj" />
+    <!-- The experimental B3 backend uses this framework-only transport, only when that backend is selected. -->
+    <ProjectReference Include="..\DafnyB3.Protocol\DafnyB3.Protocol.csproj" />
     <ProjectReference Include="..\DafnyLanguageServer\DafnyLanguageServer.csproj" />
     <ProjectReference Include="..\DafnyTestGeneration\DafnyTestGeneration.csproj" />
   </ItemGroup>

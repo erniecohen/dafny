@@ -1,0 +1,5 @@
+The experimental B3 backend (`--verification-backend b3`) now models every Boogie type
+constructor without arguments as a sort of its own, so methods over datatypes,
+references, sequences, characters and `ORDINAL` can be lowered, and gives every symbol a
+canonical, injective B3 name. An obligation whose B3 program exceeds the worker's request
+limit is reported unsupported, never truncated.

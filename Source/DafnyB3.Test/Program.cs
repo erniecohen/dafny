@@ -3,6 +3,13 @@ using System.Text;
 using DafnyB3;
 
 // Adversarial test peer; never part of the worker executable.
+// As a stand-in for Dafny's own prover (--solver-path): it answers the version probe like the pinned Z3,
+// and any request to prove is recorded and fails, so a run that reaches the native prover cannot succeed.
+if (Environment.GetEnvironmentVariable(B3BackendTests.ProverMarkerVariable) is { Length: > 0 } marker) {
+  if (args.Contains("-version")) { Console.WriteLine("Z3 version 5.1.0 - 64 bit"); return 0; }
+  File.AppendAllText(marker, string.Join(' ', args) + "\n");
+  return 3;
+}
 if (args.Length == 0) { return 2; }
 var mode = args[0];
 if (mode == "hang-child") { await Task.Delay(Timeout.Infinite); return 2; }
