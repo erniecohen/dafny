@@ -1,0 +1,3 @@
+Keep IDE verification reports associated with their selected request, so superseded
+progress, results and errors cannot overwrite newer reports. Disjoint selections
+and declarations sharing a source range remain independent.
