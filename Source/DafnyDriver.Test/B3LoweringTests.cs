@@ -554,8 +554,8 @@ public class B3LoweringTests {
     "function AtLayer<A>([LayerType]A, LayerType): A;\n" +
     "axiom (forall<A> f: [LayerType]A, ly: LayerType :: { AtLayer(f, ly) } AtLayer(f, ly) == f[ly]);\n" +
     "function {:identity} Conv<T, U>(x: T): U;\naxiom (forall<T> x: T :: (Conv(x): T) == x);\n" +
-    "procedure Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, l: LayerType);\n" +
-    "implementation Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, l: LayerType) { {0} }";
+    "procedure Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, mb: [LayerType]Box, l: LayerType);\n" +
+    "implementation Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, mb: [LayerType]Box, l: LayerType) { {0} }";
 
   /// <summary>
   /// Positive controls: unboxing a box gives back the value at int, bool and a datatype, Lit passes through
@@ -567,7 +567,7 @@ public class B3LoweringTests {
   [InlineData("assert ($Unbox($Box(d)): DT) == d;")]
   [InlineData("assert ($Unbox($Box(Lit(i))): int) == i;")]
   [InlineData("assert $Box(Lit(i)) == Lit($Box(i));")]
-  [InlineData("assert AtLayer(m, l) == m[l];")]
+  [InlineData("assert AtLayer(mb, l) == mb[l];")]
   [InlineData("assume $Box(d) == $Box(d2); assert d == d2;")]
   [InlineData("assert (Conv(i): int) == i;")]
   public async Task EachInstanceHasItsLaws(string body) =>
@@ -584,17 +584,32 @@ public class B3LoweringTests {
   [InlineData("assert $Box(i) != $Box(b);")]
   [InlineData("assert ($Unbox($Box(i)): int) == i + 1;")]
   [InlineData("assert (Conv(i): bool);")]
-  [InlineData("assume $Box(d) == x && ($Unbox($Box(i)): int) == i && AtLayer(m, l) == m[l]; assert false;")]
+  [InlineData("assume $Box(d) == x && ($Unbox($Box(i)): int) == i && AtLayer(mb, l) == mb[l]; assert false;")]
   public async Task NothingBeyondTheInstancesHolds(string body) =>
     await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Failed);
 
   /// <summary>Each instance is a function of its own, named by the function and the sorts of its type arguments.</summary>
+    /// <summary>
+  /// A map over a type variable at int or bool is not modeled: the encoding reads it in the carrier, while the
+  /// same map at the ground type reads ints. So AtLayer at int is outside the fragment.
+  /// </summary>
+  [Fact]
+  public async Task AMapOverATypeVariableAtIntIsUnsupported() {
+    var obligation = Assert.Single((await Verify(Boxes.Replace("{0}", "assert AtLayer(m, l) == m[l];"))).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("the map type [LayerType]A at A := int", obligation.Reason);
+  }
+
   [Fact]
   public void InstancesAreNamedBySort() {
     var lowered = Lowered(Boxes.Replace("{0}", "assert ($Unbox($Box(i)): int) == i && ($Unbox($Box(d)): DT) == d;"));
-    Assert.Contains("function I.$sBox$lint$g(G.p0: int): T.Box", lowered);
+    // At int a value of T is in the encoding's carrier, cast from and to the program's ints.
+    Assert.Contains("function I.$sBox$lint$g(G.p0: G.U): T.Box", lowered);
     Assert.Contains("function I.$sBox$lT$pDT$g(G.p0: T.DT): T.Box", lowered);
-    Assert.Contains("function I.$sUnbox$lint$g(G.p0: T.Box): int", lowered);
+    Assert.Contains("function I.$sUnbox$lint$g(G.p0: T.Box): G.U", lowered);
+    Assert.Contains("G.U2int(I.$sUnbox$lint$g(I.$sBox$lint$g(G.int2U(V.i))))", lowered);
+    Assert.Contains("(G.U2int(G.int2U(G.q0)) == G.q0)", lowered);
+    Assert.DoesNotContain("G.int2U(G.U2int(", lowered);
     Assert.DoesNotContain("I.$sBox$lbool$g", lowered);
   }
 
@@ -604,9 +619,9 @@ public class B3LoweringTests {
   /// </summary>
   [Fact]
   public async Task ExpansiveSpecializationIsUnsupported() {
-    const string program = "function F<T>(x: T): bool; function Poly<T>(x: T): T;\n" +
+    const string program = "type DT; function F<T>(x: T): bool; function Poly<T>(x: T): T;\n" +
                            "axiom (forall<T> x: T, m: [int]T :: F(x) ==> F(m));\n" +
-                           "procedure Q(i: int); implementation Q(i: int) { assume F(i); assert F(i); }";
+                           "procedure Q(d: DT); implementation Q(d: DT) { assume F(d); assert F(d); }";
     Assert.Equal(VerificationOutcome.Verified, await Native(program));
     var obligation = Assert.Single((await Verify(program)).Obligations);
     Assert.Equal(Outcome.Unsupported, obligation.Outcome);
@@ -622,6 +637,25 @@ public class B3LoweringTests {
     Assert.Contains(Lowering(program).Losses,
       loss => loss.StartsWith("an axiom over types at input.bpl(2,") && loss.Contains("no instance in use"));
   }
+
+  /// <summary>
+  /// Review counterexamples (https://github.com/erniecohen/dafny/pull/713): the arguments encoding has no reverse
+  /// cast <c>Int2U(U2Int(u)) == u</c>, so an instance at int or bool must not route a value of a type variable
+  /// through int or bool, nor let a quantifier over a type variable range over the cast's image only.
+  /// </summary>
+  [Theory]
+  [InlineData("function g<T>(x: T): T; function Q<T>(x: T): bool;\naxiom (forall<T> x: T :: Q(g(x)));\n" +
+              "axiom (forall i: int :: !Q(i));\nprocedure p(); implementation p() { var b: bool; b := Q(0); assert false; }")]
+  [InlineData("function g<T>(x: T): T; function Q<T>(x: T): bool;\naxiom (forall<T> x: T :: Q(g(x)));\n" +
+              "axiom (forall i: bool :: !Q(i));\nprocedure p(); implementation p() { var b: bool; b := Q(true); assert false; }")]
+  [InlineData("type Box; function B<T>(x: T): Box; function F(b: Box): bool;\n" +
+              "axiom (forall<T> b: Box :: F(b) ==> (exists x: T :: B(x) == b));\n" +
+              "procedure p(b1: Box, b2: Box, b3: Box); implementation p(b1: Box, b2: Box, b3: Box) {\n" +
+              "  var c: bool; c := B(true) == b1; assume F(b1) && F(b2) && F(b3); assert b1 == b2 || b1 == b3 || b2 == b3; }")]
+  [InlineData("function g<T>(x: T): T; function Q<T>(x: T): bool;\naxiom (forall<T> x: T :: Q(g(x)));\n" +
+              "axiom (forall i: int :: !Q(i));\nprocedure p(); implementation p() { var b: bool; var c: int; c := g(0); b := Q(0); assert false; }")]
+  public async Task AnInstanceAtIntOrBoolHasNoReverseCast(string program) =>
+    await Agree(program, VerificationOutcome.Failed);
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {

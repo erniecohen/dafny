@@ -230,6 +230,23 @@ result and body are the function's at those types. `$Box<int>`, `$Box<DatatypeTy
 `$Unbox<int>` are three functions. A type argument that is not a modeled sort, or a type
 variable nothing determines, leaves the call outside the fragment.
 
+**The carrier at int and bool.** In the pinned arguments encoding a value of a type
+variable is a value of the carrier `U`, also where the variable stands for `int` or
+`bool`. The program's ints and bools cross into `U` by casts, with one law,
+`U2Int(Int2U(n)) == n`; the reverse cast `Int2U(U2Int(u)) == u` is deliberately not
+part of the encoding, since with it every value of `U` would be an int and, at `bool`,
+`U` would have at most two elements. So at `int` or `bool` the positions of a type
+variable in an instance or an axiom instance have the sort `G.U`, declared with the
+casts `G.int2U`, `G.U2int`, `G.bool2U`, `G.U2bool` and only the left-inverse law, and
+never the sort `int` or `bool`: `$Box<int>` is `G.U -> T.Box`, and a quantifier over
+`T` at `int` ranges over all of `U`, not over the image of the ints. A call casts an
+argument from `int` into `G.U` and its result back, where the caller has an int, as the
+encoding does (`Int2U(U2Int(t))` for an int at a `U` position); a value that stays in
+`U`, one call's result passed to another at the same type variable, is not cast. A map
+type with a type variable at `int` or `bool` among its components is outside the
+fragment: the encoding reads that map in `U`, while the same map at the ground type,
+such as `[LayerType]int`, has its own sort here. So `AtLayer` at `int` is unsupported.
+
 **Axioms over types.** Only an axiom's own top-level `forall<T>` may bind types; a
 quantifier over types anywhere else is outside the fragment, and an `exists<T>` is
 never instantiated. Such an axiom is instantiated at the types the instances in use
@@ -253,10 +270,13 @@ depth bound.
 **Why it is sound.** Under the pinned arguments encoding a type argument is an ordinary
 argument of the function, a type code, and a type variable of an axiom is an ordinary
 bound variable over type codes. An instance is the Boogie function with that argument
-fixed to the type's code, its formals and result decoded at those types, so it is a
-definable function in any model of the Boogie program. An axiom's instance is the axiom
-with its type variables fixed, and its value variables restricted to the encodings of
-values of those types: a consequence of the axiom. Neither adds a fact.
+fixed to the type's code. Its formals and result are values of the Boogie domain of
+their sort: at a type variable that is the carrier `U` itself, interpreted as `G.U`,
+also at `int` and `bool`; at a modeled monomorphic sort the sort's own domain. So it is
+a definable function in any model of the Boogie program. An axiom's instance is the
+axiom with its type variables fixed and nothing else changed (a value variable of a type
+variable still ranges over all of `U`): a consequence of the axiom. The casts are the
+encoding's own, with only the law it has. None of this adds a fact.
 
 **Controls** (`B3LoweringTests`, each compared with native Boogie):
 
@@ -265,11 +285,16 @@ values of those types: a consequence of the axiom. Neither adds a fact.
   the identity.
 - *Negative:* the reverse law `$Box($Unbox(b)) == b`, which no box has; `$Box` of
   different types neither equal nor distinct; a wrong value; `Conv<int, bool>` not the
-  identity; and `assert false` with the laws instantiated.
-- *Unsupported:* the expansive axiom above, with its bound; an axiom over types no
-  instance determines is recorded as lost.
-- *Structure:* instances are named by their sorts, and no instance is declared that
-  nothing uses.
+  identity; and `assert false` with the laws instantiated. From the review of M4: no
+  reverse cast, at `int` or `bool`, through one call's result passed to another at a
+  type variable (`forall<T> x: T :: Q(g(x))` with `forall i: int :: !Q(i)` does not
+  give `false`), and an existential over a type variable at `bool` does not bound the
+  number of boxes.
+- *Unsupported:* the expansive axiom above, with its bound; `AtLayer` at `int`, a map
+  over a type variable at `int`; an axiom over types no instance determines is recorded
+  as lost.
+- *Structure:* instances are named by their sorts, a type variable at `int` is in
+  `G.U` with the casts at the call, and no instance is declared that nothing uses.
 
 ### Attributes and builtins
 
@@ -382,6 +407,7 @@ natively verifies, never the reverse.
 | Specialization past its bounds | The obligation is unsupported, never truncated. |
 | Global variables (`$Heap` and the rest) | A check that reads the heap is unsupported; an assumption that reads it is dropped. |
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
+| A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Lambdas (frames such as `$_ModifiesFrame`) | The assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
 
@@ -517,9 +543,11 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 63 mutations, runs `B3LoweringTests`,
+`Scripts/b3-backend-mutations.py` applies the 66 mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. All 63 are killed. M4 adds five: the reverse box law added, an instance of an
+tree. All 66 are killed. The review of M4 adds three: the carrier collapsed into `int`
+and `bool`, the reverse cast law added, and a map over a type variable at `int` modeled.
+M4 adds five: the reverse box law added, an instance of an
 axiom over types dropped, the depth bound removed, `{:identity}` applied at every
 instance, and instances keyed without their types. Raising the worker's frame to
 16 MiB adds two: the reader's bound dropped, and the writer's. M3 adds

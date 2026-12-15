@@ -253,6 +253,84 @@ public sealed class B3Lowering {
       return name;
     }
 
+    /// <summary>The sort of the encoding's carrier <c>U</c>, where an instance holds a value of a type variable at int or bool.</summary>
+    public const string CarrierSort = "G.U";
+    private bool carrierDeclared;
+
+    /// <summary>
+    /// Declares the carrier <c>U</c> and the casts between it and int and bool, with the one law the pinned
+    /// arguments encoding gives them, the left inverse <c>U2Int(Int2U(n)) == n</c>. Not the reverse cast
+    /// <c>Int2U(U2Int(u)) == u</c>, which the encoding deliberately omits: it would make every value of U an int.
+    /// </summary>
+    private void DeclareCarrier() {
+      if (carrierDeclared) { return; }
+      carrierDeclared = true;
+      typeDeclarations.Add($"type {CarrierSort}");
+      foreach (var native in new[] { "int", "bool" }) {
+        var (toU, fromU) = Casts(native);
+        typeDeclarations.Add($"function {toU}({B3Names.Generated("p", 0)}: {native}): {CarrierSort}");
+        typeDeclarations.Add($"function {fromU}({B3Names.Generated("p", 0)}: {CarrierSort}): {native}");
+        Closed(() => {
+          var x = NewBound();
+          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");
+          return true;
+        });
+      }
+    }
+
+    private static (string ToU, string FromU) Casts(string native) => ($"G.{native}2U", $"G.U2{native}");
+
+    /// <summary>
+    /// The sort of a type as declared in a polymorphic declaration, at the given (ground) values of its type
+    /// variables. In the pinned arguments encoding a value of a type variable is a value of the carrier U, also
+    /// where the variable stands for int or bool: there the sort is <see cref="CarrierSort"/>, never int or bool,
+    /// whose casts from U are not invertible. Elsewhere it is the sort of the ground type. A map type with a
+    /// type variable at int or bool among its components is not modeled: the encoding reads it as U while the
+    /// same map at the ground type reads int or bool, and the lowering has one map sort per signature.
+    /// </summary>
+    public string? CarriedSort(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types,
+      out string? why) {
+      why = null;
+      var expanded = Expand(type);
+      if (expanded is TypeVariable variable && types.TryGetValue(variable, out var ground)) {
+        if (IsCast(ground)) {
+          DeclareCarrier();
+          return CarrierSort;
+        }
+        return Sort(ground, out why);
+      }
+      if (CastVariable(expanded, types) is { } inMap) {
+        why = $"the map type {type} at {inMap.Name} := {types[inMap]}, which is not modeled";
+        return null;
+      }
+      return Sort(Ground(type, types), out why);
+    }
+
+    private static bool IsCast(Microsoft.Boogie.Type type) => Expand(type) is { IsInt: true } or { IsBool: true };
+
+    /// <summary>A type variable at int or bool among the components of a map type, maps nested in it included.</summary>
+    private static TypeVariable? CastVariable(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types) {
+      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }
+      foreach (var component in map.Arguments.Append(map.Result)) {
+        if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) && IsCast(ground)) {
+          return variable;
+        }
+        if (CastVariable(component, types) is { } nested) { return nested; }
+      }
+      return null;
+    }
+
+    /// <summary>
+    /// A value of one sort where the other is expected: the same, or cast between int or bool and the carrier,
+    /// as the pinned encoding casts at a call (<c>Int2U(U2Int(t))</c> for an int at a U position); null otherwise.
+    /// </summary>
+    public static string? Cast(string value, string from, string to) {
+      if (from == to) { return value; }
+      if (to == CarrierSort && from is "int" or "bool") { return $"{Casts(from).ToU}({value})"; }
+      if (from == CarrierSort && to is "int" or "bool") { return $"{Casts(to).FromU}({value})"; }
+      return null;
+    }
+
     /// <summary>
     /// The sort of a map type and its select and store functions, declared on first use with the axioms of
     /// the pinned arguments encoding (<c>/typeEncoding:a</c>, which Dafny sets): R0, a read of the index just
@@ -387,8 +465,8 @@ public sealed class B3Lowering {
       var types = new Dictionary<TypeVariable, Microsoft.Boogie.Type>();
       for (var i = 0; i < function.TypeParameters.Count; i++) { types[function.TypeParameters[i]] = typeArguments[i]; }
       string? failure = null;
-      var formalTypes = function.InParams.Select(p => Sort(Ground(p.TypedIdent.Type, types), out var w) ?? Fail(w)).ToList();
-      var result = Sort(Ground(function.OutParams[0].TypedIdent.Type, types), out var resultWhy) ?? Fail(resultWhy);
+      var formalTypes = function.InParams.Select(p => CarriedSort(p.TypedIdent.Type, types, out var w) ?? Fail(w)).ToList();
+      var result = CarriedSort(function.OutParams[0].TypedIdent.Type, types, out var resultWhy) ?? Fail(resultWhy);
       // A builtin interpretation, or any other rejected attribute, leaves the function out: as uninterpreted
       // it would lose its meaning silently.
       failure ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;
@@ -693,7 +771,7 @@ public sealed class B3Lowering {
     /// <summary>The B3 sort of a type under this lowering's type arguments.</summary>
     private string? SortOf(Microsoft.Boogie.Type? type, out string? why) {
       why = null;
-      return type == null ? symbols.Sort(type, out why) : symbols.Sort(Symbols.Ground(type, this.types), out why);
+      return type == null ? symbols.Sort(type, out why) : symbols.CarriedSort(type, this.types, out why);
     }
 
     private string? SortOf(Microsoft.Boogie.Type? type) => SortOf(type, out _);
@@ -782,9 +860,27 @@ public sealed class B3Lowering {
         case FunctionCall { Func: { } function }:
           var typeArguments = function.TypeParameters
             .Select(parameter => Symbols.Ground(nary.TypeParameters[parameter], types)).ToList();
-          return symbols.Function(function, typeArguments, out var functionWhy) is { } name
-            ? $"{name}({string.Join(", ", args)})" : Fail(functionWhy ?? $"the function {function.Name}");
+          if (symbols.Function(function, typeArguments, out var functionWhy) is not { } name) {
+            return Fail(functionWhy ?? $"the function {function.Name}");
+          }
+          // Each argument and the result cross between the caller's sorts and the instance's, where a value of
+          // the function's type variable at int or bool is in the carrier: cast there, as the encoding does.
+          var instanceTypes = new Dictionary<TypeVariable, Microsoft.Boogie.Type>();
+          for (var i = 0; i < function.TypeParameters.Count; i++) { instanceTypes[function.TypeParameters[i]] = typeArguments[i]; }
+          var passed = new List<string>();
+          for (var i = 0; i < args.Count; i++) {
+            if (symbols.CarriedSort(function.InParams[i].TypedIdent.Type, instanceTypes, out _) is not { } formal ||
+                SortOf(nary.Args[i].Type) is not { } actual || Symbols.Cast(args[i]!, actual, formal) is not { } cast) {
+              return Fail($"an argument of {function.Name} at the types {string.Join(", ", typeArguments)}");
+            }
+            passed.Add(cast);
+          }
+          var call = $"{name}({string.Join(", ", passed)})";
+          return symbols.CarriedSort(function.OutParams[0].TypedIdent.Type, instanceTypes, out _) is { } returned &&
+                 SortOf(nary.Type) is { } expected && Symbols.Cast(call, returned, expected) is { } value
+            ? value : Fail($"the result of {function.Name} at the types {string.Join(", ", typeArguments)}");
         case MapSelect or MapStore:
+          if (nary.Args[0].Type is { } carried && SortOf(carried, out var carriedWhy) == null) { return Fail(carriedWhy!); }
           if (symbols.Map(nary.Args[0].Type is { } mapType ? Symbols.Ground(mapType, types) : null, out var mapWhy) is not { } map) {
             return Fail(mapWhy!);
           }

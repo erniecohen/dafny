@@ -104,6 +104,12 @@ M = [
   ('relevance-nested-triggers-ignored', L, '          foreach (var arg in nary.Args) { WalkTriggers(arg, result); }\n', ''),
   ('relevance-ignores-uses', L, '      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||',
    '      if (false && used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||'),
+  # M4 review: a value of a type variable at int or bool is in the encoding's carrier, with no reverse cast.
+  ('carrier-collapsed', L, '        if (IsCast(ground)) {', '        if (false) {'),
+  ('reverse-cast-added', L, '          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
+   '          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
+   '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
+  ('carrier-map-modeled', L, '      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }', '      if (true || Expand(type) is not MapType map) { return null; }'),
   # The worker's frame: each direction checks the bound before it writes or buffers a byte past it.
   ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',
    '      if (frame.Length == MaxFrameBytes) { throw new ProtocolException("Protocol frame exceeds limit"); }\n', ''),
