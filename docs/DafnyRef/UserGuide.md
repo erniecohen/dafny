@@ -684,6 +684,20 @@ resource counts are unchanged. The routines retain type metadata only. Runtimes
 without dynamic code support use the existing reflection copier. The default
 is false.
 
+The opt-in `--in-place-translation` ([#709](https://github.com/erniecohen/dafny/issues/709))
+removes that copy where nothing else holds the translation: when `dafny verify`,
+`dafny translate`, `dafny build`, `dafny run` or `dafny test` translates a module
+without `--translation-cache` or `--persistent-translation`. Instead of copying
+the module's Boogie program, Dafny gives the program itself the state the copy
+would have: the same traversal, with the same lookups, fresh node identities,
+expression hashes and rebuilt collections, in the same order. Where the copier
+would fail, the program is restored and used as it is, as without the option. So
+the Boogie text that `--bprint` writes, diagnostics, solver input, verdicts and
+resource counts are unchanged, and the program and its copy are never in memory
+together. A module's Boogie program holds the declarations of every module it
+imports, so this matters most for a small module that imports a large one. The
+default is false.
+
 
 The experimental hidden `--ready-module-verification` removes the dependency on earlier
 modules at translation commit and proof-task submission. Each ready module can prepare
