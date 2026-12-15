@@ -166,16 +166,251 @@ public class B3LoweringTests {
   }
 
   /// <summary>The B3 program of the first obligation of the program's one implementation.</summary>
-  private static string Lowered(string text) {
+  private static string Lowered(string text) => Lowering(text).Program!.ReplaceLineEndings("\n");
+
+  /// <summary>The lowering of the first obligation of the program's one implementation.</summary>
+  private static B3LoweredObligation Lowering(string text) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
     var lowering = new B3Lowering(program, Assert.Single(program.Implementations));
     Assert.Null(lowering.Unsupported);
-    var (lowered, unsupported) = lowering.Lower(0);
-    Assert.Null(unsupported);
-    return lowered!.ReplaceLineEndings("\n");
+    var lowered = lowering.Lower(0);
+    Assert.Null(lowered.Unsupported);
+    return lowered;
+  }
+
+
+  // M2 (https://github.com/erniecohen/dafny/issues/121): typed expressions, the attribute and builtin table.
+
+  private const string Positive = "x > -1";
+  private const string Negative = "x > 1";
+
+  /// <summary>
+  /// One row per honored or ignored attribute, each on a place where Dafny's translation or Boogie puts it.
+  /// <c>{A}</c> is the attribute and <c>{C}</c> the checked condition. Each program assumes <c>x &gt; 0</c>, so
+  /// the positive condition holds and the negative one does not.
+  /// </summary>
+  public static TheoryData<string, string> AcceptedAttributes => new() {
+    // On the assertion.
+    { "id", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:id \"a\"} {C}; }" },
+    { "captureState", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:captureState \"s\"} {C}; }" },
+    { "subsumption", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:subsumption 0} {C}; }" },
+    { "split_here", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:split_here} {C}; }" },
+    { "split", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:split} {C}; }" },
+    { "isolate", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:isolate} {C}; }" },
+    { "focus", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:focus} {C}; }" },
+    { "partition", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:partition} {C}; }" },
+    { "error", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:error \"e\"} {C}; }" },
+    { "msg", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:msg \"m\"} {C}; }" },
+    { "start_checking_here", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:start_checking_here} {C}; }" },
+    // On the assumption, which is kept.
+    { "minimize", "procedure Q(x: int); implementation Q(x: int) { assume {:minimize x} x > 0; assert {C}; }" },
+    { "maximize", "procedure Q(x: int); implementation Q(x: int) { assume {:maximize x} x > 0; assert {C}; }" },
+    { "partition (assume)", "procedure Q(x: int); implementation Q(x: int) { assume {:partition} x > 0; assert {C}; }" },
+    // On the procedure and the implementation.
+    { "verboseName", "procedure {:verboseName \"V\"} Q(x: int); implementation {:verboseName \"V\"} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "checksum", "procedure {:checksum \"c\"} Q(x: int); implementation {:checksum \"c\"} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "vcs_split_on_every_assert", "procedure Q(x: int); implementation {:vcs_split_on_every_assert} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "isolate_assertions", "procedure Q(x: int); implementation {:isolate_assertions} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "allow_path_isolation", "procedure Q(x: int); implementation {:allow_path_isolation} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "vcs_max_cost", "procedure Q(x: int); implementation {:vcs_max_cost 1} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "vcs_max_keep_going_splits", "procedure Q(x: int); implementation {:vcs_max_keep_going_splits 1} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "vcs_max_splits", "procedure Q(x: int); implementation {:vcs_max_splits 1} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "testEntry", "procedure {:testEntry} Q(x: int); implementation Q(x: int) { assume x > 0; assert {C}; }" },
+    { "testInline", "procedure {:testInline 1} Q(x: int); implementation Q(x: int) { assume x > 0; assert {C}; }" },
+    { "timeLimit", "procedure Q(x: int); implementation {:timeLimit 60} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "rlimit", "procedure Q(x: int); implementation {:rlimit 100000000} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "smt_option", "procedure Q(x: int); implementation {:smt_option \"smt.case_split\", 3} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "verify", "procedure {:verify true} Q(x: int); implementation Q(x: int) { assume x > 0; assert {C}; }" },
+    { "extern", "procedure {:extern} Q(x: int); implementation Q(x: int) { assume x > 0; assert {C}; }" },
+    // On a quantifier, a function or an axiom that the check needs.
+    { "weight", "function f(y: int): int; axiom (forall y: int :: {:weight 3} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "qid", "function f(y: int): int; axiom (forall y: int :: {:qid \"q\"} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "skolemid", "function f(y: int): int; axiom (forall y: int :: {:skolemid \"s\"} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "trigger", "function f(y: int): int; axiom (forall y: int :: {:trigger f(y)} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "nopats", "function f(y: int): int; function g(y: int): int;\naxiom (forall y: int :: {:nopats g(y)} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "never_pattern", "function {:never_pattern} f(y: int): int; function g(y: int): int; axiom (forall y: int :: {g(y)} f(y) == y && g(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume g(x) > 0 && f(x) > 0; assert {C}; }" },
+    { "inline (function)", "function {:inline} f(y: int): int { y }\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "identity", "function {:identity} f(y: int): int { y }\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "extern (function)", "function {:extern} f(y: int): int; axiom (forall y: int :: {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "always_assume", "procedure P(y: int) returns (r: int); free ensures {:always_assume} r == y;\nprocedure Q(x: int); implementation Q(x: int) { var z: int; call z := P(x); assume z > 0; assert {C}; }" },
+  };
+
+  /// <summary>
+  /// Each honored or ignored attribute leaves the meaning alone: the true check verifies and the false one
+  /// fails, natively and under B3, and the table lists the attribute.
+  /// </summary>
+  [Theory]
+  [MemberData(nameof(AcceptedAttributes))]
+  public async Task AnAcceptedAttributeKeepsTheMeaning(string row, string template) {
+    var name = row.Split(' ')[0];
+    Assert.NotEqual(B3Disposition.Rejected, B3Attributes.Disposition(name));
+    await Agree(template.Replace("{C}", Positive), VerificationOutcome.Verified);
+    await Agree(template.Replace("{C}", Negative), VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// A rejected attribute on each place it can occur, with what that place becomes: <c>check</c>, the check
+  /// is unsupported; <c>assumption</c>, what it carries is dropped and recorded as a loss, so the positive
+  /// check fails; <c>implementation</c>, the whole implementation is unsupported.
+  /// </summary>
+  public static TheoryData<string, string, string> RejectedAttributes => new() {
+    { "assert", "check", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert {:frobnicate} {C}; }" },
+    { "checked ensures", "check", "procedure Q(x: int) returns (r: int); ensures {:frobnicate} r > 0 ==> {C};\nimplementation Q(x: int) returns (r: int) { assume x > 0; }" },
+    { "checked requires of a callee", "check", "procedure P(x: int); requires {:frobnicate} {C};\nprocedure Q(x: int); implementation Q(x: int) { assume x > 0; call P(x); }" },
+    { "function", "check", "function {:frobnicate} f(y: int): int;\nprocedure Q(x: int); implementation Q(x: int) { assume x > 0; assert f(x) == f(x) && {C}; }" },
+    { "builtin function", "check", "function {:builtin \"+\"} f(y: int, z: int): int;\nprocedure Q(x: int); implementation Q(x: int) { assume x > 0; assert f(x, 0) == x && {C}; }" },
+    { "constant", "check", "const {:frobnicate} k: int;\nprocedure Q(x: int); implementation Q(x: int) { assume x > 0; assert k == k && {C}; }" },
+    { "type", "check", "type {:frobnicate} T; const k: T;\nprocedure Q(x: int); implementation Q(x: int) { assume x > 0; assert k == k && {C}; }" },
+    { "local variable", "check", "procedure Q(x: int); implementation Q(x: int) { var {:frobnicate} y: int; assume x > 0; y := x; assert y == x && {C}; }" },
+    { "assumption variable", "check", "procedure Q(x: int); implementation Q(x: int) { var {:assumption} y: bool; assume x > 0; assert (y || !y) && {C}; }" },
+    { "quantifier in a check", "check", "procedure Q(x: int); implementation Q(x: int) { assume x > 0; assert (forall y: int :: {:frobnicate} y == y) && {C}; }" },
+    { "assume", "assumption", "procedure Q(x: int); implementation Q(x: int) { assume {:frobnicate} x > 0; assert {C}; }" },
+    { "assume (assumption variable)", "assumption", "procedure Q(x: int); implementation Q(x: int) { assume {:assumption_variable_initialization} x > 0; assert {C}; }" },
+    { "requires", "assumption", "procedure Q(x: int); requires {:frobnicate} x > 0;\nimplementation Q(x: int) { assert {C}; }" },
+    { "free ensures of a callee", "assumption", "procedure P(y: int) returns (r: int); free ensures {:frobnicate} {:always_assume} r == y;\nprocedure Q(y: int); implementation Q(y: int) { var x: int; assume y > 0; call x := P(y); assert {C}; }" },
+    { "axiom", "assumption", "function f(y: int): int; axiom {:frobnicate} (forall y: int :: {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "quantifier in an axiom", "assumption", "function f(y: int): int; axiom (forall y: int :: {:frobnicate} {f(y)} f(y) == y);\nprocedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert {C}; }" },
+    { "builtin function in an assumption", "assumption", "function {:builtin \"+\"} f(y: int, z: int): int;\nprocedure Q(x: int); implementation Q(x: int) { assume f(x, 0) > 0; assert {C}; }" },
+    { "implementation", "implementation", "procedure Q(x: int); implementation {:frobnicate} Q(x: int) { assume x > 0; assert {C}; }" },
+    { "procedure", "implementation", "procedure {:frobnicate} Q(x: int); implementation Q(x: int) { assume x > 0; assert {C}; }" },
+    { "call", "implementation", "procedure P(); procedure Q(x: int); implementation Q(x: int) { assume x > 0; call {:frobnicate} P(); assert {C}; }" },
+  };
+
+  [Theory]
+  [MemberData(nameof(RejectedAttributes))]
+  public async Task ARejectedAttributeFailsClosed(string row, string effect, string template) {
+    Assert.NotNull(row);
+    var positive = template.Replace("{C}", Positive);
+    var negative = template.Replace("{C}", Negative);
+    if (!row.Contains("builtin") && !row.Contains("assumption variable")) {
+      Assert.Contains("{:frobnicate}", template);
+      Assert.False(B3Attributes.Table.ContainsKey("frobnicate"));
+    }
+    Assert.Equal(VerificationOutcome.Verified, await Native(positive));
+    Assert.Equal(VerificationOutcome.Failed, await Native(negative));
+    var positiveResult = await Verify(positive, wholeImplementationMayBeUnsupported: true);
+    var negativeResult = await Verify(negative, wholeImplementationMayBeUnsupported: true);
+    switch (effect) {
+      case "check":
+        Assert.Equal(VerificationOutcome.Unsupported, positiveResult.Outcome);
+        Assert.Equal(VerificationOutcome.Unsupported, negativeResult.Outcome);
+        Assert.Contains(positiveResult.Obligations, o => o.Outcome == Outcome.Unsupported &&
+                                                         o.Reason!.Contains("attribute {:"));
+        break;
+      case "assumption":
+        Assert.Equal(VerificationOutcome.Failed, positiveResult.Outcome);
+        Assert.Equal(VerificationOutcome.Failed, negativeResult.Outcome);
+        Assert.Contains(Lowering(positive).Losses, loss => loss.Contains("attribute {:"));
+        break;
+      case "implementation":
+        Assert.Contains("attribute {:", positiveResult.Unsupported);
+        Assert.Equal(VerificationOutcome.Unsupported, positiveResult.Outcome);
+        Assert.Equal(VerificationOutcome.Unsupported, negativeResult.Outcome);
+        break;
+      default:
+        throw new ArgumentException(effect);
+    }
+  }
+
+  /// <summary>Natively, an axiom marked <c>{:ignore}</c> is not used, so B3 must not use it either.</summary>
+  [Fact]
+  public async Task AnIgnoredAxiomIsNotUsed() {
+    const string program = "function f(y: int): int; axiom {:ignore} (forall y: int :: {f(y)} f(y) == y);\n" +
+                           "procedure Q(x: int); implementation Q(x: int) { assume f(x) > 0; assert x > 0; }";
+    await Agree(program, VerificationOutcome.Failed);
+    // Control: without the attribute, both use the axiom.
+    await Agree(program.Replace("{:ignore} ", ""), VerificationOutcome.Verified);
+    // Boogie's program itself hides a declaration marked {:ignore}, so the lowering never sees this axiom;
+    // the table's rejection covers an AST that carries the attribute anyway.
+    Assert.Equal(B3Disposition.Rejected, B3Attributes.Disposition("ignore"));
+  }
+
+  /// <summary>
+  /// Natively, <c>{:selective_checking}</c> without <c>{:start_checking_here}</c> assumes every assertion
+  /// instead of checking it. B3 ignores the attribute and checks them all: stricter, never weaker.
+  /// </summary>
+  [Fact]
+  public async Task SelectiveCheckingOnlyMakesB3Stricter() {
+    const string program = "procedure {:selective_checking} Q(x: int); implementation Q(x: int) { assume x > 0; assert x > 1; }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
+  }
+
+  /// <summary>
+  /// A builtin function is never lowered as the identity, nor as an uninterpreted symbol: a check that uses
+  /// one is unsupported, with the builtin named. Treated as the identity, <c>n(1) == 1</c> would verify;
+  /// natively it fails.
+  /// </summary>
+  [Fact]
+  public async Task ABuiltinIsNeverTheIdentity() {
+    const string program = "function {:builtin \"-\"} {:identity} n(x: int): int;\naxiom (forall x: int :: n(x) == x);\n" +
+                           "procedure Q(); implementation Q() { assert n(1) == 1; }";
+    var result = await Verify(program);
+    var obligation = Assert.Single(result.Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("the function n: it carries the attribute {:builtin}", obligation.Reason);
+  }
+
+  /// <summary>
+  /// An expression the lowering does not know fails explicitly, with the construct named: a bitvector literal,
+  /// Boogie's subtype operator, a lambda, a map read and a quantifier over types.
+  /// </summary>
+  [Theory]
+  [InlineData("1bv8 == 1bv8", "the literal 1bv8")]
+  [InlineData("(lambda y: int :: y) == (lambda y: int :: y)", "LambdaExpr")]
+  [InlineData("m[x] == m[x]", "the operator MapSelect")]
+  [InlineData("(forall<T> y: T :: y == y)", "a quantifier over types")]
+  public async Task AnUnknownNodeFailsExplicitly(string condition, string reason) {
+    var program = "var m: [int]int; procedure Q(x: int); implementation Q(x: int) { assert " + condition + "; }";
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains(reason, obligation.Reason);
+  }
+
+  /// <summary>Every operator the fragment has, over every kind of modeled sort, with a true and a false check.</summary>
+  [Theory]
+  [InlineData("(if b then u else v) == u || (if b then u else v) == v", "(if b then u else v) == u")]
+  [InlineData("(var w := u; w == u)", "(var w := u; w == v)")]
+  [InlineData("(exists w: T :: w == u)", "(forall w: T :: w == u)")]
+  [InlineData("(b <==> c) == ((b ==> c) && (c ==> b))", "(b <==> c) == (b || c)")]
+  [InlineData("u != v ==> !(u == v)", "u != v")]
+  [InlineData("(x div 2) * 2 + x mod 2 == x && -(-x) == x", "x div 2 < x")]
+  [InlineData("(x < y || x >= y) && (x <= y || x > y)", "x < y")]
+  public async Task EveryOperatorOverEveryModeledSort(string positive, string negative) {
+    const string program = "type T; procedure Q(x: int, y: int, b: bool, c: bool, u: T, v: T);\n" +
+                           "implementation Q(x: int, y: int, b: bool, c: bool, u: T, v: T) { assert {0}; }";
+    await Agree(program.Replace("{0}", positive), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", negative), VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// A multi-term trigger stays one pattern. The instance needs both terms: with only one present, neither
+  /// native Boogie nor B3 proves the check; with both, both do. Split into two patterns, the first check
+  /// would verify.
+  /// </summary>
+  [Fact]
+  public async Task AMultiTermTriggerStaysOnePattern() {
+    const string program = "function f(x: int): bool; function g(x: int): bool; function h(x: int): bool;\n" +
+                           "axiom (forall x: int :: {f(x), g(x)} h(x));\n" +
+                           "procedure Q(); implementation Q() { assert {0}; }";
+    Assert.Contains("pattern F.f(G.q0), F.g(G.q0)", Lowered(program.Replace("{0}", "f(1) ==> h(1)")));
+    await Agree(program.Replace("{0}", "f(1) ==> h(1)"), VerificationOutcome.Failed);
+    await Agree(program.Replace("{0}", "f(1) && g(1) ==> h(1)"), VerificationOutcome.Verified);
+  }
+
+  /// <summary>Every assumption that cannot be lowered is recorded with its place and the reason.</summary>
+  [Fact]
+  public async Task LostAssumptionsAreRecorded() {
+    const string program = "var m: [int]int; function f(x: int): int; function g(x: int): [int]int;\n" +
+                           "axiom (forall x: int :: {f(x)} f(x) == g(x)[x]);\n" +
+                           "procedure Q(x: int); requires m[x] == 0;\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
+    var losses = Lowering(program).Losses;
+    Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the operator MapSelect"));
+    Assert.Contains(losses, loss => loss.StartsWith("an assumption at input.bpl(3,") && loss.Contains("the operator MapSelect"));
+    await Agree(program, VerificationOutcome.Verified);
   }
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
@@ -205,7 +440,7 @@ public class B3LoweringTests {
     };
   }
 
-  private static async Task<B3VerificationResult> Verify(string text) {
+  private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Assert.Equal(0, program.Resolve(options));
@@ -216,7 +451,7 @@ public class B3LoweringTests {
     var implementation = Assert.Single(B3VerificationBackend.SelectedImplementations(options, program));
     var result = await new B3VerificationWork(options, configuration, program, implementation)
       .RunAsync(CancellationToken.None);
-    Assert.Null(result.Unsupported);
+    if (!wholeImplementationMayBeUnsupported) { Assert.Null(result.Unsupported); }
     return result;
   }
 

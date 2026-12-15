@@ -147,6 +147,23 @@ public class B3BackendTests {
     Assert.EndsWith("0 verified, 1 error", run.Output.Trim());
   }
 
+  /// <summary>
+  /// Expressions of M2 on real Dafny: let-bindings, conditionals and quantifiers over datatype values, and
+  /// a function whose result is a datatype.
+  /// </summary>
+  private const string Expressions = """
+    datatype P = P(a: int, b: int)
+    function Swap(p: P): P { P(p.b, p.a) }
+    method Lets(x: int) returns (y: int) ensures y == (var z := x + 1; z * 2) { y := 2 * x + 2; }
+    method WrongLet(x: int) returns (y: int) ensures y == (var z := x + 1; z * 2) { y := 2 * x; }
+    method Conditional(p: P) returns (q: P) ensures q == (if p.a < p.b then p else Swap(p)) {
+      if p.a < p.b { q := p; } else { q := Swap(p); }
+    }
+    function G(i: int): int
+    method Quantified(p: P) requires forall i: int :: G(i) < p.a ensures G(5) < p.a {}
+    method WrongQuantified(p: P) requires exists i: int :: 0 <= i < p.a ensures p.a > 2 {}
+    """;
+
   /// <summary>Vacuity: with the axioms of the nominal sorts in context, <c>assert false</c> still fails.</summary>
   [Fact]
   public async Task AssertFalseFailsUnderTheAxiomsOfTheNominalSorts() {
@@ -213,6 +230,7 @@ public class B3BackendTests {
   [InlineData(nameof(FalseAssertion))]
   [InlineData(nameof(StateChanges))]
   [InlineData(nameof(NominalSorts))]
+  [InlineData(nameof(Expressions))]
   public async Task InsideTheFragmentTheReportIsTheNativeReport(string name) {
     var source = (string)typeof(B3BackendTests).GetField(name,
       System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
@@ -271,7 +289,7 @@ public class B3BackendTests {
     var run = await Verify(source, "b3");
     Assert.NotEqual(0, run.ExitCode);
     Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Loop (correctness): the implementation contains a WhileCmd", run.Output);
-    Assert.Contains("input.dfy(7,46): Error: The B3 backend did not prove this postcondition (Unsupported: its condition is outside the supported fragment)", run.Output);
+    Assert.Contains("input.dfy(7,46): Error: The B3 backend did not prove this postcondition (Unsupported: its condition is outside the supported fragment: the global variable $Heap)", run.Output);
     // References are modeled, but $Is is not yet (a polymorphic function), so the where clause that makes c
     // non-null is dropped and the null checks fail: a conservative loss, never a proof.
     Assert.Contains("input.dfy(7,39): Error: target object might be null", run.Output);
