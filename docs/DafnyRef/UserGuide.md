@@ -698,6 +698,22 @@ together. A module's Boogie program holds the declarations of every module it
 imports, so this matters most for a small module that imports a large one. The
 default is false.
 
+The opt-in `--prune-unreachable-declarations` ([#709](https://github.com/erniecohen/dafny/issues/709))
+translates, from the modules a module imports, only the declarations that the
+module can reach, instead of every declaration in scope. Reaching starts from
+the module's own declarations and follows every resolved reference of a reached
+declaration (signature, specification, body, attributes, types, parent traits
+and datatype constructors), and also reaches each override of a reached member,
+because the axiom that relates an override to the member it overrides is
+triggered on the overridden member. Fields, datatype destructors and
+discriminators come with their declaration; functions, methods and constants
+only through a reference. A dropped declaration only drops assumptions, so the
+option can lose a proof but cannot make a false claim verify. The module's own
+declarations are always translated. Boogie text, solver input and resource
+counts change, and the module's Boogie program no longer grows with the parts
+of its imports it does not use. The option has no effect when the checks of
+modular termination or member invariants apply. The default is false.
+
 
 The experimental hidden `--ready-module-verification` removes the dependency on earlier
 modules at translation commit and proof-task submission. Each ready module can prepare

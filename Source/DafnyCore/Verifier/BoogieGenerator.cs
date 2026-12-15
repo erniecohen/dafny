@@ -851,6 +851,26 @@ namespace Microsoft.Dafny {
       return p.Options.Get(CommonOptionBag.MemberInvariants) && p.RawModules().Any(module => Invariants(module).Any());
     }
 
+    /// <summary>
+    /// Issue 709: the declarations outside the module being translated that its translation can need, under
+    /// --prune-unreachable-declarations; null when every declaration in scope is translated.
+    /// </summary>
+    private ReachableDeclarations reachable;
+
+    /// <summary>
+    /// Whether a declaration is translated: always, unless --prune-unreachable-declarations finds that the module
+    /// being translated cannot reach it.
+    /// </summary>
+    private bool Reached(Declaration declaration) => reachable == null || reachable.Keeps(declaration);
+
+    /// <summary>
+    /// Issue 709: whether the translation emits only the declarations the module being translated can reach.  The
+    /// checks of modular termination and of member invariants relate declarations across modules beyond their
+    /// references, so neither prunes.
+    /// </summary>
+    private bool PrunesUnreachableDeclarations(Program p) =>
+      options.Get(CommonOptionBag.PruneUnreachableDeclarations) && !ModularTerminationActive && !DeclaresMemberInvariants(p);
+
     public Bpl.Program DoTranslation(Program p, ModuleDefinition forModule) {
       var snapshot = DoTranslationForSnapshot(p, forModule);
       if (options.Get(CommonOptionBag.InPlaceTranslation)) {
@@ -985,8 +1005,6 @@ namespace Microsoft.Dafny {
         }
       }
 
-      ComputeFunctionFuel(); // compute which function needs fuel constants.
-
       //translate us first
       List<ModuleDefinition> mods = program.RawModules().ToList();
       if (moduleInputs != null) {
@@ -994,6 +1012,12 @@ namespace Microsoft.Dafny {
       }
       mods.Remove(forModule);
       mods.Insert(0, forModule);
+
+      reachable = PrunesUnreachableDeclarations(p)
+        ? new ReachableDeclarations(forModule, p.SystemModuleManager.SystemModule, mods)
+        : null;
+
+      ComputeFunctionFuel(); // compute which function needs fuel constants.
 
       var visibleTopLevelDecls =
         mods.SelectMany(m => m.TopLevelDecls.Where(VisibleInScope)).ToList();
@@ -1009,6 +1033,7 @@ namespace Microsoft.Dafny {
       }
 
       foreach (TopLevelDecl d in visibleTopLevelDecls) {
+        if (!Reached(d)) { continue; }
         CurrentDeclaration = d;
         if (d is AbstractTypeDecl abstractType) {
           AddClassMembers(abstractType, true, true);
@@ -1055,6 +1080,7 @@ namespace Microsoft.Dafny {
         }
       }
 
+      reachable = null;
       Type.PopScope(this.currentScope);
       Type.DisableScopes();
       new IllegalTriggerRemover(this).Visit(sink);
@@ -1437,7 +1463,7 @@ namespace Microsoft.Dafny {
           if (d is TopLevelDeclWithMembers) {
             var c = (TopLevelDeclWithMembers)d;
             foreach (MemberDecl member in c.Members) {
-              if (member is Function && RevealedInScope(member)) {
+              if (member is Function && RevealedInScope(member) && Reached(member)) {
                 Function f = (Function)member;
                 // declare the fuel constant
                 if (f.IsFueled) {
@@ -1512,7 +1538,7 @@ namespace Microsoft.Dafny {
     /// </summary>
     private void AddTraitParentAxioms() {
       foreach (ModuleDefinition m in TranslationModules()) {
-        foreach (var c in m.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(RevealedInScope)) {
+        foreach (var c in m.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(RevealedInScope).Where(Reached)) {
           foreach (var parentTypeInExtendsClause in c.Traits) {
             var childType = UserDefinedType.FromTopLevelDecl(c.Origin, c);
             var parentType = (UserDefinedType)parentTypeInExtendsClause;
