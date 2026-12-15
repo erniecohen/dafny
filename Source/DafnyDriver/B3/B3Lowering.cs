@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Boogie;
 
@@ -24,10 +25,12 @@ public sealed record B3Obligation(int Index, B3ObligationKind Kind, Absy Site, A
 /// it depends on, to B3: one B3 program per checked site. The program for site k checks site k and
 /// treats every other site as an assumption, as Boogie's own per-assertion splitting does.
 ///
-/// The fragment is deliberately small: integer and Boolean variables, functions and constants;
-/// arithmetic, comparisons, connectives, conditionals, lets and quantifiers over integers and
-/// Booleans; assignments, havoc, assume, assert, if (deterministic or not), return, and calls by
-/// their specifications. Everything else is handled so that no result rests on it:
+/// The fragment is deliberately small: variables, functions and constants of the modeled sorts (int,
+/// bool, and each zero-arity type constructor as a sort of its own, see <see cref="Symbols.Sort"/>);
+/// arithmetic, comparisons, equality, connectives, conditionals, lets and quantifiers over them;
+/// assignments, havoc, assume, assert, if (deterministic or not), return, and calls by their
+/// specifications. Symbols get canonical names (<see cref="B3Names"/>). No global variable is
+/// modeled. Everything else is handled so that no result rests on it:
 /// - an assumption, precondition, where clause or axiom that cannot be lowered is dropped, which
 ///   only weakens what the solver may use (a conjunction keeps the conjuncts it can lower);
 /// - an assignment whose right-hand side cannot be lowered makes its target arbitrary;
@@ -84,6 +87,7 @@ public sealed class B3Lowering {
     }
     var text = new StringBuilder();
     var included = emitter.Symbols.IncludeAxioms(axioms);
+    foreach (var declaration in emitter.Symbols.TypeDeclarations) { text.AppendLine(declaration); }
     foreach (var declaration in emitter.Symbols.Declarations) { text.AppendLine(declaration); }
     foreach (var axiom in included) { text.AppendLine(axiom); }
     text.AppendLine($"procedure {UnitName}() {{");
@@ -125,28 +129,58 @@ public sealed class B3Lowering {
     Bare(application.Args[0]) is IdentifierExpr { Decl: { } argument } && argument == forall.Dummies[0] &&
     Bare(equality.Args[1]) is IdentifierExpr { Decl: { } result } && result == forall.Dummies[0];
 
-  internal static string? TypeName(Microsoft.Boogie.Type? type) {
-    if (type == null) { return null; }
-    return type.IsInt ? "int" : type.IsBool ? "bool" : null;
-  }
-
-  /// <summary>Functions and constants, declared on demand, and the axioms that are relevant to them.</summary>
+  /// <summary>
+  /// Sorts, functions and constants, declared on demand under their canonical names (<see cref="B3Names"/>),
+  /// and the axioms that are relevant to them.
+  /// </summary>
   internal sealed class Symbols(IReadOnlySet<Function> identities) {
     public IReadOnlySet<Function> Identities => identities;
     private readonly Dictionary<Declaration, string?> names = new();
+    private readonly List<string> typeDeclarations = [];
+    private readonly HashSet<string> sorts = [];
     private readonly List<string> declarations = [];
     private readonly HashSet<Declaration> used = [];
     private int bound;
+    public IReadOnlyList<string> TypeDeclarations => typeDeclarations;
     public IReadOnlyList<string> Declarations => declarations;
 
-    public string NewBound() => $"q{bound++}";
+    public string NewBound() => B3Names.Generated("q", bound++);
+
+    /// <summary>
+    /// The B3 type of a Boogie type, or null when the type is not modeled. <c>int</c> and <c>bool</c> are
+    /// B3's own. Every other modeled type is a type constructor of arity zero, after the expansion of type
+    /// synonyms, and becomes a B3 <c>type</c> of its own, declared on first use: an uninterpreted, nonempty
+    /// sort, as the Boogie type is. Distinct constructors are distinct sorts. Not modeled: a constructor
+    /// with arguments, a constructor with a <c>{:builtin}</c> interpretation or a Boogie datatype, a map
+    /// type, a type variable, and <c>real</c> and bitvectors.
+    /// </summary>
+    public string? Sort(Microsoft.Boogie.Type? type) {
+      if (type == null) { return null; }
+      var expanded = Expand(type);
+      if (expanded.IsInt) { return "int"; }
+      if (expanded.IsBool) { return "bool"; }
+      if (expanded is not CtorType { Arguments.Count: 0, Decl: { } decl } || decl is DatatypeTypeCtorDecl ||
+          decl.FindStringAttribute("builtin") != null) {
+        return null;
+      }
+      var name = B3Names.Type(decl.Name);
+      if (sorts.Add(name)) { typeDeclarations.Add($"type {name}"); }
+      return name;
+    }
+
+    /// <summary>A type with its synonyms expanded and its resolved proxies followed, at the top.</summary>
+    private static Microsoft.Boogie.Type Expand(Microsoft.Boogie.Type type) => type switch {
+      TypeSynonymAnnotation synonym => Expand(synonym.ExpandedType),
+      TypeProxy { ProxyFor: { } resolved } => Expand(resolved),
+      _ => type
+    };
 
     public string? Constant(Constant constant) {
       if (names.TryGetValue(constant, out var known)) { return known; }
-      var type = TypeName(constant.TypedIdent.Type);
+      var type = Sort(constant.TypedIdent.Type);
       string? name = null;
       if (type != null) {
-        name = $"c{names.Count}";
+        name = B3Names.Constant(constant.Name);
         // Uniqueness of a unique constant is an assumption, and is dropped.
         declarations.Add($"function {name}(): {type}");
       }
@@ -157,20 +191,21 @@ public sealed class B3Lowering {
 
     public string? Function(Function function) {
       if (names.TryGetValue(function, out var known)) { return known; }
-      var types = function.InParams.Select(p => TypeName(p.TypedIdent.Type)).ToList();
-      var result = TypeName(function.OutParams[0].TypedIdent.Type);
+      var types = function.InParams.Select(p => Sort(p.TypedIdent.Type)).ToList();
+      var result = Sort(function.OutParams[0].TypedIdent.Type);
       if (function.TypeParameters.Count != 0 || result == null || types.Any(t => t == null)) {
         names[function] = null;
         return null;
       }
-      var name = $"f{names.Count}";
+      var name = B3Names.Function(function.Name);
       names[function] = name;
       used.Add(function);
       var environment = new Dictionary<Variable, string>();
       var formals = new List<string>();
       for (var i = 0; i < function.InParams.Count; i++) {
-        environment[function.InParams[i]] = $"p{i}";
-        formals.Add($"p{i}: {types[i]}");
+        var formal = B3Names.Generated("p", i);
+        environment[function.InParams[i]] = formal;
+        formals.Add($"{formal}: {types[i]}");
       }
       var header = $"function {name}({string.Join(", ", formals)}): {result}";
       // A definition the fragment cannot express is dropped: the function is then uninterpreted, which
@@ -214,6 +249,8 @@ public sealed class B3Lowering {
     }
 
     private static void Walk(Expr? expr, HashSet<Declaration> symbols) {
+      // Too deep to walk: the symbols found so far decide relevance, which only steers what is included.
+      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return; }
       switch (expr) {
         case IdentifierExpr { Decl: Constant constant }:
           symbols.Add(constant);
@@ -241,6 +278,8 @@ public sealed class B3Lowering {
 
   internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment) {
     public string? Lower(Expr expr) {
+      // An expression too deep to lower on this thread's stack is outside the fragment.
+      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return null; }
       switch (expr) {
         case LiteralExpr { isBool: true } literal:
           return literal.asBool ? "true" : "false";
@@ -249,6 +288,9 @@ public sealed class B3Lowering {
           return digits.StartsWith('-') ? $"(- {digits[1..]})" : digits;
         case IdentifierExpr { Decl: Constant constant }:
           return symbols.Constant(constant) is { } c ? $"{c}()" : null;
+        case IdentifierExpr { Decl: GlobalVariable }:
+          // No global variable is modeled. That keeps old(e) equal to e (below).
+          return null;
         case IdentifierExpr { Decl: { } variable }:
           return environment.GetValueOrDefault(variable);
         case OldExpr old:
@@ -280,12 +322,12 @@ public sealed class B3Lowering {
             BinaryOperator.Opcode.Imp => "==>", BinaryOperator.Opcode.Iff => "<==>",
             _ => null
           };
-          if (op is "div" or "mod" && TypeName(nary.Args[0].Type) != "int") { return null; }
+          if (op is "div" or "mod" && symbols.Sort(nary.Args[0].Type) != "int") { return null; }
           return op == null ? null : $"({args[0]} {op} {args[1]})";
         case UnaryOperator unary:
           return unary.Op switch {
             UnaryOperator.Opcode.Not => $"(! {args[0]})",
-            UnaryOperator.Opcode.Neg when TypeName(nary.Args[0].Type) == "int" => $"(- {args[0]})",
+            UnaryOperator.Opcode.Neg when symbols.Sort(nary.Args[0].Type) == "int" => $"(- {args[0]})",
             _ => null
           };
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
@@ -297,7 +339,8 @@ public sealed class B3Lowering {
         case IfThenElse:
           return $"(if {args[0]} {args[1]} else {args[2]})";
         case TypeCoercion coercion:
-          return TypeName(coercion.Type) != null ? args[0] : null;
+          // A coercion only annotates a type; it is the identity where both sides are the same modeled sort.
+          return symbols.Sort(coercion.Type) is { } sort && sort == symbols.Sort(nary.Args[0].Type) ? args[0] : null;
         default:
           return null;
       }
@@ -313,7 +356,7 @@ public sealed class B3Lowering {
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<string>();
       foreach (var dummy in quantifier.Dummies) {
-        var type = TypeName(dummy.TypedIdent.Type);
+        var type = symbols.Sort(dummy.TypedIdent.Type);
         if (type == null) { return null; }
         var name = symbols.NewBound();
         inner[dummy] = name;
@@ -337,7 +380,7 @@ public sealed class B3Lowering {
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<(string Name, string Type, string Rhs)>();
       for (var i = 0; i < let.Dummies.Count; i++) {
-        var type = TypeName(let.Dummies[i].TypedIdent.Type);
+        var type = symbols.Sort(let.Dummies[i].TypedIdent.Type);
         var rhs = Lower(let.Rhss[i]);
         if (type == null || rhs == null) { return null; }
         var name = symbols.NewBound();
@@ -378,8 +421,11 @@ public sealed class B3Lowering {
       var implementation = Implementation;
       var procedure = implementation.Proc;
       foreach (var variable in implementation.InParams.Concat(implementation.OutParams).Concat(implementation.LocVars)) {
-        if (TypeName(variable.TypedIdent.Type) is { } type) {
-          var name = $"v{variables.Count}";
+        if (Symbols.Sort(variable.TypedIdent.Type) is { } type) {
+          var name = B3Names.Variable(variable.Name);
+          if (variables.ContainsValue(name)) {
+            throw new UnsupportedException($"the implementation has two variables named {variable.Name}");
+          }
           variables[variable] = name;
           Line($"var {name}: {type}");
         }
@@ -411,10 +457,17 @@ public sealed class B3Lowering {
       }
     }
 
-    private static IEnumerable<Expr> Conjuncts(Expr expr) =>
-      expr is NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.And } } and
-        ? Conjuncts(and.Args[0]).Concat(Conjuncts(and.Args[1]))
-        : [expr];
+    private static IEnumerable<Expr> Conjuncts(Expr expr) {
+      var pending = new Stack<Expr>([expr]);
+      while (pending.TryPop(out var next)) {
+        if (next is NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.And } } and) {
+          pending.Push(and.Args[1]);
+          pending.Push(and.Args[0]);
+        } else {
+          yield return next;
+        }
+      }
+    }
 
     /// <summary>A checked site: checked if it is the target, otherwise assumed if it can be lowered.</summary>
     private void Site(B3ObligationKind kind, Absy command, Absy? clause, Expr condition,
@@ -528,8 +581,8 @@ public sealed class B3Lowering {
         }
         var value = Lower(assign.Rhss[i]);
         if (value != null && assign.Lhss.Count > 1) {
-          var temporary = $"t{temporaries++}";
-          Line($"val {temporary}: {TypeName(variable.TypedIdent.Type)} := {value}");
+          var temporary = B3Names.Generated("t", temporaries++);
+          Line($"val {temporary}: {Symbols.Sort(variable.TypedIdent.Type)} := {value}");
           value = temporary;
         }
         pending.Add((target, value));
@@ -548,9 +601,9 @@ public sealed class B3Lowering {
       }
       var environment = new Dictionary<Variable, string>();
       for (var i = 0; i < callee.InParams.Count; i++) {
-        var type = TypeName(callee.InParams[i].TypedIdent.Type);
+        var type = Symbols.Sort(callee.InParams[i].TypedIdent.Type);
         if (type == null || call.Ins[i] == null || Lower(call.Ins[i]) is not { } argument) { continue; }
-        var temporary = $"t{temporaries++}";
+        var temporary = B3Names.Generated("t", temporaries++);
         Line($"val {temporary}: {type} := {argument}");
         environment[callee.InParams[i]] = temporary;
       }

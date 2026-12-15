@@ -111,6 +111,57 @@ public class B3BackendTests {
     }
     """;
 
+  /// <summary>
+  /// Values of Dafny's zero-arity Boogie types (M1 of https://github.com/erniecohen/dafny/issues/121):
+  /// datatype values, references, sequences, characters and ORDINAL, the last through the synonym
+  /// <c>ORDINAL = Box</c>. Congruence and the datatype axioms hold; a missing premise still fails.
+  /// </summary>
+  private const string NominalSorts = """
+    datatype D = A(x: int) | B
+    function F(d: D): int { if d.A? then d.x else 0 }
+    method Congruence(d: D, e: D) requires d == e ensures F(d) == F(e) {}
+    method NoCongruence(d: D, e: D) ensures F(d) == F(e) {}
+    method Construct(n: int) returns (d: D) ensures d.A? && d.x == n && F(d) == n { d := A(n); }
+    method WrongField(n: int) returns (d: D) ensures d.A? && d.x == n + 1 { d := A(n); }
+    class C { }
+    method References(c: C, k: C) requires c == k ensures c == k {}
+    method Lengths(s: seq<int>) returns (n: int) requires |s| > 2 ensures n == |s| && n > 1 { n := |s|; }
+    method WrongLength(s: seq<int>) ensures |s| > 0 {}
+    method Characters(c: char, e: char) requires c == e ensures e == c {}
+    method Ordinals(o: ORDINAL, p: ORDINAL) requires o == p ensures p == o {}
+    """;
+
+  /// <summary>
+  /// A conservative loss: distinctness of <c>unique</c> constants is not modeled, so the constructors of a
+  /// datatype are not known to differ. Natively this verifies; under B3 it fails, never the reverse.
+  /// </summary>
+  [Fact]
+  public async Task UniqueConstantsAreNotKnownDistinct() {
+    const string source = """
+      datatype D = A(x: int) | B
+      method Distinct(n: int) ensures A(n) != B {}
+      """;
+    Assert.EndsWith("1 verified, 0 errors", (await Verify(source, null)).Output.Trim());
+    var run = await Verify(source, "b3");
+    Assert.Contains("input.dfy(2,42): Error: a postcondition could not be proved on this return path", run.Output);
+    Assert.EndsWith("0 verified, 1 error", run.Output.Trim());
+  }
+
+  /// <summary>Vacuity: with the axioms of the nominal sorts in context, <c>assert false</c> still fails.</summary>
+  [Fact]
+  public async Task AssertFalseFailsUnderTheAxiomsOfTheNominalSorts() {
+    const string source = """
+      datatype D = A(x: int) | B
+      method V(d: D, s: seq<D>, c: char) requires d.A? && |s| > 0 && s[0] == d { assert d.x == d.x; assert false; }
+      method W(d: D, s: seq<D>) requires d.A? && |s| > 0 { assume false; assert false; }
+      """;
+    var run = await Verify(source, "b3");
+    Assert.Contains("input.dfy(2,94): Error: assertion might not hold", run.Output);
+    Assert.EndsWith("2 verified, 1 error", run.Output.Trim());
+    var native = await Verify(source, null);
+    Assert.Equal(native.Output, run.Output);
+  }
+
   [Fact]
   public async Task AProvableMethodIsVerified() {
     var run = await Verify(Provable, "b3");
@@ -161,6 +212,7 @@ public class B3BackendTests {
   [InlineData(nameof(FailingPrecondition))]
   [InlineData(nameof(FalseAssertion))]
   [InlineData(nameof(StateChanges))]
+  [InlineData(nameof(NominalSorts))]
   public async Task InsideTheFragmentTheReportIsTheNativeReport(string name) {
     var source = (string)typeof(B3BackendTests).GetField(name,
       System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
@@ -220,7 +272,10 @@ public class B3BackendTests {
     Assert.NotEqual(0, run.ExitCode);
     Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Loop (correctness): the implementation contains a WhileCmd", run.Output);
     Assert.Contains("input.dfy(7,46): Error: The B3 backend did not prove this postcondition (Unsupported: its condition is outside the supported fragment)", run.Output);
-    Assert.EndsWith("0 verified, 0 errors, 3 solver exceptions", run.Output.Trim());
+    // References are modeled, but $Is is not yet (a polymorphic function), so the where clause that makes c
+    // non-null is dropped and the null checks fail: a conservative loss, never a proof.
+    Assert.Contains("input.dfy(7,39): Error: target object might be null", run.Output);
+    Assert.EndsWith("0 verified, 2 errors, 1 solver exceptions", run.Output.Trim());
   }
 
   /// <summary>

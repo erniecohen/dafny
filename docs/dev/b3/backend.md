@@ -68,16 +68,18 @@ Around the sites, the lowering keeps Boogie's meaning:
 
 ## The fragment
 
-The slice models only variables of type `int` and `bool`: parameters, outputs and
-locals. Within it, the lowering covers:
+The slice models variables of the *modeled sorts*: parameters, outputs and locals. The
+modeled sorts are `int`, `bool`, and every Boogie type constructor without arguments,
+after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
+M1; see "Sorts" below). Within it, the lowering covers:
 
 - **Statements:** assignment, simultaneous assignment, havoc, assume, assert, calls,
   `if` with or without a guard, and `return`. Comments and Boogie's solver-scope hints
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators;
-  `if then else`; `let`; `old`; and `forall`/`exists` over `int` and `bool`, with their
-  positive triggers.
-- **Symbols:** functions and constants of those types. A function's body is lowered
+  equality over every modeled sort; `if then else`; `let`; `old`; and `forall`/`exists`
+  over the modeled sorts, with their positive triggers.
+- **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
   when it can be, and otherwise the function is uninterpreted.
 - **Axioms:** every axiom that mentions a symbol in use, repeated until nothing new
   is added. Each axiom is lowered whole or dropped.
@@ -90,7 +92,51 @@ Dafny's prelude does for each of the three. That axiom is an assumption of the
 Boogie program anyway.
 
 `old(e)` lowers as `e`, because nothing the fragment models is global: in-parameters
-are immutable, and `old` has no effect on locals or outputs.
+are immutable, and `old` has no effect on locals or outputs. A reference to a global
+variable is never lowered, whatever its type, so `old` can never reach one.
+
+### Names
+
+Every symbol gets a canonical B3 name, a function of its Boogie name and its kind only
+(`Source/DafnyDriver/B3/B3Names.cs`). So the same symbol has the same name in every
+obligation's program, whatever order the lowering meets it in.
+
+- A type is `T.e`, a function `F.e`, a constant `C.e` and a variable of the
+  implementation `V.e`, where `e` encodes the Boogie name. Names the lowering makes up,
+  such as bound variables, temporaries and function formals, are `G.` followed by a
+  word and a number.
+- `e` keeps ASCII letters, digits and `_`, and writes every other character, `$`
+  included, as `$` and four hexadecimal digits of its UTF-16 code unit. Each escape has
+  a fixed width and begins with a character that is never kept, so the encoding is
+  injective. Boogie names are unique within a kind, and the kinds have different
+  prefixes, so distinct symbols get distinct names.
+- B3 derives names of its own: `f..p` and `f..tag` for a function, and `x%n` and
+  `x%old` for incarnations. A canonical name contains exactly one dot and no `%`, so it
+  is never one of those, never a B3 keyword and never an SMT reserved word.
+
+### Sorts
+
+`int` and `bool` are B3's own. Every other modeled sort is a Boogie type constructor
+of arity zero, after synonyms are expanded, such as Dafny's `Ty`, `Box`, `ref`,
+`Field`, `char`, `DatatypeType`, `LayerType`, `Seq`, `Set`, `Map` or `HandleType`, and
+`ORDINAL`, a synonym of `Box`. Each becomes a B3 `type` of its own, declared when it is
+first used. Distinct constructors are distinct sorts. None is merged with `int` or
+with another.
+
+This adds no fact. A B3 `type` is an uninterpreted, nonempty SMT sort, as a Boogie type
+constructor is. Take any model of the Boogie program. Interpret each B3 sort as the
+domain of its Boogie type, and each lowered function and constant as the Boogie one.
+That is a model of the lowered program: every lowered axiom, assumption and function
+body is a Boogie one, read in the same domains. So whatever the B3 program proves holds
+in every model of the Boogie program. The argument needs the sorts to be distinct. A
+merged sort would identify two domains, and a Boogie type with a single element would
+then force every value of the other sort to be equal. The tests check the sorts in the
+lowered text, and check that single-element axiom semantically.
+
+These types are not modeled, so any variable, symbol or check that mentions one is
+handled as below: a type constructor with arguments, a constructor with a `{:builtin}`
+interpretation, a Boogie `datatype`, a map type (`Heap`, `ISet` and the other map
+synonyms), a type variable, `real` and bitvectors.
 
 Where the fragment cannot express something, the lowering only weakens what it
 assumes, and never what it checks:
@@ -99,10 +145,24 @@ assumes, and never what it checks:
 - a value is replaced by an arbitrary one (`reinit`);
 - a guard becomes a nondeterministic choice;
 - a function becomes uninterpreted;
-- uniqueness of `unique` constants is dropped.
+- uniqueness of `unique` constants is dropped;
+- an expression too deep to lower on the lowering's stack is treated as one the
+  fragment cannot express.
 
-Every variable outside the fragment (the heap, maps, references, sequences) is left
-out entirely, so no lowered expression can read it.
+Every variable outside the fragment (the heap, maps, every global) is left out
+entirely, so no lowered expression can read it.
+
+### What is lost, and where
+
+Each loss only weakens what the solver may use. It can make a check fail that
+natively verifies, never the reverse.
+
+| Lost | Effect on Dafny programs |
+| --- | --- |
+| Distinctness of `unique` constants | Datatype constructors, type tags and field names are not known to differ: `A(n) != B` fails. |
+| Polymorphic functions (`$Is`, `$IsAlloc`, `$Box`, `$Unbox`, `Lit`) | Where clauses that give a variable its Dafny type are dropped: a non-null reference is not known to be non-null, and a `nat` from a polymorphic source is not known to be non-negative. |
+| Global variables (`$Heap` and the rest) | A check that reads the heap is unsupported; an assumption that reads it is dropped. |
+| Map types | As globals: a check over a map is unsupported. |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -165,8 +225,11 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - Each obligation is one worker process: correct, but slow for large methods.
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
-- The fragment has no heap, no collections, no loops and no reals or bitvectors.
-  Those are later milestones of the campaign.
+- The fragment has no heap, no maps, no polymorphism, no loops and no reals or
+  bitvectors. Those are later milestones of the campaign.
+- A request is at most 65,536 bytes, the worker's frame. An obligation whose B3
+  program, with the axioms relevant to it, does not fit is reported unsupported. It is
+  never truncated or split.
 
 ## Tests
 
@@ -193,11 +256,35 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
 - a call output is not constrained by the where clause of the caller's target, but is
   constrained by the callee's;
 - an axiom whose antecedent cannot be lowered is dropped whole;
-- `{:identity}` without a defining body or axiom is not trusted.
+- `{:identity}` without a defining body or axiom is not trusted;
+- canonical names are injective: four constants that collide under a naive mangling,
+  or when `$` is not escaped, keep their own values; a type, a constant, a function
+  and a local may share a Boogie name;
+- congruence holds over a nominal sort, and fails without its premise;
+- sorts are not merged: the lowered text declares each, and a single-element axiom
+  about one type proves nothing about another;
+- a synonym is expanded;
+- a type constructor with arguments, a `{:builtin}` type and every global are not
+  modeled, so checks over them are unsupported;
+- a program over the frame limit is unsupported, with its size.
 
-The mutation run changes one site of the lowering, the verdict, the selection or the
-option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 25 mutations, runs `B3BackendTests` and
-`B3LoweringTests` after each, and restores the tree. All 25 are killed. Dropping the
+Each of these runs on native Boogie too, with its default options and the same Z3,
+and the two verdicts must agree, except where the lowering is expected to be weaker
+(the dropped axiom) or unsupported, or where the pinned native Boogie cannot run the
+program (the `{:builtin}` type).
+
+`B3BackendTests` also covers the nominal sorts on real Dafny: datatype values,
+references, sequences, characters and `ORDINAL` give the native report byte for byte;
+`assert false` fails with their axioms in context; and the loss of `unique`
+distinctness makes `A(n) != B` fail where it verifies natively.
+
+The mutation run changes one site of the lowering, the names, the verdict, the
+selection or the option checks at a time. Each change must be killed by a failing test.
+`Scripts/b3-backend-mutations.py` applies the 34 mutations, runs `B3LoweringTests` and
+then `B3BackendTests` after each, and restores the tree. All 34 are killed. M1 adds
+nine: a non-injective escape, `$` kept unescaped, constants named as functions, a
+skipped synonym expansion, every sort merged into `int`, every sort merged into one,
+type-constructor arguments ignored, a `{:builtin}` type modeled, and an oversized
+program sent to the worker. Dropping the
 havoc of a call's outputs is equivalent on Dafny's translation, which always calls
 into a fresh `$rhs` temporary; the Boogie-level call-output control kills it.
