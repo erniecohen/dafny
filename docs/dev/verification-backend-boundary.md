@@ -90,11 +90,11 @@ backend work inherits checked completion unless its adapter explicitly overrides
 the scheduling entry point. These callbacks are an implementation contract, not
 a sandbox against a malicious backend.
 
-This does not add a timeout to a stream that never closes. P2 transport remains
-responsible for liveness and matching worker responses to requested work. Native
-cached completion and the native `TryRun() == null` already-running convention
-retain their existing behavior. Transport response correlation and reporting
-capabilities remain separate work.
+This does not add a timeout to a stream that never closes. The separate
+[P2 transport](b3/transport.md) supplies process deadlines and worker response
+identity checks. Native cached completion and the native `TryRun() == null`
+already-running convention retain their existing behavior. Integrating the
+transport with backend reporting remains separate work.
 
 The stream controls cover every outcome, withheld and immediate native completion, evidence identity,
 errors before/after a result, cancellation, subscription isolation and disposal.
@@ -145,8 +145,9 @@ and invalidate success even after publication. Empty selected requests close imm
 This audits stream envelopes and selected identities, not backend evidence or
 translation completeness. Native publication, CLI result delivery and reporting
 retain their existing timing; CLI aggregate results do not yet await this separate
-audit. Propagating audited success through reporting consumers, IDE handling of
-superseded requests and transport-level response correlation remain open.
+audit. Propagating audited success through reporting consumers remains open.
+The P2 protocol checks worker response identities separately; IDE request
+correlation is described below.
 Native CLI reporting retains its historical treatment of `Bounded`; the neutral
 ledger never labels `Bounded` as verified.
 
@@ -182,6 +183,30 @@ projection for loggers, dependency consumers and complexity reporting; it reject
 evidence. Batch-progress descriptions, IDE model/gutter/dependency reporting and legacy
 entry points retain their native paths. This change does not claim that a foreign backend
 can use those capabilities or the complete CLI reporting workflow yet.
+
+## IDE request correlation
+
+`IdeState` records `VerificationRunStarted` per source owner and selected work
+identity. A new request supersedes only the parts it selects; disjoint selections,
+other declarations and refinement copies at the same range remain independent.
+An empty selection does not supersede existing parts. Document migration clears
+request ownership together with the transition to the new document version.
+
+Both status updates and execution errors must name the current run, its exact
+source owner and one of its original work objects. A display name or equal work
+identity alone is insufficient. Missing, unregistered, substituted and superseded
+responses are ignored before interpreting backend evidence or changing status,
+diagnostics, counterexamples, dependency warnings or mutable gutter trees. A late
+error still belongs to the older run's ledger; ignoring its display event does
+not convert that run to success.
+
+Current native and cached reports retain their existing publication timing and
+reporting adapters. This correlation does not make IDE status an audited closure
+certificate, add a liveness guarantee, or migrate native model/gutter capabilities.
+Deterministic reducer controls cover stale progress, successful and failed results,
+late errors, foreign responses, overlapping and disjoint selections, separate
+owners and edits. Native controls exercise current positive and negative reports
+without a cache, with the task cache and with persistent module reporting.
 
 ## Compatibility and controls
 
@@ -277,8 +302,13 @@ an implementation of alternative backend reporting. The remaining milestones are
   a terminal result. Module manifests and request ledgers now account for prepared
   and selected work identities, observed outcomes and native stream closure.
   Reporting consumers still need to consume the separate audit before claiming
-  audited completion. Superseded IDE requests and transport response correlation
-  remain open; the native adapter retains its engine's publication timing.
+  audited completion. IDE reporting now correlates selected requests as described
+  above. P2 checks worker response identities separately; its backend/reporting
+  integration is outside this slice. The native adapter retains its engine's
+  publication timing.
+- Define wide per-batch resource reporting. Implementation totals use 64-bit
+  counters, but the native per-VC maximum and some reporting projections remain
+  32-bit.
 - Migrate legacy entry points to the neutral boundary. The deprecated CLI,
   synchronous build/run path, `DafnyMain.BoogieOnce` and the legacy server still
   invoke native Boogie directly. Legacy CLI compatibility controls cover positive,
