@@ -21,6 +21,12 @@ public sealed record B3Obligation(int Index, B3ObligationKind Kind, Absy Site, A
 }
 
 /// <summary>
+/// One obligation's B3 program, or why its own condition cannot be lowered, and what the program leaves out
+/// (<see cref="B3Lowering.Symbols.Losses"/>).
+/// </summary>
+public sealed record B3LoweredObligation(string? Program, string? Unsupported, IReadOnlyList<string> Losses);
+
+/// <summary>
 /// Lowers one Boogie implementation of the shared pre-VC translation, and the declarations and axioms
 /// it depends on, to B3: one B3 program per checked site. The program for site k checks site k and
 /// treats every other site as an assumption, as Boogie's own per-assertion splitting does.
@@ -64,6 +70,11 @@ public sealed class B3Lowering {
       Unsupported = "the implementation is polymorphic";
       return;
     }
+    if ((B3Attributes.Rejection(implementation.Attributes) ?? B3Attributes.Rejection(implementation.Proc.Attributes))
+        is { } rejected) {
+      Unsupported = $"the implementation carries {rejected}";
+      return;
+    }
     try {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
@@ -75,13 +86,16 @@ public sealed class B3Lowering {
 
   /// <summary>
   /// The B3 program that checks obligation <paramref name="index"/>, or null with the reason when that
-  /// obligation's own condition cannot be lowered.
+  /// obligation's own condition cannot be lowered, and every assumption, axiom and definition the program
+  /// leaves out.
   /// </summary>
-  public (string? Program, string? Unsupported) Lower(int index) {
-    if (Unsupported != null) { return (null, Unsupported); }
+  public B3LoweredObligation Lower(int index) {
+    if (Unsupported != null) { return new B3LoweredObligation(null, Unsupported, []); }
     var emitter = new Emitter(this, index);
     emitter.Procedure();
-    if (emitter.TargetUnsupported != null) { return (null, emitter.TargetUnsupported); }
+    if (emitter.TargetUnsupported != null) {
+      return new B3LoweredObligation(null, emitter.TargetUnsupported, emitter.Symbols.Losses);
+    }
     if (!emitter.TargetEmitted) {
       throw new InvalidOperationException($"Obligation {index} was not emitted");
     }
@@ -93,7 +107,7 @@ public sealed class B3Lowering {
     text.AppendLine($"procedure {UnitName}() {{");
     text.Append(emitter.Body);
     text.AppendLine("}");
-    return (text.ToString(), null);
+    return new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses);
   }
 
   private sealed class UnsupportedException(string reason) : Exception(reason);
@@ -107,7 +121,8 @@ public sealed class B3Lowering {
     var result = new HashSet<Function>();
     foreach (var function in program.Functions) {
       var claimed = false;
-      if (function.InParams.Count != 1 || !function.CheckBooleanAttribute("identity", ref claimed) || !claimed) {
+      if (function.InParams.Count != 1 || !function.CheckBooleanAttribute("identity", ref claimed) || !claimed ||
+          B3Attributes.Rejection(function.Attributes) != null) {
         continue;
       }
       if (Bare(function.Body) is IdentifierExpr { Decl: { } formal } && formal == function.InParams[0] ||
@@ -140,9 +155,24 @@ public sealed class B3Lowering {
     private readonly HashSet<string> sorts = [];
     private readonly List<string> declarations = [];
     private readonly HashSet<Declaration> used = [];
+    private readonly Dictionary<Declaration, string> unmodeled = new();
+    private readonly List<string> losses = [];
     private int bound;
     public IReadOnlyList<string> TypeDeclarations => typeDeclarations;
     public IReadOnlyList<string> Declarations => declarations;
+
+    /// <summary>
+    /// What the program leaves out, in order: each assumption, axiom and function definition that could not be
+    /// lowered, with where it is and why. Leaving one out only weakens what the solver may use.
+    /// </summary>
+    public IReadOnlyList<string> Losses => losses;
+
+    public void Lose(string what, IToken token, string why) =>
+      losses.Add($"{what} at {token.filename}({token.line},{token.col}): {why}");
+
+    /// <summary>Why a function or constant is not modeled, once it has been asked for.</summary>
+    public string WhyUnmodeled(Declaration declaration) =>
+      unmodeled.GetValueOrDefault(declaration) ?? $"{declaration} is not modeled";
 
     public string NewBound() => B3Names.Generated("q", bound++);
 
@@ -154,13 +184,28 @@ public sealed class B3Lowering {
     /// with arguments, a constructor with a <c>{:builtin}</c> interpretation or a Boogie datatype, a map
     /// type, a type variable, and <c>real</c> and bitvectors.
     /// </summary>
-    public string? Sort(Microsoft.Boogie.Type? type) {
-      if (type == null) { return null; }
+    public string? Sort(Microsoft.Boogie.Type? type) => Sort(type, out _);
+
+    /// <summary>As <see cref="Sort(Microsoft.Boogie.Type?)"/>, with why a type is not modeled.</summary>
+    public string? Sort(Microsoft.Boogie.Type? type, out string? why) {
+      why = null;
+      if (type == null) {
+        why = "an untyped expression";
+        return null;
+      }
       var expanded = Expand(type);
       if (expanded.IsInt) { return "int"; }
       if (expanded.IsBool) { return "bool"; }
-      if (expanded is not CtorType { Arguments.Count: 0, Decl: { } decl } || decl is DatatypeTypeCtorDecl ||
-          decl.FindStringAttribute("builtin") != null) {
+      if (expanded is not CtorType { Arguments.Count: 0, Decl: { } decl }) {
+        why = $"the type {type}, which is not modeled";
+        return null;
+      }
+      if (decl is DatatypeTypeCtorDecl) {
+        why = $"the Boogie datatype {decl.Name}, which is not modeled";
+        return null;
+      }
+      if (B3Attributes.Rejection(decl.Attributes) is { } rejected) {
+        why = $"the type {decl.Name}, which carries {rejected}";
         return null;
       }
       var name = B3Names.Type(decl.Name);
@@ -177,7 +222,12 @@ public sealed class B3Lowering {
 
     public string? Constant(Constant constant) {
       if (names.TryGetValue(constant, out var known)) { return known; }
-      var type = Sort(constant.TypedIdent.Type);
+      var type = Sort(constant.TypedIdent.Type, out var why);
+      if (type != null && B3Attributes.Rejection(constant.Attributes) is { } rejected) {
+        type = null;
+        why = $"it carries {rejected}";
+      }
+      if (type == null) { unmodeled[constant] = $"the constant {constant.Name}: {why}"; }
       string? name = null;
       if (type != null) {
         name = B3Names.Constant(constant.Name);
@@ -191,10 +241,16 @@ public sealed class B3Lowering {
 
     public string? Function(Function function) {
       if (names.TryGetValue(function, out var known)) { return known; }
-      var types = function.InParams.Select(p => Sort(p.TypedIdent.Type)).ToList();
-      var result = Sort(function.OutParams[0].TypedIdent.Type);
-      if (function.TypeParameters.Count != 0 || result == null || types.Any(t => t == null)) {
+      string? why = null;
+      var types = function.InParams.Select(p => Sort(p.TypedIdent.Type, out var w) ?? Fail(w)).ToList();
+      var result = Sort(function.OutParams[0].TypedIdent.Type, out var resultWhy) ?? Fail(resultWhy);
+      // A builtin interpretation, or any other rejected attribute, leaves the function out: as uninterpreted
+      // it would lose its meaning silently.
+      if (function.TypeParameters.Count != 0) { why = "it is polymorphic"; }
+      why ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;
+      if (why != null || result == null || types.Any(t => t == null)) {
         names[function] = null;
+        unmodeled[function] = $"the function {function.Name}: {why}";
         return null;
       }
       var name = B3Names.Function(function.Name);
@@ -209,10 +265,20 @@ public sealed class B3Lowering {
       }
       var header = $"function {name}({string.Join(", ", formals)}): {result}";
       // A definition the fragment cannot express is dropped: the function is then uninterpreted, which
-      // only weakens what the solver may use. Builtin interpretations are dropped the same way.
-      var body = function.Body == null ? null : new ExprLowering(this, environment).Lower(function.Body);
+      // only weakens what the solver may use.
+      string? body = null;
+      if (function.Body != null) {
+        var lowering = new ExprLowering(this, environment);
+        body = lowering.Lower(function.Body);
+        if (body == null) { Lose($"the definition of {function.Name}", function.tok, lowering.Failure ?? "an expression outside the fragment"); }
+      }
       declarations.Add(body == null ? header : $"{header} {{ {body} }}");
       return name;
+
+      string? Fail(string? reason) {
+        why ??= reason;
+        return null;
+      }
     }
 
     /// <summary>
@@ -230,8 +296,16 @@ public sealed class B3Lowering {
           var mentioned = SymbolCollector.Collect(axiom.Expr);
           if (!mentioned.Any(used.Contains)) { continue; }
           done.Add(axiom);
-          var lowered = new ExprLowering(this, new Dictionary<Variable, string>()).Lower(axiom.Expr);
-          if (lowered == null) { continue; }
+          if (B3Attributes.Rejection(axiom.Attributes) is { } rejected) {
+            Lose("an axiom", axiom.tok, $"it carries {rejected}");
+            continue;
+          }
+          var lowering = new ExprLowering(this, new Dictionary<Variable, string>());
+          var lowered = lowering.Lower(axiom.Expr);
+          if (lowered == null) {
+            Lose("an axiom", axiom.tok, lowering.Failure ?? "an expression outside the fragment");
+            continue;
+          }
           included.Add($"axiom {lowered}");
           changed = true;
         }
@@ -276,23 +350,44 @@ public sealed class B3Lowering {
     }
   }
 
-  internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment) {
+  /// <summary>
+  /// Lowers expressions over an environment of lowered variables. A null result means the expression is
+  /// outside the fragment; <see cref="Failure"/> then says why, for the first part that could not be
+  /// lowered. Nested binders share their root's <see cref="Failure"/>.
+  /// </summary>
+  internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment, ExprLowering? root = null) {
+    private string? failure;
+    private ExprLowering Root => root ?? this;
+
+    /// <summary>Why the last expression that could not be lowered is outside the fragment.</summary>
+    public string? Failure => Root.failure;
+
+    private string? Fail(string reason) {
+      Root.failure ??= reason;
+      return null;
+    }
+
     public string? Lower(Expr expr) {
       // An expression too deep to lower on this thread's stack is outside the fragment.
-      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return null; }
+      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return Fail("an expression too deeply nested"); }
       switch (expr) {
         case LiteralExpr { isBool: true } literal:
           return literal.asBool ? "true" : "false";
         case LiteralExpr { isBigNum: true } literal:
           var digits = literal.asBigNum.ToString();
           return digits.StartsWith('-') ? $"(- {digits[1..]})" : digits;
+        case LiteralExpr literal:
+          return Fail($"the literal {literal} of type {literal.Type}");
         case IdentifierExpr { Decl: Constant constant }:
-          return symbols.Constant(constant) is { } c ? $"{c}()" : null;
-        case IdentifierExpr { Decl: GlobalVariable }:
+          return symbols.Constant(constant) is { } c ? $"{c}()" : Fail(symbols.WhyUnmodeled(constant));
+        case IdentifierExpr { Decl: GlobalVariable global }:
           // No global variable is modeled. That keeps old(e) equal to e (below).
-          return null;
+          return Fail($"the global variable {global.Name}");
         case IdentifierExpr { Decl: { } variable }:
-          return environment.GetValueOrDefault(variable);
+          return environment.GetValueOrDefault(variable) ?? Fail(
+            symbols.Sort(variable.TypedIdent.Type, out var why) == null ? $"the variable {variable.Name}: {why}"
+            : B3Attributes.Rejection(variable.Attributes) is { } rejected ? $"the variable {variable.Name}: it carries {rejected}"
+            : $"the variable {variable.Name}, which is not modeled here");
         case OldExpr old:
           // No global variable is modeled, and old has no effect on anything else.
           return Lower(old.Expr);
@@ -303,11 +398,15 @@ public sealed class B3Lowering {
         case LetExpr let:
           return LowerLet(let);
         default:
-          return null;
+          return Fail($"an expression of the unsupported kind {expr.GetType().Name}");
       }
     }
 
     private string? LowerNAry(NAryExpr nary) {
+      // An operator outside the table below fails explicitly, before its arguments are looked at.
+      if (nary.Fun is not (BinaryOperator or UnaryOperator or FunctionCall or IfThenElse or TypeCoercion)) {
+        return Fail($"the operator {nary.Fun.FunctionName}");
+      }
       var args = nary.Args.Select(Lower).ToList();
       if (args.Any(a => a == null)) { return null; }
       switch (nary.Fun) {
@@ -322,27 +421,35 @@ public sealed class B3Lowering {
             BinaryOperator.Opcode.Imp => "==>", BinaryOperator.Opcode.Iff => "<==>",
             _ => null
           };
-          if (op is "div" or "mod" && symbols.Sort(nary.Args[0].Type) != "int") { return null; }
-          return op == null ? null : $"({args[0]} {op} {args[1]})";
+          if (op == null) { return Fail($"the operator {binary.FunctionName}"); }
+          // Over the modeled sorts, arithmetic and ordering apply to int only, and Boogie's type checker
+          // keeps them there; real and bitvector operands never get this far.
+          if (op is "+" or "-" or "*" or "div" or "mod" or "<" or "<=" or ">" or ">=" &&
+              symbols.Sort(nary.Args[0].Type) != "int") {
+            return Fail($"the operator {binary.FunctionName} over {nary.Args[0].Type}");
+          }
+          return $"({args[0]} {op} {args[1]})";
         case UnaryOperator unary:
           return unary.Op switch {
             UnaryOperator.Opcode.Not => $"(! {args[0]})",
             UnaryOperator.Opcode.Neg when symbols.Sort(nary.Args[0].Type) == "int" => $"(- {args[0]})",
-            _ => null
+            _ => Fail($"the operator {unary.FunctionName} over {nary.Args[0].Type}")
           };
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
           // The program defines the function as the identity (see ProvenIdentities), so a call is its
           // argument; the defining axiom is an assumption of the Boogie program in any case.
           return args[0];
         case FunctionCall { Func: { } function }:
-          return symbols.Function(function) is { } name ? $"{name}({string.Join(", ", args)})" : null;
+          return symbols.Function(function) is { } name ? $"{name}({string.Join(", ", args)})"
+            : Fail(symbols.WhyUnmodeled(function));
         case IfThenElse:
           return $"(if {args[0]} {args[1]} else {args[2]})";
         case TypeCoercion coercion:
           // A coercion only annotates a type; it is the identity where both sides are the same modeled sort.
-          return symbols.Sort(coercion.Type) is { } sort && sort == symbols.Sort(nary.Args[0].Type) ? args[0] : null;
+          return symbols.Sort(coercion.Type) is { } sort && sort == symbols.Sort(nary.Args[0].Type) ? args[0]
+            : Fail($"a coercion from {nary.Args[0].Type} to {coercion.Type}");
         default:
-          return null;
+          return Fail($"the operator {nary.Fun.FunctionName}");
       }
     }
 
@@ -352,24 +459,30 @@ public sealed class B3Lowering {
     }
 
     private string? LowerQuantifier(QuantifierExpr quantifier) {
-      if (quantifier is not (ForallExpr or ExistsExpr) || quantifier.TypeParameters.Count != 0) { return null; }
+      if (quantifier is not (ForallExpr or ExistsExpr)) {
+        return Fail($"a {quantifier.GetType().Name}");
+      }
+      if (quantifier.TypeParameters.Count != 0) { return Fail("a quantifier over types"); }
+      if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected) { return Fail($"a quantifier with {rejected}"); }
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<string>();
       foreach (var dummy in quantifier.Dummies) {
-        var type = symbols.Sort(dummy.TypedIdent.Type);
-        if (type == null) { return null; }
+        var type = symbols.Sort(dummy.TypedIdent.Type, out var why);
+        if (type == null) { return Fail($"the bound variable {dummy.Name}: {why}"); }
         var name = symbols.NewBound();
         inner[dummy] = name;
         bindings.Add($"{name}: {type}");
       }
-      var lowering = new ExprLowering(symbols, inner);
-      var body = lowering.Lower(quantifier.Body);
+      var body = new ExprLowering(symbols, inner, Root).Lower(quantifier.Body);
       if (body == null) { return null; }
       var patterns = new StringBuilder();
       for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
+        // A negative trigger only forbids patterns, and is dropped.
         if (!trigger.Pos) { continue; }
-        var terms = trigger.Tr.Select(lowering.Lower).ToList();
-        // A pattern only steers instantiation; one the fragment cannot express is dropped.
+        // Each trigger is one multi-term pattern, kept whole or dropped whole: a pattern only steers
+        // instantiation, so one the fragment cannot express is dropped, and that is no failure.
+        var patternLowering = new ExprLowering(symbols, inner);
+        var terms = trigger.Tr.Select(patternLowering.Lower).ToList();
         if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
       }
       var kind = quantifier is ForallExpr ? "forall" : "exists";
@@ -377,20 +490,24 @@ public sealed class B3Lowering {
     }
 
     private string? LowerLet(LetExpr let) {
+      if (B3Attributes.Rejection(let.Attributes) is { } rejected) { return Fail($"a let with {rejected}"); }
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<(string Name, string Type, string Rhs)>();
       for (var i = 0; i < let.Dummies.Count; i++) {
-        var type = symbols.Sort(let.Dummies[i].TypedIdent.Type);
+        var type = symbols.Sort(let.Dummies[i].TypedIdent.Type, out var why);
+        if (type == null) { return Fail($"the bound variable {let.Dummies[i].Name}: {why}"); }
         var rhs = Lower(let.Rhss[i]);
-        if (type == null || rhs == null) { return null; }
+        if (rhs == null) { return null; }
         var name = symbols.NewBound();
         inner[let.Dummies[i]] = name;
         bindings.Add((name, type, rhs));
       }
-      var body = new ExprLowering(symbols, inner).Lower(let.Body);
+      var body = new ExprLowering(symbols, inner, Root).Lower(let.Body);
       if (body == null) { return null; }
       return bindings.AsEnumerable().Reverse()
-        .Aggregate(body, (acc, b) => $"(val {b.Name}: {b.Type} := {b.Rhs} {acc})");
+        // The right-hand side is parenthesized: B3 would read an identifier followed by the parenthesized
+        // body as a function application.
+        .Aggregate(body, (acc, b) => $"(val {b.Name}: {b.Type} := ({b.Rhs}) {acc})");
     }
   }
 
@@ -415,13 +532,28 @@ public sealed class B3Lowering {
     private void Line(string text) => Body.Append(new string(' ', 2 * indent)).AppendLine(text);
 
     private string? Lower(Expr expr, Dictionary<Variable, string>? environment = null) =>
-      new ExprLowering(Symbols, environment ?? variables).Lower(expr);
+      Lower(expr, environment, out _);
+
+    private string? Lower(Expr expr, Dictionary<Variable, string>? environment, out string? why) {
+      var lowering = new ExprLowering(Symbols, environment ?? variables);
+      var lowered = lowering.Lower(expr);
+      why = lowering.Failure;
+      return lowered;
+    }
+
+    /// <summary>A command, a call or an assignment whose attributes are rejected makes the implementation unsupported.</summary>
+    private static void Admit(Absy command, QKeyValue? attributes) {
+      if (B3Attributes.Rejection(attributes) is { } rejected) {
+        throw new UnsupportedException($"the {command.GetType().Name} at line {command.tok.line} carries {rejected}");
+      }
+    }
 
     public void Procedure() {
       var implementation = Implementation;
       var procedure = implementation.Proc;
       foreach (var variable in implementation.InParams.Concat(implementation.OutParams).Concat(implementation.LocVars)) {
-        if (Symbols.Sort(variable.TypedIdent.Type) is { } type) {
+        // A variable whose attributes are rejected (such as an assumption variable) is not modeled.
+        if (Symbols.Sort(variable.TypedIdent.Type) is { } type && B3Attributes.Rejection(variable.Attributes) == null) {
           var name = B3Names.Variable(variable.Name);
           if (variables.ContainsValue(name)) {
             throw new UnsupportedException($"the implementation has two variables named {variable.Name}");
@@ -438,22 +570,33 @@ public sealed class B3Lowering {
       }
       foreach (var (variable, _) in variables.ToList()) { AssumeWhere(variable); }
       foreach (var formal in procedure.InParams.Concat(procedure.OutParams)) {
-        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, procedureEnvironment); }
+        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, procedureEnvironment, formal.Attributes); }
       }
-      foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment); }
+      foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }
       if (Statements(implementation.StructuredStmts)) {
         Return(owner.fallOffReturn);
       }
     }
 
     private void AssumeWhere(Variable variable) {
-      if (variable.TypedIdent.WhereExpr is { } where) { Assume(where, variables); }
+      if (variable.TypedIdent.WhereExpr is { } where) { Assume(where, variables, variable.Attributes); }
     }
 
-    /// <summary>Assumes what can be lowered of a condition: its conjuncts, each whole or not at all.</summary>
-    private void Assume(Expr condition, Dictionary<Variable, string> environment) {
+    /// <summary>
+    /// Assumes what can be lowered of a condition: its conjuncts, each whole or not at all. Each conjunct left
+    /// out is recorded, and so is the whole condition when what carries it has rejected attributes.
+    /// </summary>
+    private void Assume(Expr condition, Dictionary<Variable, string> environment, QKeyValue? attributes) {
+      if (B3Attributes.Rejection(attributes) is { } rejected) {
+        Symbols.Lose("an assumption", condition.tok, $"it carries {rejected}");
+        return;
+      }
       foreach (var conjunct in Conjuncts(condition)) {
-        if (Lower(conjunct, environment) is { } lowered) { Line($"assume {lowered}"); }
+        if (Lower(conjunct, environment, out var why) is { } lowered) {
+          Line($"assume {lowered}");
+        } else {
+          Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");
+        }
       }
     }
 
@@ -471,14 +614,15 @@ public sealed class B3Lowering {
 
     /// <summary>A checked site: checked if it is the target, otherwise assumed if it can be lowered.</summary>
     private void Site(B3ObligationKind kind, Absy command, Absy? clause, Expr condition,
-      Dictionary<Variable, string> environment, bool assumeAfter) {
+      Dictionary<Variable, string> environment, bool assumeAfter, QKeyValue? attributes) {
       var index = site++;
       if (target < 0) { Collected.Add(new B3Obligation(index, kind, command, clause)); }
-      var lowered = Lower(condition, environment);
+      var why = B3Attributes.Rejection(attributes) is { } rejected ? $"it carries {rejected}" : null;
+      var lowered = why == null ? Lower(condition, environment, out why) : null;
       if (index == target) {
         TargetEmitted = true;
         if (lowered == null) {
-          TargetUnsupported = "its condition is outside the supported fragment";
+          TargetUnsupported = $"its condition is outside the supported fragment: {why}";
         } else {
           Line($"check {lowered}");
         }
@@ -535,9 +679,10 @@ public sealed class B3Lowering {
     private void Return(ReturnCmd returnCmd) {
       foreach (var ensures in Implementation.Proc.Ensures) {
         if (!ensures.Free) {
-          Site(B3ObligationKind.Postcondition, returnCmd, ensures, ensures.Condition, procedureEnvironment, true);
+          Site(B3ObligationKind.Postcondition, returnCmd, ensures, ensures.Condition, procedureEnvironment, true,
+            ensures.Attributes);
         } else if (ensures.CanAlwaysAssume()) {
-          Assume(ensures.Condition, procedureEnvironment);
+          Assume(ensures.Condition, procedureEnvironment, ensures.Attributes);
         }
       }
     }
@@ -549,12 +694,13 @@ public sealed class B3Lowering {
           // A comment, or a hint that opens or closes a solver scope: neither changes the state.
           break;
         case AssertCmd assert:
-          Site(B3ObligationKind.Assertion, assert, null, assert.Expr, variables, true);
+          Site(B3ObligationKind.Assertion, assert, null, assert.Expr, variables, true, assert.Attributes);
           break;
         case AssumeCmd assume:
-          Assume(assume.Expr, variables);
+          Assume(assume.Expr, variables, assume.Attributes);
           break;
         case AssignCmd assign:
+          Admit(assign, assign.Attributes);
           Assign(assign);
           break;
         case HavocCmd havoc:
@@ -595,6 +741,8 @@ public sealed class B3Lowering {
 
     private void Call(CallCmd call) {
       var callee = call.Proc;
+      Admit(call, call.Attributes);
+      foreach (var formal in callee.InParams.Concat(callee.OutParams)) { Admit(call, formal.Attributes); }
       if (callee.TypeParameters.Count != 0 || callee.Attributes?.FindBoolAttribute("inline") == true ||
           QKeyValue.FindExprAttribute(callee.Attributes, "inline") != null) {
         throw new UnsupportedException("the implementation calls a polymorphic or inlined procedure");
@@ -610,9 +758,10 @@ public sealed class B3Lowering {
       // As Boogie's call: in order, each checked requires is checked, each always-assumed free one assumed.
       foreach (var requires in callee.Requires) {
         if (!requires.Free) {
-          Site(B3ObligationKind.Precondition, call, requires, requires.Condition, environment, true);
+          Site(B3ObligationKind.Precondition, call, requires, requires.Condition, environment, true,
+            requires.Attributes);
         } else if (requires.CanAlwaysAssume()) {
-          Assume(requires.Condition, environment);
+          Assume(requires.Condition, environment, requires.Attributes);
         }
       }
       // As Boogie's call: the outputs are havocked and constrained by the *callee's* formals (their
@@ -624,9 +773,9 @@ public sealed class B3Lowering {
         }
       }
       foreach (var formal in callee.OutParams) {
-        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment); }
+        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment, formal.Attributes); }
       }
-      foreach (var ensures in callee.Ensures) { Assume(ensures.Condition, environment); }
+      foreach (var ensures in callee.Ensures) { Assume(ensures.Condition, environment, ensures.Attributes); }
     }
   }
 }

@@ -94,6 +94,11 @@ public class CommonOptionBag {
     "Use generated field-copy routines when materializing Boogie module graphs, reducing front-end reflection work. " +
     "Preserves graph aliases, generated names, solver input and resource counts. Defaults to false; " +
     "uses reflection on runtimes without dynamic code support.");
+  public static readonly Option<bool> InPlaceTranslation = new("--in-place-translation",
+    "Give each module's Boogie program the state of a copy in place, instead of copying it, when the module is " +
+    "translated without a translation cache, so that the program and its copy are never in memory together. " +
+    "Preserves the copy's traversal, fresh node identities, expression hashes and collections, so Boogie text, " +
+    "solver input and resource counts are unchanged. Defaults to false.");
   public static readonly Option<bool> PersistentTranslation = new("--persistent-translation",
     "Also keep module translations and whole-module results in the --verification-cache directory, across processes. " +
     "Requires --verification-cache and --type-system-refresh. A module whose translation key is unchanged is not translated again, " +
@@ -1040,6 +1045,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(TranslationCache, OptionScope.Cli);
     OptionRegistry.RegisterOption(TranslationGlobalInputs, OptionScope.Cli);
     OptionRegistry.RegisterOption(OptimizeTranslationCopy, OptionScope.Cli);
+    OptionRegistry.RegisterOption(InPlaceTranslation, OptionScope.Cli);
     OptionRegistry.RegisterOption(PersistentTranslation, OptionScope.Cli);
     OptionRegistry.RegisterOption(PersistentTranslationAudit, OptionScope.Cli);
     OptionRegistry.RegisterOption(PersistentIdeReports, OptionScope.Cli);

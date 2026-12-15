@@ -302,7 +302,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     var results = new List<B3ObligationResult>();
     foreach (var obligation in lowering.Obligations) {
       cancellationToken.ThrowIfCancellationRequested();
-      var (text, unsupported) = lowering.Lower(obligation.Index);
+      var (text, unsupported, _) = lowering.Lower(obligation.Index);
       if (text == null) {
         results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, unsupported));
         continue;

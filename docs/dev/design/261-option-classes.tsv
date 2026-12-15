@@ -69,6 +69,7 @@ help-internal	n/a	n/a	n/a	-	not an option of verify
 hidden-no-verify	n/a	n/a	n/a	-	not an option of verify
 ignore-indentation	miss	miss	miss	false | true	
 ignore-warnings	n/a	n/a	n/a	-	not an option of verify
+in-place-translation	hit	hit	hit	false | true	replaces the graph copy of an uncached translation only: preserves aliases, generated names, solver commands and resource counts; the persistent tables keep their copies
 include-runtime	n/a	n/a	n/a	-	not an option of verify
 include-test-runner	n/a	n/a	n/a	-	not an option of verify
 inherited-trait-axioms	miss	miss	miss	false | true	
