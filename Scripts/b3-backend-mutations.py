@@ -114,8 +114,9 @@ M = [
   ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
   ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"',
    '$"axiom (forall {string.Join(", ", bindings)} ({read} == {body}))"'),
-  ('lambda-merged-by-body-text', L, 'var key = (lambda, map.Sort + "(" + string.Join(",", captureSorts) + ")");',
+  ('lambda-merged-by-body-text', L, 'var key = (lambda, typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")");',
    'var key = (lifted.Keys.Select(k => k.Item1).FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda, "");'),
+  ('lambda-key-ignores-types', L, 'var key = (lambda, typeKey + "|" + map.Sort', 'var key = (lambda, map.Sort'),
   ('lambda-old-allowed', L, 'if (symbols.HasGlobals && Captures.ContainsOld(lambda.Body)) {', 'if (false) {'),
   # The worker's frame: each direction checks the bound before it writes or buffers a byte past it.
   ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',

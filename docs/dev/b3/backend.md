@@ -312,8 +312,11 @@ merged, even with equal text: two lambdas with the same body over different capt
 are not known to be equal. Native Boogie merges alpha-equivalent lambdas, after it
 abstracts their captures, so it proves `(lambda y: int :: y) == (lambda y: int :: y)`,
 which the lowering does not: there the lowering is the weaker of the two.
-A lambda over types, a lambda whose map sort is not modeled, and one with a rejected
-attribute stay outside the fragment.
+A lambda over types, a lambda whose map sort is not modeled (a map over a type variable
+at `int` or `bool` included, see "Polymorphism"), and one with a rejected attribute stay
+outside the fragment. An occurrence is lowered at the types bound where it is (in an
+instance of a polymorphic function or of an axiom over types), so one occurrence at two
+types is two functions, each with its body at its own types.
 
 **`old`.** No lambda captures the old state of a global yet
 ([P5](https://github.com/erniecohen/dafny/issues/121)). So `old` inside a lambda is
@@ -332,6 +335,10 @@ its own only makes fewer maps known equal.
   sorts with the same body text.
 - *Negative:* equal bodies over different captures are not equal; a wrong value; a
   capture is not another variable; `assert false` with the axiom instantiated.
+- *From the review of M5:* a lambda in an axiom over types, instantiated at two types,
+  does not give one instance's body to the other (with `P` true at one type and false
+  at the other, the second instance's value is not known true), and at the first type
+  its value follows.
 - *Structure:* two equal occurrences are two functions, each over its captures, with
   the axiom triggered on its application; native Boogie proves two alpha-equivalent
   lambdas equal, and the lowering does not.
@@ -587,11 +594,12 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 70 mutations, runs `B3LoweringTests`,
+`Scripts/b3-backend-mutations.py` applies the 71 mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. All 70 are killed. M5 adds four: a lifted function without its captures as
+tree. All 71 are killed. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
-`old` allowed in a lambda in a program with globals. The review of M4 adds three: the
+`old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
+lambda keyed without the types it was lowered at. The review of M4 adds three: the
 carrier collapsed into `int` and `bool`, the reverse cast law added, and a map over a
 type variable at `int` modeled. M4 adds five: the reverse box law added, an instance of an
 axiom over types dropped, the depth bound removed, `{:identity}` applied at every

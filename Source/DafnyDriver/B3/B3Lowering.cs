@@ -209,14 +209,17 @@ public sealed class B3Lowering {
     }
 
     /// <summary>
-    /// The lifted function of a lambda occurrence with the given capture and map sorts, declared on first use by
+    /// The lifted function of a lambda occurrence at the given types (<paramref name="typeKey"/>, the ground sorts
+    /// of the type variables bound where it occurs) and capture and map sorts, declared on first use by
     /// <paramref name="declare"/>, which returns the function's declaration and axiom, or null with the lowering
     /// failure recorded. Each occurrence is lifted on its own; the same occurrence lowered again at the same
-    /// sorts (an axiom or a function body met twice) reuses its function.
+    /// types and sorts (an axiom or a function body met twice) reuses its function.
     /// </summary>
-    public string? Lift(LambdaExpr lambda, IReadOnlyList<string> captureSorts, MapSort map,
+    public string? Lift(LambdaExpr lambda, string typeKey, IReadOnlyList<string> captureSorts, MapSort map,
       Func<string, IReadOnlyList<string>?> declare) {
-      var key = (lambda, map.Sort + "(" + string.Join(",", captureSorts) + ")");
+      // The body is lowered at the types bound where the occurrence is (an axiom over types, an instance), so
+      // their ground sorts are part of the key: one occurrence at two types is two functions.
+      var key = (lambda, typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")");
       if (lifted.TryGetValue(key, out var known)) { return known; }
       // Numbered when allocated: a lambda inside this one is lifted while this one is.
       var name = B3Names.Generated("lambda", lambdas++);
@@ -1039,6 +1042,8 @@ public sealed class B3Lowering {
       if (symbols.HasGlobals && Captures.ContainsOld(lambda.Body)) {
         return Fail("old inside a lambda, in a program with global variables");
       }
+      // A lambda whose map type has a type variable at int or bool among its components is not modeled.
+      if (lambda.Type is { } carried && SortOf(carried, out var carriedWhy) == null) { return Fail(carriedWhy!); }
       if (symbols.Map(lambda.Type is { } lambdaType ? Symbols.Ground(lambdaType, types) : null, out var mapWhy) is not { } map) {
         return Fail(mapWhy!);
       }
@@ -1058,7 +1063,11 @@ public sealed class B3Lowering {
         if (SortOf(dummy.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the bound variable {dummy.Name}: {why}"); }
         argumentSorts.Add(sort);
       }
-      var name = symbols.Lift(lambda, captureSorts, map, lifted => {
+      // The ground types bound where the lambda is, by name in a fixed order; their sorts distinguish int from
+      // bool, which share the carrier.
+      var typeKey = string.Join(",", types.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
+        .Select(pair => $"{pair.Key.Name}:{symbols.Sort(pair.Value)}"));
+      var name = symbols.Lift(lambda, typeKey, captureSorts, map, lifted => {
         var inner = new Dictionary<Variable, string>();
         var bindings = new List<string>();
         var capturedNames = new List<string>();

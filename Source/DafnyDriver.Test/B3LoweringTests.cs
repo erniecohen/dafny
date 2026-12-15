@@ -696,6 +696,24 @@ public class B3LoweringTests {
   }
 
   /// <summary>
+  /// Review counterexample (https://github.com/erniecohen/dafny/pull/714): one lambda occurrence inside an axiom
+  /// over types, instantiated at two types, is two functions, each with the body at its own types.
+  /// </summary>
+  [Fact]
+  public async Task ALambdaInAnAxiomOverTypesIsLiftedPerInstance() {
+    // Over two nominal types: at int and bool the program's P(Def(): int) is cast through the carrier, which the
+    // lambda's body is not, so there neither native Boogie nor B3 relates the two.
+    const string program = "type A; type B; function Def<T>(): T; function P<T>(x: T): bool; function H<T>(x: T): [int]bool;\n" +
+                           "axiom (forall<T> x: T :: H(x) == (lambda i: int :: P(Def(): T)));\n" +
+                           "procedure p(a: A, b: B); implementation p(a: A, b: B) {\n" +
+                           "  var c: [int]bool; c := H(a); assume P(Def(): A); assume !P(Def(): B); assert H(b)[0]; }";
+    await Agree(program, VerificationOutcome.Failed);
+    // Its control: at the type whose P holds, the lambda's value follows.
+    await Agree(program.Replace("assert H(b)[0]", "assert H(a)[0]"), VerificationOutcome.Verified);
+  }
+
+
+  /// <summary>
   /// <c>old</c> inside a lambda is outside the fragment when the program has global variables, whose old state
   /// no lambda captures yet; without globals it is the identity, as elsewhere.
   /// </summary>
