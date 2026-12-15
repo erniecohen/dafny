@@ -853,6 +853,12 @@ namespace Microsoft.Dafny {
 
     public Bpl.Program DoTranslation(Program p, ModuleDefinition forModule) {
       var snapshot = DoTranslationForSnapshot(p, forModule);
+      if (options.Get(CommonOptionBag.InPlaceTranslation)) {
+        // The snapshot is used instead of its copy, given the copy's identities, hashes and
+        // collections; where the copier would fail, the snapshot is used as it is, as below.
+        BoogieSnapshotCloner.TryRefreshInPlace(snapshot);
+        return snapshot;
+      }
       return BoogieSnapshotCloner.TryClone(snapshot, out var consumer, out _, optimize: options.Get(CommonOptionBag.OptimizeTranslationCopy)) ? consumer : snapshot;
     }
 

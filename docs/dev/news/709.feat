@@ -1,0 +1,7 @@
+Add opt-in `--in-place-translation` to `dafny verify`, `translate`, `build`, `run` and
+`test`. When a module is translated without a translation cache, Dafny gives the module's
+Boogie program the state of a copy in place instead of copying it, so the program and its
+copy are never in memory together. Boogie text, solver input, verdicts and resource counts
+are unchanged. Peak memory falls most for a small file that imports a large module, whose
+Boogie program holds that module's declarations
+(https://github.com/erniecohen/dafny/issues/709).
