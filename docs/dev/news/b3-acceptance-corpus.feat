@@ -1,0 +1,5 @@
+Add an acceptance corpus and a comparison harness for the experimental B3 backend
+(`Scripts/b3-acceptance.py`, `docs/dev/b3/acceptance/`). Each program runs under native
+Boogie and under `--verification-backend b3`; the harness compares the verdicts per
+implementation and per failed obligation, records what B3 does not support, and raises a
+soundness alarm whenever B3 proves something native Boogie does not.
