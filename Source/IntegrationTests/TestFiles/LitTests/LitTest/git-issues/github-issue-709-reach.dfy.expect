@@ -1,0 +1,9 @@
+github-issue-709-reach.dfy(65,32): Error: a postcondition could not be proved on this return path
+github-issue-709-reach.dfy(65,26): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 17 verified, 1 error
+github-issue-709-reach.dfy(65,32): Error: a postcondition could not be proved on this return path
+github-issue-709-reach.dfy(65,26): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 17 verified, 1 error
+translate: the pruned leaf program is the same at 2 and 20 datatypes and holds only what the leaf reaches

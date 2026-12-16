@@ -720,6 +720,7 @@ git-issues/git-issue-1164.dfy	0	0 verified, 0 errors
 git-issues/git-issue-1165.dfy	0	6 verified, 0 errors	
 git-issues/git-issue-1172.dfy	2		9,16,23,30,37,44,51,81,87,111,114,118,122,125,128,132,133,134,135,140,145,151,152,157,158,165,168,172,175,179,182,185
 git-issues/git-issue-1174.dfy	2		12
+git-issues/git-issue-118-legacy.dfy	0	1 verified, 0 errors
 git-issues/git-issue-118-reporting.dfy	4	2 verified, 1 error	18
 git-issues/git-issue-118-stream.dfy	4	3 verified, 1 error	19
 git-issues/git-issue-118.dfy	4	2 verified, 1 error	14
@@ -1521,6 +1522,7 @@ git-issues/github-issue-569-witness-race.dfy	0	7 verified, 0 errors
 git-issues/github-issue-5814.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-618-positive.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-618.dfy	4		
+git-issues/github-issue-709-reach.dfy	4	17 verified, 1 error	65
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

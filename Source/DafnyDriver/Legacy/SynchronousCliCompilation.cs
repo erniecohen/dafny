@@ -468,20 +468,21 @@ namespace Microsoft.Dafny {
         // ReSharper disable once AccessToDisposedClosure
         var result = await Task.Run(() =>
           BoogieOnceWithTimerAsync(errorReporter, moduleWriter, options, baseName, programId, program.Item1, program.Item2));
-        concurrentModuleStats.TryAdd(program.Item1, result.Stats);
+        concurrentModuleStats.TryAdd(program.Item1, BoogieProgramVerificationReporting.GetNative(result).Statistics);
         return result;
       }).ToList();
 
       await Task.WhenAll(moduleTasks);
-      var outcome = moduleTasks.Select(t => t.Result.Outcome)
-        .Aggregate(PipelineOutcome.VerificationCompleted, MergeOutcomes);
+      var result = moduleTasks.Select(t => t.Result).Aggregate(
+        BoogieProgramVerificationReporting.Wrap(PipelineOutcome.VerificationCompleted, new PipelineStatistics()),
+        VerificationProgramResult.Merge);
 
-      var isVerified = moduleTasks.Select(t =>
-        DafnyMain.IsBoogieVerified(t.Result.Outcome, t.Result.Stats)).All(x => x);
-      return (isVerified, outcome, concurrentModuleStats);
+      var isVerified = moduleTasks.All(t => t.Result.Succeeded);
+      // Existing compilation/reporting APIs still consume the native compatibility projection.
+      return (isVerified, BoogieProgramVerificationReporting.GetNative(result).Outcome, concurrentModuleStats);
     }
 
-    private async Task<(PipelineOutcome Outcome, PipelineStatistics Stats)> BoogieOnceWithTimerAsync(
+    private async Task<VerificationProgramResult> BoogieOnceWithTimerAsync(
       ErrorReporter errorReporter,
       TextWriter output,
       DafnyOptions options,
@@ -495,7 +496,7 @@ namespace Microsoft.Dafny {
       }
 
       var result =
-        await await DafnyMain.LargeStackFactory.StartNew(() => DafnyMain.BoogieOnce(errorReporter, options, output, engine, baseName, moduleName, program, programId));
+        await await DafnyMain.LargeStackFactory.StartNew(() => DafnyMain.VerifyOnce(options, output, engine, baseName, moduleName, program, programId));
 
       watch.Stop();
 
@@ -503,20 +504,10 @@ namespace Microsoft.Dafny {
         TimeSpan ts = watch.Elapsed;
         string elapsedTime = $"{ts.Hours:00}:{ts.Minutes:00}:{ts.Seconds:00}";
         options.Printer.AdvisoryWriteLine(output, "Elapsed time: {0}", elapsedTime);
-        WriteTrailer(options, output, result.Statistics);
+        WriteTrailer(options, output, BoogieProgramVerificationReporting.GetNative(result).Statistics);
       }
 
       return result;
-    }
-
-    private static PipelineOutcome MergeOutcomes(PipelineOutcome first, PipelineOutcome second) {
-
-      if ((first == PipelineOutcome.VerificationCompleted || first == PipelineOutcome.Done) &&
-          second != PipelineOutcome.VerificationCompleted) {
-        return second;
-      }
-
-      return first;
     }
 
     public static void WriteTrailer(DafnyOptions options, TextWriter output, PipelineStatistics stats) {

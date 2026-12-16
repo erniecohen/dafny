@@ -55,6 +55,159 @@ internal sealed class BoogieSnapshotCloner {
     }
   }
 
+  /// <summary>
+  /// Gives <paramref name="program"/> the state that <see cref="TryClone"/> gives its copy, without
+  /// copying it (https://github.com/erniecohen/dafny/issues/709). The traversal is the copier's:
+  /// it looks the same objects up, in the same order, in a reference-keyed set, which gives each
+  /// object its identity hash code as the copier's map does; it draws the same fresh node
+  /// identities in the same order; it refreshes the same immutable-expression hashes; and it
+  /// rebuilds the same hashed collections in their iteration order. The program is then used
+  /// instead of a copy, so that the translation and its copy are never alive together. Returns
+  /// false where <see cref="TryClone"/> would fail, after restoring the identities, hashes and
+  /// collections it changed; the fresh identities drawn up to that point stay drawn, as they do for a
+  /// failed copy. Only for a translation that nothing else holds, without symbol rebinding.
+  /// </summary>
+  public static bool TryRefreshInPlace(Bpl.Program program) {
+    var refresher = new InPlaceRefresher();
+    try {
+      refresher.Visit(program);
+      return true;
+    } catch (Exception error) when (error is UnsupportedSnapshotException or MemberAccessException or NotSupportedException or
+                                     ArgumentException || error is TargetInvocationException {
+                                       InnerException: MemberAccessException or NotSupportedException or ArgumentException
+                                     }) {
+      refresher.Undo();
+      return false;
+    }
+  }
+
+  /// <summary>
+  /// The traversal of <see cref="Copy"/>, applied to the graph itself. What it changes is logged,
+  /// so that a failure restores the graph.
+  /// </summary>
+  private sealed class InPlaceRefresher {
+    // Insertion order is visit order: no object is ever removed.
+    private readonly HashSet<object> visited = new(ReferenceEqualityComparer.Instance);
+    // The identity each renumbered node had, in visit order.
+    private readonly List<int> ids = new();
+    private readonly List<(Bpl.Expr Node, object? Hash)> hashes = new();
+    private readonly List<(object Collection, object?[] Keys, object?[]? Values)> collections = new();
+
+    internal void Visit(object? value) {
+      if (value == null) { return; }
+      var type = value.GetType();
+      if (type.IsPrimitive || type.IsEnum || value is string or decimal or System.Numerics.BigInteger or
+          Microsoft.BaseTypes.BigNum or Microsoft.BaseTypes.BigDec or Uri or System.Type or Bpl.IToken or Bpl.ProofObligationDescription) {
+        return;
+      }
+      if (ReferenceEquals(value, Bpl.Expr.True) || ReferenceEquals(value, Bpl.Expr.False) || value is Bpl.BasicType or Bpl.BvType) {
+        return;
+      }
+      // Copy looks every other object up in its map. A boxed struct is a fresh object for each
+      // read, never found.
+      if (!visited.Add(value)) { return; }
+      if (value is Array array) {
+        if (array.Rank != 1 || array.GetLowerBound(0) != 0) { throw Unsupported(type); }
+        for (var index = 0; index < array.Length; index++) { Visit(array.GetValue(index)); }
+        return;
+      }
+      if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)) {
+        foreach (var item in (IEnumerable)value) { Visit(item); }
+        return;
+      }
+      if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>)) {
+        var comparer = type.GetProperty("Comparer")!.GetValue(value);
+        RequireDefaultComparer(comparer, type.GetGenericArguments()[0]);
+        var dictionary = (IDictionary)value;
+        var keys = new object?[dictionary.Count];
+        var values = new object?[dictionary.Count];
+        var index = 0;
+        foreach (DictionaryEntry item in dictionary) {
+          keys[index] = item.Key;
+          values[index] = item.Value;
+          index++;
+        }
+        // Copy adds each entry to a new dictionary, under its key's refreshed hash, once it has
+        // copied the key and the value.
+        var rebuilt = (IDictionary)Activator.CreateInstance(type, comparer)!;
+        for (index = 0; index < keys.Length; index++) {
+          Visit(keys[index]);
+          Visit(values[index]);
+          rebuilt.Add(keys[index]!, values[index]);
+        }
+        collections.Add((value, keys, values));
+        dictionary.Clear();
+        foreach (DictionaryEntry item in rebuilt) { dictionary.Add(item.Key, item.Value); }
+        return;
+      }
+      if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(HashSet<>)) {
+        var comparer = type.GetProperty("Comparer")!.GetValue(value);
+        RequireDefaultComparer(comparer, type.GetGenericArguments()[0]);
+        var items = new List<object?>();
+        foreach (var item in (IEnumerable)value) { items.Add(item); }
+        foreach (var item in items) { Visit(item); }
+        collections.Add((value, items.ToArray(), null));
+        Refill(value, items);
+        return;
+      }
+      if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ConcurrentStack<>)) {
+        foreach (var item in (IEnumerable)value) { Visit(item); }
+        return;
+      }
+      if (type.Assembly != typeof(Bpl.Program).Assembly && type.Assembly != typeof(Microsoft.BaseTypes.BigNum).Assembly) {
+        throw Unsupported(type);
+      }
+      if (value is Bpl.Absy node) {
+        if (UniqueId == null) { throw new UnsupportedSnapshotException("Boogie node identity ABI"); }
+        ids.Add(node.UniqueId);
+        UniqueId.SetValue(node, new IdentityTicket().UniqueId);
+      }
+      foreach (var field in Fields.GetOrAdd(type, CollectFields)) {
+        // Copy returns a leaf unchanged, with no lookup.
+        if (IsLeafType(field.FieldType)) { continue; }
+        Visit(field.GetValue(value));
+      }
+      if (value is Bpl.Expr { Immutable: true } expression) {
+        if (ExpressionHash == null) { throw new UnsupportedSnapshotException("Boogie expression hash ABI"); }
+        hashes.Add((expression, ExpressionHash.GetValue(expression)));
+        ExpressionHash.SetValue(expression, expression.ComputeHashCode());
+      }
+    }
+
+    private static void Refill(object set, IEnumerable<object?> items) {
+      var type = set.GetType();
+      type.GetMethod("Clear")!.Invoke(set, null);
+      var add = type.GetMethod("Add")!;
+      foreach (var item in items) { add.Invoke(set, [item]); }
+    }
+
+    /// <summary>Restores what <see cref="Visit"/> changed.</summary>
+    internal void Undo() {
+      for (var index = hashes.Count - 1; index >= 0; index--) { ExpressionHash!.SetValue(hashes[index].Node, hashes[index].Hash); }
+      var renumbered = 0;
+      foreach (var value in visited) {
+        if (renumbered == ids.Count) { break; }
+        if (value is Bpl.Absy node) { UniqueId!.SetValue(node, ids[renumbered++]); }
+      }
+      for (var index = collections.Count - 1; index >= 0; index--) {
+        var (collection, keys, values) = collections[index];
+        if (values == null) {
+          Refill(collection, keys);
+          continue;
+        }
+        var dictionary = (IDictionary)collection;
+        dictionary.Clear();
+        for (var entry = 0; entry < keys.Length; entry++) { dictionary.Add(keys[entry]!, values[entry]); }
+      }
+    }
+  }
+
+  /// <summary>The field types whose values <see cref="Copy"/> returns unchanged, with no lookup.</summary>
+  private static bool IsLeafType(System.Type type) =>
+    type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal) ||
+    type == typeof(System.Numerics.BigInteger) || type == typeof(Microsoft.BaseTypes.BigNum) ||
+    type == typeof(Microsoft.BaseTypes.BigDec) || type == typeof(Uri) || type == typeof(System.Type);
+
   private object? Copy(object? value) {
     if (value == null) { return null; }
     var type = value.GetType();
