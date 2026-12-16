@@ -1,0 +1,2 @@
+`--additional-axioms` now also enables function extensionality.
+`--function-extensionality-axiom` remains available independently; both options remain off by default.

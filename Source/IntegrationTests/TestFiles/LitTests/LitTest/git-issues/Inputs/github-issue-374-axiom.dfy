@@ -1,7 +1,7 @@
 // Run by ../github-issue-374.dfy (https://github.com/erniecohen/dafny/issues/374).
 // With --function-extensionality-axiom, an equality between total functions of one
 // argument with the same exact domain follows from pointwise agreement, without a
-// call.  With only --additional-axioms, every lemma here has exactly one error.
+// call. The shared --additional-axioms option enables the same rule.
 
 include "github-issue-374-decls.dfy"
 import opened FunctionDomains
