@@ -13,7 +13,7 @@ lemma DifferentResults() {
 lemma MissingCall() {
  var f: seq<Cell?> --> int := (xs: seq<Cell?>) requires (set i: int | 0 <= i < |xs| && xs[i] == null :: i) == {} => |xs|;
  var g: seq<Cell?> --> int := (xs: seq<Cell?>) requires {} == (set j: int | j < |xs| && 0 <= j && xs[j] == null :: j) => 0 + |xs|;
- assert f == g; // error: explicit equality call required
+ assert f == g; // Now positive: --additional-axioms enables extensionality.
 }
 lemma InvalidCall() {
  var f := (xs: seq<Cell?>) requires (set i: int | 0 <= i < |xs| && xs[i] == null :: i) == {} => |xs|;

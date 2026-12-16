@@ -41,7 +41,7 @@ lemma NonBasicNotForced(f: nat --> int)
 lemma NoCall(f: int --> int, g: int --> int)
   requires forall x :: f.requires(x) == g.requires(x)
   requires forall x :: f.requires(x) ==> f(x) == g(x)
-  ensures f == g // error: explicit call required
+  ensures f == g // Now positive: --additional-axioms enables extensionality.
 {}
 lemma VacuityInt() {
   var f: int --> int := (x: int) requires x >= 0 => x;

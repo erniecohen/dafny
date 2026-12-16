@@ -1191,6 +1191,13 @@ runs this axiom alone with an `ensures false` vacuity control.
 
 ## Function domains and extensionality (#374)
 
+Since issue 716, `--additional-axioms` enables the same automatic
+heap-independent extensionality rule as `--function-extensionality-axiom`.
+The latter remains an independent opt-in. This changes only the option gate;
+the model below covers the combined family without changing any axiom or premise.
+Both options remain disabled by default, following the trial decision in
+[issue 702](https://github.com/erniecohen/dafny/issues/702).
+
 https://github.com/erniecohen/dafny/issues/374. A function value in the verifier
 is a handle, and its application, precondition and reads parts are defined at every
 box, not only at values of its parameter types. A lambda's application unboxes any
@@ -1248,11 +1255,11 @@ With `--additional-axioms` (or `--function-extensionality-axiom`), in
   - `ExactDom(A, B, f) <==> $ExactDom1(A, f)`.
   With the option off they are opaque functions, so a program that does not
   declare them is unaffected either way.
-- With `--additional-axioms` alone, ordinary arrow equality does not trigger
-  extensionality. The original regression's `FunExt` is a trusted lemma in a
+- With `--additional-axioms`, ordinary arrow equality now triggers
+  extensionality (issue 716). The original regression's `FunExt` is a trusted lemma in a
   test input; the checked explicit-call interface described below replaces
   that pattern for new library clients.
-- With `--function-extensionality-axiom`, which also turns the tags on, `==` and
+- With either `--additional-axioms` or `--function-extensionality-axiom`, which also turns the tags on, `==` and
   `!=` between total arrows of one argument translate to `$FunEq1(a, b, f, g)`
   instead of Boogie's `==`, with `$FunEq1(a, b, f, g) <==> f == g` and, triggered
   on `$FunEq1`,
@@ -1305,7 +1312,7 @@ lambda over `int` viewed as `nat -> int`, a type-parameter domain, and `assert
 false` after each live fact, including restrictions of datatype lambdas that differ
 at a box of another datatype, equal named functions over a datatype and over
 `nat`, a lambda equal to a named function, and equal lambdas over `int`) under both; and `Inputs/github-issue-374-axiom.dfy`,
-whose equalities fail under `--additional-axioms` alone and hold with the axiom.
+whose equalities hold with either option and fail with both options off.
 Every axiom above has a positive control, a lemma in these files that fails when
 that axiom alone is removed: `Inputs/github-issue-374-positive.dfy` covers the
 precondition and reads selectors of `TagHandle1` and `BasicHandle1` and the exact
@@ -1387,9 +1394,8 @@ truth from the same totality, exact-domain and pointwise premises used by the
 automatic rule. Its checked definition then gives Leibniz equality. The
 library uses `{:no_inline}` to keep the explicit predicate application in the
 checked assertion, and a lemma body `assert Equal(f, g);` verifies the exported
-`Extensionality` contract. With `--additional-axioms` alone, ordinary `f == g`
-still has no extensionality trigger. No call of `Equal` means no instance of
-this additional rule.
+`Extensionality` contract. With `--additional-axioms`, ordinary `f == g` also triggers the automatic
+rule. The explicit-call rule still requires a call of `Equal`.
 
 The model is the arity-general model above. A restriction's eta expansion
 represents the original maps restricted to the requested product, so the
@@ -1411,7 +1417,7 @@ below. This stage does not establish default-on readiness.
 `git-issues/git-issue-374-arities.dfy` covers arbitrary nullary and binary
 values, a four-argument function using every basic type, subset lambdas,
 named functions, datatype results, Leibniz substitution and empty products.
-It verifies only with the extensionality option. The negative input rejects
+It verifies with either `--additional-axioms` or the standalone extensionality option. The negative input rejects
 distinct functions, proper-subdomain and generic extensionality, partial and
 heap-reading extensionality, and `assert false` after each live positive fact.
 Both resolvers run these controls. No test adds a trusted lemma.

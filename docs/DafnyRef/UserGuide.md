@@ -3112,7 +3112,9 @@ and what information it produces about the verification process.
   `--additional-axioms`. See [the interface and model argument](../dev/integer-bitwise-references.md).
 
 * `--additional-axioms` - enable the fork's additional verifier axioms. This
-  shared option is disabled by default. It currently supplies the bounded
+  shared option is disabled by default. It also enables the function-extensionality
+  axiom described under `--function-extensionality-axiom` below; that option
+  remains available independently. It currently supplies the bounded
   integer/bitvector round trip: for `0 <= a < 2^N`, `(a as bvN) as int == a`.
   It does not relax conversion fit checks. Additional axioms can change proof
   costs and stability. Use `additional-axioms = true` in a project file's
@@ -3184,7 +3186,8 @@ and what information it produces about the verification process.
   including nullary functions. Products of `int`, `real`, `bool` and
   `ORDINAL` have exact domains; for other types the functions must have been
   built with that exact domain. `Restrict`, `ExactDom` and explicit-call
-  extensionality support every arity. Disabled by default. It can change proof costs. See
+  extensionality support every arity. Also enabled by `--additional-axioms`.
+  Disabled by default. It can change proof costs. See
   [the soundness note](../dev/additional-axioms.md).
 
 * `--heap-free-lambda-facts` - check a lambda without a reads clause, whose
