@@ -764,12 +764,14 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 87 mutations, runs `B3LoweringTests`,
+`Scripts/b3-backend-mutations.py` applies the 86 mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. P5 M2 replaces `old` allowed in a lambda in a program with globals by four: a
 global not captured, a global under `old` captured at its current value (`old` not
 entered), the old capture passed the current value, and the lifted body reading `old` in
-the current state. P5 adds twelve: globals left unmodeled, entry old read as the current state, the
+the current state. For P5 M2 those four and the nine earlier mutations at the sites it
+touches (the M5 lambda mutations, globals unmodeled, the entry and call `old`, and the
+check itself) were run: all 13 are killed. P5 adds twelve: globals left unmodeled, entry old read as the current state, the
 frame not havocked, the callee's `old` read as the entry state, and as the state after
 the call, a frame global's where clause not assumed, the targets assigned before the
 `ensures` are assumed, a callee output's where clause assumed before the `requires`
