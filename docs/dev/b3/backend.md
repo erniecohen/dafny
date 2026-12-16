@@ -56,15 +56,19 @@ if every program is proved, no execution violates a site.
 
 Around the sites, the lowering keeps Boogie's meaning:
 
-- the implementation assumes all its `requires`, free ones included, and the where
-  clauses of its parameters and locals;
+- the implementation assumes the where clauses of the global variables, of its
+  parameters and of its locals, and all its `requires`, free ones included;
 - each `return` checks the checked `ensures` in order, and assumes each free
   `ensures {:always_assume}`;
 - a call checks the checked `requires` in order, and assumes each free
-  `requires {:always_assume}`. It then havocs its outputs, assumes the where clauses
-  of the *callee's* output formals and the callee's `ensures`. It never assumes the
-  where clause of a caller's target, which Boogie does not assume either;
-- `x := *` havocs `x`, then assumes its where clause.
+  `requires {:always_assume}`. It then havocs the globals the callee modifies and its
+  outputs, assumes the where clauses of those globals and of the *callee's* output
+  formals, and the callee's `ensures`, before it assigns the targets. It never
+  assumes the where clause of a caller's target, which Boogie does not assume either;
+- `havoc x, y` havocs both, then assumes both where clauses.
+
+"State, old and calls" below gives each rule with the place in the pinned Boogie that
+it follows ([P5](https://github.com/erniecohen/dafny/issues/122)).
 
 ## The fragment
 
@@ -75,7 +79,8 @@ M1; see "Sorts" below), and every map type without type parameters over modeled 
 (M3; see "Maps" below). Polymorphic functions and axioms over types are specialized at
 the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
 
-- **Statements:** assignment, simultaneous assignment, havoc, assume, assert, calls,
+- **Statements:** assignment, simultaneous assignment, assignment to a map location,
+  havoc, assume, assert, calls,
   `if` with or without a guard, and `return`. Comments and Boogie's solver-scope hints
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
@@ -84,6 +89,8 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
   dropped.
+- **Variables:** parameters, outputs, locals and global variables of the modeled sorts
+  (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
   when it can be, and otherwise the function is uninterpreted.
 - **Axioms:** the axioms relevant to the symbols in use, repeated until nothing new
@@ -102,9 +109,9 @@ its body is its argument, or an axiom states exactly `forall x :: f(x) == x`, as
 Dafny's prelude does for each of the three. That axiom is an assumption of the
 Boogie program anyway.
 
-`old(e)` lowers as `e`, because nothing the fragment models is global: in-parameters
-are immutable, and `old` has no effect on locals or outputs. A reference to a global
-variable is never lowered, whatever its type, so `old` can never reach one.
+`old(e)` reads each global variable in `e` in the old state: its value on entry to the
+implementation, or, in a callee's `ensures` at a call, its value before the call. Every
+other variable keeps its meaning inside `old`, as in Boogie ("State, old and calls").
 
 ### Names
 
@@ -164,8 +171,8 @@ assumes, and never what it checks:
 - an expression too deep to lower on the lowering's stack is treated as one the
   fragment cannot express.
 
-Every variable outside the fragment (every global, the heap among them) is left out
-entirely, so no lowered expression can read it.
+Every variable outside the fragment (a global of a sort that is not modeled among
+them) is left out entirely, so no lowered expression can read it.
 
 ### Maps
 
@@ -320,10 +327,10 @@ outside the fragment. An occurrence is lowered at the types bound where it is (i
 instance of a polymorphic function or of an axiom over types), so one occurrence at two
 types is two functions, each with its body at its own types.
 
-**`old`.** No lambda captures the old state of a global yet
-([P5](https://github.com/erniecohen/dafny/issues/121)). So `old` inside a lambda is
-outside the fragment when the program declares any global variable. Without globals,
-`old` is the identity there, as everywhere else.
+**`old`.** No lambda captures the state of a global yet, current or old
+([P5](https://github.com/erniecohen/dafny/issues/122)). So a lambda that reads a global
+is outside the fragment, and so is `old` inside a lambda when the program declares any
+global variable. Without globals, `old` is the identity there, as everywhere else.
 
 **Why it is sound.** The axiom is the one Boogie's own lambda lifting gives the lambda:
 interpret `L(caps)` as the map that Boogie's lifted function denotes at those captures,
@@ -345,6 +352,112 @@ its own only makes fewer maps known equal.
   the axiom triggered on its application; native Boogie proves two alpha-equivalent
   lambdas equal, and the lowering does not.
 - *Unsupported:* `old` in a lambda, in a program with a global variable.
+
+### State, old and calls
+
+[P5](https://github.com/erniecohen/dafny/issues/122) models the global variables and
+the calls' frames. Each rule below is the pinned Boogie's (release
+`v3.5.5+review.1f559969` of erniecohen/boogie, the packages this line builds against),
+read from its source, not presumed; the links are to that commit.
+
+- **Globals.** Each global variable of a modeled sort is a variable of the B3 program,
+  `S.e`, arbitrary at the start: an implementation may start in any state. Dafny's heap
+  is one: its type is `[ref][Field]Box`, a map type without type parameters (M3), so
+  reads, updates, `old($Heap)` and the frames of calls are now lowered. A global of a
+  sort that is not modeled is left out, as before.
+- **Entry.** Boogie assumes the where clauses of every global variable, then of the
+  parameters and locals, then every `requires`, free or not
+  ([PassifyImpl](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/VerificationConditionGenerator.cs#L672),
+  [InjectPreconditions](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L230)). The lowering
+  does the same.
+- **Entry old.** In the body and in the implementation's `ensures`, `old(g)` is `g` on
+  entry: Boogie maps each modified global to its initial incarnation, and leaves the
+  others, which the implementation cannot change, at their current value, the same one
+  ([ComputeOldExpressionSubstitution](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L853)).
+  The lowering keeps every modeled global's entry value, `O.e`, before any statement,
+  and reads `old(g)` as it. `old` changes nothing but globals: inside it, parameters
+  and locals keep their current values, in Boogie too
+  ([ReplacingOldSubstituter](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/Duplicator.cs#L1050)).
+- **Returns.** At each `return`, and at the end if control can fall off it, each checked
+  `ensures` is checked and each free `ensures {:always_assume}` assumed, in order; a
+  free `ensures` without it is neither
+  ([InjectPostConditions](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/Transformations/DesugarReturns.cs#L80)).
+- **Calls** follow Boogie's desugaring of a call
+  ([CallCmd.ComputeDesugaring](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L720)), step by step:
+  1. the arguments are evaluated, in the current state, into temporaries;
+  2. each checked `requires` is checked and each free `requires {:always_assume}`
+     assumed, in order ([L828](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L828)). A `free call`
+     checks none; it assumes only the always-assumed free ones. `old` cannot occur in a
+     `requires` (Boogie resolves it in one state);
+  3. the value of each global in the callee's `modifies` is kept;
+  4. those globals and the outputs are havocked together; the outputs are fresh
+     temporaries, not the targets;
+  5. then the where clauses of everything havocked are assumed: the callee's output
+     formals' (over the arguments, the outputs and the new state) and the globals' own
+     ([L996](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L996),
+     [TurnIntoPassiveCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1283)). Never the
+     where clause of a caller's target, and never one of a callee's input;
+  6. every `ensures` of the callee, free or not, is assumed, with `old(g)` the value kept
+     in step 3 for a global in the frame, and the current value for any other global,
+     which the call did not change ([L1019](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L1019));
+  7. the targets are assigned the outputs, in order
+     ([L1054](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L1054)).
+
+  So a target that is also in the frame ends with the output's value, and an `ensures`
+  about that global speaks of the frame's new value, not of the target. A global the
+  callee does not modify keeps its value. Boogie's type checker makes the callee's
+  `modifies` part of the caller's, and makes every global an implementation assigns part
+  of its own ([CheckAssignments](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/AbsyCmd.cs#L170)), and the lowering
+  only receives programs that type-check. An asynchronous call is outside the fragment.
+- **Havoc.** `havoc x, y` havocs every variable, then assumes every where clause, so
+  where clauses that read each other see the new values
+  ([L1283](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1283)). A where clause is assumed
+  nowhere else.
+- **Assignment to a map location.** `m[i] := v` assigns `m := m[i := v]`, by Boogie's own
+  rewriting ([AsSimpleAssignCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/AbsyCmd.cs#L603), which passification
+  applies, [L1116](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1116)). Before P5 the lowering
+  skipped such a target, so the map kept its old value; that was unsound
+  (`assume a[0] == 0; a[0] := 1; assert a[0] == 0` verified). Dafny's translation does
+  not emit one into a modeled map, so no Dafny program was affected.
+
+**Where the lowering is weaker than Boogie.** When Boogie enters the block of a call, it
+assumes the where clauses of the call's local temporaries, the outputs among them, over
+the state *before* the call, before it checks the `requires` and before the havoc
+([TurnIntoPassiveCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1335)). An output's where
+clause that reads a global therefore becomes an assumption about the state before the
+call: with `returns (r: int where g > 0)`, native Boogie proves the callee's
+`requires g > 0`, and `old(g) > 0` after the call. The lowering never takes that
+premature assumption, and assumes the where clause only after the havoc, so there it is
+the weaker of the two. A where clause that reads only the outputs, as Dafny's do, is
+unaffected: at that point the outputs are still arbitrary.
+
+**Why it is sound.** Every assumption the lowering adds is one Boogie makes at the same
+point of the same path, over the same values: the B3 program's states are Boogie's, with
+the frame value and the entry value as the incarnations Boogie keeps for them. So each
+B3 program is Boogie's program for that site, less the assumptions it cannot lower (and
+less the premature one above), and whatever it proves, Boogie proves.
+
+**Controls** (`B3LoweringTests`, each compared with native Boogie):
+
+- *Positive:* a call changes exactly its frame; its `ensures` reads `old` before the call,
+  two calls in sequence compose, and the implementation's own `ensures` reads `old` on
+  entry; an `ensures` reads a global outside the frame in its `old`; an argument is
+  evaluated before the havoc; a target in the frame takes the output; an output is also
+  an argument; a frame global's where clause is assumed after the call; simultaneous
+  assignment of globals; cross-dependent where clauses after a havoc; a free `ensures` of
+  the callee assumed at the call; a `free call`; map location assignments, nested ones
+  included.
+- *Negative:* a modified global is havocked; `old` in the callee's `ensures` is not the
+  entry state, nor the state after the call; a target in the frame does not keep the
+  frame's value; a where clause re-assumed only for what was havocked; a free `requires`
+  is not assumed at a call without `{:always_assume}`, and a free call assumes none; an
+  `ensures` failing at only one of two returns fails there and only there; an earlier
+  failure stays in the aggregate when a later site learns its condition; the map
+  assignment counterexample above.
+- *Vacuity:* `assert false` fails after a call with its `ensures` assumed.
+- *Weaker than native:* the premature where clause above.
+- *Structure:* the lowered text declares the global, keeps its entry value, and havocs only
+  the frame.
 
 ### Attributes and builtins
 
@@ -431,12 +544,12 @@ marked `{:ignore}`, so the lowering never sees one.
 ### Reasons and losses
 
 A condition that cannot be lowered says why, naming the first construct the fragment
-lacks: a global variable, an unmodeled type, an undetermined type variable, a rejected
+lacks: a global variable of a sort that is not modeled, an unmodeled type, an undetermined type variable, a rejected
 attribute, or an expression or operator the lowering does not know (a read of a
 polymorphic map, a lambda, a bitvector literal, a quantifier over types outside a
 top-level axiom). An unsupported check reports
-it, as in `its condition is outside the supported fragment: the global variable
-$Heap`.
+it, as in `its condition is outside the supported fragment: the global variable r: the
+type real, which is not modeled`.
 
 Each obligation's lowering also records every assumption, axiom and function
 definition it leaves out, with its place and that reason
@@ -455,13 +568,13 @@ natively verifies, never the reverse.
 | Distinctness of `unique` constants | Datatype constructors, type tags and field names are not known to differ: `A(n) != B` fails. |
 | Instances of an axiom over types at types no call in use determines | What such an instance says about the program's other symbols is not used. An axiom with no instance at all is recorded. |
 | Specialization past its bounds | The obligation is unsupported, never truncated. |
-| Global variables (`$Heap` and the rest) | A check that reads the heap is unsupported; an assumption that reads it is dropped. |
+| Global variables of sorts not modeled | A check that reads one is unsupported; an assumption that reads one is dropped. (Dafny's heap is modeled since P5.) |
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Lambdas that read a global (frames such as `$_ModifiesFrame`, which read `$Heap`) | The lambda cannot be lowered: the assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
 | Equality of alpha-equivalent lambdas | Native Boogie merges them; the lowering lifts each on its own, so their equality is not known. |
-| `old` inside a lambda, in a program with globals | The lambda cannot be lowered (until P5). |
+| `old` inside a lambda, in a program with globals, and a lambda that reads a global | The lambda cannot be lowered: no lambda captures the state yet. |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -524,8 +637,9 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - Each obligation is one worker process: correct, but slow for large methods.
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
-- The fragment has no heap (a global), no polymorphic maps, no polymorphic
-  procedures, no loops and no reals or bitvectors. Those are later milestones of the campaign.
+- The fragment has no polymorphic maps, no polymorphic procedures, no loops and no
+  reals or bitvectors, and no lambda reads the heap. Those are later milestones of the
+  campaign.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
@@ -596,9 +710,20 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 71 mutations, runs `B3LoweringTests`,
+`Scripts/b3-backend-mutations.py` applies the 83 mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. All 71 are killed. M5 adds four: a lifted function without its captures as
+tree. P5 adds twelve: globals left unmodeled, entry old read as the current state, the
+frame not havocked, the callee's `old` read as the entry state, and as the state after
+the call, a frame global's where clause not assumed, the targets assigned before the
+`ensures` are assumed, a callee output's where clause assumed before the `requires`
+(the premature assumption above), a havoc's where clauses assumed between its
+variables, a `free call` checking its `requires`, and assuming them, and a map location
+assignment skipped. It changes two: the targets not assigned the outputs (the old
+"outputs kept"), and the `requires` check of a call, which a free call now skips. For P5
+those fourteen and the ten earlier mutations at the sites P5 touches (the returns, the
+entry `requires`, the free `ensures`, the callee's where clauses, havoc, unexpressed values,
+`old` in a lambda, rejected variables and the check itself) were run: all 24 are killed.
+The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the
@@ -617,8 +742,8 @@ unknown attribute ignored, the builtin row ignored, a rejected assumption kept, 
 rejected check lowered, a rejected axiom kept, a rejected implementation verified, a
 rejected quantifier lowered, a rejected variable modeled, a multi-term trigger split,
 a `let` with a bare right-hand side, and a lost assumption left unrecorded. (Removing
-the global guard is not among them: no global ever enters an environment, so the
-guard is a second line of defense, and its removal changes nothing.) M1 adds
+the global guard was not among them: until P5 no global entered an environment, so the
+guard was a second line of defense. P5's "globals left unmodeled" now covers it.) M1 adds
 nine: a non-injective escape, `$` kept unescaped, constants named as functions, a
 skipped synonym expansion, every sort merged into `int`, every sort merged into one,
 type-constructor arguments ignored, a `{:builtin}` type modeled, and an oversized

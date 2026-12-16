@@ -23,7 +23,7 @@ namespace DafnyB3.Backend;
 /// UTF-16 code unit. An escape starts with the only character that is never kept, and its next character
 /// says its width (a letter past <c>f</c>: one; a hexadecimal digit: four), so the encoding is injective,
 /// and so is the whole map within a kind. Boogie names are
-/// unique within their kind (types, global symbols, the variables of one implementation), so distinct
+/// unique within their kind (types, global symbols, global variables, the variables of one implementation), so distinct
 /// symbols get distinct names.
 /// </summary>
 public static class B3Names {
@@ -46,6 +46,15 @@ public static class B3Names {
 
   /// <summary>A variable of the implementation: an in-parameter, an out-parameter or a local.</summary>
   public static string Variable(string name) => "V." + Encode(name);
+
+  /// <summary>A Boogie global variable, in its current state (P5).</summary>
+  public static string Global(string name) => "S." + Encode(name);
+
+  /// <summary>
+  /// The value a Boogie global variable had on entry to the implementation, which <c>old</c> reads in the
+  /// implementation's body and its postconditions (P5).
+  /// </summary>
+  public static string EntryOld(string name) => "O." + Encode(name);
 
   /// <summary>
   /// A name the lowering generates, not taken from the Boogie program: a bound variable, a temporary,

@@ -37,8 +37,10 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// arithmetic, comparisons, equality, map reads and writes, connectives, conditionals, lets and
 /// quantifiers over them;
 /// assignments, havoc, assume, assert, if (deterministic or not), return, and calls by their
-/// specifications. Symbols get canonical names (<see cref="B3Names"/>). No global variable is
-/// modeled. Everything else is handled so that no result rests on it:
+/// specifications. Symbols get canonical names (<see cref="B3Names"/>). Global variables of the modeled
+/// sorts are modeled, with their values on entry for <c>old</c>, and a call havocs exactly its callee's
+/// frame (P5; docs/dev/b3/backend.md, "State, old and calls"). Everything else is handled so that no
+/// result rests on it:
 /// - an assumption, precondition, where clause or axiom that cannot be lowered is dropped, which
 ///   only weakens what the solver may use (a conjunction keeps the conjuncts it can lower);
 /// - an assignment whose right-hand side cannot be lowered makes its target arbitrary;
@@ -54,6 +56,7 @@ public sealed class B3Lowering {
   private readonly IReadOnlyList<Axiom> axioms;
   private readonly HashSet<Function> identities;
   private readonly bool hasGlobals;
+  private readonly IReadOnlyList<GlobalVariable> globals;
   private readonly ReturnCmd fallOffReturn;
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
@@ -64,7 +67,8 @@ public sealed class B3Lowering {
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
     identities = ProvenIdentities(program, axioms);
-    hasGlobals = program.GlobalVariables.Any();
+    globals = program.GlobalVariables.ToList();
+    hasGlobals = globals.Count != 0;
     fallOffReturn = new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok);
     if (implementation.StructuredStmts == null) {
       Unsupported = "the implementation has no structured body";
@@ -846,10 +850,16 @@ public sealed class B3Lowering {
   /// Lowers expressions over an environment of lowered variables. A null result means the expression is
   /// outside the fragment; <see cref="Failure"/> then says why, for the first part that could not be
   /// lowered. Nested binders share their root's <see cref="Failure"/>.
+  ///
+  /// <paramref name="old"/> is the state <c>old(e)</c> reads (P5): the lowered name of each global variable's
+  /// old value, which is its value on entry to the implementation, or before a call in the callee's
+  /// postconditions. As in Boogie, <c>old</c> changes only global variables; every other variable keeps its
+  /// meaning inside it. Null where no state is in scope (an axiom, a function body): no global variable is in
+  /// the environment there, so whatever reads one cannot be lowered, inside <c>old</c> or not.
   /// </summary>
   internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment,
     IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type>? types = null, ExprLowering? root = null,
-    QuantifierExpr? typeBinder = null) {
+    QuantifierExpr? typeBinder = null, IReadOnlyDictionary<Variable, string>? old = null) {
     private string? failure;
     private ExprLowering Root => root ?? this;
     private readonly IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types =
@@ -885,16 +895,18 @@ public sealed class B3Lowering {
         case IdentifierExpr { Decl: Constant constant }:
           return symbols.Constant(constant) is { } c ? $"{c}()" : Fail(symbols.WhyUnmodeled(constant));
         case IdentifierExpr { Decl: GlobalVariable global }:
-          // No global variable is modeled. That keeps old(e) equal to e (below).
-          return Fail($"the global variable {global.Name}");
+          // A global variable is in the environment only where a state is in scope, and only if it is modeled.
+          return environment.GetValueOrDefault(global) ?? Fail(
+            symbols.Sort(global.TypedIdent.Type, out var globalWhy) == null ? $"the global variable {global.Name}: {globalWhy}"
+            : B3Attributes.Rejection(global.Attributes) is { } globalRejected ? $"the global variable {global.Name}: it carries {globalRejected}"
+            : $"the global variable {global.Name}, which is not in scope here");
         case IdentifierExpr { Decl: { } variable }:
           return environment.GetValueOrDefault(variable) ?? Fail(
             SortOf(variable.TypedIdent.Type, out var why) == null ? $"the variable {variable.Name}: {why}"
             : B3Attributes.Rejection(variable.Attributes) is { } rejected ? $"the variable {variable.Name}: it carries {rejected}"
             : $"the variable {variable.Name}, which is not modeled here");
-        case OldExpr old:
-          // No global variable is modeled, and old has no effect on anything else.
-          return Lower(old.Expr);
+        case OldExpr oldExpr:
+          return LowerOld(oldExpr);
         case NAryExpr nary:
           return LowerNAry(nary);
         case QuantifierExpr quantifier:
@@ -906,6 +918,18 @@ public sealed class B3Lowering {
         default:
           return Fail($"an expression of the unsupported kind {expr.GetType().Name}");
       }
+    }
+
+    /// <summary>
+    /// <c>old(e)</c> is <c>e</c> with each global variable read in the old state (<paramref name="old"/>), as
+    /// Boogie's substitution of old expressions reads it; a nested <c>old</c> reads the same state. Without a
+    /// state in scope no global variable can be lowered, so <c>old</c> is the identity there.
+    /// </summary>
+    private string? LowerOld(OldExpr oldExpr) {
+      if (old == null) { return Lower(oldExpr.Expr); }
+      var inner = new Dictionary<Variable, string>(environment);
+      foreach (var (global, name) in old) { inner[global] = name; }
+      return new ExprLowering(symbols, inner, types, Root, typeBinder, old).Lower(oldExpr.Expr);
     }
 
     private string? LowerNAry(NAryExpr nary) {
@@ -1012,7 +1036,7 @@ public sealed class B3Lowering {
         inner[dummy] = name;
         bindings.Add($"{name}: {type}");
       }
-      var body = new ExprLowering(symbols, inner, types, Root).Lower(quantifier.Body);
+      var body = new ExprLowering(symbols, inner, types, Root, old: old).Lower(quantifier.Body);
       if (body == null) { return null; }
       var patterns = new StringBuilder();
       for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
@@ -1020,7 +1044,7 @@ public sealed class B3Lowering {
         if (!trigger.Pos) { continue; }
         // Each trigger is one multi-term pattern, kept whole or dropped whole: a pattern only steers
         // instantiation, so one the fragment cannot express is dropped, and that is no failure.
-        var patternLowering = new ExprLowering(symbols, inner, types);
+        var patternLowering = new ExprLowering(symbols, inner, types, old: old);
         var terms = trigger.Tr.Select(patternLowering.Lower).ToList();
         if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
       }
@@ -1111,7 +1135,7 @@ public sealed class B3Lowering {
         inner[let.Dummies[i]] = name;
         bindings.Add((name, type, rhs));
       }
-      var body = new ExprLowering(symbols, inner, types, Root).Lower(let.Body);
+      var body = new ExprLowering(symbols, inner, types, Root, old: old).Lower(let.Body);
       if (body == null) { return null; }
       return bindings.AsEnumerable().Reverse()
         // The right-hand side is parenthesized: B3 would read an identifier followed by the parenthesized
@@ -1132,6 +1156,12 @@ public sealed class B3Lowering {
     public readonly StringBuilder Body = new();
     private readonly Dictionary<Variable, string> variables = new();
     private readonly Dictionary<Variable, string> procedureEnvironment = new();
+
+    /// <summary>Each modeled global variable, and its name in the current state.</summary>
+    private readonly Dictionary<Variable, string> globals = new();
+
+    /// <summary>Each modeled global variable, and the name of its value on entry, which <c>old</c> reads.</summary>
+    private readonly Dictionary<Variable, string> entryOld = new();
     private int site;
     private int temporaries;
     private int indent = 1;
@@ -1143,8 +1173,13 @@ public sealed class B3Lowering {
     private string? Lower(Expr expr, Dictionary<Variable, string>? environment = null) =>
       Lower(expr, environment, out _);
 
-    private string? Lower(Expr expr, Dictionary<Variable, string>? environment, out string? why) {
-      var lowering = new ExprLowering(Symbols, environment ?? variables);
+    /// <summary>
+    /// Lowers an expression in the implementation's current state. <c>old</c> reads the state on entry, unless
+    /// <paramref name="old"/> gives another one (a callee's postconditions read the state before the call).
+    /// </summary>
+    private string? Lower(Expr expr, Dictionary<Variable, string>? environment, out string? why,
+      IReadOnlyDictionary<Variable, string>? old = null) {
+      var lowering = new ExprLowering(Symbols, environment ?? variables, old: old ?? entryOld);
       var lowered = lowering.Lower(expr);
       why = lowering.Failure;
       return lowered;
@@ -1160,6 +1195,18 @@ public sealed class B3Lowering {
     public void Procedure() {
       var implementation = Implementation;
       var procedure = implementation.Proc;
+      // Each modeled global variable is a variable of the program, arbitrary on entry, as in Boogie, where an
+      // implementation may start in any state. A global that is not modeled is left out, so nothing that reads it
+      // can be lowered.
+      foreach (var global in owner.globals) {
+        if (Symbols.Sort(global.TypedIdent.Type) is { } type && B3Attributes.Rejection(global.Attributes) == null) {
+          var name = B3Names.Global(global.Name);
+          globals[global] = name;
+          variables[global] = name;
+          procedureEnvironment[global] = name;
+          Line($"var {name}: {type}");
+        }
+      }
       foreach (var variable in implementation.InParams.Concat(implementation.OutParams).Concat(implementation.LocVars)) {
         // A variable whose attributes are rejected (such as an assumption variable) is not modeled.
         if (Symbols.Sort(variable.TypedIdent.Type) is { } type && B3Attributes.Rejection(variable.Attributes) == null) {
@@ -1171,12 +1218,21 @@ public sealed class B3Lowering {
           Line($"var {name}: {type}");
         }
       }
+      // The state on entry, which old reads in the body and in the postconditions. Nothing has changed a global
+      // variable yet, so its value here is its value on entry.
+      foreach (var (global, name) in globals) {
+        var entry = B3Names.EntryOld(global.Name);
+        Line($"val {entry}: {Symbols.Sort(global.TypedIdent.Type)} := {name}");
+        entryOld[global] = entry;
+      }
       for (var i = 0; i < procedure.InParams.Count; i++) {
         if (variables.TryGetValue(implementation.InParams[i], out var name)) { procedureEnvironment[procedure.InParams[i]] = name; }
       }
       for (var i = 0; i < procedure.OutParams.Count; i++) {
         if (variables.TryGetValue(implementation.OutParams[i], out var name)) { procedureEnvironment[procedure.OutParams[i]] = name; }
       }
+      // As Boogie assumes them on entry: the where clauses of the global variables, of the parameters and of the
+      // locals, then every requires, free or not.
       foreach (var (variable, _) in variables.ToList()) { AssumeWhere(variable); }
       foreach (var formal in procedure.InParams.Concat(procedure.OutParams)) {
         if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, procedureEnvironment, formal.Attributes); }
@@ -1195,13 +1251,14 @@ public sealed class B3Lowering {
     /// Assumes what can be lowered of a condition: its conjuncts, each whole or not at all. Each conjunct left
     /// out is recorded, and so is the whole condition when what carries it has rejected attributes.
     /// </summary>
-    private void Assume(Expr condition, Dictionary<Variable, string> environment, QKeyValue? attributes) {
+    private void Assume(Expr condition, Dictionary<Variable, string> environment, QKeyValue? attributes,
+      IReadOnlyDictionary<Variable, string>? old = null) {
       if (B3Attributes.Rejection(attributes) is { } rejected) {
         Symbols.Lose("an assumption", condition.tok, $"it carries {rejected}");
         return;
       }
       foreach (var conjunct in Conjuncts(condition)) {
-        if (Lower(conjunct, environment, out var why) is { } lowered) {
+        if (Lower(conjunct, environment, out var why, old) is { } lowered) {
           Line($"assume {lowered}");
         } else {
           Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");
@@ -1351,6 +1408,16 @@ public sealed class B3Lowering {
       }
     }
 
+    /// <summary>
+    /// A call, by the callee's specification, as Boogie's own desugaring of a call
+    /// (<c>CallCmd.ComputeDesugaring</c> in the pinned Boogie):
+    /// the arguments are evaluated into temporaries; each checked requires is checked and each free
+    /// <c>{:always_assume}</c> one assumed (a <c>free call</c> checks none); the values of the callee's modified
+    /// globals are kept for its <c>old</c>; those globals and the outputs, which are fresh temporaries, are
+    /// havocked together, and then every where clause of what was havocked is assumed: the callee's output
+    /// formals' and the globals' own, never the caller's targets'; every ensures, free or not, is assumed, with
+    /// <c>old</c> reading the state before the call; and only then are the targets assigned, in order.
+    /// </summary>
     private void Call(CallCmd call) {
       var callee = call.Proc;
       Admit(call, call.Attributes);
@@ -1359,7 +1426,9 @@ public sealed class B3Lowering {
           QKeyValue.FindExprAttribute(callee.Attributes, "inline") != null) {
         throw new UnsupportedException("the implementation calls a polymorphic or inlined procedure");
       }
-      var environment = new Dictionary<Variable, string>();
+      if (call.IsAsync) { throw new UnsupportedException("the implementation makes an asynchronous call"); }
+      // The callee's clauses read the callee's formals and the global variables, in the current state.
+      var environment = new Dictionary<Variable, string>(globals);
       for (var i = 0; i < callee.InParams.Count; i++) {
         var type = Symbols.Sort(callee.InParams[i].TypedIdent.Type);
         if (type == null || call.Ins[i] == null || Lower(call.Ins[i]) is not { } argument) { continue; }
@@ -1367,27 +1436,56 @@ public sealed class B3Lowering {
         Line($"val {temporary}: {type} := {argument}");
         environment[callee.InParams[i]] = temporary;
       }
-      // As Boogie's call: in order, each checked requires is checked, each always-assumed free one assumed.
+      // As Boogie's call: in order, each checked requires is checked, each always-assumed free one assumed. A free
+      // call checks none, and assumes only the always-assumed free ones.
       foreach (var requires in callee.Requires) {
-        if (!requires.Free) {
+        if (!requires.Free && !call.IsFree) {
           Site(B3ObligationKind.Precondition, call, requires, requires.Condition, environment, true,
             requires.Attributes);
         } else if (requires.CanAlwaysAssume()) {
           Assume(requires.Condition, environment, requires.Attributes);
         }
       }
-      // As Boogie's call: the outputs are havocked and constrained by the *callee's* formals (their
-      // where clauses and the ensures), never by the where clauses of the caller's targets.
-      for (var i = 0; i < callee.OutParams.Count; i++) {
-        if (call.Outs[i]?.Decl is { } variable && variables.TryGetValue(variable, out var name)) {
-          Line($"reinit {name}");
-          environment[callee.OutParams[i]] = name;
+      // The frame: the modeled globals the callee may modify, each with its value before the call, which old reads
+      // in the callee's ensures. A global outside the frame is not changed by the call, so there old reads its
+      // current value.
+      var frame = new List<Variable>();
+      var callOld = new Dictionary<Variable, string>();
+      foreach (var modified in callee.Modifies) {
+        if (modified.Decl is not { } global || !globals.TryGetValue(global, out var name) || callOld.ContainsKey(global)) {
+          continue;
         }
+        var temporary = B3Names.Generated("t", temporaries++);
+        Line($"val {temporary}: {Symbols.Sort(global.TypedIdent.Type)} := {name}");
+        callOld[global] = temporary;
+        frame.Add(global);
       }
+      // The outputs go to fresh temporaries, arbitrary when declared, so the ensures speak of the callee's outputs
+      // even where a target is also in the frame, or an argument.
+      var outputs = new List<string?>();
+      foreach (var formal in callee.OutParams) {
+        if (Symbols.Sort(formal.TypedIdent.Type) is not { } type) {
+          outputs.Add(null);
+          continue;
+        }
+        var temporary = B3Names.Generated("t", temporaries++);
+        Line($"var {temporary}: {type}");
+        environment[formal] = temporary;
+        outputs.Add(temporary);
+      }
+      foreach (var global in frame) { Line($"reinit {globals[global]}"); }
+      // Every where clause of what was havocked, after the whole havoc, so one may read another.
       foreach (var formal in callee.OutParams) {
         if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment, formal.Attributes); }
       }
-      foreach (var ensures in callee.Ensures) { Assume(ensures.Condition, environment, ensures.Attributes); }
+      foreach (var global in frame) { AssumeWhere(global); }
+      foreach (var ensures in callee.Ensures) { Assume(ensures.Condition, environment, ensures.Attributes, callOld); }
+      // The targets, in order, as Boogie assigns them after the call.
+      for (var i = 0; i < callee.OutParams.Count; i++) {
+        if (call.Outs[i]?.Decl is { } variable && variables.TryGetValue(variable, out var name)) {
+          Line(outputs[i] is { } output ? $"{name} := {output}" : $"reinit {name}");
+        }
+      }
     }
   }
 }
