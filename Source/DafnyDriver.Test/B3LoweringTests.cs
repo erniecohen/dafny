@@ -370,11 +370,11 @@ public class B3LoweringTests {
 
   /// <summary>
   /// An expression the lowering does not know fails explicitly, with the construct named: a bitvector literal,
-  /// Boogie's subtype operator, a lambda, a read of a polymorphic map and a quantifier over types.
+  /// Boogie's subtype operator, a lambda over reals, a read of a polymorphic map and a quantifier over types.
   /// </summary>
   [Theory]
   [InlineData("1bv8 == 1bv8", "the literal 1bv8")]
-  [InlineData("(lambda y: int :: y) == (lambda y: int :: y)", "LambdaExpr")]
+  [InlineData("(lambda y: real :: y) == (lambda y: real :: y)", "the type real")]
   [InlineData("pm()[x] == pm()[x]", "the polymorphic map type")]
   [InlineData("(forall<T> y: T :: y == y)", "a quantifier over types")]
   public async Task AnUnknownNodeFailsExplicitly(string condition, string reason) {
@@ -638,6 +638,95 @@ public class B3LoweringTests {
                            "procedure Q(); implementation Q() { assert K() == K(); }";
     Assert.Contains(Lowering(program).Losses,
       loss => loss.StartsWith("an axiom over types at input.bpl(2,") && loss.Contains("no instance in use"));
+  }
+
+  // M5 (https://github.com/erniecohen/dafny/issues/121): lambdas, lifted to functions of their captures.
+
+  private const string Lambdas =
+    "function Poly<T>(x: T): T; function f(x: int): int;\n" +
+    "procedure Q(x: int, z: int) returns (m: [int]int, b: [int]bool);\n" +
+    "implementation Q(x: int, z: int) returns (m: [int]int, b: [int]bool) { var k: int; {0} }";
+
+  /// <summary>
+  /// Positive controls: application; a capture read after its local is reassigned; a lambda inside a quantifier
+  /// and a quantifier inside a lambda; a lambda inside a lambda.
+  /// </summary>
+  [Theory]
+  [InlineData("assert (lambda y: int :: y + x)[3] == 3 + x;")]
+  [InlineData("k := x; m := (lambda y: int :: k); k := k + 1; assert m[0] == k - 1;")]
+  [InlineData("assert (forall w: int :: (lambda y: int :: y + w)[1] == 1 + w);")]
+  [InlineData("b := (lambda y: int :: (forall w: int :: w == y ==> f(w) == f(y))); assert b[3];")]
+  [InlineData("assert (lambda y: int :: (lambda v: int :: y + v)[1])[2] == 3;")]
+  [InlineData("assert (lambda y: int :: y)[1] == 1 && (lambda y: bool :: y)[true];")]
+  [InlineData("m := (lambda y: int :: x); assert m == m;")]
+  public async Task ALambdaIsItsBody(string body) =>
+    await Agree(Lambdas.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: equal bodies over different captures are not equal maps; a wrong value; a capture is not
+  /// another variable; and a vacuity control with the lambda's axiom instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert (lambda y: int :: x) == (lambda y: int :: z);")]
+  [InlineData("assert (lambda y: int :: y + x)[3] == 3;")]
+  [InlineData("m := (lambda y: int :: x); assert m[0] == z;")]
+  [InlineData("m := (lambda y: int :: x); assume m[0] == x; assert false;")]
+  public async Task NothingBeyondTheBodyHolds(string body) =>
+    await Agree(Lambdas.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// Each occurrence is a function of its own, over its captures, with the axiom triggered on its application.
+  /// </summary>
+  [Fact]
+  public void EachOccurrenceIsLiftedOverItsCaptures() {
+    var lowered = Lowered(Lambdas.Replace("{0}", "m := (lambda y: int :: x + z); m := (lambda y: int :: x + z); assert m[0] == x + z;"));
+    Assert.Contains("function G.lambda0(G.p0: int, G.p1: int): G.map0", lowered);
+    Assert.Contains("function G.lambda1(G.p0: int, G.p1: int): G.map0", lowered);
+    Assert.Contains("pattern G.select0(G.lambda0(G.q0, G.q1), G.q2) (G.select0(G.lambda0(G.q0, G.q1), G.q2) == (G.q0 + G.q1))", lowered);
+    Assert.Contains("V.m := G.lambda0(V.x, V.z)", lowered);
+  }
+
+  /// <summary>
+  /// Native Boogie merges alpha-equivalent lambdas, so it proves them equal; each occurrence is lifted on its own
+  /// here, so the lowering is the weaker of the two.
+  /// </summary>
+  [Fact]
+  public async Task AlphaEquivalentLambdasAreNotMerged() {
+    var program = Lambdas.Replace("{0}", "assert (lambda y: int :: y) == (lambda y: int :: y);");
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
+  }
+
+  /// <summary>
+  /// Review counterexample (https://github.com/erniecohen/dafny/pull/714): one lambda occurrence inside an axiom
+  /// over types, instantiated at two types, is two functions, each with the body at its own types.
+  /// </summary>
+  [Fact]
+  public async Task ALambdaInAnAxiomOverTypesIsLiftedPerInstance() {
+    // Over two nominal types: at int and bool the program's P(Def(): int) is cast through the carrier, which the
+    // lambda's body is not, so there neither native Boogie nor B3 relates the two.
+    const string program = "type A; type B; function Def<T>(): T; function P<T>(x: T): bool; function H<T>(x: T): [int]bool;\n" +
+                           "axiom (forall<T> x: T :: H(x) == (lambda i: int :: P(Def(): T)));\n" +
+                           "procedure p(a: A, b: B); implementation p(a: A, b: B) {\n" +
+                           "  var c: [int]bool; c := H(a); assume P(Def(): A); assume !P(Def(): B); assert H(b)[0]; }";
+    await Agree(program, VerificationOutcome.Failed);
+    // Its control: at the type whose P holds, the lambda's value follows.
+    await Agree(program.Replace("assert H(b)[0]", "assert H(a)[0]"), VerificationOutcome.Verified);
+  }
+
+
+  /// <summary>
+  /// <c>old</c> inside a lambda is outside the fragment when the program has global variables, whose old state
+  /// no lambda captures yet; without globals it is the identity, as elsewhere.
+  /// </summary>
+  [Fact]
+  public async Task OldInsideALambdaNeedsAProgramWithoutGlobals() {
+    const string check = "assert (lambda y: int :: old(x) + y)[0] == x;";
+    await Agree(Lambdas.Replace("{0}", check), VerificationOutcome.Verified);
+    var withGlobal = "var g: int;\n" + Lambdas.Replace("{0}", check);
+    var obligation = Assert.Single((await Verify(withGlobal)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("old inside a lambda", obligation.Reason);
   }
 
   /// <summary>
