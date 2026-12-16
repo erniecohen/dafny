@@ -31,10 +31,9 @@ M = [
   ('free-ensures-checked', L, '        if (!ensures.Free) {\n          Site(B3ObligationKind.Postcondition',
    '        if (true) {\n          Site(B3ObligationKind.Postcondition'),
   ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }', ''),
-  ('call-requires-unchecked', L, '        if (!requires.Free) {\n          Site(B3ObligationKind.Precondition',
+  ('call-requires-unchecked', L, '        if (!requires.Free && !call.IsFree) {\n          Site(B3ObligationKind.Precondition',
    '        if (false) {\n          Site(B3ObligationKind.Precondition'),
-  ('call-outs-kept', L, '          Line($"reinit {name}");\n          environment[callee.OutParams[i]] = name;',
-   '          environment[callee.OutParams[i]] = name;'),
+  ('call-outs-kept', L, '          Line(outputs[i] is { } output ? $"{name} := {output}" : $"reinit {name}");', ''),
   ('callee-where-dropped', L, '        if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, environment, formal.Attributes); }', ''),
   ('havoc-keeps-value', L, '            Line($"reinit {variables[variable]}");', ''),
   ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
@@ -118,6 +117,40 @@ M = [
    'var key = (lifted.Keys.Select(k => k.Item1).FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda, "");'),
   ('lambda-key-ignores-types', L, 'var key = (lambda, typeKey + "|" + map.Sort', 'var key = (lambda, map.Sort'),
   ('lambda-old-allowed', L, 'if (symbols.HasGlobals && Captures.ContainsOld(lambda.Body)) {', 'if (false) {'),
+  # P5: global state, old, calls by their contracts, where clauses, map assignments.
+  ('globals-unmodeled', L, 'if (Symbols.Sort(global.TypedIdent.Type) is { } type && B3Attributes.Rejection(global.Attributes) == null) {',
+   'if (false && Symbols.Sort(global.TypedIdent.Type) is { } type) {'),
+  ('entry-old-is-current', L, '        entryOld[global] = entry;', '        entryOld[global] = name;'),
+  ('frame-not-havocked', L, '      foreach (var global in frame) { Line($"reinit {globals[global]}"); }', ''),
+  ('call-old-is-entry-old', L, 'Assume(ensures.Condition, environment, ensures.Attributes, callOld);',
+   'Assume(ensures.Condition, environment, ensures.Attributes);'),
+  ('call-old-is-after-call', L, '        callOld[global] = temporary;', '        callOld[global] = name;'),
+  ('frame-where-not-assumed', L, '      foreach (var global in frame) { AssumeWhere(global); }', ''),
+  ('targets-assigned-before-ensures', L,
+   '      foreach (var ensures in callee.Ensures) { Assume(ensures.Condition, environment, ensures.Attributes, callOld); }\n'
+   '      // The targets, in order, as Boogie assigns them after the call.\n'
+   '      for (var i = 0; i < callee.OutParams.Count; i++) {\n'
+   '        if (call.Outs[i]?.Decl is { } variable && variables.TryGetValue(variable, out var name)) {\n'
+   '          Line(outputs[i] is { } output ? $"{name} := {output}" : $"reinit {name}");\n'
+   '        }\n'
+   '      }\n',
+   '      for (var i = 0; i < callee.OutParams.Count; i++) {\n'
+   '        if (call.Outs[i]?.Decl is { } variable && variables.TryGetValue(variable, out var name)) {\n'
+   '          Line(outputs[i] is { } output ? $"{name} := {output}" : $"reinit {name}");\n'
+   '        }\n'
+   '      }\n'
+   '      foreach (var ensures in callee.Ensures) { Assume(ensures.Condition, environment, ensures.Attributes, callOld); }\n'),
+  ('premature-output-where', L, "      // As Boogie's call: in order, each checked requires is checked",
+   '      foreach (var early in callee.OutParams) { if (early.TypedIdent.WhereExpr is { } where) { Assume(where, environment, early.Attributes); } }\n'
+   "      // As Boogie's call: in order, each checked requires is checked"),
+  ('havoc-where-interleaved', L,
+   '            Line($"reinit {variables[variable]}");\n          }\n'
+   '          foreach (var variable in havoc.Vars.Select(v => v.Decl).Where(variables.ContainsKey)) { AssumeWhere(variable); }\n',
+   '            Line($"reinit {variables[variable]}");\n            AssumeWhere(variable);\n          }\n'),
+  ('free-call-checks-requires', L, 'if (!requires.Free && !call.IsFree) {', 'if (!requires.Free) {'),
+  ('free-call-assumes-requires', L, '} else if (requires.CanAlwaysAssume()) {\n          Assume(requires.Condition, environment, requires.Attributes);',
+   '} else if (requires.CanAlwaysAssume() || call.IsFree) {\n          Assume(requires.Condition, environment, requires.Attributes);'),
+  ('map-assignment-skipped', L, '      assign = assign.AsSimpleAssignCmd;\n', ''),
   # The worker's frame: each direction checks the bound before it writes or buffers a byte past it.
   ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',
    '      if (frame.Length == MaxFrameBytes) { throw new ProtocolException("Protocol frame exceeds limit"); }\n', ''),

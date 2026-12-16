@@ -152,14 +152,22 @@ public class B3LoweringTests {
     Assert.Equal(VerificationOutcome.Unsupported, (await Verify(program)).Outcome);
   }
 
-  /// <summary>No global variable is modeled, so <c>old(e)</c> can be lowered as <c>e</c>.</summary>
+  /// <summary>
+  /// A global variable of a modeled sort is modeled (P5), and <c>old</c> reads its value on entry; one of a sort
+  /// that is not modeled is not, so a check over it is unsupported.
+  /// </summary>
   [Fact]
-  public async Task GlobalVariablesAreNotModeled() {
+  public async Task GlobalVariablesOfModeledSortsAreModeled() {
     const string program = "var g: int; procedure Q(); modifies g;\nimplementation Q() { g := g + 1; assert {0}; }";
-    foreach (var check in new[] { "g == old(g) + 1", "g >= 0 ==> g >= 0", "old(g) == old(g)" }) {
-      Assert.Equal(VerificationOutcome.Verified, await Native(program.Replace("{0}", check)));
-      Assert.Equal(VerificationOutcome.Unsupported, (await Verify(program.Replace("{0}", check))).Outcome);
+    foreach (var check in new[] { "g == old(g) + 1", "g >= 0 ==> g >= 0", "old(g) == old(g)", "old(g + 1) == g" }) {
+      await Agree(program.Replace("{0}", check), VerificationOutcome.Verified);
     }
+    foreach (var check in new[] { "g == old(g)", "old(g) == g + 1", "g >= 0" }) {
+      await Agree(program.Replace("{0}", check), VerificationOutcome.Failed);
+    }
+    const string unmodeled = "var r: real; procedure Q(); modifies r;\nimplementation Q() { r := r + 1.0; assert r == old(r) + 1.0; }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(unmodeled));
+    Assert.Equal(VerificationOutcome.Unsupported, (await Verify(unmodeled)).Outcome);
   }
 
   /// <summary>A B3 program too large for the worker's frame is not proved, and never truncated.</summary>
@@ -438,9 +446,9 @@ public class B3LoweringTests {
   /// <summary>Every assumption that cannot be lowered is recorded with its place and the reason.</summary>
   [Fact]
   public async Task LostAssumptionsAreRecorded() {
-    const string program = "var m: [int]int; function f(x: int): int; function g(x: int): [int]real;\n" +
+    const string program = "var m: [int]real; function f(x: int): int; function g(x: int): [int]real;\n" +
                            "axiom (forall x: int :: {f(x)} f(x) == 0 || g(x)[x] == 0.0);\n" +
-                           "procedure Q(x: int); requires m[x] == 0;\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
+                           "procedure Q(x: int); requires m[x] == 0.0;\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
     var losses = Lowering(program).Losses;
     Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the map type [int]real"));
     Assert.Contains(losses, loss => loss.StartsWith("an assumption at input.bpl(3,") && loss.Contains("the global variable m"));
@@ -747,6 +755,200 @@ public class B3LoweringTests {
               "axiom (forall i: int :: !Q(i));\nprocedure p(); implementation p() { var b: bool; var c: int; c := g(0); b := Q(0); assert false; }")]
   public async Task AnInstanceAtIntOrBoolHasNoReverseCast(string program) =>
     await Agree(program, VerificationOutcome.Failed);
+
+  // P5 (https://github.com/erniecohen/dafny/issues/122): global state, old, calls by their contracts, where clauses.
+  // Each rule is the pinned Boogie's, read from its source: entry (VerificationConditionGenerator.PassifyImpl and
+  // ConditionGeneration.InjectPreconditions), returns (DesugarReturns.InjectPostConditions), calls
+  // (CallCmd.ComputeDesugaring), havoc and old (ConditionGeneration.TurnIntoPassiveCmd), and map assignments
+  // (AssignCmd.AsSimpleAssignCmd).
+
+  private const string State =
+    "var g: int; var h: int; var w: int where w >= 0;\n" +
+    "procedure P(); modifies g; ensures g == old(g) + 1;\n" +
+    "procedure Keep(); ensures g == old(g);\n" +
+    "procedure Havoc(); modifies g;\n" +
+    "procedure Set(x: int); modifies g; ensures g == x + 1;\n" +
+    "procedure Swap() returns (r: int); modifies g; ensures g == 1 && r == 2;\n" +
+    "procedure Next(x: int) returns (r: int); ensures r == x + 1;\n" +
+    "procedure ReadH(); modifies g; ensures g == old(h);\n" +
+    "procedure W(); modifies w;\n" +
+    "procedure Q(); modifies g, h, w; {1}\n" +
+    "implementation Q() { var x: int; {0} }";
+
+  private static string StateProgram(string body, string contract = "") =>
+    State.Replace("{0}", body).Replace("{1}", contract);
+
+  /// <summary>
+  /// A call havocs exactly the callee's modifies, keeps every other global, and assumes the callee's ensures with
+  /// <c>old</c> reading the state before the call (positive controls).
+  /// </summary>
+  [Theory]
+  [InlineData("g := 5; call P(); assert g == 6;")]
+  [InlineData("g := 5; h := 7; call Havoc(); assert h == 7;")]
+  [InlineData("g := 5; call Keep(); assert g == 5;")]
+  [InlineData("call P(); call P(); assert g == old(g) + 2;")]
+  [InlineData("g := 5; call P(); assert old(g) + 0 == old(g) && g == 6;")]
+  [InlineData("h := 3; call ReadH(); assert g == 3;")]
+  [InlineData("g := 5; call Set(g); assert g == 6;")]
+  [InlineData("call g := Swap(); assert g == 2;")]
+  [InlineData("x := 1; call x := Next(x); assert x == 2;")]
+  [InlineData("call W(); assert w >= 0;")]
+  [InlineData("g, h := h, g; assert g == old(h) && h == old(g);")]
+  public async Task ACallHavocsExactlyItsFrameAndAssumesItsEnsures(string body) =>
+    await Agree(StateProgram(body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: a modified global is havocked, an ensures' old is the state before the call and not after
+  /// it nor on entry, an output target in the frame takes the output's value, and a global's where clause is all
+  /// that constrains it after a havoc; and a vacuity control, with the ensures assumed.
+  /// </summary>
+  [Theory]
+  [InlineData("g := 5; call Havoc(); assert g == 5;")]
+  [InlineData("g := 5; call P(); assert g == 5;")]
+  [InlineData("g := 5; call P(); assert g == old(g) + 1;")]
+  [InlineData("call P(); call P(); assert g == old(g) + 1;")]
+  [InlineData("call g := Swap(); assert g == 1;")]
+  [InlineData("g := 5; call Set(g); assert g == 5;")]
+  [InlineData("call W(); assert w >= 1;")]
+  [InlineData("h := 3; call ReadH(); assert g == old(h);")]
+  [InlineData("g := 5; call P(); assume g == 6; assert false;")]
+  public async Task ACallChangesNothingElseAndKnowsNothingMore(string body) =>
+    await Agree(StateProgram(body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// The implementation's own postconditions read old as its entry state, also after calls whose ensures read
+  /// their own old, and are checked at every normal return: an early one and the end.
+  /// </summary>
+  [Fact]
+  public async Task PostconditionsAreCheckedAtEveryReturnWithEntryOld() {
+    const string twice = "ensures g == old(g) + 2;";
+    await Agree(StateProgram("call P(); call P();", twice), VerificationOutcome.Verified);
+    await Agree(StateProgram("call P();", twice), VerificationOutcome.Failed);
+    // Two returns: the early one satisfies the ensures, the end does not; the other way round too.
+    var early = StateProgram("call P(); call P(); if (*) { return; } call P();", twice);
+    await Agree(early, VerificationOutcome.Failed);
+    var result = await Verify(early);
+    Assert.Equal([Outcome.Proved, Outcome.Failed], result.Obligations.Select(o => o.Outcome));
+    var late = StateProgram("call P(); if (*) { return; } call P();", twice);
+    await Agree(late, VerificationOutcome.Failed);
+    Assert.Equal([Outcome.Failed, Outcome.Proved], (await Verify(late)).Obligations.Select(o => o.Outcome));
+    await Agree(StateProgram("call P(); if (*) { call P(); return; } call P();", twice), VerificationOutcome.Verified);
+  }
+
+  /// <summary>
+  /// An earlier failure stays in the aggregate when a later site learns its condition: the second assertion is
+  /// proved from the first, and the implementation still fails.
+  /// </summary>
+  [Fact]
+  public async Task AnEarlierFailureStaysInTheAggregate() {
+    var program = StateProgram("assert g > 0; assert g > 0;");
+    await Agree(program, VerificationOutcome.Failed);
+    Assert.Equal([Outcome.Failed, Outcome.Proved], (await Verify(program)).Obligations.Select(o => o.Outcome));
+  }
+
+  /// <summary>
+  /// The where clause of a global is assumed on entry and after each havoc of it, and nothing constrains a global
+  /// without one.
+  /// </summary>
+  [Fact]
+  public async Task AGlobalsWhereClauseIsAssumedOnEntryAndAfterAHavoc() {
+    await Agree(StateProgram("assert w >= 0;"), VerificationOutcome.Verified);
+    await Agree(StateProgram("w := 0 - 1; havoc w; assert w >= 0;"), VerificationOutcome.Verified);
+    await Agree(StateProgram("assert g >= 0;"), VerificationOutcome.Failed);
+    await Agree(StateProgram("w := 0 - 1; assert w >= 0;"), VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// Where clauses that read each other are assumed after the whole havoc, as Boogie assumes them, and only for
+  /// what was havocked.
+  /// </summary>
+  [Theory]
+  [InlineData("b := 0; havoc a; assert a < 0;", VerificationOutcome.Verified)]
+  [InlineData("havoc a, b; assert a < b && b < 10;", VerificationOutcome.Verified)]
+  [InlineData("havoc b, a; assert a < 9;", VerificationOutcome.Verified)]
+  [InlineData("a := 20; havoc b; assert a < b;", VerificationOutcome.Failed)]
+  [InlineData("havoc a; assert a < 0;", VerificationOutcome.Failed)]
+  public async Task CrossDependentWhereClausesAreAssumedAfterTheHavoc(string body, VerificationOutcome expected) =>
+    await Agree("procedure Q(); implementation Q() { var a: int where a < b; var b: int where b < 10; " + body + " }",
+      expected);
+
+  /// <summary>
+  /// The where clause of a callee's output formal is assumed after the call's havoc, over the global's new value,
+  /// and never before the call's requires is checked. Natively, Boogie also assumes it at the start of the call
+  /// (TurnIntoPassiveCmd assumes the where clauses of a StateCmd's locals when it enters one), over the state before
+  /// the call, so there it proves the requires, and old(g) > 0 after the call, from the output's where clause; the
+  /// lowering does not take that premature assumption, and is the weaker of the two.
+  /// </summary>
+  [Fact]
+  public async Task ACalleeOutputsWhereClauseIsNeverAssumedEarly() {
+    const string callee = "var g: int; procedure P() returns (r: int where g > 0); {0} modifies g;\n" +
+                          "procedure Q(); modifies g; implementation Q() { var x: int; call x := P(); assert {1}; }";
+    // After the call: the where clause holds of the new state.
+    await Agree(callee.Replace("{0}", "").Replace("{1}", "g > 0"), VerificationOutcome.Verified);
+    // Before the call: neither the requires nor anything else about the state before the call follows from the
+    // output's where clause. Native Boogie proves both.
+    foreach (var premature in new[] {
+               callee.Replace("{0}", "requires g > 0;").Replace("{1}", "true"),
+               callee.Replace("{0}", "").Replace("{1}", "old(g) > 0")
+             }) {
+      Assert.Equal(VerificationOutcome.Verified, await Native(premature));
+      Assert.Equal(VerificationOutcome.Failed, (await Verify(premature)).Outcome);
+    }
+  }
+
+  /// <summary>
+  /// Free contracts are assumed exactly where Boogie assumes them: a free requires neither checked at a call nor
+  /// assumed there without <c>{:always_assume}</c>; a free ensures assumed at a call, and neither checked nor
+  /// assumed at a return without <c>{:always_assume}</c>; a free call checks no requires.
+  /// </summary>
+  [Theory]
+  [InlineData("procedure P(); free requires g > 0;", "call P(); assert g > 0;", VerificationOutcome.Failed)]
+  [InlineData("procedure P(); free requires {:always_assume} g > 0;", "call P(); assert g > 0;", VerificationOutcome.Verified)]
+  [InlineData("procedure P(); modifies g; free ensures g > 0;", "call P(); assert g > 0;", VerificationOutcome.Verified)]
+  [InlineData("procedure P(); requires g > 0;", "call P();", VerificationOutcome.Failed)]
+  [InlineData("procedure P(); requires g > 0;", "free call P();", VerificationOutcome.Verified)]
+  [InlineData("procedure P(); requires g > 0;", "free call P(); assert g > 0;", VerificationOutcome.Failed)]
+  [InlineData("procedure P(); requires false;", "free call P(); assert false;", VerificationOutcome.Failed)]
+  public async Task FreeContractsAreAssumedOnlyWhereBoogieAssumesThem(string callee, string body, VerificationOutcome expected) =>
+    await Agree("var g: int;\n" + callee + "\nprocedure Q(); modifies g; implementation Q() { " + body + " }", expected);
+
+  /// <summary>A free ensures of the implementation is not checked at its return, nor assumed there without <c>{:always_assume}</c>.</summary>
+  [Fact]
+  public async Task AFreeEnsuresIsNotCheckedAtAReturn() {
+    await Agree("var g: int; procedure Q(); free ensures g > 0; implementation Q() { }", VerificationOutcome.Verified);
+    await Agree("var g: int; procedure Q(); free ensures g > 0; ensures g > 0; implementation Q() { }", VerificationOutcome.Failed);
+    await Agree("var g: int; procedure Q(); free ensures {:always_assume} g > 0; ensures g > 0; implementation Q() { }",
+      VerificationOutcome.Verified);
+  }
+
+  /// <summary>
+  /// An assignment to a map location assigns the whole updated map (Boogie's AsSimpleAssignCmd). Before P5 such a
+  /// target was skipped, so the map kept its value: the first row verified under B3, an unsoundness witness.
+  /// </summary>
+  [Theory]
+  [InlineData("assume a[0] == 0; a[0] := 1; assert a[0] == 0;", VerificationOutcome.Failed)]
+  [InlineData("c := a; a[0] := 1; assert a == c;", VerificationOutcome.Failed)]
+  [InlineData("a[0] := 1; assert a[0] == 1;", VerificationOutcome.Verified)]
+  [InlineData("assume a[1] == 5; a[0] := 1; assert a[1] == 5;", VerificationOutcome.Verified)]
+  [InlineData("m[0][1] := 2; assert m[0][1] == 2;", VerificationOutcome.Verified)]
+  [InlineData("assume m[0][2] == 3; m[0][1] := 2; assert m[0][2] == 3;", VerificationOutcome.Verified)]
+  [InlineData("assume m[0][1] == 3; m[0][1] := 2; assert m[0][1] == 3;", VerificationOutcome.Failed)]
+  [InlineData("assume a[0] == 4 && x == 9; a[0], x := x, a[0]; assert a[0] == 9 && x == 4;", VerificationOutcome.Verified)]
+  [InlineData("assume a[0] == 4 && x == 9; a[0], x := x, a[0]; assert x == 9;", VerificationOutcome.Failed)]
+  public async Task AnAssignmentToAMapLocationAssignsTheMap(string body, VerificationOutcome expected) =>
+    await Agree("function Poly<T>(x: T): T;\nprocedure Q(); implementation Q() { var a, c: [int]int; var m: [int][int]int; var x: int; " +
+                body + " }", expected);
+
+  /// <summary>The lowered program declares each modeled global, keeps its entry value for old, and keeps a frame value at a call.</summary>
+  [Fact]
+  public void TheStateIsDeclaredAndSnapshotted() {
+    var lowered = Lowered(StateProgram("call P(); assert g == old(g) + 1;"));
+    Assert.Contains("var S.g: int\n", lowered);
+    Assert.Contains("val O.g: int := S.g\n", lowered);
+    Assert.Contains("reinit S.g\n", lowered);
+    Assert.DoesNotContain("reinit S.h", lowered);
+    Assert.Contains("check (S.g == (O.g + 1))", lowered);
+  }
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {

@@ -81,6 +81,41 @@ public class B3BackendTests {
   /// Each fails, and would verify if the lowering skipped an early return or a havoc, except the last,
   /// which verifies by the where clause of the havocked nat.
   /// </summary>
+  /// <summary>
+  /// The heap, a global variable of a modeled sort since P5: reads through calls, whose frame havocs the heap and whose
+  /// free frame condition, read with <c>old</c> as the heap before the call, keeps what the callee may not modify;
+  /// <c>old</c> in a method's own postcondition reads the heap on entry. The last two fail.
+  /// </summary>
+  private const string HeapCalls = """
+    class C { var f: int }
+    method Get(c: C) returns (x: int)
+      ensures x == c.f
+    {
+      x := c.f;
+    }
+    method UseGet(c: C, d: C) returns (y: int)
+      ensures y == c.f + d.f
+    {
+      var a := Get(c);
+      var b := Get(d);
+      y := a + b;
+    }
+    method OldGet(c: C) returns (y: int)
+      ensures y == old(c.f)
+    {
+      y := Get(c);
+    }
+    method WrongGet(c: C) returns (y: int)
+      ensures y == c.f + 1
+    {
+      y := Get(c);
+    }
+    method NoVacuity(c: C) {
+      var a := Get(c);
+      assert false;
+    }
+    """;
+
   private const string StateChanges = """
     method Early(x: int) returns (y: int)
       ensures y > 0
@@ -231,6 +266,7 @@ public class B3BackendTests {
   [InlineData(nameof(StateChanges))]
   [InlineData(nameof(NominalSorts))]
   [InlineData(nameof(Expressions))]
+  [InlineData(nameof(HeapCalls))]
   public async Task InsideTheFragmentTheReportIsTheNativeReport(string name) {
     var source = (string)typeof(B3BackendTests).GetField(name,
       System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
@@ -244,16 +280,15 @@ public class B3BackendTests {
   [Fact]
   public async Task AnUnexpressedValueLeavesItsTargetArbitrary() {
     const string source = """
-      class C { var f: int }
-      method Unexpressed(c: C) returns (y: int) {
+      method Unexpressed(r: real) returns (y: int) {
         y := 0;
-        y := c.f;
+        y := r.Floor;
         assert y == 0;
       }
       """;
     var run = await Verify(source, "b3");
     Assert.Equal(4, run.ExitCode);
-    Assert.Contains("input.dfy(5,2): Error: assertion might not hold", run.Output);
+    Assert.Contains("input.dfy(4,2): Error: assertion might not hold", run.Output);
   }
 
   [Fact]
@@ -289,7 +324,9 @@ public class B3BackendTests {
     var run = await Verify(source, "b3");
     Assert.NotEqual(0, run.ExitCode);
     Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Loop (correctness): the implementation contains a WhileCmd", run.Output);
-    Assert.Contains("input.dfy(7,46): Error: The B3 backend did not prove this postcondition (Unsupported: its condition is outside the supported fragment: the global variable $Heap)", run.Output);
+    // The heap is a global variable of a modeled sort, [ref][Field]Box, so since P5 the postcondition, which reads it
+    // after the update, is lowered and proved.
+    Assert.DoesNotContain("input.dfy(7,46)", run.Output);
     // $Is is specialized at ref, so the where clause that makes c non-null is kept and the null checks verify.
     Assert.DoesNotContain("target object might be null", run.Output);
     // The modifies frame is a map, so it is modeled, but its value is a lambda, which is not yet: the assignment
