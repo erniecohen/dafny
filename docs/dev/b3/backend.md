@@ -464,8 +464,8 @@ files cited here differs between the two commits.
 - **Calls** follow Boogie's desugaring of a call
   ([CallCmd.ComputeDesugaring](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L720)), step by step:
   1. the arguments are evaluated, in the current state, into temporaries;
-  2. each checked `requires` is checked and each free `requires {:always_assume}`
-     assumed, in order ([L828](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L828)). A `free call`
+  2. each checked `requires` is checked (together, with a wildcard argument: below) and
+     each free `requires {:always_assume}` assumed, in order ([L828](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/CallCmd.cs#L828)). A `free call`
      checks none; it assumes only the always-assumed free ones. `old` cannot occur in a
      `requires` (Boogie resolves it in one state);
   3. the value of each global in the callee's `modifies` is kept;
@@ -488,6 +488,34 @@ files cited here differs between the two commits.
   `modifies` part of the caller's, and makes every global an implementation assigns part
   of its own ([CheckAssignments](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/AbsyCmd.cs#L170)), and the lowering
   only receives programs that type-check. An asynchronous call is outside the fragment.
+- **Wildcard arguments** (P5 M4). A call argument may be a wildcard, `call P(*)`: a
+  null argument of the `CallCmd`. The pinned parser accepts none
+  ([CallParams](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/BoogiePL.atg#L1335)), and Dafny's translation builds none, but the
+  resolver, the type checker and the desugaring handle one, so the lowering follows the
+  desugaring ([L750](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/AST/Commands/CallCmd.cs#L750)–[L935](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/AST/Commands/CallCmd.cs#L935)):
+  1. each wildcard is a fresh temporary, havocked, with no where clause;
+  2. the checked `requires` are not checked one by one: Boogie checks one assertion, at the
+     call and with the call's attributes, `exists w :: Pre1 && ... && Prek`, over the
+     wildcards, with the other formals the arguments' values
+     ([L886](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/AST/Commands/CallCmd.cs#L886)). With none checked, in a `free call`, it
+     is `exists w :: true`. The lowering makes it one obligation, an assertion, and assumes
+     it after the site as it assumes any other;
+  3. then every `requires` that is not free is assumed over the arguments and the
+     temporaries, *a free call's too* ([L915](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/AST/Commands/CallCmd.cs#L915)). So
+     `free call F(*)` with `requires false` makes the rest of the path vacuous natively,
+     and in the lowering, while `free call F()` assumes nothing;
+  4. the rest of the call is as above, with the temporaries for the wildcards: the
+     `ensures` speak of the values step 3 constrains.
+
+  The existential has no trigger. Z3 infers one from the `requires` (an uninterpreted
+  function application), natively and in B3 alike; over arithmetic alone, such as
+  `exists x :: 0 < x && x < 5`, neither proves it. A free `requires {:always_assume}` is
+  assumed before the check, by Boogie with the existential's bound variable substituted
+  outside its binder ([L869](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/AST/Commands/CallCmd.cs#L869)); native verification of
+  such a program fails with an internal error. The lowering assumes one that reads no
+  wildcard, and drops, recording the loss, one that reads a wildcard. Before M4 a
+  `requires` that read a wildcard was unsupported, and an `ensures` or assumption that
+  read one was dropped.
 - **Havoc.** `havoc x, y` havocs every variable, then assumes every where clause, so
   where clauses that read each other see the new values
   ([L1283](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1283)). A where clause is assumed
@@ -534,6 +562,16 @@ less the premature one above), and whatever it proves, Boogie proves.
   failure stays in the aggregate when a later site learns its condition; the map
   assignment counterexample above.
 - *Vacuity:* `assert false` fails after a call with its `ensures` assumed.
+- *Wildcards (P5 M4), each compared with native Boogie:* positive: the existential is
+  proved from the other argument's value and from the state, a wildcard's value after the
+  call satisfies the `requires` that the `ensures` then reads, and a free call with a
+  wildcard assumes the `requires`, `false` included; negative: the `requires` must hold
+  together (two requires each witnessed by a different value fail together), the other
+  argument and the state are read, nothing more is known of a wildcard's value, a free
+  call's assumed `requires` gives no more than it says, and an existential over
+  arithmetic alone is not proved; vacuity: `assert false` fails after the call. Structure:
+  one obligation, an assertion of an existential, per call; an always-assumed free
+  `requires` over a wildcard is dropped and recorded, where native Boogie fails.
 - *Weaker than native:* the premature where clause above.
 - *Structure:* the lowered text declares the global, keeps its entry value, and havocs only
   the frame.
@@ -652,6 +690,7 @@ natively verifies, never the reverse.
 | A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
+| A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -819,7 +858,16 @@ assignment skipped. It changes two: the targets not assigned the outputs (the ol
 those fourteen and the ten earlier mutations at the sites P5 touches (the returns, the
 entry `requires`, the free `ensures`, the callee's where clauses, havoc, unexpressed values,
 `old` in a lambda, rejected variables and the check itself) were run: all 24 are killed.
-The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
+P5 M4 adds nine at the wildcard sites: the
+checked `requires` checked one by one, the existential made `true`, the other arguments
+not read in it, a wildcard not bound by it, the `requires` not assumed after it, a free
+call assuming none of them, the wildcards' values not read after the check, a wildcard
+not arbitrary (zero), and an always-assumed free `requires` assumed over a wildcard. It
+moves the `requires` check mutation to its new site. Those nine and the eleven earlier
+mutations at the call's sites (the check itself, an unlowerable site kept silent, the
+`requires` check, the free call's checks and assumptions, the outputs, the callee's where
+clauses, the frame's havoc, the callee's `old`, the premature where clause and the order
+of targets and `ensures`) were run: all 20 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the

@@ -1,0 +1,1 @@
+The experimental B3 backend (`--verification-backend b3`) lowers a call with wildcard arguments as Boogie desugars it: one existential over the wildcards for the checked preconditions, then every non-free precondition assumed over the wildcards' arbitrary values. Dafny's own translation has no wildcard arguments, so no Dafny verdict changes.
