@@ -1443,7 +1443,10 @@ public sealed class B3Lowering {
     /// globals are kept for its <c>old</c>; those globals and the outputs, which are fresh temporaries, are
     /// havocked together, and then every where clause of what was havocked is assumed: the callee's output
     /// formals' and the globals' own, never the caller's targets'; every ensures, free or not, is assumed, with
-    /// <c>old</c> reading the state before the call; and only then are the targets assigned, in order.
+    /// <c>old</c> reading the state before the call; and only then are the targets assigned, in order. A wildcard
+    /// argument (<c>call P(*)</c>) is an arbitrary temporary; with one, the checked requires are checked together, as
+    /// one existential over the wildcards (<see cref="WildcardPrecondition"/>), and then every requires that is not
+    /// free is assumed over the temporaries.
     /// </summary>
     private void Call(CallCmd call) {
       var callee = call.Proc;
@@ -1456,21 +1459,50 @@ public sealed class B3Lowering {
       if (call.IsAsync) { throw new UnsupportedException("the implementation makes an asynchronous call"); }
       // The callee's clauses read the callee's formals and the global variables, in the current state.
       var environment = new Dictionary<Variable, string>(globals);
+      // A wildcard argument (call P(*)) is a fresh temporary that Boogie havocs, with no where clause; in the checked
+      // requires it is instead the existential's bound variable (below), so it is left out of that environment.
+      var wildcards = new List<Variable>();
+      var wildcardTemporaries = new Dictionary<Variable, string>();
       for (var i = 0; i < callee.InParams.Count; i++) {
         var type = Symbols.Sort(callee.InParams[i].TypedIdent.Type);
-        if (type == null || call.Ins[i] == null || Lower(call.Ins[i]) is not { } argument) { continue; }
+        if (call.Ins[i] == null) {
+          wildcards.Add(callee.InParams[i]);
+          if (type == null) { continue; }
+          var arbitrary = B3Names.Generated("t", temporaries++);
+          Line($"var {arbitrary}: {type}");
+          wildcardTemporaries[callee.InParams[i]] = arbitrary;
+          continue;
+        }
+        if (type == null || Lower(call.Ins[i]) is not { } argument) { continue; }
         var temporary = B3Names.Generated("t", temporaries++);
         Line($"val {temporary}: {type} := {argument}");
         environment[callee.InParams[i]] = temporary;
       }
       // As Boogie's call: in order, each checked requires is checked, each always-assumed free one assumed. A free
-      // call checks none, and assumes only the always-assumed free ones.
+      // call checks none, and assumes only the always-assumed free ones. With a wildcard, the checked requires are
+      // not checked one by one but together, below; an always-assumed free one is assumed here over the environment
+      // without the wildcards, so one that reads a wildcard is dropped (Boogie substitutes the existential's bound
+      // variable there, outside its binder).
+      var checkedTogether = new List<Expr>();
       foreach (var requires in callee.Requires) {
         if (!requires.Free && !call.IsFree) {
-          Site(B3ObligationKind.Precondition, call, requires, requires.Condition, environment, true,
-            requires.Attributes);
+          if (wildcards.Count != 0) {
+            checkedTogether.Add(requires.Condition);
+          } else {
+            Site(B3ObligationKind.Precondition, call, requires, requires.Condition, environment, true,
+              requires.Attributes);
+          }
         } else if (requires.CanAlwaysAssume()) {
           Assume(requires.Condition, environment, requires.Attributes);
+        }
+      }
+      if (wildcards.Count != 0) {
+        WildcardPrecondition(call, wildcards, checkedTogether, environment);
+        // Then Boogie assumes every requires that is not free, a free call's too, over the arguments and the
+        // wildcards' arbitrary values.
+        foreach (var (formal, arbitrary) in wildcardTemporaries) { environment[formal] = arbitrary; }
+        foreach (var requires in callee.Requires.Where(requires => !requires.Free)) {
+          Assume(requires.Condition, environment, null);
         }
       }
       // The frame: the modeled globals the callee may modify, each with its value before the call, which old reads
@@ -1513,6 +1545,35 @@ public sealed class B3Lowering {
           Line(outputs[i] is { } output ? $"{name} := {output}" : $"reinit {name}");
         }
       }
+    }
+
+    /// <summary>
+    /// The one check of a call with wildcard arguments, as Boogie makes it: not one check per requires, but one
+    /// assertion, at the call and with the call's attributes, that some values of the wildcards satisfy every
+    /// checked requires together, <c>exists w :: Pre1 &amp;&amp; ... &amp;&amp; Prek</c>, with the other formals
+    /// the arguments' values (<c>true</c> when none is checked, as in a free call). Like any checked site, it is
+    /// assumed afterwards where it is not the target.
+    /// </summary>
+    private void WildcardPrecondition(CallCmd call, List<Variable> wildcards, List<Expr> checkedTogether,
+      Dictionary<Variable, string> environment) {
+      var bound = new Dictionary<Variable, Expr>();
+      var dummies = new List<Variable>();
+      foreach (var formal in wildcards) {
+        var dummy = new BoundVariable(formal.tok, new TypedIdent(formal.tok, formal.Name, formal.TypedIdent.Type));
+        dummies.Add(dummy);
+        bound[formal] = new IdentifierExpr(dummy.tok, dummy);
+      }
+      var substitution = Substituter.SubstitutionFromDictionary(bound);
+      Expr? conjunction = null;
+      foreach (var condition in checkedTogether) {
+        var substituted = Substituter.Apply(substitution, condition);
+        conjunction = conjunction == null ? substituted : Expr.And(conjunction, substituted);
+      }
+      var exists = new ExistsExpr(call.tok, dummies, conjunction ?? Expr.True) { Type = Microsoft.Boogie.Type.Bool };
+      var assertion = new AssertCmd(call.tok, exists) {
+        Attributes = (QKeyValue?)call.Attributes?.Clone()
+      };
+      Site(B3ObligationKind.Assertion, assertion, null, exists, environment, true, assertion.Attributes);
     }
   }
 }

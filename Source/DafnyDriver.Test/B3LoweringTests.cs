@@ -192,6 +192,7 @@ public class B3LoweringTests {
   private static B3LoweredObligation Lowering(string text) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Wildcard(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
     var lowering = new B3Lowering(program, Assert.Single(program.Implementations));
@@ -1031,6 +1032,88 @@ public class B3LoweringTests {
     Assert.Contains("check (S.g == (O.g + 1))", lowered);
   }
 
+  // Wildcard call arguments, call P(*), written here P(wildcard) (see Wildcard). Boogie havocs a fresh temporary for
+  // each wildcard, checks one assertion that some values of the wildcards satisfy every checked requires together,
+  // then assumes every requires that is not free over the arguments and the havocked values, a free call's too
+  // (CallCmd.ComputeDesugaring). The existential has no trigger: Z3 infers one from the requires, so f and h give
+  // it instances (f(3), h(4)); over arithmetic alone, natively and in B3 alike, it is not proved.
+
+  private const string Wildcards =
+    "var g: int;\n" +
+    "function f(x: int): bool; function h(x: int): bool; axiom f(3) && h(4);\n" +
+    "procedure P(x: int, y: int); requires f(x); requires 0 < x && x < y; modifies g; ensures g == x + y;\n" +
+    "procedure B(x: int); requires f(x); requires h(x);\n" +
+    "procedure G(x: int); requires f(x) && x > g;\n" +
+    "procedure R(x: int); requires f(x) && g > 0;\n" +
+    "procedure F(x: int); requires false;\n" +
+    "procedure Q(); modifies g; implementation Q() { var a: int; {0} }";
+
+  /// <summary>
+  /// Positive controls: the existential is proved from the other argument's value and from the state; a wildcard's
+  /// value after the call satisfies the requires, which the ensures then speak of; and a free call with a wildcard
+  /// assumes the requires that are not free, which a free call without one does not
+  /// (<see cref="FreeContractsAreAssumedOnlyWhereBoogieAssumesThem"/>), even <c>requires false</c>.
+  /// </summary>
+  [Theory]
+  [InlineData("call P(wildcard, 5);")]
+  [InlineData("a := 5; call P(wildcard, a); assert g > 5 && g < 10;")]
+  [InlineData("g := 1; call G(wildcard);")]
+  [InlineData("free call R(wildcard); assert g > 0;")]
+  [InlineData("free call F(wildcard); assert false;")]
+  public async Task AWildcardIsCheckedAsBoogiesExistential(string body) =>
+    await Agree(Wildcards.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: the checked requires hold together, not one by one (f(3) and h(4) each witness one requires
+  /// of B, nothing both); the other argument's value and the state are read; and nothing more is known of a
+  /// wildcard's value than the requires. Vacuity: <c>false</c> stays unproved after the call's assumptions. And over
+  /// arithmetic alone the existential is not proved, natively either.
+  /// </summary>
+  [Theory]
+  [InlineData("call B(wildcard);")]
+  [InlineData("call P(wildcard, 3);")]
+  [InlineData("g := 7; call G(wildcard);")]
+  [InlineData("call P(wildcard, 5); assert g > 6;")]
+  [InlineData("call P(wildcard, 5); assert false;")]
+  [InlineData("free call R(wildcard); assert g > 1;")]
+  [InlineData("call P(3, wildcard);")]
+  public async Task AWildcardKnowsNothingMore(string body) =>
+    await Agree(Wildcards.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// A call with a wildcard has one obligation, an assertion at the call, not one per requires: the existential over
+  /// the wildcard, with the other argument's value. The wildcard's value after the check is a fresh variable.
+  /// </summary>
+  [Fact]
+  public async Task AWildcardCallHasOneAssertion() {
+    var program = Wildcards.Replace("{0}", "call B(wildcard);");
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(B3ObligationKind.Assertion, obligation.Obligation.Kind);
+    var assertion = Assert.IsType<Bpl.AssertCmd>(obligation.Obligation.Site);
+    Assert.IsType<Bpl.ExistsExpr>(assertion.Expr);
+    var lowered = Lowered(Wildcards.Replace("{0}", "call P(wildcard, 5);"));
+    Assert.Contains("var G.t0: int\n", lowered);
+    Assert.Contains("val G.t1: int := 5\n", lowered);
+    Assert.Matches(@"check \(exists (G\.q\d+): int .*\(\1 < G\.t1\)", lowered);
+    Assert.Contains("assume (G.t0 < G.t1)\n", lowered);
+  }
+
+  /// <summary>
+  /// A free <c>{:always_assume}</c> requires that reads a wildcard is dropped, and the loss recorded: Boogie assumes it
+  /// with the existential's bound variable outside its binder, and native verification of that program fails with an
+  /// internal error. One that reads no wildcard is assumed as at any call.
+  /// </summary>
+  [Fact]
+  public async Task AnAlwaysAssumedRequiresOverAWildcardIsDropped() {
+    const string callee = "var g: int; procedure A(x: int); free requires {:always_assume} {0};\n" +
+                          "procedure Q(); modifies g; implementation Q() { call A(wildcard); assert g > 0; }";
+    var reading = callee.Replace("{0}", "x > 0 && x < g");
+    await Assert.ThrowsAnyAsync<Exception>(() => Native(reading));
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(reading)).Outcome);
+    Assert.Contains(Lowering(reading).Losses, loss => loss.Contains("the variable x"));
+    await Agree(callee.Replace("{0}", "g > 0"), VerificationOutcome.Verified);
+  }
+
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {
     Assert.Equal(expected, await Native(text));
@@ -1047,6 +1130,7 @@ public class B3LoweringTests {
     // extensional arrays.
     Assert.True(options.Parse([$"/proverOpt:PROVER_PATH={Z3}", "/typeEncoding:a"]));
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Wildcard(program);
     using var engine = Bpl.ExecutionEngine.CreateWithoutSharedCache(options);
     Assert.Equal(Bpl.PipelineOutcome.ResolvedAndTypeChecked, engine.ResolveAndTypecheck(program, "input.bpl", out _));
     var statistics = new Bpl.PipelineStatistics();
@@ -1066,6 +1150,7 @@ public class B3LoweringTests {
       FreeVarLambdaLifting = freeVarLambdaLifting
     };
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Wildcard(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
     var configuration = new B3Configuration(new WorkerCommand(Dotnet,
@@ -1076,6 +1161,20 @@ public class B3LoweringTests {
       .RunAsync(CancellationToken.None);
     if (!wholeImplementationMayBeUnsupported) { Assert.Null(result.Unsupported); }
     return result;
+  }
+
+  /// <summary>
+  /// Makes each call argument that is the bare identifier <c>wildcard</c> a wildcard argument (a null argument of the
+  /// call, printed <c>*</c>), before resolution. The pinned Boogie's parser accepts no wildcard in a call's arguments
+  /// (CallParams in BoogiePL.atg), but its resolver, type checker and call desugaring all handle one.
+  /// </summary>
+  private static void Wildcard(Bpl.Program program) {
+    foreach (var call in program.Implementations.SelectMany(i => i.StructuredStmts.BigBlocks)
+               .SelectMany(b => b.simpleCmds).OfType<Bpl.CallCmd>()) {
+      for (var i = 0; i < call.Ins.Count; i++) {
+        if (call.Ins[i] is Bpl.IdentifierExpr { Name: "wildcard" }) { call.Ins[i] = null; }
+      }
+    }
   }
 
   private static string Dotnet => Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host
