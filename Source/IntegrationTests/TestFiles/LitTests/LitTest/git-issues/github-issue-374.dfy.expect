@@ -72,21 +72,8 @@ github-issue-374-negative.dfy(106,2): Error: assertion might not hold
 github-issue-374-negative.dfy(118,2): Error: assertion might not hold
 
 Dafny program verifier finished with 1 verified, 13 errors
-github-issue-374-axiom.dfy(12,2): Error: assertion might not hold
-github-issue-374-axiom.dfy(18,0): Error: a postcondition could not be proved on this return path
-github-issue-374-axiom.dfy(17,12): Related location: this is the postcondition that could not be proved
-github-issue-374-axiom.dfy(24,0): Error: a postcondition could not be proved on this return path
-github-issue-374-axiom.dfy(23,12): Related location: this is the postcondition that could not be proved
-github-issue-374-axiom.dfy(30,0): Error: a postcondition could not be proved on this return path
-github-issue-374-axiom.dfy(29,12): Related location: this is the postcondition that could not be proved
-github-issue-374-axiom.dfy(37,0): Error: a postcondition could not be proved on this return path
-github-issue-374-axiom.dfy(36,12): Related location: this is the postcondition that could not be proved
-github-issue-374-axiom.dfy(43,0): Error: a postcondition could not be proved on this return path
-github-issue-374-axiom.dfy(42,32): Related location: this is the postcondition that could not be proved
-github-issue-374-axiom.dfy(50,2): Error: assertion might not hold
-github-issue-374-axiom.dfy(59,2): Error: assertion might not hold
 
-Dafny program verifier finished with 0 verified, 8 errors
+Dafny program verifier finished with 8 verified, 0 errors
 
 Dafny program verifier finished with 8 verified, 0 errors
 

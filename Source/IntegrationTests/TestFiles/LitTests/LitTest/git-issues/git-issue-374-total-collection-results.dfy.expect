@@ -27,12 +27,11 @@ git-issue-374-total-collection-results-negative.dfy(27,1): Error: assertion migh
 git-issue-374-total-collection-results-negative.dfy(32,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(38,38): Error: a precondition for this call could not be proved
 git-issue-374-total-collection-decls.dfy(17,23): Related location: this is the precondition that could not be proved
-git-issue-374-total-collection-results-negative.dfy(43,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(51,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(59,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(67,1): Error: assertion might not hold
 
-Dafny program verifier finished with 0 verified, 11 errors
+Dafny program verifier finished with 1 verified, 10 errors
 git-issue-374-total-collection-results-negative.dfy(7,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(12,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(17,1): Error: assertion might not hold
@@ -41,12 +40,11 @@ git-issue-374-total-collection-results-negative.dfy(27,1): Error: assertion migh
 git-issue-374-total-collection-results-negative.dfy(32,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(38,38): Error: a precondition for this call could not be proved
 git-issue-374-total-collection-decls.dfy(17,23): Related location: this is the precondition that could not be proved
-git-issue-374-total-collection-results-negative.dfy(43,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(51,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(59,1): Error: assertion might not hold
 git-issue-374-total-collection-results-negative.dfy(67,1): Error: assertion might not hold
 
-Dafny program verifier finished with 0 verified, 11 errors
+Dafny program verifier finished with 1 verified, 10 errors
 
 Dafny program verifier did not attempt verification
 3 3 2 1

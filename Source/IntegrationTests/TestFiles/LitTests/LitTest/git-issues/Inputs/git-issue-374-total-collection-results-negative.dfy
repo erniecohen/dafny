@@ -40,7 +40,7 @@ lemma ProperSubdomain() {
 lemma MissingExplicitCall() {
  var f := (xs:seq<Cell?>) => xs+[];
  var g := (xs:seq<Cell?>) => xs;
- assert f == g;
+ assert f == g; // Now positive: --additional-axioms enables extensionality.
 }
 lemma MapVacuity() {
  var f := (xs:seq<Cell?>) => map i:int | 0 <= i < |xs| :: xs[i] != null;

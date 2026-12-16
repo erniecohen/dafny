@@ -14,7 +14,7 @@ lemma Generic<A(!new), B(!new), R>(f: (A, B) -> R, g: (A, B) -> R)
 {
   assert D2.Equal(f, g);
 }
-lemma NoCall(f: (int, bool) -> int, g: (int, bool) -> int)
+lemma NoCall(f: (int, bool) -> int, g: (int, bool) -> int) // Now positive with either option.
   requires forall x, y :: f(x, y) == g(x, y)
   ensures f == g
 {}

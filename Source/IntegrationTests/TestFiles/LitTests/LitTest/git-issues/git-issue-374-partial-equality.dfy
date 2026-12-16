@@ -1,7 +1,7 @@
 // RUN: %verify --solver-path "%review-z3" --function-extensionality-axiom --additional-axioms "%s" > "%t"
 // RUN: %verify --solver-path "%review-z3" --function-extensionality-axiom --additional-axioms --type-system-refresh=false --general-newtypes=false "%s" >> "%t"
 // RUN: %exits-with 4 %verify --solver-path "%review-z3" "%s" >> "%t"
-// RUN: %exits-with 4 %verify --solver-path "%review-z3" --additional-axioms "%s" >> "%t"
+// RUN: %verify --solver-path "%review-z3" --additional-axioms "%s" >> "%t"
 // RUN: %exits-with 4 %verify --solver-path "%review-z3" --function-extensionality-axiom --additional-axioms "%S/Inputs/git-issue-374-partial-equality-negative.dfy" >> "%t"
 // RUN: %exits-with 4 %verify --solver-path "%review-z3" --function-extensionality-axiom --additional-axioms --type-system-refresh=false --general-newtypes=false "%S/Inputs/git-issue-374-partial-equality-negative.dfy" >> "%t"
 // RUN: %verify --solver-path "%review-z3" --function-extensionality-axiom --filter-symbol Automatic "%s" >> "%t"
