@@ -41,6 +41,7 @@ namespace Microsoft.Dafny {
       }
 
       foreach (MemberDecl member in c.Members.FindAll(VisibleInScope)) {
+        if (!Reached(member)) { continue; }
         Contract.Assert(IsAllocContext == null);
         CurrentDeclaration = member;
         var ignored =

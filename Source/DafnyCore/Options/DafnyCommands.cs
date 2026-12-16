@@ -64,7 +64,8 @@ public static class DafnyCommands {
     CommonOptionBag.QuantifiedCheckCallFacts,
     CommonOptionBag.TraitRankDecreases,
     CommonOptionBag.ShowProofObligationExpressions,
-    CommonOptionBag.InPlaceTranslation
+    CommonOptionBag.InPlaceTranslation,
+    CommonOptionBag.PruneUnreachableDeclarations
   }.ToList();
 
   public static readonly IReadOnlyList<Option> TranslationOptions = new Option[] {
