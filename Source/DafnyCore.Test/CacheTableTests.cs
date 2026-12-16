@@ -40,6 +40,17 @@ public class CacheTableTests : IDisposable {
     Assert.Equal(new Report(outcome, 100, "models + errors + coverage"), loaded);
   }
 
+  [Fact]
+  public void WideResourceCountsSurviveTaskTableStorage() {
+    const long count = 6_442_450_941L;
+    var descriptor = TaskInput(resourceLimit: 0);
+    var cache = new TaskResultCache(new ContentAddressedCache(directory));
+    Assert.Equal(CachePublication.Stored, Publish(cache, descriptor, CacheTaskOutcome.Correct, count));
+    // Reopen the store rather than observing an in-memory report.
+    var reopened = new TaskResultCache(new ContentAddressedCache(directory));
+    Assert.Equal(new Report(CacheTaskOutcome.Correct, count, "report"), reopened.TryRead(descriptor, new ReportLoader()));
+  }
+
   [Theory]
   [InlineData((int)CacheTaskOutcome.Timeout)]
   [InlineData((int)CacheTaskOutcome.OutOfMemory)]

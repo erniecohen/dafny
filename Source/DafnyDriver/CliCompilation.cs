@@ -760,5 +760,5 @@ record VerificationStatistics {
   public int OutOfMemoryCount;
   public int SolverExceptionCount;
   public long TotalResourcesUsed;
-  public int MaxVcResourcesUsed;
+  public long MaxVcResourcesUsed;
 }

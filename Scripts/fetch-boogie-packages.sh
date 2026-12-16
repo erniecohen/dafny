@@ -7,13 +7,13 @@
 # The packages are Boogie 3.5.5 with the fix for boogie-org/boogie#1168, fixes to its
 # printer, opt-in split-setup options, repairs to /typeEncoding:m monomorphization and the
 # opt-in /cacheBackground, /scheduleByImplementation and /monomorphicSharedLiterals,
-# CheckerPool.Release(Program), and 64-bit implementation resource totals,
-# the 14 packages of the release
-# v3.5.5+review.1f559969 of
-# https://github.com/erniecohen/boogie, which builds them in CI from the tag.  The release's
-# SHA256SUMS is Scripts/boogie-packages.sha256.
+# CheckerPool.Release(Program), and 64-bit per-VC and implementation resource counts,
+# the 14 packages of revision v3.5.5+review.cd626498 of
+# https://github.com/erniecohen/boogie. This companion revision must be published
+# before merging, and Scripts/boogie-packages.sha256 must be checked against the
+# published SHA256SUMS.
 set -eu
-release=https://github.com/erniecohen/boogie/releases/download/v3.5.5%2Breview.1f559969
+release=https://github.com/erniecohen/boogie/releases/download/v3.5.5%2Breview.cd626498
 root=$(cd "$(dirname "$0")/.." && pwd)
 sums="$root/Scripts/boogie-packages.sha256"
 feed="$root/Binaries/boogie-packages"

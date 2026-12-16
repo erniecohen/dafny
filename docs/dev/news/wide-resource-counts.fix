@@ -1,0 +1,1 @@
+Resource reports preserve 64-bit counts for individual assertion batches as well as their totals, including CSV, JSON, text, CLI summaries, IDE metrics and persisted verification results. Existing 32-bit JSON cache entries remain readable. Display rounding also avoids overflow at the signed 64-bit boundary.

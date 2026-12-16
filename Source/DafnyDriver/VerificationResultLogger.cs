@@ -38,7 +38,7 @@ namespace Microsoft.Dafny {
   public class VerificationResultLogger {
     private readonly DafnyOptions options;
 
-    public static TestProperty ResourceCountProperty = TestProperty.Register("TestResult.ResourceCount", "TestResult.ResourceCount", typeof(int), typeof(TestResult));
+    public static TestProperty ResourceCountProperty = TestProperty.Register("TestResult.ResourceCount", "TestResult.ResourceCount", typeof(long), typeof(TestResult));
     public static TestProperty TimingReplayedProperty => ReplayTimingProperty.Value;
     private static class ReplayTimingProperty {
       internal static readonly TestProperty Value = TestProperty.Register("TestResult.TimingReplayed", "TestResult.TimingReplayed", typeof(bool), typeof(TestResult));

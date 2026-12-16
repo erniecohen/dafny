@@ -81,7 +81,7 @@ public sealed class PersistentModuleCache {
   internal sealed record SymbolEntry(string Type, string Name, string File, int StartLine, int StartColumn, int EndLine, int EndColumn);
   internal sealed record TaskLocation(int Line, int Column, int Offset);
   internal sealed record TaskEntry(SymbolEntry Symbol, bool Reverified, string ScopeId, int Split, int Seed, bool Scheduled,
-    int VcNum, int MaxCounterExamples, int ResourceCount, int Asserts, long RunTimeTicks, string? ExecutionKey,
+    int VcNum, int MaxCounterExamples, long ResourceCount, int Asserts, long RunTimeTicks, string? ExecutionKey,
     List<string>? Hidden = null, SolverOutcome Outcome = SolverOutcome.Valid, uint TimeLimit = 0, uint ResourceLimit = 0,
     TaskLocation? Diagnostic = null, List<StoredAssertionReport>? ReportAssertions = null, StoredTaskProof? Proof = null, StoredFailureReport? Failure = null, StoredIdeTaskReport? IdeReport = null);
   internal sealed record ModuleManifest(int Schema, string Module, string BoogieHash, string Fingerprint, List<TaskEntry> Tasks,

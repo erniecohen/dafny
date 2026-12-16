@@ -2552,6 +2552,10 @@ in the neighborhood of the error; the error location (file, line, column) is alw
 
         -verificationLogger:trx;LogFileName=<...>
 
+  Assertion-batch resource counts and their totals are signed 64-bit integers.
+  In particular, the CSV `TestResult.ResourceCount` field retains the solver's
+  batch count without narrowing it to 32 bits.
+
   The exact mapping of verification concepts to these formats is
   experimental and subject to change!
 

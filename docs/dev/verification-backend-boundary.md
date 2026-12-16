@@ -364,3 +364,18 @@ an implementation of alternative backend reporting. The remaining milestones are
 
 No B3 worker, transport, normalization or source/model correspondence is included.
 P0 bootstrap acceptance and P2 and later work remain separate.
+
+## Resource metrics
+
+`VerificationMetrics.ResourceCount` is an optional signed 64-bit count for one
+work item. The native adapter preserves the solver's single-VC statistic without
+scaling, clamping or narrowing it, including the native unavailable-statistic
+sentinel. Per-scope totals sum those counts in 64-bit arithmetic. Display rounding
+is applied only by the existing CLI and hover formatting options. Their rounding
+arithmetic also preserves the magnitude at the signed 64-bit boundary.
+
+The native per-VC result, console copy, CSV test property, IDE assertion-batch
+metrics and persisted module task entry also use 64-bit counts. Module cache JSON
+keeps its schema and numeric field names, so existing 32-bit entries remain
+readable. Widening reporting does not widen resource-limit options or change
+solver commands, scheduling, proof outcomes or the meaning of a cache hit.
