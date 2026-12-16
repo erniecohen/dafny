@@ -327,14 +327,53 @@ outside the fragment. An occurrence is lowered at the types bound where it is (i
 instance of a polymorphic function or of an axiom over types), so one occurrence at two
 types is two functions, each with its body at its own types.
 
-**`old`.** No lambda captures the state of a global yet, current or old
-([P5](https://github.com/erniecohen/dafny/issues/122)). So a lambda that reads a global
-is outside the fragment, and so is `old` inside a lambda when the program declares any
-global variable. Without globals, `old` is the identity there, as everywhere else.
+**State** ([P5](https://github.com/erniecohen/dafny/issues/122) M2). A lambda that
+reads the state captures it where the lambda is evaluated. A global variable free in its
+body is a capture like any other, at its current value. A global free inside an `old` in
+its body is a capture of its own, at its value in the old state of that point: on entry
+in the body and in the implementation's `ensures`, before the call in a callee's
+`ensures`. A global read both in and out of `old` is two captures. Inside `old` every
+other variable keeps its current value, so it is an ordinary capture; and inside the
+lifted body `old(g)` reads the old-state capture. A lambda under an `old` reads its globals
+in the old state, as any expression there does. This is how the pinned Boogie reads a
+lambda, from its source (release `v3.5.5+review.cd626498`, commit `9687b100`):
+
+- Boogie lifts every lambda before it verifies anything
+  ([PreProcessProgramVerification](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/ExecutionEngine/ExecutionEngine.cs#L682)
+  calls `LambdaHelper.ExpandLambdas`), so the lifted function's arguments are ordinary
+  expressions of the implementation, read in its states like any other.
+- Dafny leaves `/freeVarLambdaLifting` off, so Boogie lifts by
+  [LiftLambdaMaxHoles](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L388). It first replaces each
+  global `g` free inside an `old` in the body by `old(g)`, and drops the `old` around it
+  ([L392-L406](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L392-L406)); `OldFinder` collects the
+  variables free inside `old`, and only globals are replaced
+  ([L397](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L397)).
+- Then every maximal subexpression without the lambda's bound variables, a global and an
+  `old(g)` included
+  ([VisitIdentifierExpr](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/MaxHolesLambdaLifter.cs#L117),
+  [VisitOldExpr](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/MaxHolesLambdaLifter.cs#L475)), becomes a parameter of
+  the lifted function, and the lambda is the function applied to those expressions where
+  the lambda was ([L359-L452](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/MaxHolesLambdaLifter.cs#L321-L450)). The
+  axiom quantifies over every value of the parameters.
+
+The `/freeVarLambdaLifting` route
+([LiftLambdaFreeVars](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L196)) reads the same values: a free
+global is a parameter at its current value, and a global under `old` a parameter at
+`old(g)`.
+
+So the value of a lambda that reads the state is fixed where it is evaluated: a later
+assignment, havoc or call changes the globals, not the map. Without globals, `old` is the
+identity inside a lambda, as everywhere else.
 
 **Why it is sound.** The axiom is the one Boogie's own lambda lifting gives the lambda:
-interpret `L(caps)` as the map that Boogie's lifted function denotes at those captures,
-and the axiom holds in every model of the Boogie program. Lifting each occurrence on
+interpret `L(caps)` as the map that Boogie's lifted function denotes at the values its
+parameters, the holes, take when the captures have those values (each hole is an
+expression over the captures: a variable, a global, `old(g)`, or a term over them), and
+the axiom holds in every model of the Boogie program, because Boogie's axiom holds for
+every value of the holes. The captures of a lambda that reads the state are the values
+Boogie's holes take at the same point: the current incarnation of a global, and for
+`old(g)` the incarnation Boogie's substitution of old expressions gives it there, which is
+the one `old` reads outside lambdas ("State, old and calls"). Lifting each occurrence on
 its own only makes fewer maps known equal.
 
 **Controls** (`B3LoweringTests`, each compared with native Boogie):
@@ -351,14 +390,25 @@ its own only makes fewer maps known equal.
 - *Structure:* two equal occurrences are two functions, each over its captures, with
   the axiom triggered on its application; native Boogie proves two alpha-equivalent
   lambdas equal, and the lowering does not.
-- *Unsupported:* `old` in a lambda, in a program with a global variable.
+- *State (P5 M2), each compared with native Boogie:* positive: a lambda reads a global
+  where it is evaluated, after a later assignment and a later call; `old` in a lambda
+  reads the entry state; both in one lambda; a lambda under `old`; a lambda in a lambda
+  over both states; a lambda in a callee's `ensures` reads `old` before the call; a lambda
+  in the implementation's `ensures` reads the entry state, at every return. Negative:
+  the map does not follow a later assignment or call; `old` in a lambda is not the
+  current state; a callee's `old` in a lambda is neither the state after the call nor the
+  entry state; lambdas over different globals are not equal. Vacuity: `assert false`
+  fails with the axiom instantiated over both states. Structure: a global read in and
+  out of `old` is two captures, passed `O.g` and `S.g`.
 
 ### State, old and calls
 
 [P5](https://github.com/erniecohen/dafny/issues/122) models the global variables and
 the calls' frames. Each rule below is the pinned Boogie's (release
-`v3.5.5+review.1f559969` of erniecohen/boogie, the packages this line builds against),
-read from its source, not presumed; the links are to that commit.
+`v3.5.5+review.1f559969` of erniecohen/boogie, commit `11a0df7b`, which this line built
+against when P5 began), read from its source, not presumed; the links are to that commit.
+The line now builds against `v3.5.5+review.cd626498` (commit `9687b100`); none of the
+files cited here differs between the two commits.
 
 - **Globals.** Each global variable of a modeled sort is a variable of the B3 program,
   `S.e`, arbitrary at the start: an implementation may start in any state. Dafny's heap
@@ -572,9 +622,7 @@ natively verifies, never the reverse.
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
-| Lambdas that read a global (frames such as `$_ModifiesFrame`, which read `$Heap`) | The lambda cannot be lowered: the assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
 | Equality of alpha-equivalent lambdas | Native Boogie merges them; the lowering lifts each on its own, so their equality is not known. |
-| `old` inside a lambda, in a program with globals, and a lambda that reads a global | The lambda cannot be lowered: no lambda captures the state yet. |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -638,7 +686,7 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
 - The fragment has no polymorphic maps, no polymorphic procedures, no loops and no
-  reals or bitvectors, and no lambda reads the heap. Those are later milestones of the
+  reals or bitvectors. Those are later milestones of the
   campaign.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
@@ -657,8 +705,14 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
 - **Agreement:** inside the fragment, the report is the native report, byte for byte.
-- **Unsupported:** a loop and a heap update are explicit non-success. A broken worker
-  is a tool error.
+- **Unsupported:** a loop is explicit non-success; beside it, a heap update and its frame
+  check verify (P5 M2). A broken worker is a tool error.
+- **Frames, well-formedness and overrides (P5 M2):** Dafny's modifies and reads frames
+  (assignments and calls inside and outside a frame, `forall` statements, sets of
+  objects, `fresh`, `unchanged`, a reads frame, a two-state function, `assert false`
+  after a framed update), ill-formed and well-formed `requires`, `ensures` and function
+  preconditions, and overrides with a weaker postcondition, a stronger precondition and
+  neither: the B3 report is the native report, byte for byte.
 - **Accounting:** one verdict per selected implementation, also with `--filter-symbol`.
 - **Native prover:** the prover substitution described above.
 - **Options:** the option checks.
@@ -710,9 +764,12 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 83 mutations, runs `B3LoweringTests`,
+`Scripts/b3-backend-mutations.py` applies the 87 mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P5 adds twelve: globals left unmodeled, entry old read as the current state, the
+tree. P5 M2 replaces `old` allowed in a lambda in a program with globals by four: a
+global not captured, a global under `old` captured at its current value (`old` not
+entered), the old capture passed the current value, and the lifted body reading `old` in
+the current state. P5 adds twelve: globals left unmodeled, entry old read as the current state, the
 frame not havocked, the callee's `old` read as the entry state, and as the state after
 the call, a frame global's where clause not assumed, the targets assigned before the
 `ensures` are assumed, a callee output's where clause assumed before the `requires`

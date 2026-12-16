@@ -723,18 +723,84 @@ public class B3LoweringTests {
   }
 
 
+  /// <summary>Without global variables, <c>old</c> inside a lambda changes nothing, as elsewhere.</summary>
+  [Fact]
+  public async Task OldInsideALambdaWithoutGlobalsIsTheIdentity() =>
+    await Agree(Lambdas.Replace("{0}", "assert (lambda y: int :: old(x) + y)[0] == x;"), VerificationOutcome.Verified);
+
+  // P5 M2 (https://github.com/erniecohen/dafny/issues/122): lambdas that read the state. The pinned Boogie lifts a
+  // lambda before verification (ExecutionEngine.PreProcessProgramVerification calls LambdaHelper.ExpandLambdas), by
+  // LiftLambdaMaxHoles, which Dafny uses: a global g read inside old in the body becomes old(g), and every maximal
+  // subexpression free of the lambda's bound variables, a global read in the current state and old(g) included,
+  // becomes an argument of the lifted function, evaluated where the lambda is. So a lambda's value reads the
+  // globals in the state where it is evaluated, and old reads the old state there: on entry in the body and the
+  // implementation's ensures, before the call in a callee's ensures.
+
+  private const string LambdaState =
+    "var g: int; var h: int;\n" +
+    "procedure P(); modifies g; ensures g == old(g) + 1;\n" +
+    "procedure Rec() returns (r: [int]int); modifies g; ensures g == old(g) + 1;\n" +
+    "  ensures (forall y: int :: r[y] == (lambda v: int :: old(g) + v)[y]);\n" +
+    "procedure Q() returns (m: [int]int, b: [int]bool); modifies g, h; {1}\n" +
+    "implementation Q() returns (m: [int]int, b: [int]bool) { var k: int; {0} }";
+
+  private static string LambdaStateProgram(string body, string contract = "") =>
+    LambdaState.Replace("{0}", body).Replace("{1}", contract);
+
   /// <summary>
-  /// <c>old</c> inside a lambda is outside the fragment when the program has global variables, whose old state
-  /// no lambda captures yet; without globals it is the identity, as elsewhere.
+  /// Positive controls: a lambda reads a global, and old of a global, in the state where it is evaluated, whatever
+  /// is assigned or called later; both in one lambda; a lambda under old; a lambda in a lambda; a lambda in a
+  /// callee's ensures reads old before the call.
+  /// </summary>
+  [Theory]
+  [InlineData("m := (lambda y: int :: g + y); assert m[1] == g + 1;")]
+  [InlineData("g := 5; m := (lambda y: int :: g + y); g := 7; assert m[1] == 6;")]
+  [InlineData("g := 5; m := (lambda y: int :: g); call P(); assert m[0] == 5 && g == 6;")]
+  [InlineData("m := (lambda y: int :: old(g) + y); g := g + 1; assert m[0] == g - 1;")]
+  [InlineData("g := 3; m := (lambda y: int :: old(g) - g); assert m[0] == old(g) - 3;")]
+  [InlineData("g := g + 1; m := old((lambda y: int :: g + y)); assert m[0] == g - 1;")]
+  [InlineData("g := 2; m := (lambda y: int :: (lambda v: int :: g + old(g) + v)[y]); assert m[1] == 3 + old(g);")]
+  [InlineData("g := 4; call m := Rec(); assert m[1] == 5 && g == 5;")]
+  [InlineData("h := 1; b := (lambda y: int :: old(h) == h - 1 && g == g); assert b[0] <==> old(h) == 0;")]
+  public async Task ALambdaReadsTheStateWhereItIsEvaluated(string body) =>
+    await Agree(LambdaStateProgram(body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: a lambda does not follow a later assignment or call, does not read old as the current
+  /// state nor a callee's old as the state after the call or on entry; two lambdas over different globals are not
+  /// equal; and a vacuity control with the axiom instantiated over both states.
+  /// </summary>
+  [Theory]
+  [InlineData("g := 5; m := (lambda y: int :: g); g := 7; assert m[0] == 7;")]
+  [InlineData("m := (lambda y: int :: old(g)); g := g + 1; assert m[0] == g;")]
+  [InlineData("m := (lambda y: int :: g); call P(); assert m[0] == g;")]
+  [InlineData("g := g + 1; m := old((lambda y: int :: g + y)); assert m[0] == g;")]
+  [InlineData("g := 4; call m := Rec(); assert m[1] == 6;")]
+  [InlineData("g := 4; call m := Rec(); assert m[1] == old(g) + 1;")]
+  [InlineData("assert (lambda y: int :: g) == (lambda y: int :: h);")]
+  [InlineData("m := (lambda y: int :: g + old(g)); assume m[0] == g + old(g); assert false;")]
+  public async Task ALambdaKnowsNothingElseAboutTheState(string body) =>
+    await Agree(LambdaStateProgram(body), VerificationOutcome.Failed);
+
+  /// <summary>A lambda in the implementation's own ensures reads old as the entry state, at every return.</summary>
+  [Theory]
+  [InlineData("g := g + 1;", VerificationOutcome.Verified)]
+  [InlineData("g := g + 2;", VerificationOutcome.Failed)]
+  [InlineData("call P();", VerificationOutcome.Verified)]
+  [InlineData("call P(); if (*) { return; } call P();", VerificationOutcome.Failed)]
+  public async Task ALambdaInAnEnsuresReadsTheEntryState(string body, VerificationOutcome expected) =>
+    await Agree(LambdaStateProgram(body, "ensures (lambda y: int :: g - old(g))[0] == 1;"), expected);
+
+  /// <summary>
+  /// The lifted function takes the current and the old value of a global as two captures, and the lambda's value
+  /// passes the entry value for the old one.
   /// </summary>
   [Fact]
-  public async Task OldInsideALambdaNeedsAProgramWithoutGlobals() {
-    const string check = "assert (lambda y: int :: old(x) + y)[0] == x;";
-    await Agree(Lambdas.Replace("{0}", check), VerificationOutcome.Verified);
-    var withGlobal = "var g: int;\n" + Lambdas.Replace("{0}", check);
-    var obligation = Assert.Single((await Verify(withGlobal)).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains("old inside a lambda", obligation.Reason);
+  public void AGlobalIsCapturedInEachStateItIsReadIn() {
+    var lowered = Lowered(LambdaStateProgram("m := (lambda y: int :: old(g) - g); assert m[0] == 0;"));
+    Assert.Contains("function G.lambda0(G.p0: int, G.p1: int): G.map0", lowered);
+    Assert.Contains("(G.select0(G.lambda0(G.q0, G.q1), G.q2) == (G.q0 - G.q1))", lowered);
+    Assert.Contains("V.m := G.lambda0(O.g, S.g)", lowered);
   }
 
   /// <summary>
