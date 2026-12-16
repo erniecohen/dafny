@@ -314,9 +314,10 @@ public static class VerifyCommand {
     if (performanceStatisticsDivisor != 0 && missingResources != 0) {
       await cliCompilation.Options.OutputWriter.Status("Proof resource counts are unavailable for some verification work");
     } else if (performanceStatisticsDivisor != 0) {
-      long Round(long number) {
-        var numberForUpRounding = number + performanceStatisticsDivisor / 2;
-        return (numberForUpRounding / performanceStatisticsDivisor) * performanceStatisticsDivisor;
+      decimal Round(long number) {
+        // Rounding may cross long.MaxValue even when the exact count fits in a long.
+        var numberForUpRounding = (decimal)number + performanceStatisticsDivisor / 2;
+        return decimal.Truncate(numberForUpRounding / performanceStatisticsDivisor) * performanceStatisticsDivisor;
       }
       var output = cliCompilation.Options.OutputWriter;
       await output.Status($"Total resources used is {Round(statistics.TotalResourcesUsed)}");

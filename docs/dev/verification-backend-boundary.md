@@ -371,7 +371,8 @@ P0 bootstrap acceptance and P2 and later work remain separate.
 work item. The native adapter preserves the solver's single-VC statistic without
 scaling, clamping or narrowing it, including the native unavailable-statistic
 sentinel. Per-scope totals sum those counts in 64-bit arithmetic. Display rounding
-is applied only by the existing CLI and hover formatting options.
+is applied only by the existing CLI and hover formatting options. Their rounding
+arithmetic also preserves the magnitude at the signed 64-bit boundary.
 
 The native per-VC result, console copy, CSV test property, IDE assertion-batch
 metrics and persisted module task entry also use 64-bit counts. Module cache JSON

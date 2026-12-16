@@ -402,8 +402,12 @@ namespace Microsoft.Dafny.LanguageServer.Handlers {
       var nDigits = ("" + nodeResourceCount).Length;
       if (nDigits > SignificativeDigits) {
         var toRemove = (long)Math.Pow(10, nDigits - SignificativeDigits);
-        nodeResourceCount += toRemove / 2;
-        nodeResourceCount -= (nodeResourceCount % toRemove);
+        // Remove the remainder before rounding, so the intermediate value cannot overflow.
+        var remainder = nodeResourceCount % toRemove;
+        nodeResourceCount -= remainder;
+        if (remainder >= toRemove / 2) {
+          nodeResourceCount += toRemove;
+        }
       }
 
       return nodeResourceCount;

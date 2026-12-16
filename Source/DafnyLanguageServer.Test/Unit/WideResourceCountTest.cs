@@ -32,6 +32,7 @@ public class WideResourceCountTest {
   [Theory]
   [InlineData(2_147_483_648L, "2.15G RU")]
   [InlineData(6_442_450_941L, "6.44G RU")]
+  [InlineData(long.MaxValue, "9220000T RU")]
   public void WideBatchHoverKeepsTheMagnitude(long count, string expected) {
     Assert.Equal(expected, DafnyHoverHandler.FormatResourceCount(count));
   }

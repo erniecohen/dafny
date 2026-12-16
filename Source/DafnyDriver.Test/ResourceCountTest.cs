@@ -254,4 +254,24 @@ public class ResourceCountTest {
       Assert.Equal(count, result.GetProperty("vcResults")[0].GetProperty("resourceCount").GetInt64());
     } finally { File.Delete(path); }
   }
+  [Fact]
+  public async Task CliRoundingDoesNotOverflowAtThe64BitBoundary() {
+    var output = new StringWriter();
+    var options = new DafnyOptions(TextReader.Null, output, TextWriter.Null);
+    options.ApplyDefaultOptionsWithoutSettingsDefault();
+    options.Set(VerifyCommand.PerformanceStatisticsOption, 1000);
+    var compilation = CliCompilation.Create(options);
+    try {
+      using var results = new Subject<CanVerifyResult>();
+      var report = VerifyCommand.ReportVerificationSummary(compilation, results);
+      var work = WorkResults(Scope(0)).Take(1).Select(r => r with {
+        Result = r.Result with { Metrics = new VerificationMetrics(long.MaxValue, TimeSpan.Zero) }
+      }).ToList();
+      results.OnNext(new CanVerifyResult(null!, work));
+      results.OnCompleted();
+      await report;
+      Assert.Equal("Total resources used is 9223372036854776000" + Environment.NewLine +
+        "Max resources used by VC is 9223372036854776000" + Environment.NewLine, output.ToString());
+    } finally { compilation.Compilation.Dispose(); }
+  }
 }
