@@ -1,0 +1,9 @@
+# The old server keeps verifying later modules after a module reports a failure.
+# RUN: %server "%s" > "%t"
+# RUN: %diff "%s.expect" "%t"
+verify
+eyJhcmdzIjpbIi9jb21waWxlOjAiLCIvdGltZUxpbWl0OjIwIl0sImZpbGVuYW1lIjoidHJhbnNj
+cmlwdCIsInNvdXJjZSI6Im1vZHVsZSBBIHtcbiAgbWV0aG9kIE0oKSB7XG4gICAgYXNzZXJ0IGZh
+bHNlO1xuICB9XG59XG5cbm1vZHVsZSBCIHtcbiAgbWV0aG9kIE4oKSB7XG4gICAgYXNzZXJ0IGZh
+bHNlO1xuICB9XG59XG4iLCJzb3VyY2VJc0ZpbGUiOmZhbHNlfQ==
+[[DAFNY-CLIENT: EOM]]

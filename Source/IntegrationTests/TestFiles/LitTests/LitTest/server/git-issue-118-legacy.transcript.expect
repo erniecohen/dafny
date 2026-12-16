@@ -1,0 +1,11 @@
+# Reading from git-issue-118-legacy.transcript
+
+Verifying A.M (correctness) ...
+  [1 proof obligation]  error
+transcript(3,4): Error: assertion might not hold
+
+Verifying B.N (correctness) ...
+  [1 proof obligation]  error
+transcript(9,4): Error: assertion might not hold
+Verification completed successfully!
+[SUCCESS] [[DAFNY-SERVER: EOM]]

@@ -50,7 +50,7 @@ public partial class PersistentCacheLifecycleTest {
           var native = BoogieVerificationReporting.GetResult(completed.Result);
           return task with {
             RawStatus = new VerificationWorkCompleted(completed.Result with {
-              Payload = new BoogieVerificationResult(native with { ResourceCount = int.MaxValue })
+              Payload = new BoogieVerificationResult(native with { ResourceCount = 3L * int.MaxValue })
             })
           };
         }).ToList();
@@ -62,7 +62,7 @@ public partial class PersistentCacheLifecycleTest {
       var update = new VerificationUpdate(null!, canVerify, last.Task, last.RawStatus);
       var report = typeof(IdeState).GetMethod("UpdateGutterIconTrees", BindingFlags.Instance | BindingFlags.NonPublic)!;
       report.Invoke(state, new object[] { NullLogger.Instance, update, group });
-      var expected = (long)group.Count * int.MaxValue;
+      var expected = 3L * group.Count * int.MaxValue;
       var implementations = state.VerificationTrees.Values.SelectMany(t => t.Children)
         .SelectMany(t => t.Children).OfType<ImplementationVerificationTree>().ToList();
       Assert.Equal(expected, implementations.Sum(i => i.ResourceCount));

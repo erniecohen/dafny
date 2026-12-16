@@ -72,24 +72,15 @@ namespace Microsoft.Dafny {
     }
 
     private bool BoogieOnce(string moduleName, Bpl.Program boogieProgram) {
-      if (boogieProgram.Resolve(options) == 0 && boogieProgram.Typecheck(options) == 0) { //FIXME ResolveAndTypecheck?
-        engine.EliminateDeadVariables(boogieProgram);
-        engine.CollectModifies(boogieProgram);
-        engine.CoalesceBlocks(boogieProgram);
-        engine.Inline(boogieProgram);
-
-        //NOTE: We could capture errors instead of printing them (pass a delegate instead of null)
-        switch (engine.InferAndVerify(options.BaseOutputWriter, boogieProgram, new PipelineStatistics(),
+      IVerificationProgramBackend<BoogieProgramVerificationRequest> backend =
+        new BoogieProgramVerificationBackend(options, options.BaseOutputWriter, engine);
 #pragma warning disable VSTHRD002
-                  "ServerProgram_" + moduleName, null, DateTime.UtcNow.Ticks.ToString()).Result) {
+      var result = backend.VerifyAsync(new(boogieProgram, null, "ServerProgram_" + moduleName,
+        BoogieProgramPreparation.LegacyServer)).Result;
 #pragma warning restore VSTHRD002
-          case PipelineOutcome.Done:
-          case PipelineOutcome.VerificationCompleted:
-            return true;
-        }
-      }
-
-      return false;
+      // Preserve the old stage-only policy: a module with verification failures does not stop
+      // Boogie() from verifying the remaining modules.
+      return result.Completed;
     }
 
     private bool Boogie() {

@@ -69,6 +69,7 @@ help-internal	n/a	n/a	n/a	-	not an option of verify
 hidden-no-verify	n/a	n/a	n/a	-	not an option of verify
 ignore-indentation	miss	miss	miss	false | true	
 ignore-warnings	n/a	n/a	n/a	-	not an option of verify
+in-place-translation	hit	hit	hit	false | true	replaces the graph copy of an uncached translation only: preserves aliases, generated names, solver commands and resource counts; the persistent tables keep their copies
 include-runtime	n/a	n/a	n/a	-	not an option of verify
 include-test-runner	n/a	n/a	n/a	-	not an option of verify
 inherited-trait-axioms	miss	miss	miss	false | true	
@@ -159,6 +160,7 @@ program-name	n/a	n/a	n/a	-	not an option of verify
 progress	hit	hit	hit	None | Symbol	how progress is reported; per-task (Batch) progress bypasses replay
 project-file-cache-expiry	n/a	n/a	n/a	-	not an option of verify
 project-output	n/a	n/a	n/a	-	not an option of verify
+prune-unreachable-declarations	miss	miss	miss	false | true	
 python-module-name	n/a	n/a	n/a	-	not an option of verify
 python-reorder-replacements	n/a	n/a	n/a	-	not an option of verify
 quantified-check-call-facts	miss	miss	miss	false | true	
