@@ -322,10 +322,10 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch builds against that fork's release `v3.5.5+review.1f559969`, whose
-packages have the version `3.5.5-review.1f559969`.  The release carries them with
-their sha256 sums, and its `REVIEW.md` says what the fork changes and how its
-version is computed.  Besides that fix, it brings:
+This branch targets that fork's package revision `3.5.5-review.cd626498`.
+Its companion wide per-VC change must be published before this revision can be
+merged; the package digests must then be checked against the release. The fork's
+`REVIEW.md` says what it changes and how its version is computed.  Besides that fix, it brings:
 
 - **Printer fixes, on by default**, so that a printed program (`--bprint`, which is
   Boogie's `/print`) parses back into the program that was printed.  The printer
@@ -384,10 +384,10 @@ version is computed.  Besides that fix, it brings:
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.1f559969`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.cd626498`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.1f559969`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.cd626498`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -1662,3 +1662,14 @@ CI only), after the preceding release.
 The dependency changes no command-line or prover option input. The provenance
 comment in `docs/dev/design/241-option-audit.tsv` records the adopted version;
 the complete option-inventory test checks that all classifications still match.
+
+## Wide per-batch resource reporting (issue 118)
+
+Resource counts remain signed 64-bit integers from the native solver statistic
+through the neutral metrics, CLI maximum and total, complexity ranking, CSV
+property, console copies, JSON/text reports, IDE batch metrics and module-result
+cache entries. Existing JSON cache integers keep their field names and schema;
+32-bit entries are accepted by the widened reader. No option, axiom, proof
+obligation or solver command changes. Counts in the former range keep their
+numeric text. Synthetic controls exercise counts above the signed 32-bit limit
+without requiring expensive proofs.
