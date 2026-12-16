@@ -9,3 +9,8 @@ and every assumption it leaves out is recorded.
 Map types without type parameters are modeled, with exactly the read-over-write axioms
 of Dafny's type encoding and no extensionality, and the axioms it includes follow
 Boogie's own pruning.
+Polymorphic functions and axioms over types, such as Dafny's boxing, `Lit`, `$Is` and
+`$IsAlloc`, are specialized at the types in use, within fixed bounds past which an
+obligation is unsupported.
+Lambdas are lifted to functions of what they capture, with the axiom Boogie itself
+gives them.

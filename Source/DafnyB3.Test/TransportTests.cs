@@ -274,6 +274,62 @@ public class TransportTests {
     Assert.Equal(0, output.Length);
   }
 
+  /// <summary>A request JSON frame of exactly <paramref name="bytes"/> bytes, without its LF.</summary>
+  private static string RequestFrame(int bytes) {
+    const string head = "{\"Version\":1,\"RequestId\":\"", tail = "\",\"UnitId\":\"u\",\"Obligations\":[\"a\"]}";
+    return head + new string('x', bytes - head.Length - tail.Length) + tail;
+  }
+
+  /// <summary>A response JSON frame of exactly <paramref name="bytes"/> bytes, without its LF.</summary>
+  private static string ResponseFrame(int bytes) {
+    const string head = "{\"Version\":1,\"RequestId\":\"",
+      tail = "\",\"UnitId\":\"u\",\"Sequence\":0,\"Kind\":\"result\",\"ObligationId\":\"a\",\"Outcome\":\"Proved\",\"Completed\":0}";
+    return head + new string('x', bytes - head.Length - tail.Length) + tail;
+  }
+
+  /// <summary>
+  /// The frame limit is exact, in both directions and for both requests and responses: a frame of the limit, or
+  /// one byte under it, is read and written; one byte over it is refused, and nothing of it is written.
+  /// </summary>
+  [Theory]
+  [InlineData(-1, true)]
+  [InlineData(0, true)]
+  [InlineData(1, false)]
+  public async Task TheFrameLimitIsExactInBothDirections(int offset, bool accepted) {
+    var size = Protocol.MaxFrameBytes + offset;
+    foreach (var (frame, read) in new (string, Func<Stream, Task<object?>>)[] {
+      (RequestFrame(size), async stream => await Protocol.ReadAsync<Request>(stream, CancellationToken.None)),
+      (ResponseFrame(size), async stream => await Protocol.ReadAsync<Response>(stream, CancellationToken.None))
+    }) {
+      Assert.Equal(size, Encoding.UTF8.GetByteCount(frame));
+      using var input = new MemoryStream(Encoding.UTF8.GetBytes(frame + "\n"));
+      if (accepted) {
+        Assert.NotNull(await read(input));
+      } else {
+        await Assert.ThrowsAsync<ProtocolException>(() => read(input));
+      }
+    }
+    var request = new Request(1, "", "u", ["a"]);
+    request = request with { RequestId = new string('x', size - Protocol.FrameBytes(request)) };
+    var response = new Response(1, "", "u", 0, "result", "a", Outcome.Proved, 0);
+    response = response with { RequestId = new string('x', size - Protocol.FrameBytes(response)) };
+    Assert.Equal(size, Protocol.FrameBytes(request));
+    Assert.Equal(size, Protocol.FrameBytes(response));
+    foreach (var write in new Func<Stream, Task>[] {
+      stream => Protocol.WriteAsync(stream, request, CancellationToken.None),
+      stream => Protocol.WriteAsync(stream, response, CancellationToken.None)
+    }) {
+      using var output = new MemoryStream();
+      if (accepted) {
+        await write(output);
+        Assert.Equal(size + 1, output.Length);
+      } else {
+        await Assert.ThrowsAsync<ProtocolException>(() => write(output));
+        Assert.Equal(0, output.Length);
+      }
+    }
+  }
+
   [Fact]
   public void RequestLimitsAreChecked() {
     var request = ValidRequest();

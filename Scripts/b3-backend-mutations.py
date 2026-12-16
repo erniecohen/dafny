@@ -2,9 +2,9 @@
 """Mutation run for the experimental B3 backend (docs/dev/b3/backend.md).
 
 Each mutation changes one site of the lowering, the names, the verdict, the selection, the option
-checks or the backend switch; rebuilds the driver; and runs the backend's tests (B3LoweringTests on
-Boogie programs, then B3BackendTests end to end, which is skipped once the first suite has killed
-the mutation). A failing test kills the mutation; a build failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
+checks, the backend switch or the worker's framing; rebuilds the driver; and runs the backend's tests
+(B3LoweringTests on Boogie programs, B3BackendTests end to end, then the framing's TransportTests;
+each suite is skipped once an earlier one has killed the mutation). A failing test kills the mutation; a build failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
 
     Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
 
@@ -59,7 +59,7 @@ M = [
   ('filter-position-accepted', B, '      (options.Get(VerifyCommand.FilterPosition) != null, "--filter-position"),\n', ''),
   ('b3-never-selected', 'Source/DafnyDriver/CliCompilation.cs', 'return DafnyB3.Backend.B3Options.Selected(options)', 'return false'),
   # M1: canonical names and nominal sorts.
-  ('names-not-injective', N, "result.Append('$').Append(((int)c).ToString(\"x4\"));", "result.Append('_');"),
+  ('names-not-injective', N, "result.Append('$').Append(code);", "result.Append('_');"),
   ('escape-character-kept', N, "if (char.IsAsciiLetterOrDigit(c) || c == '_') {", "if (char.IsAsciiLetterOrDigit(c) || c == '_' || c == '$') {"),
   ('constants-named-as-functions', N, 'public static string Constant(string name) => "C." + Encode(name);',
    'public static string Constant(string name) => "F." + Encode(name);'),
@@ -73,7 +73,7 @@ M = [
   # M2: typed expressions, the attribute and builtin table, recorded losses.
   ('builtin-as-identity', L, ' ||\n          B3Attributes.Rejection(function.Attributes) != null) {\n        continue;', ') {\n        continue;'),
   ('builtin-function-uninterpreted', L,
-   'why ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;', ''),
+   'failure ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;', ''),
   ('unknown-attribute-ignored', A, 'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Rejected',
    'Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Ignored'),
   ('builtin-row-ignored', A, 'new("builtin", B3Disposition.Rejected', 'new("builtin", B3Disposition.Ignored'),
@@ -104,9 +104,37 @@ M = [
   ('relevance-nested-triggers-ignored', L, '          foreach (var arg in nary.Args) { WalkTriggers(arg, result); }\n', ''),
   ('relevance-ignores-uses', L, '      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||',
    '      if (false && used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||'),
+  # M4 review: a value of a type variable at int or bool is in the encoding's carrier, with no reverse cast.
+  ('carrier-collapsed', L, '        if (IsCast(ground)) {', '        if (false) {'),
+  ('reverse-cast-added', L, '          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
+   '          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
+   '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
+  ('carrier-map-modeled', L, '      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }', '      if (true || Expand(type) is not MapType map) { return null; }'),
+  # M5: lambdas lifted to functions of their captures.
+  ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
+  ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"',
+   '$"axiom (forall {string.Join(", ", bindings)} ({read} == {body}))"'),
+  ('lambda-merged-by-body-text', L, 'var key = (lambda, typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")");',
+   'var key = (lifted.Keys.Select(k => k.Item1).FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda, "");'),
+  ('lambda-key-ignores-types', L, 'var key = (lambda, typeKey + "|" + map.Sort', 'var key = (lambda, map.Sort'),
+  ('lambda-old-allowed', L, 'if (symbols.HasGlobals && Captures.ContainsOld(lambda.Body)) {', 'if (false) {'),
+  # The worker's frame: each direction checks the bound before it writes or buffers a byte past it.
+  ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',
+   '      if (frame.Length == MaxFrameBytes) { throw new ProtocolException("Protocol frame exceeds limit"); }\n', ''),
+  ('frame-write-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs', 'if (bytes.Length > MaxFrameBytes) {', 'if (false) {'),
+  # M4: polymorphic functions and axioms over types, specialized on demand.
+  ('reverse-box-law-added', L, '      declarations.Add(body == null ? header : $"{header} {{ {body} }}");\n      return name;',
+   '      declarations.Add(body == null ? header : $"{header} {{ {body} }}");\n'
+   '      if (function.Name == "$Unbox") { declarations.Add($"axiom (forall G.q0: T.Box pattern {name}(G.q0) {B3Names.Instance("$Box", typeSorts)}({name}(G.q0)) == G.q0)"); }\n'
+   '      return name;'),
+  ('instance-dropped', L, '      foreach (var types in product) {', '      foreach (var types in product.Skip(1)) {'),
+  ('specialization-depth-unbounded', L, 'if (typeArguments.Max(Depth) > MaxTypeDepth) {', 'if (false) {'),
+  ('identity-any-instance', L, 'SortOf(call.Type) is { } sort && sort == SortOf(call.Args[0].Type);', 'true;'),
+  ('instance-key-ignores-types', L, 'var key = (function, string.Join(",", typeSorts));', 'var key = (function, "");'),
 ]
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
-TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests')]
+TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
+         ('Source/DafnyB3.Test', 'TransportTests')]
 
 
 def run(arguments):

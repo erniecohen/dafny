@@ -47,20 +47,32 @@ public class B3LoweringTests {
     await Agree("function {:identity} G(x: int): int { x }" + check, VerificationOutcome.Verified);
   }
 
+  /// <summary>A proven identity is lowered to its argument: the call is gone from the check.</summary>
+  [Fact]
+  public void AProvenIdentityIsLoweredAway() {
+    var lowered = Lowered("function {:identity} G(x: int): int { x }\nprocedure Q(y: int); implementation Q(y: int) { assert G(y) == y; }");
+    Assert.Contains("check (V.y == V.y)", lowered);
+  }
+
   // M1 (https://github.com/erniecohen/dafny/issues/121): canonical names and nominal sorts.
 
   /// <summary>
-  /// Distinct Boogie names stay distinct: each of these four would collide with another under a mangling
-  /// that replaced every other character by one character, or that kept <c>$</c>, the escape character.
+  /// Distinct Boogie names stay distinct: each of these would collide with another under a mangling that
+  /// replaced every other character by one character, or that kept <c>$</c>, the escape character, in either
+  /// form of escape.
   /// </summary>
   [Fact]
   public async Task CanonicalNamesAreInjective() {
-    const string program = "const a#b: int; const a_b: int; const a.b: int; const a$0023b: int;\n" +
-                           "axiom a#b == 1; axiom a_b == 2; axiom a.b == 3; axiom a$0023b == 4;\n" +
+    const string program = "const a#b: int; const a_b: int; const a.b: int; const a$hb: int; const a$0023b: int;\n" +
+                           "axiom a#b == 1; axiom a_b == 2; axiom a.b == 3; axiom a$hb == 4; axiom a$0023b == 5;\n" +
                            "procedure Q(); implementation Q() { assert {0}; }";
-    await Agree(program.Replace("{0}", "a#b == 1 && a_b == 2 && a.b == 3 && a$0023b == 4"), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", "a#b == 1 && a_b == 2 && a.b == 3 && a$hb == 4 && a$0023b == 5"),
+      VerificationOutcome.Verified);
     await Agree(program.Replace("{0}", "a#b == 2"), VerificationOutcome.Failed);
+    await Agree(program.Replace("{0}", "a$hb == 1"), VerificationOutcome.Failed);
     await Agree(program.Replace("{0}", "a$0023b == 1"), VerificationOutcome.Failed);
+    Assert.Equal("a$hb", B3Names.Encode("a#b"));
+    Assert.Equal("a$sh$0001", B3Names.Encode("a$h\u0001"));
   }
 
   /// <summary>A type, a constant, a function and a local may share a Boogie name: they are distinct symbols.</summary>
@@ -153,16 +165,16 @@ public class B3LoweringTests {
   /// <summary>A B3 program too large for the worker's frame is not proved, and never truncated.</summary>
   [Fact]
   public async Task AProgramOverTheFrameLimitIsUnsupported() {
-    // A chain of 4000 axioms, each relevant through the one before it.
-    var count = 4000;
-    var program = string.Join("\n", Enumerable.Range(0, count).Select(i => $"const k{i}: int;")) + "\n" +
-                  string.Join("\n", Enumerable.Range(0, count - 1).Select(i => $"axiom k{i} == k{i + 1};")) +
-                  "\nprocedure Q(); implementation Q() { assert k0 == k" + (count - 1) + "; }";
-    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    // A chain of four constants whose names are so long that the program, with the axioms relevant to the
+    // check, is larger than the frame. (Native Boogie is not run: the case is only about the frame.)
+    var names = Enumerable.Range(0, 4).Select(i => $"k{i}_" + new string('x', Protocol.MaxFrameBytes / 6)).ToList();
+    var program = string.Join("\n", names.Select(name => $"const {name}: int;")) + "\n" +
+                  string.Join("\n", Enumerable.Range(0, names.Count - 1).Select(i => $"axiom {names[i]} == {names[i + 1]};")) +
+                  $"\nprocedure Q(); implementation Q() {{ assert {names[0]} == {names[^1]}; }}";
     var result = await Verify(program);
     var obligation = Assert.Single(result.Obligations);
     Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains("over the worker's limit of 65536", obligation.Reason);
+    Assert.Contains($"over the worker's limit of {Protocol.MaxFrameBytes}", obligation.Reason);
   }
 
   /// <summary>The B3 program of the first obligation of the program's one implementation.</summary>
@@ -358,11 +370,11 @@ public class B3LoweringTests {
 
   /// <summary>
   /// An expression the lowering does not know fails explicitly, with the construct named: a bitvector literal,
-  /// Boogie's subtype operator, a lambda, a read of a polymorphic map and a quantifier over types.
+  /// Boogie's subtype operator, a lambda over reals, a read of a polymorphic map and a quantifier over types.
   /// </summary>
   [Theory]
   [InlineData("1bv8 == 1bv8", "the literal 1bv8")]
-  [InlineData("(lambda y: int :: y) == (lambda y: int :: y)", "LambdaExpr")]
+  [InlineData("(lambda y: real :: y) == (lambda y: real :: y)", "the type real")]
   [InlineData("pm()[x] == pm()[x]", "the polymorphic map type")]
   [InlineData("(forall<T> y: T :: y == y)", "a quantifier over types")]
   public async Task AnUnknownNodeFailsExplicitly(string condition, string reason) {
@@ -529,6 +541,212 @@ public class B3LoweringTests {
     Assert.Equal(Outcome.Unsupported, obligation.Outcome);
     Assert.Contains("the polymorphic map type", obligation.Reason);
   }
+
+  // M4 (https://github.com/erniecohen/dafny/issues/121): polymorphic functions and axioms, specialized on demand.
+
+  /// <summary>As Dafny's prelude declares boxing, Lit and AtLayer, with a two-parameter identity besides.</summary>
+  private const string Boxes =
+    "type Box; type DT; type LayerType;\n" +
+    "function $Box<T>(T): Box; function $Unbox<T>(Box): T;\n" +
+    "axiom (forall<T> x: T :: { $Box(x) } $Unbox($Box(x)) == x);\n" +
+    "function {:identity} Lit<T>(x: T): T { x }\n" +
+    "axiom (forall<T> x: T :: { $Box(Lit(x)) } $Box(Lit(x)) == Lit($Box(x)));\n" +
+    "function AtLayer<A>([LayerType]A, LayerType): A;\n" +
+    "axiom (forall<A> f: [LayerType]A, ly: LayerType :: { AtLayer(f, ly) } AtLayer(f, ly) == f[ly]);\n" +
+    "function {:identity} Conv<T, U>(x: T): U;\naxiom (forall<T> x: T :: (Conv(x): T) == x);\n" +
+    "procedure Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, mb: [LayerType]Box, l: LayerType);\n" +
+    "implementation Q(i: int, b: bool, d: DT, d2: DT, x: Box, m: [LayerType]int, mb: [LayerType]Box, l: LayerType) { {0} }";
+
+  /// <summary>
+  /// Positive controls: unboxing a box gives back the value at int, bool and a datatype, Lit passes through
+  /// Box, AtLayer reads a map sort at its instance, and boxing is injective at a type.
+  /// </summary>
+  [Theory]
+  [InlineData("assert ($Unbox($Box(i)): int) == i;")]
+  [InlineData("assert ($Unbox($Box(b)): bool) == b;")]
+  [InlineData("assert ($Unbox($Box(d)): DT) == d;")]
+  [InlineData("assert ($Unbox($Box(Lit(i))): int) == i;")]
+  [InlineData("assert $Box(Lit(i)) == Lit($Box(i));")]
+  [InlineData("assert AtLayer(mb, l) == mb[l];")]
+  [InlineData("assume $Box(d) == $Box(d2); assert d == d2;")]
+  [InlineData("assert (Conv(i): int) == i;")]
+  public async Task EachInstanceHasItsLaws(string body) =>
+    await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: the reverse law, which no box has, at int and at a nominal type (at int the cast normal
+  /// form hides it); boxes of different types are neither equal nor
+  /// distinct; a wrong value; an identity at an instance whose types differ is not the identity; and a vacuity
+  /// control with the laws instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert $Box(($Unbox(x): int)) == x;")]
+  [InlineData("assert $Box(($Unbox(x): DT)) == x;")]
+  [InlineData("assert $Box(i) == $Box(b);")]
+  [InlineData("assert $Box(i) != $Box(b);")]
+  [InlineData("assert ($Unbox($Box(i)): int) == i + 1;")]
+  [InlineData("assert (Conv(i): bool);")]
+  [InlineData("assume $Box(d) == x && ($Unbox($Box(i)): int) == i && AtLayer(mb, l) == mb[l]; assert false;")]
+  public async Task NothingBeyondTheInstancesHolds(string body) =>
+    await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>Each instance is a function of its own, named by the function and the sorts of its type arguments.</summary>
+    /// <summary>
+  /// A map over a type variable at int or bool is not modeled: the encoding reads it in the carrier, while the
+  /// same map at the ground type reads ints. So AtLayer at int is outside the fragment.
+  /// </summary>
+  [Fact]
+  public async Task AMapOverATypeVariableAtIntIsUnsupported() {
+    var obligation = Assert.Single((await Verify(Boxes.Replace("{0}", "assert AtLayer(m, l) == m[l];"))).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("the map type [LayerType]A at A := int", obligation.Reason);
+  }
+
+  [Fact]
+  public void InstancesAreNamedBySort() {
+    var lowered = Lowered(Boxes.Replace("{0}", "assert ($Unbox($Box(i)): int) == i && ($Unbox($Box(d)): DT) == d;"));
+    // At int a value of T is in the encoding's carrier, cast from and to the program's ints.
+    Assert.Contains("function I.$sBox$lint$g(G.p0: G.U): T.Box", lowered);
+    Assert.Contains("function I.$sBox$lT$pDT$g(G.p0: T.DT): T.Box", lowered);
+    Assert.Contains("function I.$sUnbox$lint$g(G.p0: T.Box): G.U", lowered);
+    Assert.Contains("G.U2int(I.$sUnbox$lint$g(I.$sBox$lint$g(G.int2U(V.i))))", lowered);
+    Assert.Contains("(G.U2int(G.int2U(G.q0)) == G.q0)", lowered);
+    Assert.DoesNotContain("G.int2U(G.U2int(", lowered);
+    Assert.DoesNotContain("I.$sBox$lbool$g", lowered);
+  }
+
+  /// <summary>
+  /// An axiom over types whose instances keep producing deeper types is not truncated: the obligation is
+  /// unsupported, with the bound it passed. Native Boogie proves it.
+  /// </summary>
+  [Fact]
+  public async Task ExpansiveSpecializationIsUnsupported() {
+    const string program = "type DT; function F<T>(x: T): bool; function Poly<T>(x: T): T;\n" +
+                           "axiom (forall<T> x: T, m: [int]T :: F(x) ==> F(m));\n" +
+                           "procedure Q(d: DT); implementation Q(d: DT) { assume F(d); assert F(d); }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("nested deeper than 8", obligation.Reason);
+  }
+
+  /// <summary>An axiom over types that no instance in use determines is dropped, and the loss recorded.</summary>
+  [Fact]
+  public void AnUndeterminedTypeVariableIsLost() {
+    const string program = "function K(): int; function P<T>(x: T): bool;\n" +
+                           "axiom (forall<T> x: T :: P(x) || K() >= 0);\n" +
+                           "procedure Q(); implementation Q() { assert K() == K(); }";
+    Assert.Contains(Lowering(program).Losses,
+      loss => loss.StartsWith("an axiom over types at input.bpl(2,") && loss.Contains("no instance in use"));
+  }
+
+  // M5 (https://github.com/erniecohen/dafny/issues/121): lambdas, lifted to functions of their captures.
+
+  private const string Lambdas =
+    "function Poly<T>(x: T): T; function f(x: int): int;\n" +
+    "procedure Q(x: int, z: int) returns (m: [int]int, b: [int]bool);\n" +
+    "implementation Q(x: int, z: int) returns (m: [int]int, b: [int]bool) { var k: int; {0} }";
+
+  /// <summary>
+  /// Positive controls: application; a capture read after its local is reassigned; a lambda inside a quantifier
+  /// and a quantifier inside a lambda; a lambda inside a lambda.
+  /// </summary>
+  [Theory]
+  [InlineData("assert (lambda y: int :: y + x)[3] == 3 + x;")]
+  [InlineData("k := x; m := (lambda y: int :: k); k := k + 1; assert m[0] == k - 1;")]
+  [InlineData("assert (forall w: int :: (lambda y: int :: y + w)[1] == 1 + w);")]
+  [InlineData("b := (lambda y: int :: (forall w: int :: w == y ==> f(w) == f(y))); assert b[3];")]
+  [InlineData("assert (lambda y: int :: (lambda v: int :: y + v)[1])[2] == 3;")]
+  [InlineData("assert (lambda y: int :: y)[1] == 1 && (lambda y: bool :: y)[true];")]
+  [InlineData("m := (lambda y: int :: x); assert m == m;")]
+  public async Task ALambdaIsItsBody(string body) =>
+    await Agree(Lambdas.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: equal bodies over different captures are not equal maps; a wrong value; a capture is not
+  /// another variable; and a vacuity control with the lambda's axiom instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert (lambda y: int :: x) == (lambda y: int :: z);")]
+  [InlineData("assert (lambda y: int :: y + x)[3] == 3;")]
+  [InlineData("m := (lambda y: int :: x); assert m[0] == z;")]
+  [InlineData("m := (lambda y: int :: x); assume m[0] == x; assert false;")]
+  public async Task NothingBeyondTheBodyHolds(string body) =>
+    await Agree(Lambdas.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// Each occurrence is a function of its own, over its captures, with the axiom triggered on its application.
+  /// </summary>
+  [Fact]
+  public void EachOccurrenceIsLiftedOverItsCaptures() {
+    var lowered = Lowered(Lambdas.Replace("{0}", "m := (lambda y: int :: x + z); m := (lambda y: int :: x + z); assert m[0] == x + z;"));
+    Assert.Contains("function G.lambda0(G.p0: int, G.p1: int): G.map0", lowered);
+    Assert.Contains("function G.lambda1(G.p0: int, G.p1: int): G.map0", lowered);
+    Assert.Contains("pattern G.select0(G.lambda0(G.q0, G.q1), G.q2) (G.select0(G.lambda0(G.q0, G.q1), G.q2) == (G.q0 + G.q1))", lowered);
+    Assert.Contains("V.m := G.lambda0(V.x, V.z)", lowered);
+  }
+
+  /// <summary>
+  /// Native Boogie merges alpha-equivalent lambdas, so it proves them equal; each occurrence is lifted on its own
+  /// here, so the lowering is the weaker of the two.
+  /// </summary>
+  [Fact]
+  public async Task AlphaEquivalentLambdasAreNotMerged() {
+    var program = Lambdas.Replace("{0}", "assert (lambda y: int :: y) == (lambda y: int :: y);");
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
+  }
+
+  /// <summary>
+  /// Review counterexample (https://github.com/erniecohen/dafny/pull/714): one lambda occurrence inside an axiom
+  /// over types, instantiated at two types, is two functions, each with the body at its own types.
+  /// </summary>
+  [Fact]
+  public async Task ALambdaInAnAxiomOverTypesIsLiftedPerInstance() {
+    // Over two nominal types: at int and bool the program's P(Def(): int) is cast through the carrier, which the
+    // lambda's body is not, so there neither native Boogie nor B3 relates the two.
+    const string program = "type A; type B; function Def<T>(): T; function P<T>(x: T): bool; function H<T>(x: T): [int]bool;\n" +
+                           "axiom (forall<T> x: T :: H(x) == (lambda i: int :: P(Def(): T)));\n" +
+                           "procedure p(a: A, b: B); implementation p(a: A, b: B) {\n" +
+                           "  var c: [int]bool; c := H(a); assume P(Def(): A); assume !P(Def(): B); assert H(b)[0]; }";
+    await Agree(program, VerificationOutcome.Failed);
+    // Its control: at the type whose P holds, the lambda's value follows.
+    await Agree(program.Replace("assert H(b)[0]", "assert H(a)[0]"), VerificationOutcome.Verified);
+  }
+
+
+  /// <summary>
+  /// <c>old</c> inside a lambda is outside the fragment when the program has global variables, whose old state
+  /// no lambda captures yet; without globals it is the identity, as elsewhere.
+  /// </summary>
+  [Fact]
+  public async Task OldInsideALambdaNeedsAProgramWithoutGlobals() {
+    const string check = "assert (lambda y: int :: old(x) + y)[0] == x;";
+    await Agree(Lambdas.Replace("{0}", check), VerificationOutcome.Verified);
+    var withGlobal = "var g: int;\n" + Lambdas.Replace("{0}", check);
+    var obligation = Assert.Single((await Verify(withGlobal)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("old inside a lambda", obligation.Reason);
+  }
+
+  /// <summary>
+  /// Review counterexamples (https://github.com/erniecohen/dafny/pull/713): the arguments encoding has no reverse
+  /// cast <c>Int2U(U2Int(u)) == u</c>, so an instance at int or bool must not route a value of a type variable
+  /// through int or bool, nor let a quantifier over a type variable range over the cast's image only.
+  /// </summary>
+  [Theory]
+  [InlineData("function g<T>(x: T): T; function Q<T>(x: T): bool;\naxiom (forall<T> x: T :: Q(g(x)));\n" +
+              "axiom (forall i: int :: !Q(i));\nprocedure p(); implementation p() { var b: bool; b := Q(0); assert false; }")]
+  [InlineData("function g<T>(x: T): T; function Q<T>(x: T): bool;\naxiom (forall<T> x: T :: Q(g(x)));\n" +
+              "axiom (forall i: bool :: !Q(i));\nprocedure p(); implementation p() { var b: bool; b := Q(true); assert false; }")]
+  [InlineData("type Box; function B<T>(x: T): Box; function F(b: Box): bool;\n" +
+              "axiom (forall<T> b: Box :: F(b) ==> (exists x: T :: B(x) == b));\n" +
+              "procedure p(b1: Box, b2: Box, b3: Box); implementation p(b1: Box, b2: Box, b3: Box) {\n" +
+              "  var c: bool; c := B(true) == b1; assume F(b1) && F(b2) && F(b3); assert b1 == b2 || b1 == b3 || b2 == b3; }")]
+  [InlineData("function g<T>(x: T): T; function Q<T>(x: T): bool;\naxiom (forall<T> x: T :: Q(g(x)));\n" +
+              "axiom (forall i: int :: !Q(i));\nprocedure p(); implementation p() { var b: bool; var c: int; c := g(0); b := Q(0); assert false; }")]
+  public async Task AnInstanceAtIntOrBoolHasNoReverseCast(string program) =>
+    await Agree(program, VerificationOutcome.Failed);
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {

@@ -53,6 +53,7 @@ public sealed class B3Lowering {
   private readonly Implementation implementation;
   private readonly IReadOnlyList<Axiom> axioms;
   private readonly HashSet<Function> identities;
+  private readonly bool hasGlobals;
   private readonly ReturnCmd fallOffReturn;
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
@@ -63,6 +64,7 @@ public sealed class B3Lowering {
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
     identities = ProvenIdentities(program, axioms);
+    hasGlobals = program.GlobalVariables.Any();
     fallOffReturn = new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok);
     if (implementation.StructuredStmts == null) {
       Unsupported = "the implementation has no structured body";
@@ -103,6 +105,10 @@ public sealed class B3Lowering {
     }
     var text = new StringBuilder();
     var included = emitter.Symbols.IncludeAxioms(axioms);
+    // Specialization that does not reach a fixpoint within the bounds is never truncated.
+    if (emitter.Symbols.Overflow is { } overflow) {
+      return new B3LoweredObligation(null, overflow, emitter.Symbols.Losses);
+    }
     foreach (var declaration in emitter.Symbols.TypeDeclarations) { text.AppendLine(declaration); }
     foreach (var declaration in emitter.Symbols.Declarations) { text.AppendLine(declaration); }
     foreach (var axiom in included) { text.AppendLine(axiom); }
@@ -150,12 +156,20 @@ public sealed class B3Lowering {
   /// Sorts, functions and constants, declared on demand under their canonical names (<see cref="B3Names"/>),
   /// and the axioms that are relevant to them.
   /// </summary>
-  internal sealed class Symbols(IReadOnlySet<Function> identities) {
+  internal sealed class Symbols(IReadOnlySet<Function> identities, bool hasGlobals) {
     public IReadOnlySet<Function> Identities => identities;
+
+    /// <summary>Whether the Boogie program declares a global variable (see <see cref="ExprLowering"/>'s lambdas).</summary>
+    public bool HasGlobals => hasGlobals;
+    private readonly Dictionary<(LambdaExpr, string), string> lifted = new();
+    private int lambdas;
     private readonly Dictionary<Declaration, string?> names = new();
     private readonly List<string> typeDeclarations = [];
     private readonly HashSet<string> sorts = [];
     private readonly Dictionary<string, MapSort> maps = new();
+    private readonly Dictionary<(Function, string), (string? Name, string? Why)> instanceNames = new();
+    private readonly Dictionary<Function, List<IReadOnlyList<Microsoft.Boogie.Type>>> instances = new();
+    private readonly HashSet<(Axiom, string)> instantiated = [];
     private readonly List<string> declarations = [];
     private readonly HashSet<Declaration> used = [];
     private readonly Dictionary<Declaration, string> unmodeled = new();
@@ -180,6 +194,52 @@ public sealed class B3Lowering {
     public string NewBound() => B3Names.Generated("q", bound++);
 
     /// <summary>
+    /// Lowers a closed declaration (an axiom, a function body, a map sort's axioms), numbering its bound
+    /// variables from zero: they need only be distinct within it. The numbering of whatever is being lowered
+    /// around it resumes afterwards.
+    /// </summary>
+    public T Closed<T>(Func<T> lower) {
+      var saved = bound;
+      bound = 0;
+      try {
+        return lower();
+      } finally {
+        bound = saved;
+      }
+    }
+
+    /// <summary>
+    /// The lifted function of a lambda occurrence at the given types (<paramref name="typeKey"/>, the ground sorts
+    /// of the type variables bound where it occurs) and capture and map sorts, declared on first use by
+    /// <paramref name="declare"/>, which returns the function's declaration and axiom, or null with the lowering
+    /// failure recorded. Each occurrence is lifted on its own; the same occurrence lowered again at the same
+    /// types and sorts (an axiom or a function body met twice) reuses its function.
+    /// </summary>
+    public string? Lift(LambdaExpr lambda, string typeKey, IReadOnlyList<string> captureSorts, MapSort map,
+      Func<string, IReadOnlyList<string>?> declare) {
+      // The body is lowered at the types bound where the occurrence is (an axiom over types, an instance), so
+      // their ground sorts are part of the key: one occurrence at two types is two functions.
+      var key = (lambda, typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")");
+      if (lifted.TryGetValue(key, out var known)) { return known; }
+      // Numbered when allocated: a lambda inside this one is lifted while this one is.
+      var name = B3Names.Generated("lambda", lambdas++);
+      var lines = Closed(() => declare(name));
+      if (lines == null) { return null; }
+      lifted[key] = name;
+      declarations.AddRange(lines);
+      return name;
+    }
+
+    /// <summary>The most instances of polymorphic functions one program may have.</summary>
+    public const int MaxInstances = 1000;
+
+    /// <summary>The deepest type argument an instance may have.</summary>
+    public const int MaxTypeDepth = 8;
+
+    /// <summary>Why specialization did not reach a fixpoint within the bounds, or null.</summary>
+    public string? Overflow { get; private set; }
+
+    /// <summary>
     /// The B3 type of a Boogie type, or null when the type is not modeled. <c>int</c> and <c>bool</c> are
     /// B3's own. Every other modeled type is a type constructor of arity zero, after the expansion of type
     /// synonyms, and becomes a B3 <c>type</c> of its own, declared on first use: an uninterpreted, nonempty
@@ -201,6 +261,10 @@ public sealed class B3Lowering {
       if (expanded.IsInt) { return "int"; }
       if (expanded.IsBool) { return "bool"; }
       if (expanded is MapType) { return Map(expanded, out why)?.Sort; }
+      if (expanded is TypeVariable variable) {
+        why = $"the undetermined type variable {variable.Name}";
+        return null;
+      }
       if (expanded is not CtorType { Arguments.Count: 0, Decl: { } decl }) {
         why = $"the type {type}, which is not modeled";
         return null;
@@ -216,6 +280,84 @@ public sealed class B3Lowering {
       var name = B3Names.Type(decl.Name);
       if (sorts.Add(name)) { typeDeclarations.Add($"type {name}"); }
       return name;
+    }
+
+    /// <summary>The sort of the encoding's carrier <c>U</c>, where an instance holds a value of a type variable at int or bool.</summary>
+    public const string CarrierSort = "G.U";
+    private bool carrierDeclared;
+
+    /// <summary>
+    /// Declares the carrier <c>U</c> and the casts between it and int and bool, with the one law the pinned
+    /// arguments encoding gives them, the left inverse <c>U2Int(Int2U(n)) == n</c>. Not the reverse cast
+    /// <c>Int2U(U2Int(u)) == u</c>, which the encoding deliberately omits: it would make every value of U an int.
+    /// </summary>
+    private void DeclareCarrier() {
+      if (carrierDeclared) { return; }
+      carrierDeclared = true;
+      typeDeclarations.Add($"type {CarrierSort}");
+      foreach (var native in new[] { "int", "bool" }) {
+        var (toU, fromU) = Casts(native);
+        typeDeclarations.Add($"function {toU}({B3Names.Generated("p", 0)}: {native}): {CarrierSort}");
+        typeDeclarations.Add($"function {fromU}({B3Names.Generated("p", 0)}: {CarrierSort}): {native}");
+        Closed(() => {
+          var x = NewBound();
+          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");
+          return true;
+        });
+      }
+    }
+
+    private static (string ToU, string FromU) Casts(string native) => ($"G.{native}2U", $"G.U2{native}");
+
+    /// <summary>
+    /// The sort of a type as declared in a polymorphic declaration, at the given (ground) values of its type
+    /// variables. In the pinned arguments encoding a value of a type variable is a value of the carrier U, also
+    /// where the variable stands for int or bool: there the sort is <see cref="CarrierSort"/>, never int or bool,
+    /// whose casts from U are not invertible. Elsewhere it is the sort of the ground type. A map type with a
+    /// type variable at int or bool among its components is not modeled: the encoding reads it as U while the
+    /// same map at the ground type reads int or bool, and the lowering has one map sort per signature.
+    /// </summary>
+    public string? CarriedSort(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types,
+      out string? why) {
+      why = null;
+      var expanded = Expand(type);
+      if (expanded is TypeVariable variable && types.TryGetValue(variable, out var ground)) {
+        if (IsCast(ground)) {
+          DeclareCarrier();
+          return CarrierSort;
+        }
+        return Sort(ground, out why);
+      }
+      if (CastVariable(expanded, types) is { } inMap) {
+        why = $"the map type {type} at {inMap.Name} := {types[inMap]}, which is not modeled";
+        return null;
+      }
+      return Sort(Ground(type, types), out why);
+    }
+
+    private static bool IsCast(Microsoft.Boogie.Type type) => Expand(type) is { IsInt: true } or { IsBool: true };
+
+    /// <summary>A type variable at int or bool among the components of a map type, maps nested in it included.</summary>
+    private static TypeVariable? CastVariable(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types) {
+      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }
+      foreach (var component in map.Arguments.Append(map.Result)) {
+        if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) && IsCast(ground)) {
+          return variable;
+        }
+        if (CastVariable(component, types) is { } nested) { return nested; }
+      }
+      return null;
+    }
+
+    /// <summary>
+    /// A value of one sort where the other is expected: the same, or cast between int or bool and the carrier,
+    /// as the pinned encoding casts at a call (<c>Int2U(U2Int(t))</c> for an int at a U position); null otherwise.
+    /// </summary>
+    public static string? Cast(string value, string from, string to) {
+      if (from == to) { return value; }
+      if (to == CarrierSort && from is "int" or "bool") { return $"{Casts(from).ToU}({value})"; }
+      if (from == CarrierSort && to is "int" or "bool") { return $"{Casts(to).FromU}({value})"; }
+      return null;
     }
 
     /// <summary>
@@ -256,7 +398,10 @@ public sealed class B3Lowering {
       var declared = new MapSort(B3Names.Generated("map", index), B3Names.Generated("select", index),
         B3Names.Generated("store", index));
       maps[key] = declared;
-      DeclareMap(declared, indexes, result);
+      Closed(() => {
+        DeclareMap(declared, indexes, result);
+        return true;
+      });
       return declared;
     }
 
@@ -312,47 +457,94 @@ public sealed class B3Lowering {
       return name;
     }
 
-    public string? Function(Function function) {
-      if (names.TryGetValue(function, out var known)) { return known; }
-      string? why = null;
-      var types = function.InParams.Select(p => Sort(p.TypedIdent.Type, out var w) ?? Fail(w)).ToList();
-      var result = Sort(function.OutParams[0].TypedIdent.Type, out var resultWhy) ?? Fail(resultWhy);
+    /// <summary>
+    /// The B3 name of a function at the given (ground) type arguments, declared on first use, or null with the
+    /// reason. A monomorphic function keeps its own name; each instance of a polymorphic one is a function of
+    /// its own (<see cref="B3Names.Instance"/>), its formals, result and body specialized at the type arguments.
+    /// That only reads the Boogie function at those types: in the arguments encoding a type argument is an
+    /// ordinary argument, a type code, so an instance is the Boogie function with that argument fixed.
+    /// </summary>
+    public string? Function(Function function, IReadOnlyList<Microsoft.Boogie.Type> typeArguments, out string? why) {
+      why = null;
+      var typeSorts = new List<string>();
+      foreach (var argument in typeArguments) {
+        if (Sort(argument, out var argumentWhy) is not { } sort) {
+          why = $"the function {function.Name} at the type argument {argument}: {argumentWhy}";
+          return null;
+        }
+        typeSorts.Add(sort);
+      }
+      var key = (function, string.Join(",", typeSorts));
+      if (instanceNames.TryGetValue(key, out var known)) {
+        why = known.Why;
+        return known.Name;
+      }
+      if (typeArguments.Count != 0) {
+        if (typeArguments.Max(Depth) > MaxTypeDepth) {
+          Overflow ??= $"specializing {function.Name} needs a type argument nested deeper than {MaxTypeDepth}";
+        }
+        if (instances.Values.Sum(list => list.Count) >= MaxInstances) {
+          Overflow ??= $"specialization needs more than {MaxInstances} instances of polymorphic functions";
+        }
+        if (Overflow != null) {
+          why = Overflow;
+          return null;
+        }
+      }
+      var types = new Dictionary<TypeVariable, Microsoft.Boogie.Type>();
+      for (var i = 0; i < function.TypeParameters.Count; i++) { types[function.TypeParameters[i]] = typeArguments[i]; }
+      string? failure = null;
+      var formalTypes = function.InParams.Select(p => CarriedSort(p.TypedIdent.Type, types, out var w) ?? Fail(w)).ToList();
+      var result = CarriedSort(function.OutParams[0].TypedIdent.Type, types, out var resultWhy) ?? Fail(resultWhy);
       // A builtin interpretation, or any other rejected attribute, leaves the function out: as uninterpreted
       // it would lose its meaning silently.
-      if (function.TypeParameters.Count != 0) { why = "it is polymorphic"; }
-      why ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;
-      if (why != null || result == null || types.Any(t => t == null)) {
-        names[function] = null;
-        unmodeled[function] = $"the function {function.Name}: {why}";
+      failure ??= B3Attributes.Rejection(function.Attributes) is { } rejected ? $"it carries {rejected}" : null;
+      if (failure != null || result == null || formalTypes.Any(t => t == null)) {
+        why = $"the function {function.Name}: {failure}";
+        instanceNames[key] = (null, why);
         return null;
       }
-      var name = B3Names.Function(function.Name);
-      names[function] = name;
+      var name = typeArguments.Count == 0 ? B3Names.Function(function.Name) : B3Names.Instance(function.Name, typeSorts);
+      instanceNames[key] = (name, null);
       used.Add(function);
+      if (typeArguments.Count != 0) {
+        if (!instances.TryGetValue(function, out var list)) { instances[function] = list = []; }
+        list.Add(typeArguments);
+      }
       var environment = new Dictionary<Variable, string>();
       var formals = new List<string>();
       for (var i = 0; i < function.InParams.Count; i++) {
         var formal = B3Names.Generated("p", i);
         environment[function.InParams[i]] = formal;
-        formals.Add($"{formal}: {types[i]}");
+        formals.Add($"{formal}: {formalTypes[i]}");
       }
       var header = $"function {name}({string.Join(", ", formals)}): {result}";
       // A definition the fragment cannot express is dropped: the function is then uninterpreted, which
       // only weakens what the solver may use.
       string? body = null;
       if (function.Body != null) {
-        var lowering = new ExprLowering(this, environment);
-        body = lowering.Lower(function.Body);
+        var lowering = new ExprLowering(this, environment, types);
+        body = Closed(() => lowering.Lower(function.Body));
         if (body == null) { Lose($"the definition of {function.Name}", function.tok, lowering.Failure ?? "an expression outside the fragment"); }
       }
       declarations.Add(body == null ? header : $"{header} {{ {body} }}");
       return name;
 
       string? Fail(string? reason) {
-        why ??= reason;
+        failure ??= reason;
         return null;
       }
     }
+
+    /// <summary>A type with the type variables of <paramref name="types"/> replaced by their values.</summary>
+    public static Microsoft.Boogie.Type Ground(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types) =>
+      types.Count == 0 ? type : Expand(type).Substitute(types.ToDictionary(pair => pair.Key, pair => pair.Value));
+
+    private static int Depth(Microsoft.Boogie.Type type) => Expand(type) switch {
+      CtorType ctor => 1 + ctor.Arguments.Select(Depth).DefaultIfEmpty(0).Max(),
+      MapType map => 1 + map.Arguments.Append(map.Result).Select(Depth).Max(),
+      _ => 1
+    };
 
     /// <summary>
     /// The axioms relevant to the symbols in use, to a fixpoint, each lowered whole: an axiom the fragment
@@ -365,19 +557,42 @@ public sealed class B3Lowering {
     public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates) {
       var included = new List<string>();
       var done = new HashSet<Axiom>();
+      var polymorphic = new HashSet<Axiom>();
       bool changed;
       do {
         changed = false;
         foreach (var axiom in candidates) {
+          if (Overflow != null) { return included; }
           if (done.Contains(axiom)) { continue; }
           if (!Relevant(axiom)) { continue; }
-          done.Add(axiom);
           if (B3Attributes.Rejection(axiom.Attributes) is { } rejected) {
+            done.Add(axiom);
             Lose("an axiom", axiom.tok, $"it carries {rejected}");
             continue;
           }
+          if (axiom.Expr is ForallExpr { TypeParameters.Count: > 0 } overTypes) {
+            // Instantiated again whenever new instances come into use, at the types they determine.
+            polymorphic.Add(axiom);
+            foreach (var (key, types) in Instantiations(overTypes)) {
+              if (!instantiated.Add((axiom, key))) { continue; }
+              if (instantiated.Count > MaxInstances) {
+                Overflow ??= $"specialization needs more than {MaxInstances} instances of axioms over types";
+                return included;
+              }
+              var instance = new ExprLowering(this, new Dictionary<Variable, string>(), types, typeBinder: overTypes);
+              var loweredInstance = Closed(() => instance.Lower(overTypes));
+              if (loweredInstance == null) {
+                Lose($"an axiom at the types {key}", axiom.tok, instance.Failure ?? "an expression outside the fragment");
+                continue;
+              }
+              included.Add($"axiom {loweredInstance}");
+              changed = true;
+            }
+            continue;
+          }
+          done.Add(axiom);
           var lowering = new ExprLowering(this, new Dictionary<Variable, string>());
-          var lowered = lowering.Lower(axiom.Expr);
+          var lowered = Closed(() => lowering.Lower(axiom.Expr));
           if (lowered == null) {
             Lose("an axiom", axiom.tok, lowering.Failure ?? "an expression outside the fragment");
             continue;
@@ -386,7 +601,68 @@ public sealed class B3Lowering {
           changed = true;
         }
       } while (changed);
+      foreach (var axiom in polymorphic.Where(axiom => !instantiated.Any(pair => pair.Item1 == axiom))) {
+        Lose("an axiom over types", axiom.tok, "no instance in use determines its type variables");
+      }
       return included;
+    }
+
+    /// <summary>
+    /// The ground instantiations of an axiom's type variables that the instances in use determine: each call of
+    /// a polymorphic function in the axiom is matched against each instance of that function in use, and each
+    /// type variable takes every type a match gives it. A variable no match determines leaves the axiom without
+    /// an instance. The key is the instantiation's sorts, in the order of the type variables.
+    /// </summary>
+    private List<(string Key, Dictionary<TypeVariable, Microsoft.Boogie.Type> Types)> Instantiations(QuantifierExpr overTypes) {
+      var variables = overTypes.TypeParameters;
+      var candidates = variables.ToDictionary(variable => variable, _ => new List<Microsoft.Boogie.Type>());
+      foreach (var call in PolymorphicCalls.Collect(overTypes)) {
+        var function = ((FunctionCall)call.Fun).Func;
+        if (!instances.TryGetValue(function, out var inUse)) { continue; }
+        var pattern = function.TypeParameters.Select(parameter => call.TypeParameters[parameter]).ToList();
+        foreach (var instance in inUse.ToList()) {
+          var binding = new Dictionary<TypeVariable, Microsoft.Boogie.Type>();
+          if (!pattern.Zip(instance).All(pair => Match(pair.First, pair.Second, binding, variables))) { continue; }
+          foreach (var (variable, type) in binding) {
+            if (!candidates[variable].Any(known => known.Equals(type))) { candidates[variable].Add(type); }
+          }
+        }
+      }
+      var result = new List<(string, Dictionary<TypeVariable, Microsoft.Boogie.Type>)>();
+      if (candidates.Values.Any(list => list.Count == 0)) { return result; }
+      IEnumerable<Dictionary<TypeVariable, Microsoft.Boogie.Type>> product = [new()];
+      foreach (var variable in variables) {
+        product = product.SelectMany(partial => candidates[variable].Select(type =>
+          new Dictionary<TypeVariable, Microsoft.Boogie.Type>(partial) { [variable] = type }));
+      }
+      foreach (var types in product) {
+        var sorts = variables.Select(variable => Sort(types[variable])).ToList();
+        if (sorts.Any(sort => sort == null)) { continue; }
+        result.Add((string.Join(",", sorts), types));
+      }
+      return result;
+    }
+
+    /// <summary>Matches a type over <paramref name="variables"/> against a ground type, extending the binding.</summary>
+    private static bool Match(Microsoft.Boogie.Type pattern, Microsoft.Boogie.Type actual,
+      Dictionary<TypeVariable, Microsoft.Boogie.Type> binding, List<TypeVariable> variables) {
+      pattern = Expand(pattern);
+      actual = Expand(actual);
+      if (pattern is TypeVariable variable && variables.Contains(variable)) {
+        if (binding.TryGetValue(variable, out var bound)) { return bound.Equals(actual); }
+        binding[variable] = actual;
+        return true;
+      }
+      return pattern switch {
+        CtorType ctor => actual is CtorType other && other.Decl == ctor.Decl &&
+                         other.Arguments.Count == ctor.Arguments.Count &&
+                         ctor.Arguments.Zip(other.Arguments).All(pair => Match(pair.First, pair.Second, binding, variables)),
+        MapType map => actual is MapType other && map.TypeParameters.Count == 0 && other.TypeParameters.Count == 0 &&
+                       other.Arguments.Count == map.Arguments.Count &&
+                       map.Arguments.Append(map.Result).Zip(other.Arguments.Append(other.Result))
+                         .All(pair => Match(pair.First, pair.Second, binding, variables)),
+        _ => pattern.Equals(actual)
+      };
     }
 
     private bool Relevant(Axiom axiom) {
@@ -403,6 +679,90 @@ public sealed class B3Lowering {
         return triggers.Any(symbols => symbols.All(used.Contains));
       }
       return SymbolCollector.Collect(axiom.Expr).Any(used.Contains);
+    }
+  }
+
+  /// <summary>The variables a lambda captures, and whether an expression contains <c>old</c>.</summary>
+  private static class Captures {
+    /// <summary>The variables free in the lambda, other than globals, in the order they first occur.</summary>
+    public static List<Variable> Of(LambdaExpr lambda) {
+      var result = new List<Variable>();
+      Walk(lambda.Body, [.. lambda.Dummies], result);
+      return result;
+    }
+
+    private static void Walk(Expr? expr, HashSet<Variable> bound, List<Variable> result) {
+      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return; }
+      switch (expr) {
+        case IdentifierExpr { Decl: Variable variable and not Constant and not GlobalVariable }:
+          if (!bound.Contains(variable) && !result.Contains(variable)) { result.Add(variable); }
+          break;
+        case NAryExpr nary:
+          foreach (var arg in nary.Args) { Walk(arg, bound, result); }
+          break;
+        case OldExpr old:
+          Walk(old.Expr, bound, result);
+          break;
+        case BinderExpr binder:
+          var inner = new HashSet<Variable>(bound);
+          inner.UnionWith(binder.Dummies);
+          if (binder is QuantifierExpr quantifier) {
+            for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
+              foreach (var term in trigger.Tr) { Walk(term, inner, result); }
+            }
+          }
+          Walk(binder.Body, inner, result);
+          break;
+        case LetExpr let:
+          foreach (var rhs in let.Rhss) { Walk(rhs, bound, result); }
+          var letBound = new HashSet<Variable>(bound);
+          letBound.UnionWith(let.Dummies);
+          Walk(let.Body, letBound, result);
+          break;
+      }
+    }
+
+    public static bool ContainsOld(Expr? expr) => RuntimeHelpers.TryEnsureSufficientExecutionStack() ? expr switch {
+      OldExpr => true,
+      NAryExpr nary => nary.Args.Any(ContainsOld),
+      BinderExpr binder => ContainsOld(binder.Body),
+      LetExpr let => let.Rhss.Any(ContainsOld) || ContainsOld(let.Body),
+      _ => false
+    } : true;
+  }
+
+  /// <summary>The calls of polymorphic functions in an expression, triggers included.</summary>
+  private static class PolymorphicCalls {
+    public static List<NAryExpr> Collect(Expr expr) {
+      var calls = new List<NAryExpr>();
+      Walk(expr, calls);
+      return calls;
+    }
+
+    private static void Walk(Expr? expr, List<NAryExpr> calls) {
+      if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return; }
+      switch (expr) {
+        case NAryExpr nary:
+          if (nary.Fun is FunctionCall { Func.TypeParameters.Count: > 0 }) { calls.Add(nary); }
+          foreach (var arg in nary.Args) { Walk(arg, calls); }
+          break;
+        case OldExpr old:
+          Walk(old.Expr, calls);
+          break;
+        case QuantifierExpr quantifier:
+          for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
+            foreach (var term in trigger.Tr) { Walk(term, calls); }
+          }
+          Walk(quantifier.Body, calls);
+          break;
+        case LambdaExpr lambda:
+          Walk(lambda.Body, calls);
+          break;
+        case LetExpr let:
+          foreach (var rhs in let.Rhss) { Walk(rhs, calls); }
+          Walk(let.Body, calls);
+          break;
+      }
     }
   }
 
@@ -441,6 +801,9 @@ public sealed class B3Lowering {
           }
           WalkTriggers(quantifier.Body, result);
           break;
+        case LambdaExpr lambda:
+          WalkTriggers(lambda.Body, result);
+          break;
         case LetExpr let:
           foreach (var rhs in let.Rhss) { WalkTriggers(rhs, result); }
           WalkTriggers(let.Body, result);
@@ -468,6 +831,9 @@ public sealed class B3Lowering {
             foreach (var term in trigger.Tr) { Walk(term, symbols); }
           }
           break;
+        case LambdaExpr lambda:
+          Walk(lambda.Body, symbols);
+          break;
         case LetExpr let:
           foreach (var rhs in let.Rhss) { Walk(rhs, symbols); }
           Walk(let.Body, symbols);
@@ -481,9 +847,21 @@ public sealed class B3Lowering {
   /// outside the fragment; <see cref="Failure"/> then says why, for the first part that could not be
   /// lowered. Nested binders share their root's <see cref="Failure"/>.
   /// </summary>
-  internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment, ExprLowering? root = null) {
+  internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment,
+    IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type>? types = null, ExprLowering? root = null,
+    QuantifierExpr? typeBinder = null) {
     private string? failure;
     private ExprLowering Root => root ?? this;
+    private readonly IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types =
+      types ?? new Dictionary<TypeVariable, Microsoft.Boogie.Type>();
+
+    /// <summary>The B3 sort of a type under this lowering's type arguments.</summary>
+    private string? SortOf(Microsoft.Boogie.Type? type, out string? why) {
+      why = null;
+      return type == null ? symbols.Sort(type, out why) : symbols.CarriedSort(type, this.types, out why);
+    }
+
+    private string? SortOf(Microsoft.Boogie.Type? type) => SortOf(type, out _);
 
     /// <summary>Why the last expression that could not be lowered is outside the fragment.</summary>
     public string? Failure => Root.failure;
@@ -511,7 +889,7 @@ public sealed class B3Lowering {
           return Fail($"the global variable {global.Name}");
         case IdentifierExpr { Decl: { } variable }:
           return environment.GetValueOrDefault(variable) ?? Fail(
-            symbols.Sort(variable.TypedIdent.Type, out var why) == null ? $"the variable {variable.Name}: {why}"
+            SortOf(variable.TypedIdent.Type, out var why) == null ? $"the variable {variable.Name}: {why}"
             : B3Attributes.Rejection(variable.Attributes) is { } rejected ? $"the variable {variable.Name}: it carries {rejected}"
             : $"the variable {variable.Name}, which is not modeled here");
         case OldExpr old:
@@ -523,6 +901,8 @@ public sealed class B3Lowering {
           return LowerQuantifier(quantifier);
         case LetExpr let:
           return LowerLet(let);
+        case LambdaExpr lambda:
+          return LowerLambda(lambda);
         default:
           return Fail($"an expression of the unsupported kind {expr.GetType().Name}");
       }
@@ -552,14 +932,14 @@ public sealed class B3Lowering {
           // Over the modeled sorts, arithmetic and ordering apply to int only, and Boogie's type checker
           // keeps them there; real and bitvector operands never get this far.
           if (op is "+" or "-" or "*" or "div" or "mod" or "<" or "<=" or ">" or ">=" &&
-              symbols.Sort(nary.Args[0].Type) != "int") {
+              SortOf(nary.Args[0].Type) != "int") {
             return Fail($"the operator {binary.FunctionName} over {nary.Args[0].Type}");
           }
           return $"({args[0]} {op} {args[1]})";
         case UnaryOperator unary:
           return unary.Op switch {
             UnaryOperator.Opcode.Not => $"(! {args[0]})",
-            UnaryOperator.Opcode.Neg when symbols.Sort(nary.Args[0].Type) == "int" => $"(- {args[0]})",
+            UnaryOperator.Opcode.Neg when SortOf(nary.Args[0].Type) == "int" => $"(- {args[0]})",
             _ => Fail($"the operator {unary.FunctionName} over {nary.Args[0].Type}")
           };
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
@@ -567,43 +947,72 @@ public sealed class B3Lowering {
           // argument; the defining axiom is an assumption of the Boogie program in any case.
           return args[0];
         case FunctionCall { Func: { } function }:
-          return symbols.Function(function) is { } name ? $"{name}({string.Join(", ", args)})"
-            : Fail(symbols.WhyUnmodeled(function));
+          var typeArguments = function.TypeParameters
+            .Select(parameter => Symbols.Ground(nary.TypeParameters[parameter], types)).ToList();
+          if (symbols.Function(function, typeArguments, out var functionWhy) is not { } name) {
+            return Fail(functionWhy ?? $"the function {function.Name}");
+          }
+          // Each argument and the result cross between the caller's sorts and the instance's, where a value of
+          // the function's type variable at int or bool is in the carrier: cast there, as the encoding does.
+          var instanceTypes = new Dictionary<TypeVariable, Microsoft.Boogie.Type>();
+          for (var i = 0; i < function.TypeParameters.Count; i++) { instanceTypes[function.TypeParameters[i]] = typeArguments[i]; }
+          var passed = new List<string>();
+          for (var i = 0; i < args.Count; i++) {
+            if (symbols.CarriedSort(function.InParams[i].TypedIdent.Type, instanceTypes, out _) is not { } formal ||
+                SortOf(nary.Args[i].Type) is not { } actual || Symbols.Cast(args[i]!, actual, formal) is not { } cast) {
+              return Fail($"an argument of {function.Name} at the types {string.Join(", ", typeArguments)}");
+            }
+            passed.Add(cast);
+          }
+          var call = $"{name}({string.Join(", ", passed)})";
+          return symbols.CarriedSort(function.OutParams[0].TypedIdent.Type, instanceTypes, out _) is { } returned &&
+                 SortOf(nary.Type) is { } expected && Symbols.Cast(call, returned, expected) is { } value
+            ? value : Fail($"the result of {function.Name} at the types {string.Join(", ", typeArguments)}");
         case MapSelect or MapStore:
-          if (symbols.Map(nary.Args[0].Type, out var mapWhy) is not { } map) { return Fail(mapWhy!); }
+          if (nary.Args[0].Type is { } carried && SortOf(carried, out var carriedWhy) == null) { return Fail(carriedWhy!); }
+          if (symbols.Map(nary.Args[0].Type is { } mapType ? Symbols.Ground(mapType, types) : null, out var mapWhy) is not { } map) {
+            return Fail(mapWhy!);
+          }
           return $"{(nary.Fun is MapSelect ? map.Select : map.Store)}({string.Join(", ", args)})";
         case IfThenElse:
           return $"(if {args[0]} {args[1]} else {args[2]})";
         case TypeCoercion coercion:
           // A coercion only annotates a type; it is the identity where both sides are the same modeled sort.
-          return symbols.Sort(coercion.Type) is { } sort && sort == symbols.Sort(nary.Args[0].Type) ? args[0]
+          return SortOf(coercion.Type) is { } sort && sort == SortOf(nary.Args[0].Type) ? args[0]
             : Fail($"a coercion from {nary.Args[0].Type} to {coercion.Type}");
         default:
           return Fail($"the operator {nary.Fun.FunctionName}");
       }
     }
 
+    /// <summary>
+    /// Whether a call is its argument: the program defines the function as the identity, and at this instance
+    /// the call and its argument have the same sort.
+    /// </summary>
     private bool IsIdentity(Function function, NAryExpr call) {
       return call.Args.Count == 1 && symbols.Identities.Contains(function) &&
-             call.Type != null && call.Args[0].Type != null && call.Type.Equals(call.Args[0].Type);
+             SortOf(call.Type) is { } sort && sort == SortOf(call.Args[0].Type);
     }
 
     private string? LowerQuantifier(QuantifierExpr quantifier) {
       if (quantifier is not (ForallExpr or ExistsExpr)) {
         return Fail($"a {quantifier.GetType().Name}");
       }
-      if (quantifier.TypeParameters.Count != 0) { return Fail("a quantifier over types"); }
+      // Only an axiom's own top-level quantifier may bind types: the axiom is instantiated at ground types.
+      if (quantifier.TypeParameters.Count != 0 && !ReferenceEquals(quantifier, typeBinder)) {
+        return Fail("a quantifier over types outside a top-level axiom");
+      }
       if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected) { return Fail($"a quantifier with {rejected}"); }
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<string>();
       foreach (var dummy in quantifier.Dummies) {
-        var type = symbols.Sort(dummy.TypedIdent.Type, out var why);
+        var type = SortOf(dummy.TypedIdent.Type, out var why);
         if (type == null) { return Fail($"the bound variable {dummy.Name}: {why}"); }
         var name = symbols.NewBound();
         inner[dummy] = name;
         bindings.Add($"{name}: {type}");
       }
-      var body = new ExprLowering(symbols, inner, Root).Lower(quantifier.Body);
+      var body = new ExprLowering(symbols, inner, types, Root).Lower(quantifier.Body);
       if (body == null) { return null; }
       var patterns = new StringBuilder();
       for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
@@ -611,7 +1020,7 @@ public sealed class B3Lowering {
         if (!trigger.Pos) { continue; }
         // Each trigger is one multi-term pattern, kept whole or dropped whole: a pattern only steers
         // instantiation, so one the fragment cannot express is dropped, and that is no failure.
-        var patternLowering = new ExprLowering(symbols, inner);
+        var patternLowering = new ExprLowering(symbols, inner, types);
         var terms = trigger.Tr.Select(patternLowering.Lower).ToList();
         if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
       }
@@ -619,12 +1028,82 @@ public sealed class B3Lowering {
       return $"({kind} {string.Join(", ", bindings)}{patterns} {body})";
     }
 
+    /// <summary>
+    /// A lambda is lifted: a fresh function <c>L</c> over the variables it captures, in the order they first occur,
+    /// whose value is the map, defined by <c>forall caps, args :: {L(caps)[args]} L(caps)[args] == body</c>, the
+    /// axiom Boogie's own lifting gives it. The body is lowered over the axiom's bound variables, never the
+    /// enclosing scope's names, so substitution cannot capture. A call of <c>L</c> at the captures' current values
+    /// is the lambda's value. <c>old</c> inside a lambda is outside the fragment in a program with global
+    /// variables, whose old state no lambda captures yet.
+    /// </summary>
+    private string? LowerLambda(LambdaExpr lambda) {
+      if (lambda.TypeParameters.Count != 0) { return Fail("a polymorphic lambda"); }
+      if (B3Attributes.Rejection(lambda.Attributes) is { } rejected) { return Fail($"a lambda with {rejected}"); }
+      if (symbols.HasGlobals && Captures.ContainsOld(lambda.Body)) {
+        return Fail("old inside a lambda, in a program with global variables");
+      }
+      // A lambda whose map type has a type variable at int or bool among its components is not modeled.
+      if (lambda.Type is { } carried && SortOf(carried, out var carriedWhy) == null) { return Fail(carriedWhy!); }
+      if (symbols.Map(lambda.Type is { } lambdaType ? Symbols.Ground(lambdaType, types) : null, out var mapWhy) is not { } map) {
+        return Fail(mapWhy!);
+      }
+      var captures = Captures.Of(lambda);
+      var arguments = new List<string>();
+      var captureSorts = new List<string>();
+      foreach (var capture in captures) {
+        if (environment.GetValueOrDefault(capture) is not { } current) {
+          return Fail($"the variable {capture.Name}, which is not modeled here");
+        }
+        if (SortOf(capture.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the variable {capture.Name}: {why}"); }
+        arguments.Add(current);
+        captureSorts.Add(sort);
+      }
+      var argumentSorts = new List<string>();
+      foreach (var dummy in lambda.Dummies) {
+        if (SortOf(dummy.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the bound variable {dummy.Name}: {why}"); }
+        argumentSorts.Add(sort);
+      }
+      // The ground types bound where the lambda is, by name in a fixed order; their sorts distinguish int from
+      // bool, which share the carrier.
+      var typeKey = string.Join(",", types.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
+        .Select(pair => $"{pair.Key.Name}:{symbols.Sort(pair.Value)}"));
+      var name = symbols.Lift(lambda, typeKey, captureSorts, map, lifted => {
+        var inner = new Dictionary<Variable, string>();
+        var bindings = new List<string>();
+        var capturedNames = new List<string>();
+        for (var i = 0; i < captures.Count; i++) {
+          var bound = symbols.NewBound();
+          inner[captures[i]] = bound;
+          capturedNames.Add(bound);
+          bindings.Add($"{bound}: {captureSorts[i]}");
+        }
+        var argumentNames = new List<string>();
+        for (var i = 0; i < lambda.Dummies.Count; i++) {
+          var bound = symbols.NewBound();
+          inner[lambda.Dummies[i]] = bound;
+          argumentNames.Add(bound);
+          bindings.Add($"{bound}: {argumentSorts[i]}");
+        }
+        var body = new ExprLowering(symbols, inner, types, Root).Lower(lambda.Body);
+        if (body == null) { return null; }
+        // The function's parameters are exactly the captures.
+        var parameters = capturedNames;
+        var formals = parameters.Select((_, i) => $"{B3Names.Generated("p", i)}: {captureSorts[i]}");
+        var read = $"{map.Select}({lifted}({string.Join(", ", parameters)}), {string.Join(", ", argumentNames)})";
+        return [
+          $"function {lifted}({string.Join(", ", formals)}): {map.Sort}",
+          $"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"
+        ];
+      });
+      return name == null ? null : $"{name}({string.Join(", ", arguments)})";
+    }
+
     private string? LowerLet(LetExpr let) {
       if (B3Attributes.Rejection(let.Attributes) is { } rejected) { return Fail($"a let with {rejected}"); }
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<(string Name, string Type, string Rhs)>();
       for (var i = 0; i < let.Dummies.Count; i++) {
-        var type = symbols.Sort(let.Dummies[i].TypedIdent.Type, out var why);
+        var type = SortOf(let.Dummies[i].TypedIdent.Type, out var why);
         if (type == null) { return Fail($"the bound variable {let.Dummies[i].Name}: {why}"); }
         var rhs = Lower(let.Rhss[i]);
         if (rhs == null) { return null; }
@@ -632,7 +1111,7 @@ public sealed class B3Lowering {
         inner[let.Dummies[i]] = name;
         bindings.Add((name, type, rhs));
       }
-      var body = new ExprLowering(symbols, inner, Root).Lower(let.Body);
+      var body = new ExprLowering(symbols, inner, types, Root).Lower(let.Body);
       if (body == null) { return null; }
       return bindings.AsEnumerable().Reverse()
         // The right-hand side is parenthesized: B3 would read an identifier followed by the parenthesized
@@ -646,7 +1125,7 @@ public sealed class B3Lowering {
   /// target k it emits the body of the program that checks obligation k. Both use the same order.
   /// </summary>
   private sealed class Emitter(B3Lowering owner, int target) {
-    public readonly Symbols Symbols = new(owner.identities);
+    public readonly Symbols Symbols = new(owner.identities, owner.hasGlobals);
     public readonly List<B3Obligation> Collected = [];
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }

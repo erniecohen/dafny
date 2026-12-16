@@ -72,14 +72,15 @@ The slice models variables of the *modeled sorts*: parameters, outputs and local
 modeled sorts are `int`, `bool`, every Boogie type constructor without arguments,
 after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
 M1; see "Sorts" below), and every map type without type parameters over modeled sorts
-(M3; see "Maps" below). Within it, the lowering covers:
+(M3; see "Maps" below). Polymorphic functions and axioms over types are specialized at
+the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
 
 - **Statements:** assignment, simultaneous assignment, havoc, assume, assert, calls,
   `if` with or without a guard, and `return`. Comments and Boogie's solver-scope hints
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int`); equality, `if then else` and `let` over
-  every modeled sort; map reads and writes; `old`; and `forall`/`exists` over the modeled sorts, with their
+  every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
   dropped.
@@ -112,14 +113,18 @@ Every symbol gets a canonical B3 name, a function of its Boogie name and its kin
 obligation's program, whatever order the lowering meets it in.
 
 - A type is `T.e`, a function `F.e`, a constant `C.e` and a variable of the
-  implementation `V.e`, where `e` encodes the Boogie name. Names the lowering makes up,
-  such as bound variables, temporaries and function formals, are `G.` followed by a
-  word and a number.
-- `e` keeps ASCII letters, digits and `_`, and writes every other character, `$`
-  included, as `$` and four hexadecimal digits of its UTF-16 code unit. Each escape has
-  a fixed width and begins with a character that is never kept, so the encoding is
-  injective. Boogie names are unique within a kind, and the kinds have different
-  prefixes, so distinct symbols get distinct names.
+  implementation `V.e`, where `e` encodes the Boogie name. An instance of a polymorphic
+  function at the sorts `s1`, ..., `sn` is `I.e`, where `e` encodes `f<s1,...,sn>` (M4).
+  Names the lowering makes up, such as bound variables, temporaries, function formals
+  and map sorts, are `G.` followed by a word and a number.
+- `e` keeps ASCII letters, digits and `_`, and escapes every other character, `$`
+  included. The punctuation of Boogie identifiers, and the `<`, `,` and `>` of instance
+  names, are `$` and one letter from `g` to `z` (`.` is `$p`, `#` is `$h`, `$` is `$s`).
+  Anything else is `$` and four hexadecimal digits of its UTF-16 code unit. An escape
+  begins with the one character that is never kept, and the character after it gives
+  its width (a letter past `f`: one; a hexadecimal digit: four), so the encoding is
+  injective. Boogie names are unique within a kind, and no Boogie name or B3 sort
+  contains `<`, `,` or `>`, so distinct symbols and instances get distinct names.
 - B3 derives names of its own: `f..p` and `f..tag` for a function, and `x%n` and
   `x%old` for incarnations. A canonical name contains exactly one dot and no `%`, so it
   is never one of those, never a B3 keyword and never an SMT reserved word.
@@ -216,6 +221,131 @@ proves holds in every model of the Boogie program.
 - *Structure:* five signatures give five sorts and exactly the eleven axioms R0 and R1
   call for; a polymorphic map is unsupported, with its reason.
 
+### Polymorphism
+
+**Instances.** A call of a polymorphic function carries its type arguments, which
+Boogie's type checker determines. Each distinct list of their sorts makes an instance:
+a B3 function of its own, `I.e` with `e` the encoding of `f<s1,...,sn>`, whose formals,
+result and body are the function's at those types. `$Box<int>`, `$Box<DatatypeType>` and
+`$Unbox<int>` are three functions. A type argument that is not a modeled sort, or a type
+variable nothing determines, leaves the call outside the fragment.
+
+**The carrier at int and bool.** In the pinned arguments encoding a value of a type
+variable is a value of the carrier `U`, also where the variable stands for `int` or
+`bool`. The program's ints and bools cross into `U` by casts, with one law,
+`U2Int(Int2U(n)) == n`; the reverse cast `Int2U(U2Int(u)) == u` is deliberately not
+part of the encoding, since with it every value of `U` would be an int and, at `bool`,
+`U` would have at most two elements. So at `int` or `bool` the positions of a type
+variable in an instance or an axiom instance have the sort `G.U`, declared with the
+casts `G.int2U`, `G.U2int`, `G.bool2U`, `G.U2bool` and only the left-inverse law, and
+never the sort `int` or `bool`: `$Box<int>` is `G.U -> T.Box`, and a quantifier over
+`T` at `int` ranges over all of `U`, not over the image of the ints. A call casts an
+argument from `int` into `G.U` and its result back, where the caller has an int, as the
+encoding does (`Int2U(U2Int(t))` for an int at a `U` position); a value that stays in
+`U`, one call's result passed to another at the same type variable, is not cast. A map
+type with a type variable at `int` or `bool` among its components is outside the
+fragment: the encoding reads that map in `U`, while the same map at the ground type,
+such as `[LayerType]int`, has its own sort here. So `AtLayer` at `int` is unsupported.
+
+**Axioms over types.** Only an axiom's own top-level `forall<T>` may bind types; a
+quantifier over types anywhere else is outside the fragment, and an `exists<T>` is
+never instantiated. Such an axiom is instantiated at the types the instances in use
+determine: each call of a polymorphic function in it is matched against each instance
+of that function in use, and each type variable takes every type a match gives it.
+New instances in the instantiated axioms are matched again, to a fixpoint, so `AtLayer`
+at `[LayerType]Box` comes in with the map sort of M3. An axiom whose type variables no
+instance determines is dropped and recorded.
+
+**Identity per instance.** `{:identity}` is applied at an instance only where the call
+and its argument have the same sort there, besides the program defining the function as
+the identity. A function `Conv<T, U>` defined as the identity at `T = U` is
+uninterpreted at `Conv<int, bool>`.
+
+**Bounds.** Specialization stops at 1,000 instances of functions, 1,000 instances of
+axioms, or a type argument nested deeper than 8. Past any of them the obligation is
+unsupported with the bound it passed; nothing is truncated. An axiom such as
+`forall<T> x: T, m: [int]T :: F(x) ==> F(m)` makes ever deeper map types and hits the
+depth bound.
+
+**Why it is sound.** Under the pinned arguments encoding a type argument is an ordinary
+argument of the function, a type code, and a type variable of an axiom is an ordinary
+bound variable over type codes. An instance is the Boogie function with that argument
+fixed to the type's code. Its formals and result are values of the Boogie domain of
+their sort: at a type variable that is the carrier `U` itself, interpreted as `G.U`,
+also at `int` and `bool`; at a modeled monomorphic sort the sort's own domain. So it is
+a definable function in any model of the Boogie program. An axiom's instance is the
+axiom with its type variables fixed and nothing else changed (a value variable of a type
+variable still ranges over all of `U`): a consequence of the axiom. The casts are the
+encoding's own, with only the law it has. None of this adds a fact.
+
+**Controls** (`B3LoweringTests`, each compared with native Boogie):
+
+- *Positive:* `$Unbox($Box(x)) == x` at `int`, `bool` and a datatype; `Lit` through
+  `$Box`; `AtLayer` over a map sort; boxing injective at one type; `Conv<int, int>` is
+  the identity.
+- *Negative:* the reverse law `$Box($Unbox(b)) == b`, which no box has, at `int` and at a nominal
+  type (at `int` the cast normal form alone would refute it, so the nominal row is the one
+  that catches the law); `$Box` of
+  different types neither equal nor distinct; a wrong value; `Conv<int, bool>` not the
+  identity; and `assert false` with the laws instantiated. From the review of M4: no
+  reverse cast, at `int` or `bool`, through one call's result passed to another at a
+  type variable (`forall<T> x: T :: Q(g(x))` with `forall i: int :: !Q(i)` does not
+  give `false`), and an existential over a type variable at `bool` does not bound the
+  number of boxes.
+- *Unsupported:* the expansive axiom above, with its bound; `AtLayer` at `int`, a map
+  over a type variable at `int`; an axiom over types no instance determines is recorded
+  as lost.
+- *Structure:* instances are named by their sorts, a type variable at `int` is in
+  `G.U` with the casts at the call, and no instance is declared that nothing uses.
+
+### Lambdas
+
+**Lifting.** Each lambda occurrence becomes a fresh function `G.lambdaN` whose
+parameters are the variables the lambda captures, in the order they first occur in
+its body, and whose result is the lambda's map sort. Its one axiom is
+
+    forall caps, args :: {select(L(caps), args)} select(L(caps), args) == body
+
+and the lambda's value is `L` applied to the captures' current values, so a capture
+keeps the value it had when the lambda was evaluated, whatever is assigned to its
+variable later. The body is lowered over the axiom's own bound variables, never the
+enclosing scope's names, so the substitution cannot capture. Occurrences are never
+merged, even with equal text: two lambdas with the same body over different captures
+are not known to be equal. Native Boogie merges alpha-equivalent lambdas, after it
+abstracts their captures, so it proves `(lambda y: int :: y) == (lambda y: int :: y)`,
+which the lowering does not: there the lowering is the weaker of the two.
+A lambda over types, a lambda whose map sort is not modeled (a map over a type variable
+at `int` or `bool` included, see "Polymorphism"), and one with a rejected attribute stay
+outside the fragment. An occurrence is lowered at the types bound where it is (in an
+instance of a polymorphic function or of an axiom over types), so one occurrence at two
+types is two functions, each with its body at its own types.
+
+**`old`.** No lambda captures the old state of a global yet
+([P5](https://github.com/erniecohen/dafny/issues/121)). So `old` inside a lambda is
+outside the fragment when the program declares any global variable. Without globals,
+`old` is the identity there, as everywhere else.
+
+**Why it is sound.** The axiom is the one Boogie's own lambda lifting gives the lambda:
+interpret `L(caps)` as the map that Boogie's lifted function denotes at those captures,
+and the axiom holds in every model of the Boogie program. Lifting each occurrence on
+its own only makes fewer maps known equal.
+
+**Controls** (`B3LoweringTests`, each compared with native Boogie):
+
+- *Positive:* application; a capture read after its local is reassigned; a lambda in
+  a quantifier and a quantifier in a lambda; a lambda in a lambda; lambdas of two map
+  sorts with the same body text.
+- *Negative:* equal bodies over different captures are not equal; a wrong value; a
+  capture is not another variable; `assert false` with the axiom instantiated.
+- *From the review of M5:* a lambda in an axiom over types, instantiated at two types,
+  does not give one instance's body to the other (with `P` true at one type and false
+  at the other, the second instance's value is not known true), and at the first type
+  its value follows.
+- *Structure:* two equal occurrences are two functions, each over its captures, with
+  the axiom triggered on its application; native Boogie proves two alpha-equivalent
+  lambdas equal, and the lowering does not.
+- *Unsupported:* `old` in a lambda, in a program with a global variable.
+
 ### Attributes and builtins
 
 Every Boogie attribute the lowering meets is looked up in one table
@@ -301,9 +431,10 @@ marked `{:ignore}`, so the lowering never sees one.
 ### Reasons and losses
 
 A condition that cannot be lowered says why, naming the first construct the fragment
-lacks: a global variable, an unmodeled type, a polymorphic function, a rejected
-attribute, or an expression or operator the lowering does not know (a map read, a
-lambda, a bitvector literal, a quantifier over types). An unsupported check reports
+lacks: a global variable, an unmodeled type, an undetermined type variable, a rejected
+attribute, or an expression or operator the lowering does not know (a read of a
+polymorphic map, a lambda, a bitvector literal, a quantifier over types outside a
+top-level axiom). An unsupported check reports
 it, as in `its condition is outside the supported fragment: the global variable
 $Heap`.
 
@@ -322,11 +453,15 @@ natively verifies, never the reverse.
 | A builtin interpretation | An assumption that uses it is dropped; a check that uses it is unsupported. |
 | A rejected or unknown attribute | As listed under "Attributes and builtins". |
 | Distinctness of `unique` constants | Datatype constructors, type tags and field names are not known to differ: `A(n) != B` fails. |
-| Polymorphic functions (`$Is`, `$IsAlloc`, `$Box`, `$Unbox`, `Lit`) | Where clauses that give a variable its Dafny type are dropped: a non-null reference is not known to be non-null, and a `nat` from a polymorphic source is not known to be non-negative. |
+| Instances of an axiom over types at types no call in use determines | What such an instance says about the program's other symbols is not used. An axiom with no instance at all is recorded. |
+| Specialization past its bounds | The obligation is unsupported, never truncated. |
 | Global variables (`$Heap` and the rest) | A check that reads the heap is unsupported; an assumption that reads it is dropped. |
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
+| A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
-| Lambdas (frames such as `$_ModifiesFrame`) | The assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
+| Lambdas that read a global (frames such as `$_ModifiesFrame`, which read `$Heap`) | The lambda cannot be lowered: the assignment leaves the map arbitrary, so a frame check fails rather than verifies. |
+| Equality of alpha-equivalent lambdas | Native Boogie merges them; the lowering lifts each on its own, so their equality is not known. |
+| `old` inside a lambda, in a program with globals | The lambda cannot be lowered (until P5). |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -389,9 +524,9 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - Each obligation is one worker process: correct, but slow for large methods.
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
-- The fragment has no heap (a global), no polymorphic maps, no other polymorphism,
-  no lambdas, no loops and no reals or bitvectors. Those are later milestones of the campaign.
-- A request is at most 65,536 bytes, the worker's frame. An obligation whose B3
+- The fragment has no heap (a global), no polymorphic maps, no polymorphic
+  procedures, no loops and no reals or bitvectors. Those are later milestones of the campaign.
+- A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
 
@@ -443,7 +578,8 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   native Boogie nor B3 proves the instance, and the axiom is not even relevant;
 - relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
   a triggered axiom whose trigger is not in use is not, nested triggers included;
-- the map controls listed under "Maps";
+- the map controls listed under "Maps", and the controls listed under "Polymorphism"
+  and "Lambdas";
 - lost assumptions and axioms are recorded with their place and reason.
 
 Each of these runs on native Boogie too, with its default options but Dafny's type
@@ -460,8 +596,17 @@ distinctness makes `A(n) != B` fail where it verifies natively.
 
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 56 mutations, runs `B3LoweringTests` and
-then `B3BackendTests` after each, and restores the tree. All 56 are killed. M3 adds
+`Scripts/b3-backend-mutations.py` applies the 71 mutations, runs `B3LoweringTests`,
+`B3BackendTests` and then the framing's `TransportTests` after each, and restores the
+tree. All 71 are killed. M5 adds four: a lifted function without its captures as
+parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
+`old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
+lambda keyed without the types it was lowered at. The review of M4 adds three: the
+carrier collapsed into `int` and `bool`, the reverse cast law added, and a map over a
+type variable at `int` modeled. M4 adds five: the reverse box law added, an instance of an
+axiom over types dropped, the depth bound removed, `{:identity}` applied at every
+instance, and instances keyed without their types. Raising the worker's frame to
+16 MiB adds two: the reader's bound dropped, and the writer's. M3 adds
 nine: R0 dropped, R1's guard dropped, R1's disjunction made a conjunction, a
 consequence of extensionality added (writing back what was read leaves a map
 unchanged), the result left out of a map sort's signature, select and store swapped,
