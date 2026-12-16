@@ -1,0 +1,7 @@
+Add opt-in `--prune-unreachable-declarations` to `dafny verify`, `translate`, `build`, `run`
+and `test`. A module's Boogie program then declares, from the modules it imports, only what
+the module's own declarations reach through their references, and the overrides of reached
+members, instead of every declaration in scope. Dropping declarations drops only
+assumptions, so a proof can be lost but no false claim can verify. Peak memory then tracks
+the importing module rather than the modules it imports
+(https://github.com/erniecohen/dafny/issues/709).

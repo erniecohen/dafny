@@ -1,0 +1,2 @@
+3 verify pairs: identical Boogie, diagnostics, obligations, raw SMT and per-VC resources; Good passes, Bad fails
+translate: identical Boogie for the generated import closure

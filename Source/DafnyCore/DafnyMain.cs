@@ -7,8 +7,8 @@
 //-----------------------------------------------------------------------------
 using System;
 using System.IO;
-using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Boogie;
@@ -128,22 +128,17 @@ namespace Microsoft.Dafny {
       string baseFile,
       string moduleName,
       Boogie.Program boogieProgram, string programId) {
-      var moduleId = (programId ?? "main_program_id") + "_" + moduleName;
+      var result = await VerifyOnce(options, output, engine, baseFile, moduleName, boogieProgram, programId);
+      return BoogieProgramVerificationReporting.GetNative(result);
+    }
 
-      string bplFilename;
-      if (options.PrintFile != null) {
-        bplFilename = options.PrintFile;
-      } else {
-        string baseName = Cce.NonNull(Path.GetFileName(baseFile));
-        baseName = Cce.NonNull(Path.ChangeExtension(baseName, "bpl"));
-        bplFilename = Path.Combine(Path.GetTempPath(), baseName);
-      }
-
-      bplFilename = BoogieProgramSuffix(bplFilename, moduleName);
-      var (outcome, stats) = await BoogiePipelineWithRerun(options,
-        output, engine, boogieProgram, bplFilename,
-        1 < options.VerifySnapshots ? moduleId : null);
-      return (outcome, stats);
+    public static async Task<VerificationProgramResult> VerifyOnce(DafnyOptions options,
+      TextWriter output, ExecutionEngine engine, string baseFile, string moduleName,
+      Boogie.Program boogieProgram, string programId) {
+      IVerificationProgramBackend<BoogieProgramVerificationRequest> backend =
+        new BoogieProgramVerificationBackend(options, output, engine);
+      return await backend.VerifyAsync(BoogieProgramVerificationBackend.CreateModuleRequest(
+        options, baseFile, moduleName, boogieProgram, programId));
     }
 
     public static string BoogieProgramSuffix(string printFile, string suffix) {
@@ -154,62 +149,7 @@ namespace Microsoft.Dafny {
     }
 
     public static bool IsBoogieVerified(PipelineOutcome outcome, PipelineStatistics statistics) {
-      return (outcome == PipelineOutcome.Done || outcome == PipelineOutcome.VerificationCompleted)
-             && statistics.ErrorCount == 0
-             && statistics.InconclusiveCount == 0
-             && statistics.TimeoutCount == 0
-             && statistics.OutOfResourceCount == 0
-             && statistics.OutOfMemoryCount == 0;
-    }
-
-    /// <summary>
-    /// Resolve, type check, infer invariants for, and verify the given Boogie program.
-    /// The intention is that this Boogie program has been produced by translation from something
-    /// else.  Hence, any resolution errors and type checking errors are due to errors in
-    /// the translation.
-    /// The method prints errors for resolution and type checking errors, but still returns
-    /// their error code.
-    /// </summary>
-    private static async Task<(PipelineOutcome Outcome, PipelineStatistics Statistics)> BoogiePipelineWithRerun(
-      DafnyOptions options,
-      TextWriter output, ExecutionEngine engine, Microsoft.Boogie.Program /*!*/ program, string /*!*/ bplFileName,
-      string programId) {
-      Contract.Requires(program != null);
-      Contract.Requires(bplFileName != null);
-
-      var stats = new PipelineStatistics();
-      var outcome = engine.ResolveAndTypecheck(program, bplFileName, out _);
-      switch (outcome) {
-        case PipelineOutcome.Done:
-          return (outcome, stats);
-
-        case PipelineOutcome.ResolutionError:
-        case PipelineOutcome.TypeCheckingError:
-          engine.PrintBplFile(bplFileName, program, false, false, options.PrettyPrint);
-          options.OutputWriter.Exception(
-            "*** Encountered internal translation error - re-running Boogie to get better debug information");
-
-          var /*!*/
-            fileNames = new List<string /*!*/> { bplFileName };
-          var reparsedProgram = engine.ParseBoogieProgram(fileNames, true);
-          if (reparsedProgram != null) {
-            engine.ResolveAndTypecheck(reparsedProgram, bplFileName, out _);
-          }
-
-          return (outcome, stats);
-
-        case PipelineOutcome.ResolvedAndTypeChecked:
-          engine.EliminateDeadVariables(program);
-          engine.CollectModifies(program);
-          engine.CoalesceBlocks(program);
-          engine.Inline(program);
-          var inferAndVerifyOutcome = await engine.InferAndVerify(output, program, stats, programId);
-          return (inferAndVerifyOutcome, stats);
-
-        default:
-          Contract.Assert(false);
-          throw new Cce.UnreachableException(); // unexpected outcome
-      }
+      return BoogieProgramVerificationReporting.Wrap(outcome, statistics).Succeeded;
     }
   }
 }

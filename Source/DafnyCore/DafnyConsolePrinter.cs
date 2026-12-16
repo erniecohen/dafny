@@ -18,7 +18,7 @@ public record VerificationRunResultPartialCopy(
   List<AssertCmdPartialCopy> Asserts,
   IEnumerable<TrackedNodeComponent> CoveredElements,
   IEnumerable<Axiom> AvailableAxioms,
-  int ResourceCount);
+  long ResourceCount);
 
 public class DafnyConsolePrinter : ConsolePrinter {
   public new DafnyOptions Options {
