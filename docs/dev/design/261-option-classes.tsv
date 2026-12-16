@@ -160,6 +160,7 @@ program-name	n/a	n/a	n/a	-	not an option of verify
 progress	hit	hit	hit	None | Symbol	how progress is reported; per-task (Batch) progress bypasses replay
 project-file-cache-expiry	n/a	n/a	n/a	-	not an option of verify
 project-output	n/a	n/a	n/a	-	not an option of verify
+prune-unreachable-declarations	miss	miss	miss	false | true	
 python-module-name	n/a	n/a	n/a	-	not an option of verify
 python-reorder-replacements	n/a	n/a	n/a	-	not an option of verify
 quantified-check-call-facts	miss	miss	miss	false | true	
