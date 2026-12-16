@@ -748,6 +748,24 @@ public class B3LoweringTests {
   public async Task AnInstanceAtIntOrBoolHasNoReverseCast(string program) =>
     await Agree(program, VerificationOutcome.Failed);
 
+  /// <summary>
+  /// An assignment to a map location assigns the whole updated map (Boogie's AsSimpleAssignCmd). Before P5 such a
+  /// target was skipped, so the map kept its value: the first row verified under B3, an unsoundness witness.
+  /// </summary>
+  [Theory]
+  [InlineData("assume a[0] == 0; a[0] := 1; assert a[0] == 0;", VerificationOutcome.Failed)]
+  [InlineData("c := a; a[0] := 1; assert a == c;", VerificationOutcome.Failed)]
+  [InlineData("a[0] := 1; assert a[0] == 1;", VerificationOutcome.Verified)]
+  [InlineData("assume a[1] == 5; a[0] := 1; assert a[1] == 5;", VerificationOutcome.Verified)]
+  [InlineData("m[0][1] := 2; assert m[0][1] == 2;", VerificationOutcome.Verified)]
+  [InlineData("assume m[0][2] == 3; m[0][1] := 2; assert m[0][2] == 3;", VerificationOutcome.Verified)]
+  [InlineData("assume m[0][1] == 3; m[0][1] := 2; assert m[0][1] == 3;", VerificationOutcome.Failed)]
+  [InlineData("assume a[0] == 4 && x == 9; a[0], x := x, a[0]; assert a[0] == 9 && x == 4;", VerificationOutcome.Verified)]
+  [InlineData("assume a[0] == 4 && x == 9; a[0], x := x, a[0]; assert x == 9;", VerificationOutcome.Failed)]
+  public async Task AnAssignmentToAMapLocationAssignsTheMap(string body, VerificationOutcome expected) =>
+    await Agree("function Poly<T>(x: T): T;\nprocedure Q(); implementation Q() { var a, c: [int]int; var m: [int][int]int; var x: int; " +
+                body + " }", expected);
+
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {
     Assert.Equal(expected, await Native(text));

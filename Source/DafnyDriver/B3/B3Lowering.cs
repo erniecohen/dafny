@@ -1327,6 +1327,9 @@ public sealed class B3Lowering {
     }
 
     private void Assign(AssignCmd assign) {
+      // A map or field location is assigned as Boogie's passification assigns it: its variable gets the whole
+      // updated value (m[i] := v is m := m[i := v]). AsSimpleAssignCmd is Boogie's own rewriting.
+      assign = assign.AsSimpleAssignCmd;
       // Every right-hand side is evaluated before any target is assigned.
       var pending = new List<(string Target, string? Value)>();
       for (var i = 0; i < assign.Lhss.Count; i++) {
