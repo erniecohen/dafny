@@ -705,6 +705,21 @@ public class B3LoweringTests {
     Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
   }
 
+  [Theory]
+  [InlineData("assert (lambda y: int :: y < x + z) == (lambda v: int :: v < z + x);", VerificationOutcome.Verified)]
+  [InlineData("assume z == x + 2; assert (lambda y: int :: x < y && y < z)[x + 1];", VerificationOutcome.Verified)]
+  [InlineData("assert (lambda y: int :: y < x) == (lambda v: int :: v < z);", VerificationOutcome.Failed)]
+  [InlineData("assert (lambda y: int :: y < x) == (lambda v: int :: v >= x);", VerificationOutcome.Failed)]
+  [InlineData("assume x == 2 && z == 3; b := (lambda y: int :: y < x + z); assume b[4] && b == (lambda v: int :: v < z + x); assert false;", VerificationOutcome.Failed)]
+  public async Task PredicateLambdaTemplatesKeepTheirOwnArguments(string body, VerificationOutcome expected) =>
+    await Agree(Lambdas.Replace("{0}", body), expected);
+
+  [Fact]
+  public async Task FreeVariableLiftingDoesNotUseMaximalHoleIdentity() {
+    var program = Lambdas.Replace("{0}", "assert (lambda y: int :: y < x + z) == (lambda v: int :: v < z + x);");
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program, freeVarLambdaLifting: true)).Outcome);
+  }
+
   /// <summary>
   /// Review counterexample (https://github.com/erniecohen/dafny/pull/714): one lambda occurrence inside an axiom
   /// over types, instantiated at two types, is two functions, each with the body at its own types.
@@ -1045,8 +1060,11 @@ public class B3LoweringTests {
     };
   }
 
-  private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false) {
-    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+  private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false,
+    bool freeVarLambdaLifting = false) {
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) {
+      FreeVarLambdaLifting = freeVarLambdaLifting
+    };
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));

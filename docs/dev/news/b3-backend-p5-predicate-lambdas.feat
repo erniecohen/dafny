@@ -1,0 +1,1 @@
+The experimental B3 backend uses Boogie's shared templates for unary predicate lambdas, including finite set comprehensions in heap contracts and reads-set comparisons for recursive functions.
