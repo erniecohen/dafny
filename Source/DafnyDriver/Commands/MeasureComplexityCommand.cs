@@ -89,7 +89,7 @@ static class MeasureComplexityCommand {
     CliCompilation cliCompilation,
     IObservable<CanVerifyResult> verificationResults) {
 
-    PriorityQueue<VerificationTaskResult, int> worstPerformers = new();
+    PriorityQueue<VerificationTaskResult, long> worstPerformers = new();
 
     long totalResources = 0;
     var worstAmount = cliCompilation.Options.Get(TopX);

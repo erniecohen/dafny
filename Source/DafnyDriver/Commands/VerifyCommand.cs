@@ -266,7 +266,7 @@ public static class VerifyCommand {
         if (runResult.Metrics?.ResourceCount is { } resources) {
           Interlocked.Add(ref statistics.TotalResourcesUsed, resources);
           lock (statistics) {
-            statistics.MaxVcResourcesUsed = Math.Max(statistics.MaxVcResourcesUsed, (int)resources);
+            statistics.MaxVcResourcesUsed = Math.Max(statistics.MaxVcResourcesUsed, resources);
           }
         } else {
           Interlocked.Exchange(ref missingResources, 1);

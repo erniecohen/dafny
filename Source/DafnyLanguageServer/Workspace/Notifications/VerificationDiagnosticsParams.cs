@@ -528,7 +528,7 @@ namespace Microsoft.Dafny.LanguageServer.Workspace.Notifications {
 
   public record AssertionBatchMetrics(
     int Time,
-    int ResourceCount,
+    long ResourceCount,
     List<TrackedNodeComponent> CoveredIds
   );
 
@@ -573,7 +573,7 @@ namespace Microsoft.Dafny.LanguageServer.Workspace.Notifications {
 
     private Implementation? implementation = null;
 
-    public void AddAssertionBatchMetrics(int vcNum, int milliseconds, int resourceCount, List<TrackedNodeComponent> coveredIds) {
+    public void AddAssertionBatchMetrics(int vcNum, int milliseconds, long resourceCount, List<TrackedNodeComponent> coveredIds) {
       NewAssertionBatchMetrics[vcNum] = new AssertionBatchMetrics(milliseconds, resourceCount, coveredIds);
     }
 
