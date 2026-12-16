@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using System.Text;
 
 namespace DafnyB3.Backend;
@@ -16,9 +17,12 @@ namespace DafnyB3.Backend;
 /// <c>%</c>).
 ///
 /// <c>e</c> is the Boogie name with every character other than an ASCII letter, digit or underscore
-/// written as <c>$</c> and four hexadecimal digits of its UTF-16 code unit; <c>$</c> itself is
-/// written <c>$0024</c>. Each escape has a fixed width and starts with the only character that is
-/// never kept, so the encoding is injective, and so is the whole map within a kind. Boogie names are
+/// escaped: the punctuation Boogie identifiers use (and the <c>&lt;,&gt;</c> of instance names) as
+/// <c>$</c> and one letter from <c>g</c> to <c>z</c> (<c>.</c> is <c>$p</c>, <c>#</c> is <c>$h</c>,
+/// <c>$</c> itself is <c>$s</c>), and any other character as <c>$</c> and four hexadecimal digits of its
+/// UTF-16 code unit. An escape starts with the only character that is never kept, and its next character
+/// says its width (a letter past <c>f</c>: one; a hexadecimal digit: four), so the encoding is injective,
+/// and so is the whole map within a kind. Boogie names are
 /// unique within their kind (types, global symbols, the variables of one implementation), so distinct
 /// symbols get distinct names.
 /// </summary>
@@ -28,6 +32,14 @@ public static class B3Names {
 
   /// <summary>A Boogie function.</summary>
   public static string Function(string name) => "F." + Encode(name);
+
+  /// <summary>
+  /// An instance of a polymorphic Boogie function at the B3 sorts of its type arguments, in order. A Boogie
+  /// name contains none of <c>&lt;,&gt;</c>, and a B3 sort name contains none of them either, so
+  /// <c>f&lt;s1,...,sn&gt;</c> determines the function and the sorts, and the name is injective.
+  /// </summary>
+  public static string Instance(string name, IEnumerable<string> sorts) =>
+    "I." + Encode($"{name}<{string.Join(",", sorts)}>");
 
   /// <summary>A Boogie constant, lowered as a function without arguments.</summary>
   public static string Constant(string name) => "C." + Encode(name);
@@ -41,11 +53,22 @@ public static class B3Names {
   /// </summary>
   public static string Generated(string kind, int index) => $"G.{kind}{index}";
 
+  /// <summary>
+  /// The one-letter escapes, for the punctuation of Boogie identifiers and of instance names. Every letter is
+  /// past <c>f</c>, so it is never the first of four hexadecimal digits.
+  /// </summary>
+  private static readonly IReadOnlyDictionary<char, char> Short = new Dictionary<char, char> {
+    ['.'] = 'p', ['#'] = 'h', ['$'] = 's', ['?'] = 'q', ['\''] = 'r', ['^'] = 'u', ['~'] = 'w', ['`'] = 'v',
+    ['\\'] = 'k', ['<'] = 'l', ['>'] = 'g', [','] = 'm'
+  };
+
   public static string Encode(string name) {
     var result = new StringBuilder(name.Length);
     foreach (var c in name) {
       if (char.IsAsciiLetterOrDigit(c) || c == '_') {
         result.Append(c);
+      } else if (Short.TryGetValue(c, out var code)) {
+        result.Append('$').Append(code);
       } else {
         result.Append('$').Append(((int)c).ToString("x4"));
       }

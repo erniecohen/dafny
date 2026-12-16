@@ -128,7 +128,7 @@ a tool error or a timeout.
 ## Protocol version 2
 
 [`protocol-v2.schema.json`](protocol-v2.schema.json) describes version 2. A version 2
-request adds `Source`, the text of a B3 program, within the same 65,536-byte frame.
+request adds `Source`, the text of a B3 program, within the same frame (16 MiB, see `transport.md`).
 Its manifest must be exactly `[UnitId]`.
 
 The worker answers with one `result` and one `complete`, both with the unit's

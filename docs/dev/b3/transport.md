@@ -23,8 +23,13 @@ Boogie nor B3. It defines manifest envelopes independently of a normalized IR.
 The normalization schema and checked payload remain future work with P1/P3.
 Protocol version 1 is an envelope contract, not a claim to freeze that future IR.
 
-Each frame is a UTF-8 JSON object terminated by LF, at most 65,536 bytes excluding
-LF. Invalid encoding, partial frames, duplicate/unknown properties, missing
+Each frame is a UTF-8 JSON object terminated by LF, at most 16 MiB (16,777,216
+bytes) excluding LF, in either direction. The limit was 65,536 bytes until
+[P4](https://github.com/erniecohen/dafny/issues/121) raised it, because a lowered
+Dafny obligation carries the prelude axioms relevant to it. A writer checks a
+frame's size before writing any of it; a reader checks the bound before it appends
+each byte, so it never buffers more than the limit. An oversize frame fails the
+exchange; it is never truncated or split. Invalid encoding, partial frames, duplicate/unknown properties, missing
 constructor fields, unknown enum values and numeric enum encodings are errors.
 Property names and string outcomes are case sensitive. EOF is legal only between
 frames and never substitutes for completion.

@@ -22,7 +22,12 @@ public sealed class ProtocolException(string message) : IOException(message);
 public static class Protocol {
   public const int Version = 1;
   public const int SourceVersion = 2;
-  public const int MaxFrameBytes = 64 * 1024;
+  /// <summary>
+  /// The largest frame, excluding its LF, in either direction. A writer checks a frame's size before writing
+  /// any of it, and a reader checks the bound before it appends each byte, so no frame past the limit is ever
+  /// sent, buffered or truncated: it fails the exchange.
+  /// </summary>
+  public const int MaxFrameBytes = 16 * 1024 * 1024;
   public const int MaxObligations = 256;
   private static readonly UTF8Encoding Utf8 = new(false, true);
   private static readonly JsonSerializerOptions Json = new() {

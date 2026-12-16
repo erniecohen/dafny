@@ -290,13 +290,13 @@ public class B3BackendTests {
     Assert.NotEqual(0, run.ExitCode);
     Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Loop (correctness): the implementation contains a WhileCmd", run.Output);
     Assert.Contains("input.dfy(7,46): Error: The B3 backend did not prove this postcondition (Unsupported: its condition is outside the supported fragment: the global variable $Heap)", run.Output);
-    // References are modeled, but $Is is not yet (a polymorphic function), so the where clause that makes c
-    // non-null is dropped and the null checks fail: a conservative loss, never a proof.
-    Assert.Contains("input.dfy(7,39): Error: target object might be null", run.Output);
+    // $Is is specialized at ref, so the where clause that makes c non-null is kept and the null checks verify.
+    Assert.DoesNotContain("target object might be null", run.Output);
     // The modifies frame is a map, so it is modeled, but its value is a lambda, which is not yet: the assignment
     // leaves it arbitrary, and the frame check fails rather than being proved.
     Assert.Contains("input.dfy(7,50): Error: assignment might update an object not in the enclosing context's modifies clause", run.Output);
-    Assert.EndsWith("0 verified, 3 errors, 1 solver exceptions", run.Output.Trim());
+    // Heap's well-formedness verifies; its correctness fails at the frame check.
+    Assert.EndsWith("1 verified, 1 error, 1 solver exceptions", run.Output.Trim());
   }
 
   /// <summary>
