@@ -91,8 +91,9 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
 
 - **Statements:** assignment, simultaneous assignment, assignment to a map location,
   havoc, assume, assert, calls,
-  `if` with or without a guard, `return`, and `while` with its invariants and unlabeled
-  `break` (P6; see "Loops" below). Comments and Boogie's solver-scope hints
+  `if` with or without a guard, `return`, `while` with its invariants and unlabeled
+  `break`, and `goto` forward to a label of an enclosing statement list (P6; see "Loops"
+  below). Comments and Boogie's solver-scope hints
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int`); equality, `if then else` and `let` over
@@ -794,8 +795,10 @@ and the exit block of a loop whose guard is Boogie's own `Expr.True` object star
 exactly that, because `Expr.Not(Expr.True)` is the literal false. Last, it cuts each
 back edge that survives
 ([ConvertCfg2DagStandard](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCGeneration/Transformations/RemoveBackEdges.cs#L78-L313)).
-B3 follows that cut (`Source/DafnyDriver/B3/B3LoopCuts.cs` computes it on the
-structured statements):
+B3 follows that cut. `Source/DafnyDriver/B3/B3LoopCuts.cs` computes it with Boogie's own
+graph code (`Graph.ComputeLoops`, its back edges and natural loops) on Boogie's own blocks,
+which Boogie builds from the structured statements when it builds the implementation, pruned
+as `PruneUnreachableBlocks` prunes them; it changes nothing in them:
 
 - **Entry:** each checked invariant is checked before the loop, in order, and then
   assumed, as any checked assertion is (`LoopInitAssertCmd`). A free invariant is not
@@ -843,9 +846,48 @@ Options that change how Boogie treats loops are not modeled: under `/loopUnroll`
 `/extractLoops`, `/alwaysAssumeFreeLoopInvariants` or `/noPruneInfeasibleEdges`, an
 implementation with a loop is unsupported.
 
-Still outside (later milestones of P6): a `goto`, which is how Dafny translates `break`
-and `continue` statements and breaks out of labeled blocks; a labeled Boogie `break`; and a
-loop with `yield`s.
+#### Gotos
+
+P6 milestone 2. Dafny translates a `break` or `continue` statement, and a break out of a
+labeled block, to a `goto` forward to a label of an enclosing statement list: `after_N`, the
+block after the loop or the labeled block, or `continue_N`, the block in the loop's body
+that holds its termination checks. Boogie's blocks jump to the block of the label. B3 lowers
+such a `goto` as an `exit`: each block of a statement list that a `goto` names, other than
+the first, closes a B3 labeled block that opens at the start of the list, so the jump leaves
+it and control continues with the named block. A `goto` with several labels is a choice of
+exits. A block that control reaches neither by falling through nor by a jump is not
+emitted, as Boogie removes it (Dafny leaves a `pop` after each of its gotos).
+
+The cut follows from Boogie's graph, as above: a `continue` jumps to a block in the body,
+which falls off the end of the body to the head, so it ends in the maintenance check and the
+cut; a path that jumps out of a loop (a `break` of an enclosing loop, or a `continue` of it
+from an inner loop) does not reach that loop's back edge, so what only it assigns is not
+havocked at that loop's head, but is at the head of the loop it continues.
+
+B3 lowers the structured statements, so the graph must agree with them: every head Boogie
+finds must be the head block of a `while`. Two shapes break that, and an implementation with
+either is unsupported:
+
+- **A `goto` to an earlier label**, or into a nested statement: a jump back makes a back edge
+  to a block that is not a loop head, whose leading assertions Boogie would treat as
+  invariants; a jump into a nested statement has no `exit` that reaches it.
+- **A `break` whose loop ends an enclosing loop's body through an `if`.** Boogie's `break`
+  jumps to the loop's semantic successor (`BigBlock.SuccessorBigBlock`). When the loop is the
+  last statement of a branch of an `if` that is itself the last statement of an enclosing
+  loop's body, that successor is the enclosing loop's own statement, whose block holds the
+  commands before the enclosing loop (Boogie inserts an empty block only when the inner loop
+  is directly the last statement of the body). The break then re-runs those commands, and
+  makes their block a second loop head, which havocs what its loop assigns before them and
+  checks the enclosing loop's invariants on entry again. Dafny emits this shape for a loop
+  that ends a branch of an `if` that ends a loop body with no termination checks
+  (`decreases *`). The structured reading would differ in both directions: it checks the
+  invariant on the break path, which natively ends there, and it proves an invariant on entry
+  that natively fails after the havoc. So B3 does not lower it.
+
+An irreducible graph, which Boogie would split first, is unsupported too.
+
+Still outside (later milestones of P6): a labeled Boogie `break` (not emitted by Dafny), the
+two shapes above, and a loop with `yield`s.
 
 ### What is lost, and where
 
@@ -868,8 +910,9 @@ natively verifies, never the reverse.
 
 Two things make the slice say *unsupported*, never verified:
 
-- **The implementation contains a construct outside the fragment:** a `goto`, a labeled
-  `break`, a loop under an option listed under "Loops", a call to a polymorphic or
+- **The implementation contains a construct outside the fragment:** a labeled
+  `break`, a `goto` or `break` of a shape listed under "Gotos", a loop under an option
+  listed under "Loops", a call to a polymorphic or
   inlined procedure, or any other command. The whole implementation is unsupported.
 - **A checked site's condition cannot be lowered.** That obligation is unsupported.
   So is the implementation, unless another obligation fails.
@@ -927,8 +970,8 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - Each obligation is one worker process: correct, but slow for large methods.
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
-- The fragment has no polymorphic maps, no polymorphic procedures, no `goto` (Dafny's
-  `break` and `continue` statements) and no reals or bitvectors. Those are later milestones of the
+- The fragment has no polymorphic maps, no polymorphic procedures, no backward `goto`
+  and no reals or bitvectors. Those are later milestones of the
   campaign.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
@@ -947,8 +990,8 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
 - **Agreement:** inside the fragment, the report is the native report, byte for byte.
-- **Unsupported:** a `goto` (a break out of a labeled block) is explicit non-success; beside
-  it, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
+- **Unsupported:** hiding (`hide *`) is explicit non-success, and a break out of a labeled
+  block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
 - **Frames, well-formedness and overrides (P5 M2):** Dafny's modifies and reads frames
   (assignments and calls inside and outside a frame, `forall` statements, sets of
   objects, `fresh`, `unchanged`, a reads frame, a two-state function, `assert false`
@@ -1000,9 +1043,20 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   an invariant on entry and when not maintained, read only the negated guard and the
   invariant after the loop, havoc what the loop assigns (also through a nested loop and a
   call), and fail `assert false` after a loop that can exit. The failing invariant has its
-  native kind, and an unlabeled `goto` or a labeled `break` is unsupported, as is any loop
+  native kind, and a labeled `break` is unsupported, as is any loop
   under the options listed under "Loops". What a literal `assume false` leads to is not
-  an obligation, and an empty `if` is left out.
+  an obligation, and an empty `if` is left out;
+- gotos (P6 M2): a goto skips the rest of its list; gotos out of an `if`, out of a loop and
+  out of two loops; a `continue` reaching the back edge; a `continue` of an outer loop not
+  havocked by the inner one; a goto with two labels; Dafny's break out of a labeled block.
+  The negative controls carry only what held at the jump, check the invariant on a
+  `continue`, havoc what each loop's own back edge reaches (and what a `continue` of the
+  outer loop assigns, at the outer head), take either label of a two-label goto, and fail
+  `assert false` after a goto. The lowered text closes each region before its label and
+  havocs per loop. A backward goto, irreducible flow, a goto into a nested statement and
+  a break whose successor is an enclosing loop's statement are unsupported; for the last,
+  native Boogie both proves an invariant the structured reading breaks and fails one it
+  proves.
 
 Each of these runs on native Boogie too, with its default options but Dafny's type
 encoding (`/typeEncoding:a`), and the same Z3,
@@ -1064,7 +1118,15 @@ every exit pruned; and two for the pruning rules: a pruned path explored, and an
 `if` emitted. Those twenty-four and the eight earlier mutations at the sites it touches
 (the check itself, an unlowerable site kept silent, the early and final returns, havoc,
 the guard, the else branch and an unsupported implementation verified) were run: all 32
-are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
+are killed. P6 M2 replaces the ten cut mutations with ten at the new sites: the cut never
+made, pruning ignored, every block and no block havocked, a back edge to a block that is
+not a loop head accepted, irreducible flow accepted, a goto's exit dropped, its target left
+unreached, only its first label taken, and its region closed one block late. Those ten and
+the fourteen earlier mutations at the sites it touches (the check itself, an unlowerable
+site kept silent, the early and final returns, an unsupported implementation verified, the
+entry and maintenance checks, the havoc and its where clauses, the cut back edge kept, a
+break falling through, a loop left only by a break, a pruned path explored and an empty
+`if` emitted) were run: all 24 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the
