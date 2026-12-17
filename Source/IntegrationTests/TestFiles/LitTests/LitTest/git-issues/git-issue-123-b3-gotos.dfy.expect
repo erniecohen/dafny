@@ -1,0 +1,12 @@
+git-issue-123-b3-gotos.dfy(28,0): Error: a postcondition could not be proved on this return path
+git-issue-123-b3-gotos.dfy(27,12): Related location: this is the postcondition that could not be proved
+git-issue-123-b3-gotos.dfy(57,16): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+git-issue-123-b3-gotos.dfy(67,2): Error: cannot prove termination; try supplying a decreases clause for the loop
+git-issue-123-b3-gotos.dfy(85,0): Error: a postcondition could not be proved on this return path
+git-issue-123-b3-gotos.dfy(84,12): Related location: this is the postcondition that could not be proved
+git-issue-123-b3-gotos.dfy(131,2): Error: assertion might not hold
+git-issue-123-b3-gotos.dfy(160,4): Error: assertion might not hold
+git-issue-123-b3-gotos.dfy(191,2): Error: assertion might not hold
+
+Dafny program verifier finished with 7 verified, 7 errors
