@@ -1251,6 +1251,141 @@ public class B3LoweringTests {
     await Agree(callee.Replace("{0}", "g > 0"), VerificationOutcome.Verified);
   }
 
+  // Loops (P6, https://github.com/erniecohen/dafny/issues/123). Boogie turns a while into a head holding the
+  // invariants, prunes blocks after a literal false, and cuts each surviving back edge (RemoveBackEdges.cs): it checks
+  // the checked invariants on entry and at the back edge, havocs at the head what the natural loop assigns, and assumes
+  // the invariants there. A parsed `true` is not Boogie's Expr.True object, so a parsed `while (true)` keeps its exit
+  // block, under `assume !true`.
+
+  private const string Loops =
+    "var w: int where w >= 0;\n" +
+    "procedure W(); modifies w;\n" +
+    "procedure Q() returns (r: int); modifies w; ensures r >= 0;\n" +
+    "implementation Q() returns (r: int) { var x: int; var y: int; r := 0; {0} }";
+
+  private static string LoopProgram(string body) => Loops.Replace("{0}", body);
+
+  /// <summary>
+  /// Positive controls: an invariant established and maintained proves what follows the loop with the negated guard;
+  /// a break leaves the loop with what held there; what only an exiting path assigns (a break, or a literal
+  /// <c>assume false</c>) is not havocked, as Boogie's natural loop leaves it out; a call in the loop havocs its frame
+  /// and assumes the global's where clause at the head; a free invariant is assumed at the head and never checked;
+  /// a loop with no surviving back edge is straight-line code; nested loops; a return inside a loop checks the
+  /// postcondition.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0; while (x < 10) invariant x <= 10; { x := x + 1; } assert x == 10;")]
+  [InlineData("x := 0; while (true) { if (x > 3) { break; } x := x + 1; } assert x > 3;")]
+  [InlineData("x := 0; while (*) { assert x == 0; if (*) { x := 1; break; } }")]
+  [InlineData("x := 0; while (*) { assert x == 0; if (*) { x := 1; assume false; } }")]
+  [InlineData("x := 0; while (*) { assert x == 0; y := 1; }")]
+  [InlineData("while (*) { call W(); } assert w >= 0;")]
+  [InlineData("x := 5; while (*) free invariant x == 0; { x := 1; } assert x == 0;")]
+  [InlineData("x := 1; while (*) invariant x == 1; { x := 2; return; } assert x == 1;")]
+  [InlineData("x := 0; while (*) invariant x >= 0; { y := 0; while (y < x) invariant y <= x; { y := y + 1; } x := x + y + 1; } assert x >= 0;")]
+  [InlineData("x := 0; while (*) invariant x >= 0; { if (*) { r := x; return; } x := x + 1; }")]
+  [InlineData("x := 0; while (true) invariant x >= 0; { x := x + 1; } assert false;")]
+  public async Task ALoopIsCutAsBoogieCutsIt(string body) =>
+    await Agree(LoopProgram(body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: an invariant that fails on entry, or is not maintained; the negated guard is all that is known
+  /// after the loop, with the invariant; what the loop assigns is arbitrary at the head, also through a nested loop
+  /// and a call; a break skips the rest of the body; only the global's where clause holds after a call; an invariant
+  /// with no surviving back edge is still checked, as an assertion; a return in a loop that breaks its postcondition;
+  /// and vacuity: <c>false</c> is not proved after a loop that can exit.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 1; while (*) invariant x == 0; { }")]
+  [InlineData("x := 0; while (*) invariant x == 0; { x := x + 1; }")]
+  [InlineData("x := 0; while (x < 10) invariant x <= 10; { x := x + 1; } assert x == 9;")]
+  [InlineData("x := 0; while (*) { assert x == 0; x := 1; }")]
+  [InlineData("x := 0; while (*) { assert x == 0; y := 0; while (*) { x := 1; } }")]
+  [InlineData("x := 0; while (true) { if (x > 3) { break; } x := x + 1; } assert x > 4;")]
+  [InlineData("x := 0; while (true) { if (*) { break; } x := 1; } assert x == 1;")]
+  [InlineData("while (*) { call W(); } assert w >= 1;")]
+  [InlineData("x := 2; while (*) invariant x == 1; { return; }")]
+  [InlineData("x := 0; while (*) invariant x >= 0; { if (*) { r := x - 1; return; } x := x + 1; }")]
+  [InlineData("x := 0; while (x < 10) invariant x <= 10; { x := x + 1; } assert false;")]
+  [InlineData("x := 0; while (*) invariant x >= 0; { assert false; }")]
+  public async Task ALoopKnowsNothingMore(string body) =>
+    await Agree(LoopProgram(body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// An invariant failing on entry and one failing to be maintained are reported as Boogie reports them, with their
+  /// own obligation kinds; without a surviving back edge the invariant is an ordinary assertion, not an entry check.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 1; while (*) invariant x == 0; { }", B3ObligationKind.InvariantEntry)]
+  [InlineData("x := 0; while (*) invariant x == 0; { x := x + 1; }", B3ObligationKind.InvariantMaintained)]
+  [InlineData("x := 2; while (*) invariant x == 1; { return; }", B3ObligationKind.Assertion)]
+  public async Task AFailingInvariantHasItsNativeKind(string body, B3ObligationKind kind) {
+    var result = await Verify(LoopProgram(body));
+    var failed = Assert.Single(result.Obligations, o => B3VerificationResult.IsFailure(o.Outcome));
+    Assert.Equal(kind, failed.Obligation.Kind);
+    var information = B3VerificationResult.Describe(failed.Obligation,
+      new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null));
+    Assert.Equal(kind switch {
+      B3ObligationKind.InvariantEntry => VCGeneration.ErrorKind.InvariantEntry,
+      B3ObligationKind.InvariantMaintained => VCGeneration.ErrorKind.InvariantMaintainance,
+      _ => VCGeneration.ErrorKind.Assertion
+    }, information.Kind);
+  }
+
+  /// <summary>
+  /// The cut's structure: the entry check before the havoc, the havoc of exactly what the natural loop assigns, the
+  /// head's assumptions, and the maintenance check before the cut back edge, which ends the path. A variable assigned only on a path that
+  /// leaves the loop is not havocked.
+  /// </summary>
+  [Fact]
+  public void TheCutHavocsTheNaturalLoopOnly() {
+    var lowered = Lowered(LoopProgram("x := 0; y := 0; while (x < 10) invariant x <= 10; { if (*) { y := 1; break; } x := x + 1; }"));
+    var entry = lowered.IndexOf("check (V.x <= 10)", StringComparison.Ordinal);
+    var havoc = lowered.IndexOf("reinit V.x", StringComparison.Ordinal);
+    var head = lowered.IndexOf("assume (V.x <= 10)", StringComparison.Ordinal);
+    var cut = lowered.IndexOf("return\n", StringComparison.Ordinal);
+    Assert.True(0 <= entry && entry < havoc && havoc < head && head < cut, lowered);
+    Assert.DoesNotContain("reinit V.y", lowered);
+    Assert.Contains("exit G.loop0", lowered);
+  }
+
+  /// <summary>
+  /// Paths Boogie prunes are not explored: nothing a block holding a literal <c>assume false</c> leads to is checked,
+  /// natively or here, so the assertion in the if after it is not an obligation (the other two are the final assertion and the postcondition).
+  /// An if whose branches hold nothing is left out; it would only double the paths after it.
+  /// </summary>
+  [Fact]
+  public async Task PrunedPathsAndEmptyBranchesAreNotExplored() {
+    var pruned = LoopProgram("x := 0; if (*) { assume false; if (*) { assert x == 1; } } assert x == 0;");
+    await Agree(pruned, VerificationOutcome.Verified);
+    Assert.Equal(2, (await Verify(pruned)).Obligations.Count);
+    var empty = Lowered(LoopProgram("x := 0; if (x > 7) { } else { } assert x == 0;"));
+    Assert.DoesNotContain("7", empty);
+  }
+
+  /// <summary>
+  /// What stays outside: a labeled break and a goto make the implementation unsupported, and so does any loop under
+  /// options that change how Boogie cuts loops.
+  /// </summary>
+  [Fact]
+  public async Task WhatTheLoopLoweringDoesNotModelIsUnsupported() {
+    var labeled = await Verify(LoopProgram("x := 0; L: while (*) { break L; }"), true);
+    Assert.Equal("the implementation contains a labeled break", labeled.Unsupported);
+    var jump = await Verify(LoopProgram("x := 0; goto A; A: x := 1;"), true);
+    Assert.Equal("the implementation contains a GotoCmd", jump.Unsupported);
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    Assert.Null(B3VerificationWork.NonstandardLoops(options));
+    options.LoopUnrollCount = 2;
+    options.KInductionDepth = 1;
+    var why = B3VerificationWork.NonstandardLoops(options);
+    Assert.Equal("the B3 backend does not model /loopUnroll, /kInductionDepth", why);
+    Assert.Equal(0, Bpl.Parser.Parse(LoopProgram("while (*) { }"), "input.bpl", out var program));
+    Assert.Equal(0, program.Resolve(options));
+    Assert.Equal(0, program.Typecheck(options));
+    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), nonstandardLoops: why);
+    Assert.Equal($"the implementation contains a loop, and {why}", lowering.Unsupported);
+  }
+
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {
     Assert.Equal(expected, await Native(text));

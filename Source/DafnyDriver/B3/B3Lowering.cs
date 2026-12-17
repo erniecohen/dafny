@@ -8,12 +8,16 @@ using Microsoft.Boogie;
 
 namespace DafnyB3.Backend;
 
-/// <summary>What a checked site is, for reporting a failure as the native backend does.</summary>
-public enum B3ObligationKind { Assertion, Precondition, Postcondition }
+/// <summary>
+/// What a checked site is, for reporting a failure as the native backend does. A loop invariant is checked on entry
+/// and when an iteration is done; natively those are the <c>LoopInitAssertCmd</c> and <c>LoopInvMaintainedAssertCmd</c>
+/// that Boogie makes of the invariant when it cuts the loop's back edges.
+/// </summary>
+public enum B3ObligationKind { Assertion, Precondition, Postcondition, InvariantEntry, InvariantMaintained }
 
 /// <summary>
 /// One checked site of an implementation, in a fixed traversal order. <see cref="Site"/> is the Boogie
-/// command that checks it (an assert, a call or a return), and <see cref="Clause"/> the callee's
+/// command that checks it (an assert, a loop invariant, a call or a return), and <see cref="Clause"/> the callee's
 /// requires or the procedure's ensures that it checks, if any.
 /// </summary>
 public sealed record B3Obligation(int Index, B3ObligationKind Kind, Absy Site, Absy? Clause) {
@@ -36,8 +40,9 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// with select and store, see <see cref="Symbols.Sort"/>);
 /// arithmetic, comparisons, equality, map reads and writes, connectives, conditionals, lets and
 /// quantifiers over them;
-/// assignments, havoc, assume, assert, if (deterministic or not), return, and calls by their
-/// specifications. Symbols get canonical names (<see cref="B3Names"/>). Global variables of the modeled
+/// assignments, havoc, assume, assert, if (deterministic or not), return, calls by their
+/// specifications, and while loops with their invariants and unlabeled breaks, cut as Boogie cuts them
+/// (<see cref="B3LoopCuts"/>). Symbols get canonical names (<see cref="B3Names"/>). Global variables of the modeled
 /// sorts are modeled, with their values on entry for <c>old</c>, and a call havocs exactly its callee's
 /// frame (P5; docs/dev/b3/backend.md, "State, old and calls"). Everything else is handled so that no
 /// result rests on it:
@@ -46,8 +51,8 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// - an assignment whose right-hand side cannot be lowered makes its target arbitrary;
 /// - a variable of any other type is not modeled, so nothing that mentions it can be lowered;
 /// - a check that cannot be lowered is reported unsupported, and never proved;
-/// - any other statement (loops, breaks, gotos, hide/reveal, and the rest) makes the whole
-///   implementation unsupported.
+/// - any other statement (gotos, labeled breaks, hide/reveal, and the rest) makes the whole
+///   implementation unsupported, and so does a loop under options that change how Boogie cuts loops.
 /// </summary>
 public sealed class B3Lowering {
   public const string UnitName = "Obligation";
@@ -59,12 +64,20 @@ public sealed class B3Lowering {
   private readonly B3LambdaTemplates? lambdaTemplates;
   private readonly ReturnCmd fallOffReturn;
   private readonly HashSet<Variable> deadLocals;
+  private readonly string? nonstandardLoops;
+  private readonly B3LoopCuts? loopCuts;
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
   public string? Unsupported { get; }
   public IReadOnlyList<B3Obligation> Obligations { get; } = [];
 
-  public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true) {
+  /// <param name="nonstandardLoops">
+  /// Why Boogie would not cut loops in its standard way (such as <c>/loopUnroll</c> or <c>/kInductionDepth</c>), or
+  /// null. With a reason, an implementation with a loop is unsupported.
+  /// </param>
+  public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true,
+    string? nonstandardLoops = null) {
+    this.nonstandardLoops = nonstandardLoops;
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
     identities = ProvenIdentities(program, axioms);
@@ -85,6 +98,7 @@ public sealed class B3Lowering {
       Unsupported = $"the implementation carries {rejected}";
       return;
     }
+    loopCuts = new B3LoopCuts(implementation.StructuredStmts);
     try {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
@@ -1215,6 +1229,15 @@ public sealed class B3Lowering {
     private int temporaries;
     private int indent = 1;
 
+    /// <summary>The enclosing loops, innermost on top: each one's B3 label, and whether a break out of it was emitted.</summary>
+    private readonly Stack<LoopFrame> loops = new();
+    private int loopLabels;
+
+    private sealed class LoopFrame(string label) {
+      public string Label { get; } = label;
+      public bool Exited { get; set; }
+    }
+
     private Implementation Implementation => owner.implementation;
 
     private void Line(string text) => Body.Append(new string(' ', 2 * indent)).AppendLine(text);
@@ -1353,12 +1376,30 @@ public sealed class B3Lowering {
     private bool Statements(StmtList list) {
       foreach (var block in list.BigBlocks) {
         foreach (var command in block.simpleCmds) { Command(command); }
+        // As Boogie prunes (PruneUnreachableBlocks): a block holding a literal assume false or assert false reaches
+        // no successor, so nothing after it is checked natively. B3 would explore each path on past it, so the path
+        // ends here.
+        if (B3LoopCuts.HoldsLiteralFalse(block)) {
+          Line("return");
+          return false;
+        }
         switch (block.ec) {
           case null:
             break;
           case IfCmd ifCmd:
             if (!If(ifCmd)) { return false; }
             break;
+          case WhileCmd loop:
+            if (!While(loop)) { return false; }
+            break;
+          case BreakCmd { Label: null } when loops.TryPeek(out var innermost):
+            // As Boogie: an unlabeled break leaves the innermost enclosing loop. The rest of this list can be reached
+            // only by a jump, and jumps are outside the fragment.
+            innermost.Exited = true;
+            Line($"exit {innermost.Label}");
+            return false;
+          case BreakCmd { Label: not null }:
+            throw new UnsupportedException("the implementation contains a labeled break");
           default:
             throw new UnsupportedException($"the implementation contains a {block.ec.GetType().Name}");
         }
@@ -1378,6 +1419,12 @@ public sealed class B3Lowering {
     }
 
     private bool If(IfCmd ifCmd) {
+      // Dafny's well-formedness checks leave many ifs whose branches hold nothing but comments. Such an if changes
+      // nothing (assume guard, or assume its negation), and B3 would explore the rest of the program once per
+      // branch, so it is left out.
+      if (ifCmd.ElseIf == null && IsEmpty(ifCmd.Thn) && (ifCmd.ElseBlock == null || IsEmpty(ifCmd.ElseBlock))) {
+        return true;
+      }
       var guard = ifCmd.Guard == null ? null : Lower(ifCmd.Guard);
       // An unknown or unlowerable guard is a nondeterministic choice: both branches stay possible.
       Line(guard == null ? "choose {" : $"if {guard} {{");
@@ -1392,6 +1439,76 @@ public sealed class B3Lowering {
       Line("}");
       return thenFalls || elseFalls;
     }
+
+    /// <summary>
+    /// A while loop, as the pinned Boogie verifies it (<see cref="B3LoopCuts"/>). Its head holds the invariants. When a
+    /// back edge to the head survives Boogie's pruning, Boogie cuts it: each checked invariant is checked on entry (and
+    /// then assumed, as any checked assertion); the head havocs the variables assigned in the natural loop and assumes
+    /// their where clauses; it assumes every invariant, checked or free, in order; an iteration that falls off the end
+    /// of the body checks each checked invariant again and ends, as under Boogie's <c>assume false</c>. A free invariant is never
+    /// checked. Without a surviving back edge, the head is ordinary straight-line code: a checked invariant is an
+    /// assertion, a free one an assumption, and nothing is havocked. From the head, control either enters the body
+    /// under <c>assume guard</c> or leaves under <c>assume !guard</c>; a guard that cannot be lowered leaves both
+    /// choices open. A break leaves through the loop's label. Returns whether control can continue after the loop.
+    /// </summary>
+    private bool While(WhileCmd loop) {
+      if (owner.nonstandardLoops is { } why) {
+        throw new UnsupportedException($"the implementation contains a loop, and {why}");
+      }
+      if (loop.Yields.Count != 0) {
+        throw new UnsupportedException($"the loop at line {loop.tok.line} yields");
+      }
+      var cut = owner.loopCuts![loop];
+      var frame = new LoopFrame(B3Names.Generated("loop", loopLabels++));
+      Line($"{frame.Label}: {{");
+      indent++;
+      foreach (var invariant in loop.Invariants) {
+        if (!cut.HasBackEdge) {
+          Command(invariant);
+        } else if (invariant is AssertCmd assert) {
+          Site(B3ObligationKind.InvariantEntry, assert, null, assert.Expr, variables, true, assert.Attributes);
+        }
+      }
+      if (cut.HasBackEdge) {
+        var havocked = cut.Targets.Where(variables.ContainsKey).ToList();
+        foreach (var target in havocked) { Line($"reinit {variables[target]}"); }
+        foreach (var target in havocked) { AssumeWhere(target); }
+        // Boogie replaces each checked invariant at the head by a plain assume of its condition, without its
+        // attributes; a free invariant stays as it is.
+        foreach (var invariant in loop.Invariants) {
+          Assume(invariant.Expr, variables, invariant is AssertCmd ? null : invariant.Attributes);
+        }
+      }
+      var loopGuard = loop.Guard == null ? null : Lower(loop.Guard);
+      Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");
+      indent++;
+      loops.Push(frame);
+      var bodyFalls = Statements(loop.Body);
+      loops.Pop();
+      if (bodyFalls) {
+        if (cut.HasBackEdge) {
+          foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {
+            Site(B3ObligationKind.InvariantMaintained, assert, null, assert.Expr, variables, true, assert.Attributes);
+          }
+        }
+        // The back edge is cut; without one, Boogie prunes this path. Either way the path ends here, as under Boogie's
+        // assume false. B3 explores each branch with the whole rest of the program as its continuation, so ending the
+        // path with return, rather than assume false, keeps every path through the body out of what follows the loop.
+        Line("return");
+      }
+      indent--;
+      Line(loopGuard == null ? "} or {" : "} else {");
+      Line("}");
+      indent--;
+      Line("}");
+      // A loop whose guard is the literal true is left only by a break.
+      return frame.Exited || loop.Guard is not LiteralExpr { IsTrue: true };
+    }
+
+    /// <summary>Whether a statement list does nothing: comments and solver-scope hints at most, and no jump.</summary>
+    private static bool IsEmpty(StmtList list) =>
+      list.BigBlocks.All(block => block.ec == null && block.tc == null &&
+                                  block.simpleCmds.All(command => command is CommentCmd or ChangeScope));
 
     /// <summary>As Boogie's return: in order, each checked ensures is checked, each always-assumed free one assumed.</summary>
     private void Return(ReturnCmd returnCmd) {

@@ -199,6 +199,7 @@ public sealed record B3VerificationResult(string Name, Bpl.IToken Token, string?
       } else if (obligation.Outcome != DafnyB3.Outcome.Proved) {
         var what = obligation.Obligation.Kind switch {
           B3ObligationKind.Precondition => "precondition", B3ObligationKind.Postcondition => "postcondition",
+          B3ObligationKind.InvariantEntry or B3ObligationKind.InvariantMaintained => "invariant",
           _ => "assertion"
         };
         var reason = obligation.Reason == null ? "" : $": {obligation.Reason}";
@@ -230,6 +231,21 @@ public sealed record B3VerificationResult(string Name, Bpl.IToken Token, string?
         information = ErrorInformation.Create(returnCmd.tok, returnCmd.Description.FailureDescription, "Error");
         information.Kind = ErrorKind.Postcondition;
         information.AddAuxInfo(ensures.tok, ensures.Description.FailureDescription, "Related location");
+        break;
+      case { Kind: B3ObligationKind.InvariantEntry or B3ObligationKind.InvariantMaintained, Site: Bpl.AssertCmd invariant }:
+        // As Boogie reports the assertion it makes of an invariant when it cuts the loop: its own description, the
+        // invariant's as a related message unless that is a plain assertion's, and never the invariant's custom
+        // error message.
+        Bpl.AssertCmd failing = obligation.Kind == B3ObligationKind.InvariantEntry
+          ? new Bpl.LoopInitAssertCmd(invariant.tok, invariant.Expr, invariant)
+          : new Bpl.LoopInvMaintainedAssertCmd(invariant.tok, invariant.Expr, invariant);
+        description = invariant.Description;
+        information = ErrorInformation.Create(failing.tok, failing.Description.FailureDescription, "Error");
+        information.Kind = obligation.Kind == B3ObligationKind.InvariantEntry
+          ? ErrorKind.InvariantEntry : ErrorKind.InvariantMaintainance;
+        if (invariant.Description is not Bpl.AssertionDescription) {
+          information.AddAuxInfo(failing.tok, invariant.Description.FailureDescription, "Related message");
+        }
         break;
       case { Kind: B3ObligationKind.Assertion, Site: Bpl.AssertCmd assert }:
         description = assert.Description;
@@ -294,7 +310,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
   }
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
-    var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting);
+    var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
+      NonstandardLoops(options));
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
@@ -310,6 +327,21 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
       results.Add(await ProveAsync(obligation, text, cancellationToken));
     }
     return new B3VerificationResult(name, implementation.tok, null, results);
+  }
+
+  /// <summary>
+  /// Why the pinned Boogie would not cut loops in its standard way under these options, or null. The lowering
+  /// follows only the standard cut (VCGeneration/Transformations/RemoveBackEdges.cs) after the default pruning.
+  /// </summary>
+  public static string? NonstandardLoops(DafnyOptions options) {
+    var set = new (bool Set, string Name)[] {
+      (options.LoopUnrollCount != -1, "/loopUnroll"),
+      (options.KInductionDepth >= 0, "/kInductionDepth"),
+      (options.ExtractLoops, "/extractLoops"),
+      (options.AlwaysAssumeFreeLoopInvariants, "/alwaysAssumeFreeLoopInvariants"),
+      (!options.PruneInfeasibleEdges, "/noPruneInfeasibleEdges"),
+    }.Where(o => o.Set).Select(o => o.Name).ToList();
+    return set.Count == 0 ? null : $"the B3 backend does not model {string.Join(", ", set)}";
   }
 
   private async Task<B3ObligationResult> ProveAsync(B3Obligation obligation, string text, CancellationToken cancellationToken) {
