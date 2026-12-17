@@ -64,10 +64,10 @@ internal sealed class B3LambdaTemplates {
   /// replaced in its body; it is lowered as any lambda is, so it gets its own template.
   ///
   /// The template is not reproduced, and the occurrence keeps its own function, when the body reads a bound
-  /// variable in an expression of a kind the lowering does not template, in a binder over types, or in a lambda
-  /// with attributes; and when a binder inside it carries an attribute with an
-  /// expression argument, where the pinned filler visits the attribute's argument and the holes are not
-  /// replaced in the order the lifter found them.
+  /// variable in an expression of a kind the lowering does not template, or in a binder (a quantifier, let or
+  /// lambda) over types or with attributes. Boogie compares attributes by <c>QKeyValue.Equals</c>, which compares
+  /// their parameter lists by reference, so it never identifies two occurrences whose templates contain an
+  /// attributed binder; B3 does not either.
   /// </summary>
   private sealed class Holes {
     private readonly HashSet<Variable> bound = new(ReferenceEqualityComparer.Instance);
@@ -100,20 +100,20 @@ internal sealed class B3LambdaTemplates {
           break;
         case ForallExpr or ExistsExpr: {
           var quantifier = (QuantifierExpr)expression;
-          if (quantifier.TypeParameters.Count != 0 || ExpressionAttribute(quantifier.Attributes)) { Supported = false; }
           bound.UnionWith(quantifier.Dummies);
           reads = Mark(quantifier.Body);
           for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
             foreach (var term in trigger.Tr) { reads |= Mark(term); }
           }
+          if (reads && (quantifier.TypeParameters.Count != 0 || quantifier.Attributes != null)) { Supported = false; }
           break;
         }
         case LetExpr let:
-          if (ExpressionAttribute(let.Attributes)) { Supported = false; }
           reads = false;
           foreach (var rhs in let.Rhss) { reads |= Mark(rhs); }
           bound.UnionWith(let.Dummies);
           reads |= Mark(let.Body);
+          if (reads && let.Attributes != null) { Supported = false; }
           break;
         case LambdaExpr lambda:
           // Lifted before this one, so a hole when it reads none of the variables bound here. Otherwise its lifted
@@ -140,13 +140,6 @@ internal sealed class B3LambdaTemplates {
       var free = new GSet<object>();
       expression.ComputeFreeVariables(free);
       return free.OfType<Variable>().Any(bound.Contains);
-    }
-
-    private static bool ExpressionAttribute(QKeyValue? attributes) {
-      for (var kv = attributes; kv != null; kv = kv.Next) {
-        if (kv.Params.Any(parameter => parameter is Expr)) { return true; }
-      }
-      return false;
     }
 
     /// <summary>The body with each hole replaced by a fresh variable; <paramref name="inOld"/> inside a dropped <c>old</c>.</summary>
@@ -213,6 +206,11 @@ internal sealed class B3LambdaTemplates {
     foreach (var (x, y) in left.Zip(right)) { renaming[x] = y; }
   }
 
+  /// <summary>
+  /// Positional alpha equality of two templates. No quantifier or let with attributes reaches here: one that reads a
+  /// bound variable makes its template unsupported (<see cref="Holes"/>), and one that does not is a hole. That one
+  /// guard is what keeps such occurrences apart, as native Boogie keeps them.
+  /// </summary>
   private static bool SameBody(Expr left, Expr right, Dictionary<Variable, Variable> renaming) {
     if (!Equals(left.Type, right.Type)) {
       return false;
@@ -229,12 +227,11 @@ internal sealed class B3LambdaTemplates {
                                  x.Args.Count == y.Args.Count &&
                                  x.Args.Zip(y.Args).All(pair => SameBody(pair.First, pair.Second, renaming)),
       (QuantifierExpr x, QuantifierExpr y) => x.GetType() == y.GetType() && SameTypes(x.Dummies, y.Dummies) &&
-                                             SameAttributes(x.Attributes, y.Attributes) &&
                                              SameBinder(x, y, renaming),
       (LambdaExpr x, LambdaExpr y) => SameTypes(x.Dummies, y.Dummies) && x.Attributes == null && y.Attributes == null &&
                                      x.TypeParameters.Count == 0 && y.TypeParameters.Count == 0 &&
                                      SameLambdaBody(x, y, renaming),
-      (LetExpr x, LetExpr y) => SameTypes(x.Dummies, y.Dummies) && SameAttributes(x.Attributes, y.Attributes) &&
+      (LetExpr x, LetExpr y) => SameTypes(x.Dummies, y.Dummies) &&
                                 x.Rhss.Count == y.Rhss.Count &&
                                 x.Rhss.Zip(y.Rhss).All(pair => SameBody(pair.First, pair.Second, renaming)) &&
                                 SameLetBody(x, y, renaming),
@@ -263,16 +260,5 @@ internal sealed class B3LambdaTemplates {
   private static bool SameLetBody(LetExpr x, LetExpr y, Dictionary<Variable, Variable> renaming) {
     Rename(renaming, x.Dummies, y.Dummies);
     return SameBody(x.Body, y.Body, renaming);
-  }
-
-  /// <summary>Attributes whose arguments are all strings, equal key by key; others never reach here.</summary>
-  private static bool SameAttributes(QKeyValue? left, QKeyValue? right) {
-    for (; left != null && right != null; left = left.Next, right = right.Next) {
-      if (left.Key != right.Key || left.Params.Count != right.Params.Count ||
-          !left.Params.Zip(right.Params).All(pair => pair.First is string s && pair.Second is string t && s == t)) {
-        return false;
-      }
-    }
-    return left == null && right == null;
   }
 }

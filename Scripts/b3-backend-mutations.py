@@ -125,7 +125,9 @@ M = [
   ('template-dropped-old-current', T, 'return Replace(old.Expr, true);', 'return Replace(old.Expr, false);'),
   ('template-nested-binder-free', T, '          bound.UnionWith(quantifier.Dummies);\n', ''),
   ('template-inner-lambda-unmarked', T, '            Mark(lambda.Body);\n', ''),
-  ('template-attribute-expression-shared', T, 'if (kv.Params.Any(parameter => parameter is Expr)) { return true; }', ''),
+  ('template-attributed-binder-shared', T, 'if (reads && (quantifier.TypeParameters.Count != 0 || quantifier.Attributes != null)) { Supported = false; }',
+   'if (reads && quantifier.TypeParameters.Count != 0) { Supported = false; }'),
+  ('template-attributed-let-shared', T, 'if (reads && let.Attributes != null) { Supported = false; }', ''),
   # P5 M3: exact maximal-hole templates for unary predicate lambdas.
   ('predicate-hole-not-maximal', T, 'if (!dependent.Contains(expression)) {',
    'if (!dependent.Contains(expression) && expression is not NAryExpr) {'),

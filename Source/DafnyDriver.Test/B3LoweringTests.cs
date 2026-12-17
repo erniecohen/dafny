@@ -780,12 +780,19 @@ public class B3LoweringTests {
   }
 
   /// <summary>
-  /// Where B3 does not reproduce the pinned template, it keeps the occurrence's own function, and is weaker than
-  /// native Boogie: a nested quantifier with an attribute that has an expression argument, where the pinned
-  /// filler visits that argument and does not replace the holes in the order it found them.
+  /// A binder with attributes inside the template: Boogie compares attributes by QKeyValue.Equals, which compares
+  /// their parameter lists by reference, so it never shares two such occurrences, and B3 keeps each occurrence's
+  /// own function. Negative controls for a quantifier and a let, compared with native Boogie, and structure;
+  /// without the attribute both share.
   /// </summary>
-  [Fact]
-  public void ANestedAttributeExpressionKeepsTheOccurrenceFunction() {
+  [Theory]
+  [InlineData("assert (lambda y: int :: (forall w: int :: {:qid \"a\"} f(w) > y + x)) == " +
+              "(lambda y: int :: (forall w: int :: {:qid \"a\"} f(w) > y + x));", "{:qid \"a\"} ")]
+  [InlineData("assert (lambda y: int :: (var t := y + x; {:weight 3} t * t)) == " +
+              "(lambda y: int :: (var t := y + x; {:weight 3} t * t));", "{:weight 3} ")]
+  public async Task AnAttributedBinderInsideKeepsTheOccurrenceFunction(string equal, string attribute) {
+    await Agree(Templates.Replace("{0}", equal), VerificationOutcome.Failed);
+    await Agree(Templates.Replace("{0}", equal.Replace(attribute, "")), VerificationOutcome.Verified);
     var lowered = Lowered(Templates.Replace("{0}",
       "b := (lambda y: int :: (forall w: int :: {:weight 3} f(w) > y + x)); b := (lambda y: int :: (forall w: int :: {:weight 3} f(w) > y + x)); assert true;"));
     Assert.Contains("function G.lambda1(", lowered);

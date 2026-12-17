@@ -429,12 +429,14 @@ lambdas. Independently of Boogie, the sharing is sound in B3 itself: substitutin
 occurrence's hole expressions for the template's parameters recovers that occurrence's
 body, so the pointwise definition gives each occurrence its own value.
 
-B3 does not reproduce the template, and keeps the occurrence's own function, where the
-body reads a bound variable in an expression of a kind it does not template, in a binder
-over types, or in a lambda with attributes; and where a binder inside the body carries
-an attribute with an expression argument. The pinned filler visits such an argument as a
-hole after the binder's body, so it does not replace the holes in the order the lifter
-found them; B3 does not copy that. In each case B3 is the weaker of the two.
+B3 keeps the occurrence's own function where the body reads a bound variable in an
+expression of a kind it does not template, or in a quantifier, let or lambda over types
+or with attributes. Boogie compares attributes by `QKeyValue.Equals`, which compares their
+parameter lists by reference, so it never identifies two distinct occurrences whose
+templates contain an attributed binder, and B3 does not either: with `{:qid "a"}` on the
+quantifier inside, two otherwise alpha-equivalent lambdas are not proved equal by either.
+Dafny puts attributes on most of its quantifiers, so a lambda with a quantifier inside is
+usually unshared on both sides. Elsewhere in this list B3 is the weaker of the two.
 
 In `InSetComprehension`, the finite-image membership assumption is guarded by
 equality with the characteristic map. The precondition and postcondition each
@@ -471,8 +473,12 @@ subset check can now use the membership fact before comparing the sequence ranks
   holes, a global's old and current value among them. Vacuity: `assert false` fails with
   a shared template's axiom instantiated. Structure: alpha-equivalent occurrences are one
   function over their maximal holes, each applied to its own; a hole under a dropped
-  `old` is passed the entry value; a nested attribute with an expression argument keeps
-  each occurrence's own function. The controls declare one polymorphic function, as
+  `old` is passed the entry value. An attributed quantifier or let inside: two otherwise
+  alpha-equivalent lambdas are proved equal by neither (negative), by both without the
+  attribute (positive), and each occurrence keeps its own function (structure). The
+  template comparison does not look at attributes; the one guard is that an attributed
+  binder reading a bound variable makes the template unsupported, and the mutation run
+  removes it for quantifiers and lets separately. The controls declare one polymorphic function, as
   every program Dafny produces does: a monomorphic program is natively encoded with
   extensional arrays, which prove lambdas equal pointwise.
 - *State (P5 M2), each compared with native Boogie:* positive: a lambda reads a global
