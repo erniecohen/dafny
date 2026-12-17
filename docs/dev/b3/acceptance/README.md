@@ -57,7 +57,7 @@ Each implementation is classified:
 | class | meaning |
 |---|---|
 | `agree-verified`, `agree-failed` | both backends give the same verdict |
-| `unsupported-impl` | B3 did not lower the implementation (a loop, a polymorphic call, ...) |
+| `unsupported-impl` | B3 did not lower the implementation (a goto, a polymorphic call, ...) |
 | `unsupported-obligations` | B3 lowered it, but some checked condition is outside the fragment, and none failed |
 | `b3-weaker` | native Boogie verifies it, B3 does not |
 | `b3-undecided`, `native-undecided` | a timeout, a resource limit or a tool error on one side |

@@ -24,6 +24,7 @@ T = 'Source/DafnyDriver/B3/B3LambdaTemplates.cs'
 B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
 N = 'Source/DafnyDriver/B3/B3Names.cs'
 A = 'Source/DafnyDriver/B3/B3Attributes.cs'
+C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
 M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
@@ -197,6 +198,38 @@ M = [
   ('wildcard-always-assume-over-arbitrary', L, '          wildcardTemporaries[callee.InParams[i]] = arbitrary;\n',
    '          wildcardTemporaries[callee.InParams[i]] = arbitrary;\n          environment[callee.InParams[i]] = arbitrary;\n'),
   ('map-assignment-skipped', L, '      assign = assign.AsSimpleAssignCmd;\n', ''),
+  # P6: loops, cut as the pinned Boogie cuts them (B3LoopCuts).
+  ('loop-entry-unchecked', L,
+   'Site(B3ObligationKind.InvariantEntry, assert, null, assert.Expr, variables, true, assert.Attributes);', ''),
+  ('loop-maintenance-unchecked', L,
+   'Site(B3ObligationKind.InvariantMaintained, assert, null, assert.Expr, variables, true, assert.Attributes);', ''),
+  ('loop-entry-reported-as-assertion', L, 'Site(B3ObligationKind.InvariantEntry,', 'Site(B3ObligationKind.Assertion,'),
+  ('loop-havoc-dropped', L, 'foreach (var target in havocked) { Line($"reinit {variables[target]}"); }', ''),
+  ('loop-havoc-where-dropped', L, 'foreach (var target in havocked) { AssumeWhere(target); }', ''),
+  ('loop-head-unassumed', L, '          Assume(invariant.Expr, variables, invariant is AssertCmd ? null : invariant.Attributes);\n', ''),
+  ('loop-free-invariant-unassumed', L,
+   '          Assume(invariant.Expr, variables, invariant is AssertCmd ? null : invariant.Attributes);\n',
+   '          if (invariant is AssertCmd) { Assume(invariant.Expr, variables, null); }\n'),
+  ('loop-free-invariant-checked', L, 'foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {',
+   'foreach (var assert in loop.Invariants) {'),
+  ('loop-back-edge-kept', L, 'out of what follows the loop.\n        Line("return");\n', 'out of what follows the loop.\n'),
+  ('loop-guard-dropped', L, 'Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");', 'Line("choose {");'),
+  ('loop-break-falls-through', L, '            Line($"exit {innermost.Label}");\n', ''),
+  ('loop-exit-only-by-break', L, 'return frame.Exited || loop.Guard is not LiteralExpr { IsTrue: true };', 'return frame.Exited;'),
+  ('loop-options-ignored', L, 'if (owner.nonstandardLoops is { } why) {', 'if (false && owner.nonstandardLoops is { } why) {'),
+  ('loop-unroll-accepted', B, '      (options.LoopUnrollCount != -1, "/loopUnroll"),\n', ''),
+  ('pruned-path-explored', L, 'if (B3LoopCuts.HoldsLiteralFalse(block)) {', 'if (false) {'),
+  ('empty-if-emitted', L, 'if (ifCmd.ElseIf == null && IsEmpty(ifCmd.Thn)', 'if (false && IsEmpty(ifCmd.Thn)'),
+  ('cut-never', C, 'if (!Reaches(loop.Body, true, false, null)) { return new Cut(false, []); }',
+   'return new Cut(false, []);'),
+  ('cut-always', C, 'if (!Reaches(loop.Body, true, false, null)) { return new Cut(false, []); }', ''),
+  ('cut-havocs-unreached-blocks', C, '        if (reaches[i]) {\n          foreach (var command', '        if (true) {\n          foreach (var command'),
+  ('cut-pruning-ignored', C, 'block.simpleCmds.Any(command => command is PredicateCmd { Expr: LiteralExpr { IsFalse: true } });',
+   'false;'),
+  ('cut-break-stays', C, '      case BreakCmd { Label: null }:\n        return breakOut;', '      case BreakCmd { Label: null }:\n        return true;'),
+  ('cut-inner-loop-not-collected', C, '        if (collect != null && BodyFeasible(inner)) { Reaches(inner.Body, head, after, collect); }\n', ''),
+  ('cut-exit-always-pruned', C, '=> ReferenceEquals(guard, Expr.True);', '=> true;'),
+  ('cut-return-stays', C, '      case ReturnCmd:\n        return false;', '      case ReturnCmd:\n        return true;'),
   # The worker's frame: each direction checks the bound before it writes or buffers a byte past it.
   ('frame-read-unbounded', 'Source/DafnyB3.Protocol/Protocol.cs',
    '      if (frame.Length == MaxFrameBytes) { throw new ProtocolException("Protocol frame exceeds limit"); }\n', ''),
