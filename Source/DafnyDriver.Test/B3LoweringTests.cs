@@ -955,11 +955,54 @@ public class B3LoweringTests {
       expected);
 
   /// <summary>
+  /// Review counterexamples (W1, the review of the state note): native Dafny runs Boogie's EliminateDeadVariables
+  /// before it verifies, which removes each local that the implementation never reads or writes, its where clause
+  /// with it. The where clause of such a local is not assumed, natively or in B3. Negative controls: the two
+  /// counterexamples, and a local read only in another local's where clause, which is removed too, so the other
+  /// local's where clause reads an unconstrained value. Positive
+  /// controls: the where clause of a local that is read, assigned or havocked is still assumed. Vacuity: with the
+  /// used local's where clause assumed, <c>assert false</c> fails.
+  /// </summary>
+  [Theory]
+  [InlineData("var g: int; procedure P(); ensures g > 0; implementation P() { var dead: int where g > 0; }",
+    VerificationOutcome.Failed)]
+  [InlineData("procedure P(); implementation P() { var d: bool where false; assert false; }", VerificationOutcome.Failed)]
+  [InlineData("procedure P(); implementation P() { var a: int where b < 0; var b: int where false; a := a; assert false; }",
+    VerificationOutcome.Failed)]
+  [InlineData("procedure P(); implementation P() { var d: int where d > 0; assert d > 0; }", VerificationOutcome.Verified)]
+  [InlineData("var g: int; procedure P(); ensures g > 0; implementation P() { var u: int where g > 0; u := 1; }",
+    VerificationOutcome.Verified)]
+  [InlineData("procedure P(); implementation P() { var d: int where d > 0; havoc d; assert d > 0; }", VerificationOutcome.Verified)]
+  [InlineData("procedure P(); implementation P() { var a: int where a > b; var b: int where b > 0; assert a > 0; }",
+    VerificationOutcome.Failed)]
+  [InlineData("procedure P(); implementation P() { var a: int where a > b; var b: int where b > 0; assert a > 0 && b == b; }",
+    VerificationOutcome.Verified)]
+  [InlineData("procedure P(); implementation P() { var d: int where d > 0; assert d > 0; assert false; }", VerificationOutcome.Failed)]
+  public async Task AnUnusedLocalsWhereClauseIsNotAssumed(string program, VerificationOutcome expected) =>
+    await Agree(program, expected);
+
+  /// <summary>
+  /// Review finding W4: during passification Boogie copies the procedure's output where clauses onto the
+  /// implementation's outputs, so natively a havoc of an output assumes the procedure's where clause. The lowering
+  /// assumes it only on entry, and is the weaker of the two.
+  /// </summary>
+  [Fact]
+  public async Task AHavocOfAnOutputDoesNotAssumeTheProceduresWhereClause() {
+    const string program = "procedure P() returns (r: int where r > 0); implementation P() returns (r: int) { havoc r; assert r > 0; }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
+    await Agree(program.Replace("havoc r; ", ""), VerificationOutcome.Verified);
+  }
+
+  /// <summary>
   /// The where clause of a callee's output formal is assumed after the call's havoc, over the global's new value,
   /// and never before the call's requires is checked. Natively, Boogie also assumes it at the start of the call
-  /// (TurnIntoPassiveCmd assumes the where clauses of a StateCmd's locals when it enters one), over the state before
-  /// the call, so there it proves the requires, and old(g) > 0 after the call, from the output's where clause; the
-  /// lowering does not take that premature assumption, and is the weaker of the two.
+  /// (TurnIntoPassiveCmd assumes the where clauses of a StateCmd's locals when it enters one), without substituting
+  /// the current incarnations: a global is read at its entry value, the value old reads, and the call's temporaries
+  /// are unconstrained. Where the global is unchanged since entry, that proves the requires, and old(g) > 0 after
+  /// the call, from the output's where clause; the lowering does not take that premature assumption, and is the
+  /// weaker of the two. Where the global has changed (review finding W3), the premature assumption is about the
+  /// entry value, so it does not prove the requires natively either.
   /// </summary>
   [Fact]
   public async Task ACalleeOutputsWhereClauseIsNeverAssumedEarly() {
@@ -976,6 +1019,8 @@ public class B3LoweringTests {
       Assert.Equal(VerificationOutcome.Verified, await Native(premature));
       Assert.Equal(VerificationOutcome.Failed, (await Verify(premature)).Outcome);
     }
+    await Agree(callee.Replace("{0}", "requires g > 0;").Replace("{1}", "true").Replace("var x: int; call", "var x: int; g := 0; call"),
+      VerificationOutcome.Failed);
   }
 
   /// <summary>
@@ -1122,7 +1167,7 @@ public class B3LoweringTests {
 
   /// <summary>
   /// What native Boogie concludes about the program's one implementation, with its default options but Dafny's
-  /// type encoding, and the pinned Z3.
+  /// type encoding, the pinned Z3, and the program prepared as Dafny's native route prepares it.
   /// </summary>
   private static async Task<VerificationOutcome> Native(string text) {
     var options = new Bpl.CommandLineOptions(TextWriter.Null, new Bpl.ConsolePrinter());
@@ -1133,6 +1178,11 @@ public class B3LoweringTests {
     Wildcard(program);
     using var engine = Bpl.ExecutionEngine.CreateWithoutSharedCache(options);
     Assert.Equal(Bpl.PipelineOutcome.ResolvedAndTypeChecked, engine.ResolveAndTypecheck(program, "input.bpl", out _));
+    // As Dafny's native route prepares the program (BoogieProgramVerificationBackend), dead locals removed first.
+    engine.EliminateDeadVariables(program);
+    engine.CollectModifies(program);
+    engine.CoalesceBlocks(program);
+    engine.Inline(program);
     var statistics = new Bpl.PipelineStatistics();
     Assert.Equal(Bpl.PipelineOutcome.VerificationCompleted,
       await engine.InferAndVerify(TextWriter.Null, program, statistics, "native"));

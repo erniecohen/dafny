@@ -167,6 +167,11 @@ M = [
   ('free-call-checks-requires', L, 'if (!requires.Free && !call.IsFree) {', 'if (!requires.Free) {'),
   ('free-call-assumes-requires', L, '} else if (requires.CanAlwaysAssume()) {\n          Assume(requires.Condition, environment, requires.Attributes);',
    '} else if (requires.CanAlwaysAssume() || call.IsFree) {\n          Assume(requires.Condition, environment, requires.Attributes);'),
+  # Review W1: the where clause of a local Boogie removes as unused (EliminateDeadVariables) is not assumed.
+  ('dead-local-where-assumed', L, 'if (!owner.deadLocals.Contains(variable)) { AssumeWhere(variable); }', '{ AssumeWhere(variable); }'),
+  ('dead-locals-all', L, 'implementation.LocVars.Where(local => !used.Contains(local))', 'implementation.LocVars.Where(local => true)'),
+  ('dead-locals-read-where-clauses', L, 'var used = new HashSet<Variable>(VariableCollector.Collect(implementation));',
+   'var used = new HashSet<Variable>(VariableCollector.Collect(implementation).Concat(implementation.LocVars.Where(local => local.TypedIdent.WhereExpr != null).SelectMany(local => VariableCollector.Collect(local.TypedIdent.WhereExpr))));'),
   # P5 M4: wildcard call arguments, one existential over the checked requires, then the requires assumed.
   ('wildcard-requires-one-by-one', L, 'if (wildcards.Count != 0) {\n            checkedTogether.Add', 'if (false) {\n            checkedTogether.Add'),
   ('wildcard-existential-true', L, 'conjunction ?? Expr.True)', 'Expr.True)'),
