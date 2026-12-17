@@ -116,6 +116,75 @@ public class B3BackendTests {
     }
     """;
 
+  /// <summary>
+  /// Frames (P5 M2): Dafny's modifies and reads frames are lambdas that read the heap, now captured in the state
+  /// where each frame is evaluated. Checks inside and outside a frame, on assignments, calls, forall statements,
+  /// sets of objects, fresh and unchanged, reads frames, two-state functions, and a vacuity control.
+  /// </summary>
+  private const string HeapFrames = """
+    class C {
+      var f: int
+    }
+    method SetF(c: C) modifies c ensures c.f == 1 { c.f := 1; }
+    method SetBoth(c: C, d: C) requires c != d modifies c, d ensures c.f == 2 && d.f == 3 { c.f := 2; d.f := 3; }
+    method OutsideFrame(c: C, d: C) modifies c { d.f := 1; }
+    method CallOutsideFrame(c: C, d: C) modifies c { SetF(d); }
+    method CallInsideFrame(c: C, d: C) modifies c, d { SetF(d); SetF(c); }
+    method Unchanged(c: C, d: C) requires c != d modifies c ensures d.f == old(d.f) && unchanged(d) { c.f := 5; }
+    method UnchangedWrong(c: C, d: C) modifies c ensures d.f == old(d.f) { c.f := 5; }
+    method Alloc() returns (c: C) ensures fresh(c) && c.f == 0 { c := new C; c.f := 0; }
+    method SetAll(s: set<C>) modifies s ensures forall c :: c in s ==> c.f == 1 { forall c | c in s { c.f := 1; } }
+    method SetOne(s: set<C>, c: C) requires c in s modifies s { c.f := 2; }
+    method SetOutside(s: set<C>, c: C) modifies s { c.f := 2; }
+    function ReadF(c: C): int reads c { c.f }
+    function BadRead(c: C, d: C): int reads c { d.f }
+    method UseRead(c: C) modifies c ensures ReadF(c) == 1 { c.f := 1; }
+    twostate function Delta(c: C): int reads c { c.f - old(c.f) }
+    method Inc(c: C) modifies c ensures Delta(c) == 1 { c.f := c.f + 1; }
+    method FrameNoVacuity(c: C) modifies c { c.f := 1; assert false; }
+    """;
+
+  /// <summary>
+  /// Specification well-formedness units (P5): an ill-formed requires, ensures or function precondition fails at
+  /// its own site, and its well-formed counterpart verifies.
+  /// </summary>
+  private const string SpecificationWellFormedness = """
+    class C {
+      var f: int
+    }
+    method BadRequires(c: C?) requires c.f > 0 { }
+    method GoodRequires(c: C?) requires c != null && c.f > 0 { }
+    method BadEnsures(x: int) returns (y: int) ensures 10 / x == y { y := 10 / x; }
+    method GoodEnsures(x: int) returns (y: int) requires x != 0 ensures 10 / x == y { y := 10 / x; }
+    method OldRead(c: C) modifies c ensures c.f == old(c.f) + 1 { c.f := c.f + 1; }
+    function BadFunction(a: int): int requires 10 / a > 0 { a }
+    function GoodFunction(a: int): int requires a != 0 && 10 / a > 0 { a }
+    function BadFunctionReads(c: C?): int requires c.f > 0 reads c { 0 }
+    """;
+
+  /// <summary>
+  /// Override units (P5): an override with a weaker postcondition or a stronger precondition than its trait's
+  /// fails its override check; a correct override verifies.
+  /// </summary>
+  private const string Overrides = """
+    trait T {
+      method M(x: int) returns (y: int) ensures y > x
+      method N(x: int) returns (y: int) requires x > 0 ensures y > 0
+    }
+    class Good extends T {
+      method M(x: int) returns (y: int) ensures y > x { y := x + 1; }
+      method N(x: int) returns (y: int) ensures y > 0 { y := if x > 0 then x else 1; }
+    }
+    class WeakerEnsures extends T {
+      method M(x: int) returns (y: int) ensures y >= x { y := x; }
+      method N(x: int) returns (y: int) requires x > 0 ensures y > 0 { y := x; }
+    }
+    class StrongerRequires extends T {
+      method M(x: int) returns (y: int) ensures y > x { y := x + 1; }
+      method N(x: int) returns (y: int) requires x > 1 ensures y > 0 { y := x; }
+    }
+    """;
+
   private const string StateChanges = """
     method Early(x: int) returns (y: int)
       ensures y > 0
@@ -267,6 +336,9 @@ public class B3BackendTests {
   [InlineData(nameof(NominalSorts))]
   [InlineData(nameof(Expressions))]
   [InlineData(nameof(HeapCalls))]
+  [InlineData(nameof(HeapFrames))]
+  [InlineData(nameof(SpecificationWellFormedness))]
+  [InlineData(nameof(Overrides))]
   public async Task InsideTheFragmentTheReportIsTheNativeReport(string name) {
     var source = (string)typeof(B3BackendTests).GetField(name,
       System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
@@ -329,11 +401,11 @@ public class B3BackendTests {
     Assert.DoesNotContain("input.dfy(7,46)", run.Output);
     // $Is is specialized at ref, so the where clause that makes c non-null is kept and the null checks verify.
     Assert.DoesNotContain("target object might be null", run.Output);
-    // The modifies frame is a map, so it is modeled, but its value is a lambda, which is not yet: the assignment
-    // leaves it arbitrary, and the frame check fails rather than being proved.
-    Assert.Contains("input.dfy(7,50): Error: assignment might update an object not in the enclosing context's modifies clause", run.Output);
-    // Heap's well-formedness verifies; its correctness fails at the frame check.
-    Assert.EndsWith("1 verified, 1 error, 1 solver exceptions", run.Output.Trim());
+    // The modifies frame is a lambda that reads the heap; since P5 M2 it captures the heap where it is evaluated, so
+    // the frame check is proved.
+    Assert.DoesNotContain("modifies clause", run.Output);
+    // Heap's well-formedness and correctness verify; Loop is unsupported.
+    Assert.EndsWith("2 verified, 0 errors, 1 solver exceptions", run.Output.Trim());
   }
 
   /// <summary>
