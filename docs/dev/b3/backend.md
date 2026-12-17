@@ -49,6 +49,14 @@ For each site it emits one B3 program. That program checks the site and assumes 
 other site, in the same position, as Boogie assumes an assertion after checking it.
 The worker proves each program separately.
 
+Boogie does not always assume an assertion after checking it: Dafny emits
+`assert {:subsumption 0}` for some checks, and after those Boogie assumes nothing
+([Wlp](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCGeneration/Wlp.cs#L265)).
+B3 ignores the attribute and assumes every site after it. The argument below shows
+that this proves nothing false, but B3 may then verify a correct program that native
+Boogie rejects, when a later check needs the earlier assertion as a hypothesis and the
+solver does not derive it again.
+
 This is sound. Take an execution that violates some checked site, and let `k` be the
 first site it violates. Every site before `k` holds on that execution, so the
 execution is also an execution of program `k`, and the check at `k` fails there. So
@@ -57,7 +65,9 @@ if every program is proved, no execution violates a site.
 Around the sites, the lowering keeps Boogie's meaning:
 
 - the implementation assumes the where clauses of the global variables, of its
-  parameters and of its locals, and all its `requires`, free ones included;
+  parameters and of the locals it uses, and all its `requires`, free ones included; the
+  where clause of a local it never uses is not assumed, since Boogie removes that local
+  first;
 - each `return` checks the checked `ensures` in order, and assumes each free
   `ensures {:always_assume}`;
 - a call checks the checked `requires` in order, and assumes each free
@@ -494,7 +504,20 @@ files cited here differs between the two commits.
   parameters and locals, then every `requires`, free or not
   ([PassifyImpl](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/VerificationConditionGenerator.cs#L672),
   [InjectPreconditions](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L230)). The lowering
-  does the same.
+  does the same, with one exception. Before it verifies, Dafny's native route runs
+  `ExecutionEngine.EliminateDeadVariables`
+  ([UnusedVarEliminator](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/Analysis/UnusedVarEliminator.cs)),
+  which keeps only the locals a `VariableCollector` finds in the implementation's blocks,
+  its procedure and its formals. The collector does not visit where clauses
+  (`ReadOnlyVisitor.VisitTypedIdent` visits only the type), so a local that is read only
+  in a where clause, its own or another's, is removed together with its where clause,
+  and natively that clause is assumed nowhere. The lowering runs the same collector over
+  the implementation and does not assume the where clause of such a local. The local is
+  still a B3 variable, arbitrary, as the removed local's raw name is when another where
+  clause reads it. Until this was fixed the lowering assumed those clauses, and that was
+  unsound relative to native: `var d: bool where false; assert false;` verified under B3
+  and failed natively. No Dafny program is known to have been affected: it would take an
+  unused local whose where clause is unsatisfiable, or constrains a global.
 - **Entry old.** In the body and in the implementation's `ensures`, `old(g)` is `g` on
   entry: Boogie maps each modified global to its initial incarnation, and leaves the
   others, which the implementation cannot change, at their current value, the same one
@@ -564,8 +587,15 @@ files cited here differs between the two commits.
   read one was dropped.
 - **Havoc.** `havoc x, y` havocs every variable, then assumes every where clause, so
   where clauses that read each other see the new values
-  ([L1283](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1283)). A where clause is assumed
-  nowhere else.
+  ([L1283](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1283)).
+  During passification Boogie also copies the procedure's output where clauses onto the
+  implementation's outputs
+  ([GetParamWhereClauses](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCGeneration/ConditionGeneration.cs#L392-L405)),
+  so natively a havoc of an output assumes the procedure's where clause. The lowering
+  assumes that clause only on entry, and is the weaker of the two: with
+  `returns (r: int where r > 0)` on the procedure, `havoc r; assert r > 0` verifies
+  natively and fails under B3. Apart from these, and the premature assumption below, a
+  where clause is assumed nowhere else.
 - **Assignment to a map location.** `m[i] := v` assigns `m := m[i := v]`, by Boogie's own
   rewriting ([AsSimpleAssignCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/AbsyCmd.cs#L603), which passification
   applies, [L1116](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1116)). Before P5 the lowering
@@ -574,21 +604,31 @@ files cited here differs between the two commits.
   not emit one into a modeled map, so no Dafny program was affected.
 
 **Where the lowering is weaker than Boogie.** When Boogie enters the block of a call, it
-assumes the where clauses of the call's local temporaries, the outputs among them, over
-the state *before* the call, before it checks the `requires` and before the havoc
-([TurnIntoPassiveCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1335)). An output's where
-clause that reads a global therefore becomes an assumption about the state before the
-call: with `returns (r: int where g > 0)`, native Boogie proves the callee's
-`requires g > 0`, and `old(g) > 0` after the call. The lowering never takes that
-premature assumption, and assumes the where clause only after the havoc, so there it is
-the weaker of the two. A where clause that reads only the outputs, as Dafny's do, is
-unaffected: at that point the outputs are still arbitrary.
+assumes the where clauses of the call's local temporaries, the outputs among them,
+before it checks the `requires` and before the havoc
+([TurnIntoPassiveCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1335)).
+It assumes them as written, without substituting the current incarnations, which it
+does for every other passive command. So a global is read at its initial incarnation,
+its value on entry to the implementation, the value `old` reads; and the call's
+temporaries are raw variables, distinct from their incarnations and otherwise
+unconstrained. With `returns (r: int where g > 0)`, the assumption is that `g` was
+positive on entry: where `g` has not changed since entry, native Boogie proves the
+callee's `requires g > 0`, and `old(g) > 0` after the call; after `g := 0` it does not
+prove the `requires`. The lowering never takes that premature assumption, and assumes
+the where clause only after the havoc, so there it is the weaker of the two. A where
+clause that reads only the outputs, as Dafny's do, is unaffected: the raw outputs are
+arbitrary.
 
 **Why it is sound.** Every assumption the lowering adds is one Boogie makes at the same
 point of the same path, over the same values: the B3 program's states are Boogie's, with
 the frame value and the entry value as the incarnations Boogie keeps for them. So each
-B3 program is Boogie's program for that site, less the assumptions it cannot lower (and
-less the premature one above), and whatever it proves, Boogie proves.
+B3 program is Boogie's program for that site, after Boogie's removal of unused locals,
+less the assumptions it cannot lower (and less the premature one and the output where
+clause at a havoc above), and whatever it proves, Boogie proves. The one exception is
+an assertion Dafny marks `{:subsumption 0}`, which B3 assumes after checking it and
+Boogie does not ("Obligations"): that assumption holds on every execution that reaches
+a later site, so it proves nothing false, but it may let B3 verify a correct program that
+native Boogie rejects.
 
 **Controls** (`B3LoweringTests`, each compared with native Boogie):
 
@@ -618,7 +658,18 @@ less the premature one above), and whatever it proves, Boogie proves.
   arithmetic alone is not proved; vacuity: `assert false` fails after the call. Structure:
   one obligation, an assertion of an existential, per call; an always-assumed free
   `requires` over a wildcard is dropped and recorded, where native Boogie fails.
-- *Weaker than native:* the premature where clause above.
+- *Weaker than native:* the premature where clause above, where native proves the
+  `requires` only while the global is unchanged since entry (after `g := 0` both fail);
+  the procedure's output where clause at a havoc of the output.
+- *Unused locals (review of this note, W1), each compared with native Boogie prepared as
+  Dafny prepares it:* negative: the two counterexamples, `var dead: int where g > 0` with
+  `ensures g > 0`, and `var d: bool where false; assert false`; a local read only in
+  another local's where clause, whose own where clause is not assumed (the other's still
+  is). Positive: the where clause of a local that is read, assigned or havocked; a local
+  read in another's where clause and elsewhere. Vacuity: `assert false` fails with a used
+  local's where clause assumed. The test's native run now prepares the program as
+  Dafny's route does (`EliminateDeadVariables`, `CollectModifies`, `CoalesceBlocks`,
+  `Inline`); no other control's native verdict changed.
 - *Structure:* the lowered text declares the global, keeps its entry value, and havocs only
   the frame.
 

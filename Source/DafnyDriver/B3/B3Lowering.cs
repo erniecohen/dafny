@@ -58,6 +58,7 @@ public sealed class B3Lowering {
   private readonly IReadOnlyList<GlobalVariable> globals;
   private readonly B3LambdaTemplates? lambdaTemplates;
   private readonly ReturnCmd fallOffReturn;
+  private readonly HashSet<Variable> deadLocals;
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
   public string? Unsupported { get; }
@@ -70,6 +71,7 @@ public sealed class B3Lowering {
     globals = program.GlobalVariables.ToList();
     lambdaTemplates = shareLambdaTemplates ? new B3LambdaTemplates() : null;
     fallOffReturn = new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok);
+    deadLocals = DeadLocals(implementation);
     if (implementation.StructuredStmts == null) {
       Unsupported = "the implementation has no structured body";
       return;
@@ -90,6 +92,19 @@ public sealed class B3Lowering {
     } catch (UnsupportedException unsupported) {
       Unsupported = unsupported.Message;
     }
+  }
+
+  /// <summary>
+  /// The locals the pinned Boogie removes before it verifies. Dafny's native route runs
+  /// <c>ExecutionEngine.EliminateDeadVariables</c> first, and its <c>UnusedVarEliminator</c> keeps only the locals
+  /// that a <c>VariableCollector</c> finds in the implementation: its blocks, its procedure and its formals. The
+  /// collector does not visit where clauses (<c>ReadOnlyVisitor.VisitTypedIdent</c> visits only the type), so a local
+  /// read only in a where clause, its own or another's, is removed with its where clause, and natively that clause
+  /// is assumed nowhere. The same collector runs here; it changes nothing it visits.
+  /// </summary>
+  private static HashSet<Variable> DeadLocals(Implementation implementation) {
+    var used = new HashSet<Variable>(VariableCollector.Collect(implementation));
+    return implementation.LocVars.Where(local => !used.Contains(local)).ToHashSet();
   }
 
   /// <summary>
@@ -1259,8 +1274,11 @@ public sealed class B3Lowering {
         if (variables.TryGetValue(implementation.OutParams[i], out var name)) { procedureEnvironment[procedure.OutParams[i]] = name; }
       }
       // As Boogie assumes them on entry: the where clauses of the global variables, of the parameters and of the
-      // locals, then every requires, free or not.
-      foreach (var (variable, _) in variables.ToList()) { AssumeWhere(variable); }
+      // locals, then every requires, free or not. A local Boogie removes as unused (see DeadLocals) is still a
+      // variable here, arbitrary as the removed one's raw name is natively, but its where clause is not assumed.
+      foreach (var (variable, _) in variables.ToList()) {
+        if (!owner.deadLocals.Contains(variable)) { AssumeWhere(variable); }
+      }
       foreach (var formal in procedure.InParams.Concat(procedure.OutParams)) {
         if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, procedureEnvironment, formal.Attributes); }
       }
