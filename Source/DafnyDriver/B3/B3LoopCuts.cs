@@ -3,166 +3,140 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Boogie;
+using Microsoft.Boogie.GraphUtil;
 
 namespace DafnyB3.Backend;
 
 /// <summary>
-/// How the pinned Boogie cuts each <c>while</c> of a structured implementation
-/// (VCGeneration/Transformations/RemoveBackEdges.cs, <c>ConvertCfg2DagStandard</c>), computed on the structured
-/// statements without building Boogie's blocks.
+/// How the pinned Boogie cuts the loops of a structured implementation
+/// (VCGeneration/Transformations/RemoveBackEdges.cs, <c>ConvertCfg2DagStandard</c>), computed with Boogie's own
+/// graph code on Boogie's own blocks.
 ///
-/// Boogie turns a <c>while</c> into a head block that holds the invariants and jumps to the body and to the exit
-/// (Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs); falling off the end of the body jumps back to the head.
-/// Before it cuts, it prunes (Core/AST/Implementation.cs, <c>PruneUnreachableBlocks</c>, with its default
-/// <c>/pruneInfeasibleEdges</c>): a block holding <c>assume false</c> or <c>assert false</c>, as a literal, reaches
-/// no successor. The head is a loop head only if a back edge to it survives. Then, and only then, the head's
-/// invariants are checked on entry, its back edges check them again and end in <c>assume false</c>, and the head
-/// first havocs every variable assigned in the natural loop: the blocks from which a back edge can be reached without
-/// passing the head. A block that only leaves the loop (by a <c>break</c>, a <c>return</c> or a literal
-/// <c>assume false</c>) is not in the natural loop, so what it assigns is not havocked.
+/// When Boogie builds an implementation from structured statements, it also builds its blocks
+/// (Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs): a <c>while</c> becomes a head block that holds the
+/// invariants and jumps to the body and to the exit; falling off the end of the body jumps back to the head; a
+/// <c>break</c> jumps to the semantic successor of the loop; a <c>goto</c> jumps to the block of its label. Before it
+/// cuts, Boogie prunes (Core/AST/Implementation.cs, <c>PruneUnreachableBlocks</c>, with its default
+/// <c>/pruneInfeasibleEdges</c>): a block holding <c>assume false</c> or <c>assert false</c>, as a literal, reaches no
+/// successor, and a block not reached from the entry is removed. On what remains (<c>Program.ProcessLoops</c>) it finds
+/// the back edges, an edge whose target dominates its source, and each back edge's natural loop, the blocks from
+/// which its source can be reached without passing its target (Graph/Graph.cs, <c>ComputeReducible</c>). The target
+/// of a back edge is a loop head: its leading assertions are its invariants, checked on entry and at each back edge,
+/// and it first havocs every variable assigned in its natural loops.
 ///
-/// The analysis follows Boogie's graph exactly where the lowering supports the construct. Where it does not (a
-/// <c>goto</c>, a labeled <c>break</c>), it assumes the back edge can be reached, which can only add havocs and
-/// checks; the lowering rejects those constructs anyway.
+/// This class builds the same graph from the implementation's blocks, with the same pruning, and asks Boogie's
+/// <see cref="Graph{Node}"/> for the heads, the back edges and the natural loops. It changes nothing in the blocks.
+/// The lowering follows the structured statements, so the graph must agree with them: every head must be the head
+/// block of a <c>while</c>. A back edge to any other block (which a <c>goto</c> to an earlier label makes, and a
+/// <c>break</c> out of a loop whose semantic successor is an enclosing loop's statement) would make Boogie treat that
+/// block's leading assertions as invariants, so such an implementation is unsupported, as is an irreducible one,
+/// which Boogie would split first.
 /// </summary>
 internal sealed class B3LoopCuts {
   /// <summary>
   /// A loop's cut: whether Boogie finds a back edge to its head, and the variables it then havocs at the head, in the
-  /// order they are first assigned.
+  /// order of the blocks and commands that assign them.
   /// </summary>
   internal sealed record Cut(bool HasBackEdge, IReadOnlyList<Variable> Targets);
 
+  private static readonly Cut NoCut = new(false, []);
+
   private readonly Dictionary<WhileCmd, Cut> cuts = new(ReferenceEqualityComparer.Instance);
 
-  public B3LoopCuts(StmtList body) {
-    Visit(body);
+  /// <summary>Why the graph does not fit the lowering, or null.</summary>
+  public string? Unsupported { get; }
+
+  public B3LoopCuts(Implementation implementation) {
+    var blocks = implementation.Blocks;
+    if (blocks == null || blocks.Count == 0) { return; }
+    var byLabel = new Dictionary<string, Block>();
+    foreach (var block in blocks) { byLabel.TryAdd(block.Label, block); }
+    var heads = new Dictionary<Block, WhileCmd>();
+    foreach (var (bigBlock, loop) in Loops(implementation.StructuredStmts)) {
+      // The block of the while's own label holds the commands before the loop and jumps to the head alone.
+      if (bigBlock.LabelName is not { } label || !byLabel.TryGetValue(label, out var before) ||
+          before.TransferCmd is not GotoCmd { LabelNames.Count: 1 } toHead ||
+          !byLabel.TryGetValue(toHead.LabelNames[0], out var head) ||
+          !head.Cmds.SequenceEqual(loop.Yields.Cast<Cmd>().Concat(loop.Invariants))) {
+        Unsupported = $"the blocks of the loop at line {loop.tok.line} do not match its structured statement";
+        return;
+      }
+      heads[head] = loop;
+    }
+    var graph = Graph(blocks, byLabel);
+    graph.ComputeLoops();
+    if (!graph.Reducible) {
+      Unsupported = "the implementation's control flow is irreducible";
+      return;
+    }
+    var order = new Dictionary<Block, int>();
+    for (var i = 0; i < blocks.Count; i++) { order[blocks[i]] = i; }
+    foreach (var header in graph.Headers.OrderBy(header => order[header])) {
+      if (!heads.TryGetValue(header, out var loop)) {
+        Unsupported = $"a back edge jumps to the block {header.Label}, which is not the head of a loop";
+        return;
+      }
+      // As VarsAssignedInLoop: what every block of every natural loop of the head assigns.
+      var natural = new HashSet<Block>();
+      foreach (var source in graph.BackEdgeNodes(header)) { natural.UnionWith(graph.NaturalLoops(header, source)); }
+      var targets = new List<Variable>();
+      var seen = new HashSet<Variable>();
+      foreach (var block in natural.OrderBy(block => order[block])) {
+        foreach (var command in block.Cmds) {
+          foreach (var variable in command.GetAssignedVariables()) {
+            if (seen.Add(variable)) { targets.Add(variable); }
+          }
+        }
+      }
+      cuts[loop] = new Cut(true, targets);
+    }
   }
 
-  public Cut this[WhileCmd loop] => cuts[loop];
+  /// <summary>The loop's cut; a loop Boogie finds no back edge to (or does not reach at all) is not cut.</summary>
+  public Cut this[WhileCmd loop] => cuts.GetValueOrDefault(loop, NoCut);
 
-  private void Visit(StmtList list) {
+  /// <summary>
+  /// The graph <c>Program.ProcessLoops</c> analyzes: the blocks reached from the entry once
+  /// <c>PruneUnreachableBlocks</c> has removed the successors of each block holding a literal false, and their edges.
+  /// </summary>
+  private static Graph<Block> Graph(IList<Block> blocks, Dictionary<string, Block> byLabel) {
+    var graph = new Graph<Block>();
+    graph.AddSource(blocks[0]);
+    var reached = new HashSet<Block>();
+    var pending = new Stack<Block>([blocks[0]]);
+    while (pending.TryPop(out var block)) {
+      if (!reached.Add(block) || block.TransferCmd is not GotoCmd jump || HoldsLiteralFalse(block.Cmds)) { continue; }
+      foreach (var label in jump.LabelNames) {
+        var target = byLabel[label];
+        graph.AddEdge(block, target);
+        pending.Push(target);
+      }
+    }
+    return graph;
+  }
+
+  private static IEnumerable<(BigBlock, WhileCmd)> Loops(StmtList list) {
     foreach (var block in list.BigBlocks) {
       switch (block.ec) {
         case IfCmd ifCmd:
           for (var branch = ifCmd; branch != null; branch = branch.ElseIf) {
-            Visit(branch.Thn);
-            if (branch.ElseBlock != null) { Visit(branch.ElseBlock); }
+            foreach (var loop in Loops(branch.Thn)) { yield return loop; }
+            if (branch.ElseBlock != null) {
+              foreach (var loop in Loops(branch.ElseBlock)) { yield return loop; }
+            }
           }
           break;
         case WhileCmd loop:
-          cuts[loop] = CutOf(loop);
-          Visit(loop.Body);
+          yield return (block, loop);
+          foreach (var inner in Loops(loop.Body)) { yield return inner; }
           break;
       }
     }
   }
 
-  private static Cut CutOf(WhileCmd loop) {
-    // From the head, Boogie enters the body by assume guard; a literal false guard prunes the body.
-    if (!BodyFeasible(loop)) { return new Cut(false, []); }
-    // A back edge is falling off the end of the body. A break, out of this loop or any enclosing one, leaves it.
-    if (!Reaches(loop.Body, true, false, null)) { return new Cut(false, []); }
-    var targets = new List<Variable>();
-    var seen = new HashSet<Variable>();
-    Reaches(loop.Body, true, false, variable => {
-      if (seen.Add(variable)) { targets.Add(variable); }
-    });
-    return new Cut(true, targets);
-  }
-
-  /// <summary>Boogie's body block starts with <c>assume guard</c>: pruned when the guard is the literal false.</summary>
-  private static bool BodyFeasible(WhileCmd loop) => loop.Guard is not LiteralExpr { IsFalse: true };
-
-  /// <summary>
-  /// Boogie's exit block starts with <c>assume Expr.Not(guard)</c>, which is the literal false, and so pruned, exactly
-  /// when the guard is Boogie's own <c>Expr.True</c> object (Dafny's loops use it). A guard that is merely equal to
-  /// true leaves the exit block in the graph.
-  /// </summary>
-  internal static bool ExitPruned(Expr? guard) => ReferenceEquals(guard, Expr.True);
-
   /// <summary>Whether a block is pruned after its commands: it holds a literal false assumption or assertion.</summary>
-  internal static bool HoldsLiteralFalse(BigBlock block) =>
-    block.simpleCmds.Any(command => command is PredicateCmd { Expr: LiteralExpr { IsFalse: true } });
+  internal static bool HoldsLiteralFalse(BigBlock block) => HoldsLiteralFalse(block.simpleCmds);
 
-  /// <summary>
-  /// Whether the back edge can be reached from the start of <paramref name="list"/>, when falling off its end reaches
-  /// it exactly if <paramref name="fallOff"/>, and a break out of the innermost enclosing loop inside the analyzed
-  /// loop reaches it exactly if <paramref name="breakOut"/> (false for the analyzed loop itself). With
-  /// <paramref name="collect"/>, reports what each block reachable from the start of the list, and from which the
-  /// back edge can be reached, assigns.
-  /// </summary>
-  private static bool Reaches(StmtList list, bool fallOff, bool breakOut, Action<Variable>? collect) {
-    var blocks = list.BigBlocks;
-    var reaches = new bool[blocks.Count + 1];
-    reaches[blocks.Count] = fallOff;
-    for (var i = blocks.Count - 1; i >= 0; i--) {
-      reaches[i] = BlockReaches(blocks[i], reaches[i + 1], breakOut, null);
-    }
-    if (collect != null) {
-      for (var i = 0; i < blocks.Count; i++) {
-        if (reaches[i]) {
-          foreach (var command in blocks[i].simpleCmds) {
-            foreach (var variable in command.GetAssignedVariables()) { collect(variable); }
-          }
-          BlockReaches(blocks[i], reaches[i + 1], breakOut, collect);
-        }
-        // The blocks after one that cannot fall through are reachable only by a jump to their label.
-        if (!FallsThrough(blocks[i])) { break; }
-      }
-    }
-    return reaches[0];
-  }
-
-  private static bool BlockReaches(BigBlock block, bool after, bool breakOut, Action<Variable>? collect) {
-    if (HoldsLiteralFalse(block)) { return false; }
-    switch (block.tc) {
-      case ReturnCmd:
-        return false;
-      case GotoCmd:
-        return true; // not lowered; assume the worst
-    }
-    switch (block.ec) {
-      case null:
-        return after;
-      case BreakCmd { Label: null }:
-        return breakOut;
-      case BreakCmd:
-        return true; // a labeled break is not lowered; assume the worst
-      case IfCmd ifCmd:
-        return IfReaches(ifCmd, after, breakOut, collect);
-      case WhileCmd inner: {
-        // The inner head reaches the back edge through the inner exit, or through the inner body, whose own back
-        // edge returns to the inner head and whose breaks go where the inner loop falls through to. Reachability is
-        // the least fixpoint: first suppose the inner head does not reach it.
-        var head = !ExitPruned(inner.Guard) && after;
-        if (!head && BodyFeasible(inner)) { head = Reaches(inner.Body, false, after, null); }
-        if (collect != null && BodyFeasible(inner)) { Reaches(inner.Body, head, after, collect); }
-        return head;
-      }
-      default:
-        return true; // not lowered; assume the worst
-    }
-  }
-
-  /// <summary>As Boogie's if: the then branch starts with <c>assume guard</c>, the else branch with its negation.</summary>
-  private static bool IfReaches(IfCmd ifCmd, bool after, bool breakOut, Action<Variable>? collect) {
-    var thenFeasible = ifCmd.Guard is not LiteralExpr { IsFalse: true };
-    var elseFeasible = !ExitPruned(ifCmd.Guard);
-    var then = thenFeasible && Reaches(ifCmd.Thn, after, breakOut, collect);
-    var otherwise = elseFeasible && (ifCmd.ElseIf != null ? IfReaches(ifCmd.ElseIf, after, breakOut, collect)
-      : ifCmd.ElseBlock != null ? Reaches(ifCmd.ElseBlock, after, breakOut, collect)
-      : after);
-    return then || otherwise;
-  }
-
-  /// <summary>
-  /// Whether control can continue past a block to the next one in its list, ignoring the back edge being analyzed.
-  /// Used only to decide which blocks are reachable at all, so it may over-approximate.
-  /// </summary>
-  private static bool FallsThrough(BigBlock block) {
-    if (HoldsLiteralFalse(block)) { return false; }
-    if (block.tc is ReturnCmd) { return false; }
-    if (block.tc is GotoCmd) { return true; }
-    return block.ec is not BreakCmd;
-  }
+  private static bool HoldsLiteralFalse(IEnumerable<Cmd> commands) =>
+    commands.Any(command => command is PredicateCmd { Expr: LiteralExpr { IsFalse: true } });
 }

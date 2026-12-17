@@ -41,8 +41,8 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// arithmetic, comparisons, equality, map reads and writes, connectives, conditionals, lets and
 /// quantifiers over them;
 /// assignments, havoc, assume, assert, if (deterministic or not), return, calls by their
-/// specifications, and while loops with their invariants and unlabeled breaks, cut as Boogie cuts them
-/// (<see cref="B3LoopCuts"/>). Symbols get canonical names (<see cref="B3Names"/>). Global variables of the modeled
+/// specifications, while loops with their invariants and unlabeled breaks, and gotos forward to a label of an
+/// enclosing statement list, with the loops cut as Boogie cuts them (<see cref="B3LoopCuts"/>). Symbols get canonical names (<see cref="B3Names"/>). Global variables of the modeled
 /// sorts are modeled, with their values on entry for <c>old</c>, and a call havocs exactly its callee's
 /// frame (P5; docs/dev/b3/backend.md, "State, old and calls"). Everything else is handled so that no
 /// result rests on it:
@@ -51,8 +51,9 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// - an assignment whose right-hand side cannot be lowered makes its target arbitrary;
 /// - a variable of any other type is not modeled, so nothing that mentions it can be lowered;
 /// - a check that cannot be lowered is reported unsupported, and never proved;
-/// - any other statement (gotos, labeled breaks, hide/reveal, and the rest) makes the whole
-///   implementation unsupported, and so does a loop under options that change how Boogie cuts loops.
+/// - any other statement (other gotos, labeled breaks, hide/reveal, and the rest) makes the whole
+///   implementation unsupported, and so does a loop under options that change how Boogie cuts loops, and a back edge
+///   Boogie finds to a block that is not the head of a while.
 /// </summary>
 public sealed class B3Lowering {
   public const string UnitName = "Obligation";
@@ -66,6 +67,9 @@ public sealed class B3Lowering {
   private readonly HashSet<Variable> deadLocals;
   private readonly string? nonstandardLoops;
   private readonly B3LoopCuts? loopCuts;
+
+  /// <summary>The labels some <c>goto</c> of the implementation names.</summary>
+  private readonly HashSet<string> jumpTargets = [];
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
   public string? Unsupported { get; }
@@ -98,7 +102,12 @@ public sealed class B3Lowering {
       Unsupported = $"the implementation carries {rejected}";
       return;
     }
-    loopCuts = new B3LoopCuts(implementation.StructuredStmts);
+    loopCuts = new B3LoopCuts(implementation);
+    if (loopCuts.Unsupported != null) {
+      Unsupported = loopCuts.Unsupported;
+      return;
+    }
+    jumpTargets = JumpTargets(implementation.StructuredStmts);
     try {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
@@ -106,6 +115,28 @@ public sealed class B3Lowering {
     } catch (UnsupportedException unsupported) {
       Unsupported = unsupported.Message;
     }
+  }
+
+  private static HashSet<string> JumpTargets(StmtList list) {
+    var result = new HashSet<string>();
+    void Visit(StmtList statements) {
+      foreach (var block in statements.BigBlocks) {
+        if (block.tc is GotoCmd jump) { result.UnionWith(jump.LabelNames); }
+        switch (block.ec) {
+          case IfCmd ifCmd:
+            for (var branch = ifCmd; branch != null; branch = branch.ElseIf) {
+              Visit(branch.Thn);
+              if (branch.ElseBlock != null) { Visit(branch.ElseBlock); }
+            }
+            break;
+          case WhileCmd loop:
+            Visit(loop.Body);
+            break;
+        }
+      }
+    }
+    Visit(list);
+    return result;
   }
 
   /// <summary>
@@ -1233,6 +1264,15 @@ public sealed class B3Lowering {
     private readonly Stack<LoopFrame> loops = new();
     private int loopLabels;
 
+    /// <summary>The regions open around the current statement, by the Boogie label of the block each one ends before.</summary>
+    private readonly Dictionary<string, Region> open = new();
+    private int jumpLabels;
+
+    private sealed class Region(string label) {
+      public string Label { get; } = label;
+      public bool Exited { get; set; }
+    }
+
     private sealed class LoopFrame(string label) {
       public string Label { get; } = label;
       public bool Exited { get; set; }
@@ -1372,50 +1412,109 @@ public sealed class B3Lowering {
       }
     }
 
-    /// <summary>Emits a statement list; returns whether control can fall off its end.</summary>
+    /// <summary>
+    /// Emits a statement list; returns whether control can fall off its end. A <c>goto</c> jumps forward to a block of
+    /// this list or of an enclosing one, as Boogie's blocks jump (B3LoopCuts has checked that no jump makes a back
+    /// edge of its own). Each block that a <c>goto</c> names, other than the first, closes a B3 labeled block that
+    /// opens at the start of the list, so the jump is an <c>exit</c> of it, and control continues with the named block.
+    /// A block that control can reach neither by falling through nor by a jump that was emitted is not emitted:
+    /// Boogie removes it as unreachable.
+    /// </summary>
     private bool Statements(StmtList list) {
-      foreach (var block in list.BigBlocks) {
-        foreach (var command in block.simpleCmds) { Command(command); }
-        // As Boogie prunes (PruneUnreachableBlocks): a block holding a literal assume false or assert false reaches
-        // no successor, so nothing after it is checked natively. B3 would explore each path on past it, so the path
-        // ends here.
-        if (B3LoopCuts.HoldsLiteralFalse(block)) {
-          Line("return");
-          return false;
-        }
-        switch (block.ec) {
-          case null:
-            break;
-          case IfCmd ifCmd:
-            if (!If(ifCmd)) { return false; }
-            break;
-          case WhileCmd loop:
-            if (!While(loop)) { return false; }
-            break;
-          case BreakCmd { Label: null } when loops.TryPeek(out var innermost):
-            // As Boogie: an unlabeled break leaves the innermost enclosing loop. The rest of this list can be reached
-            // only by a jump, and jumps are outside the fragment.
-            innermost.Exited = true;
-            Line($"exit {innermost.Label}");
-            return false;
-          case BreakCmd { Label: not null }:
-            throw new UnsupportedException("the implementation contains a labeled break");
-          default:
-            throw new UnsupportedException($"the implementation contains a {block.ec.GetType().Name}");
-        }
-        switch (block.tc) {
-          case null:
-            break;
-          case ReturnCmd returnCmd:
-            // The rest of this list can be reached only by a jump, and jumps are outside the fragment.
-            Return(returnCmd);
-            Line("return");
-            return false;
-          default:
-            throw new UnsupportedException($"the implementation contains a {block.tc.GetType().Name}");
+      var blocks = list.BigBlocks;
+      var regions = new List<(int Index, Region Region)>();
+      for (var i = 1; i < blocks.Count; i++) {
+        if (blocks[i].LabelName is { } label && owner.jumpTargets.Contains(label)) {
+          regions.Add((i, new Region(B3Names.Generated("label", jumpLabels++))));
         }
       }
-      return true;
+      for (var k = regions.Count - 1; k >= 0; k--) {
+        Line($"{regions[k].Region.Label}: {{");
+        indent++;
+        open[blocks[regions[k].Index].LabelName] = regions[k].Region;
+      }
+      var falls = true;
+      var next = 0;
+      for (var i = 0; i < blocks.Count; i++) {
+        if (next < regions.Count && regions[next].Index == i) {
+          indent--;
+          Line("}");
+          open.Remove(blocks[i].LabelName);
+          falls = falls || regions[next].Region.Exited;
+          next++;
+        }
+        if (falls) { falls = Block(blocks[i]); }
+      }
+      return falls;
+    }
+
+    /// <summary>Emits one block of a statement list; returns whether control can fall through to the next.</summary>
+    private bool Block(BigBlock block) {
+      foreach (var command in block.simpleCmds) { Command(command); }
+      // As Boogie prunes (PruneUnreachableBlocks): a block holding a literal assume false or assert false reaches
+      // no successor, so nothing after it is checked natively. B3 would explore each path on past it, so the path
+      // ends here.
+      if (B3LoopCuts.HoldsLiteralFalse(block)) {
+        Line("return");
+        return false;
+      }
+      switch (block.ec) {
+        case null:
+          break;
+        case IfCmd ifCmd:
+          return If(ifCmd);
+        case WhileCmd loop:
+          return While(loop);
+        case BreakCmd { Label: null } when loops.TryPeek(out var innermost):
+          // As Boogie: an unlabeled break leaves the innermost enclosing loop.
+          innermost.Exited = true;
+          Line($"exit {innermost.Label}");
+          return false;
+        case BreakCmd { Label: not null }:
+          throw new UnsupportedException("the implementation contains a labeled break");
+        default:
+          throw new UnsupportedException($"the implementation contains a {block.ec.GetType().Name}");
+      }
+      switch (block.tc) {
+        case null:
+          return true;
+        case ReturnCmd returnCmd:
+          Return(returnCmd);
+          Line("return");
+          return false;
+        case GotoCmd jump:
+          Goto(jump);
+          return false;
+        default:
+          throw new UnsupportedException($"the implementation contains a {block.tc.GetType().Name}");
+      }
+    }
+
+    /// <summary>
+    /// A goto: an exit of the region its label closes, or with several labels a choice among them. A label that
+    /// closes no open region is earlier in an enclosing list, or inside a nested statement, and is not lowered.
+    /// </summary>
+    private void Goto(GotoCmd jump) {
+      var exits = new List<string>();
+      foreach (var label in jump.LabelNames) {
+        if (!open.TryGetValue(label, out var region)) {
+          throw new UnsupportedException(
+            $"the goto at line {jump.tok.line} jumps to {label}, which is not later in an enclosing statement list");
+        }
+        region.Exited = true;
+        exits.Add($"exit {region.Label}");
+      }
+      if (exits.Count == 1) {
+        Line(exits[0]);
+        return;
+      }
+      Line("choose {");
+      for (var i = 0; i < exits.Count; i++) {
+        indent++;
+        Line(exits[i]);
+        indent--;
+        Line(i + 1 < exits.Count ? "} or {" : "}");
+      }
     }
 
     private bool If(IfCmd ifCmd) {

@@ -1363,16 +1363,95 @@ public class B3LoweringTests {
     Assert.DoesNotContain("7", empty);
   }
 
+  // Gotos (P6 M2). Dafny translates break, continue and a break out of a labeled block to a goto forward to a label of
+  // an enclosing statement list (after_N, continue_N). Boogie's blocks jump to the block of the label, and its loop
+  // cutting computes back edges and natural loops on that graph, so a continue reaches the loop's back edge, and a
+  // path that jumps out of a loop is not in its natural loop.
+
   /// <summary>
-  /// What stays outside: a labeled break and a goto make the implementation unsupported, and so does any loop under
-  /// options that change how Boogie cuts loops.
+  /// Positive controls: a goto skips the rest of its list, and what it skips is unreachable; a goto out of an if, out
+  /// of a loop, and out of two loops at once (break outer); a goto to a later label in the loop's body (continue)
+  /// reaches the back edge; what only a path jumping out of the inner loop assigns is not havocked by it (continue
+  /// outer); a goto with two labels; the shape of Dafny's break out of a labeled block.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0; goto A; x := 1; A: assert x == 0;")]
+  [InlineData("x := 0; if (*) { x := 1; goto A; } x := 2; A: assert x >= 1;")]
+  [InlineData("x := 0; while (x < 10) invariant x <= 10; { if (*) { x := x + 1; goto C; } x := x + 1; C: assert x <= 10; } assert x == 10;")]
+  [InlineData("x := 0; while (true) invariant x >= 0; { if (x > 3) { goto B; } x := x + 1; } B: assert x > 3;")]
+  [InlineData("x := 0; y := 0; while (*) invariant x >= 0 && y >= 0; { y := 0; while (true) invariant y >= 0; { if (y > 2) { goto Out; } y := y + 1; } } Out: assert x >= 0 && y >= 0;")]
+  [InlineData("x := 0; while (*) invariant x >= 0; { y := 0; while (*) { assert y == 0; if (*) { y := 1; goto C; } } C: x := x + 1; }")]
+  [InlineData("x := 0; goto A, B; A: x := 1; goto C; B: x := 2; C: assert x > 0;")]
+  [InlineData("x := 0; if (x < 0) { x := 1; goto after; } else { } x := x + 2; after: assert x == 2;")]
+  public async Task AGotoJumpsAsBoogieJumps(string body) =>
+    await Agree(LoopProgram(body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: the jump carries what held at the goto, and nothing more; a continue still checks that the
+  /// invariant is maintained; a goto out of a loop knows only the loop's state there; the inner loop havocs what its
+  /// own back edge reaches; the outer loop havocs what a continue of it from the inner loop assigns; a goto with two
+  /// labels takes either; and vacuity: <c>false</c> is not proved after a goto.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0; if (*) { x := 1; goto A; } A: assert x == 0;")]
+  [InlineData("x := 0; while (*) invariant x == 0; { if (*) { x := 1; goto C; } C: assume true; }")]
+  [InlineData("x := 0; while (true) { if (*) { goto B; } x := 1; } B: assert x == 1;")]
+  [InlineData("while (*) { y := 0; while (*) { assert y == 0; if (*) { y := 1; goto C; } y := 2; } C: assume true; }")]
+  [InlineData("x := 0; while (*) { assert x == 0; while (*) { if (*) { x := 1; goto C; } } C: assume true; }")]
+  [InlineData("x := 0; goto A, B; A: x := 1; goto C; B: x := 2; C: assert x == 1;")]
+  [InlineData("x := 0; goto A; A: assert false;")]
+  public async Task AGotoKnowsNothingMore(string body) =>
+    await Agree(LoopProgram(body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// A goto is an exit of a labeled block that closes before its target, and a path that jumps out of the inner loop
+  /// is not in its natural loop: the inner loop havocs only the inner counter, the outer one both.
+  /// </summary>
+  [Fact]
+  public void AGotoExitsTheBlockBeforeItsLabel() {
+    var lowered = Lowered(LoopProgram("x := 0; while (*) { y := 0; while (*) { if (*) { x := 1; goto C; } y := y + 1; } C: assume true; }"));
+    Assert.Contains("exit G.label0", lowered);
+    var outer = lowered.IndexOf("G.loop0: {", StringComparison.Ordinal);
+    var inner = lowered.IndexOf("G.loop1: {", StringComparison.Ordinal);
+    var region = lowered.IndexOf("G.label0: {", StringComparison.Ordinal);
+    Assert.True(0 <= outer && outer < region && region < inner, lowered);
+    var innerHead = lowered[inner..lowered.IndexOf("choose", inner, StringComparison.Ordinal)];
+    Assert.Contains("reinit V.y", innerHead);
+    Assert.DoesNotContain("reinit V.x", innerHead);
+    var outerHead = lowered[outer..region];
+    Assert.Contains("reinit V.x", outerHead);
+    Assert.Contains("reinit V.y", outerHead);
+  }
+
+  /// <summary>
+  /// What stays outside: a labeled break makes the implementation unsupported, and so does a goto that is not a
+  /// forward jump within enclosing statement lists (backward, which makes a back edge to a block that is not a loop
+  /// head, or into a nested statement), irreducible control flow, and any loop under options that change how Boogie
+  /// cuts loops. Boogie gives a break the semantic successor of its loop, which is the enclosing loop's own statement
+  /// when the loop ends a branch of an if that ends the enclosing loop's body: the jump re-runs the commands
+  /// before that loop, and makes their block a second loop head, so it is not the structured exit B3 would lower.
+  /// There native Boogie proves an invariant the structured reading breaks; B3 does not lower it.
   /// </summary>
   [Fact]
   public async Task WhatTheLoopLoweringDoesNotModelIsUnsupported() {
     var labeled = await Verify(LoopProgram("x := 0; L: while (*) { break L; }"), true);
     Assert.Equal("the implementation contains a labeled break", labeled.Unsupported);
-    var jump = await Verify(LoopProgram("x := 0; goto A; A: x := 1;"), true);
-    Assert.Equal("the implementation contains a GotoCmd", jump.Unsupported);
+    var backward = await Verify(LoopProgram("x := 0; A: x := x + 1; goto A;"), true);
+    Assert.Equal("a back edge jumps to the block A, which is not the head of a loop", backward.Unsupported);
+    var irreducible = await Verify(LoopProgram("x := 0; if (*) { goto A; } else { goto B; } A: x := 1; goto B; B: x := 2; goto A;"), true);
+    Assert.Equal("the implementation's control flow is irreducible", irreducible.Unsupported);
+    var into = await Verify(LoopProgram("x := 0; goto A; if (*) { A: x := 1; }"), true);
+    Assert.StartsWith("the goto at line 4 jumps to A, which is not later", into.Unsupported);
+    var successor = LoopProgram("x := 0; while (*) invariant x == 0; { if (*) { while (true) { x := 1; break; } } }");
+    Assert.Equal(VerificationOutcome.Verified, await Native(successor));
+    Assert.EndsWith("which is not the head of a loop", (await Verify(successor, true)).Unsupported);
+    // And the other way: the second head havocs what its loop assigns before the commands it re-runs, so natively the
+    // invariant fails on entry, where the structured reading proves it. (The block re-run starts with an assignment:
+    // were it to start with an assertion, such as the entry check of the enclosing loop, which head Boogie happens to
+    // cut first would decide whether that assertion became an invariant of the second head.)
+    var rerun = LoopProgram("x := 0; if (*) { y := 1; } y := 0; while (*) invariant x == 0; { if (*) { while (true) { x := x; break; } } }");
+    Assert.Equal(VerificationOutcome.Failed, await Native(rerun));
+    Assert.EndsWith("which is not the head of a loop", (await Verify(rerun, true)).Unsupported);
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Null(B3VerificationWork.NonstandardLoops(options));
     options.LoopUnrollCount = 2;
