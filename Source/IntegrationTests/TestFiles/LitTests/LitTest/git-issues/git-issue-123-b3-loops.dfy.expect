@@ -1,0 +1,17 @@
+git-issue-123-b3-loops.dfy(239,2): Warning: this loop has no body (loop frame: i)
+git-issue-123-b3-loops.dfy(29,16): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+git-issue-123-b3-loops.dfy(41,16): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+git-issue-123-b3-loops.dfy(50,0): Error: a postcondition could not be proved on this return path
+git-issue-123-b3-loops.dfy(49,12): Related location: this is the postcondition that could not be proved
+git-issue-123-b3-loops.dfy(71,2): Error: assertion might not hold
+git-issue-123-b3-loops.dfy(89,2): Error: cannot prove termination; try supplying a decreases clause for the loop
+git-issue-123-b3-loops.dfy(120,31): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+git-issue-123-b3-loops.dfy(154,16): Error: a postcondition could not be proved on this return path
+git-issue-123-b3-loops.dfy(147,12): Related location: this is the postcondition that could not be proved
+git-issue-123-b3-loops.dfy(167,2): Error: assertion might not hold
+git-issue-123-b3-loops.dfy(208,6): Error: assignment might update an object not in the enclosing context's modifies clause
+
+Dafny program verifier finished with 10 verified, 9 errors
