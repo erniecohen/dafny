@@ -713,10 +713,12 @@ public class B3LoweringTests {
   // the pinned Boogie's maximal-hole template, not only unary predicates: any number of bound variables, any
   // result type, quantifiers, lets and lambdas inside the body, and old around a bound variable.
 
+  // One polymorphic function, as in every program Dafny produces: native Boogie switches a monomorphic program to
+  // extensional SMT arrays (AMonomorphicProgramIsNativelyExtensional), and then proves lambdas equal pointwise.
   private const string Templates =
-    "var g: int; function f(x: int): int; function h(x: int): int;\n" +
-    "procedure Q(x: int, z: int) returns (m: [int]int, b: [int]bool, n: [int,int]int); modifies g;\n" +
-    "implementation Q(x: int, z: int) returns (m: [int]int, b: [int]bool, n: [int,int]int) { var k: int; {0} }";
+    "var g: int; function Poly<T>(x: T): T; function f(x: int): int; function h(x: int): int;\n" +
+    "procedure Q(x: int, z: int) returns (m: [int]int, b: [int]bool, n: [int,int]int, p: [int,int]bool); modifies g;\n" +
+    "implementation Q(x: int, z: int) returns (m: [int]int, b: [int]bool, n: [int,int]int, p: [int,int]bool) { var k: int; {0} }";
 
   /// <summary>
   /// Positive controls, each compared with native Boogie: alpha-equivalent lambdas outside the unary predicate
@@ -739,17 +741,19 @@ public class B3LoweringTests {
 
   /// <summary>
   /// Negative controls, each compared with native Boogie: templates that differ in the order of the bound
-  /// variables, a quantifier's kind, a quantifier's trigger, a nested bound variable's position, a let, or a lambda
+  /// variables or of an operator's arguments (equal maps, which neither proves without extensionality), a quantifier's kind, a quantifier's trigger, a nested bound variable's position, a let, or a lambda
   /// inside, are different maps; equal templates over different holes are different maps; a hole under old is the
   /// old value; and a vacuity control with a shared template's axiom instantiated.
   /// </summary>
   [Theory]
   [InlineData("assert (lambda y: int, w: int :: y - w) == (lambda y: int, w: int :: w - y);")]
+  [InlineData("assert (lambda y: int :: y + x) == (lambda y: int :: x + y);")]
   [InlineData("assert (lambda y: int :: (exists w: int :: f(w) == y)) == (lambda y: int :: (forall w: int :: f(w) == y));")]
   [InlineData("assert (lambda y: int :: (forall w: int :: {f(w)} f(w) > y)) == (lambda y: int :: (forall w: int :: f(w) > y));")]
   [InlineData("assert (lambda y: int :: (forall w: int :: {f(w)} f(w) > y)) == (lambda y: int :: (forall w: int :: {h(w)} f(w) > y));")]
   [InlineData("assert (lambda y: int :: (exists w: int :: f(w) == y)) == (lambda y: int :: (exists w: int :: f(y) == w));")]
   [InlineData("assert (lambda y: int :: (var t := y; t + x)) == (lambda y: int :: (var t := x; t + y));")]
+  [InlineData("assert (lambda y: int :: (var t := y; t + x)) == (lambda y: int :: (var t := y * y; t + x));")]
   [InlineData("assert (lambda y: int :: (lambda v: int :: y + v)[x]) == (lambda u: int :: (lambda w: int :: u - w)[x]);")]
   [InlineData("assert (lambda y: int, w: int :: y + w + x) == (lambda a: int, c: int :: a + c + z);")]
   [InlineData("g := g + 1; assert (lambda y: int :: old(g) + y) == (lambda y: int :: g + y);")]
@@ -766,11 +770,11 @@ public class B3LoweringTests {
   [Fact]
   public void AlphaEquivalentOccurrencesAreOneFunctionOverTheirHoles() {
     var lowered = Lowered(Templates.Replace("{0}",
-      "n := (lambda y: int, w: int :: (exists u: int :: f(u) == y + w * x)); n := (lambda a: int, c: int :: (exists v: int :: f(v) == a + c * z)); assert true;"));
+      "p := (lambda y: int, w: int :: (exists u: int :: f(u) == y + w * x)); p := (lambda a: int, c: int :: (exists v: int :: f(v) == a + c * z)); assert true;"));
     Assert.Contains("function G.lambda0(G.p0: int): G.map", lowered);
     Assert.DoesNotContain("function G.lambda1(", lowered);
-    Assert.Contains("V.n := G.lambda0(V.x)", lowered);
-    Assert.Contains("V.n := G.lambda0(V.z)", lowered);
+    Assert.Contains("V.p := G.lambda0(V.x)", lowered);
+    Assert.Contains("V.p := G.lambda0(V.z)", lowered);
     var old = Lowered(Templates.Replace("{0}", "m := (lambda y: int :: old(g + y)); assert true;"));
     Assert.Contains("V.m := G.lambda0(O.g)", old);
   }

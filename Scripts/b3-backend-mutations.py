@@ -117,6 +117,15 @@ M = [
   ('lambda-merged-by-body-text', L, 'var key = typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")";',
    'lambda = lifted.Keys.FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda; var key = "";'),
   ('lambda-key-ignores-types', L, 'var key = typeKey + "|" + map.Sort', 'var key = map.Sort'),
+  # P5 M5: maximal-hole templates for every monomorphic lambda without attributes.
+  ('template-quantifier-kind-ignored', T, 'x.GetType() == y.GetType() && SameTypes(x.Dummies, y.Dummies)', 'SameTypes(x.Dummies, y.Dummies)'),
+  ('template-triggers-ignored', T, 'Trigger? s = x.Triggers, t = y.Triggers;', 'Trigger? s = null, t = null;'),
+  ('template-let-rhs-ignored', T, 'x.Rhss.Zip(y.Rhss).All(pair => SameBody(pair.First, pair.Second, renaming)) &&', 'true &&'),
+  ('template-old-hole-current', T, 'Arguments.Add(inOld ? new OldExpr(expression.tok, expression) { Type = type } : expression);', 'Arguments.Add(expression);'),
+  ('template-dropped-old-current', T, 'return Replace(old.Expr, true);', 'return Replace(old.Expr, false);'),
+  ('template-nested-binder-free', T, '          bound.UnionWith(quantifier.Dummies);\n', ''),
+  ('template-inner-lambda-unmarked', T, '            Mark(lambda.Body);\n', ''),
+  ('template-attribute-expression-shared', T, 'if (kv.Params.Any(parameter => parameter is Expr)) { return true; }', ''),
   # P5 M3: exact maximal-hole templates for unary predicate lambdas.
   ('predicate-hole-not-maximal', T, 'if (!dependent.Contains(expression)) {',
    'if (!dependent.Contains(expression) && expression is not NAryExpr) {'),

@@ -316,10 +316,11 @@ its body, and whose result is the lambda's map sort. Its one axiom is
 and the lambda's value is `L` applied to the captures' current values, so a capture
 keeps the value it had when the lambda was evaluated, whatever is assigned to its
 variable later. The body is lowered over the axiom's own bound variables, never the
-enclosing scope's names, so the substitution cannot capture. Except for the unary
-predicate templates described below, each occurrence keeps its own function. For
-example, native Boogie proves `(lambda y: int :: y) == (lambda y: int :: y)`, and
-the lowering still reports a failure.
+enclosing scope's names, so the substitution cannot capture. This per-occurrence lifting
+is the route only where B3 does not share Boogie's templates (below): under
+`/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few
+bodies whose template B3 does not reproduce. Elsewhere alpha-equivalent occurrences share
+one function, as natively: both prove `(lambda y: int :: y) == (lambda v: int :: v)`.
 A lambda over types, a lambda whose map sort is not modeled (a map over a type variable
 at `int` or `bool` included, see "Polymorphism"), and one with a rejected attribute stay
 outside the fragment. An occurrence is lowered at the types bound where it is (in an
@@ -375,25 +376,55 @@ Boogie's holes take at the same point: the current incarnation of a global, and 
 the one `old` reads outside lambdas ("State, old and calls"). Lifting each occurrence on
 its own only makes fewer maps known equal.
 
-**Unary predicate templates (P5 M3).** For a unary monomorphic lambda with a
-first-order Boolean body, B3 follows Boogie's maximal-hole lifting and reads the
-shared expression graph as input. A hole is a maximal subexpression
-free of the lambda's parameter. B3 shares a function when the resulting templates
-have the same map type and their bodies agree under positional renaming of all
-parameters, including the holes. The comparison retains the identity of function declarations, the
-types, and actual type arguments before B3 rewrites expressions. Each application
-evaluates its own ordered list of hole expressions in the state at that occurrence.
-[Boogie's lifting implementation](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/MaxHolesLambdaLifter.cs#L321-L450)
+**Templates (P5 M3, M5).** Outside those cases B3 follows Boogie's maximal-hole lifting
+([MaxHolesLambdaLifter](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/MaxHolesLambdaLifter.cs#L321-L450),
+[LambdaLiftingMaxHolesFiller](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaLiftingMaxHolesFiller.cs))
+and reads the shared expression graph as input. M3 did so for unary predicates with a
+first-order body; M5 covers every lambda without attributes or type parameters: any number
+of bound variables, any result type, and quantifiers, lets, lambdas and `old` in the body.
 
-Boogie memoizes the resulting templates by alpha equality.
-The shared B3 function can therefore be interpreted by that one Boogie function.
-Substituting the occurrence's hole expressions for the template parameters
-recovers the original body. The existing pointwise definition therefore gives
-the same result on each selection of the map. Lambda attributes,
-inner binders, and `old` inside the body are handled by
-the per-occurrence lifting above. That is also the route when Boogie uses
-free-variable lifting or B3 specializes a surrounding declaration over types.
-[Boogie's alpha-equality cache](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L14-L31)
+- A *hole* is a maximal subexpression that reads none of the variables the lambda binds,
+  its own and those of the quantifiers, lets and lambdas inside it. Literals, constants,
+  globals and `old(g)` are holes, as in Boogie. Each occurrence of a hole is a parameter of
+  its own, in the order the holes occur.
+- A quantifier or let inside the body stays in the template, with its triggers, and so
+  does its own bound variable. A quantifier that reads no bound variable at all is a hole.
+- Boogie lifts a lambda inside the body first, so in the outer template it is a call of
+  its lifted function on its own holes. A lambda inside that reads none of the outer
+  variables is therefore a hole; one that does stays in the template, with the outer
+  template's holes replaced in its body, and is lowered as any lambda is: by its own
+  template.
+- Before lifting, Boogie replaces each global `g` read inside an `old` by `old(g)` and
+  drops the `old`
+  ([LiftLambdaMaxHoles](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L388)).
+  An `old` around a hole stays with the hole, `old(e)` being `e` with each global read in
+  the old state. An `old` around an expression that reads a bound variable is dropped,
+  and each hole inside it is evaluated under `old`: `(lambda y: int :: old(g + y))` is the
+  template of `(lambda y: int :: old(g) + y)`, with the hole `old(g)`.
+
+B3 shares a function when two templates have the same map type and agree under the
+positional renaming of every bound variable, holes included: the same operators and
+function declarations, the same types and actual type arguments, the same quantifier
+kinds, triggers and attributes, the same lets. Each application evaluates its own hole
+expressions, in the state at that occurrence.
+
+Boogie memoizes the lifted lambdas by alpha equality
+([LiftedLambdas](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L14-L31),
+[AlphaEquality](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/AlphaEquality.cs)).
+B3's comparison is the stricter of the two: alpha equality renames bound variables by
+position and the holes by first occurrence, which for two templates of the same shape is
+the positional renaming, and its `NAryExpr` equality ignores type arguments, which B3
+compares. So the shared B3 function can be interpreted by Boogie's one function for those
+lambdas. Independently of Boogie, the sharing is sound in B3 itself: substituting an
+occurrence's hole expressions for the template's parameters recovers that occurrence's
+body, so the pointwise definition gives each occurrence its own value.
+
+B3 does not reproduce the template, and keeps the occurrence's own function, where the
+body reads a bound variable in an expression of a kind it does not template, in a binder
+over types, or in a lambda with attributes; and where a binder inside the body carries
+an attribute with an expression argument. The pinned filler visits such an argument as a
+hole after the binder's body, so it does not replace the holes in the order the lifter
+found them; B3 does not copy that. In each case B3 is the weaker of the two.
 
 In `InSetComprehension`, the finite-image membership assumption is guarded by
 equality with the characteristic map. The precondition and postcondition each
@@ -416,9 +447,24 @@ subset check can now use the membership fact before comparing the sequence ranks
   does not give one instance's body to the other (with `P` true at one type and false
   at the other, the second instance's value is not known true), and at the first type
   its value follows.
-- *Structure:* two equal occurrences are two functions, each over its captures, with
-  the axiom triggered on its application; native Boogie proves two alpha-equivalent
-  lambdas equal, and the lowering does not.
+- *Structure:* where B3 does not share templates, two equal occurrences are two
+  functions, each over its captures, with the axiom triggered on its application, and
+  two alpha-equivalent lambdas are not proved equal (under free-variable lifting).
+- *Templates (P5 M5), each compared with native Boogie:* positive: alpha-equivalent
+  lambdas of two bound variables, with a quantifier with a trigger, with a let, with a
+  lambda inside that reads the outer variable and one that does not, and with `old`
+  around a bound variable, are equal maps; holes with equal values make equal maps; a
+  hole under `old` reads the old state. Negative: templates that differ in the order of
+  the bound variables or of an operator's arguments (equal maps, which neither proves
+  without extensionality), in a quantifier's kind or trigger, in where a nested bound
+  variable is read, in a let, or in a lambda inside; equal templates over different
+  holes, a global's old and current value among them. Vacuity: `assert false` fails with
+  a shared template's axiom instantiated. Structure: alpha-equivalent occurrences are one
+  function over their maximal holes, each applied to its own; a hole under a dropped
+  `old` is passed the entry value; a nested attribute with an expression argument keeps
+  each occurrence's own function. The controls declare one polymorphic function, as
+  every program Dafny produces does: a monomorphic program is natively encoded with
+  extensional arrays, which prove lambdas equal pointwise.
 - *State (P5 M2), each compared with native Boogie:* positive: a lambda reads a global
   where it is evaluated, after a later assignment and a later call; `old` in a lambda
   reads the entry state; both in one lambda; a lambda under `old`; a lambda in a lambda
