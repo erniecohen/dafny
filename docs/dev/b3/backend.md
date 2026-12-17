@@ -889,10 +889,11 @@ An irreducible graph, which Boogie would split first, is unsupported too.
 Still outside (later milestones of P6): a labeled Boogie `break` (not emitted by Dafny), the
 two shapes above, and a loop with `yield`s.
 
-#### Why labels do not reduce verification cost
+#### Path expansion at labels
 
-The B3 resolver turns an `if` into a `Choose` with a guard assumption on each
-arm. In [the verifier](../../../ThirdParty/B3/src/Verifier/Verifier.dfy),
+The [B3 resolver](../../../ThirdParty/B3/src/Ast/StmtResolver.dfy) turns an
+`if` into a `Choose` with a guard assumption on each arm. In
+[the verifier](../../../ThirdParty/B3/src/Verifier/Verifier.dfy),
 `Process` handles `Choose` by appending the rest of the statement list to
 each arm and processing it with that arm's context. A labeled block puts the
 remaining statements in `BlockContinuations`. Its implicit fallthrough and
@@ -939,8 +940,8 @@ summaries before relying on them, including how each incoming state
 establishes the summary and which successors it can reach. Dropping incoming
 facts to make a smaller summary can lose proofs.
 
-The [acceptance corpus](acceptance/README.md) has four loop implementations:
-`LoopTrue`, `LoopFalse`, `test` in `git-issue-697h`, and `MMM` in
+The [acceptance corpus](acceptance/README.md) covers `LoopTrue` and
+`LoopFalse`, as well as `test` in `git-issue-697h` and `MMM` in
 `git-issue-6158`. To measure path expansion, count terminal syntactic paths
 through each emitted obligation program, including paths that terminate
 before its check. Count visits to the check separately and compare with
