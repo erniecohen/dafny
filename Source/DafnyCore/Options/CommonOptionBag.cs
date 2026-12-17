@@ -389,7 +389,7 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Enable bitwise operators on unsigned integer newtypes with an explicit {:bitWidth N}, compiler-owned integer references, and explicit one-step unfolding lemmas. Boolean and shift operators, RotateLeft/RotateRight members, bit(i) queries and PopCount() compile to C#, Go, Java, JavaScript, Python and Rust; C++ supports native words with widths 1 through 64, native or constant counts, and native population-count storage. Rust requires --enforce-determinism and uses arbitrary-precision intermediates.");
 
   public static readonly Option<bool> AdditionalAxioms = new("--additional-axioms", () => false,
-    "Enable additional verifier axioms. May change verification performance and proof stability. Disabled by default.");
+    "Enable additional verifier axioms, including function extensionality as provided by --function-extensionality-axiom. May change verification performance and proof stability. Disabled by default.");
 
   public static readonly Option<bool> FunctionExtensionalityAxiom = new("--function-extensionality-axiom", () => false,
     "Give function values domain tags, as --additional-axioms does, and make two heap-independent functions of the same arity and exact domain equal when their preconditions and defined results agree on it, at each equality between them. May change verification performance. Disabled by default.");
