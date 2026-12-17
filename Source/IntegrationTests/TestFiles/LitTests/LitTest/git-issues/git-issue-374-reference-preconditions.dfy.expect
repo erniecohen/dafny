@@ -13,22 +13,20 @@ git-issue-374-reference-preconditions-decls.dfy(8,54): Related location: this is
 Dafny program verifier finished with 3 verified, 4 errors
 git-issue-374-reference-preconditions-negative.dfy(7,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(12,2): Error: assertion might not hold
-git-issue-374-reference-preconditions-negative.dfy(17,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(21,9): Error: function precondition could not be proved
 git-issue-374-reference-preconditions-negative.dfy(28,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(35,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(40,2): Error: assertion might not hold
 
-Dafny program verifier finished with 0 verified, 7 errors
+Dafny program verifier finished with 1 verified, 6 errors
 git-issue-374-reference-preconditions-negative.dfy(7,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(12,2): Error: assertion might not hold
-git-issue-374-reference-preconditions-negative.dfy(17,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(21,9): Error: function precondition could not be proved
 git-issue-374-reference-preconditions-negative.dfy(28,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(35,2): Error: assertion might not hold
 git-issue-374-reference-preconditions-negative.dfy(40,2): Error: assertion might not hold
 
-Dafny program verifier finished with 0 verified, 7 errors
+Dafny program verifier finished with 1 verified, 6 errors
 
 Dafny program verifier did not attempt verification
 2

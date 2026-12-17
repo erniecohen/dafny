@@ -35,8 +35,9 @@ public partial class BoogieGenerator {
 
   bool FunctionDomainTags => options.Get(CommonOptionBag.AdditionalAxioms) || FunctionExtensionalityAxiom;
 
-  // M2 of the trial: extensionality at each equality of heap-independent arrows.
-  bool FunctionExtensionalityAxiom => options.Get(CommonOptionBag.FunctionExtensionalityAxiom);
+  // Either opt-in enables extensionality at each equality of heap-independent arrows.
+  bool FunctionExtensionalityAxiom => options.Get(CommonOptionBag.AdditionalAxioms) ||
+    options.Get(CommonOptionBag.FunctionExtensionalityAxiom);
 
   public static string ExactDom(int arity) {
     return "$ExactDom" + arity;
@@ -188,7 +189,7 @@ public partial class BoogieGenerator {
     }
     // A basic domain has no proper supertype. A product of basic domains therefore
     // cannot be the proper subset of a domain built by the translator. This includes
-    // the empty product. Keep the unary axioms unchanged for --additional-axioms alone.
+    // the empty product. The unary axioms also support explicit extensionality calls.
     var total = program.SystemModuleManager.TotalArrowTypeDecls[arity];
     var basicTypes = new[] { Type.Int, Type.Real, Type.Bool, (Type)new BigOrdinalType() };
     if (arity == 1) {
