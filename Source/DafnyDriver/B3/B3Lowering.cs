@@ -56,17 +56,19 @@ public sealed class B3Lowering {
   private readonly IReadOnlyList<Axiom> axioms;
   private readonly HashSet<Function> identities;
   private readonly IReadOnlyList<GlobalVariable> globals;
+  private readonly B3LambdaTemplates? lambdaTemplates;
   private readonly ReturnCmd fallOffReturn;
 
   /// <summary>Why the whole implementation is outside the fragment, or null.</summary>
   public string? Unsupported { get; }
   public IReadOnlyList<B3Obligation> Obligations { get; } = [];
 
-  public B3Lowering(Program program, Implementation implementation) {
+  public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true) {
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
     identities = ProvenIdentities(program, axioms);
     globals = program.GlobalVariables.ToList();
+    lambdaTemplates = shareLambdaTemplates ? new B3LambdaTemplates() : null;
     fallOffReturn = new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok);
     if (implementation.StructuredStmts == null) {
       Unsupported = "the implementation has no structured body";
@@ -158,9 +160,10 @@ public sealed class B3Lowering {
   /// Sorts, functions and constants, declared on demand under their canonical names (<see cref="B3Names"/>),
   /// and the axioms that are relevant to them.
   /// </summary>
-  internal sealed class Symbols(IReadOnlySet<Function> identities) {
+  internal sealed class Symbols(IReadOnlySet<Function> identities, B3LambdaTemplates? lambdaTemplates) {
     public IReadOnlySet<Function> Identities => identities;
-    private readonly Dictionary<(LambdaExpr, string), string> lifted = new();
+    public B3LambdaTemplates? LambdaTemplates => lambdaTemplates;
+    private readonly Dictionary<LambdaExpr, Dictionary<string, string>> lifted = new(ReferenceEqualityComparer.Instance);
     private int lambdas;
     private readonly Dictionary<Declaration, string?> names = new();
     private readonly List<string> typeDeclarations = [];
@@ -211,20 +214,20 @@ public sealed class B3Lowering {
     /// The lifted function of a lambda occurrence at the given types (<paramref name="typeKey"/>, the ground sorts
     /// of the type variables bound where it occurs) and capture and map sorts, declared on first use by
     /// <paramref name="declare"/>, which returns the function's declaration and axiom, or null with the lowering
-    /// failure recorded. Each occurrence is lifted on its own; the same occurrence lowered again at the same
-    /// types and sorts (an axiom or a function body met twice) reuses its function.
+    /// failure recorded. The caller supplies the representative occurrence for a shared predicate template.
     /// </summary>
     public string? Lift(LambdaExpr lambda, string typeKey, IReadOnlyList<string> captureSorts, MapSort map,
       Func<string, IReadOnlyList<string>?> declare) {
       // The body is lowered at the types bound where the occurrence is (an axiom over types, an instance), so
       // their ground sorts are part of the key: one occurrence at two types is two functions.
-      var key = (lambda, typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")");
-      if (lifted.TryGetValue(key, out var known)) { return known; }
+      var key = typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")";
+      if (!lifted.TryGetValue(lambda, out var byType)) { lifted[lambda] = byType = new(); }
+      if (byType.TryGetValue(key, out var known)) { return known; }
       // Numbered when allocated: a lambda inside this one is lifted while this one is.
       var name = B3Names.Generated("lambda", lambdas++);
       var lines = Closed(() => declare(name));
       if (lines == null) { return null; }
-      lifted[key] = name;
+      byType[key] = name;
       declarations.AddRange(lines);
       return name;
     }
@@ -1072,9 +1075,15 @@ public sealed class B3Lowering {
       if (symbols.Map(lambda.Type is { } lambdaType ? Symbols.Ground(lambdaType, types) : null, out var mapWhy) is not { } map) {
         return Fail(mapWhy!);
       }
+      if (types.Count == 0 && symbols.LambdaTemplates?.Get(lambda) is { } template) {
+        var holes = template.Arguments.Select(Lower).ToList();
+        if (holes.Any(hole => hole == null)) { return null; }
+        var parameters = template.Dummies.Take(holes.Count).Select(variable => new Capture(variable, false)).ToList();
+        return LowerLiftedLambda(template.Origin, map, parameters, holes.Select(hole => hole!).ToList(),
+          template.Dummies.Skip(holes.Count).ToList(), template.Body);
+      }
       var captures = Captures.Of(lambda);
       var arguments = new List<string>();
-      var captureSorts = new List<string>();
       foreach (var (capture, inOld) in captures) {
         // A capture of an old value is the global's value in the old state, as LowerOld reads it: the old state's
         // value where one is given for it, and otherwise its current one.
@@ -1085,12 +1094,20 @@ public sealed class B3Lowering {
             ? $"the global variable {capture.Name}, which is not in scope here"
             : $"the variable {capture.Name}, which is not modeled here");
         }
-        if (SortOf(capture.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the variable {capture.Name}: {why}"); }
         arguments.Add(value);
+      }
+      return LowerLiftedLambda(lambda, map, captures, arguments, lambda.Dummies, lambda.Body);
+    }
+
+    private string? LowerLiftedLambda(LambdaExpr origin, MapSort map, List<Capture> captures,
+      List<string> arguments, List<Variable> dummies, Expr lambdaBody) {
+      var captureSorts = new List<string>();
+      foreach (var (capture, _) in captures) {
+        if (SortOf(capture.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the variable {capture.Name}: {why}"); }
         captureSorts.Add(sort);
       }
       var argumentSorts = new List<string>();
-      foreach (var dummy in lambda.Dummies) {
+      foreach (var dummy in dummies) {
         if (SortOf(dummy.TypedIdent.Type, out var why) is not { } sort) { return Fail($"the bound variable {dummy.Name}: {why}"); }
         argumentSorts.Add(sort);
       }
@@ -1098,7 +1115,7 @@ public sealed class B3Lowering {
       // bool, which share the carrier.
       var typeKey = string.Join(",", types.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
         .Select(pair => $"{pair.Key.Name}:{symbols.Sort(pair.Value)}"));
-      var name = symbols.Lift(lambda, typeKey, captureSorts, map, lifted => {
+      var name = symbols.Lift(origin, typeKey, captureSorts, map, lifted => {
         var inner = new Dictionary<Variable, string>();
         // The old state inside the body: each global captured at its old value. A global read inside old in the
         // body is always one of them.
@@ -1112,13 +1129,13 @@ public sealed class B3Lowering {
           bindings.Add($"{bound}: {captureSorts[i]}");
         }
         var argumentNames = new List<string>();
-        for (var i = 0; i < lambda.Dummies.Count; i++) {
+        for (var i = 0; i < dummies.Count; i++) {
           var bound = symbols.NewBound();
-          inner[lambda.Dummies[i]] = bound;
+          inner[dummies[i]] = bound;
           argumentNames.Add(bound);
           bindings.Add($"{bound}: {argumentSorts[i]}");
         }
-        var body = new ExprLowering(symbols, inner, types, Root, old: innerOld).Lower(lambda.Body);
+        var body = new ExprLowering(symbols, inner, types, Root, old: innerOld).Lower(lambdaBody);
         if (body == null) { return null; }
         // The function's parameters are exactly the captures.
         var parameters = capturedNames;
@@ -1159,7 +1176,7 @@ public sealed class B3Lowering {
   /// target k it emits the body of the program that checks obligation k. Both use the same order.
   /// </summary>
   private sealed class Emitter(B3Lowering owner, int target) {
-    public readonly Symbols Symbols = new(owner.identities);
+    public readonly Symbols Symbols = new(owner.identities, owner.lambdaTemplates);
     public readonly List<B3Obligation> Collected = [];
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }

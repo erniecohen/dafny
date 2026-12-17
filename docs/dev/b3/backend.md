@@ -316,11 +316,10 @@ its body, and whose result is the lambda's map sort. Its one axiom is
 and the lambda's value is `L` applied to the captures' current values, so a capture
 keeps the value it had when the lambda was evaluated, whatever is assigned to its
 variable later. The body is lowered over the axiom's own bound variables, never the
-enclosing scope's names, so the substitution cannot capture. Occurrences are never
-merged, even with equal text: two lambdas with the same body over different captures
-are not known to be equal. Native Boogie merges alpha-equivalent lambdas, after it
-abstracts their captures, so it proves `(lambda y: int :: y) == (lambda y: int :: y)`,
-which the lowering does not: there the lowering is the weaker of the two.
+enclosing scope's names, so the substitution cannot capture. Except for the unary
+predicate templates described below, each occurrence keeps its own function. For
+example, native Boogie proves `(lambda y: int :: y) == (lambda y: int :: y)`, and
+the lowering still reports a failure.
 A lambda over types, a lambda whose map sort is not modeled (a map over a type variable
 at `int` or `bool` included, see "Polymorphism"), and one with a rejected attribute stay
 outside the fragment. An occurrence is lowered at the types bound where it is (in an
@@ -375,6 +374,36 @@ Boogie's holes take at the same point: the current incarnation of a global, and 
 `old(g)` the incarnation Boogie's substitution of old expressions gives it there, which is
 the one `old` reads outside lambdas ("State, old and calls"). Lifting each occurrence on
 its own only makes fewer maps known equal.
+
+**Unary predicate templates (P5 M3).** For a unary monomorphic lambda with a
+first-order Boolean body, B3 follows Boogie's maximal-hole lifting and reads the
+shared expression graph as input. A hole is a maximal subexpression
+free of the lambda's parameter. B3 shares a function when the resulting templates
+have the same map type and their bodies agree under positional renaming of all
+parameters, including the holes. The comparison retains the identity of function declarations, the
+types, and actual type arguments before B3 rewrites expressions. Each application
+evaluates its own ordered list of hole expressions in the state at that occurrence.
+[Boogie's lifting implementation](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/MaxHolesLambdaLifter.cs#L321-L450)
+
+Boogie memoizes the resulting templates by alpha equality.
+The shared B3 function can therefore be interpreted by that one Boogie function.
+Substituting the occurrence's hole expressions for the template parameters
+recovers the original body. The existing pointwise definition therefore gives
+the same result on each selection of the map. Lambda attributes,
+inner binders, and `old` inside the body are handled by
+the per-occurrence lifting above. That is also the route when Boogie uses
+free-variable lifting or B3 specializes a surrounding declaration over types.
+[Boogie's alpha-equality cache](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Core/LambdaHelper.cs#L14-L31)
+
+In `InSetComprehension`, the finite-image membership assumption is guarded by
+equality with the characteristic map. The precondition and postcondition each
+refer to the conversion of that map. Separate lifted names prevented the
+membership assumption from reaching the conversion used in the contracts.
+For an inferred decreases tuple with `reads xs` and `xs: seq<object>`, the reads
+set is the first component. Its comparison uses characteristic maps with holes
+for the sequence at each occurrence. In particular, the fact for `xs[1..]` and
+the check for the temporary holding that slice have the same template. The
+subset check can now use the membership fact before comparing the sequence ranks.
 
 **Controls** (`B3LoweringTests`, each compared with native Boogie):
 
@@ -622,7 +651,7 @@ natively verifies, never the reverse.
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
-| Equality of alpha-equivalent lambdas | Native Boogie merges them; the lowering lifts each on its own, so their equality is not known. |
+| Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
 
 Two things make the slice say *unsupported*, never verified:
 
@@ -762,9 +791,17 @@ references, sequences, characters and `ORDINAL` give the native report byte for 
 `assert false` fails with their axioms in context; and the loss of `unique`
 distinctness makes `A(n) != B` fail where it verifies natively.
 
+The P5 M3 lit regression runs the same file with default Boogie and with B3.
+Both must prove the heap comprehension postcondition after an update and the
+termination of a recursive function over a sequence of objects. Both must report
+the missing update to the ghost field, the reachable false assertion after a
+call, and the recursive call on the unchanged sequence. The Boogie-level
+controls exercise maximal hole size, argument order, distinct predicate bodies,
+and the free-variable lifting option.
+
 The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
-`Scripts/b3-backend-mutations.py` applies the 86 mutations, runs `B3LoweringTests`,
+`Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. P5 M2 replaces `old` allowed in a lambda in a program with globals by four: a
 global not captured, a global under `old` captured at its current value (`old` not

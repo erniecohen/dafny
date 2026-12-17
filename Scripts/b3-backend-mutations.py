@@ -20,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WRAPPER = shlex.split(os.environ.get('B3_MUTATION_WRAPPER', ''))
 FLAGS = ['-p:UseSharedCompilation=false', '-nodeReuse:false', '-p:NuGetAudit=false']
 L = 'Source/DafnyDriver/B3/B3Lowering.cs'
+T = 'Source/DafnyDriver/B3/B3LambdaTemplates.cs'
 B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
 N = 'Source/DafnyDriver/B3/B3Names.cs'
 A = 'Source/DafnyDriver/B3/B3Attributes.cs'
@@ -113,9 +114,19 @@ M = [
   ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
   ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"',
    '$"axiom (forall {string.Join(", ", bindings)} ({read} == {body}))"'),
-  ('lambda-merged-by-body-text', L, 'var key = (lambda, typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")");',
-   'var key = (lifted.Keys.Select(k => k.Item1).FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda, "");'),
-  ('lambda-key-ignores-types', L, 'var key = (lambda, typeKey + "|" + map.Sort', 'var key = (lambda, map.Sort'),
+  ('lambda-merged-by-body-text', L, 'var key = typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")";',
+   'lambda = lifted.Keys.FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda; var key = "";'),
+  ('lambda-key-ignores-types', L, 'var key = typeKey + "|" + map.Sort', 'var key = map.Sort'),
+  # P5 M3: exact maximal-hole templates for unary predicate lambdas.
+  ('predicate-hole-not-maximal', T, 'if (!dependent.Contains(expression)) {',
+   'if (!dependent.Contains(expression) && expression is not NAryExpr) {'),
+  ('predicate-template-not-shared', T, 'return lift with { Origin = template.Origin };', 'return lift;'),
+  ('predicate-template-body-ignored', T, 'return SameBody(left.Body, right.Body, renaming);', 'return true;'),
+  ('predicate-holes-reversed', L, 'var holes = template.Arguments.Select(Lower).ToList();',
+   'var holes = template.Arguments.Reverse().Select(Lower).ToList();'),
+  ('predicate-template-unused', L, 'if (types.Count == 0 && symbols.LambdaTemplates?.Get(lambda) is { } template)',
+   'if (types.Count == int.MaxValue && symbols.LambdaTemplates?.Get(lambda) is { } template)'),
+  ('predicate-mode-ignored', B, 'options.ExpandLambdas && !options.FreeVarLambdaLifting', 'true'),
   # P5 M2: lambdas that read the state capture the globals they read, current and old.
   ('lambda-globals-not-captured', L, 'case IdentifierExpr { Decl: Variable variable and not Constant }:',
    'case IdentifierExpr { Decl: Variable variable and not Constant and not GlobalVariable }:'),
