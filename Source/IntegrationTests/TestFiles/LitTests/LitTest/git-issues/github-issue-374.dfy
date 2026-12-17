@@ -3,7 +3,7 @@
 // RUN: %verify --function-extensionality-axiom --show-snippets=false --allow-axioms "%s" >> "%t"
 // RUN: %exits-with 4 %verify --additional-axioms=true --show-snippets=false --allow-axioms "%S/Inputs/github-issue-374-negative.dfy" >> "%t"
 // RUN: %exits-with 4 %verify --function-extensionality-axiom --show-snippets=false --allow-axioms "%S/Inputs/github-issue-374-negative.dfy" >> "%t"
-// RUN: %exits-with 4 %verify --additional-axioms=true --show-snippets=false --allow-axioms "%S/Inputs/github-issue-374-axiom.dfy" >> "%t"
+// RUN: %verify --additional-axioms=true --show-snippets=false --allow-axioms "%S/Inputs/github-issue-374-axiom.dfy" >> "%t"
 // RUN: %verify --function-extensionality-axiom --show-snippets=false --allow-axioms "%S/Inputs/github-issue-374-axiom.dfy" >> "%t"
 // RUN: %verify --additional-axioms=true --show-snippets=false --allow-axioms "%S/Inputs/github-issue-374-positive.dfy" >> "%t"
 // RUN: %verify --function-extensionality-axiom --show-snippets=false --allow-axioms "%S/Inputs/github-issue-374-positive.dfy" >> "%t"

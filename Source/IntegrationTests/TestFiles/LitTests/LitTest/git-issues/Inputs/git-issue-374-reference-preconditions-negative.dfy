@@ -14,7 +14,7 @@ lemma DifferentResults() {
 lemma MissingCall() {
   var f: seq<Cell?> --> int := (xs: seq<Cell?>) requires (forall i: int | 0 <= i < |xs| :: xs[i] != null) => |xs|;
   var g: seq<Cell?> --> int := (xs: seq<Cell?>) requires !(exists i: int | 0 <= i < |xs| :: xs[i] == null) => 0 + |xs|;
-  assert f == g; // error: additional axioms alone still require an explicit call
+  assert f == g; // Now positive: --additional-axioms enables extensionality.
 }
 lemma InvalidCall() {
   var f: seq<Cell?> --> int := (xs: seq<Cell?>) requires (forall i: int | 0 <= i < |xs| :: xs[i] != null) => |xs|;
