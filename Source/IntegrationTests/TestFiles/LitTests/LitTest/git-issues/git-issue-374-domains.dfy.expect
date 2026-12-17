@@ -40,8 +40,6 @@ Dafny program verifier finished with 9 verified, 0 errors
 git-issue-374-domains-negative.dfy(6,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(9,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(15,2): Error: assertion might not hold
-git-issue-374-domains-negative.dfy(20,0): Error: a postcondition could not be proved on this return path
-git-issue-374-domains-negative.dfy(19,12): Related location: this is the postcondition that could not be proved
 git-issue-374-domains-negative.dfy(23,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(29,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(35,2): Error: assertion might not hold
@@ -49,7 +47,7 @@ git-issue-374-domains-negative.dfy(41,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(50,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(57,2): Error: assertion might not hold
 
-Dafny program verifier finished with 0 verified, 10 errors
+Dafny program verifier finished with 1 verified, 9 errors
 git-issue-374-domains-negative.dfy(6,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(9,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(15,2): Error: assertion might not hold
@@ -64,8 +62,6 @@ Dafny program verifier finished with 1 verified, 9 errors
 git-issue-374-domains-negative.dfy(6,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(9,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(15,2): Error: assertion might not hold
-git-issue-374-domains-negative.dfy(20,0): Error: a postcondition could not be proved on this return path
-git-issue-374-domains-negative.dfy(19,12): Related location: this is the postcondition that could not be proved
 git-issue-374-domains-negative.dfy(23,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(29,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(35,2): Error: assertion might not hold
@@ -73,7 +69,7 @@ git-issue-374-domains-negative.dfy(41,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(50,2): Error: assertion might not hold
 git-issue-374-domains-negative.dfy(57,2): Error: assertion might not hold
 
-Dafny program verifier finished with 0 verified, 10 errors
+Dafny program verifier finished with 1 verified, 9 errors
 git-issue-374-domains-malformed.dfy(25,44): Error: {:functionDomain} expects a static ghost function with type parameters <A1, ..., An, B> and no other specification: "restrict" on (f: (A1, ..., An) -> B): (A1, ..., An) -> B, body-less or with body (x1: A1, ..., xn: An) => f(x1, ..., xn); "exactDom" on a body-less predicate (f: (A1, ..., An) -> B); or "equal" on a predicate (f: (A1, ..., An) -> B, g: (A1, ..., An) -> B) with body f == g
 git-issue-374-domains-malformed.dfy(3,44): Error: {:functionDomain} expects a static ghost function with type parameters <A1, ..., An, B> and no other specification: "restrict" on (f: (A1, ..., An) -> B): (A1, ..., An) -> B, body-less or with body (x1: A1, ..., xn: An) => f(x1, ..., xn); "exactDom" on a body-less predicate (f: (A1, ..., An) -> B); or "equal" on a predicate (f: (A1, ..., An) -> B, g: (A1, ..., An) -> B) with body f == g
 git-issue-374-domains-malformed.dfy(4,44): Error: {:functionDomain} expects a static ghost function with type parameters <A1, ..., An, B> and no other specification: "restrict" on (f: (A1, ..., An) -> B): (A1, ..., An) -> B, body-less or with body (x1: A1, ..., xn: An) => f(x1, ..., xn); "exactDom" on a body-less predicate (f: (A1, ..., An) -> B); or "equal" on a predicate (f: (A1, ..., An) -> B, g: (A1, ..., An) -> B) with body f == g

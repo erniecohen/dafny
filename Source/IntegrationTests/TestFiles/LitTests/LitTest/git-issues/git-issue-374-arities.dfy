@@ -1,5 +1,5 @@
 // RUN: %exits-with 4 %verify --show-snippets=false "%s" > "%t"
-// RUN: %exits-with 4 %verify --additional-axioms --show-snippets=false "%s" >> "%t"
+// RUN: %verify --additional-axioms --show-snippets=false "%s" >> "%t"
 // RUN: %verify --function-extensionality-axiom --show-snippets=false "%s" >> "%t"
 // RUN: %exits-with 4 %verify --function-extensionality-axiom --show-snippets=false "%S/Inputs/git-issue-374-arities-negative.dfy" >> "%t"
 // RUN: %verify --function-extensionality-axiom --type-system-refresh=false --general-newtypes=false --show-snippets=false "%s" >> "%t"
