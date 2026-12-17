@@ -16,7 +16,7 @@ method AssertFalse(b: bool) {
   assert b;
 }
 
-// A loop is outside the P3 fragment: the whole implementation is unsupported.
+// A loop, outside the P3 fragment; lowered as Boogie cuts it since P6 (issue 123).
 method LoopTrue(n: nat) returns (s: int)
   ensures s == n
 {
