@@ -1081,6 +1081,13 @@ public sealed class B3Lowering {
     /// is the lambda's value. A global variable is captured like any other variable, at its value in the current
     /// state, and a global read inside <c>old</c> is captured at its value in the old state (<see cref="Captures"/>),
     /// so both are read where the lambda is evaluated, as the pinned Boogie's lifting reads them.
+    ///
+    /// That is the route under free-variable lifting, in a declaration specialized over types, and for a lambda whose
+    /// template B3 does not reproduce. Otherwise the lambda is lifted as the pinned Boogie lifts it by default, over
+    /// its maximal holes (<see cref="B3LambdaTemplates"/>): <c>L</c> is a function of the holes, its axiom states the
+    /// template body, and the lambda's value is <c>L</c> applied to its own hole expressions, evaluated here. Every
+    /// occurrence whose template is alpha-equivalent to an earlier one uses that one's function, so the two are
+    /// equal maps exactly when their holes are equal, as natively.
     /// </summary>
     private string? LowerLambda(LambdaExpr lambda) {
       if (lambda.TypeParameters.Count != 0) { return Fail("a polymorphic lambda"); }

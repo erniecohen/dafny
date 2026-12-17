@@ -1,0 +1,5 @@
+git-issue-122-b3-lambda-templates.dfy(19,18): Error: assertion might not hold
+git-issue-122-b3-lambda-templates.dfy(11,37): Related location: this proposition could not be proved
+git-issue-122-b3-lambda-templates.dfy(29,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 2 errors

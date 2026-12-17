@@ -186,16 +186,17 @@ public class B3LoweringTests {
   }
 
   /// <summary>The B3 program of the first obligation of the program's one implementation.</summary>
-  private static string Lowered(string text) => Lowering(text).Program!.ReplaceLineEndings("\n");
+  private static string Lowered(string text, bool shareLambdaTemplates = true) =>
+    Lowering(text, shareLambdaTemplates).Program!.ReplaceLineEndings("\n");
 
   /// <summary>The lowering of the first obligation of the program's one implementation.</summary>
-  private static B3LoweredObligation Lowering(string text) {
+  private static B3LoweredObligation Lowering(string text, bool shareLambdaTemplates = true) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Wildcard(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
-    var lowering = new B3Lowering(program, Assert.Single(program.Implementations));
+    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates);
     Assert.Null(lowering.Unsupported);
     var lowered = lowering.Lower(0);
     Assert.Null(lowered.Unsupported);
@@ -684,11 +685,13 @@ public class B3LoweringTests {
     await Agree(Lambdas.Replace("{0}", body), VerificationOutcome.Failed);
 
   /// <summary>
-  /// Each occurrence is a function of its own, over its captures, with the axiom triggered on its application.
+  /// Where B3 does not share templates (free-variable lifting, see FreeVariableLiftingDoesNotUseMaximalHoleIdentity),
+  /// each occurrence is a function of its own, over its captures, with the axiom triggered on its application.
   /// </summary>
   [Fact]
   public void EachOccurrenceIsLiftedOverItsCaptures() {
-    var lowered = Lowered(Lambdas.Replace("{0}", "m := (lambda y: int :: x + z); m := (lambda y: int :: x + z); assert m[0] == x + z;"));
+    var lowered = Lowered(Lambdas.Replace("{0}", "m := (lambda y: int :: x + z); m := (lambda y: int :: x + z); assert m[0] == x + z;"),
+      shareLambdaTemplates: false);
     Assert.Contains("function G.lambda0(G.p0: int, G.p1: int): G.map0", lowered);
     Assert.Contains("function G.lambda1(G.p0: int, G.p1: int): G.map0", lowered);
     Assert.Contains("pattern G.select0(G.lambda0(G.q0, G.q1), G.q2) (G.select0(G.lambda0(G.q0, G.q1), G.q2) == (G.q0 + G.q1))", lowered);
@@ -696,14 +699,103 @@ public class B3LoweringTests {
   }
 
   /// <summary>
-  /// Native Boogie merges alpha-equivalent lambdas, so it proves them equal; each occurrence is lifted on its own
-  /// here, so the lowering is the weaker of the two.
+  /// Native Boogie merges alpha-equivalent lambdas, so it proves them equal, and so does B3 (P5 M5). Under
+  /// free-variable lifting, B3 lifts each occurrence on its own and is the weaker of the two.
   /// </summary>
   [Fact]
-  public async Task AlphaEquivalentLambdasAreNotMerged() {
+  public async Task AlphaEquivalentLambdasAreMerged() {
     var program = Lambdas.Replace("{0}", "assert (lambda y: int :: y) == (lambda y: int :: y);");
-    Assert.Equal(VerificationOutcome.Verified, await Native(program));
-    Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
+    await Agree(program, VerificationOutcome.Verified);
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program, freeVarLambdaLifting: true)).Outcome);
+  }
+
+  // P5 M5 (https://github.com/erniecohen/dafny/issues/122): every lambda B3 lifts in a monomorphic context shares
+  // the pinned Boogie's maximal-hole template, not only unary predicates: any number of bound variables, any
+  // result type, quantifiers, lets and lambdas inside the body, and old around a bound variable.
+
+  // One polymorphic function, as in every program Dafny produces: native Boogie switches a monomorphic program to
+  // extensional SMT arrays (AMonomorphicProgramIsNativelyExtensional), and then proves lambdas equal pointwise.
+  private const string Templates =
+    "var g: int; function Poly<T>(x: T): T; function f(x: int): int; function h(x: int): int;\n" +
+    "procedure Q(x: int, z: int) returns (m: [int]int, b: [int]bool, n: [int,int]int, p: [int,int]bool); modifies g;\n" +
+    "implementation Q(x: int, z: int) returns (m: [int]int, b: [int]bool, n: [int,int]int, p: [int,int]bool) { var k: int; {0} }";
+
+  /// <summary>
+  /// Positive controls, each compared with native Boogie: alpha-equivalent lambdas outside the unary predicate
+  /// fragment are equal maps, and holes with equal values make equal maps.
+  /// </summary>
+  [Theory]
+  [InlineData("assert (lambda y: int, w: int :: y - w + x) == (lambda a: int, c: int :: a - c + x);")]
+  [InlineData("assume x == z; assert (lambda y: int, w: int :: f(y) + w * x) == (lambda a: int, c: int :: f(a) + c * z);")]
+  [InlineData("assert (lambda y: int :: (exists w: int :: w < y && f(w) == x)) == (lambda v: int :: (exists u: int :: u < v && f(u) == x));")]
+  [InlineData("assert (lambda y: int :: (forall w: int :: {f(w)} f(w) > y + x)) == (lambda v: int :: (forall u: int :: {f(u)} f(u) > v + x));")]
+  [InlineData("assert (lambda y: int :: (var t := y + x; t * t)) == (lambda v: int :: (var s := v + x; s * s));")]
+  [InlineData("assert (lambda y: int :: (lambda v: int :: v + x)[y]) == (lambda u: int :: (lambda w: int :: w + x)[u]);")]
+  [InlineData("assert (lambda y: int :: (lambda v: int :: y + v)[x]) == (lambda u: int :: (lambda w: int :: u + w)[x]);")]
+  [InlineData("assert (lambda y: int :: old(g + y)) == (lambda v: int :: old(g) + v);")]
+  [InlineData("g := g + 1; assert (lambda y: int :: old(g) + y)[0] == g - 1;")]
+  [InlineData("g := g + 1; assert (lambda y: int :: old(g + f(y)))[0] == g - 1 + f(0);")]
+  [InlineData("b := (lambda y: int :: (exists w: int :: f(w) == y + x)); assume b[3]; assert (lambda v: int :: (exists u: int :: f(u) == v + x))[3];")]
+  public async Task AlphaEquivalentTemplatesAreShared(string body) =>
+    await Agree(Templates.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls, each compared with native Boogie: templates that differ in the order of the bound
+  /// variables or of an operator's arguments (equal maps, which neither proves without extensionality), a quantifier's kind, a quantifier's trigger, a nested bound variable's position, a let, or a lambda
+  /// inside, are different maps; equal templates over different holes are different maps; a hole under old is the
+  /// old value; and a vacuity control with a shared template's axiom instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert (lambda y: int, w: int :: y - w) == (lambda y: int, w: int :: w - y);")]
+  [InlineData("assert (lambda y: int :: y + x) == (lambda y: int :: x + y);")]
+  [InlineData("assert (lambda y: int :: (exists w: int :: f(w) == y)) == (lambda y: int :: (forall w: int :: f(w) == y));")]
+  [InlineData("assert (lambda y: int :: (forall w: int :: {f(w)} f(w) > y)) == (lambda y: int :: (forall w: int :: f(w) > y));")]
+  [InlineData("assert (lambda y: int :: (forall w: int :: {f(w)} f(w) > y)) == (lambda y: int :: (forall w: int :: {h(w)} f(w) > y));")]
+  [InlineData("assert (lambda y: int :: (exists w: int :: f(w) == y)) == (lambda y: int :: (exists w: int :: f(y) == w));")]
+  [InlineData("assert (lambda y: int :: (var t := y; t + x)) == (lambda y: int :: (var t := x; t + y));")]
+  [InlineData("assert (lambda y: int :: (var t := y; t + x)) == (lambda y: int :: (var t := y * y; t + x));")]
+  [InlineData("assert (lambda y: int :: (lambda v: int :: y + v)[x]) == (lambda u: int :: (lambda w: int :: u - w)[x]);")]
+  [InlineData("assert (lambda y: int, w: int :: y + w + x) == (lambda a: int, c: int :: a + c + z);")]
+  [InlineData("g := g + 1; assert (lambda y: int :: old(g) + y) == (lambda y: int :: g + y);")]
+  [InlineData("g := g + 1; assert (lambda y: int :: old(g + y)) == (lambda y: int :: g + y);")]
+  [InlineData("b := (lambda y: int :: (exists w: int :: f(w) == y + x)); assume b == (lambda v: int :: (exists u: int :: f(u) == v + x)) && b[0]; assert false;")]
+  [InlineData("n := (lambda y: int, w: int :: y * w + x); assume n == (lambda a: int, c: int :: a * c + x); assert n[2, 3] == 6;")]
+  public async Task DifferentTemplatesOrHolesAreNotShared(string body) =>
+    await Agree(Templates.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// Structure: alpha-equivalent occurrences are one function, over their maximal holes, each applied to its own
+  /// hole values; a nested binder stays in the template and a hole under a dropped old reads the old state.
+  /// </summary>
+  [Fact]
+  public void AlphaEquivalentOccurrencesAreOneFunctionOverTheirHoles() {
+    var lowered = Lowered(Templates.Replace("{0}",
+      "p := (lambda y: int, w: int :: (exists u: int :: f(u) == y + w * x)); p := (lambda a: int, c: int :: (exists v: int :: f(v) == a + c * z)); assert true;"));
+    Assert.Contains("function G.lambda0(G.p0: int): G.map", lowered);
+    Assert.DoesNotContain("function G.lambda1(", lowered);
+    Assert.Contains("V.p := G.lambda0(V.x)", lowered);
+    Assert.Contains("V.p := G.lambda0(V.z)", lowered);
+    var old = Lowered(Templates.Replace("{0}", "m := (lambda y: int :: old(g + y)); assert true;"));
+    Assert.Contains("V.m := G.lambda0(O.g)", old);
+  }
+
+  /// <summary>
+  /// A binder with attributes inside the template: Boogie compares attributes by QKeyValue.Equals, which compares
+  /// their parameter lists by reference, so it never shares two such occurrences, and B3 keeps each occurrence's
+  /// own function. Negative controls for a quantifier and a let, compared with native Boogie, and structure;
+  /// without the attribute both share.
+  /// </summary>
+  [Theory]
+  [InlineData("assert (lambda y: int :: (forall w: int :: {:qid \"a\"} f(w) > y + x)) == " +
+              "(lambda y: int :: (forall w: int :: {:qid \"a\"} f(w) > y + x));", "{:qid \"a\"} ")]
+  [InlineData("assert (lambda y: int :: (var t := y + x; {:weight 3} t * t)) == " +
+              "(lambda y: int :: (var t := y + x; {:weight 3} t * t));", "{:weight 3} ")]
+  public async Task AnAttributedBinderInsideKeepsTheOccurrenceFunction(string equal, string attribute) {
+    await Agree(Templates.Replace("{0}", equal), VerificationOutcome.Failed);
+    await Agree(Templates.Replace("{0}", equal.Replace(attribute, "")), VerificationOutcome.Verified);
+    var lowered = Lowered(Templates.Replace("{0}",
+      "b := (lambda y: int :: (forall w: int :: {:weight 3} f(w) > y + x)); b := (lambda y: int :: (forall w: int :: {:weight 3} f(w) > y + x)); assert true;"));
+    Assert.Contains("function G.lambda1(", lowered);
   }
 
   [Theory]
@@ -813,9 +905,9 @@ public class B3LoweringTests {
   /// </summary>
   [Fact]
   public void AGlobalIsCapturedInEachStateItIsReadIn() {
-    var lowered = Lowered(LambdaStateProgram("m := (lambda y: int :: old(g) - g); assert m[0] == 0;"));
+    var lowered = Lowered(LambdaStateProgram("m := (lambda y: int :: old(g) - g + y); assert m[0] == 0;"), shareLambdaTemplates: false);
     Assert.Contains("function G.lambda0(G.p0: int, G.p1: int): G.map0", lowered);
-    Assert.Contains("(G.select0(G.lambda0(G.q0, G.q1), G.q2) == (G.q0 - G.q1))", lowered);
+    Assert.Contains("(G.select0(G.lambda0(G.q0, G.q1), G.q2) == ((G.q0 - G.q1) + G.q2))", lowered);
     Assert.Contains("V.m := G.lambda0(O.g, S.g)", lowered);
   }
 
