@@ -287,6 +287,7 @@ module Parser {
       T("bool"),
       T("int"),
       T("tag"),
+      S(Types.BitVectorPrefix).e_I(parsePositiveWidth).I_e(W).M(Types.BitVectorName),
       parseId
     ])
 
@@ -586,11 +587,38 @@ module Parser {
       ])
     )
 
+  const parsePositiveWidth: B<Types.BitWidth> :=
+    Nat.Then((width: nat) =>
+      if width > 0 then Nothing.M<Types.BitWidth>(_ => width)
+      else FailWith("bitvector width must be positive"))
+
+  const parseBitVectorPrimitive: B<BitVectorOp> :=
+    Or(SeqMap(bitVectorPrimitives, (op: BitVectorPrimitive) =>
+      T("@" + op.Name()).M(_ => Primitive(op))))
+
+  const bitVectorPrimitives: seq<BitVectorPrimitive> :=
+    [BvNot, BvAnd, BvOr, BvXor, BvAdd, BvSub, BvMul, BvUDiv, BvURem,
+     BvULt, BvULe, BvUGt, BvUGe, BvShl, BvLShr, Concat, BvToInt]
+
+  const parseBitVectorOp: B<BitVectorOp> :=
+    Or([
+      T("@bv_literal").e_I(Sym("[")).e_I<Types.BitWidth>(parsePositiveWidth.I_e(W))
+        .I_e(Sym(",")).I_I<nat>(Nat.I_e(W)).I_e(Sym("]"))
+        .M((indices: (Types.BitWidth, nat)) => BvLiteral(indices.0, indices.1)),
+      T("@extract").e_I(Sym("[")).e_I<nat>(Nat.I_e(W))
+        .I_e(Sym(",")).I_I<nat>(Nat.I_e(W)).I_e(Sym("]"))
+        .M((indices: (nat, nat)) => Extract(indices.0, indices.1)),
+      T("@int2bv").e_I(Sym("[")).e_I(parsePositiveWidth.I_e(W)).I_e(Sym("]")).M((w: Types.BitWidth) => IntToBv(w)),
+      parseBitVectorPrimitive
+    ])
+
   function parseAtomicExpr(c: ExprRecSel): B<Expr> {
     Or([
       T("false").M(_ => BLiteral(false)),
       T("true").M(_ => BLiteral(true)),
       parseNumber,
+      parseBitVectorOp.I_I(parseParenthesized(parseCommaDelimitedSeq(c("expr"))))
+        .M2(MId, (op, args) => OperatorExpr(BitVector(op), args)),
       T("@to_real").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToReal, [e])),
       T("@to_int").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToInt, [e])),
       Sym("|").e_I(parseCustomLiteral).I_e(Sym(":")).I_I(parseType).I_e(Sym("|")).M2(MId, (lit, typ) => CustomLiteral(lit, typ)),

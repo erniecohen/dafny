@@ -348,11 +348,11 @@ public class B3BackendTests {
     Assert.Equal(native.Output, b3.Output);
   }
 
-  /// <summary>A value the fragment cannot express leaves its target arbitrary, never unchanged.</summary>
+  /// <summary>The unsigned conversion overwrites the previous assignment to the target.</summary>
   [Fact]
-  public async Task AnUnexpressedValueLeavesItsTargetArbitrary() {
+  public async Task ABitVectorConversionOverwritesTheTarget() {
     const string source = """
-      method Unexpressed(r: bv8) returns (y: int) {
+      method Convert(r: bv8) returns (y: int) {
         y := 0;
         y := r as int;
         assert y == 0;
@@ -479,7 +479,7 @@ public class B3BackendTests {
     var directory = Directory.CreateTempSubdirectory("b3-backend-");
     try {
       File.WriteAllText(Path.Combine(directory.FullName, "input.dfy"), source.ReplaceLineEndings("\n") + "\n");
-      var arguments = new List<string> { "verify", "input.dfy", "--use-basename-for-filename" };
+      var arguments = new List<string> { "verify", "input.dfy", "--use-basename-for-filename", "--cores", "2" };
       extra = extra?.ToList() ?? [];
       if (!extra.Contains("--solver-path")) { arguments.AddRange(["--solver-path", B3Fixtures.Z3]); }
       if (backend != null) {

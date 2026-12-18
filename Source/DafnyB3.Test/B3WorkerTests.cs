@@ -219,7 +219,7 @@ public class B3WorkerTests {
   [InlineData("@to_int(1) == 1", "operands of @to_int")]
   [InlineData("1.0 == 1", "operator ==")]
   public void NativeRealOperatorsRejectWrongTypesBeforeSmt(string condition, string reason) {
-    var resolved = Resolver.__default.Resolve(ParseNativeRealProgram($"procedure P() {{ check {condition} }}"));
+    var resolved = Resolver.__default.Resolve(ParseProgram($"procedure P() {{ check {condition} }}"));
     Assert.True(resolved.is_Success);
     var result = TypeChecker.__default.TypeCheck(resolved.dtor_value);
     Assert.True(result.is_Fail);
@@ -228,7 +228,7 @@ public class B3WorkerTests {
 
   [Fact]
   public void NativeRealCustomLiteralsCannotNameSmtTerms() {
-    var resolved = Resolver.__default.Resolve(ParseNativeRealProgram("procedure P() { check |x: real| == 0.0 }"));
+    var resolved = Resolver.__default.Resolve(ParseProgram("procedure P() { check |x: real| == 0.0 }"));
     Assert.True(resolved.is_Failure);
     Assert.Contains("custom literal is not allowed for a built-in type", resolved.dtor_error.ToVerbatimString(false));
   }
@@ -237,7 +237,7 @@ public class B3WorkerTests {
   public async Task NativeRealResolvedExpressionPrintsAndParsesWithTheSameMeaning() {
     const string conditionText = "@to_int(-1.001 / (@to_real(2) + 3.0)) == -1";
     var source = $"procedure P(x: real) requires {conditionText} {{ check x == x }}";
-    var resolved = Resolver.__default.Resolve(ParseNativeRealProgram(source));
+    var resolved = Resolver.__default.Resolve(ParseProgram(source));
     Assert.True(resolved.is_Success);
     var condition = Assert.Single(Assert.Single(resolved.dtor_value.dtor_procedures.Elements).Pre.Elements).dtor_e;
     var printed = condition._ToString(PrintUtil.BindingPower.Init).ToVerbatimString(false);
@@ -252,7 +252,7 @@ public class B3WorkerTests {
   [Fact]
   public void NativeRealPrintsInRawAndResolvedPrograms() {
     const string condition = "@to_int(-0.001 / (@to_real(2) + 3.0)) == -1";
-    var raw = ParseNativeRealProgram($"procedure P() requires {condition} {{ check true }}");
+    var raw = ParseProgram($"procedure P() requires {condition} {{ check true }}");
     var resolved = Resolver.__default.Resolve(raw);
     Assert.True(resolved.is_Success);
     using var output = new StringWriter();
@@ -284,7 +284,92 @@ public class B3WorkerTests {
     Assert.Equal(expected, Types.__default.IsDecimalFraction(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(fraction)));
   }
 
-  private static RawAst._IProgram ParseNativeRealProgram(string source) {
+  [Theory]
+  [InlineData("@bvadd(@bv_literal[8, 1](), @bv_literal[7, 1]())")]
+  [InlineData("@bvnot(1)")]
+  [InlineData("@bv2int(true)")]
+  [InlineData("@int2bv[8](0.0)")]
+  [InlineData("@extract[8, 0](@bv_literal[8, 0]())")]
+  [InlineData("@extract[1, 2](@bv_literal[8, 0]())")]
+  [InlineData("@concat(@bv_literal[8, 0](), 1)")]
+  [InlineData("@bv_literal[8, 256]()")]
+  public void NativeBitVectorsRejectIllTypedExpressions(string expression) {
+    var resolved = Resolver.__default.Resolve(ParseProgram($"procedure P() requires {expression} == {expression} {{ check true }}"));
+    Assert.True(resolved.is_Success);
+    var pre = Assert.Single(Assert.Single(resolved.dtor_value.dtor_procedures.Elements).Pre.Elements).dtor_e;
+    Assert.False(TypeChecker.__default.TypeCorrectExpr(pre));
+    var result = TypeChecker.__default.TypeCheck(resolved.dtor_value);
+    Assert.True(result.is_Fail);
+    Assert.Contains("invalid bitvector signature", result.dtor_error.ToVerbatimString(false));
+  }
+
+  [Theory]
+  [InlineData("procedure P(x: @bv0) { check true }")]
+  [InlineData("procedure P() { check @bv_literal[0, 0]() == @bv_literal[0, 0]() }")]
+  [InlineData("procedure P() { check @int2bv[0](0) == @int2bv[0](0) }")]
+  public void NativeBitVectorsRejectZeroWidth(string source) {
+    var parsed = Std.Parsers.StringBuilders.__default.Apply(Parser.__default.TopLevel,
+      Dafny.Sequence<Dafny.Rune>.UnicodeFromString(source));
+    Assert.False(parsed.is_ParseSuccess);
+  }
+
+  [Fact]
+  public void NativeBitVectorsRejectWrongArity() {
+    var raw = ParseProgram("procedure P() { check @bv_literal[8, 0](1) == @bv_literal[8, 0]() }");
+    var resolved = Resolver.__default.Resolve(raw);
+    Assert.True(resolved.is_Failure);
+    Assert.Contains("expects 0 arguments", resolved.dtor_error.ToVerbatimString(false));
+  }
+
+  [Fact]
+  public void NativeBitVectorsRejectCustomLiterals() {
+    var resolved = Resolver.__default.Resolve(ParseProgram("procedure P() { check |x: @bv8| == @bv_literal[8, 0]() }"));
+    Assert.True(resolved.is_Failure);
+    Assert.Contains("custom literal is not allowed for a built-in type", resolved.dtor_error.ToVerbatimString(false));
+  }
+
+  [Fact]
+  public void NativeBitVectorsCheckWideMagnitudes() {
+    const int width = 32_768;
+    var top = System.Numerics.BigInteger.One << (width - 1);
+    Assert.True(Types.__default.FitsInBits(top, width));
+    Assert.False(Types.__default.FitsInBits(top, width - 1));
+  }
+
+  [Fact]
+  public async Task NativeBitVectorsPrintAndParseWithTheSameMeaning() {
+    const string condition = "@bv2int(@extract[5, 2](@concat(x, @int2bv[4](3)))) == 8";
+    const string source = $"procedure P(x: @bv4) requires {condition} {{ check x == x }}";
+    var raw = ParseProgram(source);
+    var resolved = Resolver.__default.Resolve(raw);
+    Assert.True(resolved.is_Success);
+    var pre = Assert.Single(Assert.Single(resolved.dtor_value.dtor_procedures.Elements).Pre.Elements).dtor_e;
+    Assert.Equal(condition, pre._ToString(PrintUtil.BindingPower.Init).ToVerbatimString(false));
+    var extract = pre.dtor_args.Elements.First().dtor_args.Elements.Single();
+    Assert.Equal(Ast.Type.create_BitVectorType(4), extract.ExprType());
+
+    using var output = new StringWriter();
+    var previous = Console.Out;
+    try {
+      Console.SetOut(output);
+      Printer.__default.Program(raw);
+      ResolvedPrinter.__default.Program(resolved.dtor_value);
+    } finally {
+      Console.SetOut(previous);
+    }
+    var programs = output.ToString().Split("// Resolved B3 program", StringSplitOptions.None);
+    Assert.Equal(2, programs.Length);
+    foreach (var program in programs) {
+      Assert.Contains("x: @bv4", program);
+      Assert.Contains(condition, program);
+    }
+    // Bit 6 of the concat is set, so including it would change the result from 8 to 24.
+    var check = $"procedure P(x: @bv4) requires x == @bv_literal[4, 6]() {{ check {condition} }}";
+    Assert.Equal(Outcome.Proved, await Verify("P", check));
+    Assert.Equal(Outcome.Failed, await Verify("P", $"procedure P(x: @bv4) {{ assume {condition} check false }}"));
+  }
+
+  private static RawAst._IProgram ParseProgram(string source) {
     var parsed = Std.Parsers.StringBuilders.__default.Apply(Parser.__default.TopLevel,
       Dafny.Sequence<Dafny.Rune>.UnicodeFromString(source));
     Assert.True(parsed.is_ParseSuccess);

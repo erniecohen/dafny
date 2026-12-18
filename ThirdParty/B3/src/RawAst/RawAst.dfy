@@ -22,7 +22,7 @@ module RawAst {
     //    - additional semantic rules
     predicate WellFormed() {
       // user-defined types do not use the names of built-in types
-      && (forall typ <- types :: typ !in BuiltInTypes)
+      && (forall typ <- types :: !IsBuiltInType(typ))
       // user-defined types have distinct names
       && (forall i, j :: 0 <= i < j < |types| ==> types[i] != types[j])
       // procedures have distinct names
@@ -39,7 +39,7 @@ module RawAst {
     }
 
     predicate IsType(typ: TypeName) {
-      typ in BuiltInTypes || typ in types
+      IsBuiltInType(typ) || typ in types
     }
   }
 
@@ -395,9 +395,11 @@ module RawAst {
     | LogicalNot
     | UnaryMinus
     | ToReal | ToInt
+    | BitVector(op: BitVectorOp)
   {
     function ArgumentCount(): nat {
       match this
+      case BitVector(bv) => bv.ArgumentCount()
       case IfThenElse => 3
       case LogicalNot | UnaryMinus | ToReal | ToInt => 1
       case _ => 2
@@ -422,6 +424,7 @@ module RawAst {
       case RealDiv => "/"
       case ToReal => "@to_real"
       case ToInt => "@to_int"
+      case BitVector(bv) => bv.ToString()
       case LogicalNot => "!"
     }
 
@@ -438,7 +441,57 @@ module RawAst {
       case Times => PrintUtil.BindingPower(70, 70)
       case Div | Mod | RealDiv => PrintUtil.BindingPower(70, 71)
       case LogicalNot | UnaryMinus => PrintUtil.BindingPower(80, 80)
-      case ToReal | ToInt => PrintUtil.BindingPower(100, 100)
+      case ToReal | ToInt | BitVector(_) => PrintUtil.BindingPower(100, 100)
+    }
+  }
+
+  datatype BitVectorOp =
+    | BvLiteral(width: BitWidth, value: nat)
+    | Extract(high: nat, low: nat)
+    | IntToBv(width: BitWidth)
+    | Primitive(primitive: BitVectorPrimitive)
+  {
+    function ArgumentCount(): nat {
+      match this
+      case BvLiteral(_, _) => 0
+      case Extract(_, _) | IntToBv(_) => 1
+      case Primitive(op) => if op in {BvNot, BvToInt} then 1 else 2
+    }
+
+    function ToString(): string {
+      match this
+      case BvLiteral(width, value) => "@bv_literal[" + Int2String(width) + ", " + Int2String(value) + "]"
+      case Extract(high, low) => "@extract[" + Int2String(high) + ", " + Int2String(low) + "]"
+      case IntToBv(width) => "@int2bv[" + Int2String(width) + "]"
+      case Primitive(op) => "@" + op.Name()
+    }
+  }
+
+  datatype BitVectorPrimitive =
+    | BvNot | BvAnd | BvOr | BvXor
+    | BvAdd | BvSub | BvMul | BvUDiv | BvURem
+    | BvULt | BvULe | BvUGt | BvUGe
+    | BvShl | BvLShr | Concat | BvToInt
+  {
+    function Name(): string {
+      match this
+      case BvNot => "bvnot"
+      case BvAnd => "bvand"
+      case BvOr => "bvor"
+      case BvXor => "bvxor"
+      case BvAdd => "bvadd"
+      case BvSub => "bvsub"
+      case BvMul => "bvmul"
+      case BvUDiv => "bvudiv"
+      case BvURem => "bvurem"
+      case BvULt => "bvult"
+      case BvULe => "bvule"
+      case BvUGt => "bvugt"
+      case BvUGe => "bvuge"
+      case BvShl => "bvshl"
+      case BvLShr => "bvlshr"
+      case Concat => "concat"
+      case BvToInt => "bv2int"
     }
   }
 

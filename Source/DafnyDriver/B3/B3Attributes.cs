@@ -89,7 +89,7 @@ public static class B3Attributes {
     new("rlimit", B3Disposition.Ignored, Limits),
     // Rejected.
     new("builtin", B3Disposition.Rejected, "a symbol with a solver interpretation that the lowering does not model"),
-    new("bvbuiltin", B3Disposition.Rejected, "a bitvector symbol with a solver interpretation that the lowering does not model"),
+    new("bvbuiltin", B3Disposition.Rejected, "accepted only on a function call with a supported bitvector interpretation and signature"),
     new("ignore", B3Disposition.Rejected, "its effect on what Boogie includes is not modeled"),
     new("assumption", B3Disposition.Rejected, "an assumption variable, whose treatment is not modeled"),
     new("assumption_variable_initialization", B3Disposition.Rejected, "initializes an assumption variable"));
@@ -104,9 +104,9 @@ public static class B3Attributes {
     Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Rejected;
 
   /// <summary>Why the attributes make what carries them unsupported, or null when every one is honored or ignored.</summary>
-  public static string? Rejection(QKeyValue? attributes) {
+  public static string? Rejection(QKeyValue? attributes, QKeyValue? interpretedBuiltin = null) {
     for (var attribute = attributes; attribute != null; attribute = attribute.Next) {
-      if (Disposition(attribute.Key) == B3Disposition.Rejected) {
+      if (attribute != interpretedBuiltin && Disposition(attribute.Key) == B3Disposition.Rejected) {
         return Table.ContainsKey(attribute.Key)
           ? $"the attribute {{:{attribute.Key}}} ({Table[attribute.Key].Effect})"
           : $"the unknown attribute {{:{attribute.Key}}}";

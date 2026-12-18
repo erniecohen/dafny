@@ -2,6 +2,7 @@ module SolverExpr {
   import opened Std.Wrappers
   import Std.Collections.Seq
   import opened Basics
+  import Types
   import opened DeclarationMarkers
 
   export
@@ -15,7 +16,7 @@ module SolverExpr {
     reveals SExpr
     provides SExpr.ToString
     provides SExpr.Boolean, SExpr.Integer, SExpr.EQ, SExpr.Id, SExpr.FuncAppl, SExpr.Eq, SExpr.Negation, SExpr.BigAnd
-    provides Wrappers, DeclarationMarkers
+    provides Wrappers, DeclarationMarkers, Types
 
   trait SDeclaration extends object {
     const name: string
@@ -31,6 +32,7 @@ module SolverExpr {
     | SBool
     | SInt
     | SReal
+    | SBitVector(width: Types.BitWidth)
     | SUserType(decl: STypeDecl)
   {
     static function TypesToSExpr(types: seq<SType>): SExpr {
@@ -42,6 +44,7 @@ module SolverExpr {
       case SBool => S("Bool")
       case SInt => S("Int")
       case SReal => S("Real")
+      case SBitVector(width) => PP([S("_"), S("BitVec"), S(Int2String(width))])
       case SUserType(name) => S(decl.name)
     }
 
@@ -50,6 +53,7 @@ module SolverExpr {
       case SBool => "bool"
       case SInt => "int"
       case SReal => "real"
+      case SBitVector(width) => Types.BitVectorName(width)
       case SUserType(name) => decl.name
     }
   }
