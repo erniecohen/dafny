@@ -1076,6 +1076,47 @@ A timeout, a resource limit, a worker failure, an unsupported construct or a
 cancellation is reported at its site, and is never success. The CLI counts it the way
 it counts a native non-success outcome.
 
+## Structured logs
+
+`dafny verify --verification-backend b3 --log-format <configuration>`
+supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
+whole run. CSV and TRX default to distinct files under `TestResults`.
+JSON and text default to the console. Any format accepts
+`LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+
+Each selected implementation has one row. Its name is the same qualified
+implementation name as in the native log, including its correctness or
+well-formedness suffix. It includes the source path, line and column.
+Elapsed time covers lowering, waiting for worker capacity and running the
+obligations. A definite failed obligation makes the implementation `Failed`.
+Otherwise the first non-proof obligation determines its status. An implementation
+rejected during lowering is `Unsupported`. `Inconclusive` denotes a solver
+`unknown` result. The console continues to report such sites as assertions
+that might not hold. Unsupported, inconclusive, timeout, resource exhaustion
+and worker errors all produce a nonzero verification exit.
+
+`ResourceCount` sums the final cumulative Z3 `rlimit-count` from each
+obligation's solver session, counting each session once. Like a native
+assertion-batch count, this measures solver work in Z3 resource units. The
+B3 count includes setup and repeated work in separate sessions. Native
+Boogie attributes solver work to its own assertion batches, and can reuse
+solver setup. The counts can therefore differ even for the same source.
+The implementation total is unavailable if it has no solver sessions or
+if any of its obligation counts is unavailable.
+
+- CSV carries the usual display name, outcome, duration, resource count and
+  random seed columns, followed by backend, source, line and column. Missing
+  values read `unavailable`.
+- JSON has a `backend` field and a `verificationResults` array. Each row has
+  `name`, `source`, `line`, `column`, `outcome`, `runTime`, `resourceCount`,
+  `backend`, `randomSeed` and `vcResults`. Missing values are `null`.
+- TRX uses the standard pass/fail result for test tools and records the measured
+  implementation interval. Its output records
+  the precise B3 outcome, source location and resource count, with
+  `unavailable` for missing metrics.
+- Text prints the implementation name, location, outcome, duration and
+  resource count. B3 has no native assertion batches or per-batch seed.
+
 ## Command and project options
 
 The [option inventory](options.md) lists supported and rejected settings and
@@ -1086,8 +1127,7 @@ and compilation with B3 produce a diagnostic and a nonzero exit status.
 ## Limits of the slice
 
 - Each obligation is one worker process: correct, but slow for large methods.
-- There are no counterexample models, proof dependencies, verification cache or
-  result logs.
+- Counterexample models, proof dependencies and verification caching are unsupported.
 - Polymorphic maps and procedures, backward `goto`, and carrier casts for concrete
   reals and bitvectors remain outside the fragment.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3

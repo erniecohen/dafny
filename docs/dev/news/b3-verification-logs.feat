@@ -1,0 +1,2 @@
+The experimental B3 verifier supports CSV, TRX, JSON and text verification logs
+with source locations, implementation outcomes, durations and available Z3 resource counts.

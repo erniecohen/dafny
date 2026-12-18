@@ -253,11 +253,11 @@ Results in more manual work, but also produces more predictable behavior.".TrimS
   };
 
   public static readonly Option<IList<string>> VerificationLogFormat = new("--log-format", $@"
-Logs verification results using the given test result format. The currently supported formats are `trx`, `csv`, and `text`. These are: the XML-based format commonly used for test results for .NET languages, a custom CSV schema, and a textual format meant for human consumption. You can provide configuration using the same string format as when using the --logger option for dotnet test, such as: --format ""trx;LogFileName=<...>"");
+Logs verification results in `trx`, `csv`, `json`, or `text` format. Use --log-format ""trx;LogFileName=<...>"" to name a log file.
 
-The `trx` and `csv` formats automatically choose an output file name by default, and print the name of this file to the console. The `text` format prints its output to the console by default, but can send output to a file given the `LogFileName` option.
+The `trx` and `csv` formats choose an output file name by default and print it to the console. The `text` and `json` formats print to the console by default and accept the `LogFileName` option.
 
-The `text` format also includes a more detailed breakdown of what assertions appear in each assertion batch. When combined with the {BoogieOptionBag.IsolateAssertions.Name} option, it will provide approximate time and resource use costs for each assertion, allowing identification of especially expensive assertions.".TrimStart()) {
+With Boogie, `text` includes an assertion-batch breakdown. Combine it with --{BoogieOptionBag.IsolateAssertions.Name} to see approximate time and resource costs for individual assertions. With B3, each format reports one result per implementation and requires new files.".TrimStart()) {
     ArgumentHelpName = "configuration"
   };
 

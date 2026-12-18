@@ -4,10 +4,12 @@ extern alias LegacyAsyncLinq;
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.IO;
 using System.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
+using DafnyB3.Backend;
 using DafnyCore;
 using DafnyCore.Options;
 using DafnyDriver.Commands;
@@ -389,6 +391,10 @@ public static class VerifyCommand {
 
   public static async Task LogVerificationResults(CliCompilation cliCompilation, ResolutionResult resolution,
     IObservable<CanVerifyResult> verificationResults) {
+    if (B3Options.Selected(cliCompilation.Options)) {
+      await LogB3VerificationResults(cliCompilation, verificationResults);
+      return;
+    }
     VerificationResultLogger? verificationResultLogger = null;
     var proofDependencyManager = resolution.ResolvedProgram.ProofDependencyManager;
     try {
@@ -398,7 +404,6 @@ public static class VerifyCommand {
     }
 
     verificationResults.Subscribe(result => {
-      // The loggers read native evidence; the B3 backend rejects --log-format.
       if (result.WorkResults.Any(part => part.Task.Payload is not BoogieVerificationTask)) {
         return;
       }
@@ -413,6 +418,26 @@ public static class VerifyCommand {
     await verificationResults.WaitForComplete();
     if (verificationResultLogger != null) {
       await verificationResultLogger.Finish();
+    }
+  }
+
+  private static async Task LogB3VerificationResults(CliCompilation compilation,
+    IObservable<CanVerifyResult> verificationResults) {
+    if (compilation.Options.Get(CommonOptionBag.VerificationLogFormat).Count == 0) {
+      return;
+    }
+    try {
+      var logger = new B3VerificationLogger(compilation.Options);
+      using var subscription = verificationResults.Subscribe(result => {
+        foreach (var work in result.WorkResults) {
+          logger.Report(work);
+        }
+      }, _ => { });
+      await verificationResults.WaitForComplete();
+      await logger.Finish();
+    } catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException) {
+      compilation.Compilation.Reporter.Error(MessageSource.Verifier, compilation.Compilation.Project.StartingToken,
+        error.Message);
     }
   }
 

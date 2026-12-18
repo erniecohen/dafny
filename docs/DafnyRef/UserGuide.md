@@ -2557,10 +2557,7 @@ in the neighborhood of the error; the error location (file, line, column) is alw
 * `--log-format <configuration>` - [verification only] (was `-verificationLogger:<configuration string>`)
   log verification
   results to the given test result logger. The currently supported
-  loggers are `trx`, `csv`, and `text`. These are the XML-based formats
-  commonly used for test results for .NET languages, a custom CSV
-  schema, and a textual format meant for human consumption,
-  respectively. You can provide configuration using the same string
+  loggers are `trx`, `csv`, `json`, and `text`. You can provide configuration using the same string
   format as when using the `--logger` option for dotnet test, such as:
 
         -verificationLogger:trx;LogFileName=<...>
@@ -2574,8 +2571,13 @@ in the neighborhood of the error; the error location (file, line, column) is alw
 
   The `trx` and `csv` loggers automatically choose an output file name
   by default, and print the name of this file to the console. The `text`
-  logger prints its output to the console by default, but can send
-  output to a file given the `LogFileName` option.
+  and `json` loggers print to the console by default and accept the
+  `LogFileName` option.
+
+  The experimental B3 backend logs each selected implementation with
+  its source location, outcome and elapsed time. Its log files must be
+  new files. See [B3 structured logs](../dev/b3/backend.md#structured-logs)
+  for the resource-count definition and format details.
 
   The `text` logger also includes a more detailed breakdown of what
   assertions appear in each assertion batch. When combined with the

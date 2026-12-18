@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 
 namespace DafnyB3.Solver;
@@ -218,6 +219,25 @@ public sealed class SolverSession : IAsyncDisposable {
     await DisposeAsync();
     lock (results) { return results.ToArray(); }
   }
+
+  /// <summary>Samples the cumulative Z3 counter once, after all goals. A missing counter is unavailable.</summary>
+  public Task<long?> GetResourceCountAsync(CancellationToken cancellationToken = default) =>
+    RunAsync<long?>(async token => {
+      await SyncAsync(token);
+      await SendAsync("(get-info :all-statistics)", token);
+      var response = await ReadAsync(token);
+      await SyncAsync(token);
+      if (response is SList { Items: var items }) {
+        for (var i = 0; i + 1 < items.Count; i += 2) {
+          if (items[i] is SAtom { Text: ":rlimit-count" } &&
+              items[i + 1] is SAtom value &&
+              long.TryParse(value.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0) {
+            return count;
+          }
+        }
+      }
+      return null;
+    }, cancellationToken);
 
   /// <summary>The retained (bounded) solver standard error, for diagnostics only.</summary>
   public async Task<(string Text, bool Truncated)> StandardErrorAsync() {

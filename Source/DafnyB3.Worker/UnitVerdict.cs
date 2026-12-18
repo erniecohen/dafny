@@ -8,7 +8,7 @@ public sealed record B3Goal(bool Refute, bool Proved);
 /// <summary>B3's structured report for one procedure (Verifier.UnitReport).</summary>
 public sealed record B3Report(IReadOnlyList<B3Goal> Goals, int UnreachedReach);
 
-public sealed record UnitResult(Outcome Outcome, string Reason);
+public sealed record UnitResult(Outcome Outcome, string Reason, long? ResourceCount = null);
 
 /// <summary>
 /// Decides one unit's outcome from B3's report and the broker's record of what the solver session

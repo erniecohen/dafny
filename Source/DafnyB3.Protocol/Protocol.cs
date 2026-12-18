@@ -15,7 +15,8 @@ public enum Outcome { ToolError, Proved, Failed, Unknown, Unsupported, Cancelled
 public sealed record Request(int Version, string RequestId, string UnitId, string[] Obligations,
   [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null);
 public sealed record Response(int Version, string RequestId, string UnitId, int Sequence,
-  string Kind, string? ObligationId, Outcome Outcome, int Completed);
+  string Kind, string? ObligationId, Outcome Outcome, int Completed,
+  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ResourceCount = null);
 
 public sealed class ProtocolException(string message) : IOException(message);
 
@@ -124,6 +125,8 @@ public sealed class ResponseLedger {
   private bool allProved = true;
   private bool poisoned;
 
+  public long? ResourceCount { get; private set; }
+
   public ResponseLedger(Request request) {
     Protocol.Validate(request);
     // Snapshot mutable caller data before starting I/O.
@@ -140,14 +143,19 @@ public sealed class ResponseLedger {
       }
       sequence++;
       if (response.Kind == "result") {
-        if (response.ObligationId == null || !remaining.Remove(response.ObligationId) || response.Completed != 0) {
+        if (response.ObligationId == null || !remaining.Remove(response.ObligationId) || response.Completed != 0 ||
+            response.ResourceCount is <= 0 ||
+            (request.Version != Protocol.SourceVersion && response.ResourceCount != null)) {
           throw new ProtocolException("Foreign, duplicate or malformed result");
         }
+        ResourceCount = response.ResourceCount;
         allProved &= response.Outcome == Outcome.Proved;
         outcomes[response.ObligationId] = response.Outcome;
       } else if (response.Kind == "complete") {
         if (response.ObligationId != null || remaining.Count != 0 ||
             response.Completed != request.Obligations.Length ||
+            response.ResourceCount != null ||
+            (request.Version == Protocol.SourceVersion && response.Outcome != outcomes[request.UnitId]) ||
             (response.Outcome == Outcome.Proved && !allProved)) {
           throw new ProtocolException("Incomplete or inconsistent traversal");
         }

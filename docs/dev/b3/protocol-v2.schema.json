@@ -112,6 +112,12 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1
+        },
+        "ResourceCount": {
+          "description": "Cumulative Z3 resource units for this solver session, when available.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
         }
       },
       "oneOf": [
@@ -129,6 +135,9 @@
           }
         },
         {
+          "not": {
+            "required": ["ResourceCount"]
+          },
           "properties": {
             "Kind": {
               "const": "complete"
