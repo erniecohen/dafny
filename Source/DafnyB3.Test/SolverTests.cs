@@ -108,6 +108,7 @@ public class SolverSessionTests {
   [InlineData("record", 3000000001L)]
   [InlineData("no-counter", null)]
   [InlineData("bad-counter", null)]
+  [InlineData("zero-counter", null)]
   [InlineData("unsat", null)]
   public async Task ReadsTheCumulativeResourceCounter(string mode, long? expected) {
     var file = Path.GetTempFileName();

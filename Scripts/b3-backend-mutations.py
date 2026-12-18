@@ -503,7 +503,7 @@ LOG_MUTATIONS = [
   ('logs-replace-existing-files', LOGGER, 'FileMode.CreateNew', 'FileMode.Create',
    'B3BackendTests.LogsNeverOverwriteAnExistingFile'),
   ('logs-counter-wrong-key', 'Source/DafnyB3.Solver/SolverSession.cs', 'Text: ":rlimit-count"', 'Text: ":memory"', LOG_METRIC_CONTROL),
-  ('logs-counter-negative-accepted', 'Source/DafnyB3.Solver/SolverSession.cs', 'out var count) && count > 0',
+  ('logs-counter-zero-accepted', 'Source/DafnyB3.Solver/SolverSession.cs', 'out var count) && count > 0',
    'out var count)', LOG_METRIC_CONTROL),
   ('logs-worker-skips-counter', 'Source/DafnyB3.Worker/B3Runner.cs', 'brokers is [{ Session.Poisoned: false } broker]',
    'brokers is [{ Session.Poisoned: true } broker]', LOG_FORMAT_CONTROL),

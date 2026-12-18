@@ -90,6 +90,7 @@ public static class FakeSolver {
           "record" => "(:memory 42.0 :rlimit-count 3000000001 :num-allocs 1)",
           "no-counter" => "(:memory 42.0)",
           "bad-counter" => "(:rlimit-count -1)",
+          "zero-counter" => "(:rlimit-count 0)",
           _ => "unsupported"
         });
         continue;
