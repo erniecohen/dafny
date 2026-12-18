@@ -11,6 +11,7 @@ namespace DafnyB3;
 /// </summary>
 public class B3BackendTests {
   public const string ProverMarkerVariable = "DAFNYB3_TEST_NATIVE_PROVER_MARKER";
+  public const string WorkerProbeVariable = "DAFNYB3_TEST_WORKER_PROBE";
 
   private const string Provable = """
     method Inc(x: int) returns (y: int)
@@ -427,9 +428,8 @@ public class B3BackendTests {
     Assert.EndsWith("7 verified, 0 errors", native.Output.Trim());
     var filtered = await Verify(Provable, "b3", ["--filter-symbol", "Max"]);
     Assert.EndsWith("1 verified, 0 errors", filtered.Output.Trim());
-    // Boogie's own selection, which only the backend applies.
-    var procedures = await Verify(Provable, "b3", ["--boogie", "-proc:*Max*"]);
-    Assert.EndsWith("1 verified, 0 errors", procedures.Output.Trim());
+    var nativeFiltered = await Verify(Provable, null, ["--filter-symbol", "Max"]);
+    Assert.Equal(nativeFiltered, filtered);
     // Three implementations, natively one verified and two errors: one verdict each.
     const string mixed = FalsePostcondition + "\nmethod Hide(n: nat) { hide *; while false {} assert n >= 0; }\nmethod Ok() ensures 1 > 0 {}\n";
     Assert.EndsWith("2 verified, 1 error", (await Verify(mixed, null)).Output.Trim());
@@ -474,13 +474,263 @@ public class B3BackendTests {
     Assert.Contains("--verification-backend b3 cannot be combined with --filter-position", position.Output);
   }
 
+
+  [Theory]
+  [InlineData("--boogie", "/proc:Absent")]
+  [InlineData("--solver-option", "O:smt.arith.solver=6")]
+  [InlineData("--solver-plugin")]
+  [InlineData("--solver-option-help")]
+  [InlineData("--legacy-allow-unsound-bv-solver")]
+  [InlineData("--isolate-assertions")]
+  [InlineData("--error-limit", "1")]
+  [InlineData("--solver-log", "probe")]
+  [InlineData("--legacy-boogie-library-check")]
+  [InlineData("--bprint", "probe")]
+  [InlineData("--sprint", "probe")]
+  [InlineData("--pprint", "probe")]
+  [InlineData("--extract-counterexample")]
+  [InlineData("--verification-coverage-report", "probe")]
+  [InlineData("--no-timestamp-for-coverage-report")]
+  [InlineData("--log-format", "csv")]
+  [InlineData("--warn-contradictory-assumptions")]
+  [InlineData("--warn-redundant-assumptions")]
+  [InlineData("--suggest-proof-refactoring")]
+  [InlineData("--analyze-proofs")]
+  [InlineData("--verification-cache", "probe")]
+  [InlineData("--verification-cache-solver-digest", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
+  [InlineData("--cache-partition", "probe")]
+  [InlineData("--cache-partition-budget", "1")]
+  [InlineData("--cache-size-cap", "1")]
+  [InlineData("--cache-orphan-days", "1")]
+  [InlineData("--resolution-cache")]
+  [InlineData("--resolution-cache-check")]
+  [InlineData("--emit-uncompilable-code")]
+  [InlineData("--persistent-translation")]
+  [InlineData("--persistent-ide-reports")]
+  [InlineData("--persistent-counterexamples")]
+  [InlineData("--persistent-translation-audit")]
+  [InlineData("--release-cache-recordings")]
+  [InlineData("--translation-cache")]
+  [InlineData("--translation-global-inputs")]
+  [InlineData("--optimize-translation-copy")]
+  [InlineData("--translation-workers", "2")]
+  [InlineData("--translation-workers-stress", "1")]
+  [InlineData("--ready-module-verification")]
+  [InlineData("--filter-position", "input.dfy:1")]
+  [InlineData("--filter-position-batch", "input.dfy:1")]
+  [InlineData("--performance-stats", "1")]
+  public async Task UnsupportedOptionsFailBeforeVerification(string option, string? value = null) {
+    if (option == "--solver-plugin") {
+      value = B3Fixtures.WorkerDll;
+    }
+    var run = await Run(["verify", "input.dfy", "--verification-backend", "b3",
+      "--b3-worker", B3Fixtures.WorkerDll, option, .. value == null ? Array.Empty<string>() : [value]], null);
+    Assert.Equal(1, run.ExitCode);
+    Assert.Contains($"--verification-backend b3 cannot be combined with {option}", run.Output);
+    Assert.DoesNotContain("verified,", run.Output);
+  }
+
+  [Theory]
+  [InlineData("build")]
+  [InlineData("run")]
+  [InlineData("test")]
+  [InlineData("measure-complexity")]
+  [InlineData("generate-tests", "Block")]
+  [InlineData("find-dead-code")]
+  public async Task UnsupportedCommandsRejectDirectAndProjectSelection(string command, string? mode = null) {
+    using var files = new ProjectFixture();
+    string[] prefix = mode == null ? [command] : [command, mode];
+    var direct = await Run([.. prefix, "input.dfy", "--verification-backend", "b3"], files.Path);
+    Assert.Equal(1, direct.ExitCode);
+    Assert.Contains($"dafny {command} does not support --verification-backend b3", direct.Output);
+    var project = await Run([.. prefix, "dfyconfig.toml"], files.Path);
+    Assert.Equal(direct, project);
+  }
+
+  [Fact]
+  public async Task ProjectSelectionIsRejectedOnACommandWithoutABackendOption() {
+    using var files = new ProjectFixture();
+    var selected = await Run(["resolve", "dfyconfig.toml"], files.Path);
+    Assert.Equal(1, selected.ExitCode);
+    Assert.Contains("dafny resolve does not support --verification-backend b3", selected.Output);
+  }
+
+  [Fact]
+  public async Task ProjectSelectionAndScalarOverridesAreEffective() {
+    // A native-valid source outside the B3 fragment distinguishes selection from silent fallback.
+    const string source = "method Outside(n: nat) { hide *; while false {} assert n >= 0; }";
+    using var files = new ProjectFixture(source);
+    var b3 = await Run(["verify", "dfyconfig.toml"], files.Path);
+    Assert.Equal(4, b3.ExitCode);
+    Assert.Contains("combines hide/reveal with a loop", b3.Output);
+    var discovered = await Run(["verify", "input.dfy", "--find-project"], files.Path);
+    Assert.Equal(b3, discovered);
+    var native = await Run(["verify", "dfyconfig.toml", "--verification-backend", "boogie"], files.Path);
+    Assert.Equal(0, native.ExitCode);
+    Assert.EndsWith("1 verified, 0 errors", native.Output.Trim());
+
+    files.WriteProject("boogie");
+    var cli = await Run(["verify", "dfyconfig.toml", "--verification-backend", "b3"], files.Path);
+    Assert.Equal(b3, cli);
+  }
+
+  [Fact]
+  public async Task ProjectOptionsAreGatedAfterMerging() {
+    using var files = new ProjectFixture();
+    files.WriteProject("b3", "boogie = [\"/proc:Absent\"]");
+    var raw = await Run(["verify", "dfyconfig.toml", "--boogie", "/proc:Present"], files.Path);
+    Assert.Equal(1, raw.ExitCode);
+    Assert.Contains("cannot be combined with --boogie", raw.Output);
+
+    files.WriteProject("b3", "isolate-assertions = true");
+    var isolation = await Run(["verify", "dfyconfig.toml"], files.Path);
+    Assert.Equal(1, isolation.ExitCode);
+    Assert.Contains("cannot be combined with --isolate-assertions", isolation.Output);
+    var disabled = await Run(["verify", "dfyconfig.toml", "--isolate-assertions:false"], files.Path);
+    Assert.Equal(0, disabled.ExitCode);
+    Assert.EndsWith("1 verified, 0 errors", disabled.Output.Trim());
+
+    files.WriteProject("b3", "no-verify = true");
+    var wrongCommand = await Run(["verify", "dfyconfig.toml"], files.Path);
+    Assert.Equal(1, wrongCommand.ExitCode);
+    Assert.Contains("project options unavailable to dafny verify: no-verify", wrongCommand.Output);
+  }
+
+  [Theory]
+  [InlineData("b3", "boogie")]
+  [InlineData("boogie", "b3")]
+  public async Task ProjectDependencyBuildCannotSelectB3(string rootBackend, string dependencyBackend) {
+    using var root = new ProjectFixture();
+    using var dependency = new ProjectFixture("module Lib { function F(): int { 1 } }");
+    root.WriteProject(rootBackend);
+    dependency.WriteProject(dependencyBackend);
+    var library = Path.Combine(dependency.Path, "dfyconfig.toml");
+    var arguments = new[] { "verify", "dfyconfig.toml", "--library", library };
+    // A Boogie root can discard its B3-only project settings through the explicit override.
+    var run = await Run([.. arguments, "--verification-backend", rootBackend], root.Path);
+    Assert.NotEqual(0, run.ExitCode);
+    Assert.Contains("Building a project dependency with --verification-backend b3 is unsupported", run.Output);
+    var skipped = await Run([.. arguments, "--verification-backend", rootBackend, "--dont-verify-dependencies"], root.Path);
+    Assert.Equal(0, skipped.ExitCode);
+  }
+
+  [Theory]
+  [InlineData("--verification-time-limit", "0", "between 1 and 600 seconds")]
+  [InlineData("--verification-time-limit", "601", "between 1 and 600 seconds")]
+  [InlineData("--cores", "2147483648", "signed 32-bit integer")]
+  public async Task UnsupportedLimitsFailBeforeVerification(string option, string value, string diagnostic) {
+    var run = await Run(["verify", "input.dfy", "--verification-backend", "b3", option, value], null);
+    Assert.Equal(1, run.ExitCode);
+    Assert.Contains(diagnostic, run.Output);
+  }
+
+  [Theory]
+  [InlineData("--disable-nonlinear-arithmetic")]
+  [InlineData("--arithmetic-solver:6")]
+  [InlineData("--verification-time-limit:30")]
+  [InlineData("--resource-limit:1000000")]
+  [InlineData("--cores:1")]
+  public async Task MappedOptionsRetainPositiveAndNegativeProofs(string option) {
+    foreach (var source in new[] { "method Good(x: int) requires x > 1 { assert x > 0; }", FalsePostcondition }) {
+      var native = await Verify(source, null, [option]);
+      var b3 = await Verify(source, "b3", [option]);
+      Assert.Equal(source == FalsePostcondition ? 4 : 0, native.ExitCode);
+      Assert.Equal(native, b3);
+    }
+  }
+
+  [Theory]
+  [InlineData("", "4")]
+  [InlineData("{:z3ArithmeticSolver 6}", "6")]
+  public async Task WorkerDeadlineAndArgumentsAreApplied(string moduleOptions, string solverMode) {
+    using var files = new ProjectFixture($$"""
+      module {{moduleOptions}} A {
+        method M(x: int) requires x > 1 { assert x > 0; }
+      }
+      """);
+    var probe = Path.Combine(files.Path, "worker-probe");
+    var proverMarker = Path.Combine(files.Path, "native-prover");
+    var versionPeer = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "DafnyB3.Test.exe" : "DafnyB3.Test");
+    var run = await Run(["verify", "input.dfy", "--verification-backend", "b3", "--standard-libraries:false",
+      "--verification-time-limit", "2", "--resource-limit", "89", "--cores", "1",
+      "--arithmetic-solver", "4", "--disable-nonlinear-arithmetic",
+      "--solver-path", Path.Combine(files.Path, "unused-solver"),
+      "--b3-worker", B3Fixtures.TestDll, "--b3-solver", versionPeer], files.Path, proverMarker, probe);
+    Assert.Equal(4, run.ExitCode);
+    Assert.Contains("Timeout: the obligation deadline expired", run.Output);
+    Assert.False(File.Exists(proverMarker));
+    var arguments = File.ReadAllLines(probe);
+    Assert.Contains($"smt.arith.solver={solverMode}", arguments);
+    Assert.Contains("smt.arith.nl=false", arguments);
+    Assert.Contains("smt.refine_inj_axioms=false", arguments);
+    Assert.Contains("89", arguments);
+    Assert.Contains("2", arguments);
+  }
+
+  [Theory]
+  [InlineData("1", false)]
+  [InlineData("2", true)]
+  public async Task WorkerCapacityIsSharedAcrossModules(string cores, bool overlap) {
+    using var files = new ProjectFixture("""
+      module First {
+        method A(x: int) requires x > 1 { assert x > 0; }
+      }
+      module Second {
+        method B(x: int) requires x > 1 { assert x > 0; }
+      }
+      """);
+    var probe = Directory.CreateDirectory(Path.Combine(files.Path, "workers")).FullName;
+    var proverMarker = Path.Combine(files.Path, "native-prover");
+    var versionPeer = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "DafnyB3.Test.exe" : "DafnyB3.Test");
+    var run = await Run(["verify", "input.dfy", "--verification-backend", "b3", "--standard-libraries:false",
+      "--verification-module-window", "2", "--cores", cores,
+      "--b3-worker", B3Fixtures.TestDll, "--b3-solver", versionPeer], files.Path, proverMarker, probe);
+    Assert.Equal(4, run.ExitCode);
+    Assert.False(File.Exists(proverMarker));
+    Assert.Equal(2, Directory.GetFiles(probe, "*.done").Length);
+    Assert.Equal(overlap, Directory.GetFiles(probe, "*.overlap").Length != 0);
+  }
+
+  private sealed class ProjectFixture : IDisposable {
+    private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("b3-project-");
+    public string Path => directory.FullName;
+
+    public ProjectFixture(string source = "method Present(x: int) requires x > 1 { assert x > 0; }") {
+      File.WriteAllText(System.IO.Path.Combine(Path, "input.dfy"), source);
+      WriteProject("b3");
+    }
+
+    public void WriteProject(string backend, string extra = "") {
+      static string Quote(string path) => System.Text.Json.JsonSerializer.Serialize(path.Replace('\\', '/'));
+      var solver = Environment.GetEnvironmentVariable("Z3") ?? B3Fixtures.Z3;
+      File.WriteAllText(System.IO.Path.Combine(Path, "dfyconfig.toml"),
+        $"""
+        includes = ["input.dfy"]
+        [options]
+        verification-backend = "{backend}"
+        b3-worker = {Quote(B3Fixtures.WorkerDll)}
+        solver-path = {Quote(solver)}
+        use-basename-for-filename = true
+        standard-libraries = false
+        show-snippets = false
+        cores = 1
+        {extra}
+        """);
+    }
+
+    public void Dispose() => directory.Delete(true);
+  }
+
   private static async Task<(int ExitCode, string Output)> Verify(string source, string? backend,
     IEnumerable<string>? extra = null, string? proverMarker = null) {
     var directory = Directory.CreateTempSubdirectory("b3-backend-");
     try {
       File.WriteAllText(Path.Combine(directory.FullName, "input.dfy"), source.ReplaceLineEndings("\n") + "\n");
-      var arguments = new List<string> { "verify", "input.dfy", "--use-basename-for-filename", "--cores", "2" };
+      var arguments = new List<string> { "verify", "input.dfy", "--use-basename-for-filename" };
       extra = extra?.ToList() ?? [];
+      if (!extra.Any(argument => argument == "--cores" || argument.StartsWith("--cores:", StringComparison.Ordinal))) {
+        arguments.AddRange(["--cores", "2"]);
+      }
       if (!extra.Contains("--solver-path")) { arguments.AddRange(["--solver-path", B3Fixtures.Z3]); }
       if (backend != null) {
         arguments.AddRange(["--verification-backend", backend, "--b3-solver", B3Fixtures.Z3]);
@@ -494,12 +744,13 @@ public class B3BackendTests {
   }
 
   private static async Task<(int ExitCode, string Output)> Run(IEnumerable<string> arguments, string? directory,
-    string? proverMarker = null) {
+    string? proverMarker = null, string? workerProbe = null) {
     var info = new ProcessStartInfo(B3Fixtures.Dotnet) {
       RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
       WorkingDirectory = directory ?? Path.GetTempPath()
     }.WithArguments([Driver, .. arguments]);
     if (proverMarker != null) { info.Environment[ProverMarkerVariable] = proverMarker; }
+    if (workerProbe != null) { info.Environment[WorkerProbeVariable] = workerProbe; }
     using var process = Process.Start(info)!;
     var output = process.StandardOutput.ReadToEndAsync();
     var error = process.StandardError.ReadToEndAsync();

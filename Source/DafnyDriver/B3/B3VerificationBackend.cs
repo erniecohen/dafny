@@ -18,9 +18,9 @@ namespace DafnyB3.Backend;
 /// <summary>The opt-in selection of the experimental B3 backend for <c>dafny verify</c>.</summary>
 public static class B3Options {
   public static readonly Option<string> VerificationBackend = new("--verification-backend", () => "boogie",
-    "Experimental. The backend that proves the translated program: boogie (the default), or b3, which lowers " +
-    "a small fragment of the shared Boogie translation to B3 and proves it with the B3 worker named by " +
-    "--b3-worker. With b3, anything outside that fragment is reported as unsupported, never as verified.") {
+    "Experimental. Select boogie (the default), or b3 on dafny verify. B3 lowers the supported fragment of " +
+    "the shared translation and proves it with --b3-worker. B3 applies --verification-time-limit (1 to 600 " +
+    "seconds) and --resource-limit to each obligation. Unsupported options and constructs are errors.") {
     ArgumentHelpName = "backend"
   };
 
@@ -30,8 +30,8 @@ public static class B3Options {
   };
 
   public static readonly Option<FileInfo?> Solver = new("--b3-solver",
-    "Experimental. With --verification-backend b3, the solver the B3 worker runs. " +
-    "Default: the solver Dafny would use (--solver-path, or the z3 next to Dafny, or the PATH).") {
+    "Experimental. With --verification-backend b3, override the solver used by the worker and shared frontend. " +
+    "Default: --solver-path, the Z3 next to Dafny, then the PATH.") {
     ArgumentHelpName = "path"
   };
 
@@ -46,54 +46,86 @@ public static class B3Options {
 
   public static bool Selected(DafnyOptions options) => options.Get(VerificationBackend) == "b3";
 
-  /// <summary>Options this backend cannot honor yet, because they need native Boogie evidence.</summary>
-  public static string? Conflict(DafnyOptions options) {
+  // Check effective options before binding them. Some native bindings parse flags, open files or load plugins.
+  internal static string? CapabilityConflict(DafnyOptions options, Command command, Func<Option, bool> requested) {
     if (!Selected(options)) {
       return options.Get(Worker) != null || options.Get(Solver) != null
         ? "--b3-worker and --b3-solver require --verification-backend b3" : null;
     }
+    if (command.Name != "verify") {
+      return $"dafny {command.Name} does not support --verification-backend b3";
+    }
+    if (options.DafnyProject is { } project) {
+      var commandOptions = command.Options.Select(option => option.Name).ToHashSet();
+      var unavailable = project.Options.Keys.Where(name => !commandOptions.Contains(name)).Order().ToList();
+      if (unavailable.Count != 0) {
+        return $"--verification-backend b3 cannot use project options unavailable to dafny verify: {string.Join(", ", unavailable)}";
+      }
+    }
+
+    var nativeOnly = new Option[] {
+      BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,
+      BoogieOptionBag.SolverOptionHelp, BoogieOptionBag.LegacyAllowUnsoundBvSolver,
+      BoogieOptionBag.IsolateAssertions, BoogieOptionBag.VerificationErrorLimit, BoogieOptionBag.SolverLog,
+      BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
+      DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
+      CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
+      CommonOptionBag.NoTimeStampForCoverageReport, CommonOptionBag.VerificationLogFormat,
+      CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
+      CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
+      CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
+      CommonOptionBag.CachePartition, CommonOptionBag.CachePartitionBudget, CommonOptionBag.CacheSizeCap,
+      CommonOptionBag.CacheOrphanDays, CommonOptionBag.ResolutionCache, CommonOptionBag.ResolutionCacheCheck,
+      CommonOptionBag.EmitUncompilableCode, CommonOptionBag.PersistentTranslation, CommonOptionBag.PersistentIdeReports,
+      CommonOptionBag.PersistentCounterexamples, CommonOptionBag.PersistentTranslationAudit,
+      CommonOptionBag.ReleaseCacheRecordings, CommonOptionBag.TranslationCache,
+      CommonOptionBag.TranslationGlobalInputs, CommonOptionBag.OptimizeTranslationCopy,
+      CommonOptionBag.TranslationWorkers, CommonOptionBag.TranslationWorkersStress,
+      CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,
+      VerifyCommand.PerformanceStatisticsOption
+    };
+    var unsupported = nativeOnly.Where(option => requested(option) && options.Get(option) switch {
+      null or false => false,
+      System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
+      _ => true
+    }).Select(option => $"--{option.Name}").ToList();
+    if (unsupported.Count != 0) {
+      return $"--verification-backend b3 cannot be combined with {string.Join(", ", unsupported)}";
+    }
+    if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > 600) {
+      return "--verification-backend b3 requires --verification-time-limit between 1 and 600 seconds";
+    }
+    if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {
+      return "--verification-backend b3 requires --cores to fit in a signed 32-bit integer";
+    }
+    return null;
+  }
+
+  internal static string? ConfigureSolver(DafnyOptions options) {
     if (options.Get(Worker) is not { Exists: true }) {
       return "--verification-backend b3 requires --b3-worker, the path of an existing B3 worker";
     }
-    if (B3Configuration.SolverPath(options) == null) {
+    if (B3Configuration.SolverPath(options) is not { } path) {
       return "--verification-backend b3 found no solver: give --b3-solver or --solver-path";
     }
-    var unsupported = new (bool Set, string Name)[] {
-      (options.Get(CommonOptionBag.PersistentTranslation), "--persistent-translation"),
-      (options.Get(CommonOptionBag.PersistentIdeReports), "--persistent-ide-reports"),
-      (options.Get(CommonOptionBag.PersistentCounterexamples), "--persistent-counterexamples"),
-      (options.Get(CommonOptionBag.VerificationCoverageReport) != null, "--verification-coverage-report"),
-      (!string.IsNullOrEmpty(options.Get(CommonOptionBag.VerificationCache)), "--verification-cache"),
-      (options.Get(CommonOptionBag.TranslationWorkers) > 1, "--translation-workers"),
-      (options.VerifySnapshots > 0, "--verify-snapshots"),
-      (options.Get(BoogieOptionBag.VerificationErrorLimit) == 0, "--error-limit 0"),
-      (options.ExtractCounterexample, "--extract-counterexample"),
-      // Its positions select native splits (an assertion under {:isolate_assertions}); B3 work is per
-      // implementation, so a selection by position could silently select nothing.
-      (options.Get(VerifyCommand.FilterPosition) != null, "--filter-position"),
-      (options.Get(CommonOptionBag.VerificationLogFormat).Any(), "--log-format"),
-      (options.Get(CommonOptionBag.WarnContradictoryAssumptions), "--warn-contradictory-assumptions"),
-      (options.Get(CommonOptionBag.WarnRedundantAssumptions), "--warn-redundant-assumptions"),
-      (options.Get(CommonOptionBag.SuggestProofRefactoring), "--suggest-proof-refactoring"),
-      (options.Get(CommonOptionBag.AnalyzeProofs), "--analyze-proofs"),
-    };
-    var conflicting = unsupported.Where(u => u.Set).Select(u => u.Name).ToList();
-    return conflicting.Count == 0 ? null
-      : $"--verification-backend b3 cannot be combined with {string.Join(", ", conflicting)}";
+    // The worker and shared frontend (including library admission) must refer to the same solver.
+    options.ProverOptions.RemoveAll(option => option.StartsWith("PROVER_PATH=", StringComparison.Ordinal));
+    options.ProverOptions.Add($"PROVER_PATH={path}");
+    return null;
   }
 }
 
 /// <summary>How to run the worker, fixed for a run.</summary>
 public sealed record B3Configuration(WorkerCommand Worker, int GoalDeadlineSeconds, long? ResourceLimit) {
+  internal SemaphoreSlim? Capacity { get; init; }
+
   public static string? SolverPath(DafnyOptions options) =>
     options.Get(B3Options.Solver) is { } solver ? (solver.Exists ? solver.FullName : null)
       : ModularTerminationRecords.SolverPath(options) is { } path ? Path.GetFullPath(path) : null;
 
   public static B3Configuration For(DafnyOptions options) {
     var worker = options.Get(B3Options.Worker)!.FullName;
-    // The worker needs a finite goal deadline of at most an hour: no --time-limit (0) means 120 seconds,
-    // and a longer one is capped at an hour.
-    var goalDeadline = options.TimeLimit == 0 ? 120 : (int)Math.Min(options.TimeLimit, 3600);
+    var goalDeadline = (int)options.TimeLimit;
     long? rlimit = options.ResourceLimit > 0 ? (long)options.ResourceLimit : null;
     var arguments = new List<string>();
     string executable;
@@ -105,7 +137,26 @@ public sealed record B3Configuration(WorkerCommand Worker, int GoalDeadlineSecon
     }
     arguments.AddRange(["--protocol-v2", "--solver", SolverPath(options)!, "--goal-deadline-seconds", $"{goalDeadline}"]);
     if (rlimit is { } limit) { arguments.AddRange(["--rlimit", $"{limit}"]); }
-    return new B3Configuration(new WorkerCommand(executable, arguments), goalDeadline, rlimit);
+    return new B3Configuration(new WorkerCommand(executable, arguments), goalDeadline, rlimit) {
+      Capacity = new SemaphoreSlim(options.VcsCores, options.VcsCores)
+    };
+  }
+
+  // The translator attaches the effective settings to each implementation, including module overrides.
+  internal WorkerCommand ForImplementation(Bpl.Implementation implementation) {
+    var arguments = new List<string>(Worker.Arguments) { "--solver-arg", "-in" };
+    for (var attribute = implementation.Attributes; attribute != null; attribute = attribute.Next) {
+      if (attribute.Key != "smt_option" || attribute.Params.Count != 2 ||
+          attribute.Params[0] is not string name || attribute.Params[1] is not string value) {
+        continue;
+      }
+      if ((name, value) is ("smt.arith.nl", "false") or
+          ("smt.arith.solver", "0" or "1" or "2" or "3" or "4" or "5" or "6") or
+          (DafnyOptions.RefineInjAxiomsOption, "false")) {
+        arguments.AddRange(["--solver-arg", $"{name}={value}"]);
+      }
+    }
+    return Worker with { Arguments = arguments };
   }
 
   private static string DotnetHost() {
@@ -316,6 +367,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
     }
+    var worker = configuration.ForImplementation(implementation);
     var results = new List<B3ObligationResult>();
     foreach (var obligation in lowering.Obligations) {
       cancellationToken.ThrowIfCancellationRequested();
@@ -324,7 +376,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
         results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, unsupported));
         continue;
       }
-      results.Add(await ProveAsync(obligation, text, cancellationToken));
+      results.Add(await ProveAsync(worker, obligation, text, cancellationToken));
     }
     return new B3VerificationResult(name, implementation.tok, null, results);
   }
@@ -344,7 +396,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     return set.Count == 0 ? null : $"the B3 backend does not model {string.Join(", ", set)}";
   }
 
-  private async Task<B3ObligationResult> ProveAsync(B3Obligation obligation, string text, CancellationToken cancellationToken) {
+  private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, B3Obligation obligation, string text, CancellationToken cancellationToken) {
     var request = new Request(Protocol.SourceVersion, Guid.NewGuid().ToString("N"), B3Lowering.UnitName,
       [B3Lowering.UnitName], text);
     // A program too large for one frame is never truncated or split: the obligation is not proved.
@@ -352,17 +404,24 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
       return new B3ObligationResult(obligation, Outcome.Unsupported,
         $"its B3 program needs a request of {bytes} bytes, over the worker's limit of {Protocol.MaxFrameBytes}");
     }
-    var deadline = TimeSpan.FromSeconds(Math.Min(3600, 10 * configuration.GoalDeadlineSeconds + 60));
+    if (configuration.Capacity is { } capacity) {
+      await capacity.WaitAsync(cancellationToken);
+    }
+    var deadline = TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds);
     try {
-      var report = await WorkerClient.VerifyAsync(configuration.Worker, request, deadline, cancellationToken);
+      var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];
       return new B3ObligationResult(obligation, outcome,
         outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError));
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       throw;
+    } catch (OperationCanceledException) {
+      return new B3ObligationResult(obligation, Outcome.Timeout, "the obligation deadline expired");
     } catch (Exception error) when (error is ProtocolException or IOException or InvalidOperationException
-                                      or System.ComponentModel.Win32Exception or OperationCanceledException) {
+                                      or System.ComponentModel.Win32Exception) {
       return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");
+    } finally {
+      configuration.Capacity?.Release();
     }
   }
 

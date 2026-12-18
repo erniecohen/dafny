@@ -22,6 +22,8 @@ FLAGS = ['-p:UseSharedCompilation=false', '-nodeReuse:false', '-p:NuGetAudit=fal
 L = 'Source/DafnyDriver/B3/B3Lowering.cs'
 T = 'Source/DafnyDriver/B3/B3LambdaTemplates.cs'
 B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
+CLI = 'Source/DafnyDriver/DafnyNewCli.cs'
+CL = 'Source/DafnyDriver/CliCompilation.cs'
 N = 'Source/DafnyDriver/B3/B3Names.cs'
 A = 'Source/DafnyDriver/B3/B3Attributes.cs'
 C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
@@ -102,9 +104,50 @@ M = [
    'return new B3ObligationResult(obligation, Outcome.Proved, null);'),
   ('selection-ignores-filter', B, '((Bpl.ExecutionEngineOptions)options).UserWantsToCheckRoutine(implementation.VerboseName) &&', ''),
   ('missing-worker-accepted', B, 'if (options.Get(Worker) is not { Exists: true }) {', 'if (options.Get(Worker) is null) {'),
-  ('logging-accepted', B, '      (options.Get(CommonOptionBag.VerificationLogFormat).Any(), "--log-format"),\n', ''),
-  ('filter-position-accepted', B, '      (options.Get(VerifyCommand.FilterPosition) != null, "--filter-position"),\n', ''),
-  ('b3-never-selected', 'Source/DafnyDriver/CliCompilation.cs', 'return DafnyB3.Backend.B3Options.Selected(options)', 'return false'),
+  ('logging-accepted', B, 'CommonOptionBag.NoTimeStampForCoverageReport, CommonOptionBag.VerificationLogFormat,',
+   'CommonOptionBag.NoTimeStampForCoverageReport,'),
+  ('filter-position-accepted', B, 'CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,',
+   'CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPositionBatch,'),
+  ('b3-never-selected', CL, 'if (DafnyB3.Backend.B3Options.Selected(options)) {', 'if (false) {'),
+  # P9: effective selection, option admission, and worker settings.
+  ('options-project-backend-ignored', CLI, 'ProcessOption(context, B3Options.VerificationBackend, dafnyOptions, !backendFromCli);',
+   'ProcessOption(context, B3Options.VerificationBackend, dafnyOptions, false);'),
+  ('options-cli-backend-ignored', CLI, 'var b3Selected = B3Options.Selected(dafnyOptions);',
+   'if (backendFromCli && dafnyOptions.DafnyProject?.TryGetValue(B3Options.VerificationBackend, out var backendValue) == true) {\n'
+   '        dafnyOptions.Set(B3Options.VerificationBackend, (string)backendValue!);\n'
+   '      }\n      var b3Selected = B3Options.Selected(dafnyOptions);'),
+  ('options-native-invocation-accepted', B, 'if (command.Name != "verify") {', 'if (false) {'),
+  ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3")) {', 'Equals(projectBackend, "unused")) {'),
+  ('options-project-worker-leaks-into-boogie', CLI,
+   'var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);',
+   'var useProjectValue = !scalarOverride;'),
+  ('options-unavailable-project-key-ignored', B, 'if (unavailable.Count != 0) {', 'if (false) {'),
+  ('options-project-choice-ignored', CLI,
+   'bool Requested(Option option) => FromCli(option) || dafnyOptions.DafnyProject?.Options.ContainsKey(option.Name) == true;',
+   'bool Requested(Option option) => FromCli(option);'),
+  ('options-effective-false-rejected', B, 'null or false => false,', 'null => false,'),
+  ('options-raw-boogie-accepted', B, 'BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,',
+   'BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,'),
+  ('options-gate-bypassed', CLI,
+   'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict) {',
+   'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict && false) {'),
+  ('options-dependency-build-accepted', CLI,
+   'if (!options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&',
+   'if (false && !options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&'),
+  ('options-time-limit-unchecked', B, 'is 0 or > 600) {', 'is 700) {'),
+  ('options-core-count-unchecked', B, 'if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {', 'if (false) {'),
+  ('options-solver-override-worker-only', B, 'options.ProverOptions.Add($"PROVER_PATH={path}");',
+   'options.ProverOptions.Add($"PROVER_PATH={options.Get(BoogieOptionBag.SolverPath)?.FullName}");'),
+  ('options-arithmetic-ignored', B, 'var worker = configuration.ForImplementation(implementation);',
+   'var worker = configuration.Worker;'),
+  ('options-resource-limit-ignored', B, 'if (rlimit is { } limit) { arguments.AddRange(["--rlimit", $"{limit}"]); }', ''),
+  ('options-worker-deadline-extended', B, 'TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds);',
+   'TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds * 4);'),
+  ('options-worker-timeout-misreported', B, 'Outcome.Timeout, "the obligation deadline expired"',
+   'Outcome.ToolError, "the obligation deadline expired"'),
+  ('options-capacity-ignored', B, 'Capacity = new SemaphoreSlim(options.VcsCores, options.VcsCores)', 'Capacity = null'),
+  ('options-capacity-per-module', CL, '(_, _) => request.Value',
+   '(_, _) => DafnyB3.Backend.B3VerificationBackend.CreateRequest(options)'),
   # M1: canonical names and nominal sorts.
   ('names-not-injective', N, "result.Append('$').Append(code);", "result.Append('_');"),
   ('escape-character-kept', N, "if (char.IsAsciiLetterOrDigit(c) || c == '_') {", "if (char.IsAsciiLetterOrDigit(c) || c == '_' || c == '$') {"),
@@ -457,6 +500,31 @@ BITVECTOR_WALK_CONTROLS = {
   'bv-triggers-': 'OperandKeepsTheRelevanceOfANestedTrigger',
   'bv-symbols-': 'OperandKeepsAReferencedAxiom',
 }
+OPTION_CONTROLS = {
+  'logging-accepted': 'TheBackendIsOptInAndRejectsWhatItCannotHonor',
+  'filter-position-accepted': 'TheBackendIsOptInAndRejectsWhatItCannotHonor',
+  'b3-never-selected': 'ProjectSelectionAndScalarOverridesAreEffective',
+  'options-project-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
+  'options-cli-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
+  'options-native-invocation-accepted': 'UnsupportedCommandsRejectDirectAndProjectSelection',
+  'options-unregistered-command-accepted': 'ProjectSelectionIsRejectedOnACommandWithoutABackendOption',
+  'options-project-worker-leaks-into-boogie': 'ProjectSelectionAndScalarOverridesAreEffective',
+  'options-unavailable-project-key-ignored': 'ProjectOptionsAreGatedAfterMerging',
+  'options-project-choice-ignored': 'ProjectOptionsAreGatedAfterMerging',
+  'options-effective-false-rejected': 'ProjectOptionsAreGatedAfterMerging',
+  'options-raw-boogie-accepted': 'UnsupportedOptionsFailBeforeVerification',
+  'options-gate-bypassed': 'TheBackendIsOptInAndRejectsWhatItCannotHonor',
+  'options-dependency-build-accepted': 'ProjectDependencyBuildCannotSelectB3',
+  'options-time-limit-unchecked': 'UnsupportedLimitsFailBeforeVerification',
+  'options-core-count-unchecked': 'UnsupportedLimitsFailBeforeVerification',
+  'options-solver-override-worker-only': 'WorkerDeadlineAndArgumentsAreApplied',
+  'options-arithmetic-ignored': 'WorkerDeadlineAndArgumentsAreApplied',
+  'options-resource-limit-ignored': 'WorkerDeadlineAndArgumentsAreApplied',
+  'options-worker-deadline-extended': 'WorkerDeadlineAndArgumentsAreApplied',
+  'options-worker-timeout-misreported': 'WorkerDeadlineAndArgumentsAreApplied',
+  'options-capacity-ignored': 'WorkerCapacityIsSharedAcrossModules',
+  'options-capacity-per-module': 'WorkerCapacityIsSharedAcrossModules',
+}
 
 
 def run(arguments):
@@ -519,6 +587,8 @@ def main():
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
     if name == 'identity-any-axiom':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
+    if name in OPTION_CONTROLS:
+      suites = [('Source/DafnyB3.Test', 'B3BackendTests.' + OPTION_CONTROLS[name])]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -534,7 +604,7 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      driver_only = name.startswith('visibility-') or name.startswith('bv-') and relative in (L, V)
+      driver_only = name in OPTION_CONTROLS or name.startswith('visibility-') or name.startswith('bv-') and relative in (L, V)
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:

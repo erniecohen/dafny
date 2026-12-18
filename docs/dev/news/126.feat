@@ -1,0 +1,1 @@
+The experimental B3 backend applies supported solver and concurrency settings, validates effective CLI and project options, and reports unsupported commands and native verifier options before verification starts.

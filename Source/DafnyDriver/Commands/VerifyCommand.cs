@@ -132,8 +132,6 @@ public static class VerifyCommand {
       conflict = "--release-verified-modules cannot be combined with --filter-position-batch";
     } else if (options.Get(ReleaseVerifiedModules) && options.Get(CommonOptionBag.VerificationCoverageReport) != null) {
       conflict = "--release-verified-modules cannot be combined with --verification-coverage-report";
-    } else if (DafnyB3.Backend.B3Options.Conflict(options) is { } b3Conflict) {
-      conflict = b3Conflict;
     }
     if (conflict != null) {
       ErrorReporter reporter = options.DiagnosticsFormat switch {
