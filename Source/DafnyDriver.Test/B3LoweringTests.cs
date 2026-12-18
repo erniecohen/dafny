@@ -29,10 +29,10 @@ public class B3LoweringTests {
   /// <summary>An axiom the fragment cannot lower is dropped whole, never weakened to a part of it.</summary>
   [Fact]
   public async Task AnAxiomWithAnUnlowerableAntecedentIsDroppedWhole() {
-    const string program = "function F(x: int): int;\nconst M: [int]real;\naxiom {0} ==> F(1) == 1;\n" +
+    const string program = "function F(x: int): int;\nconst M: [int]bv8;\naxiom {0} ==> F(1) == 1;\n" +
                            "procedure Q(); implementation Q() { assert F(1) == 1; }";
     // Natively the axiom is used, so only the lowering is compared here.
-    Assert.Equal(VerificationOutcome.Failed, (await Verify(program.Replace("{0}", "M[0] == 0.0"))).Outcome);
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program.Replace("{0}", "M[0] == 0bv8"))).Outcome);
     // Control: the same axiom with a lowerable antecedent is used.
     await Agree(program.Replace("{0}", "0 == 0"), VerificationOutcome.Verified);
   }
@@ -165,7 +165,7 @@ public class B3LoweringTests {
     foreach (var check in new[] { "g == old(g)", "old(g) == g + 1", "g >= 0" }) {
       await Agree(program.Replace("{0}", check), VerificationOutcome.Failed);
     }
-    const string unmodeled = "var r: real; procedure Q(); modifies r;\nimplementation Q() { r := r + 1.0; assert r == old(r) + 1.0; }";
+    const string unmodeled = "var r: bv8; procedure Q(); modifies r;\nimplementation Q() { r := 1bv8; assert r == 1bv8; }";
     Assert.Equal(VerificationOutcome.Verified, await Native(unmodeled));
     Assert.Equal(VerificationOutcome.Unsupported, (await Verify(unmodeled)).Outcome);
   }
@@ -196,6 +196,10 @@ public class B3LoweringTests {
     Wildcard(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
+    return Lowering(program, shareLambdaTemplates);
+  }
+
+  private static B3LoweredObligation Lowering(Bpl.Program program, bool shareLambdaTemplates = true) {
     var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates);
     Assert.Null(lowering.Unsupported);
     var lowered = lowering.Lower(0);
@@ -380,11 +384,11 @@ public class B3LoweringTests {
 
   /// <summary>
   /// An expression the lowering does not know fails explicitly, with the construct named: a bitvector literal,
-  /// Boogie's subtype operator, a lambda over reals, a read of a polymorphic map and a quantifier over types.
+  /// a lambda over bitvectors, a read of a polymorphic map and a quantifier over types.
   /// </summary>
   [Theory]
   [InlineData("1bv8 == 1bv8", "the literal 1bv8")]
-  [InlineData("(lambda y: real :: y) == (lambda y: real :: y)", "the type real")]
+  [InlineData("(lambda y: bv8 :: y) == (lambda y: bv8 :: y)", "the type bv8")]
   [InlineData("pm()[x] == pm()[x]", "the polymorphic map type")]
   [InlineData("(forall<T> y: T :: y == y)", "a quantifier over types")]
   public async Task AnUnknownNodeFailsExplicitly(string condition, string reason) {
@@ -408,6 +412,80 @@ public class B3LoweringTests {
                            "implementation Q(x: int, y: int, b: bool, c: bool, u: T, v: T) { assert {0}; }";
     await Agree(program.Replace("{0}", positive), VerificationOutcome.Verified);
     await Agree(program.Replace("{0}", negative), VerificationOutcome.Failed);
+  }
+
+  [Theory]
+  [InlineData("r + 0.01 == -1.19", "r + 0.01 == -1.2")]
+  [InlineData("r - 0.01 == -1.21", "r - 0.01 == -1.19")]
+  [InlineData("r * r == 1.44", "r * r == 1.2")]
+  [InlineData("-r == 1.2", "-r == -1.2")]
+  [InlineData("r < 0.0 && r <= -1.2 && 0.0 > r && -1.2 >= r", "r < -1.2")]
+  [InlineData("r / 2.0 == -0.6", "r / 2.0 == -1.0")]
+  [InlineData("r / 2 == -0.6", "r / 2 == 0.0")]
+  [InlineData("3 / r == -2.5", "3 / r == 2.5")]
+  [InlineData("1 / 2 == 0.5", "1 / 2 == 0.0")]
+  [InlineData("int(r) == -2", "int(r) == -1")]
+  [InlineData("real(n) == -3.0", "real(n) == 3.0")]
+  [InlineData("n div 2 == -2 && n mod 2 == 1 && n div -2 == 2 && n mod -2 == 1", "n div 2 == -1")]
+  [InlineData("10000000000000000.0000000000000001 > 10000000000000000.0",
+    "10000000000000000.0000000000000001 == 10000000000000000.0")]
+  public async Task NativeNumbersAgreeOnPositiveNegativeAndVacuityControls(string positive, string negative) {
+    const string program = "procedure Q(r: real, n: int); requires r == -1.2 && n == -3;\n" +
+                           "implementation Q(r: real, n: int) { assert {0}; }";
+    await Agree(program.Replace("{0}", positive), VerificationOutcome.Verified);
+    var falseCheck = program.Replace("{0}", negative);
+    Assert.Equal(VerificationOutcome.Failed, await Native(falseCheck));
+    Assert.Equal(Outcome.Failed, Assert.Single((await Verify(falseCheck)).Obligations).Outcome);
+    var vacuity = program.Replace("{0}", $"{positive}; assert false");
+    Assert.Equal(VerificationOutcome.Failed, await Native(vacuity));
+    Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(vacuity)).Obligations.Select(o => o.Outcome));
+  }
+
+  [Theory]
+  [InlineData("T", "real", "whose carrier cast is not modeled")]
+  [InlineData("[int]T", "[int]real", "the map type")]
+  public async Task ARealTypeVariableStillNeedsACarrierCast(string parameter, string actual, string reason) {
+    var program = $"function F<T>(x: {parameter}): int;\n" +
+                  $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains(reason, obligation.Reason);
+  }
+
+  [Fact]
+  public void ARealLiteralWithSignedMantissaHasTheSameSignInB3() {
+    const string text = "procedure Q(); implementation Q() { assert 1.2 == -1.2; }";
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Assert.Equal(0, program.Resolve(options));
+    Assert.Equal(0, program.Typecheck(options));
+    var command = Assert.IsType<Bpl.AssertCmd>(Assert.Single(
+      Assert.Single(program.Implementations).StructuredStmts.BigBlocks[0].simpleCmds));
+    var equality = Assert.IsType<Bpl.NAryExpr>(command.Expr);
+    equality.Args[0] = new Bpl.LiteralExpr(Bpl.Token.NoToken, Microsoft.BaseTypes.BigDec.FromString("-1.2"));
+    Assert.Contains("check ((- 1.2) == (- 1.2))", Lowering(program).Program);
+  }
+
+  [Fact]
+  public void ARealExpressionKeepsItsNativeSortAndOperators() {
+    var lowered = Lowered("procedure Q(x: real, n: int); implementation Q(x: real, n: int) { " +
+      "assert -x + 0.001 < 1 / x && x / n < 2.0 && real(int(x)) <= x; }");
+    Assert.Contains("V.x: real", lowered);
+    Assert.Contains("((- V.x) + 0.001) < (@to_real(1) / V.x)", lowered);
+    Assert.Contains("(V.x / @to_real(V.n)) < 2.0", lowered);
+    Assert.Contains("@to_real(@to_int(V.x)) <= V.x", lowered);
+  }
+
+  [Fact]
+  public async Task ARealInterpretationComesFromTypedCoercionsOrBodies() {
+    const string check = "procedure Q(x: real); implementation Q(x: real) { assert Int(x) == 7; }";
+    await Agree("function Int(x: real): int { 7 }\n" + check, VerificationOutcome.Verified);
+    var builtin = "function {:builtin \"to_int\"} Int(x: real): int;\n" + check;
+    Assert.Equal(VerificationOutcome.Failed, await Native(builtin));
+    var obligation = Assert.Single((await Verify(builtin)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("{:builtin}", obligation.Reason);
   }
 
   /// <summary>
@@ -448,11 +526,11 @@ public class B3LoweringTests {
   /// <summary>Every assumption that cannot be lowered is recorded with its place and the reason.</summary>
   [Fact]
   public async Task LostAssumptionsAreRecorded() {
-    const string program = "var m: [int]real; function f(x: int): int; function g(x: int): [int]real;\n" +
-                           "axiom (forall x: int :: {f(x)} f(x) == 0 || g(x)[x] == 0.0);\n" +
-                           "procedure Q(x: int); requires m[x] == 0.0;\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
+    const string program = "var m: [int]bv8; function f(x: int): int; function g(x: int): [int]bv8;\n" +
+                           "axiom (forall x: int :: {f(x)} f(x) == 0 || g(x)[x] == 0bv8);\n" +
+                           "procedure Q(x: int); requires m[x] == 0bv8;\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
     var losses = Lowering(program).Losses;
-    Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the map type [int]real"));
+    Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the map type [int]bv8"));
     Assert.Contains(losses, loss => loss.StartsWith("an assumption at input.bpl(3,") && loss.Contains("the global variable m"));
     await Agree(program, VerificationOutcome.Verified);
   }

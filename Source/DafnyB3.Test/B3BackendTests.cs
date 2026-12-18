@@ -352,9 +352,9 @@ public class B3BackendTests {
   [Fact]
   public async Task AnUnexpressedValueLeavesItsTargetArbitrary() {
     const string source = """
-      method Unexpressed(r: real) returns (y: int) {
+      method Unexpressed(r: bv8) returns (y: int) {
         y := 0;
-        y := r.Floor;
+        y := r as int;
         assert y == 0;
       }
       """;

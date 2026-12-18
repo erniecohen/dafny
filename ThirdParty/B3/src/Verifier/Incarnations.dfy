@@ -28,6 +28,7 @@ module Incarnations {
       match typ
       case BoolType => r := SBool;
       case IntType | TagType => r := SInt;
+      case RealType => r := SReal;
       case UserType(decl) =>
         expect decl in typeMap, decl.Name;
         var sTypeDecl := typeMap[decl];
@@ -125,6 +126,7 @@ module Incarnations {
       match expr
       case BLiteral(_) =>
       case ILiteral(_) =>
+      case RLiteral(_, _) =>
       case CustomLiteral(_, _) =>
       case IdExpr(_) =>
       case OperatorExpr(_, args) =>
@@ -183,6 +185,7 @@ module Incarnations {
       match expr
       case BLiteral(value) => r := RExpr.Boolean(value);
       case ILiteral(value) => r := RExpr.Integer(value);
+      case RLiteral(whole, fraction) => r := RExpr.Decimal(whole, fraction);
       case CustomLiteral(s, typ) =>
         var st := declMap.Type2SType(typ);
         r := RExpr.CustomLiteral(s, st);

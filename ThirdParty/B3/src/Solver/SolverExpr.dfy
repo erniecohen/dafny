@@ -30,6 +30,7 @@ module SolverExpr {
   datatype SType =
     | SBool
     | SInt
+    | SReal
     | SUserType(decl: STypeDecl)
   {
     static function TypesToSExpr(types: seq<SType>): SExpr {
@@ -40,6 +41,7 @@ module SolverExpr {
       match this
       case SBool => S("Bool")
       case SInt => S("Int")
+      case SReal => S("Real")
       case SUserType(name) => S(decl.name)
     }
 
@@ -47,6 +49,7 @@ module SolverExpr {
       match this
       case SBool => "bool"
       case SInt => "int"
+      case SReal => "real"
       case SUserType(name) => decl.name
     }
   }

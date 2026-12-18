@@ -140,6 +140,7 @@ module TypeChecker {
     match expr
     case BLiteral(_) => true
     case ILiteral(_) => true
+    case RLiteral(_, _) => true
     case CustomLiteral(_, _) => true
     case IdExpr(_) => true
     case OperatorExpr(op, args) =>
@@ -151,12 +152,20 @@ module TypeChecker {
             args[0].HasType(BoolType) && args[1].HasType(BoolType)
           case Eq | Neq =>
             args[0].ExprType() == args[1].ExprType()
-          case Less | AtMost | Plus | Minus | Times | Div | Mod =>
+          case Less | AtMost | Plus | Minus | Times =>
+            (args[0].HasType(IntType) || args[0].HasType(RealType)) && args[1].HasType(args[0].ExprType())
+          case Div | Mod =>
             args[0].HasType(IntType) && args[1].HasType(IntType)
+          case RealDiv =>
+            args[0].HasType(RealType) && args[1].HasType(RealType)
           case LogicalNot =>
             args[0].HasType(BoolType)
           case UnaryMinus =>
+            args[0].HasType(IntType) || args[0].HasType(RealType)
+          case ToReal =>
             args[0].HasType(IntType)
+          case ToInt =>
+            args[0].HasType(RealType)
       }
     case FunctionCallExpr(func, args) =>
       forall i :: 0 <= i < |args| ==> TypeCorrectExpr(args[i]) && args[i].HasType(func.Parameters[i].typ)
@@ -332,6 +341,8 @@ module TypeChecker {
       return Success(BoolType);
     case ILiteral(_) =>
       return Success(IntType);
+    case RLiteral(_, _) =>
+      return Success(RealType);
     case CustomLiteral(_, typ) =>
       return Success(typ);
     case IdExpr(v) =>
@@ -361,11 +372,24 @@ module TypeChecker {
               types[0].ToString() + "' and '" + types[1].ToString() + "'");
           }
           typ := BoolType;
-        case Less | AtMost =>
+        case Less | AtMost | Plus | Minus | Times | UnaryMinus =>
+          var operandType := types[0];
+          if operandType != IntType && operandType != RealType {
+            return Failure("operator " + op.ToString() + " expects int or real");
+          }
+          var _ :- ExpectOperandTypes(op, types, operandType);
+          typ := if op == Operator.Less || op == Operator.AtMost then BoolType else operandType;
+        case Div | Mod =>
           var _ :- ExpectOperandTypes(op, types, IntType);
-          typ := BoolType;
-        case Plus | Minus | Times | Div | Mod | UnaryMinus =>
+          typ := IntType;
+        case RealDiv =>
+          var _ :- ExpectOperandTypes(op, types, RealType);
+          typ := RealType;
+        case ToReal =>
           var _ :- ExpectOperandTypes(op, types, IntType);
+          typ := RealType;
+        case ToInt =>
+          var _ :- ExpectOperandTypes(op, types, RealType);
           typ := IntType;
       }
       return Success(typ);

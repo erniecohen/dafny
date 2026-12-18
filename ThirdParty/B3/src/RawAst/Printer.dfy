@@ -345,6 +345,7 @@ module Printer {
     match expr
     case BLiteral(value) => print value;
     case ILiteral(value) => print value;
+    case RLiteral(whole, fraction) => print whole, ".", fraction;
     case CustomLiteral(s, typ) => print CustomLiteralToString(s, typ);
     case IdExpr(name, isOld) =>
       if isOld {
@@ -370,6 +371,10 @@ module Printer {
           ind.Space();
           Expression(args[2], opStrength.SubexpressionPower(Side.Right, context), format := ind);
         }
+      } else if (op == Operator.ToReal || op == Operator.ToInt) && |args| == 1 {
+        print op.ToString(), "(";
+        Expression(args[0]);
+        print ")";
       } else if op.ArgumentCount() == 1 == |args| {
         print op.ToString();
         Expression(args[0], opStrength.SubexpressionPower(Side.Right, context));

@@ -36,7 +36,7 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// treats every other site as an assumption, as Boogie's own per-assertion splitting does.
 ///
 /// The fragment is deliberately small: variables, functions and constants of the modeled sorts (int,
-/// bool, each zero-arity type constructor as a sort of its own, and each monomorphic map type as a sort
+/// bool, real, each zero-arity type constructor as a sort of its own, and each monomorphic map type as a sort
 /// with select and store, see <see cref="Symbols.Sort"/>);
 /// arithmetic, comparisons, equality, map reads and writes, connectives, conditionals, lets and
 /// quantifiers over them;
@@ -302,12 +302,12 @@ public sealed class B3Lowering {
     public string? Overflow { get; private set; }
 
     /// <summary>
-    /// The B3 type of a Boogie type, or null when the type is not modeled. <c>int</c> and <c>bool</c> are
+    /// The B3 type of a Boogie type, or null when the type is not modeled. <c>int</c>, <c>bool</c> and <c>real</c> are
     /// B3's own. Every other modeled type is a type constructor of arity zero, after the expansion of type
     /// synonyms, and becomes a B3 <c>type</c> of its own, declared on first use: an uninterpreted, nonempty
     /// sort, as the Boogie type is. Distinct constructors are distinct sorts. Not modeled: a constructor
     /// with arguments, a constructor with a <c>{:builtin}</c> interpretation or a Boogie datatype, a map
-    /// type with type parameters, a type variable, and <c>real</c> and bitvectors. A map type whose indexes and
+    /// type with type parameters, a type variable, and native bitvectors. A map type whose indexes and
     /// result are modeled is a sort of its own, one per signature (<see cref="Map"/>).
     /// </summary>
     public string? Sort(Microsoft.Boogie.Type? type) => Sort(type, out _);
@@ -322,6 +322,7 @@ public sealed class B3Lowering {
       var expanded = Expand(type);
       if (expanded.IsInt) { return "int"; }
       if (expanded.IsBool) { return "bool"; }
+      if (expanded.IsReal) { return "real"; }
       if (expanded is MapType) { return Map(expanded, out why)?.Sort; }
       if (expanded is TypeVariable variable) {
         why = $"the undetermined type variable {variable.Name}";
@@ -375,15 +376,20 @@ public sealed class B3Lowering {
     /// The sort of a type as declared in a polymorphic declaration, at the given (ground) values of its type
     /// variables. In the pinned arguments encoding a value of a type variable is a value of the carrier U, also
     /// where the variable stands for int or bool: there the sort is <see cref="CarrierSort"/>, never int or bool,
-    /// whose casts from U are not invertible. Elsewhere it is the sort of the ground type. A map type with a
-    /// type variable at int or bool among its components is not modeled: the encoding reads it as U while the
-    /// same map at the ground type reads int or bool, and the lowering has one map sort per signature.
+    /// whose casts from U are not invertible. A type variable at real also needs a carrier cast, which is
+    /// outside this fragment. Elsewhere it is the sort of the ground type. A map type with a type variable at
+    /// int, bool or real among its components is not modeled: the encoding reads it as U while the same map
+    /// at the ground type reads the native sort, and the lowering has one map sort per signature.
     /// </summary>
     public string? CarriedSort(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types,
       out string? why) {
       why = null;
       var expanded = Expand(type);
       if (expanded is TypeVariable variable && types.TryGetValue(variable, out var ground)) {
+        if (Expand(ground).IsReal) {
+          why = $"the type variable {variable.Name} at real, whose carrier cast is not modeled";
+          return null;
+        }
         if (IsCast(ground)) {
           DeclareCarrier();
           return CarrierSort;
@@ -399,11 +405,12 @@ public sealed class B3Lowering {
 
     private static bool IsCast(Microsoft.Boogie.Type type) => Expand(type) is { IsInt: true } or { IsBool: true };
 
-    /// <summary>A type variable at int or bool among the components of a map type, maps nested in it included.</summary>
+    /// <summary>A type variable at a native sort among the components of a map type, maps nested in it included.</summary>
     private static TypeVariable? CastVariable(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types) {
       if (types.Count == 0 || Expand(type) is not MapType map) { return null; }
       foreach (var component in map.Arguments.Append(map.Result)) {
-        if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) && IsCast(ground)) {
+        if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) &&
+            (IsCast(ground) || Expand(ground).IsReal)) {
           return variable;
         }
         if (CastVariable(component, types) is { } nested) { return nested; }
@@ -956,6 +963,11 @@ public sealed class B3Lowering {
         case LiteralExpr { isBigNum: true } literal:
           var digits = literal.asBigNum.ToString();
           return digits.StartsWith('-') ? $"(- {digits[1..]})" : digits;
+        case LiteralExpr { isBigDec: true } literal:
+          // Boogie's SMT linearizer uses the exact decimal expansion of the BigDec's magnitude.
+          var decimalValue = literal.asBigDec;
+          var magnitude = decimalValue.Abs.ToDecimalString();
+          return decimalValue.IsNegative ? $"(- {magnitude})" : magnitude;
         case LiteralExpr literal:
           return Fail($"the literal {literal} of type {literal.Type}");
         case IdentifierExpr { Decl: Constant constant }:
@@ -1000,13 +1012,18 @@ public sealed class B3Lowering {
 
     private string? LowerNAry(NAryExpr nary) {
       // An operator outside the table below fails explicitly, before its arguments are looked at.
-      if (nary.Fun is not (BinaryOperator or UnaryOperator or FunctionCall or IfThenElse or TypeCoercion or MapSelect
-          or MapStore)) {
+      if (nary.Fun is not (BinaryOperator or UnaryOperator or FunctionCall or IfThenElse or TypeCoercion
+          or ArithmeticCoercion or MapSelect or MapStore)) {
         return Fail($"the operator {nary.Fun.FunctionName}");
       }
       var args = nary.Args.Select(Lower).ToList();
       if (args.Any(a => a == null)) { return null; }
       switch (nary.Fun) {
+        case BinaryOperator { Op: BinaryOperator.Opcode.RealDiv }:
+          // Boogie embeds each integer operand of real division independently.
+          var left = RealOperand(nary.Args[0], args[0]!);
+          var right = RealOperand(nary.Args[1], args[1]!);
+          return left != null && right != null ? $"({left} / {right})" : null;
         case BinaryOperator binary:
           var op = binary.Op switch {
             BinaryOperator.Opcode.Add => "+", BinaryOperator.Opcode.Sub => "-", BinaryOperator.Opcode.Mul => "*",
@@ -1019,18 +1036,25 @@ public sealed class B3Lowering {
             _ => null
           };
           if (op == null) { return Fail($"the operator {binary.FunctionName}"); }
-          // Over the modeled sorts, arithmetic and ordering apply to int only, and Boogie's type checker
-          // keeps them there; real and bitvector operands never get this far.
-          if (op is "+" or "-" or "*" or "div" or "mod" or "<" or "<=" or ">" or ">=" &&
-              SortOf(nary.Args[0].Type) != "int") {
-            return Fail($"the operator {binary.FunctionName} over {nary.Args[0].Type}");
+          if (op is "+" or "-" or "*" or "div" or "mod" or "<" or "<=" or ">" or ">=") {
+            var operandSort = SortOf(nary.Args[0].Type);
+            if (operandSort != SortOf(nary.Args[1].Type) ||
+                (operandSort != "int" && (operandSort != "real" || op is "div" or "mod"))) {
+              return Fail($"the operator {binary.FunctionName} over {nary.Args[0].Type} and {nary.Args[1].Type}");
+            }
           }
           return $"({args[0]} {op} {args[1]})";
         case UnaryOperator unary:
           return unary.Op switch {
             UnaryOperator.Opcode.Not => $"(! {args[0]})",
-            UnaryOperator.Opcode.Neg when SortOf(nary.Args[0].Type) == "int" => $"(- {args[0]})",
+            UnaryOperator.Opcode.Neg when SortOf(nary.Args[0].Type) is "int" or "real" => $"(- {args[0]})",
             _ => Fail($"the operator {unary.FunctionName} over {nary.Args[0].Type}")
+          };
+        case ArithmeticCoercion coercion:
+          return (coercion.Coercion, SortOf(nary.Args[0].Type), SortOf(nary.Type)) switch {
+            (ArithmeticCoercion.CoercionType.ToInt, "real", "int") => $"@to_int({args[0]})",
+            (ArithmeticCoercion.CoercionType.ToReal, "int", "real") => $"@to_real({args[0]})",
+            _ => Fail($"the arithmetic coercion from {nary.Args[0].Type} to {nary.Type}")
           };
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
           // The program defines the function as the identity (see ProvenIdentities), so a call is its
@@ -1074,6 +1098,12 @@ public sealed class B3Lowering {
           return Fail($"the operator {nary.Fun.FunctionName}");
       }
     }
+
+    private string? RealOperand(Expr operand, string value) => SortOf(operand.Type) switch {
+      "real" => value,
+      "int" => $"@to_real({value})",
+      _ => Fail($"real division over {operand.Type}")
+    };
 
     /// <summary>
     /// Whether a call is its argument: the program defines the function as the identity, and at this instance

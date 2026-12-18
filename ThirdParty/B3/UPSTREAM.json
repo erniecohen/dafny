@@ -13,15 +13,15 @@
   "patches": [
     {
       "path": "src/Verifier/Incarnations.dfy",
-      "change": "Replace the inconsistent pure Expect helper with checked method lookups and substitution; use structural decreases and iterative sequence traversal; expose substitution for controls."
+      "change": "Replace the inconsistent pure Expect helper with checked method lookups and substitution; use structural decreases and iterative sequence traversal; expose substitution for controls. Carry real sorts and exact decimals into solver expressions."
     },
     {
       "path": "src/Ast/TypeChecker.dfy",
-      "change": "Check both automatic invariants and return Fail for malformed expressions."
+      "change": "Check both automatic invariants and return Fail for malformed expressions. Check native numeric operand sorts and arithmetic coercion signatures."
     },
     {
       "path": "src/Solver/RSolver.dfy",
-      "change": "Record every solver goal the engine submits, in order, with its polarity and result (REngine.Goals), for a caller that must not rely on printed diagnostics."
+      "change": "Record every solver goal the engine submits, in order, with its polarity and result (REngine.Goals), for a caller that must not rely on printed diagnostics. Emit exact SMT decimal literals and the typed real operators."
     },
     {
       "path": "src/Verifier/Verifier.dfy",
@@ -54,6 +54,42 @@
     {
       "path": "target/cs/src/OSProcess.cs",
       "change": "Rename the native class to OSProcessHandle for the checked Dafny wrapper."
+    },
+    {
+      "path": "src/Ast/Ast.dfy",
+      "change": "Represent typed real arithmetic, coercions, and exact decimal literals."
+    },
+    {
+      "path": "src/Ast/ExprResolver.dfy",
+      "change": "Resolve decimal literals and reject custom literals at real."
+    },
+    {
+      "path": "src/Ast/ResolvedPrinter.dfy",
+      "change": "Print exact decimals and explicit arithmetic coercions."
+    },
+    {
+      "path": "src/Ast/TypeResolver.dfy",
+      "change": "Resolve real as a built-in type."
+    },
+    {
+      "path": "src/Parser/Parser.dfy",
+      "change": "Parse exact decimals, real division and explicit arithmetic coercions."
+    },
+    {
+      "path": "src/RawAst/Printer.dfy",
+      "change": "Print exact decimals and explicit arithmetic coercions."
+    },
+    {
+      "path": "src/RawAst/RawAst.dfy",
+      "change": "Represent decimal literals and real operators with their arity and binding power."
+    },
+    {
+      "path": "src/RawAst/Types.dfy",
+      "change": "Reserve the real type name and constrain fractional digits."
+    },
+    {
+      "path": "src/Solver/SolverExpr.dfy",
+      "change": "Emit the SMT Real sort."
     }
   ],
   "files": [
@@ -73,7 +109,7 @@
       "path": "src/Ast/Ast.dfy",
       "upstream_path": "src/Ast/Ast.dfy",
       "upstream_sha256": "3ce88221fb417dc0e10c1d0e2d0e9618fcc39013253d1f08e23557f13a5f3f2d",
-      "sha256": "3ce88221fb417dc0e10c1d0e2d0e9618fcc39013253d1f08e23557f13a5f3f2d"
+      "sha256": "8484237d51b81beb836eb3aa5694df24143ac4b07023af9e97c7f677778982a7"
     },
     {
       "path": "src/Ast/AstValid.dfy",
@@ -85,7 +121,7 @@
       "path": "src/Ast/ExprResolver.dfy",
       "upstream_path": "src/Ast/ExprResolver.dfy",
       "upstream_sha256": "57088167860e8cef324d6ef3638a9aed93ff4efa9bd5cbcc2c6935b7ebb22c9d",
-      "sha256": "57088167860e8cef324d6ef3638a9aed93ff4efa9bd5cbcc2c6935b7ebb22c9d"
+      "sha256": "ce2998edb74d00eb780bd459c7fcbd41a13519da1f3743633746666d7c44459c"
     },
     {
       "path": "src/Ast/FunctionDesugaring.dfy",
@@ -103,7 +139,7 @@
       "path": "src/Ast/ResolvedPrinter.dfy",
       "upstream_path": "src/Ast/ResolvedPrinter.dfy",
       "upstream_sha256": "59ff3bb90ab428092805d465c30278af8eac2bdee0278b496233c2dfafe85f49",
-      "sha256": "59ff3bb90ab428092805d465c30278af8eac2bdee0278b496233c2dfafe85f49"
+      "sha256": "e556a0194cc42c9d1525bdea0565854ebffb971619fd0428267b7134071936d6"
     },
     {
       "path": "src/Ast/Resolver.dfy",
@@ -127,13 +163,13 @@
       "path": "src/Ast/TypeChecker.dfy",
       "upstream_path": "src/Ast/TypeChecker.dfy",
       "upstream_sha256": "b696360ca70270cbb4a0f6785809e29ddd64769a783f331e39ce6e4529469ab1",
-      "sha256": "e588520930cc116c0e12e6fdca935e1359a2562d116b5c7302ba4f139d3e1b94"
+      "sha256": "2a5fcaa97f673a2221214606de9124a5326d80540a51df56c5c80c0e5f7d6dd2"
     },
     {
       "path": "src/Ast/TypeResolver.dfy",
       "upstream_path": "src/Ast/TypeResolver.dfy",
       "upstream_sha256": "69a95b4594d697356c0632868c5db2dbd1f7d5dbd4cbba0d3edff836b691223d",
-      "sha256": "69a95b4594d697356c0632868c5db2dbd1f7d5dbd4cbba0d3edff836b691223d"
+      "sha256": "0927be71c8cff572aa04579015c824b3239ed67eb48228190d8189c5f7eb1940"
     },
     {
       "path": "src/Driver/CommandLineOptions.dfy",
@@ -151,25 +187,25 @@
       "path": "src/Parser/Parser.dfy",
       "upstream_path": "src/Parser/Parser.dfy",
       "upstream_sha256": "d5760d8b759a1cc8ad8b95c9ae340bf814e93c483505fab94d76ee7d6e7f9b20",
-      "sha256": "d5760d8b759a1cc8ad8b95c9ae340bf814e93c483505fab94d76ee7d6e7f9b20"
+      "sha256": "21c997ffc1bd177c1237db5d9024c7f7eb1e2be4d2164ada1b2a8dbe495b2baf"
     },
     {
       "path": "src/RawAst/Printer.dfy",
       "upstream_path": "src/RawAst/Printer.dfy",
       "upstream_sha256": "b4ba67c79fa7bc8e978fc6242a056c3a552c8f2f5e4bade5e3baacd71e80c4c1",
-      "sha256": "b4ba67c79fa7bc8e978fc6242a056c3a552c8f2f5e4bade5e3baacd71e80c4c1"
+      "sha256": "4058ccaf64c1f5add1b88753a27b407db5c53291144ab28fa0a54fd282207ec4"
     },
     {
       "path": "src/RawAst/RawAst.dfy",
       "upstream_path": "src/RawAst/RawAst.dfy",
       "upstream_sha256": "fa6dff25366ada70b1fedb90e4bbfca00ff059dafe3a627d2680e865b5342731",
-      "sha256": "fa6dff25366ada70b1fedb90e4bbfca00ff059dafe3a627d2680e865b5342731"
+      "sha256": "7bdb2c7f39bf6354eac0926bb81dd109b84c3ffaafa6be8f18ae7ef5a96e236f"
     },
     {
       "path": "src/RawAst/Types.dfy",
       "upstream_path": "src/RawAst/Types.dfy",
       "upstream_sha256": "5005edde3d3b3a34c0094717e72ff31d10a514131f95be18dea1081115e34494",
-      "sha256": "5005edde3d3b3a34c0094717e72ff31d10a514131f95be18dea1081115e34494"
+      "sha256": "34bfa71a52b175eada88e3bbc68afcbe28c6a0404d3299ddf8c87232eaf62fd9"
     },
     {
       "path": "src/RawAst/Values.dfy",
@@ -205,7 +241,7 @@
       "path": "src/Solver/RSolver.dfy",
       "upstream_path": "src/Solver/RSolver.dfy",
       "upstream_sha256": "82fadbf1be1f6e6e75546e9b0b6c9a3419f6507ba155d44432481c7e2f1291df",
-      "sha256": "c547ccbc01b707a4d59505d4ac3e262d697f1baf95840485de203b957ceb42f2"
+      "sha256": "307db1fcc8cb837e60ce302f2c776f366c1f16aac6f208d51cf0efa9767b78d1"
     },
     {
       "path": "src/Solver/SmtEngines.dfy",
@@ -217,7 +253,7 @@
       "path": "src/Solver/SolverExpr.dfy",
       "upstream_path": "src/Solver/SolverExpr.dfy",
       "upstream_sha256": "7b423d2f005bb762e38ed300a148af5aece9deb474ef371f234aed469b78a35f",
-      "sha256": "7b423d2f005bb762e38ed300a148af5aece9deb474ef371f234aed469b78a35f"
+      "sha256": "c6b2a898dbe8ee0d380395ad6223ee7c4f67e91009b16c65121f7d39aa0ffca2"
     },
     {
       "path": "src/Solver/Solvers.dfy",
@@ -271,7 +307,7 @@
       "path": "src/Verifier/Incarnations.dfy",
       "upstream_path": "src/Verifier/Incarnations.dfy",
       "upstream_sha256": "72242bc900d558ccb7fcbbd2a8fb9863024fe97eb37324dd43c23850b21eb360",
-      "sha256": "af822bd66c675f9fbc69973132c7a372d8cb7d49aef1cd570ff914c7ff7791b2"
+      "sha256": "0847a4efb1ca66b14bbc4693caaa117100d054d7546929d02a1fdeeea991736e"
     },
     {
       "path": "src/Verifier/SpecConversions.dfy",
