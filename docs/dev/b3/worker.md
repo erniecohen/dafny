@@ -132,12 +132,16 @@ request adds `Source`, the text of a B3 program, within the same frame (16 MiB, 
 Its manifest must be exactly `[UnitId]`.
 
 The worker answers with one `result` and one `complete`, both with the unit's
-outcome. It exits 0 if and only if the unit was proved, and 1 otherwise. A request
+outcome. The `result` may also carry a positive 64-bit `ResourceCount`.
+The worker samples Z3's cumulative `rlimit-count` after the unit's solver
+goals. It omits the field when the session cannot provide the counter.
+It exits 0 if and only if the unit was proved, and 1 otherwise. A request
 the worker cannot serve exits 2 with a fixed diagnostic. A request whose version
 does not match the worker's mode is one such request.
 
-`WorkerClient.VerifyAsync` returns every obligation's outcome. It requires a
-complete, correlated manifest and an exit status that matches it.
+`WorkerClient.VerifyAsync` returns every obligation's outcome and the
+optional count. It requires a complete, correlated manifest, agreement on
+the unit outcome and an exit status that matches it.
 `WorkerClient.CheckAsync` still requires a proof. Version 1 and the `--protocol-v1`
 scaffold are unchanged.
 

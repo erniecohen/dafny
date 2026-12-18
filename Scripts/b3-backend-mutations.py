@@ -104,8 +104,6 @@ M = [
    'return new B3ObligationResult(obligation, Outcome.Proved, null);'),
   ('selection-ignores-filter', B, '((Bpl.ExecutionEngineOptions)options).UserWantsToCheckRoutine(implementation.VerboseName) &&', ''),
   ('missing-worker-accepted', B, 'if (options.Get(Worker) is not { Exists: true }) {', 'if (options.Get(Worker) is null) {'),
-  ('logging-accepted', B, 'CommonOptionBag.NoTimeStampForCoverageReport, CommonOptionBag.VerificationLogFormat,',
-   'CommonOptionBag.NoTimeStampForCoverageReport,'),
   ('filter-position-accepted', B, 'CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,',
    'CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPositionBatch,'),
   ('b3-never-selected', CL, 'if (DafnyB3.Backend.B3Options.Selected(options)) {', 'if (false) {'),
@@ -469,6 +467,59 @@ BITVECTOR_MUTATIONS = [
 ]
 M += BITVECTOR_MUTATIONS
 
+# P9 structured logs. Each mutant has a control at the narrowest layer that observes the change.
+LOGGER = 'Source/DafnyDriver/B3/B3VerificationLogger.cs'
+LOG_COMMAND = 'Source/DafnyDriver/Commands/VerifyCommand.cs'
+LOG_FORMAT_CONTROL = 'B3BackendTests.LogsMatchNativeUnitsAcrossModules'
+LOG_STATUS_CONTROL = 'B3BackendTests.LogsWorkerStatusAndCompleteResourceTotals'
+LOG_METRIC_CONTROL = 'SolverSessionTests.ReadsTheCumulativeResourceCounter'
+LOG_MUTATIONS = [
+  ('logs-gated', B, 'CommonOptionBag.NoTimeStampForCoverageReport,',
+   'CommonOptionBag.NoTimeStampForCoverageReport, CommonOptionBag.VerificationLogFormat,', LOG_FORMAT_CONTROL),
+  ('logs-route-native', LOG_COMMAND, 'if (B3Options.Selected(cliCompilation.Options)) {',
+   'if (false) {', LOG_FORMAT_CONTROL),
+  ('logs-dropped', LOG_COMMAND, 'logger.Report(work);', '_ = work;', LOG_FORMAT_CONTROL),
+  ('logs-console-not-flushed', LOGGER, 'using var writer = output.StatusWriter();',
+   'var writer = output.StatusWriter();', 'B3BackendTests.LogsJsonToConsole'),
+  ('logs-lost-location', LOGGER, 'token.Uri.LocalPath, token.line, token.col',
+   'token.Uri.LocalPath, 0, 0', LOG_FORMAT_CONTROL),
+  ('logs-lost-duration', B, 'Stopwatch.GetElapsedTime(started)', 'TimeSpan.Zero', LOG_FORMAT_CONTROL),
+  ('logs-count-missing-is-zero', B, 'Obligations.Any(o => o.ResourceCount == null)) { return null; }',
+   'Obligations.Any(o => o.ResourceCount == null)) { return 0; }', LOG_STATUS_CONTROL),
+  ('logs-count-only-one-session', B, 'Obligations.Sum(o => (decimal)o.ResourceCount!.Value)',
+   'Obligations[0].ResourceCount!.Value', LOG_STATUS_CONTROL),
+  ('logs-unknown-reported-as-failure', B, 'DafnyB3.Outcome.Unknown => VerificationOutcome.Inconclusive,',
+   'DafnyB3.Outcome.Unknown => VerificationOutcome.Failed,', LOG_STATUS_CONTROL),
+  ('logs-timeout-reported-as-tool-error', B, 'DafnyB3.Outcome.Timeout => VerificationOutcome.Timeout,',
+   'DafnyB3.Outcome.Timeout => VerificationOutcome.ToolError,', LOG_STATUS_CONTROL),
+  ('logs-unsupported-reported-as-proof', B, 'if (Unsupported != null) { return VerificationOutcome.Unsupported; }',
+   'if (Unsupported != null) { return VerificationOutcome.Verified; }', 'B3BackendTests.LogsUnsupportedAndUnavailableMetrics'),
+  ('logs-worker-error-reported-as-unsupported', B, '_ => VerificationOutcome.ToolError',
+   '_ => VerificationOutcome.Unsupported', LOG_STATUS_CONTROL),
+  ('logs-csv-missing-as-zero', LOGGER, 'var resource = row.ResourceCount?.ToString(CultureInfo.InvariantCulture) ?? "unavailable";',
+   'var resource = row.ResourceCount?.ToString(CultureInfo.InvariantCulture) ?? "0";',
+   'B3BackendTests.LogsUnsupportedAndUnavailableMetrics'),
+  ('logs-trx-everything-passes', LOGGER, 'row.Outcome == nameof(VerificationOutcome.Verified)', 'true', LOG_FORMAT_CONTROL),
+  ('logs-replace-existing-files', LOGGER, 'FileMode.CreateNew', 'FileMode.Create',
+   'B3BackendTests.LogsNeverOverwriteAnExistingFile'),
+  ('logs-counter-wrong-key', 'Source/DafnyB3.Solver/SolverSession.cs', 'Text: ":rlimit-count"', 'Text: ":memory"', LOG_METRIC_CONTROL),
+  ('logs-counter-negative-accepted', 'Source/DafnyB3.Solver/SolverSession.cs', 'out var count) && count > 0',
+   'out var count)', LOG_METRIC_CONTROL),
+  ('logs-worker-skips-counter', 'Source/DafnyB3.Worker/B3Runner.cs', 'brokers is [{ Session.Poisoned: false } broker]',
+   'brokers is [{ Session.Poisoned: true } broker]', LOG_FORMAT_CONTROL),
+  ('logs-worker-drops-counter', 'Source/DafnyB3.Worker/Program.cs', 'result.Outcome, 0, result.ResourceCount',
+   'result.Outcome, 0', LOG_FORMAT_CONTROL),
+  ('logs-client-drops-counter', 'Source/DafnyB3.Protocol/WorkerClient.cs', 'outcomes, receipt, ledger.ResourceCount',
+   'outcomes, receipt', LOG_STATUS_CONTROL),
+  ('logs-client-accepts-invalid-counter', 'Source/DafnyB3.Protocol/Protocol.cs', '            response.ResourceCount is <= 0 ||\n',
+   '', LOG_STATUS_CONTROL),
+  ('logs-client-accepts-contradictory-outcome', 'Source/DafnyB3.Protocol/Protocol.cs',
+   '            (request.Version == Protocol.SourceVersion && response.Outcome != outcomes[request.UnitId]) ||\n',
+   '', LOG_STATUS_CONTROL),
+]
+M += [mutation[:4] for mutation in LOG_MUTATIONS]
+LOG_CONTROLS = {name: test for name, _, _, _, test in LOG_MUTATIONS}
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -503,7 +554,6 @@ BITVECTOR_WALK_CONTROLS = {
   'bv-symbols-': 'OperandKeepsAReferencedAxiom',
 }
 OPTION_CONTROLS = {
-  'logging-accepted': 'TheBackendIsOptInAndRejectsWhatItCannotHonor',
   'filter-position-accepted': 'TheBackendIsOptInAndRejectsWhatItCannotHonor',
   'b3-never-selected': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-project-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
@@ -592,6 +642,8 @@ def main():
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
       suites = [('Source/DafnyB3.Test', 'B3BackendTests.' + OPTION_CONTROLS[name])]
+    if name in LOG_CONTROLS:
+      suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -608,6 +660,7 @@ def main():
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
       driver_only = name in OPTION_CONTROLS or name.startswith('visibility-') or name.startswith('bv-') and relative in (L, V)
+      driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:

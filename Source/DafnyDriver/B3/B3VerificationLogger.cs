@@ -1,0 +1,140 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.Tasks;
+using Microsoft.Dafny;
+using Microsoft.VisualStudio.TestPlatform.Extensions.TrxLogger;
+using Microsoft.VisualStudio.TestPlatform.ObjectModel;
+using Microsoft.VisualStudio.TestPlatform.ObjectModel.Client;
+using Microsoft.VisualStudio.TestPlatform.ObjectModel.Logging;
+
+namespace DafnyB3.Backend;
+
+/// <summary>Writes one run-wide log per configuration from the same results used by the CLI summary.</summary>
+internal sealed class B3VerificationLogger {
+  private sealed record Row(string Name, string Source, int Line, int Column, string Outcome,
+    TimeSpan? RunTime, long? ResourceCount) {
+    public string Backend => "b3";
+    public int? RandomSeed => null;
+    public object? VcResults => null;
+    [JsonIgnore]
+    public string Location => $"{Source}({Line},{Column})";
+  }
+
+  private readonly List<Row> rows = [];
+  private readonly List<(string Format, string? Path)> configurations = [];
+  private readonly IDafnyOutputWriter output;
+
+  public B3VerificationLogger(DafnyOptions options) {
+    output = options.OutputWriter;
+    foreach (var configuration in options.Get(CommonOptionBag.VerificationLogFormat)) {
+      VerificationResultLogger.ParseParametersAndLoggerName(configuration, out var parameters, out var format);
+      if (format is not ("csv" or "trx" or "json" or "text") ||
+          parameters.Keys.Any(key => key is not ("TestRunDirectory" or "LogFileName"))) {
+        throw new ArgumentException($"unsupported B3 verification logger config: {configuration}");
+      }
+      parameters.TryGetValue("LogFileName", out var path);
+      if (path == "") {
+        throw new ArgumentException("B3 verification LogFileName must be nonempty");
+      }
+      configurations.Add((format, path));
+    }
+  }
+
+  public void Report(VerificationWorkItemResult work) {
+    var source = work.Task.Source;
+    var token = source.ScopeOrigin;
+    var result = work.Result;
+    var outcome = result.Payload is B3VerificationResult b3 ? b3.StructuredOutcome : result.Outcome;
+    rows.Add(new Row(source.Id.Scope, token.Uri.LocalPath, token.line, token.col, outcome.ToString(),
+      result.Metrics?.RunTime, result.Metrics?.ResourceCount));
+  }
+
+  public async Task Finish() {
+    var ordered = rows.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.Line)
+      .ThenBy(row => row.Column).ThenBy(row => row.Name, StringComparer.Ordinal).ToList();
+    foreach (var (format, configuredPath) in configurations) {
+      if (configuredPath == null && format is "text" or "json") {
+        using var writer = output.StatusWriter();
+        await Write(writer, format, ordered);
+        continue;
+      }
+
+      var path = Path.GetFullPath(configuredPath ?? Path.Combine(Constants.DefaultResultsDirectory, $"b3-{Guid.NewGuid():N}.{format}"));
+      if (configuredPath == null) {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+      }
+
+      // Exclusive creation also protects user-named files across simultaneous CLI runs.
+      using (var stream = File.Open(path, FileMode.CreateNew)) {
+        if (format != "trx") {
+          using var writer = new StreamWriter(stream);
+          await Write(writer, format, ordered);
+        }
+      }
+      if (format == "trx") {
+        WriteTrx(path, ordered);
+        if (new FileInfo(path).Length == 0) {
+          throw new IOException($"Could not write B3 verification log {path}");
+        }
+      } else {
+        await output.Status("Results File: " + path);
+      }
+    }
+  }
+
+  private static Task Write(TextWriter writer, string format, IReadOnlyList<Row> ordered) {
+    if (format == "json") {
+      return writer.WriteLineAsync(JsonSerializer.Serialize(new { backend = "b3", verificationResults = ordered },
+        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true }));
+    }
+    if (format == "csv") {
+      writer.WriteLine("TestResult.DisplayName,TestResult.Outcome,TestResult.Duration,TestResult.ResourceCount,RandomSeed,Backend,Source,Line,Column");
+    }
+    foreach (var row in ordered) {
+      var resource = row.ResourceCount?.ToString(CultureInfo.InvariantCulture) ?? "unavailable";
+      var duration = row.RunTime?.ToString("c", CultureInfo.InvariantCulture) ?? "unavailable";
+      writer.WriteLine(format == "csv"
+        ? FormattableString.Invariant($"{Csv(row.Name)},{row.Outcome},{duration},{resource},unavailable,b3,{Csv(row.Source)},{row.Line},{row.Column}")
+        : $"{row.Name} [{row.Location}]: {row.Outcome}, duration {duration}, resource count {resource}");
+    }
+    return writer.FlushAsync();
+  }
+
+  private static string Csv(string field) => "\"" + field.Replace("\"", "\"\"") + "\"";
+
+  private static void WriteTrx(string path, IReadOnlyList<Row> ordered) {
+    using var events = new LocalTestLoggerEvents();
+    events.EnableEvents();
+    new TrxLogger().Initialize(events, new Dictionary<string, string> {
+      ["TestRunDirectory"] = Path.GetDirectoryName(path)!,
+      ["LogFileName"] = Path.GetFileName(path)
+    });
+    foreach (var row in ordered) {
+      var testcase = new TestCase(row.Name, new Uri("executor://dafnyverifier/b3"), row.Source) {
+        DisplayName = row.Name, CodeFilePath = row.Source, LineNumber = row.Line
+      };
+      var passed = row.Outcome == nameof(VerificationOutcome.Verified);
+      var test = new TestResult(testcase) {
+        DisplayName = row.Name,
+        Outcome = passed ? TestOutcome.Passed : TestOutcome.Failed,
+        ErrorMessage = passed ? null : row.Outcome
+      };
+      if (row.RunTime is { } duration) {
+        test.Duration = duration;
+      }
+      // TRX serializes the messages, but omits custom TestResult properties.
+      test.Messages.Add(new TestResultMessage(TestResultMessage.StandardOutCategory,
+        $"Backend: b3\nSource: {row.Location}\nOutcome: {row.Outcome}\n" +
+        $"ResourceCount: {row.ResourceCount?.ToString(CultureInfo.InvariantCulture) ?? "unavailable"}\n" +
+        "RandomSeed: unavailable\nAssertionBatch: unavailable"));
+      events.RaiseTestResult(new TestResultEventArgs(test));
+    }
+    events.RaiseTestRunComplete(new TestRunCompleteEventArgs(new TestRunStatistics(), false, false, null, null, TimeSpan.Zero));
+  }
+}

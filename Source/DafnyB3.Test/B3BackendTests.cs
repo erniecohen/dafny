@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Xunit;
 
 namespace DafnyB3;
@@ -466,9 +468,6 @@ public class B3BackendTests {
     Assert.Contains("--verification-backend b3 requires --b3-worker, the path of an existing B3 worker", missing.Output);
     var stray = await Run(["verify", "x.dfy", "--b3-worker", B3Fixtures.WorkerDll], null);
     Assert.Contains("--b3-worker and --b3-solver require --verification-backend b3", stray.Output);
-    var logging = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker", B3Fixtures.WorkerDll,
-      "--log-format", "csv"], null);
-    Assert.Contains("--verification-backend b3 cannot be combined with --log-format", logging.Output);
     var position = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker", B3Fixtures.WorkerDll,
       "--filter-position", "x.dfy:3"], null);
     Assert.Contains("--verification-backend b3 cannot be combined with --filter-position", position.Output);
@@ -491,7 +490,6 @@ public class B3BackendTests {
   [InlineData("--extract-counterexample")]
   [InlineData("--verification-coverage-report", "probe")]
   [InlineData("--no-timestamp-for-coverage-report")]
-  [InlineData("--log-format", "csv")]
   [InlineData("--warn-contradictory-assumptions")]
   [InlineData("--warn-redundant-assumptions")]
   [InlineData("--suggest-proof-refactoring")]
@@ -702,6 +700,145 @@ public class B3BackendTests {
     Assert.False(File.Exists(proverMarker));
     Assert.Equal(2, Directory.GetFiles(probe, "*.done").Length);
     Assert.Equal(overlap, Directory.GetFiles(probe, "*.overlap").Length != 0);
+  }
+
+  [Fact]
+  public async Task LogsMatchNativeUnitsAcrossModules() {
+    using var files = new ProjectFixture("""
+      module First {
+        method M(x: int) requires x > 1 { assert x > 0; assert x >= 1; }
+      }
+      module Second {
+        method M() { assert false; }
+      }
+      """);
+    var native = await Run(["verify", "dfyconfig.toml", "--verification-backend", "boogie",
+      "--log-format", "json;LogFileName=native.json"], files.Path);
+    var b3 = await Run(["verify", "dfyconfig.toml", "--cores", "2", "--verification-module-window", "2",
+      "--log-format", "json;LogFileName=b3.json", "--log-format", "csv", "--log-format", "trx",
+      "--log-format", "text;LogFileName=b3.txt"], files.Path);
+    Assert.Equal(4, native.ExitCode);
+    Assert.Equal(4, b3.ExitCode);
+    Assert.Contains("1 verified, 1 error", b3.Output);
+    var expected = ReadLog(files.Path, "native.json");
+    var actual = ReadLog(files.Path, "b3.json");
+    Assert.Equal(2, expected.Length);
+    Assert.Equal(expected.Select(row => row.GetProperty("name").GetString()).Order(),
+      actual.Select(row => row.GetProperty("name").GetString()).Order());
+    foreach (var row in actual) {
+      var name = row.GetProperty("name").GetString()!;
+      var nativeRow = Assert.Single(expected, candidate => candidate.GetProperty("name").GetString() == name);
+      var provedNatively = nativeRow.GetProperty("outcome").GetString() == "Correct";
+      Assert.Equal(provedNatively, row.GetProperty("outcome").GetString() == "Verified");
+      // With MBQI off, this negative control returns unknown. Both verifiers reject it.
+      Assert.Equal(provedNatively ? "Verified" : "Inconclusive", row.GetProperty("outcome").GetString());
+      Assert.Equal("b3", row.GetProperty("backend").GetString());
+      Assert.Equal(Path.Combine(files.Path, "input.dfy"), row.GetProperty("source").GetString());
+      Assert.Equal(name.Contains("First") ? 2 : 5, row.GetProperty("line").GetInt32());
+      Assert.True(TimeSpan.Parse(row.GetProperty("runTime").GetString()!) > TimeSpan.Zero);
+      Assert.True(row.GetProperty("resourceCount").GetInt64() > 0);
+      Assert.True(nativeRow.GetProperty("resourceCount").GetInt64() > 0);
+      Assert.Equal(JsonValueKind.Null, row.GetProperty("randomSeed").ValueKind);
+      Assert.Equal(JsonValueKind.Null, row.GetProperty("vcResults").ValueKind);
+    }
+
+    var directory = Path.Combine(files.Path, "TestResults");
+    var csv = File.ReadAllLines(Assert.Single(Directory.GetFiles(directory, "*.csv")));
+    Assert.Equal(3, csv.Length);
+    var trx = XDocument.Load(Assert.Single(Directory.GetFiles(directory, "*.trx")));
+    var trxRows = trx.Descendants().Where(el => el.Name.LocalName == "UnitTestResult").ToList();
+    Assert.Equal(2, trxRows.Count);
+    var human = File.ReadAllText(Path.Combine(files.Path, "b3.txt"));
+    foreach (var row in actual) {
+      var name = row.GetProperty("name").GetString()!;
+      var status = row.GetProperty("outcome").GetString()!;
+      var duration = row.GetProperty("runTime").GetString();
+      var resources = row.GetProperty("resourceCount").GetInt64();
+      Assert.Contains(csv, line => line.StartsWith($"\"{name}\",{status},{duration},{resources},unavailable,b3,",
+        StringComparison.Ordinal));
+      var test = Assert.Single(trxRows, el => (string?)el.Attribute("testName") == name);
+      Assert.Equal(status == "Verified" ? "Passed" : "Failed", (string?)test.Attribute("outcome"));
+      Assert.Equal(duration, (string?)test.Attribute("duration"));
+      Assert.Contains($"Outcome: {status}", test.Value);
+      Assert.Contains($"ResourceCount: {resources}", test.Value);
+      Assert.Contains("RandomSeed: unavailable", test.Value);
+      Assert.Contains("AssertionBatch: unavailable", test.Value);
+      Assert.Contains(name, human);
+    }
+  }
+
+  [Fact]
+  public async Task LogsUnsupportedAndUnavailableMetrics() {
+    using var files = new ProjectFixture("""
+      method Hide() {
+        hide *;
+        while false {}
+      }
+      """);
+    files.WriteProject("b3", """log-format = ["json;LogFileName=status.json", "csv;LogFileName=status.csv", "trx;LogFileName=status.trx"]""");
+    var result = await Run(["verify", "dfyconfig.toml"], files.Path);
+    Assert.Equal(4, result.ExitCode);
+    Assert.Contains("does not support Hide", result.Output);
+    var row = Assert.Single(ReadLog(files.Path, "status.json"));
+    Assert.Equal("Unsupported", row.GetProperty("outcome").GetString());
+    Assert.Equal(JsonValueKind.Null, row.GetProperty("resourceCount").ValueKind);
+    Assert.Contains(",Unsupported,", File.ReadAllText(Path.Combine(files.Path, "status.csv")));
+    Assert.Contains(",unavailable,unavailable,b3,", File.ReadAllText(Path.Combine(files.Path, "status.csv")));
+    var trx = XDocument.Load(Path.Combine(files.Path, "status.trx"));
+    var test = Assert.Single(trx.Descendants().Where(el => el.Name.LocalName == "UnitTestResult"));
+    Assert.Equal("Failed", (string?)test.Attribute("outcome"));
+    Assert.Contains("Outcome: Unsupported", test.Value);
+    Assert.Contains("ResourceCount: unavailable", test.Value);
+  }
+
+  [Theory]
+  [InlineData("Unknown", "Inconclusive", "0 verified, 2 errors", null)]
+  [InlineData("Failed", "Failed", "0 verified, 2 errors", null)]
+  [InlineData("Timeout", "Timeout", "time out", null)]
+  [InlineData("ToolError", "ToolError", "solver exceptions", null)]
+  [InlineData("ResourceLimit", "ResourceExhaustion", "out of resource", null)]
+  [InlineData("Proved", "Verified", "1 verified", 3000000022L)]
+  [InlineData("ProvedWithoutMetrics", "Verified", "1 verified", null)]
+  [InlineData("Inconsistent", "ToolError", "solver exceptions", null)]
+  [InlineData("InvalidMetric", "ToolError", "solver exceptions", null)]
+  public async Task LogsWorkerStatusAndCompleteResourceTotals(string reply, string status, string summary, long? resources) {
+    using var files = new ProjectFixture("""
+      method M(x: int) requires x > 1 { assert x > 0; assert x >= 1; }
+      """);
+    var run = await Run(["verify", "dfyconfig.toml", "--b3-worker", B3Fixtures.TestDll,
+      "--log-format", "json;LogFileName=status.json"], files.Path, workerProbe: reply);
+    Assert.Equal(status == "Verified" ? 0 : 4, run.ExitCode);
+    Assert.Contains(summary, run.Output);
+    var row = Assert.Single(ReadLog(files.Path, "status.json"));
+    Assert.Equal(status, row.GetProperty("outcome").GetString());
+    var count = row.GetProperty("resourceCount");
+    Assert.Equal(resources, count.ValueKind == JsonValueKind.Null ? null : count.GetInt64());
+  }
+
+  [Fact]
+  public async Task LogsJsonToConsole() {
+    using var files = new ProjectFixture();
+    var result = await Run(["verify", "dfyconfig.toml", "--log-format", "json"], files.Path);
+    Assert.Equal(0, result.ExitCode);
+    Assert.Contains("\"verificationResults\": [", result.Output);
+    Assert.Contains("\"outcome\": \"Verified\"", result.Output);
+  }
+
+  [Fact]
+  public async Task LogsNeverOverwriteAnExistingFile() {
+    using var files = new ProjectFixture();
+    var first = await Run(["verify", "dfyconfig.toml", "--log-format", "csv;LogFileName=status.csv"], files.Path);
+    Assert.Equal(0, first.ExitCode);
+    var path = Path.Combine(files.Path, "status.csv");
+    var contents = File.ReadAllText(path);
+    var second = await Run(["verify", "dfyconfig.toml", "--log-format", "json;LogFileName=status.csv"], files.Path);
+    Assert.Equal(4, second.ExitCode);
+    Assert.Equal(contents, File.ReadAllText(path));
+  }
+
+  private static JsonElement[] ReadLog(string directory, string name) {
+    using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, name)));
+    return doc.RootElement.GetProperty("verificationResults").EnumerateArray().Select(row => row.Clone()).ToArray();
   }
 
   private sealed class ProjectFixture : IDisposable {

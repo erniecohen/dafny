@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reactive.Subjects;
@@ -70,7 +71,7 @@ public static class B3Options {
       BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
       DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
       CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
-      CommonOptionBag.NoTimeStampForCoverageReport, CommonOptionBag.VerificationLogFormat,
+      CommonOptionBag.NoTimeStampForCoverageReport,
       CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
       CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
       CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
@@ -206,7 +207,8 @@ public sealed class B3VerificationBackend(DafnyOptions options, B3Configuration 
 }
 
 /// <summary>The account of one obligation.</summary>
-public sealed record B3ObligationResult(B3Obligation Obligation, Outcome Outcome, string? Reason);
+public sealed record B3ObligationResult(B3Obligation Obligation, Outcome Outcome, string? Reason,
+  long? ResourceCount = null);
 
 /// <summary>Evidence of a B3 run: every obligation's outcome, or why the implementation was not lowered.</summary>
 public sealed record B3VerificationResult(string Name, Bpl.IToken Token, string? Unsupported,
@@ -217,20 +219,29 @@ public sealed record B3VerificationResult(string Name, Bpl.IToken Token, string?
   public int AssertionCount => Obligations.Count;
   public int FailedAssertionCount => Obligations.Count(o => IsFailure(o.Outcome));
 
-  /// <summary>
-  /// A counterexample, or, as in Boogie, an undecided goal that is not a timeout or a resource limit:
-  /// the check might not hold. Both are reported as native failures.
-  /// </summary>
   public static bool IsFailure(Outcome outcome) => outcome is DafnyB3.Outcome.Failed or DafnyB3.Outcome.Unknown;
 
-  /// <summary>Verified exactly when the implementation was lowered and every obligation was proved.</summary>
-  public VerificationOutcome Outcome {
+  public long? ResourceCount {
+    get {
+      if (Obligations.Count == 0 || Obligations.Any(o => o.ResourceCount == null)) { return null; }
+      var total = Obligations.Sum(o => (decimal)o.ResourceCount!.Value);
+      return total <= long.MaxValue ? (long)total : null;
+    }
+  }
+
+  /// <summary>The CLI's native-compatible failure accounting also counts unknown assertions as failures.</summary>
+  public VerificationOutcome Outcome => Obligations.Any(o => IsFailure(o.Outcome))
+    ? VerificationOutcome.Failed : StructuredOutcome;
+
+  /// <summary>The solver's more specific outcome for structured results.</summary>
+  public VerificationOutcome StructuredOutcome {
     get {
       if (Unsupported != null) { return VerificationOutcome.Unsupported; }
-      if (Obligations.Any(o => IsFailure(o.Outcome))) { return VerificationOutcome.Failed; }
+      if (Obligations.Any(o => o.Outcome == DafnyB3.Outcome.Failed)) { return VerificationOutcome.Failed; }
       if (Obligations.FirstOrDefault(o => o.Outcome != DafnyB3.Outcome.Proved) is { } first) {
         return first.Outcome switch {
           DafnyB3.Outcome.Timeout => VerificationOutcome.Timeout,
+          DafnyB3.Outcome.Unknown => VerificationOutcome.Inconclusive,
           DafnyB3.Outcome.ResourceLimit => VerificationOutcome.ResourceExhaustion,
           DafnyB3.Outcome.Unsupported => VerificationOutcome.Unsupported,
           DafnyB3.Outcome.Cancelled => VerificationOutcome.Cancelled,
@@ -343,9 +354,10 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     statuses.OnNext(new VerificationWorkRunning());
     _ = Task.Run(async () => {
       try {
+        var started = Stopwatch.GetTimestamp();
         var result = await RunAsync(cancellation.Token);
         statuses.OnNext(new VerificationWorkCompleted(new VerificationWorkResult(result.Outcome, null,
-          new VerificationMetrics(), result)));
+          new VerificationMetrics(result.ResourceCount, Stopwatch.GetElapsedTime(started)), result)));
         statuses.OnCompleted();
       } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
         statuses.OnError(new VerificationWorkCancelledException());
@@ -415,13 +427,14 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
       var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];
       return new B3ObligationResult(obligation, outcome,
-        outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError));
+        outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError),
+        report.ResourceCount);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       throw;
     } catch (OperationCanceledException) {
       return new B3ObligationResult(obligation, Outcome.Timeout, "the obligation deadline expired");
-    } catch (Exception error) when (error is ProtocolException or IOException or InvalidOperationException
-                                      or System.ComponentModel.Win32Exception) {
+    } catch (Exception error) when (error is IOException or InvalidOperationException
+                                      or System.ComponentModel.Win32Exception or AggregateException) {
       return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");
     } finally {
       configuration.Capacity?.Release();
