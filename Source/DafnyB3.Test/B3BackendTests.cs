@@ -759,6 +759,8 @@ public class B3BackendTests {
       var test = Assert.Single(trxRows, el => (string?)el.Attribute("testName") == name);
       Assert.Equal(status == "Verified" ? "Passed" : "Failed", (string?)test.Attribute("outcome"));
       Assert.Equal(duration, (string?)test.Attribute("duration"));
+      Assert.Equal(TimeSpan.Parse(duration!), (DateTimeOffset)test.Attribute("endTime")! -
+        (DateTimeOffset)test.Attribute("startTime")!);
       Assert.Contains($"Outcome: {status}", test.Value);
       Assert.Contains($"ResourceCount: {resources}", test.Value);
       Assert.Contains("RandomSeed: unavailable", test.Value);

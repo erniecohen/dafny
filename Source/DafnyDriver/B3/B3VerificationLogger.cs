@@ -19,6 +19,8 @@ namespace DafnyB3.Backend;
 internal sealed class B3VerificationLogger {
   private sealed record Row(string Name, string Source, int Line, int Column, string Outcome,
     TimeSpan? RunTime, long? ResourceCount) {
+    [JsonIgnore]
+    public DateTimeOffset? StartTime { get; init; }
     public string Backend => "b3";
     public int? RandomSeed => null;
     public object? VcResults => null;
@@ -50,9 +52,10 @@ internal sealed class B3VerificationLogger {
     var source = work.Task.Source;
     var token = source.ScopeOrigin;
     var result = work.Result;
-    var outcome = result.Payload is B3VerificationResult b3 ? b3.StructuredOutcome : result.Outcome;
+    var b3 = result.Payload as B3VerificationResult;
+    var outcome = b3?.StructuredOutcome ?? result.Outcome;
     rows.Add(new Row(source.Id.Scope, token.Uri.LocalPath, token.line, token.col, outcome.ToString(),
-      result.Metrics?.RunTime, result.Metrics?.ResourceCount));
+      result.Metrics?.RunTime, result.Metrics?.ResourceCount) { StartTime = b3?.StartTime });
   }
 
   public async Task Finish() {
@@ -127,6 +130,10 @@ internal sealed class B3VerificationLogger {
       };
       if (row.RunTime is { } duration) {
         test.Duration = duration;
+        if (row.StartTime is { } startTime) {
+          test.StartTime = startTime;
+          test.EndTime = startTime + duration;
+        }
       }
       // TRX serializes the messages, but omits custom TestResult properties.
       test.Messages.Add(new TestResultMessage(TestResultMessage.StandardOutCategory,

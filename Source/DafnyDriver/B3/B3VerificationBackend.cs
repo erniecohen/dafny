@@ -215,6 +215,7 @@ public sealed record B3VerificationResult(string Name, Bpl.IToken Token, string?
   IReadOnlyList<B3ObligationResult> Obligations)
   : IVerificationPayload, IVerificationOutcomeLabel, IVerificationAssertionStatistics, IVerificationDiagnosticReporting {
 
+  public DateTimeOffset StartTime { get; init; }
   public string OutcomeLabel => $"B3 {Outcome}";
   public int AssertionCount => Obligations.Count;
   public int FailedAssertionCount => Obligations.Count(o => IsFailure(o.Outcome));
@@ -354,8 +355,9 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     statuses.OnNext(new VerificationWorkRunning());
     _ = Task.Run(async () => {
       try {
+        var startTime = DateTimeOffset.UtcNow;
         var started = Stopwatch.GetTimestamp();
-        var result = await RunAsync(cancellation.Token);
+        var result = (await RunAsync(cancellation.Token)) with { StartTime = startTime };
         statuses.OnNext(new VerificationWorkCompleted(new VerificationWorkResult(result.Outcome, null,
           new VerificationMetrics(result.ResourceCount, Stopwatch.GetElapsedTime(started)), result)));
         statuses.OnCompleted();

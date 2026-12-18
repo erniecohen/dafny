@@ -1110,7 +1110,8 @@ if any of its obligation counts is unavailable.
 - JSON has a `backend` field and a `verificationResults` array. Each row has
   `name`, `source`, `line`, `column`, `outcome`, `runTime`, `resourceCount`,
   `backend`, `randomSeed` and `vcResults`. Missing values are `null`.
-- TRX uses the standard pass/fail result for test tools. Its output records
+- TRX uses the standard pass/fail result for test tools and records the measured
+  implementation interval. Its output records
   the precise B3 outcome, source location and resource count, with
   `unavailable` for missing metrics.
 - Text prints the implementation name, location, outcome, duration and

@@ -500,6 +500,8 @@ LOG_MUTATIONS = [
    'var resource = row.ResourceCount?.ToString(CultureInfo.InvariantCulture) ?? "0";',
    'B3BackendTests.LogsUnsupportedAndUnavailableMetrics'),
   ('logs-trx-everything-passes', LOGGER, 'row.Outcome == nameof(VerificationOutcome.Verified)', 'true', LOG_FORMAT_CONTROL),
+  ('logs-trx-report-time-replaces-start', LOGGER, 'test.StartTime = startTime;', 'test.StartTime = DateTimeOffset.UtcNow;',
+   LOG_FORMAT_CONTROL),
   ('logs-replace-existing-files', LOGGER, 'FileMode.CreateNew', 'FileMode.Create',
    'B3BackendTests.LogsNeverOverwriteAnExistingFile'),
   ('logs-counter-wrong-key', 'Source/DafnyB3.Solver/SolverSession.cs', 'Text: ":rlimit-count"', 'Text: ":memory"', LOG_METRIC_CONTROL),
