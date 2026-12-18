@@ -29,6 +29,7 @@ module Incarnations {
       case BoolType => r := SBool;
       case IntType | TagType => r := SInt;
       case RealType => r := SReal;
+      case BitVectorType(width) => r := SBitVector(width);
       case UserType(decl) =>
         expect decl in typeMap, decl.Name;
         var sTypeDecl := typeMap[decl];

@@ -11,6 +11,7 @@ module Ast {
     reveals NamedDecl, NamedDecl.Distinct, TypeDecl, Type
     provides NamedDecl.Name, Type.ToString
     reveals Program, Type, Variable, Procedure, Label, PParameter, LocalVariable
+    reveals BitVectorResult
     reveals Expr, Operator, ParameterMode, AExpr, Location, Stmt, CallArgument
     reveals AutoInvVariable
     reveals Program.WellFormed, Procedure.WellFormed, PParameter.WellFormed, AExpr.WellFormed, Stmt.WellFormed, Expr.WellFormed, CallArgument.WellFormed
@@ -59,6 +60,7 @@ module Ast {
     | BoolType
     | IntType
     | RealType
+    | BitVectorType(width: Types.BitWidth)
     | TagType
     | UserType(decl: TypeDecl)
   {
@@ -67,6 +69,7 @@ module Ast {
       case BoolType => Types.BoolTypeName
       case IntType => Types.IntTypeName
       case RealType => Types.RealTypeName
+      case BitVectorType(width) => Types.BitVectorName(width)
       case TagType => Types.TagTypeName
       case UserType(decl) => decl.Name
     }
@@ -393,6 +396,27 @@ module Ast {
 
   type Operator = Raw.Operator
 
+  // One signature function for expression types and both type-checker paths.
+  // The second argument is unused by unary operators.
+  function BitVectorResult(op: Raw.BitVectorOp, first: Type, second: Type): Option<Type> {
+    match op
+    case BvLiteral(width, value) =>
+      if Types.FitsInBits(value, width) then Some(BitVectorType(width)) else None
+    case IntToBv(width) =>
+      if first == IntType then Some(BitVectorType(width)) else None
+    case Extract(high, low) =>
+      if first.BitVectorType? && low <= high < first.width then Some(BitVectorType(high - low + 1)) else None
+    case Primitive(primitive) =>
+      if !first.BitVectorType? then None
+      else match primitive {
+        case BvNot => Some(first)
+        case BvToInt => Some(IntType)
+        case Concat => if second.BitVectorType? then Some(BitVectorType(first.width + second.width)) else None
+        case BvULt | BvULe | BvUGt | BvUGe => if first == second then Some(BoolType) else None
+        case _ => if first == second then Some(first) else None
+      }
+  }
+
   datatype Expr =
     | BLiteral(bvalue: bool)
     | ILiteral(ivalue: int)
@@ -415,6 +439,11 @@ module Ast {
       case IdExpr(v) => v.typ
       case OperatorExpr(op, args) =>
         match op {
+          case BitVector(bv) =>
+            var result := BitVectorResult(bv,
+              if |args| > 0 then args[0].ExprType() else BoolType,
+              if |args| > 1 then args[1].ExprType() else BoolType);
+            if result.Some? then result.value else BoolType
           case IfThenElse =>
             if op.ArgumentCount() == |args| then args[1].ExprType() else BoolType // TODO: Rather than an `else` branch, use a WellFormed precondition
           case Equiv | LogicalImp | LogicalAnd | LogicalOr | LogicalNot =>
@@ -481,6 +510,8 @@ module Ast {
             " else " + args[2].ToString(opStrength.SubexpressionPower(PrintUtil.Right, context))
           else if (op == Operator.ToReal || op == Operator.ToInt) && |args| == 1 then
             op.ToString() + "(" + args[0].ToString() + ")"
+          else if op.BitVector? then
+            op.ToString() + "(" + ListToString(args) + ")"
           else if op.ArgumentCount() == 1 == |args| then
             op.ToString() + args[0].ToString(opStrength.SubexpressionPower(PrintUtil.Right, context))
           else if op.ArgumentCount() == 2 == |args| then

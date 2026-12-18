@@ -146,6 +146,10 @@ module TypeChecker {
     case OperatorExpr(op, args) =>
       && (forall arg <- args :: TypeCorrectExpr(arg))
       && match op {
+          case BitVector(bv) =>
+            BitVectorResult(bv,
+              if |args| > 0 then args[0].ExprType() else BoolType,
+              if |args| > 1 then args[1].ExprType() else BoolType).Some?
           case IfThenElse =>
             args[0].HasType(BoolType) && args[1].ExprType() == args[2].ExprType()
           case Equiv | LogicalImp | LogicalAnd | LogicalOr =>
@@ -351,6 +355,14 @@ module TypeChecker {
       var types :- CheckExprList(args);
       var typ;
       match op {
+        case BitVector(bv) =>
+          var result := BitVectorResult(bv,
+            if |types| > 0 then types[0] else BoolType,
+            if |types| > 1 then types[1] else BoolType);
+          if result.None? {
+            return Failure("invalid bitvector signature for " + op.ToString());
+          }
+          typ := result.value;
         case IfThenElse =>
           if types[0] != BoolType {
             return Result<Type, string>.Failure(

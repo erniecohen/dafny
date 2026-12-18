@@ -1,0 +1,8 @@
+git-issue-124-b3-bitvectors.dfy(52,11): Error: shift amount must not exceed the width of the result (8)
+git-issue-124-b3-bitvectors.dfy(58,13): Error: possible division by zero
+git-issue-124-b3-bitvectors.dfy(64,13): Error: value to be converted might not fit in bv4
+git-issue-124-b3-bitvectors.dfy(70,13): Error: value to be converted might not fit in bv8
+git-issue-124-b3-bitvectors.dfy(76,29): Error: rotate amount must not exceed the width of the result (8)
+git-issue-124-b3-bitvectors.dfy(84,2): Error: assertion might not hold
+
+Dafny program verifier finished with 5 verified, 6 errors

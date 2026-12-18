@@ -3,7 +3,7 @@
 
 Each mutation changes a backend or worker site, rebuilds its test project, and runs the tests for
 that site. The general mutations run the Boogie lowering, end-to-end, and transport tests. The native
-real mutations run the focused lowering or worker tests. A failing test kills the mutation, and a build
+real and bitvector mutations run the focused lowering or worker tests. A failing test kills the mutation, and a build
 failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
 
     Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
@@ -25,6 +25,7 @@ B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
 N = 'Source/DafnyDriver/B3/B3Names.cs'
 A = 'Source/DafnyDriver/B3/B3Attributes.cs'
 C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
+V = 'Source/DafnyDriver/B3/B3BitVectors.cs'
 D = 'ThirdParty/B3/src/'
 M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
@@ -269,7 +270,7 @@ REAL_MUTATIONS = [
   ('real-dividend-not-embedded', L, 'var left = RealOperand(nary.Args[0], args[0]!);', 'var left = args[0];'),
   ('real-divisor-not-embedded', L, 'var right = RealOperand(nary.Args[1], args[1]!);', 'var right = args[1];'),
   ('real-carrier-collapsed', L, 'if (Expand(ground).IsReal) {', 'if (false) {'),
-  ('real-map-carrier-collapsed', L, '(IsCast(ground) || Expand(ground).IsReal)', 'IsCast(ground)'),
+  ('real-map-carrier-collapsed', L, '(IsCast(ground) || Expand(ground).IsReal || Expand(ground).IsBv)', '(IsCast(ground) || Expand(ground).IsBv)'),
   ('real-decimal-parsed-as-int', D + 'Parser/Parser.dfy', 'W.M(_ => RLiteral(whole, fraction))',
    'W.M(_ => ILiteral(whole))'),
   ('real-division-parsed-as-div', D + 'Parser/Parser.dfy', 'SymNotPrefix("/", ["//", "/*"]).M(_ => Operator.RealDiv)',
@@ -320,27 +321,128 @@ REAL_MUTATIONS = [
   ('real-smt-embedding-is-floor', D + 'Solver/RSolver.dfy', 'case ToReal => "to_real"', 'case ToReal => "to_int"'),
 ]
 M += REAL_MUTATIONS
+BITVECTOR_MUTATIONS = [
+  ('bv-sort-missing', L, '      if (expanded is { IsBv: true, BvBits: > 0 } bv) { return B3BitVectors.Sort(bv.BvBits); }\n', ''),
+  ('bv-sort-zero-admitted', L, 'if (expanded is { IsBv: true, BvBits: > 0 } bv)', 'if (expanded is { IsBv: true } bv)'),
+  ('bv-carrier-collapsed', L, 'if (Expand(ground).IsBv) {', 'if (false) {'),
+  ('bv-map-carrier-collapsed', L, '(IsCast(ground) || Expand(ground).IsReal || Expand(ground).IsBv)',
+   '(IsCast(ground) || Expand(ground).IsReal)'),
+  ('bv-literal-truncated', V, 'var value = literal.Value.ToBigInteger;', 'var value = literal.Value.ToBigInteger % (1L << 32);'),
+  ('bv-extract-end-inclusive', L, 'B3BitVectors.Extract(extract.End - 1,', 'B3BitVectors.Extract(extract.End,'),
+  ('bv-concat-operands-reversed', V, '$"@concat({high}, {low})"', '$"@concat({low}, {high})"'),
+  ('bv-builtin-call-dropped', L, 'when BitVectorAttribute(function) is { } attribute:',
+   'when BitVectorAttribute(function) is { } attribute && function.Name == "":'),
+  ('bv-builtin-dependency-dropped', L, '          symbols.UseBuiltin(function);\n', ''),
+  ('bv-captures-skip-extract', L, '          Walk(extract.Bitvector, bound, inOld, result);\n', ''),
+  ('bv-captures-skip-concat-high', L, '          Walk(concat.E0, bound, inOld, result);\n', ''),
+  ('bv-captures-skip-concat-low', L, '          Walk(concat.E1, bound, inOld, result);\n', ''),
+  ('bv-type-instances-skip-extract', L, '          Walk(extract.Bitvector, calls);\n', ''),
+  ('bv-type-instances-skip-concat-high', L, '          Walk(concat.E0, calls);\n', ''),
+  ('bv-type-instances-skip-concat-low', L, '          Walk(concat.E1, calls);\n', ''),
+  ('bv-triggers-skip-extract', L, '          WalkTriggers(extract.Bitvector, result);\n', ''),
+  ('bv-triggers-skip-concat-high', L, '          WalkTriggers(concat.E0, result);\n', ''),
+  ('bv-triggers-skip-concat-low', L, '          WalkTriggers(concat.E1, result);\n', ''),
+  ('bv-symbols-skip-extract', L, '          Walk(extract.Bitvector, symbols);\n', ''),
+  ('bv-symbols-skip-concat-high', L, '          Walk(concat.E0, symbols);\n', ''),
+  ('bv-symbols-skip-concat-low', L, '          Walk(concat.E1, symbols);\n', ''),
+  ('bv-builtin-other-attribute-ignored', V, 'B3Attributes.Rejection(function.Attributes, attribute) != null', 'false'),
+  ('bv-builtin-width-unchecked', V, 'widths[0] == widths[1]', 'true'),
+  ('bv-builtin-comparison-result-unchecked', V, 'EqualWidths(widths) && sort == "bool"', 'EqualWidths(widths)'),
+  ('bv-builtin-int2bv-index-unchecked', V, 'index == resultWidth &&', ''),
+  ('bv-builtin-extract-index-unchecked', V, 'high < operandWidth && ', ''),
+  ('bv-builtin-unknown-accepted', V, '      return null;\n    }\n    var low = indexed.Groups[3];',
+   '      return arguments[0];\n    }\n    var low = indexed.Groups[3];'),
+  ('bv-rotate-unsafe-width-admitted', V, 'if ((resultWidth & (resultWidth - 1)) != 0) {', 'if (false) {'),
+  ('bv-rotate-count-not-reduced', V, '@bvurem({count}, {bits})', '{count}'),
+  ('bv-rotate-uses-same-shift-twice', V, 'var second = left ? "bvlshr" : "bvshl";', 'var second = first;'),
+  ('bv-type-resolves-as-int', D + 'Ast/TypeResolver.dfy', 'return Success(BitVectorType(width.value));', 'return Success(IntType);'),
+  ('bv-type-width-collapsed', D + 'RawAst/Types.dfy', 'Some(Strings.ToNat(digits))', 'Some(1)'),
+  ('bv-resolver-accepts-custom-literal', D + 'Ast/ExprResolver.dfy', ' || typ.BitVectorType?', ''),
+  ('bv-literal-allows-overflow', D + 'RawAst/Types.dfy', 'value == 0 || (width > 0 && FitsInBits(value / 2, width - 1))', 'true'),
+  ('bv-checker-accepts-untyped', D + 'Ast/TypeChecker.dfy', 'if result.None? {\n            return Failure("invalid bitvector signature',
+   'if result.None? { return Success(BoolType); }\n          if false {\n            return Failure("invalid bitvector signature'),
+  ('bv-typing-reports-int', D + 'Ast/Ast.dfy', 'if result.Some? then result.value else BoolType', 'IntType'),
+  ('bv-static-check-allows-ill-typed', D + 'Ast/TypeChecker.dfy',
+   'BitVectorResult(bv,\n              if |args| > 0 then args[0].ExprType() else BoolType,\n              if |args| > 1 then args[1].ExprType() else BoolType).Some?',
+   'true'),
+  ('bv-parser-allows-width-zero', D + 'Parser/Parser.dfy', 'else FailWith("bitvector width must be positive")', 'else Nothing.M<Types.BitWidth>(_ => 1)'),
+  ('bv-parser-swaps-extract-indices', D + 'Parser/Parser.dfy', 'Extract(indices.0, indices.1)', 'Extract(indices.1, indices.0)'),
+  ('bv-parser-drops-literal-magnitude', D + 'Parser/Parser.dfy', 'BvLiteral(indices.0, indices.1)', 'BvLiteral(indices.0, 0)'),
+  ('bv-raw-printer-omits-prefix-form', D + 'RawAst/Printer.dfy', '} else if op.BitVector? {', '} else if false {'),
+  ('bv-resolved-printer-omits-prefix-form', D + 'Ast/ResolvedPrinter.dfy', '} else if op.BitVector? {', '} else if false {'),
+  ('bv-expression-printer-omits-prefix-form', D + 'Ast/Ast.dfy', 'else if op.BitVector? then', 'else if false then'),
+  ('bv-incarnation-uses-int', D + 'Verifier/Incarnations.dfy', 'case BitVectorType(width) => r := SBitVector(width);', 'case BitVectorType(width) => r := SInt;'),
+  ('bv-smt-sort-width-lost', D + 'Solver/SolverExpr.dfy', 'S("BitVec"), S(Int2String(width))', 'S("BitVec"), S("1")'),
+  ('bv-smt-literal-magnitude-lost', D + 'Solver/RSolver.dfy', '"(_ bv" + Int2String(value)', '"(_ bv" + "0"'),
+  ('bv-smt-extract-uses-wrong-index', D + 'Solver/RSolver.dfy', '"(_ extract " + Int2String(high)', '"(_ extract " + Int2String(high + 1)'),
+  ('bv-smt-int2bv-uses-wrong-width', D + 'Solver/RSolver.dfy', '"(_ int_to_bv " + Int2String(width)', '"(_ int_to_bv " + Int2String(width + 1)'),
+  ('bv-smt-unsigned-conversion-signed', D + 'Solver/RSolver.dfy', 'then "ubv_to_int"', 'then "sbv_to_int"'),
+]
+M += BITVECTOR_MUTATIONS
 
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
-         ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal')]
+         ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
 REAL_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.AReal')]
 REAL_WORKER_TESTS = [('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal')]
+BITVECTOR_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.ABitVector')]
+BITVECTOR_WORKER_TESTS = [('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
+BITVECTOR_CONTROLS = {
+  'bv-sort-missing': 'ExpressionKeepsWidthsAndOrder',
+  'bv-sort-zero-admitted': 'OfWidthZeroIsNotAnSmtSort',
+  'bv-carrier-collapsed': 'TypeVariableStillNeedsACarrierCast',
+  'bv-map-carrier-collapsed': 'TypeVariableStillNeedsACarrierCast',
+  'bv-literal-truncated': 'ExpressionKeepsWidthsAndOrder',
+  'bv-extract-end-inclusive': 'ExpressionKeepsWidthsAndOrder',
+  'bv-concat-operands-reversed': 'ExpressionKeepsWidthsAndOrder',
+  'bv-builtin-call-dropped': 'BuiltinKeepsItsSourceDependencies',
+  'bv-builtin-dependency-dropped': 'BuiltinKeepsItsSourceDependencies',
+  'bv-builtin-other-attribute-ignored': 'BuiltinRejectsUnsupportedInterpretations',
+  'bv-builtin-width-unchecked': 'BuiltinRejectsUnsupportedInterpretations',
+  'bv-builtin-comparison-result-unchecked': 'BuiltinRejectsUnsupportedInterpretations',
+  'bv-builtin-int2bv-index-unchecked': 'BuiltinRejectsUnsupportedInterpretations',
+  'bv-builtin-extract-index-unchecked': 'BuiltinRejectsUnsupportedInterpretations',
+  'bv-builtin-unknown-accepted': 'BuiltinRejectsUnsupportedInterpretations',
+  'bv-rotate-unsafe-width-admitted': 'BuiltinRejectsUnsupportedInterpretations',
+  'bv-rotate-count-not-reduced': 'RotationWrapsItsCountAndBits',
+  'bv-rotate-uses-same-shift-twice': 'RotationWrapsItsCountAndBits',
+}
+BITVECTOR_WALK_CONTROLS = {
+  'bv-captures-': 'LambdaCapturesBothOperands',
+  'bv-type-instances-': 'OperationCarriesTypeInstancesFromItsOperands',
+  'bv-triggers-': 'OperandKeepsTheRelevanceOfANestedTrigger',
+  'bv-symbols-': 'OperandKeepsAReferencedAxiom',
+}
 
 
 def run(arguments):
   return subprocess.run(WRAPPER + arguments, cwd=ROOT, capture_output=True, text=True)
 
 
-def build(suites=TESTS):
-  return all(run(['dotnet', 'build', project, '-c', 'Release', '-m:2', '-v', 'q'] + FLAGS).returncode == 0
-             for project in dict.fromkeys(project for project, _ in suites))
+def built(command):
+  result = run(command)
+  if result.returncode != 0:
+    for line in (result.stdout + result.stderr).splitlines():
+      if ' error ' in line or 'Error(s)' in line:
+        print(line, flush=True)
+  return result.returncode == 0
+
+
+def build(suites=TESTS, driver_only=False):
+  command = ['dotnet', 'build', '-c', 'Release', '-m:2', '-v', 'q'] + FLAGS
+  if driver_only:
+    # A driver-only mutation must exercise the real worker from the unmutated build.
+    # Rebuilding the project graph here would also run the mutated Dafny as the worker translator.
+    if not built(command + ['Source/DafnyDriver']):
+      return False
+    command += ['-p:BuildProjectReferences=false']
+  return all(built(command + [project]) for project in dict.fromkeys(project for project, _ in suites))
 
 
 def test(complete=False, suites=TESTS):
-  failed = []
+  failed, errors = [], []
   for project, name in suites:
-    if failed and not complete:
+    if (failed or errors) and not complete:
       break
     result = run(['dotnet', 'test', project, '-c', 'Release', '--no-build'] + FLAGS +
                  ['--filter', f'FullyQualifiedName~{name}', '--', 'xUnit.MaxParallelThreads=3'])
@@ -348,15 +450,17 @@ def test(complete=False, suites=TESTS):
       for line in result.stdout.splitlines():
         if line.startswith(('Passed!', 'Failed!')):
           print(f'{name}: {line}', flush=True)
-    failed += [line.strip().split(' [')[0].replace('Failed ', '') for line in result.stdout.splitlines()
-               if line.strip().startswith('Failed ') and '.' in line]
-    if result.returncode != 0 and not failed:
-      failed.append(f'{name}: exit {result.returncode}')
-  return failed
+    cases = [line.strip().split(' [')[0].replace('Failed ', '') for line in result.stdout.splitlines()
+             if line.strip().startswith('Failed ') and '.' in line]
+    failed += cases
+    if not cases and (result.returncode != 0 or 'Passed!' not in result.stdout):
+      errors.append(f'{name}: exit {result.returncode} without test results')
+  return failed, errors
 
 
 def main():
   only = set(sys.argv[1:])
+  assert build(), 'the unmutated tree does not build'
   results = []
   for name, relative, original, mutated in M:
     if only and name not in only:
@@ -365,6 +469,12 @@ def main():
     suites = TESTS
     if name.startswith('real-'):
       suites = REAL_LOWERING_TESTS if relative == L else REAL_WORKER_TESTS
+    if name.startswith('bv-'):
+      suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
+      control = BITVECTOR_CONTROLS.get(name) or next(
+        (test for prefix, test in BITVECTOR_WALK_CONTROLS.items() if name.startswith(prefix)), None)
+      if control:
+        suites = [(project, prefix + control) for project, prefix in suites]
     with open(path) as file:
       saved = file.read()
     if saved.count(original) != 1:
@@ -374,25 +484,29 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      if not build(suites):
+      if not build(suites, driver_only=name.startswith('bv-') and relative in (L, V)):
         verdict = 'INVALID (build)'
       else:
-        failed = test(suites=suites)
-        verdict = f'KILLED by {len(failed)}: ' + '; '.join(failed[:3]) if failed else 'SURVIVED'
+        failed, errors = test(suites=suites)
+        if errors:
+          verdict = 'INVALID (test): ' + '; '.join(errors)
+        else:
+          verdict = f'KILLED by {len(failed)}: ' + '; '.join(failed[:3]) if failed else 'SURVIVED'
     finally:
       with open(path, 'w') as file:
         file.write(saved)
     results.append((name, verdict))
     print(name, verdict, flush=True)
   assert build(), 'the restored tree does not build'
-  failed = test(complete=True)
-  print('restored tree:', 'PASS' if not failed else f'FAIL {failed}')
+  failed, errors = test(complete=True)
+  print('restored tree:', 'PASS' if not failed and not errors else f'FAIL {failed + errors}')
   print('\nSUMMARY')
   for name, verdict in results:
     print(f'{name}: {verdict}')
   killed = sum(verdict.startswith('KILLED') for _, verdict in results)
   print(f'{killed} of {len(results)} killed')
+  return 0 if not failed and not errors and killed == len(results) else 1
 
 
 if __name__ == '__main__':
-  main()
+  sys.exit(main())

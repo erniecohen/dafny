@@ -15,7 +15,7 @@ module ExprResolver {
   datatype ExprResolverState = ExprResolverState(b3: Raw.Program, typeMap: map<string, TypeDecl>, functionMap: map<string, Function>)
   {
     ghost predicate Valid() {
-      forall typename :: b3.IsType(typename) <==> typename in BuiltInTypes || typename in typeMap
+      forall typename :: b3.IsType(typename) <==> IsBuiltInType(typename) || typename in typeMap
     }
   }
 
@@ -47,7 +47,7 @@ module ExprResolver {
         r := RLiteral(whole, fraction);
       case CustomLiteral(s, typeName) =>
         var typ :- ResolveType(typeName, ers.typeMap);
-        if typ == BoolType || typ == IntType || typ == RealType {
+        if typ == BoolType || typ == IntType || typ == RealType || typ.BitVectorType? {
           return Failure("custom literal is not allowed for a built-in type: " + PrintUtil.CustomLiteralToString(s, typeName));
         }
         r := CustomLiteral(s, typ);

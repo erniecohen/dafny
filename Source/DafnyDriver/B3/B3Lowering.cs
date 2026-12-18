@@ -253,6 +253,8 @@ public sealed class B3Lowering {
     public string WhyUnmodeled(Declaration declaration) =>
       unmodeled.GetValueOrDefault(declaration) ?? $"{declaration} is not modeled";
 
+    public void UseBuiltin(Function function) => used.Add(function);
+
     public string NewBound() => B3Names.Generated("q", bound++);
 
     /// <summary>
@@ -302,12 +304,11 @@ public sealed class B3Lowering {
     public string? Overflow { get; private set; }
 
     /// <summary>
-    /// The B3 type of a Boogie type, or null when the type is not modeled. <c>int</c>, <c>bool</c> and <c>real</c> are
-    /// B3's own. Every other modeled type is a type constructor of arity zero, after the expansion of type
-    /// synonyms, and becomes a B3 <c>type</c> of its own, declared on first use: an uninterpreted, nonempty
-    /// sort, as the Boogie type is. Distinct constructors are distinct sorts. Not modeled: a constructor
-    /// with arguments, a constructor with a <c>{:builtin}</c> interpretation or a Boogie datatype, a map
-    /// type with type parameters, a type variable, and native bitvectors. A map type whose indexes and
+    /// The B3 type of a Boogie type, or null when the type is not modeled. B3 has native sorts for
+    /// <c>int</c>, <c>bool</c>, <c>real</c>, and positive-width bitvectors. After expanding type synonyms,
+    /// each supported type constructor of arity zero becomes its own uninterpreted, nonempty B3 sort,
+    /// declared on first use. Constructors with arguments or <c>{:builtin}</c> interpretations, Boogie
+    /// datatypes, polymorphic maps, and undetermined type variables are unsupported. A map type whose indexes and
     /// result are modeled is a sort of its own, one per signature (<see cref="Map"/>).
     /// </summary>
     public string? Sort(Microsoft.Boogie.Type? type) => Sort(type, out _);
@@ -323,6 +324,7 @@ public sealed class B3Lowering {
       if (expanded.IsInt) { return "int"; }
       if (expanded.IsBool) { return "bool"; }
       if (expanded.IsReal) { return "real"; }
+      if (expanded is { IsBv: true, BvBits: > 0 } bv) { return B3BitVectors.Sort(bv.BvBits); }
       if (expanded is MapType) { return Map(expanded, out why)?.Sort; }
       if (expanded is TypeVariable variable) {
         why = $"the undetermined type variable {variable.Name}";
@@ -376,9 +378,9 @@ public sealed class B3Lowering {
     /// The sort of a type as declared in a polymorphic declaration, at the given (ground) values of its type
     /// variables. In the pinned arguments encoding a value of a type variable is a value of the carrier U, also
     /// where the variable stands for int or bool: there the sort is <see cref="CarrierSort"/>, never int or bool,
-    /// whose casts from U are not invertible. A type variable at real also needs a carrier cast, which is
-    /// outside this fragment. Elsewhere it is the sort of the ground type. A map type with a type variable at
-    /// int, bool or real among its components is not modeled: the encoding reads it as U while the same map
+    /// whose casts from U are not invertible. A type variable at real or a bitvector also needs a carrier
+    /// cast, which is outside this fragment. Elsewhere it is the sort of the ground type. A map type with a
+    /// type variable instantiated at any of these native sorts is unsupported: the encoding reads it as U while the same map
     /// at the ground type reads the native sort, and the lowering has one map sort per signature.
     /// </summary>
     public string? CarriedSort(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types,
@@ -388,6 +390,10 @@ public sealed class B3Lowering {
       if (expanded is TypeVariable variable && types.TryGetValue(variable, out var ground)) {
         if (Expand(ground).IsReal) {
           why = $"the type variable {variable.Name} at real, whose carrier cast is not modeled";
+          return null;
+        }
+        if (Expand(ground).IsBv) {
+          why = $"the type variable {variable.Name} at {ground}, whose carrier cast is not modeled";
           return null;
         }
         if (IsCast(ground)) {
@@ -410,7 +416,7 @@ public sealed class B3Lowering {
       if (types.Count == 0 || Expand(type) is not MapType map) { return null; }
       foreach (var component in map.Arguments.Append(map.Result)) {
         if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) &&
-            (IsCast(ground) || Expand(ground).IsReal)) {
+            (IsCast(ground) || Expand(ground).IsReal || Expand(ground).IsBv)) {
           return variable;
         }
         if (CastVariable(component, types) is { } nested) { return nested; }
@@ -501,7 +507,7 @@ public sealed class B3Lowering {
     }
 
     /// <summary>A type with its synonyms expanded and its resolved proxies followed, at the top.</summary>
-    private static Microsoft.Boogie.Type Expand(Microsoft.Boogie.Type type) => type switch {
+    internal static Microsoft.Boogie.Type Expand(Microsoft.Boogie.Type type) => type switch {
       TypeSynonymAnnotation synonym => Expand(synonym.ExpandedType),
       TypeProxy { ProxyFor: { } resolved } => Expand(resolved),
       _ => type
@@ -785,6 +791,13 @@ public sealed class B3Lowering {
         case NAryExpr nary:
           foreach (var arg in nary.Args) { Walk(arg, bound, inOld, result); }
           break;
+        case BvExtractExpr extract:
+          Walk(extract.Bitvector, bound, inOld, result);
+          break;
+        case BvConcatExpr concat:
+          Walk(concat.E0, bound, inOld, result);
+          Walk(concat.E1, bound, inOld, result);
+          break;
         case OldExpr old:
           Walk(old.Expr, bound, true, result);
           break;
@@ -822,6 +835,13 @@ public sealed class B3Lowering {
         case NAryExpr nary:
           if (nary.Fun is FunctionCall { Func.TypeParameters.Count: > 0 }) { calls.Add(nary); }
           foreach (var arg in nary.Args) { Walk(arg, calls); }
+          break;
+        case BvExtractExpr extract:
+          Walk(extract.Bitvector, calls);
+          break;
+        case BvConcatExpr concat:
+          Walk(concat.E0, calls);
+          Walk(concat.E1, calls);
           break;
         case OldExpr old:
           Walk(old.Expr, calls);
@@ -867,6 +887,13 @@ public sealed class B3Lowering {
         case NAryExpr nary:
           foreach (var arg in nary.Args) { WalkTriggers(arg, result); }
           break;
+        case BvExtractExpr extract:
+          WalkTriggers(extract.Bitvector, result);
+          break;
+        case BvConcatExpr concat:
+          WalkTriggers(concat.E0, result);
+          WalkTriggers(concat.E1, result);
+          break;
         case OldExpr old:
           WalkTriggers(old.Expr, result);
           break;
@@ -898,6 +925,13 @@ public sealed class B3Lowering {
         case NAryExpr nary:
           if (nary.Fun is FunctionCall { Func: { } function }) { symbols.Add(function); }
           foreach (var arg in nary.Args) { Walk(arg, symbols); }
+          break;
+        case BvExtractExpr extract:
+          Walk(extract.Bitvector, symbols);
+          break;
+        case BvConcatExpr concat:
+          Walk(concat.E0, symbols);
+          Walk(concat.E1, symbols);
           break;
         case OldExpr old:
           Walk(old.Expr, symbols);
@@ -968,6 +1002,9 @@ public sealed class B3Lowering {
           var decimalValue = literal.asBigDec;
           var magnitude = decimalValue.Abs.ToDecimalString();
           return decimalValue.IsNegative ? $"(- {magnitude})" : magnitude;
+        case LiteralExpr { isBvConst: true } literal:
+          return B3BitVectors.Literal(literal.asBvConst, literal.Type) ??
+                 Fail($"the bitvector literal {literal} of type {literal.Type}");
         case LiteralExpr literal:
           return Fail($"the literal {literal} of type {literal.Type}");
         case IdentifierExpr { Decl: Constant constant }:
@@ -985,6 +1022,16 @@ public sealed class B3Lowering {
             : $"the variable {variable.Name}, which is not modeled here");
         case OldExpr oldExpr:
           return LowerOld(oldExpr);
+        case BvExtractExpr extract:
+          return Lower(extract.Bitvector) is { } operand
+            ? B3BitVectors.Extract(extract.End - 1, extract.Start, B3BitVectors.Width(extract.Bitvector.Type),
+                B3BitVectors.Width(extract.Type), operand) ?? Fail("an invalid bitvector extract")
+            : null;
+        case BvConcatExpr concat:
+          return Lower(concat.E0) is { } high && Lower(concat.E1) is { } low
+            ? B3BitVectors.Concat(B3BitVectors.Width(concat.E0.Type), B3BitVectors.Width(concat.E1.Type),
+                B3BitVectors.Width(concat.Type), high, low) ?? Fail("an invalid bitvector concat")
+            : null;
         case NAryExpr nary:
           return LowerNAry(nary);
         case QuantifierExpr quantifier:
@@ -1056,6 +1103,11 @@ public sealed class B3Lowering {
             (ArithmeticCoercion.CoercionType.ToReal, "int", "real") => $"@to_real({args[0]})",
             _ => Fail($"the arithmetic coercion from {nary.Args[0].Type} to {nary.Type}")
           };
+        case FunctionCall { Func: { } function } when BitVectorAttribute(function) is { } attribute:
+          var builtin = B3BitVectors.LowerBuiltin(function, attribute, nary, args, SortOf, symbols.NewBound, out var reason);
+          if (builtin == null) { return Fail(reason); }
+          symbols.UseBuiltin(function);
+          return builtin;
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
           // The program defines the function as the identity (see ProvenIdentities), so a call is its
           // argument; the defining axiom is an assumption of the Boogie program in any case.
@@ -1097,6 +1149,13 @@ public sealed class B3Lowering {
         default:
           return Fail($"the operator {nary.Fun.FunctionName}");
       }
+    }
+
+    private static QKeyValue? BitVectorAttribute(Function function) {
+      for (var attribute = function.Attributes; attribute != null; attribute = attribute.Next) {
+        if (attribute.Key == "bvbuiltin") { return attribute; }
+      }
+      return null;
     }
 
     private string? RealOperand(Expr operand, string value) => SortOf(operand.Type) switch {

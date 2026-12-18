@@ -132,6 +132,14 @@ module RSolvers {
       case RealDiv => "/"
       case ToReal => "to_real"
       case ToInt => "to_int"
+      case BitVector(bv) =>
+        match bv {
+          case BvLiteral(width, value) => "(_ bv" + Int2String(value) + " " + Int2String(width) + ")"
+          case Extract(high, low) => "(_ extract " + Int2String(high) + " " + Int2String(low) + ")"
+          case IntToBv(width) => "(_ int_to_bv " + Int2String(width) + ")"
+          case Primitive(primitive) =>
+            if primitive.BvToInt? then "ubv_to_int" else primitive.Name()
+        }
       case LogicalNot => "not"
       case UnaryMinus => "-"
     }
@@ -563,7 +571,7 @@ module RSolvers {
       ensures Valid() && state.Evolves()
     {
       match typ
-      case SBool | SInt | SReal =>
+      case SBool | SInt | SReal | SBitVector(_) =>
       case SUserType(decl) =>
         if decl !in state.declarations {
           state.DeclareType(decl, decl);

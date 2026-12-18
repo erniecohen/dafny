@@ -339,6 +339,13 @@ module ResolvedPrinter {
         print op.ToString(), "(";
         Expression(args[0]);
         print ")";
+      } else if op.BitVector? {
+        print op.ToString(), "(";
+        for i := 0 to |args| {
+          if i != 0 { print ", "; }
+          Expression(args[i]);
+        }
+        print ")";
       } else if op.ArgumentCount() == 1 == |args| {
         print op.ToString();
         Expression(args[0], opStrength.SubexpressionPower(Side.Right, context));

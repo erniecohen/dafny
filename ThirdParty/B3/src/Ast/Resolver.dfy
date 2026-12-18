@@ -51,7 +51,7 @@ module Resolver {
       // raw types were well-formed
       && typeMap.Keys == (set typename <- b3.types)
       && NameAlignment(typeMap)
-      && (forall typename <- b3.types :: typename !in BuiltInTypes)
+      && (forall typename <- b3.types :: !IsBuiltInType(typename))
       && (forall i, j :: 0 <= i < j < |b3.types| ==> b3.types[i] != b3.types[j])
       // resolved type declarations have distinct names
       && (forall i, j :: 0 <= i < j < |types| ==> types[i].Name != types[j].Name)
@@ -66,7 +66,7 @@ module Resolver {
       // typeMap organizes type-declaration objects correctly according to their names
       invariant NameAlignment(typeMap)
       // no user-defined type seen so far uses the name of a built-in type
-      invariant forall typename <- b3.types[..n] :: typename !in BuiltInTypes
+      invariant forall typename <- b3.types[..n] :: !IsBuiltInType(typename)
       // the user-defined types seen so far have distinct names
       invariant forall i, j :: 0 <= i < j < n ==> b3.types[i] != b3.types[j]
       // resolved type declarations have distinct names
@@ -75,7 +75,7 @@ module Resolver {
       invariant LinearForm(typeMap, types)
     {
       var name := b3.types[n];
-      if name in BuiltInTypes {
+      if IsBuiltInType(name) {
         return Result<map<string, TypeDecl>, string>.Failure("user-defined type is not allowed to have the name of a built-in type: " + name), types;
       } else if name in typeMap {
         return Failure("duplicate type name: " + name), types;
@@ -89,7 +89,7 @@ module Resolver {
   }
 
   method ResolveAllTaggers(b3: Raw.Program, typeMap: map<string, TypeDecl>) returns (r: Result<map<string, Function>, string>, taggerFunctions: seq<Function>)
-    requires forall typename :: b3.IsType(typename) <==> typename in BuiltInTypes || typename in typeMap
+    requires forall typename :: b3.IsType(typename) <==> IsBuiltInType(typename) || typename in typeMap
     ensures r.Success? ==>
       // raw taggers were well-formed
       && (forall i, j :: 0 <= i < j < |b3.taggers| ==> b3.taggers[i].name != b3.taggers[j].name)
@@ -163,7 +163,7 @@ module Resolver {
 
   method ResolveAllFunctions(b3: Raw.Program, typeMap: map<string, TypeDecl>, taggerMap: map<string, Function>)
       returns (r: Result<map<string, Function>, string>, functions: seq<Function>, axioms: seq<Axiom>)
-    requires forall typename :: b3.IsType(typename) <==> typename in BuiltInTypes || typename in typeMap
+    requires forall typename :: b3.IsType(typename) <==> IsBuiltInType(typename) || typename in typeMap
     requires NameAlignment(taggerMap)
     requires forall taggerName <- taggerMap :: taggerMap[taggerName].WellFormedAsTagger()
     ensures r.Success? ==>
@@ -279,7 +279,7 @@ module Resolver {
   }
 
   method ResolveFunctionSignature(func: Raw.Function, b3: Raw.Program, typeMap: map<string, TypeDecl>, taggerMap: map<string, Function>) returns (r: Result<Function, string>)
-    requires forall typename :: b3.IsType(typename) <==> typename in BuiltInTypes || typename in typeMap
+    requires forall typename :: b3.IsType(typename) <==> IsBuiltInType(typename) || typename in typeMap
     requires forall taggerName <- taggerMap :: taggerMap[taggerName].Name == taggerName && taggerMap[taggerName].WellFormedAsTagger()
     ensures r.Success? ==> func.SignatureWellFormed(b3)
     ensures r.Success? ==> fresh(r.value) && r.value.SignatureCorrespondence(func) && r.value.WellFormed()

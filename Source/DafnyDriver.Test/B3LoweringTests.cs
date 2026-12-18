@@ -29,10 +29,10 @@ public class B3LoweringTests {
   /// <summary>An axiom the fragment cannot lower is dropped whole, never weakened to a part of it.</summary>
   [Fact]
   public async Task AnAxiomWithAnUnlowerableAntecedentIsDroppedWhole() {
-    const string program = "function F(x: int): int;\nconst M: [int]bv8;\naxiom {0} ==> F(1) == 1;\n" +
+    const string program = "function F(x: int): int;\nfunction {:bvbuiltin \"bvneg\"} Neg(x: bv8): bv8;\naxiom {0} ==> F(1) == 1;\n" +
                            "procedure Q(); implementation Q() { assert F(1) == 1; }";
     // Natively the axiom is used, so only the lowering is compared here.
-    Assert.Equal(VerificationOutcome.Failed, (await Verify(program.Replace("{0}", "M[0] == 0bv8"))).Outcome);
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program.Replace("{0}", "Neg(0bv8) == 0bv8"))).Outcome);
     // Control: the same axiom with a lowerable antecedent is used.
     await Agree(program.Replace("{0}", "0 == 0"), VerificationOutcome.Verified);
   }
@@ -165,7 +165,7 @@ public class B3LoweringTests {
     foreach (var check in new[] { "g == old(g)", "old(g) == g + 1", "g >= 0" }) {
       await Agree(program.Replace("{0}", check), VerificationOutcome.Failed);
     }
-    const string unmodeled = "var r: bv8; procedure Q(); modifies r;\nimplementation Q() { r := 1bv8; assert r == 1bv8; }";
+    const string unmodeled = "type C _; var r: C int; procedure Q(); modifies r;\nimplementation Q() { assert r == r; }";
     Assert.Equal(VerificationOutcome.Verified, await Native(unmodeled));
     Assert.Equal(VerificationOutcome.Unsupported, (await Verify(unmodeled)).Outcome);
   }
@@ -383,12 +383,10 @@ public class B3LoweringTests {
   }
 
   /// <summary>
-  /// An expression the lowering does not know fails explicitly, with the construct named: a bitvector literal,
-  /// a lambda over bitvectors, a read of a polymorphic map and a quantifier over types.
+  /// An expression the lowering does not know fails explicitly, with the construct named: a read of a
+  /// polymorphic map and a quantifier over types.
   /// </summary>
   [Theory]
-  [InlineData("1bv8 == 1bv8", "the literal 1bv8")]
-  [InlineData("(lambda y: bv8 :: y) == (lambda y: bv8 :: y)", "the type bv8")]
   [InlineData("pm()[x] == pm()[x]", "the polymorphic map type")]
   [InlineData("(forall<T> y: T :: y == y)", "a quantifier over types")]
   public async Task AnUnknownNodeFailsExplicitly(string condition, string reason) {
@@ -488,6 +486,185 @@ public class B3LoweringTests {
     Assert.Contains("{:builtin}", obligation.Reason);
   }
 
+  [Theory]
+  [InlineData("bvnot", "x: bv8", "bv8", "F(240bv8) == 15bv8", "F(240bv8) == 240bv8")]
+  [InlineData("bvand", "x: bv8, y: bv8", "bv8", "F(240bv8, 204bv8) == 192bv8", "F(240bv8, 204bv8) == 252bv8")]
+  [InlineData("bvor", "x: bv8, y: bv8", "bv8", "F(240bv8, 204bv8) == 252bv8", "F(240bv8, 204bv8) == 60bv8")]
+  [InlineData("bvxor", "x: bv8, y: bv8", "bv8", "F(240bv8, 204bv8) == 60bv8", "F(240bv8, 204bv8) == 252bv8")]
+  [InlineData("bvadd", "x: bv8, y: bv8", "bv8", "F(255bv8, 1bv8) == 0bv8", "F(255bv8, 1bv8) == 1bv8")]
+  [InlineData("bvsub", "x: bv8, y: bv8", "bv8", "F(0bv8, 1bv8) == 255bv8", "F(0bv8, 1bv8) == 0bv8")]
+  [InlineData("bvmul", "x: bv8, y: bv8", "bv8", "F(192bv8, 2bv8) == 128bv8", "F(192bv8, 2bv8) == 64bv8")]
+  [InlineData("bvudiv", "x: bv8, y: bv8", "bv8", "F(255bv8, 3bv8) == 85bv8", "F(255bv8, 3bv8) == 0bv8")]
+  [InlineData("bvurem", "x: bv8, y: bv8", "bv8", "F(255bv8, 4bv8) == 3bv8", "F(255bv8, 4bv8) == 255bv8")]
+  [InlineData("bvult", "x: bv8, y: bv8", "bool", "F(1bv8, 255bv8) && !F(1bv8, 1bv8)", "F(255bv8, 1bv8)")]
+  [InlineData("bvule", "x: bv8, y: bv8", "bool", "F(1bv8, 255bv8) && F(1bv8, 1bv8)", "F(255bv8, 1bv8)")]
+  [InlineData("bvugt", "x: bv8, y: bv8", "bool", "F(255bv8, 1bv8) && !F(1bv8, 1bv8)", "F(1bv8, 255bv8)")]
+  [InlineData("bvuge", "x: bv8, y: bv8", "bool", "F(255bv8, 1bv8) && F(1bv8, 1bv8)", "F(1bv8, 255bv8)")]
+  [InlineData("bvshl", "x: bv8, y: bv8", "bv8", "F(3bv8, 1bv8) == 6bv8 && F(3bv8, 8bv8) == 0bv8 && F(3bv8, 9bv8) == 0bv8", "F(3bv8, 8bv8) == 3bv8")]
+  [InlineData("bvlshr", "x: bv8, y: bv8", "bv8", "F(128bv8, 1bv8) == 64bv8 && F(128bv8, 8bv8) == 0bv8 && F(128bv8, 9bv8) == 0bv8", "F(128bv8, 9bv8) == 64bv8")]
+  [InlineData("(_ int2bv 8)", "x: int", "bv8", "F(-1) == 255bv8 && F(257) == 1bv8", "F(-1) == 1bv8")]
+  [InlineData("bv2int", "x: bv8", "int", "F(255bv8) == 255", "F(255bv8) == -1")]
+  [InlineData("(_ extract 5 2)", "x: bv8", "bv4", "F(167bv8) == 9bv4", "F(167bv8) == 7bv4")]
+  [InlineData("concat", "x: bv3, y: bv5", "bv8", "F(5bv3, 1bv5) == 161bv8", "F(5bv3, 1bv5) == 13bv8")]
+  [InlineData("ext_rotate_left", "x: bv8, n: bv8", "bv8", "F(129bv8, 9bv8) == 3bv8 && F(129bv8, 8bv8) == 129bv8", "F(129bv8, 9bv8) == 192bv8")]
+  [InlineData("ext_rotate_right", "x: bv8, n: bv8", "bv8", "F(129bv8, 9bv8) == 192bv8 && F(129bv8, 0bv8) == 129bv8", "F(129bv8, 9bv8) == 3bv8")]
+  [InlineData("ext_rotate_left", "x: bv1, n: bv1", "bv1", "F(1bv1, 1bv1) == 1bv1", "F(1bv1, 1bv1) == 0bv1")]
+  public async Task ABitVectorBuiltinKeepsItsTypedMeaning(string builtin, string parameters, string result,
+    string positive, string negative) {
+    var program = $"function {{:bvbuiltin \"{builtin}\"}} F({parameters}): {result};\n" +
+                  "procedure Q(); implementation Q() { assert {0}; }";
+    await Agree(program.Replace("{0}", positive), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", negative), VerificationOutcome.Failed);
+    var vacuity = program.Replace("{0}", $"{positive}; assert false");
+    Assert.Equal(VerificationOutcome.Failed, await Native(vacuity));
+    Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(vacuity)).Obligations.Select(o => o.Outcome));
+  }
+
+  [Theory]
+  [InlineData("(x[6:2]) == 9bv4 && x[8:7] == 1bv1", "x[6:2] == 7bv4")]
+  [InlineData("(x[6:2] ++ x[2:0]) == 39bv6", "(x[6:2] ++ x[2:0]) == 57bv6")]
+  [InlineData("18446744073709551617bv67 != 1bv67", "18446744073709551617bv67 == 1bv67")]
+  public async Task ABitVectorExpressionKeepsWidthsAndOrder(string positive, string negative) {
+    const string program = "procedure Q(x: bv8); requires x == 167bv8;\n" +
+                           "implementation Q(x: bv8) { assert {0}; }";
+    await Agree(program.Replace("{0}", positive), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", negative), VerificationOutcome.Failed);
+    var vacuity = program.Replace("{0}", $"{positive}; assert false");
+    Assert.Equal(VerificationOutcome.Failed, await Native(vacuity));
+    Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(vacuity)).Obligations.Select(o => o.Outcome));
+  }
+
+  [Theory]
+  [InlineData("{:bvbuiltin \"bvadd\"}", "x: bv8, y: bv4", "bv8", "F(x, 0bv4) == x", "unsupported signature")]
+  [InlineData("{:bvbuiltin \"bvult\"}", "x: bv8, y: bv8", "bv8", "F(x, x) == x", "unsupported signature")]
+  [InlineData("{:bvbuiltin \"(_ extract 8 1)\"}", "x: bv8", "bv8", "F(x) == x", "unsupported signature")]
+  [InlineData("{:bvbuiltin \"(_ int2bv 7)\"}", "x: int", "bv8", "F(0) == x", "unsupported signature")]
+  [InlineData("{:bvbuiltin \"bvneg\"}", "x: bv8", "bv8", "F(x) == x", "unsupported signature")]
+  [InlineData("{:bvbuiltin \"bvnot\"} {:unknown}", "x: bv8", "bv8", "F(x) == x", "malformed or unsupported")]
+  [InlineData("{:bvbuiltin \"bvnot\"} {:bvbuiltin \"bvneg\"}", "x: bv8", "bv8", "F(x) == x", "malformed or unsupported")]
+  [InlineData("{:bvbuiltin \"ext_rotate_left\"}", "x: bv3, n: bv3", "bv3", "F(1bv3, 0bv3) == 1bv3", "non-power-of-two width 3")]
+  public async Task ABitVectorBuiltinRejectsUnsupportedInterpretations(string attribute, string parameters,
+    string result, string check, string reason) {
+    var program = $"function {attribute} F({parameters}): {result};\n" +
+                  $"procedure Q(x: bv8); implementation Q(x: bv8) {{ assert {check}; }}";
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains(reason, obligation.Reason);
+  }
+
+  [Fact]
+  public async Task ABitVectorUnsignedWrapperKeepsTheSourceAxiom() {
+    const string program = """
+      function {:bvbuiltin "bv2int"} native(b: bv8): int;
+      function unsigned(b: bv8): int;
+      axiom (forall b: bv8 :: {unsigned(b)} 0 <= unsigned(b) && unsigned(b) < 256 && unsigned(b) == native(b));
+      procedure Q(x: bv8);
+      implementation Q(x: bv8) { assert {0}; }
+      """;
+    await Agree(program.Replace("{0}", "0 <= unsigned(x) && unsigned(x) < 256 && unsigned(255bv8) == 255"),
+      VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", "unsigned(255bv8) == -1"), VerificationOutcome.Failed);
+    var vacuity = program.Replace("{0}", "unsigned(255bv8) == 255; assert false");
+    Assert.Equal(VerificationOutcome.Failed, await Native(vacuity));
+    var obligations = (await Verify(vacuity)).Obligations;
+    Assert.Equal(Outcome.Proved, obligations[0].Outcome);
+    // The worker disables MBQI. It may return Unknown for this quantified satisfiable context.
+    Assert.Contains(obligations[1].Outcome, new[] { Outcome.Failed, Outcome.Unknown });
+    var ground = vacuity.Replace(
+      "(forall b: bv8 :: {unsigned(b)} 0 <= unsigned(b) && unsigned(b) < 256 && unsigned(b) == native(b))",
+      "0 <= unsigned(255bv8) && unsigned(255bv8) < 256 && unsigned(255bv8) == native(255bv8)");
+    Assert.Equal(VerificationOutcome.Failed, await Native(ground));
+    Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(ground)).Obligations.Select(o => o.Outcome));
+  }
+
+  [Theory]
+  [InlineData("T", "bv8", "whose carrier cast is not modeled")]
+  [InlineData("[int]T", "[int]bv8", "the map type")]
+  public async Task ABitVectorTypeVariableStillNeedsACarrierCast(string parameter, string actual, string reason) {
+    var program = $"function F<T>(x: {parameter}): int;\n" +
+                  $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains(reason, obligation.Reason);
+  }
+
+  [Fact]
+  public async Task ABitVectorOfWidthZeroIsNotAnSmtSort() {
+    const string program = "procedure Q(x: bv0); implementation Q(x: bv0) { assert x == x; }";
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("bv0", obligation.Reason);
+  }
+
+  [Fact]
+  public async Task ABitVectorRotationWrapsItsCountAndBits() {
+    const string program = """
+      function {:bvbuiltin "ext_rotate_left"} L(x: bv8, n: bv8): bv8;
+      function {:bvbuiltin "ext_rotate_right"} R(x: bv8, n: bv8): bv8;
+      procedure Q();
+      implementation Q() { assert L(129bv8, 9bv8) == 3bv8 && R(129bv8, 9bv8) == 192bv8; }
+      """;
+    await Agree(program, VerificationOutcome.Verified);
+  }
+
+  [Theory]
+  [InlineData("x[4:0] ++ y", "167bv8")]
+  [InlineData("y ++ x[4:0]", "122bv8")]
+  public void ABitVectorLambdaCapturesBothOperands(string expression, string value) {
+    var program = "procedure Q(x: bv8, y: bv4); implementation Q(x: bv8, y: bv4) { " +
+                  $"assert (lambda i: int :: {expression})[0] == {value}; }}";
+    var lowered = Lowered(program, shareLambdaTemplates: false);
+    Assert.Contains("G.lambda0(V.", lowered);
+    Assert.Contains("@extract[3, 0]", lowered);
+  }
+
+  [Theory]
+  [InlineData("F(a)[2:0] ++ 1bv2")]
+  [InlineData("1bv2 ++ F(a)[2:0]")]
+  public void ABitVectorOperationCarriesTypeInstancesFromItsOperands(string expression) {
+    const string program = "type A; function F<T>(x: T): bv4;\n" +
+                           "axiom {:include_dep} (forall<T> a: T :: ({0}) != 0bv4);\n" +
+                           "procedure Q(a: A); implementation Q(a: A) { assert F(a) == F(a); }";
+    var lowered = Lowered(program.Replace("{0}", expression));
+    Assert.Contains("axiom (forall", lowered);
+    Assert.Contains("@extract[1, 0]", lowered);
+  }
+
+  [Theory]
+  [InlineData("F(0bv4)[2:0] ++ 1bv2")]
+  [InlineData("1bv2 ++ F(0bv4)[2:0]")]
+  public void ABitVectorOperandKeepsAReferencedAxiom(string expression) {
+    const string program = "function F(x: bv4): bv4; axiom {:include_dep} ({0}) != 0bv4;\n" +
+                           "procedure Q(x: bv4); implementation Q(x: bv4) { assert F(x) == F(x); }";
+    Assert.Contains("axiom (@concat(", Lowered(program.Replace("{0}", expression)));
+  }
+
+  [Theory]
+  [InlineData("F((forall i: int :: {G(i)} G(i) == i))[2:0] ++ 1bv2")]
+  [InlineData("1bv2 ++ F((forall i: int :: {G(i)} G(i) == i))[2:0]")]
+  public void ABitVectorOperandKeepsTheRelevanceOfANestedTrigger(string expression) {
+    const string program = "function F(b: bool): bv4; function G(i: int): int; axiom ({0}) != 0bv4;\n" +
+                           "procedure Q(i: int); implementation Q(i: int) { assert F(true) == F(true) {1}; }";
+    var fixture = program.Replace("{0}", expression);
+    Assert.DoesNotContain("axiom", Lowered(fixture.Replace("{1}", "")));
+    Assert.Contains("pattern F.G(", Lowered(fixture.Replace("{1}", "&& G(i) == G(i)")));
+  }
+
+  [Fact]
+  public async Task ABitVectorBuiltinKeepsItsSourceDependencies() {
+    const string program = """
+      const c: int;
+      function {:bvbuiltin "bvnot"} N(x: bv8): bv8 uses { axiom c == 1; }
+      procedure Q(x: bv8);
+      implementation Q(x: bv8) { assert N(x) == N(x) ==> {0}; }
+      """;
+    Assert.Contains("axiom (C.c == 1)", Lowered(program.Replace("{0}", "true")));
+    await Agree(program.Replace("{0}", "c == 1"), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", "c == 2"), VerificationOutcome.Failed);
+    await Agree(program.Replace("{0}", "false"), VerificationOutcome.Failed);
+  }
+
   /// <summary>
   /// A multi-term trigger stays one pattern. The instance needs both terms: with only one present, neither
   /// native Boogie nor B3 proves the check; with both, both do. Split into two patterns, the first check
@@ -526,11 +703,11 @@ public class B3LoweringTests {
   /// <summary>Every assumption that cannot be lowered is recorded with its place and the reason.</summary>
   [Fact]
   public async Task LostAssumptionsAreRecorded() {
-    const string program = "var m: [int]bv8; function f(x: int): int; function g(x: int): [int]bv8;\n" +
-                           "axiom (forall x: int :: {f(x)} f(x) == 0 || g(x)[x] == 0bv8);\n" +
-                           "procedure Q(x: int); requires m[x] == 0bv8;\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
+    const string program = "var m: [int]string; function f(x: int): int; function g(x: int): [int]string;\n" +
+                           "axiom (forall x: int :: {f(x)} f(x) == 0 || g(x)[x] == \"\");\n" +
+                           "procedure Q(x: int); requires m[x] == \"\";\nimplementation Q(x: int) { assume f(x) == 0; assert f(x) == 0; }";
     var losses = Lowering(program).Losses;
-    Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the map type [int]bv8"));
+    Assert.Contains(losses, loss => loss.StartsWith("an axiom at input.bpl(2,") && loss.Contains("the map type [int]string"));
     Assert.Contains(losses, loss => loss.StartsWith("an assumption at input.bpl(3,") && loss.Contains("the global variable m"));
     await Agree(program, VerificationOutcome.Verified);
   }

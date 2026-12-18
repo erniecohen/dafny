@@ -83,8 +83,8 @@ it follows ([P5](https://github.com/erniecohen/dafny/issues/122)).
 ## The fragment
 
 The slice models variables of the *modeled sorts*: parameters, outputs and locals. The
-modeled sorts are `int`, `bool`, `real`, every Boogie type constructor without arguments,
-after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
+modeled sorts are `int`, `bool`, `real`, positive-width bitvectors, and every Boogie
+type constructor without arguments after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
 M1; see "Sorts" below), and every map type without type parameters over modeled sorts
 (M3; see "Maps" below). Polymorphic functions and axioms over types are specialized at
 the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
@@ -96,7 +96,7 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   below). Comments and Boogie's solver-scope hints
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
-  arithmetic and ordering ones over `int` and `real`); equality, `if then else` and `let` over
+  arithmetic and ordering ones over `int` and `real`); typed bitvector operations; equality, `if then else` and `let` over
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
@@ -150,8 +150,8 @@ obligation's program, whatever order the lowering meets it in.
 
 ### Sorts
 
-`int`, `bool` and `real` are B3's own. Every other modeled sort is a Boogie type constructor
-of arity zero, after synonyms are expanded, such as Dafny's `Ty`, `Box`, `ref`,
+`int`, `bool`, `real` and each positive-width bitvector sort are built in. A modeled
+nominal sort is a Boogie type constructor of arity zero, after synonyms are expanded, such as Dafny's `Ty`, `Box`, `ref`,
 `Field`, `char`, `DatatypeType`, `LayerType`, `Seq`, `Set`, `Map` or `HandleType`, and
 `ORDINAL`, a synonym of `Box`. Each becomes a B3 `type` of its own, declared when it is
 first used. Distinct constructors are distinct sorts. None is merged with `int` or
@@ -170,7 +170,7 @@ lowered text, and check that single-element axiom semantically.
 These types are not modeled, so any variable, symbol or check that mentions one is
 handled as below: a type constructor with arguments, a constructor with a `{:builtin}`
 interpretation, a Boogie `datatype`, a map type with type parameters or with an index
-or result that is not modeled, an undetermined type variable, and positive-width bitvectors.
+or result that is not modeled, an undetermined type variable, and raw Boogie `bv0`.
 
 Where the fragment cannot express something, the lowering only weakens what it
 assumes, and never what it checks:
@@ -265,9 +265,9 @@ encoding does (`Int2U(U2Int(t))` for an int at a `U` position); a value that sta
 type with a type variable at `int` or `bool` among its components is outside the
 fragment: the encoding reads that map in `U`, while the same map at the ground type,
 such as `[LayerType]int`, has its own sort here. So `AtLayer` at `int` is unsupported.
-The arguments encoding also casts between `real` and `U`. A type-variable position
-at `real`, including one inside a map signature, remains unsupported until B3
-models that cast.
+The arguments encoding also casts between `U` and concrete reals and bitvectors. A
+type-variable position at a real or bitvector sort, including one inside a map
+signature, remains unsupported until B3 models those casts.
 
 **Axioms over types.** Only an axiom's own top-level `forall<T>` may bind types; a
 quantifier over types anywhere else is outside the fragment, and an `exists<T>` is
@@ -706,12 +706,10 @@ What carries a rejected attribute is not modeled:
 - an implementation, its procedure, or a call (or a formal of the callee) makes the
   whole implementation unsupported.
 
-A function with a solver interpretation (`{:builtin}` or `{:bvbuiltin}`) is rejected
-this way. It is never lowered as uninterpreted, which would lose its meaning silently,
-and never as the identity, even with `{:identity}`. A builtin that occurs only in
-assumptions is dropped with them and recorded; one in a checked condition makes that
-check unsupported. Every builtin the census finds is a bitvector operation, so all of
-them wait for P7.
+The typed bitvector allowlist below interprets a `{:bvbuiltin}` on a function call.
+Other solver interpretations are unsupported. An unsupported builtin in a checked
+condition makes the check unsupported. When only an assumption uses it, B3 drops
+the assumption and records the reason.
 
 Ignoring an attribute can only make B3 check more than Boogie does. With
 `{:selective_checking}`, for example, Boogie assumes the assertions before
@@ -761,7 +759,7 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:timeLimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
 | `{:rlimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
 | `{:builtin}` | rejected | a symbol with a solver interpretation that the lowering does not model |
-| `{:bvbuiltin}` | rejected | a bitvector symbol with a solver interpretation that the lowering does not model |
+| `{:bvbuiltin}` | checked on function calls | the typed allowlist under “Bitvectors” interprets it at a matching signature |
 | `{:ignore}` | rejected | its effect on what Boogie includes is not modeled |
 | `{:assumption}` | rejected | an assumption variable, whose treatment is not modeled |
 | `{:assumption_variable_initialization}` | rejected | initializes an assumption variable |
@@ -792,32 +790,56 @@ ordinary obligations. No theory axiom or assumed side condition is introduced.
 
 #### Bitvectors
 
-Dafny emits positive-width literals, typed `{:bvbuiltin}` functions for arithmetic,
-bitwise operations, unsigned comparisons and shifts, and Boogie extract and
-concat expressions for narrowing and widening. Positive-width sorts and literals
-are unsupported, the builtin declarations are rejected, and there is no extract
-or concat lowering. Conversions use indexed `int2bv` and an unsigned-`bv2int`
-wrapper with an emitted range/equality axiom. They still need typed handling of
-both the builtin and its source definition context. Positive-width rotations
-use Z3's extended operations at power-of-two widths and Dafny's inline shift
-definitions at other widths. Support for the former requires a reviewed portable
-encoding or an explicit capability restriction.
+P7 milestone 2 gives each positive width its own B3 sort `@bvN` and SMT
+`(_ BitVec N)`. Its correspondence uses the same pinned Boogie sources as the
+real encoding. `Boogie2VCExpr` preserves each literal's magnitude and width and
+the extract and concat operands. The linearizer prints the literal bits in hex
+or binary, converts the exclusive extract end to an inclusive high bit, and
+prints concat with its high operand first.
 
-`Bv0` expands to Dafny's prelude synonym `int`. Its literals are Boogie integer
-zero and its operations have explicit inline zero or boolean bodies. B3 lowers
-those terms through the ordinary integer and function-definition paths. It
-continues to reject a raw Boogie bitvector type of width zero, so no SMT BV0
-is emitted.
+| Boogie input | B3 and SMT representation |
+| --- | --- |
+| `BvConst` with magnitude `v` and width `N` | `@bv_literal[N, v]()` emits `(_ bvV N)` for the exact nonnegative magnitude. The checker requires that the magnitude fit the width. |
+| `x[end:start]`, or the typed `(_ extract high low)` builtin used inside Dafny's lambdas | `@extract[high, low](x)` emits `((_ extract high low) x)`. For a node, `high = end - 1`. The bits run from `low` through `high` inclusive. |
+| `high ++ low`, or the typed `concat` builtin | `@concat(high, low)` emits SMT `concat`. The result width is the sum of the operand widths. |
+| `bvnot`; `bvand`, `bvor`, `bvxor`; `bvadd`, `bvsub`, `bvmul`, `bvudiv`, `bvurem`; `bvshl`, `bvlshr` | The corresponding SMT operator with the same positive width on every operand and the result. Overflow wraps modulo `2^N` at width `N`. A logical shift by a count at least the width returns zero. |
+| `bvult`, `bvule`, `bvugt`, `bvuge` | The corresponding unsigned SMT comparison, with two operands of the same positive width and a Boolean result. |
+| Indexed `int2bv`, and `bv2int` | B3 emits the standard SMT-LIB operators `(_ int_to_bv N)` and `ubv_to_int`. Under the pinned Z3 they agree with Boogie's spellings: the residue modulo `2^N`, and the unsigned natural value, respectively. The emitted Dafny wrapper remains a separate function, with its existing triggered range and equality axiom handled by the ordinary axiom path. |
+| `ext_rotate_left`, `ext_rotate_right` | At power-of-two widths, B3 reduces the unsigned count modulo the width and combines two opposite logical shifts by OR. A raw use at another width is unsupported. Dafny already emits a body with two shifts for those widths. |
+
+The allowlist checks the attribute and both the declared and call-site sorts.
+Additional rejected attributes, unexpected arities, unknown operators and
+mismatched signatures fail closed. The worker also checks the signatures before
+producing solver expressions. Other shifts, signed operators and indexed
+builtins are outside the allowlist.
+
+For the portable rotate encoding, let `r = n mod N`. Both `r` and `N - r` fit a
+word of width `N`. When `r > 0`, the two shifts place disjoint pieces of the word
+at the destination bit positions, wrapping bits past the end. When `r == 0`,
+one shift retains the word and the other shifts by `N`, producing zero. This
+implements the same total operation at the widths where Dafny emits the
+extended Z3 builtin. See [the native rotation fix](../bitvector-rotation-soundness.md)
+for the reason those builtins are restricted to power-of-two widths.
+
+Dafny's shift, divisor, conversion and rotation checks remain ordinary
+obligations. The SMT operations are total and add no assumptions about their
+operands. The arithmetic operators and the unsigned conversion wrapper are
+interpreted as in a model of the pinned encoding. B3 adds no theory axiom.
+
+`Bv0` expands to Dafny's prelude synonym `int`. Its literals are integer zero
+and its operations have inline zero or Boolean bodies. They lower through the
+existing integer and function-definition paths. B3 rejects a raw Boogie
+bitvector type of width zero, so no SMT BV0 is emitted.
 
 ### Reasons and losses
 
 A condition that cannot be lowered says why, naming the first construct the fragment
 lacks: a global variable of a sort that is not modeled, an unmodeled type, an undetermined type variable, a rejected
 attribute, or an expression or operator the lowering does not know (a read of a
-polymorphic map, a lambda, a bitvector literal, a quantifier over types outside a
+polymorphic map, an unsupported lambda, a malformed bitvector expression, a quantifier over types outside a
 top-level axiom). An unsupported check reports
 it, as in `its condition is outside the supported fragment: the global variable r: the
-type bv8, which is not modeled`.
+type bv0, which is not modeled`.
 
 Each obligation's lowering also records every assumption, axiom and function
 definition it leaves out, with its place and that reason
@@ -1016,8 +1038,8 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - Each obligation is one worker process: correct, but slow for large methods.
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
-- Polymorphic maps and procedures, backward `goto`, real carrier casts and
-  positive-width bitvector theories remain outside the fragment.
+- Polymorphic maps and procedures, backward `goto`, and carrier casts for concrete
+  reals and bitvectors remain outside the fragment.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
