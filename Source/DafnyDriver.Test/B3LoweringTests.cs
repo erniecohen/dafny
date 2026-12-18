@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using DafnyB3;
 using DafnyB3.Backend;
@@ -1737,6 +1738,159 @@ public class B3LoweringTests {
     Assert.Equal($"the implementation contains a loop, and {why}", lowering.Unsupported);
   }
 
+  private const string VisibilityDefinitions = """
+    function f(x: int): int uses {
+      hideable axiom (forall x: int :: { f(x) } f(x) == 42);
+    }
+    function g(x: int): int uses {
+      hideable axiom (forall x: int :: { g(x) } g(x) == 72);
+    }
+    revealed function prelude(x: int): int uses {
+      hideable axiom (forall x: int :: { prelude(x) } prelude(x) == 1);
+    }
+    function contract(x: int): int uses {
+      axiom (forall x: int :: { contract(x) } contract(x) == 2);
+    }
+    """;
+
+  [Theory]
+  [InlineData("assert f(0) == 42; hide f; assert f(0) == 42; assert f(1) == 42;", true, true, false)]
+  [InlineData("hide *; reveal f; assert f(0) == 42; assert g(0) == 72;", true, false)]
+  [InlineData("hide *; reveal f; hide f; assert f(0) == 42; reveal *; assert g(0) == 72;", false, true)]
+  [InlineData("hide f; hide *; assert f(0) == 42; reveal f; reveal *; assert f(1) == 42;", false, true)]
+  [InlineData("hide f; reveal f; assert f(0) == 42; assert false;", true, false)]
+  [InlineData("hide *; assert prelude(0) == 1; assert contract(0) == 2; assert false;", true, true, false)]
+  [InlineData("hide *; push; reveal f; push; hide f; assert f(0) == 42; pop; assert f(1) == 42; pop; assert f(2) == 42;", false, true, false)]
+  [InlineData("hide *; if (*) { push; reveal f; assert f(0) == 42; pop; } else { assert f(1) == 42; } assert f(2) == 42;", true, false, false)]
+  [InlineData("hide *; if (*) { reveal f; } else { reveal f; } assert f(1) == 42;", true)]
+  [InlineData("hide *; if (false) { reveal f; } assert f(1) == 42;", false)]
+  [InlineData("hide *; if (*) { reveal f; return; } else { assert f(1) == 42; } assert f(2) == 42;", false, false)]
+  [InlineData("if (*) { return; } else { hide *; } assert f(2) == 42;", false)]
+  [InlineData("hide *; if (*) { reveal f; } else { return; } assert f(1) == 42;", true)]
+  public async Task VisibilityMasks(string body, params bool[] proved) {
+    await CheckVisibility(VisibilityDefinitions + "\nprocedure P() { " + body + " }", proved);
+  }
+
+  [Theory]
+  [InlineData("function f(x: int): int; hideable axiom (forall x: int :: { f(x) } f(x) == 42);",
+    "hide *; assert f(0) == 42;", false)]
+  [InlineData("function {:identity} f(x: int): int uses { hideable axiom (forall x: int :: { f(x) } f(x) == x); }",
+    "assert f(0) == 0; hide *; assert f(1) == 1;", true, false)]
+  [InlineData("function f(x: int): int { 42 }",
+    "hide *; assert f(0) == 42; assert false;", true, false)]
+  [InlineData("const c: int uses { hideable axiom c == 42; }",
+    "hide *; assert c == 42; assert false;", true, false)]
+  [InlineData("function f(x: int): int; function g(x: int): int; hideable axiom (forall x: int :: { f(x), g(x) } f(x) == g(x));",
+    "hide *; reveal f; assert f(0) == g(0); reveal g; assert f(1) == g(1); assert false;", false, true, false)]
+  [InlineData("function f(x: int): int; hideable axiom {:include_dep} f(0) == 42;",
+    "if (*) { assert f(0) == 42; return; } hide *; assert f(0) == 42;", true, false)]
+  [InlineData("function f(x: int): int; hideable axiom {:keep} f(0) == 42;",
+    "hide *; assert f(0) == 42; assert false;", true, false)]
+  [InlineData("function f(): int; hideable axiom f() == 42;",
+    "assert f() == 42;", false)]
+  [InlineData("function f<T>(x: T): T uses { hideable axiom (forall<T> x: T :: { f(x) } f(x) == x); }",
+    "assert f(0) == 0; hide f; assert f(true);", true, false)]
+  [InlineData("function f(): int; function g(): int uses { hideable axiom f() == 42; }",
+    "hide f; assert f() == 42; assume g() > 0; assert false;", false, false)]
+  [InlineData("function f(): int; function g(): int uses { hideable axiom f() == 42; }",
+    "hide f; if (*) { assume g() > 0; return; } else { assert f() == 42; }", false)]
+  [InlineData("function f(): int; function g(): int uses { hideable axiom f() == 42; }",
+    "hide f; if (*) { assume g() > 0; } assert f() == 42; assert false;", true, false)]
+  [InlineData("function f(): int; function g(): int uses { hideable axiom f() == 42; }",
+    "hide f; if (false) { assume g() > 0; } assert f() == 42;", false)]
+  [InlineData("function f(): int; function g(): int uses { hideable axiom f() == 42; }",
+    "hide f; if (!false) { } else { assume g() > 0; } assert f() == 42;", false)]
+  [InlineData("function g(): bool uses { hideable axiom g(); } function gate(): bool uses { axiom g() == gate(); }",
+    "hide gate; assert gate(); assert false;", true, false)]
+  public async Task VisibilityEdges(string declarations, string body, params bool[] proved) {
+    await CheckVisibility(declarations + "\nprocedure P() { " + body + " }", proved);
+  }
+
+  [Theory]
+  [InlineData("hide *; if (*) { reveal f; } assert f(0) == 42;", "joins branches", VerificationOutcome.Verified)]
+  [InlineData("hide *; if (*) { reveal f; push; hide f; } else { push; } pop; assert f(0) == 42;", "joins branches",
+    VerificationOutcome.Verified)]
+  [InlineData("hide *; if (*) { push; } assert f(0) == 42;", "joins branches", null)]
+  [InlineData("hide *; pop; assert f(0) == 42;", "pops the root", null)]
+  [InlineData("hide *; while (*) { } assert f(0) == 42;", "with a loop", VerificationOutcome.Failed)]
+  [InlineData("hide *; goto L; L: assert f(0) == 42;", "with goto", VerificationOutcome.Failed)]
+  public async Task VisibilityUnsupported(string body, string reason, VerificationOutcome? native) {
+    var text = VisibilityDefinitions + "\nprocedure P() { " + body + " }";
+    // Mismatched stack heights and popping the root violate the pruner's input discipline.
+    if (native.HasValue) {
+      Assert.Equal(native.Value, await Native(text, "/prune:1", "/vcsSplitOnEveryAssert"));
+    }
+    var result = await Verify(text, true);
+    Assert.Contains(reason, result.Unsupported);
+  }
+
+  [Fact]
+  public async Task VisibilityUnsupportedWithoutPruning() {
+    var program = VisibilityDefinitions + "\nprocedure P() { hide *; assert f(0) == 42; }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program, "/prune:0"));
+    Assert.Contains("pruning disabled", (await Verify(program, true, prune: false)).Unsupported);
+  }
+
+  [Fact]
+  public async Task VisibilityUnsupportedWithoutInfeasibleEdgePruning() {
+    const string text = """
+      function f(): int;
+      function g(): int uses { hideable axiom f() == 42; }
+      procedure P() {
+        hide f;
+        if (false) { assume g() > 0; }
+        assert f() == 42;
+      }
+      """;
+    Assert.Equal(VerificationOutcome.Verified,
+      await Native(text, "/prune:1", "/noPruneInfeasibleEdges", "/vcsSplitOnEveryAssert"));
+    Assert.Contains("infeasible-edge pruning disabled",
+      (await Verify(text, true, pruneInfeasibleEdges: false)).Unsupported);
+  }
+
+  [Fact]
+  public async Task VisibilityUnknownHiddenAttributeIsExplicit() {
+    const string text = "function {:hidden} f(x: int): int { x }\nprocedure P() { assert f(0) == 0; }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(text));
+    var obstacle = Assert.Single((await Verify(text)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obstacle.Outcome);
+    Assert.Contains("{:hidden}", obstacle.Reason);
+  }
+
+  [Fact]
+  public async Task VisibilityDoesNotInlineIdentityFromRejectedAxiom() {
+    const string text = """
+      function {:identity} f(x: int): int uses {
+        axiom {:hidden} (forall x: int :: { f(x) } f(x) == x);
+      }
+      procedure P() { assert f(0) == 0; }
+      """;
+    Assert.Equal(VerificationOutcome.Verified, await Native(text));
+    Assert.Equal(Outcome.Failed, Assert.Single((await Verify(text)).Obligations).Outcome);
+  }
+
+  [Fact]
+  public async Task VisibilityIsolatedAcrossInterleavedQueries() {
+    const string declaration = "function f(): int uses { hideable axiom f() == 42; }";
+    var restricted = declaration + "\nprocedure P() { if (*) { assert f() == 42; return; } hide *; assert f() == 42; }";
+    var permissive = declaration + "\nprocedure P() { hide *; reveal f; assert f() == 42; }";
+    await Task.WhenAll(CheckVisibility(restricted, [true, false]), CheckVisibility(permissive, [true]));
+    Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(restricted)).Obligations.Select(o => o.Outcome));
+  }
+
+  private static async Task CheckVisibility(string text, bool[] proved) {
+    var expected = proved.All(value => value) ? VerificationOutcome.Verified : VerificationOutcome.Failed;
+    var nativeFailures = new ConcurrentBag<(int Line, int Column)>();
+    Assert.Equal(expected, await Native(text, error => nativeFailures.Add((error.Tok.line, error.Tok.col)),
+      "/prune:1", "/vcsSplitOnEveryAssert"));
+    var result = await Verify(text);
+    Assert.Equal(proved, result.Obligations.Select(obligation => obligation.Outcome == Outcome.Proved));
+    Assert.All(result.Obligations, obligation =>
+      Assert.Contains(obligation.Outcome, new[] { Outcome.Proved, Outcome.Failed, Outcome.Unknown }));
+    Assert.Equal(result.Obligations.Where(o => o.Outcome != Outcome.Proved)
+      .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray(), nativeFailures.Order().ToArray());
+  }
+
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {
     Assert.Equal(expected, await Native(text));
@@ -1747,11 +1901,15 @@ public class B3LoweringTests {
   /// What native Boogie concludes about the program's one implementation, with its default options but Dafny's
   /// type encoding, the pinned Z3, and the program prepared as Dafny's native route prepares it.
   /// </summary>
-  private static async Task<VerificationOutcome> Native(string text) {
+  private static Task<VerificationOutcome> Native(string text, params string[] arguments) =>
+    Native(text, null, arguments);
+
+  private static async Task<VerificationOutcome> Native(string text, VCGeneration.ErrorReporterDelegate? report,
+    params string[] arguments) {
     var options = new Bpl.CommandLineOptions(TextWriter.Null, new Bpl.ConsolePrinter());
     // Dafny's own type encoding (see ThePinnedTypeEncodingIsArguments), not Boogie's default, whose maps are
     // extensional arrays.
-    Assert.True(options.Parse([$"/proverOpt:PROVER_PATH={Z3}", "/typeEncoding:a"]));
+    Assert.True(options.Parse([$"/proverOpt:PROVER_PATH={Z3}", "/typeEncoding:a", .. arguments]));
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Wildcard(program);
     using var engine = Bpl.ExecutionEngine.CreateWithoutSharedCache(options);
@@ -1763,7 +1921,7 @@ public class B3LoweringTests {
     engine.Inline(program);
     var statistics = new Bpl.PipelineStatistics();
     Assert.Equal(Bpl.PipelineOutcome.VerificationCompleted,
-      await engine.InferAndVerify(TextWriter.Null, program, statistics, "native"));
+      await engine.InferAndVerify(TextWriter.Null, program, statistics, "native", report));
     return statistics switch {
       { ErrorCount: > 0 } => VerificationOutcome.Failed,
       { VerifiedCount: 1, InconclusiveCount: 0, TimeoutCount: 0, OutOfResourceCount: 0, OutOfMemoryCount: 0,
@@ -1773,9 +1931,11 @@ public class B3LoweringTests {
   }
 
   private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false,
-    bool freeVarLambdaLifting = false) {
+    bool freeVarLambdaLifting = false, bool prune = true, bool pruneInfeasibleEdges = true) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) {
-      FreeVarLambdaLifting = freeVarLambdaLifting
+      FreeVarLambdaLifting = freeVarLambdaLifting,
+      Prune = prune,
+      PruneInfeasibleEdges = pruneInfeasibleEdges
     };
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Wildcard(program);

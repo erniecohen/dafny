@@ -311,7 +311,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
     var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
-      NonstandardLoops(options));
+      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);

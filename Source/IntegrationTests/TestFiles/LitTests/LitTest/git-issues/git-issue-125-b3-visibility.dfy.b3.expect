@@ -1,0 +1,6 @@
+git-issue-125-b3-visibility.dfy(13,2): Error: assertion might not hold
+git-issue-125-b3-visibility.dfy(22,2): Error: assertion might not hold
+git-issue-125-b3-visibility.dfy(26,2): Error: assertion might not hold
+git-issue-125-b3-visibility.dfy(33,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 4 errors

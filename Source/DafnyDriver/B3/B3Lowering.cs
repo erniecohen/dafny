@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -51,7 +52,7 @@ public sealed record B3LoweredObligation(string? Program, string? Unsupported, I
 /// - an assignment whose right-hand side cannot be lowered makes its target arbitrary;
 /// - a variable of any other type is not modeled, so nothing that mentions it can be lowered;
 /// - a check that cannot be lowered is reported unsupported, and never proved;
-/// - any other statement (other gotos, labeled breaks, hide/reveal, and the rest) makes the whole
+/// - any other statement (other gotos, labeled breaks, and the rest) makes the whole
 ///   implementation unsupported, and so does a loop under options that change how Boogie cuts loops, and a back edge
 ///   Boogie finds to a block that is not the head of a while.
 /// </summary>
@@ -67,6 +68,9 @@ public sealed class B3Lowering {
   private readonly HashSet<Variable> deadLocals;
   private readonly string? nonstandardLoops;
   private readonly B3LoopCuts? loopCuts;
+  private readonly B3HideableDependencies? hideableDependencies;
+  private readonly bool usesVisibilityCommands;
+  private readonly IReadOnlyList<B3Availability> availability = [];
 
   /// <summary>The labels some <c>goto</c> of the implementation names.</summary>
   private readonly HashSet<string> jumpTargets = [];
@@ -80,7 +84,7 @@ public sealed class B3Lowering {
   /// null. With a reason, an implementation with a loop is unsupported.
   /// </param>
   public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true,
-    string? nonstandardLoops = null) {
+    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true) {
     this.nonstandardLoops = nonstandardLoops;
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
@@ -108,10 +112,27 @@ public sealed class B3Lowering {
       return;
     }
     jumpTargets = JumpTargets(implementation.StructuredStmts);
+    usesVisibilityCommands = implementation.Blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));
+    if (usesVisibilityCommands) {
+      if (!prune) {
+        Unsupported = "the implementation uses hide/reveal with Boogie's pruning disabled";
+        return;
+      }
+      if (!pruneInfeasibleEdges) {
+        Unsupported = "the implementation uses hide/reveal with Boogie's infeasible-edge pruning disabled";
+        return;
+      }
+      if (jumpTargets.Count != 0) {
+        Unsupported = "the implementation combines hide/reveal with goto";
+        return;
+      }
+    }
+    hideableDependencies = prune && axioms.Any(axiom => axiom.CanHide) ? B3HideableDependencies.For(program) : null;
     try {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
       Obligations = emitter.Collected;
+      availability = emitter.Masks;
     } catch (UnsupportedException unsupported) {
       Unsupported = unsupported.Message;
     }
@@ -168,7 +189,11 @@ public sealed class B3Lowering {
       throw new InvalidOperationException($"Obligation {index} was not emitted");
     }
     var text = new StringBuilder();
-    var included = emitter.Symbols.IncludeAxioms(axioms);
+    // The worker receives just this obligation's program and starts a fresh solver for it.
+    var available = usesVisibilityCommands
+      ? hideableDependencies?.Reachable(emitter.TargetRoots, availability[index])
+      : null;
+    var included = emitter.Symbols.IncludeAxioms(axioms, hideableDependencies, available);
     // Specialization that does not reach a fixpoint within the bounds is never truncated.
     if (emitter.Symbols.Overflow is { } overflow) {
       return new B3LoweredObligation(null, overflow, emitter.Symbols.Losses);
@@ -198,7 +223,8 @@ public sealed class B3Lowering {
         continue;
       }
       if (Bare(function.Body) is IdentifierExpr { Decl: { } formal } && formal == function.InParams[0] ||
-          axioms.Any(axiom => StatesIdentity(axiom.Expr, function))) {
+          axioms.Any(axiom => !axiom.CanHide && B3Attributes.Rejection(axiom.Attributes) == null &&
+                              StatesIdentity(axiom.Expr, function))) {
         result.Add(function);
       }
     }
@@ -629,7 +655,8 @@ public sealed class B3Lowering {
     /// every function and constant of one of them is in use, as only then can the solver instantiate it; and
     /// any other axiom, or one marked <c>{:include_dep}</c>, when it mentions a symbol in use.
     /// </summary>
-    public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates) {
+    public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates, B3HideableDependencies? dependencies,
+      IReadOnlySet<Axiom>? available) {
       var included = new List<string>();
       var done = new HashSet<Axiom>();
       var polymorphic = new HashSet<Axiom>();
@@ -639,7 +666,10 @@ public sealed class B3Lowering {
         foreach (var axiom in candidates) {
           if (Overflow != null) { return included; }
           if (done.Contains(axiom)) { continue; }
-          if (!Relevant(axiom)) { continue; }
+          var relevant = axiom.CanHide && dependencies != null
+            ? available?.Contains(axiom) ?? dependencies.AvailableWithoutHiding(axiom, used)
+            : Relevant(axiom);
+          if (!relevant) { continue; }
           if (B3Attributes.Rejection(axiom.Attributes) is { } rejected) {
             done.Add(axiom);
             Lose("an axiom", axiom.tok, $"it carries {rejected}");
@@ -1334,6 +1364,7 @@ public sealed class B3Lowering {
   private sealed class Emitter(B3Lowering owner, int target) {
     public readonly Symbols Symbols = new(owner.identities, owner.lambdaTemplates);
     public readonly List<B3Obligation> Collected = [];
+    public readonly List<B3Availability> Masks = [];
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }
     public readonly StringBuilder Body = new();
@@ -1348,6 +1379,10 @@ public sealed class B3Lowering {
     private int site;
     private int temporaries;
     private int indent = 1;
+    private ImmutableStack<B3Availability> revealScopes = ImmutableStack.Create(B3Availability.AllRevealed);
+    private ImmutableHashSet<Declaration> visibilityRoots = [];
+    public IReadOnlySet<Declaration> TargetRoots { get; private set; } = ImmutableHashSet<Declaration>.Empty;
+    private bool TracksVisibility => target < 0 && owner.usesVisibilityCommands;
 
     /// <summary>The enclosing loops, innermost on top: each one's B3 label, and whether a break out of it was emitted.</summary>
     private readonly Stack<LoopFrame> loops = new();
@@ -1382,6 +1417,9 @@ public sealed class B3Lowering {
       IReadOnlyDictionary<Variable, string>? old = null) {
       var lowering = new ExprLowering(Symbols, environment ?? variables, old: old ?? entryOld);
       var lowered = lowering.Lower(expr);
+      if (owner.usesVisibilityCommands && target >= 0 && !TargetEmitted && lowered != null) {
+        visibilityRoots = visibilityRoots.Union(SymbolCollector.Collect(expr));
+      }
       why = lowering.Failure;
       return lowered;
     }
@@ -1486,10 +1524,14 @@ public sealed class B3Lowering {
     private void Site(B3ObligationKind kind, Absy command, Absy? clause, Expr condition,
       Dictionary<Variable, string> environment, bool assumeAfter, QKeyValue? attributes) {
       var index = site++;
-      if (target < 0) { Collected.Add(new B3Obligation(index, kind, command, clause)); }
+      if (target < 0) {
+        Collected.Add(new B3Obligation(index, kind, command, clause));
+        Masks.Add(revealScopes.Peek());
+      }
       var why = B3Attributes.Rejection(attributes) is { } rejected ? $"it carries {rejected}" : null;
       var lowered = why == null ? Lower(condition, environment, out why) : null;
       if (index == target) {
+        TargetRoots = visibilityRoots;
         TargetEmitted = true;
         if (lowered == null) {
           TargetUnsupported = $"its condition is outside the supported fragment: {why}";
@@ -1610,19 +1652,39 @@ public sealed class B3Lowering {
       // Dafny's well-formedness checks leave many ifs whose branches hold nothing but comments. Such an if changes
       // nothing (assume guard, or assume its negation), and B3 would explore the rest of the program once per
       // branch, so it is left out.
-      if (ifCmd.ElseIf == null && IsEmpty(ifCmd.Thn) && (ifCmd.ElseBlock == null || IsEmpty(ifCmd.ElseBlock))) {
+      if (!TracksVisibility && ifCmd.ElseIf == null && IsEmpty(ifCmd.Thn) &&
+          (ifCmd.ElseBlock == null || IsEmpty(ifCmd.ElseBlock))) {
         return true;
       }
       var guard = ifCmd.Guard == null ? null : Lower(ifCmd.Guard);
       // An unknown or unlowerable guard is a nondeterministic choice: both branches stay possible.
       Line(guard == null ? "choose {" : $"if {guard} {{");
       indent++;
+      var incomingScopes = revealScopes;
+      var incomingRoots = visibilityRoots;
       var thenFalls = Statements(ifCmd.Thn);
+      var thenScopes = revealScopes;
+      var thenRoots = visibilityRoots;
+      revealScopes = incomingScopes;
+      visibilityRoots = incomingRoots;
       indent--;
       Line(guard == null ? "} or {" : "} else {");
       indent++;
       var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)
         : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);
+      if (owner.usesVisibilityCommands && ifCmd.Guard is { } sourceGuard) {
+        // Boogie's structured translation prefixes each arm with an assume. Its infeasible-edge pass
+        // cuts the outgoing edges of a block with a literal false predicate.
+        thenFalls = thenFalls && sourceGuard is not LiteralExpr { IsFalse: true };
+        elseFalls = elseFalls && Expr.Not(sourceGuard) is not LiteralExpr { IsFalse: true };
+      }
+      if (TracksVisibility && thenFalls && elseFalls &&
+          (thenScopes.Count() != revealScopes.Count() ||
+           !thenScopes.Zip(revealScopes).All(pair => pair.First.SameAs(pair.Second)))) {
+        throw new UnsupportedException("the implementation joins branches with different hide/reveal scopes");
+      }
+      if (thenFalls) { revealScopes = thenScopes; }
+      if (thenFalls) { visibilityRoots = elseFalls ? thenRoots.Union(visibilityRoots) : thenRoots; }
       indent--;
       Line("}");
       return thenFalls || elseFalls;
@@ -1640,6 +1702,9 @@ public sealed class B3Lowering {
     /// choices open. A break leaves through the loop's label. Returns whether control can continue after the loop.
     /// </summary>
     private bool While(WhileCmd loop) {
+      if (TracksVisibility) {
+        throw new UnsupportedException("the implementation combines hide/reveal with a loop");
+      }
       if (owner.nonstandardLoops is { } why) {
         throw new UnsupportedException($"the implementation contains a loop, and {why}");
       }
@@ -1713,8 +1778,22 @@ public sealed class B3Lowering {
     private void Command(Cmd command) {
       switch (command) {
         case CommentCmd:
-        case ChangeScope:
-          // A comment, or a hint that opens or closes a solver scope: neither changes the state.
+          break;
+        case ChangeScope scope when TracksVisibility:
+          if (scope.Mode == ChangeScope.Modes.Push) {
+            revealScopes = revealScopes.Push(revealScopes.Peek());
+          } else {
+            if (revealScopes.Pop().IsEmpty) {
+              throw new UnsupportedException("the implementation pops the root hide/reveal scope");
+            }
+            revealScopes = revealScopes.Pop();
+          }
+          break;
+        case HideRevealCmd visibility when TracksVisibility:
+          revealScopes = revealScopes.Pop().Push(revealScopes.Peek().Apply(visibility));
+          break;
+        case ChangeScope or HideRevealCmd:
+          // Scope and visibility affect axiom availability at checks, so they emit no B3 statement.
           break;
         case AssertCmd assert:
           Site(B3ObligationKind.Assertion, assert, null, assert.Expr, variables, true, assert.Attributes);
