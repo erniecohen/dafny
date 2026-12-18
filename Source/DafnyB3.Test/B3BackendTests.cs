@@ -381,31 +381,38 @@ public class B3BackendTests {
   [Fact]
   public async Task AnUnsupportedConstructIsExplicitNonSuccess() {
     const string source = """
-      method Jump(n: nat) returns (s: int) {
+      method Hide(n: nat) returns (s: int) {
         s := 0;
-        label L: { if n == 0 { break L; } s := 1; }
+        hide *;
+        s := 1;
       }
       class C { var f: int }
       method Heap(c: C) modifies c ensures c.f == 1 { c.f := 1; }
+      method Jump(n: nat) returns (s: int) ensures n == 0 ==> s == 0 {
+        s := 0;
+        label L: { if n == 0 { break L; } s := 1; }
+      }
       """;
     var native = await Verify(source, null);
     Assert.Equal(0, native.ExitCode);
-    // Jump, and Heap's well-formedness and correctness: three implementations.
-    Assert.EndsWith("3 verified, 0 errors", native.Output.Trim());
+    // Hide, Jump, and Heap's well-formedness and correctness: four implementations.
+    Assert.EndsWith("4 verified, 0 errors", native.Output.Trim());
     var run = await Verify(source, "b3");
     Assert.NotEqual(0, run.ExitCode);
-    // A break out of a labeled statement is a goto, outside the fragment since loops are lowered (P6).
-    Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Jump (correctness): the implementation contains a GotoCmd", run.Output);
+    // Hiding is outside the fragment.
+    Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Hide (correctness): the implementation contains a HideRevealCmd", run.Output);
+    // A break out of a labeled statement is a goto, lowered since P6 M2.
+    Assert.DoesNotContain("support Jump", run.Output);
     // The heap is a global variable of a modeled sort, [ref][Field]Box, so since P5 the postcondition, which reads it
     // after the update, is lowered and proved.
-    Assert.DoesNotContain("input.dfy(6,46)", run.Output);
+    Assert.DoesNotContain("input.dfy(7,46)", run.Output);
     // $Is is specialized at ref, so the where clause that makes c non-null is kept and the null checks verify.
     Assert.DoesNotContain("target object might be null", run.Output);
     // The modifies frame is a lambda that reads the heap; since P5 M2 it captures the heap where it is evaluated, so
     // the frame check is proved.
     Assert.DoesNotContain("modifies clause", run.Output);
-    // Heap's well-formedness and correctness verify; Jump is unsupported.
-    Assert.EndsWith("2 verified, 0 errors, 1 solver exceptions", run.Output.Trim());
+    // Heap's well-formedness and correctness, and Jump, verify; Hide is unsupported.
+    Assert.EndsWith("3 verified, 0 errors, 1 solver exceptions", run.Output.Trim());
   }
 
   /// <summary>
@@ -424,7 +431,7 @@ public class B3BackendTests {
     var procedures = await Verify(Provable, "b3", ["--boogie", "-proc:*Max*"]);
     Assert.EndsWith("1 verified, 0 errors", procedures.Output.Trim());
     // Three implementations, natively one verified and two errors: one verdict each.
-    const string mixed = FalsePostcondition + "\nmethod Jump(n: nat) { label L: { if n == 0 { break L; } assert n > 0; } }\nmethod Ok() ensures 1 > 0 {}\n";
+    const string mixed = FalsePostcondition + "\nmethod Hide(n: nat) { hide *; assert n >= 0; }\nmethod Ok() ensures 1 > 0 {}\n";
     Assert.EndsWith("2 verified, 1 error", (await Verify(mixed, null)).Output.Trim());
     Assert.EndsWith("1 verified, 1 error, 1 solver exceptions", (await Verify(mixed, "b3")).Output.Trim());
   }
