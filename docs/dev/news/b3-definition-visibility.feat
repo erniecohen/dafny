@@ -1,0 +1,1 @@
+The experimental B3 backend now supports scoped function hiding and revealing in acyclic bodies with matching visibility at branch joins. It checks each obligation with its own axiom context.

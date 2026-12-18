@@ -384,6 +384,7 @@ public class B3BackendTests {
       method Hide(n: nat) returns (s: int) {
         s := 0;
         hide *;
+        while false {}
         s := 1;
       }
       class C { var f: int }
@@ -399,13 +400,12 @@ public class B3BackendTests {
     Assert.EndsWith("4 verified, 0 errors", native.Output.Trim());
     var run = await Verify(source, "b3");
     Assert.NotEqual(0, run.ExitCode);
-    // Hiding is outside the fragment.
-    Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Hide (correctness): the implementation contains a HideRevealCmd", run.Output);
+    Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Hide (correctness): the implementation combines hide/reveal with a loop", run.Output);
     // A break out of a labeled statement is a goto, lowered since P6 M2.
     Assert.DoesNotContain("support Jump", run.Output);
     // The heap is a global variable of a modeled sort, [ref][Field]Box, so since P5 the postcondition, which reads it
     // after the update, is lowered and proved.
-    Assert.DoesNotContain("input.dfy(7,46)", run.Output);
+    Assert.DoesNotContain("input.dfy(8,46)", run.Output);
     // $Is is specialized at ref, so the where clause that makes c non-null is kept and the null checks verify.
     Assert.DoesNotContain("target object might be null", run.Output);
     // The modifies frame is a lambda that reads the heap; since P5 M2 it captures the heap where it is evaluated, so
@@ -431,7 +431,7 @@ public class B3BackendTests {
     var procedures = await Verify(Provable, "b3", ["--boogie", "-proc:*Max*"]);
     Assert.EndsWith("1 verified, 0 errors", procedures.Output.Trim());
     // Three implementations, natively one verified and two errors: one verdict each.
-    const string mixed = FalsePostcondition + "\nmethod Hide(n: nat) { hide *; assert n >= 0; }\nmethod Ok() ensures 1 > 0 {}\n";
+    const string mixed = FalsePostcondition + "\nmethod Hide(n: nat) { hide *; while false {} assert n >= 0; }\nmethod Ok() ensures 1 > 0 {}\n";
     Assert.EndsWith("2 verified, 1 error", (await Verify(mixed, null)).Output.Trim());
     Assert.EndsWith("1 verified, 1 error, 1 solver exceptions", (await Verify(mixed, "b3")).Output.Trim());
   }

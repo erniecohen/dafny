@@ -26,6 +26,7 @@ N = 'Source/DafnyDriver/B3/B3Names.cs'
 A = 'Source/DafnyDriver/B3/B3Attributes.cs'
 C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
 V = 'Source/DafnyDriver/B3/B3BitVectors.cs'
+H = 'Source/DafnyDriver/B3/B3Availability.cs'
 D = 'ThirdParty/B3/src/'
 M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
@@ -47,9 +48,52 @@ M = [
    '      var elseFalls = true;'),
   ('identity-unproven', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&',
    'return call.Args.Count == 1 &&'),
-  ('identity-any-axiom', L, 'axioms.Any(axiom => StatesIdentity(axiom.Expr, function))',
-   'axioms.Any(axiom => axiom.Expr.ToString().Contains(function.Name))'),
+  ('identity-any-axiom', L, 'StatesIdentity(axiom.Expr, function)))',
+   'axiom.Expr.ToString().Contains(function.Name)))'),
   ('identity-never', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&', 'return false &&'),
+  # P8: availability and scope.
+  ('visibility-commands-ignored', L, 'usesVisibilityCommands = implementation.Blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));',
+   'usesVisibilityCommands = false;'),
+  ('visibility-mask-discarded', L, 'Reachable(emitter.TargetRoots, availability[index])',
+   'Reachable(emitter.TargetRoots, B3Availability.AllRevealed)'),
+  ('visibility-mask-reused', L, 'Reachable(emitter.TargetRoots, availability[index])',
+   'Reachable(emitter.TargetRoots, availability[0])'),
+  ('visibility-mask-captured-on-entry', L, 'Masks.Add(revealScopes.Peek());', 'Masks.Add(B3Availability.AllRevealed);'),
+  ('visibility-hideable-identity-inlined', L, '!axiom.CanHide && B3Attributes.Rejection(axiom.Attributes)', 'B3Attributes.Rejection(axiom.Attributes)'),
+  ('visibility-rejected-identity-inlined', L, '&& B3Attributes.Rejection(axiom.Attributes) == null &&', '&&'),
+  ('visibility-pruning-bypassed', B, 'NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);',
+   'NonstandardLoops(options), true, options.PruneInfeasibleEdges);'),
+  ('visibility-infeasible-pruning-bypassed', B, 'NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);',
+   'NonstandardLoops(options), options.Prune, true);'),
+  ('visibility-infeasible-nonpruning-accepted', L, 'if (!pruneInfeasibleEdges) {', 'if (false && !pruneInfeasibleEdges) {'),
+  ('visibility-follows-infeasible-then', L, 'thenFalls = thenFalls && sourceGuard is not LiteralExpr { IsFalse: true };', ''),
+  ('visibility-follows-infeasible-else', L, 'elseFalls = elseFalls && Expr.Not(sourceGuard) is not LiteralExpr { IsFalse: true };', ''),
+  ('visibility-nonpruning-accepted', L, 'if (!prune) {', 'if (false && !prune) {'),
+  ('visibility-goto-accepted', L, 'if (jumpTargets.Count != 0) {', 'if (false && jumpTargets.Count != 0) {'),
+  ('visibility-loop-accepted', L, 'if (TracksVisibility) {\n        throw new UnsupportedException("the implementation combines hide/reveal with a loop");',
+   'if (false) {\n        throw new UnsupportedException("the implementation combines hide/reveal with a loop");'),
+  ('visibility-else-inherits-then', L, 'revealScopes = incomingScopes;', ''),
+  ('visibility-else-inherits-then-roots', L, 'visibilityRoots = incomingRoots;', ''),
+  ('visibility-target-loses-prefix-roots', L, 'TargetRoots = visibilityRoots;', ''),
+  ('visibility-join-loses-then-roots', L, 'if (thenFalls) { visibilityRoots = elseFalls ? thenRoots.Union(visibilityRoots) : thenRoots; }', ''),
+  ('visibility-uses-suffix-roots', L, 'available?.Contains(axiom) ?? dependencies.AvailableWithoutHiding(axiom, used)',
+   'dependencies.AvailableWithoutHiding(axiom, used)'),
+  ('visibility-then-state-discarded', L, 'if (thenFalls) { revealScopes = thenScopes; }', ''),
+  ('visibility-join-ignored', L, 'if (TracksVisibility && thenFalls && elseFalls &&', 'if (false && TracksVisibility && thenFalls && elseFalls &&'),
+  ('visibility-join-ignores-outer-scopes', L, '!thenScopes.Zip(revealScopes).All(pair => pair.First.SameAs(pair.Second))',
+   '!thenScopes.Peek().SameAs(revealScopes.Peek())'),
+  ('visibility-empty-branch-skips-scopes', L, 'if (!TracksVisibility && ifCmd.ElseIf == null', 'if (ifCmd.ElseIf == null'),
+  ('visibility-root-pop-accepted', L, 'throw new UnsupportedException("the implementation pops the root hide/reveal scope");', 'break;'),
+  ('visibility-push-ignored', L, 'revealScopes = revealScopes.Push(revealScopes.Peek());', ''),
+  ('visibility-pop-ignored', L, 'revealScopes = revealScopes.Pop();', ''),
+  ('visibility-wildcard-keeps-exceptions', H, ': new B3Availability(reveal, []);', ': new B3Availability(reveal, Exceptions);'),
+  ('visibility-named-only-adds', H, 'reveal == RevealByDefault ? Exceptions.Remove(function) : Exceptions.Add(function)', 'Exceptions.Add(function)'),
+  ('visibility-always-revealed-dropped', H, 'function.AlwaysRevealed || RevealByDefault', 'RevealByDefault'),
+  ('visibility-hides-unhideable', H, 'child is not Axiom { CanHide: true }', 'child is not Axiom'),
+  ('visibility-hides-constant-edge', H, 'parent is not Function function ||', 'parent is Function function &&'),
+  ('visibility-ignores-keep-root', H, 'roots.Concat(keepRoots)', 'roots'),
+  ('visibility-follows-hidden-function-edge', H, 'mask.Reveals(function))', 'true)'),
+  ('visibility-follows-nonexistent-edges', L, '?? dependencies.AvailableWithoutHiding(axiom, used)', '?? Relevant(axiom)'),
   ('unsupported-impl-verified', B, '      if (Unsupported != null) { return VerificationOutcome.Unsupported; }', ''),
   ('undecided-obligation-ignored', B, 'if (Obligations.FirstOrDefault(o => o.Outcome != DafnyB3.Outcome.Proved) is { } first) {',
    'if (Obligations.FirstOrDefault(o => false) is { } first) {'),
@@ -471,6 +515,10 @@ def main():
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.AnUnexpressedValueLeavesItsTargetArbitrary')]
     if name.startswith('real-'):
       suites = REAL_LOWERING_TESTS if relative == L else REAL_WORKER_TESTS
+    if name.startswith('visibility-'):
+      suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
+    if name == 'identity-any-axiom':
+      suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -486,7 +534,8 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      if not build(suites, driver_only=name.startswith('bv-') and relative in (L, V)):
+      driver_only = name.startswith('visibility-') or name.startswith('bv-') and relative in (L, V)
+      if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:
         failed, errors = test(suites=suites)

@@ -93,8 +93,8 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   havoc, assume, assert, calls,
   `if` with or without a guard, `return`, `while` with its invariants and unlabeled
   `break`, and `goto` forward to a label of an enclosing statement list (P6; see "Loops"
-  below). Comments and Boogie's solver-scope hints
-  (`push`/`pop`) are dropped.
+  below). In acyclic bodies without jumps, `hide`, `reveal`, `push` and `pop` can
+  control axiom availability at a check. See "Definition visibility" below.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int` and `real`); typed bitvector operations; equality, `if then else` and `let` over
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
@@ -831,6 +831,80 @@ and its operations have inline zero or Boolean bodies. They lower through the
 existing integer and function-definition paths. B3 rejects a raw Boogie
 bitvector type of width zero, so no SMT BV0 is emitted.
 
+### Definition visibility
+
+Dafny uses ordinary Boogie function arguments and axioms for fuel and reveal
+permissions. Recursive calls consume the emitted layer argument, and the
+definition axiom retains its layer, reveal and can-call guards. Revealing an
+opaque function supplies the translated reveal lemma's facts, such as its fuel
+equations, or the translated side effect of a statement expression. In a scope
+that only provides a member, the translator can omit its definition entirely.
+B3 lowers these expressions and ordinary calls as before. The translation emits
+a Boogie hide or reveal command only in a body with hiding. A reveal of a labeled
+assertion also emits the corresponding ordinary path assumption.
+
+At the P7 baseline, a reachable Boogie hide or reveal command rejected the
+implementation and push and pop had no effect. A hideable axiom could still
+enter the background through B3's broad mention rule even when native Boogie
+had no incoming edge for it. For example, a raw `hideable axiom f() == 42`
+with no trigger, owner, `{:include_dep}` or `{:keep}` could prove
+`assert f() == 42` in B3 only. This is a difference in proof strength. The axiom
+was already a premise of the source Boogie program. The pinned parser
+represents axiom hiding as the `hideable` keyword (`Axiom.CanHide`) and the
+function exception as `revealed function` (`Function.AlwaysRevealed`).
+`{:hidden}` has no visibility meaning in that version. B3's attribute checks
+reject it as an unknown attribute.
+
+A source census of the P7 baseline found no hide statements in the 50-case
+acceptance corpus. Five cases mention reveal and four of those mention opaque
+definitions. Their native and B3 verdicts already agree. Among direct verifier
+lit runs, eight sources use wildcard hide syntax and five use named hide
+syntax. Two more files resolve only. The compiler and persistent translation
+harnesses each have one additional named-hide fixture. These counts bound the
+lit impact. For example, `revealMethods.dfy` stops in resolution, whereas
+`revealFunctions.dfy` emits wildcard hiding and lexical scope commands. Some
+files need independently unsupported flags or features. Wildcard and named
+hiding with lexical restoration therefore rank first. Reveal-only bodies
+already use the fuel and permission path.
+
+**The availability rule.** A check records the current wildcard default and
+the set of functions that differ from it. The entry state reveals everything.
+A named command edits one exception, a wildcard sets the default and clears the
+exceptions, a push saves the current state and a pop restores it. Prelude
+functions marked always revealed stay available. The pinned
+[reveal-state analysis](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCGeneration/Prune/RevealedAnalysis.cs)
+and [pruner](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCGeneration/Prune/Pruner.cs)
+operate at native split granularity. B3 checks one obligation at a time.
+As with a native isolated assertion, the roots for hideable declarations come
+from the paths that reach that check, through its condition. A later command
+and an arm cut off by a return or a literal false predicate contribute no
+roots. The pruner's dependency graph and graph traversal are reused on those
+roots and its keep roots. A hideable axiom can enter through an available function edge or through
+a constant or keep root. At a joint trigger, the graph traversal tests every
+parent, so all function parents of the edge must be revealed. A declaration
+can have more than one incoming route. Hiding a function leaves its symbol,
+non-hideable axioms and ordinary path facts available.
+
+**Solver isolation.** The mask is applied before the axiom lowering and
+specialization fixpoint. A hideable axiom also cannot justify the identity
+shortcut, which would otherwise put its equality into every occurrence of the
+function. Each obligation already sends a separate program to a newly launched
+worker with a new solver. Only the immutable source dependency graph is cached
+across obligations. Earlier checked assertions can still be learned on the
+paths where they occurred, so a later query can use the proved assertion
+without gaining the definition at a new argument. The change adds no axiom.
+
+When visibility commands are present, M1 supports structured acyclic statements
+whose falling-through branches agree on the whole visibility stack. A divergent
+join, a root pop, visibility combined with loops or gotos, and visibility with
+native declaration pruning or infeasible-edge pruning disabled are explicit
+unsupported results. Native Boogie can merge differing
+reveal states and can share availability across several assertions in a split.
+The correspondence here is to its per-assertion availability rule, with B3's
+existing lowering of assumptions, terms and control flow. Full native
+passification and split-specific declaration relevance, differing joins and
+loop cuts, and the full imported/opaque definition matrix remain follow-up work.
+
 ### Reasons and losses
 
 A condition that cannot be lowered says why, naming the first construct the fragment
@@ -1057,7 +1131,7 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
 - **Agreement:** inside the fragment, the report is the native report, byte for byte.
-- **Unsupported:** hiding (`hide *`) is explicit non-success, and a break out of a labeled
+- **Unsupported:** hiding in a body with a loop is explicit non-success, and a break out of a labeled
   block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
 - **Frames, well-formedness and overrides (P5 M2):** Dafny's modifies and reads frames
   (assignments and calls inside and outside a frame, `forall` statements, sets of
@@ -1098,6 +1172,11 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   native Boogie nor B3 proves the instance, and the axiom is not even relevant;
 - relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
   a triggered axiom whose trigger is not in use is not, nested triggers included;
+- visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths.
+  Controls compare failure sites with native isolated assertions, exercise direct definitions,
+  constant edges, keep roots, joint triggers, and polymorphic instances, and interleave an
+  unrestricted proof with a restricted counterexample. The Dafny lit regression checks
+  opaque reveal, pop restoration, learned facts, and a reachable false assertion.
 - the map controls listed under "Maps", and the controls listed under "Polymorphism"
   and "Lambdas";
 - lost assumptions and axioms are recorded with their place and reason;
