@@ -1,0 +1,1 @@
+The experimental B3 verification backend supports exact real literals, real arithmetic and ordering, integer-to-real conversion, and real floor.

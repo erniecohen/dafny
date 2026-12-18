@@ -12,6 +12,7 @@ module RSolvers {
   import opened Basics
   import CLI = CommandLineOptions
   import PrintUtil
+  import Types
 
   export
     reveals RExpr, ROperator, RPattern
@@ -22,7 +23,7 @@ module RSolvers {
     provides CreateEngine, REngine.Repr, REngine.Valid, REngine.Prove, REngine.Options
     reveals GoalRecord
     provides REngine.Goals
-    provides SolverExpr, Solvers, Ast, CLI, Wrappers
+    provides SolverExpr, Solvers, Ast, CLI, Wrappers, Types
 
   // ===== RExpr =====
 
@@ -42,6 +43,7 @@ module RSolvers {
   datatype RExpr =
     | Boolean(b: bool)
     | Integer(x: int)
+    | Decimal(whole: nat, fraction: Types.DecimalFraction)
     | CustomLiteral(s: string, typ: SolverExpr.SType)
     | Id(v: SolverExpr.SConstant)
     | FuncAppl(op: ROperator, args: seq<RExpr>)
@@ -55,6 +57,7 @@ module RSolvers {
       match this
       case Boolean(b) => SExpr.Boolean(b)
       case Integer(x) => SExpr.Integer(x)
+      case Decimal(whole, fraction) => SExpr.S(Int2String(whole) + "." + fraction)
       case CustomLiteral(s, typ) =>
         if s in literalMapper then literalMapper[s] else SExpr.S(CustomLiteralToSExprName())
       case Id(v) => SExpr.Id(v)
@@ -126,6 +129,9 @@ module RSolvers {
       case Times => "*"
       case Div => "div"
       case Mod => "mod"
+      case RealDiv => "/"
+      case ToReal => "to_real"
+      case ToInt => "to_int"
       case LogicalNot => "not"
       case UnaryMinus => "-"
     }
@@ -139,6 +145,7 @@ module RSolvers {
       match this
       case Boolean(b) => if b then "true" else "false"
       case Integer(x) => Int2String(x)
+      case Decimal(whole, fraction) => Int2String(whole) + "." + fraction
       case CustomLiteral(s, typ) => PrintUtil.CustomLiteralToString(s, typ.ToString())
       case Id(v) => v.name
       case FuncAppl(op, args) =>
@@ -462,6 +469,7 @@ module RSolvers {
       match r
       case Boolean(_) =>
       case Integer(_) =>
+      case Decimal(_, _) =>
       case CustomLiteral(s, typ) =>
         if s != "%tag" {
           var name := r.CustomLiteralToSExprName();
@@ -555,7 +563,7 @@ module RSolvers {
       ensures Valid() && state.Evolves()
     {
       match typ
-      case SBool | SInt =>
+      case SBool | SInt | SReal =>
       case SUserType(decl) =>
         if decl !in state.declarations {
           state.DeclareType(decl, decl);

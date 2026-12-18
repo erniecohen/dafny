@@ -499,6 +499,7 @@ module Parser {
       Or([
         Sym("*").M(_ => Operator.Times),
         T("div").M(_ => Operator.Div),
+        SymNotPrefix("/", ["//", "/*"]).M(_ => Operator.RealDiv),
         T("mod").M(_ => Operator.Mod)
       ]).I_I(parseUnaryExpr(c)).Rep()
       .M(opExprs => FoldLeft(e0, opExprs, (a, b: (Operator, Expr)) => OperatorExpr(b.0, [a, b.1])))
@@ -573,11 +574,25 @@ module Parser {
     T("pattern").e_I(parseNonemptyCommaDelimitedSeq(c("expr"))).M(exprs => Pattern(exprs))
   }
 
+  const parseNumber: B<Expr> :=
+    Nat.Then((whole: nat) =>
+      Or([
+        S(".").e_I(Digit.Rep1()).Then((fraction: string) =>
+          if Types.IsDecimalFraction(fraction) then
+            W.M(_ => RLiteral(whole, fraction))
+          else
+            FailWith("invalid decimal fraction")),
+        W.M(_ => ILiteral(whole))
+      ])
+    )
+
   function parseAtomicExpr(c: ExprRecSel): B<Expr> {
     Or([
       T("false").M(_ => BLiteral(false)),
       T("true").M(_ => BLiteral(true)),
-      Nat.I_e(W).M(n => ILiteral(n)),
+      parseNumber,
+      T("@to_real").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToReal, [e])),
+      T("@to_int").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToInt, [e])),
       Sym("|").e_I(parseCustomLiteral).I_e(Sym(":")).I_I(parseType).I_e(Sym("|")).M2(MId, (lit, typ) => CustomLiteral(lit, typ)),
       T("old").e_I(parseId).M(name => IdExpr(name, true)),
       parseId.Then(name =>

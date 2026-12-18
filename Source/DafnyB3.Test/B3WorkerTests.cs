@@ -207,6 +207,90 @@ public class B3WorkerTests {
     return Assert.Single(report.Outcomes, o => o.Key == unit).Value;
   }
 
+  [Theory]
+  [InlineData("1 + 1.0 == 2.0", "operands of +")]
+  [InlineData("1 < 2.0", "operands of <")]
+  [InlineData("true + false == true", "operator +")]
+  [InlineData("-true == true", "operator -")]
+  [InlineData("1.0 div 2.0 == 0.0", "operands of div")]
+  [InlineData("1.0 mod 2.0 == 1.0", "operands of mod")]
+  [InlineData("1 / 2 == 0.5", "operands of /")]
+  [InlineData("@to_real(1.0) == 1.0", "operands of @to_real")]
+  [InlineData("@to_int(1) == 1", "operands of @to_int")]
+  [InlineData("1.0 == 1", "operator ==")]
+  public void NativeRealOperatorsRejectWrongTypesBeforeSmt(string condition, string reason) {
+    var resolved = Resolver.__default.Resolve(ParseNativeRealProgram($"procedure P() {{ check {condition} }}"));
+    Assert.True(resolved.is_Success);
+    var result = TypeChecker.__default.TypeCheck(resolved.dtor_value);
+    Assert.True(result.is_Fail);
+    Assert.Contains(reason, result.dtor_error.ToVerbatimString(false));
+  }
+
+  [Fact]
+  public void NativeRealCustomLiteralsCannotNameSmtTerms() {
+    var resolved = Resolver.__default.Resolve(ParseNativeRealProgram("procedure P() { check |x: real| == 0.0 }"));
+    Assert.True(resolved.is_Failure);
+    Assert.Contains("custom literal is not allowed for a built-in type", resolved.dtor_error.ToVerbatimString(false));
+  }
+
+  [Fact]
+  public async Task NativeRealResolvedExpressionPrintsAndParsesWithTheSameMeaning() {
+    const string conditionText = "@to_int(-1.001 / (@to_real(2) + 3.0)) == -1";
+    var source = $"procedure P(x: real) requires {conditionText} {{ check x == x }}";
+    var resolved = Resolver.__default.Resolve(ParseNativeRealProgram(source));
+    Assert.True(resolved.is_Success);
+    var condition = Assert.Single(Assert.Single(resolved.dtor_value.dtor_procedures.Elements).Pre.Elements).dtor_e;
+    var printed = condition._ToString(PrintUtil.BindingPower.Init).ToVerbatimString(false);
+    Assert.Equal(conditionText, printed);
+    Assert.Equal(Outcome.Proved, await Verify("P", $"procedure P() {{ check {printed} }}"));
+    Assert.Equal(Outcome.Failed, await Verify("P", $"procedure P() {{ assume {printed} check false }}"));
+    Assert.Equal(Outcome.Proved, await Verify("P", "procedure P() { check @to_int(-1.001) == -2 && 0.001 > 0.0 }"));
+    Assert.Equal(Outcome.Proved, await Verify("P", "procedure P() { check (val x := 1.0 + 2.0 x == 3.0) }"));
+    Assert.Equal(Outcome.Failed, await Verify("P", "procedure P(x: real) requires x == 0.1 { check false }"));
+  }
+
+  [Fact]
+  public void NativeRealPrintsInRawAndResolvedPrograms() {
+    const string condition = "@to_int(-0.001 / (@to_real(2) + 3.0)) == -1";
+    var raw = ParseNativeRealProgram($"procedure P() requires {condition} {{ check true }}");
+    var resolved = Resolver.__default.Resolve(raw);
+    Assert.True(resolved.is_Success);
+    using var output = new StringWriter();
+    var previous = Console.Out;
+    try {
+      Console.SetOut(output);
+      Printer.__default.Program(raw);
+      ResolvedPrinter.__default.Program(resolved.dtor_value);
+    } finally {
+      Console.SetOut(previous);
+    }
+    var programs = output.ToString().Split("// Resolved B3 program", StringSplitOptions.None);
+    Assert.Equal(2, programs.Length);
+    Assert.All(programs, program => Assert.Contains(condition, program));
+  }
+
+  [Fact]
+  public void NativeRealOperatorsKeepTheirSmtSignatures() {
+    Assert.Equal("/", RSolvers.RExpr.OperatorToString(RawAst.Operator.create_RealDiv()).ToVerbatimString(false));
+    Assert.Equal("to_real", RSolvers.RExpr.OperatorToString(RawAst.Operator.create_ToReal()).ToVerbatimString(false));
+    Assert.Equal("to_int", RSolvers.RExpr.OperatorToString(RawAst.Operator.create_ToInt()).ToVerbatimString(false));
+  }
+
+  [Theory]
+  [InlineData("001", true)]
+  [InlineData("", false)]
+  [InlineData("0e1", false)]
+  public void NativeRealFractionUsesDecimalDigits(string fraction, bool expected) {
+    Assert.Equal(expected, Types.__default.IsDecimalFraction(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(fraction)));
+  }
+
+  private static RawAst._IProgram ParseNativeRealProgram(string source) {
+    var parsed = Std.Parsers.StringBuilders.__default.Apply(Parser.__default.TopLevel,
+      Dafny.Sequence<Dafny.Rune>.UnicodeFromString(source));
+    Assert.True(parsed.is_ParseSuccess);
+    return parsed.dtor_result;
+  }
+
   [Fact]
   public async Task AProvableUnitIsProvedThroughTheClient() {
     var receipt = await WorkerClient.CheckAsync(Worker(), Request("P", """

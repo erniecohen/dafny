@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Mutation run for the experimental B3 backend (docs/dev/b3/backend.md).
 
-Each mutation changes one site of the lowering, the names, the verdict, the selection, the option
-checks, the backend switch or the worker's framing; rebuilds the driver; and runs the backend's tests
-(B3LoweringTests on Boogie programs, B3BackendTests end to end, then the framing's TransportTests;
-each suite is skipped once an earlier one has killed the mutation). A failing test kills the mutation; a build failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
+Each mutation changes a backend or worker site, rebuilds its test project, and runs the tests for
+that site. The general mutations run the Boogie lowering, end-to-end, and transport tests. The native
+real mutations run the focused lowering or worker tests. A failing test kills the mutation, and a build
+failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
 
     Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
 
@@ -25,6 +25,7 @@ B = 'Source/DafnyDriver/B3/B3VerificationBackend.cs'
 N = 'Source/DafnyDriver/B3/B3Names.cs'
 A = 'Source/DafnyDriver/B3/B3Attributes.cs'
 C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
+D = 'ThirdParty/B3/src/'
 M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
@@ -251,26 +252,102 @@ M = [
   ('identity-any-instance', L, 'SortOf(call.Type) is { } sort && sort == SortOf(call.Args[0].Type);', 'true;'),
   ('instance-key-ignores-types', L, 'var key = (function, string.Join(",", typeSorts));', 'var key = (function, "");'),
 ]
+REAL_MUTATIONS = [
+  ('real-sort-as-int', L, 'if (expanded.IsReal) { return "real"; }', 'if (expanded.IsReal) { return "int"; }'),
+  ('real-literal-sign-dropped', L, 'return decimalValue.IsNegative ? $"(- {magnitude})" : magnitude;',
+   'return magnitude;'),
+  ('real-literal-fraction-dropped', L, 'var magnitude = decimalValue.Abs.ToDecimalString();',
+   'var magnitude = decimalValue.Abs.ToDecimalString().Split(\'.\')[0] + ".0";'),
+  ('real-negation-rejected', L, 'UnaryOperator.Opcode.Neg when SortOf(nary.Args[0].Type) is "int" or "real"',
+   'UnaryOperator.Opcode.Neg when SortOf(nary.Args[0].Type) is "int"'),
+  ('real-operators-rejected', L, '(operandSort != "int" && (operandSort != "real" || op is "div" or "mod"))',
+   'operandSort != "int"'),
+  ('real-coercion-rejected', L, 'or ArithmeticCoercion or MapSelect', 'or MapSelect'),
+  ('real-coercion-not-embedded', L, '=> $"@to_real({args[0]})",', '=> args[0],'),
+  ('real-floor-is-truncation', L, '=> $"@to_int({args[0]})",',
+   '=> $"(if {args[0]} < 0.0 (- @to_int(- {args[0]})) else @to_int({args[0]}))",'),
+  ('real-dividend-not-embedded', L, 'var left = RealOperand(nary.Args[0], args[0]!);', 'var left = args[0];'),
+  ('real-divisor-not-embedded', L, 'var right = RealOperand(nary.Args[1], args[1]!);', 'var right = args[1];'),
+  ('real-carrier-collapsed', L, 'if (Expand(ground).IsReal) {', 'if (false) {'),
+  ('real-map-carrier-collapsed', L, '(IsCast(ground) || Expand(ground).IsReal)', 'IsCast(ground)'),
+  ('real-decimal-parsed-as-int', D + 'Parser/Parser.dfy', 'W.M(_ => RLiteral(whole, fraction))',
+   'W.M(_ => ILiteral(whole))'),
+  ('real-division-parsed-as-div', D + 'Parser/Parser.dfy', 'SymNotPrefix("/", ["//", "/*"]).M(_ => Operator.RealDiv)',
+   'SymNotPrefix("/", ["//", "/*"]).M(_ => Operator.Div)'),
+  ('real-coercions-parsed-backwards', D + 'Parser/Parser.dfy',
+   'T("@to_int").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToInt, [e]))',
+   'T("@to_int").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToReal, [e]))'),
+  ('real-coercions-print-without-parentheses', D + 'Ast/Ast.dfy',
+   'else if (op == Operator.ToReal || op == Operator.ToInt) && |args| == 1 then',
+   'else if false then'),
+  ('real-divide-uses-additive-precedence', D + 'RawAst/RawAst.dfy',
+   'case Div | Mod | RealDiv => PrintUtil.BindingPower(70, 71)',
+   'case Div | Mod => PrintUtil.BindingPower(70, 71)\n      case RealDiv => PrintUtil.BindingPower(60, 60)'),
+  ('real-raw-printer-loses-fraction', D + 'RawAst/Printer.dfy',
+   'case RLiteral(whole, fraction) => print whole, ".", fraction;',
+   'case RLiteral(whole, fraction) => print whole, ".0";'),
+  ('real-raw-printer-omits-coercion-argument-delimiters', D + 'RawAst/Printer.dfy',
+   'else if (op == Operator.ToReal || op == Operator.ToInt) && |args| == 1 {',
+   'else if false {'),
+  ('real-resolved-printer-loses-fraction', D + 'Ast/ResolvedPrinter.dfy',
+   'case RLiteral(whole, fraction) => print whole, ".", fraction;',
+   'case RLiteral(whole, fraction) => print whole, ".0";'),
+  ('real-resolved-printer-omits-coercion-argument-delimiters', D + 'Ast/ResolvedPrinter.dfy',
+   'else if (op == Operator.ToReal || op == Operator.ToInt) && |args| == 1 {',
+   'else if false {'),
+  ('real-fraction-allows-nondigits', D + 'RawAst/Types.dfy',
+   "|digits| > 0 && (forall c <- digits :: '0' <= c <= '9')", '|digits| > 0'),
+  ('real-expression-type-is-int', D + 'Ast/Ast.dfy',
+   'if op.ArgumentCount() == |args| then args[0].ExprType() else IntType', 'IntType'),
+  ('real-custom-literal-allowed', D + 'Ast/ExprResolver.dfy',
+   'if typ == BoolType || typ == IntType || typ == RealType {', 'if typ == BoolType || typ == IntType {'),
+  ('real-type-resolves-as-int', D + 'Ast/TypeResolver.dfy', 'return Success(RealType);', 'return Success(IntType);'),
+  ('real-type-checker-allows-mixed', D + 'Ast/TypeChecker.dfy',
+   '          var _ :- ExpectOperandTypes(op, types, operandType);\n', ''),
+  ('real-type-checker-allows-other-sorts', D + 'Ast/TypeChecker.dfy',
+   'if operandType != IntType && operandType != RealType {', 'if false {'),
+  ('real-incarnation-uses-int', D + 'Verifier/Incarnations.dfy', 'case RealType => r := SReal;',
+   'case RealType => r := SInt;'),
+  ('real-incarnation-loses-fraction', D + 'Verifier/Incarnations.dfy',
+   'case RLiteral(whole, fraction) => r := RExpr.Decimal(whole, fraction);',
+   'case RLiteral(whole, fraction) => r := RExpr.Decimal(whole, "0");'),
+  ('real-smt-sort-is-int', D + 'Solver/SolverExpr.dfy', 'case SReal => S("Real")', 'case SReal => S("Int")'),
+  ('real-smt-decimal-is-integer', D + 'Solver/RSolver.dfy',
+   'case Decimal(whole, fraction) => SExpr.S(Int2String(whole) + "." + fraction)',
+   'case Decimal(whole, fraction) => SExpr.S(Int2String(whole))'),
+  ('real-smt-division-is-div', D + 'Solver/RSolver.dfy', 'case RealDiv => "/"', 'case RealDiv => "div"'),
+  ('real-smt-floor-is-embedding', D + 'Solver/RSolver.dfy', 'case ToInt => "to_int"', 'case ToInt => "to_real"'),
+  ('real-smt-embedding-is-floor', D + 'Solver/RSolver.dfy', 'case ToReal => "to_real"', 'case ToReal => "to_int"'),
+]
+M += REAL_MUTATIONS
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
-         ('Source/DafnyB3.Test', 'TransportTests')]
+         ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal')]
+REAL_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.AReal')]
+REAL_WORKER_TESTS = [('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal')]
 
 
 def run(arguments):
   return subprocess.run(WRAPPER + arguments, cwd=ROOT, capture_output=True, text=True)
 
 
-def build():
-  return all(run(['dotnet', 'build', project, '-v', 'q'] + FLAGS).returncode == 0 for project, _ in TESTS)
+def build(suites=TESTS):
+  return all(run(['dotnet', 'build', project, '-c', 'Release', '-m:2', '-v', 'q'] + FLAGS).returncode == 0
+             for project in dict.fromkeys(project for project, _ in suites))
 
 
-def test(complete=False):
+def test(complete=False, suites=TESTS):
   failed = []
-  for project, name in TESTS:
+  for project, name in suites:
     if failed and not complete:
       break
-    result = run(['dotnet', 'test', project, '--no-build'] + FLAGS +
+    result = run(['dotnet', 'test', project, '-c', 'Release', '--no-build'] + FLAGS +
                  ['--filter', f'FullyQualifiedName~{name}', '--', 'xUnit.MaxParallelThreads=3'])
+    if complete:
+      for line in result.stdout.splitlines():
+        if line.startswith(('Passed!', 'Failed!')):
+          print(f'{name}: {line}', flush=True)
     failed += [line.strip().split(' [')[0].replace('Failed ', '') for line in result.stdout.splitlines()
                if line.strip().startswith('Failed ') and '.' in line]
     if result.returncode != 0 and not failed:
@@ -285,6 +362,9 @@ def main():
     if only and name not in only:
       continue
     path = os.path.join(ROOT, relative)
+    suites = TESTS
+    if name.startswith('real-'):
+      suites = REAL_LOWERING_TESTS if relative == L else REAL_WORKER_TESTS
     with open(path) as file:
       saved = file.read()
     if saved.count(original) != 1:
@@ -294,10 +374,10 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      if not build():
+      if not build(suites):
         verdict = 'INVALID (build)'
       else:
-        failed = test()
+        failed = test(suites=suites)
         verdict = f'KILLED by {len(failed)}: ' + '; '.join(failed[:3]) if failed else 'SURVIVED'
     finally:
       with open(path, 'w') as file:

@@ -83,7 +83,7 @@ it follows ([P5](https://github.com/erniecohen/dafny/issues/122)).
 ## The fragment
 
 The slice models variables of the *modeled sorts*: parameters, outputs and locals. The
-modeled sorts are `int`, `bool`, every Boogie type constructor without arguments,
+modeled sorts are `int`, `bool`, `real`, every Boogie type constructor without arguments,
 after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
 M1; see "Sorts" below), and every map type without type parameters over modeled sorts
 (M3; see "Maps" below). Polymorphic functions and axioms over types are specialized at
@@ -96,7 +96,7 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   below). Comments and Boogie's solver-scope hints
   (`push`/`pop`) are dropped.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
-  arithmetic and ordering ones over `int`); equality, `if then else` and `let` over
+  arithmetic and ordering ones over `int` and `real`); equality, `if then else` and `let` over
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
@@ -150,7 +150,7 @@ obligation's program, whatever order the lowering meets it in.
 
 ### Sorts
 
-`int` and `bool` are B3's own. Every other modeled sort is a Boogie type constructor
+`int`, `bool` and `real` are B3's own. Every other modeled sort is a Boogie type constructor
 of arity zero, after synonyms are expanded, such as Dafny's `Ty`, `Box`, `ref`,
 `Field`, `char`, `DatatypeType`, `LayerType`, `Seq`, `Set`, `Map` or `HandleType`, and
 `ORDINAL`, a synonym of `Box`. Each becomes a B3 `type` of its own, declared when it is
@@ -170,7 +170,7 @@ lowered text, and check that single-element axiom semantically.
 These types are not modeled, so any variable, symbol or check that mentions one is
 handled as below: a type constructor with arguments, a constructor with a `{:builtin}`
 interpretation, a Boogie `datatype`, a map type with type parameters or with an index
-or result that is not modeled, a type variable, `real` and bitvectors.
+or result that is not modeled, an undetermined type variable, and positive-width bitvectors.
 
 Where the fragment cannot express something, the lowering only weakens what it
 assumes, and never what it checks:
@@ -265,6 +265,9 @@ encoding does (`Int2U(U2Int(t))` for an int at a `U` position); a value that sta
 type with a type variable at `int` or `bool` among its components is outside the
 fragment: the encoding reads that map in `U`, while the same map at the ground type,
 such as `[LayerType]int`, has its own sort here. So `AtLayer` at `int` is unsupported.
+The arguments encoding also casts between `real` and `U`. A type-variable position
+at `real`, including one inside a map signature, remains unsupported until B3
+models that cast.
 
 **Axioms over types.** Only an axiom's own top-level `forall<T>` may bind types; a
 quantifier over types anywhere else is outside the fragment, and an `exists<T>` is
@@ -763,6 +766,49 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:assumption}` | rejected | an assumption variable, whose treatment is not modeled |
 | `{:assumption_variable_initialization}` | rejected | initializes an assumption variable |
 
+### Native numbers
+
+P7 milestone 1 adds the concrete `real` carrier. Its correspondence is with
+[Boogie2VCExpr](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCExpr/Boogie2VCExpr.cs)
+and the pinned
+[SMT-LIB linearizer](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/Provers/SMTLib/SMTLibLineariser.cs).
+Both backends interpret the lowered expressions in the same SMT sorts.
+
+| Boogie input | B3 and SMT representation |
+| --- | --- |
+| `real`, including monomorphic signatures and bound variables | B3 `real`, SMT `Real` |
+| `BigDec` literal | The exact magnitude from Boogie's decimal formatter, with negation for a signed literal. B3 carries the fractional digits as a string constrained to nonempty decimal digits, so leading zeros survive parsing and printing. |
+| Addition, subtraction, multiplication, negation and order | The corresponding SMT arithmetic operator, with homogeneous integer or real operands |
+| `RealDiv` | SMT `/` on reals. As in Boogie, each integer operand is first embedded with `to_real`. B3's input grammar requires those embeddings explicitly. |
+| Arithmetic coercions `real(e)` and `int(e)` | B3 `@to_real(e)` and `@to_int(e)`, which emit SMT `to_real` and `to_int` with fixed operand and result sorts. `to_int` is floor, including for negative fractions. |
+| Integer `div` and `mod` | The existing SMT `div` and `mod`, including for negative operands |
+
+The prelude defines `Real`, `Int` and `_System.real.Floor` using these typed
+coercions. The normal function-definition path lowers their bodies. The operator
+table uses Boogie's typed nodes, so a function name or attribute spelling cannot
+declare a new interpretation. Divisor and integral-conversion checks remain
+ordinary obligations. No theory axiom or assumed side condition is introduced.
+`Pow` and other unhandled operators still give the ordinary unsupported result.
+
+#### Bitvectors
+
+Dafny emits positive-width literals, typed `{:bvbuiltin}` functions for arithmetic,
+bitwise operations, unsigned comparisons and shifts, and Boogie extract and
+concat expressions for narrowing and widening. Positive-width sorts and literals
+are unsupported, the builtin declarations are rejected, and there is no extract
+or concat lowering. Conversions use indexed `int2bv` and an unsigned-`bv2int`
+wrapper with an emitted range/equality axiom. They still need typed handling of
+both the builtin and its source definition context. Positive-width rotations
+use Z3's extended operations at power-of-two widths and Dafny's inline shift
+definitions at other widths. Support for the former requires a reviewed portable
+encoding or an explicit capability restriction.
+
+`Bv0` expands to Dafny's prelude synonym `int`. Its literals are Boogie integer
+zero and its operations have explicit inline zero or boolean bodies. B3 lowers
+those terms through the ordinary integer and function-definition paths. It
+continues to reject a raw Boogie bitvector type of width zero, so no SMT BV0
+is emitted.
+
 ### Reasons and losses
 
 A condition that cannot be lowered says why, naming the first construct the fragment
@@ -771,7 +817,7 @@ attribute, or an expression or operator the lowering does not know (a read of a
 polymorphic map, a lambda, a bitvector literal, a quantifier over types outside a
 top-level axiom). An unsupported check reports
 it, as in `its condition is outside the supported fragment: the global variable r: the
-type real, which is not modeled`.
+type bv8, which is not modeled`.
 
 Each obligation's lowering also records every assumption, axiom and function
 definition it leaves out, with its place and that reason
@@ -1032,9 +1078,8 @@ Each request has a deadline of ten goal deadlines plus a minute, capped at an ho
 - Each obligation is one worker process: correct, but slow for large methods.
 - There are no counterexample models, proof dependencies, verification cache or
   result logs.
-- The fragment has no polymorphic maps, no polymorphic procedures, no backward `goto`
-  and no reals or bitvectors. Those are later milestones of the
-  campaign.
+- Polymorphic maps and procedures, backward `goto`, real carrier casts and
+  positive-width bitvector theories remain outside the fragment.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
