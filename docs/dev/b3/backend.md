@@ -1031,6 +1031,68 @@ An irreducible graph, which Boogie would split first, is unsupported too.
 Still outside (later milestones of P6): a labeled Boogie `break` (not emitted by Dafny), the
 two shapes above, and a loop with `yield`s.
 
+#### Path expansion at labels
+
+The [B3 resolver](../../../ThirdParty/B3/src/Ast/StmtResolver.dfy) turns an
+`if` into a `Choose` with a guard assumption on each arm. In
+[the verifier](../../../ThirdParty/B3/src/Verifier/Verifier.dfy),
+`Process` handles `Choose` by appending the rest of the statement list to
+each arm and processing it with that arm's context. A labeled block puts the
+remaining statements in `BlockContinuations`. Its implicit fallthrough and
+each explicit `exit` invoke those statements with the arriving context and
+variable incarnations. The label shares syntax. Each arrival still starts a
+separate traversal of the suffix.
+
+For example, start with `x = 0` and repeat the following block with fresh
+`b` and `Done` names. After `n` repetitions, `check (x >= n && x <= 2*n)`
+has one incoming goal for each of the `2^n` choices.
+
+```text
+var b: bool
+Done: {
+  if b { x := x + 1 exit Done } else { x := x + 2 }
+}
+```
+
+A conditional *expression* can merge those two updates in this example.
+General control flow also carries effects from assumes, havoc and calls,
+and an exit can skip checks and assignments. A general join needs the
+relation between each incoming guard, its assumptions and all live values
+as a unit. Merging the assumptions by conjunction could make a reachable
+check vacuous. Merging each value independently could invent combinations
+of states from different predecessors.
+
+One way to support these joins is an acyclic verification pass over the
+graph left after loop cutting. For each incoming edge, keep its reachability
+condition and symbolic state. Give a join fresh names for its live values
+and constrain them by the disjunction of incoming edge conditions, with
+equalities to that edge's values in each disjunct. Keep the disjunction and
+the incoming relations as shared definitions, and process the suffix once.
+Each check must still exclude failures under every incoming disjunct that
+can reach it. In particular, the entry snapshot for `old` stays fixed,
+loop-head havoc applies only to the cut's targets, and a return, back-edge
+cut or jump must send state only to its own successor. This is a change to
+symbolic execution or to the lowering into a straight-line verification
+condition.
+
+B3 calls offer a different boundary. They check a declared precondition and
+use the postcondition; they do not infer a summary from the paths that reach
+a label. Splitting with calls would require generating and checking
+summaries before relying on them, including how each incoming state
+establishes the summary and which successors it can reach. Dropping incoming
+facts to make a smaller summary can lose proofs.
+
+The [acceptance corpus](acceptance/README.md) covers `LoopTrue` and
+`LoopFalse`, as well as `test` in `git-issue-697h` and `MMM` in
+`git-issue-6158`. To measure path expansion, count terminal syntactic paths
+through each emitted obligation program, including paths that terminate
+before its check. Count visits to the check separately and compare with
+the number of solver queries. Native Boogie verifies a graph in batches,
+so the number of its batches is a different quantity. Compare Z3 resource
+units using native `ResourceCount` and the sum of the cumulative B3
+`rlimit-count` at the last check of each solver session. On a timeout,
+the observed checks and resource units bound the completed work from below.
+
 ### What is lost, and where
 
 Each loss only weakens what the solver may use. It can make a check fail that
