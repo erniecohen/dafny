@@ -92,6 +92,9 @@ public static class B3Options {
     if (unsupported.Count != 0) {
       return $"--verification-backend b3 cannot be combined with {string.Join(", ", unsupported)}";
     }
+    if (options.Get(CommonOptionBag.ProgressOption) == CommonOptionBag.ProgressLevel.Batch) {
+      return "--verification-backend b3 cannot be combined with --progress Batch, which reports native assertion batches";
+    }
     if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > 600) {
       return "--verification-backend b3 requires --verification-time-limit between 1 and 600 seconds";
     }

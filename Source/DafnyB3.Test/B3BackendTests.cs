@@ -596,6 +596,18 @@ public class B3BackendTests {
     Assert.Contains("project options unavailable to dafny verify: no-verify", wrongCommand.Output);
   }
 
+  [Fact]
+  public async Task BatchProgressRequiresNativeVerification() {
+    var direct = await Run(["verify", "input.dfy", "--verification-backend", "b3", "--progress", "Batch"], null);
+    Assert.Equal(1, direct.ExitCode);
+    Assert.Contains("cannot be combined with --progress Batch", direct.Output);
+
+    using var files = new ProjectFixture();
+    files.WriteProject("b3", "progress = \"Batch\"");
+    var project = await Run(["verify", "dfyconfig.toml"], files.Path);
+    Assert.Equal(direct, project);
+  }
+
   [Theory]
   [InlineData("b3", "boogie")]
   [InlineData("boogie", "b3")]
@@ -630,6 +642,7 @@ public class B3BackendTests {
   [InlineData("--verification-time-limit:30")]
   [InlineData("--resource-limit:1000000")]
   [InlineData("--cores:1")]
+  [InlineData("--progress:Symbol")]
   public async Task MappedOptionsRetainPositiveAndNegativeProofs(string option) {
     foreach (var source in new[] { "method Good(x: int) requires x > 1 { assert x > 0; }", FalsePostcondition }) {
       var native = await Verify(source, null, [option]);
