@@ -659,10 +659,27 @@ public class B3LoweringTests {
       procedure Q(x: bv8);
       implementation Q(x: bv8) { assert N(x) == N(x) ==> {0}; }
       """;
-    Assert.Contains("axiom (C.c == 1)", Lowered(program.Replace("{0}", "true")));
+    Assert.Contains("axiom (C.c() == 1)", Lowered(program.Replace("{0}", "true")));
     await Agree(program.Replace("{0}", "c == 1"), VerificationOutcome.Verified);
     await Agree(program.Replace("{0}", "c == 2"), VerificationOutcome.Failed);
     await Agree(program.Replace("{0}", "false"), VerificationOutcome.Failed);
+  }
+
+  [Fact]
+  public async Task AnUnexpressedValueLeavesItsTargetArbitrary() {
+    const string program = """
+      function {:bvbuiltin "sbv_to_int"} Signed(x: bv8): int;
+      procedure Q(r: bv8);
+      implementation Q(r: bv8) {
+        var y: int;
+        assume r == 1bv8;
+        y := 0;
+        y := Signed(r);
+        assert y == 0;
+      }
+      """;
+    Assert.Contains("reinit V.y", Lowered(program));
+    await Agree(program, VerificationOutcome.Failed);
   }
 
   /// <summary>

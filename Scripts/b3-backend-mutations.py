@@ -467,6 +467,8 @@ def main():
       continue
     path = os.path.join(ROOT, relative)
     suites = TESTS
+    if name == 'unexpressed-value-kept':
+      suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.AnUnexpressedValueLeavesItsTargetArbitrary')]
     if name.startswith('real-'):
       suites = REAL_LOWERING_TESTS if relative == L else REAL_WORKER_TESTS
     if name.startswith('bv-'):

@@ -363,7 +363,7 @@ public class B3WorkerTests {
       Assert.Contains("x: @bv4", program);
       Assert.Contains(condition, program);
     }
-    // Bit 6 of the concat is set. An extract that includes it would yield 24, not 8.
+    // Bit 6 of the concat is set, so including it would change the result from 8 to 24.
     var check = $"procedure P(x: @bv4) requires x == @bv_literal[4, 6]() {{ check {condition} }}";
     Assert.Equal(Outcome.Proved, await Verify("P", check));
     Assert.Equal(Outcome.Failed, await Verify("P", $"procedure P(x: @bv4) {{ assume {condition} check false }}"));
