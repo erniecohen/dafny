@@ -32,10 +32,12 @@ module Types {
     name in BuiltInTypes || BitVectorWidth(name).Some?
   }
 
-  function FitsInBits(value: nat, width: nat): bool
+  function {:tailrecursion} FitsInBits(value: nat, width: nat): bool
     decreases value
   {
-    value == 0 || (width > 0 && FitsInBits(value / 2, width - 1))
+    if value == 0 then true
+    else if width == 0 then false
+    else FitsInBits(value / 2, width - 1)
   }
 
   // A decimal token carries its exact fractional digits, including leading zeros.

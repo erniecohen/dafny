@@ -329,6 +329,14 @@ public class B3WorkerTests {
   }
 
   [Fact]
+  public void NativeBitVectorsCheckWideMagnitudes() {
+    const int width = 32_768;
+    var top = System.Numerics.BigInteger.One << (width - 1);
+    Assert.True(Types.__default.FitsInBits(top, width));
+    Assert.False(Types.__default.FitsInBits(top, width - 1));
+  }
+
+  [Fact]
   public async Task NativeBitVectorsPrintAndParseWithTheSameMeaning() {
     const string condition = "@bv2int(@extract[5, 2](@concat(x, @int2bv[4](3)))) == 8";
     const string source = $"procedure P(x: @bv4) requires {condition} {{ check x == x }}";

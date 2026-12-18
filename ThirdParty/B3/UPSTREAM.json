@@ -209,7 +209,7 @@
       "path": "src/RawAst/Types.dfy",
       "upstream_path": "src/RawAst/Types.dfy",
       "upstream_sha256": "5005edde3d3b3a34c0094717e72ff31d10a514131f95be18dea1081115e34494",
-      "sha256": "de29696d55f1b9ecf411e763052c52411737c6827da1fec9117ea467e6577229"
+      "sha256": "0f4bb4d3691c62793f91e757e467d0a74992974cc52efeec06a389a8e5453f3b"
     },
     {
       "path": "src/RawAst/Values.dfy",

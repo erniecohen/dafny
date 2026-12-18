@@ -358,7 +358,7 @@ BITVECTOR_MUTATIONS = [
   ('bv-type-resolves-as-int', D + 'Ast/TypeResolver.dfy', 'return Success(BitVectorType(width.value));', 'return Success(IntType);'),
   ('bv-type-width-collapsed', D + 'RawAst/Types.dfy', 'Some(Strings.ToNat(digits))', 'Some(1)'),
   ('bv-resolver-accepts-custom-literal', D + 'Ast/ExprResolver.dfy', ' || typ.BitVectorType?', ''),
-  ('bv-literal-allows-overflow', D + 'RawAst/Types.dfy', 'value == 0 || (width > 0 && FitsInBits(value / 2, width - 1))', 'true'),
+  ('bv-literal-allows-overflow', D + 'RawAst/Types.dfy', 'else if width == 0 then false', 'else if width == 0 then true'),
   ('bv-checker-accepts-untyped', D + 'Ast/TypeChecker.dfy', 'if result.None? {\n            return Failure("invalid bitvector signature',
    'if result.None? { return Success(BoolType); }\n          if false {\n            return Failure("invalid bitvector signature'),
   ('bv-typing-reports-int', D + 'Ast/Ast.dfy', 'if result.Some? then result.value else BoolType', 'IntType'),
