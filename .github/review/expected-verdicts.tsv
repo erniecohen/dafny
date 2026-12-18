@@ -742,6 +742,7 @@ git-issues/git-issue-1227.dfy	2		9,15,19,27,33,39,45
 git-issues/git-issue-1229.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-123-b3-gotos.dfy	4	7 verified, 7 errors	28,57,67,85,131,160,191
 git-issues/git-issue-123-b3-loops.dfy	4	10 verified, 9 errors	29,41,50,71,89,120,154,167,208
+git-issues/git-issue-124-b3-reals.dfy	4	2 verified, 3 errors	25,31,38
 git-issues/git-issue-1231.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-1248.dfy	4	0 verified, 2 errors	13,19
 git-issues/git-issue-1250.dfy	0	8 verified, 0 errors	
