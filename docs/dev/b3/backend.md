@@ -14,11 +14,11 @@ dafny verify program.dfy --verification-backend b3 \
 - `--verification-backend boogie|b3`: the backend. The default is `boogie`.
 - `--b3-worker <path>`: the worker, as `DafnyB3.Worker.dll` (run with `dotnet`) or as
   its executable. It is required with `b3`.
-- `--b3-solver <path>`: the solver the worker runs. The default is the solver Dafny
+- `--b3-solver <path>`: the solver for the worker and shared frontend. The default is the solver Dafny
   would use: `--solver-path`, else the `z3` beside Dafny, else the one on the `PATH`.
 
-Only `dafny verify` offers the backend. The language server and the other commands
-always use Boogie.
+`dafny verify` accepts the backend on the CLI and in a project file. The
+[option inventory](options.md) describes the command and project capability gate.
 
 ## Where it sits
 
@@ -737,7 +737,7 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:never_pattern}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:nopats}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:trigger}` | ignored | Boogie itself ignores this attribute; the patterns are the quantifier's triggers |
-| `{:smt_option}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
+| `{:smt_option}` | mapped on implementations for Dafny's arithmetic and injectivity settings | other attributes with this key steer solver search or instantiation |
 | `{:subsumption}` | ignored | whether a checked assertion is assumed afterwards; B3 assumes it, which its own proof justifies |
 | `{:minimize}` | ignored | orders counterexamples; the assumption it decorates is kept |
 | `{:maximize}` | ignored | orders counterexamples; the assumption it decorates is kept |
@@ -1138,36 +1138,12 @@ A timeout, a resource limit, a worker failure, an unsupported construct or a
 cancellation is reported at its site, and is never success. The CLI counts it the way
 it counts a native non-success outcome.
 
-## Options it rejects
+## Command and project options
 
-`--verification-backend b3` cannot be combined with options that need native
-evidence:
-
-- persistent translation, IDE reports and counterexamples;
-- `--verification-coverage-report`;
-- `--verification-cache`, whose stored results are native;
-- `--translation-workers` above 1;
-- `--verify-snapshots`;
-- `--error-limit 0`;
-- `--extract-counterexample`;
-- `--filter-position`, whose positions select native splits, such as an assertion
-  under `{:isolate_assertions}`. B3 work is per implementation, so a selection by
-  position could silently select nothing;
-- `--log-format`;
-- the proof-dependency analyses: `--warn-contradictory-assumptions`,
-  `--warn-redundant-assumptions`, `--suggest-proof-refactoring` and `--analyze-proofs`.
-
-`--b3-worker` and `--b3-solver` are rejected without `--verification-backend b3`.
-
-The worker runs as
-
-```
---protocol-v2 --solver <solver> --goal-deadline-seconds <--time-limit, else 120> [--rlimit <--resource-limit>]
-```
-
-The worker needs a finite goal deadline of at most an hour. Without `--time-limit`
-(or with 0), the goal deadline is 120 seconds; a longer limit is capped at an hour.
-Each request has a deadline of ten goal deadlines plus a minute, capped at an hour.
+The [option inventory](options.md) lists supported and rejected settings and
+the scope of resource, time and concurrency limits. B3 rejects raw Boogie
+overrides before the native option parser runs. Requests for native proof evidence
+and compilation with B3 produce a diagnostic and a nonzero exit status.
 
 ## Limits of the slice
 

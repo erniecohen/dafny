@@ -12,6 +12,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using DafnyB3.Backend;
 using DafnyCore;
 using DafnyDriver.Commands;
 using Microsoft.Boogie;
@@ -25,6 +26,11 @@ public static class DafnyNewCli {
   public static readonly RootCommand RootCommand = new("The Dafny CLI enables working with Dafny, a verification-aware programming language. Use 'dafny -?' to see help for the previous CLI format.");
 
   private static void AddCommand(Command command) {
+    if (command.Name is "build" or "run" or "test" or "measure-complexity" or "generate-tests" or "find-dead-code") {
+      foreach (var option in B3Options.All) {
+        command.AddOption(option);
+      }
+    }
     RootCommand.AddCommand(command);
     RootCommand.TreatUnmatchedTokensAsErrors = false;
   }
@@ -126,17 +132,41 @@ public static class DafnyNewCli {
         ProcessOption(context, CommonOptionBag.ProjectOutput, dafnyOptions);
       }
 
+      bool FromCli(Option option) => context.ParseResult.FindResultFor(option)?.Token is not null;
+      bool Requested(Option option) => FromCli(option) || dafnyOptions.DafnyProject?.Options.ContainsKey(option.Name) == true;
+      var hasBackendOption = command.Options.Contains(B3Options.VerificationBackend);
+      var backendFromCli = FromCli(B3Options.VerificationBackend);
+      if (hasBackendOption) {
+        ProcessOption(context, B3Options.VerificationBackend, dafnyOptions, !backendFromCli);
+      } else if (dafnyOptions.DafnyProject?.Options.TryGetValue(B3Options.VerificationBackend.Name, out var projectBackend) == true &&
+                 Equals(projectBackend, "b3")) {
+        // Even commands without a backend selector can reach a verifier through a project file.
+        ReportBackendConflict($"dafny {command.Name} does not support --verification-backend b3");
+        return;
+      }
+      var b3Selected = B3Options.Selected(dafnyOptions);
+      var overridingBackendToBoogie = backendFromCli && !b3Selected;
+
       foreach (var option in command.Options) {
-        if (option == CommonOptionBag.UseBaseFileName || option == DafnyProject.FindProjectOption) {
+        if (option == CommonOptionBag.UseBaseFileName || option == DafnyProject.FindProjectOption ||
+            option == B3Options.VerificationBackend) {
           continue;
         }
         try {
-          ProcessOption(context, option, dafnyOptions, useProjectOption?.Invoke(option, dafnyOptions) ?? true);
+          var backendPath = option == B3Options.Worker || option == B3Options.Solver;
+          var scalarOverride = (backendPath || b3Selected && option.Arity.MaximumNumberOfValues <= 1) && FromCli(option);
+          var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);
+          ProcessOption(context, option, dafnyOptions, useProjectValue && (useProjectOption?.Invoke(option, dafnyOptions) ?? true));
         } catch (ArgumentException e) {
           context.ExitCode = (int)ExitValue.PREPROCESSING_ERROR;
           await dafnyOptions.OutputWriter.Status($"Invalid value for option {option.Name}: {e.Message}");
           return;
         }
+      }
+
+      if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict) {
+        ReportBackendConflict(conflict);
+        return;
       }
 
       foreach (var option in command.Options) {
@@ -150,9 +180,14 @@ public static class DafnyNewCli {
         }
       }
 
+      if (b3Selected && B3Options.ConfigureSolver(dafnyOptions) is { } solverConflict) {
+        ReportBackendConflict(solverConflict);
+        return;
+      }
+
       // The cache root comes from the command line, then the project file, then DAFNY_CACHE_DIR.
       // The variable is a default for runs that can use a cache; it never makes another run fail.
-      if (command.Options.Contains(CommonOptionBag.VerificationCache) &&
+      if (!b3Selected && command.Options.Contains(CommonOptionBag.VerificationCache) &&
           string.IsNullOrEmpty(dafnyOptions.Get(CommonOptionBag.VerificationCache)) &&
           dafnyOptions.Get(CommonOptionBag.TypeSystemRefresh) &&
           Environment.GetEnvironmentVariable(CacheDirectoryVariable) is { Length: > 0 } cacheDirectory) {
@@ -264,6 +299,13 @@ public static class DafnyNewCli {
       }
 
       context.ExitCode = await continuation(dafnyOptions, context);
+
+      void ReportBackendConflict(string message) {
+        var reporter = dafnyOptions.Get(CommonOptionBag.JsonDiagnostics)
+          ? (ErrorReporter)new JsonConsoleErrorReporter(dafnyOptions) : new ConsoleErrorReporter(dafnyOptions);
+        reporter.Error(MessageSource.Project, Token.Cli, message);
+        context.ExitCode = (int)ExitValue.PREPROCESSING_ERROR;
+      }
     }
 
     command.SetHandler(Handle);
@@ -426,6 +468,13 @@ public static class DafnyNewCli {
     }
 
     var dependencyProject = await DafnyProject.Open(fileSystem, uri, uriOrigin);
+    if (!options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&
+        (B3Options.Selected(options) ||
+         dependencyProject.Options.TryGetValue(B3Options.VerificationBackend.Name, out var backend) && Equals(backend, "b3"))) {
+      reporter.Error(MessageSource.Project, uriOrigin,
+        "Building a project dependency with --verification-backend b3 is unsupported");
+      yield break;
+    }
     var dependencyOptions =
       DooFile.CheckAndGetLibraryOptions(reporter, uri, options, uriOrigin, dependencyProject.Options);
     if (dependencyOptions == null) {
