@@ -22,6 +22,14 @@ public static class B3Runner {
       var result = await Task.Run(() => Run(source, unit), cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
+      // There is exactly one session in a worker unit. A poisoned or missing session has no final count.
+      if (brokers is [{ Session.Poisoned: false } broker]) {
+        try {
+          result = result with { ResourceCount = await broker.Session.GetResourceCountAsync(cancellationToken) };
+        } catch (Exception) {
+          // An interrupted statistics exchange cannot supply a count. The proof still requires a clean close.
+        }
+      }
       if (result.Outcome == Outcome.Proved) {
         // A proof also needs a clean end of the session: an acknowledged exit, end of output, status zero.
         try {

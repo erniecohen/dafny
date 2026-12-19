@@ -6,7 +6,8 @@ namespace DafnyB3;
 public sealed record WorkerCommand(string Executable, IReadOnlyList<string> Arguments);
 public sealed record TransportReceipt(string StandardError, bool StandardErrorTruncated);
 /// <summary>A complete, correlated account of every obligation, proved or not.</summary>
-public sealed record WorkerReport(IReadOnlyDictionary<string, Outcome> Outcomes, TransportReceipt Receipt) {
+public sealed record WorkerReport(IReadOnlyDictionary<string, Outcome> Outcomes, TransportReceipt Receipt,
+  long? ResourceCount = null) {
   public bool AllProved => Outcomes.Count != 0 && Outcomes.Values.All(o => o == Outcome.Proved);
 }
 
@@ -71,13 +72,13 @@ public static class WorkerClient {
       if (requireProof) {
         if (process.ExitCode != 0) { throw new ProtocolException("Worker exited unsuccessfully"); }
         ledger.RequireProved();
-        return new WorkerReport(ledger.RequireComplete(), receipt);
+        return new WorkerReport(ledger.RequireComplete(), receipt, ledger.ResourceCount);
       }
       var outcomes = ledger.RequireComplete();
       if (process.ExitCode != (ledger.AllProved ? 0 : 1)) {
         throw new ProtocolException("Worker exit status does not match its results");
       }
-      return new WorkerReport(outcomes, receipt);
+      return new WorkerReport(outcomes, receipt, ledger.ResourceCount);
     } catch (Exception error) {
       primaryError = error;
       throw;

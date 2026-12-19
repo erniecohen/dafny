@@ -85,6 +85,16 @@ public static class FakeSolver {
         });
         continue;
       }
+      if (command == "(get-info :all-statistics)") {
+        await Line(mode switch {
+          "record" => "(:memory 42.0 :rlimit-count 3000000001 :num-allocs 1)",
+          "no-counter" => "(:memory 42.0)",
+          "bad-counter" => "(:rlimit-count -1)",
+          "zero-counter" => "(:rlimit-count 0)",
+          _ => "unsupported"
+        });
+        continue;
+      }
       var response = "success";
       if (command.StartsWith("(assert (not ")) {
         if (mode == "omit-goal-ack") { continue; }

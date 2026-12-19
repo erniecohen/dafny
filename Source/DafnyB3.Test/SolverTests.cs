@@ -105,6 +105,29 @@ public class SolverSessionTests {
   }
 
   [Theory]
+  [InlineData("record", 3000000001L)]
+  [InlineData("no-counter", null)]
+  [InlineData("bad-counter", null)]
+  [InlineData("zero-counter", null)]
+  [InlineData("unsat", null)]
+  public async Task ReadsTheCumulativeResourceCounter(string mode, long? expected) {
+    var file = Path.GetTempFileName();
+    try {
+      var (result, session) = await CheckOne(Fake(mode, file));
+      await using (session) {
+        Assert.Equal(Outcome.Proved, result.Outcome);
+        Assert.Equal(expected, await session.GetResourceCountAsync());
+        await session.CloseAsync();
+      }
+      if (mode == "record") {
+        Assert.Single(File.ReadLines(file), line => line == "(get-info :all-statistics)");
+      }
+    } finally {
+      File.Delete(file);
+    }
+  }
+
+  [Theory]
   [InlineData("unsat")]
   [InlineData("quoted-echo")]
   [InlineData("commented")]

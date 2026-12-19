@@ -5,6 +5,24 @@ using DafnyB3;
 // Adversarial test peer; never part of the worker executable.
 if (args is ["--protocol-v2", ..] &&
     Environment.GetEnvironmentVariable(B3BackendTests.WorkerProbeVariable) is { Length: > 0 } probe) {
+  if (Enum.TryParse<Outcome>(probe, out var workerOutcome) ||
+      probe is "ProvedWithoutMetrics" or "Inconsistent" or "InvalidMetric") {
+    var logRequest = await Protocol.ReadAsync<Request>(Console.OpenStandardInput(), CancellationToken.None);
+    if (logRequest == null) { return 2; }
+    long? count = probe switch {
+      "Proved" => 1500000011L,
+      "InvalidMetric" => -1,
+      _ => null
+    };
+    if (probe is "ProvedWithoutMetrics" or "Inconsistent" or "InvalidMetric") { workerOutcome = Outcome.Proved; }
+    var stream = Console.OpenStandardOutput();
+    await Protocol.WriteAsync(stream, new Response(logRequest.Version, logRequest.RequestId, logRequest.UnitId,
+      0, "result", logRequest.UnitId, workerOutcome, 0, count), CancellationToken.None);
+    var final = probe == "Inconsistent" ? Outcome.ToolError : workerOutcome;
+    await Protocol.WriteAsync(stream, new Response(logRequest.Version, logRequest.RequestId, logRequest.UnitId,
+      1, "complete", null, final, 1), CancellationToken.None);
+    return final == Outcome.Proved ? 0 : 1;
+  }
   if (Directory.Exists(probe)) {
     var active = Path.Combine(probe, $"{Environment.ProcessId}.active");
     File.WriteAllText(active, "");
