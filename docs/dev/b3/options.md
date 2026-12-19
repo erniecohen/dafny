@@ -1,0 +1,119 @@
+# B3 command and project options
+
+The B3 backend is experimental and opt-in. The command and project inventory below
+records the option surface of `verify`, `build`, `run` and `test`, including hidden
+options and aliases. The baseline is PR 729. Shared behavior uses the same Dafny
+input loading, frontend, translation or diagnostic path as native verification.
+Normal option prerequisites still apply.
+
+## Verification and evidence
+
+The highest-risk gaps were raw options that can alter check selection or add
+checks, scheduler and solver limits, nonlinear arithmetic and solver choice, and
+requests to isolate assertions or report proof dependencies and coverage. In
+particular, `--boogie` reaches a native parser that can change Dafny and Boogie
+settings and load a prover plugin. B3 rejects the entire override string before
+that parser runs. `--filter-symbol` is the supported source-level selection.
+`--filter-position` and `--filter-position-batch` require native assertion batches.
+So does `--progress Batch`. B3 supports `--progress Symbol`.
+
+For B3, `--cores` bounds concurrent workers across modules. `--resource-limit`
+is passed to Z3 for each obligation's solver session. The verification time limit
+is a wall-clock deadline for each obligation's worker request, including all of
+that obligation's paths. B3 accepts a limit from 1 through 600 seconds. The limit
+excludes waiting for a worker slot and lowering to B3. The native backend applies
+its own limits to native assertion batches. The B3 result remains a non-success
+when any obligation exhausts its budget.
+
+B3 starts the configured Z3 with the translator's arithmetic settings for the
+implementation, including module overrides in the documented range and the fork's
+injectivity setting.
+The existing `--b3-solver` override takes precedence over `--solver-path` and both
+the shared frontend and the worker use the resulting path. The fallback is Dafny's
+normal solver discovery. Arbitrary solver flags, native output and evidence, and
+the native verification cache are unsupported.
+
+## Commands and projects
+
+With `verify`, an explicit CLI scalar overrides the corresponding project value,
+and list values are combined project-first. This also applies to a project found by
+`--find-project`. An explicit CLI `--verification-backend boogie` overrides a B3
+project and leaves its worker settings dormant. A worker or B3 solver supplied
+directly on the CLI requires B3. Unknown or inapplicable project keys in a B3 verify
+invocation fail before proving.
+
+The effective B3 selection is rejected with exit 1 on `build`, `run`, `test`,
+`measure-complexity`, `generate-tests` and `find-dead-code`. Compilation of a
+project dependency that selects or inherits B3 is also rejected. A prebuilt library
+uses Dafny's existing library admission rules. Legacy invocation syntax has no
+B3 selection.
+
+## Dafny option inventory
+
+The dispositions apply when the effective backend is B3. For rows marked shared
+or mapped, the behavior applies to `verify`. Compilation commands reject the
+entire B3 invocation. Project keys use the registered option names.
+
+| Commands that expose the option | PR 729 | With the capability gate | Options |
+| --- | --- | --- | --- |
+| verify, build, run, test | CLI information | CLI information | `--help` (aliases `-h`, `-?`), `--help-internal` |
+| verify, build, run, test | Explicit mapping | Explicit mapping | `--b3-worker`, `--verification-backend` |
+| verify, build, run, test | Partially mapped | Explicit mapping | `--b3-solver`, `--resource-limit`, `--solver-path`, `--verification-time-limit` |
+| verify, build, run, test | Silently ignored by the B3 prover | Explicit mapping | `--arithmetic-solver`, `--cores`, `--disable-nonlinear-arithmetic` |
+| verify | Accepted without matching B3 behavior | Rejected with B3 | `--optimize-translation-copy`, `--performance-stats`, `--persistent-translation-audit`, `--ready-module-verification`, `--release-cache-recordings`, `--translation-cache`, `--translation-global-inputs`, `--translation-workers-stress` |
+| verify | Partially enforced | Rejected with B3 | `--filter-position-batch`, `--translation-workers` |
+| verify | Rejected with B3 | Rejected with B3 | `--filter-position`, `--persistent-counterexamples`, `--persistent-ide-reports`, `--persistent-translation` |
+| verify, build, run, test | Accepted without matching B3 behavior | Rejected with B3 | `--bprint`, `--cache-orphan-days`, `--cache-partition`, `--cache-partition-budget`, `--cache-size-cap`, `--emit-uncompilable-code`, `--legacy-allow-unsound-bv-solver`, `--legacy-boogie-library-check`, `--no-timestamp-for-coverage-report`, `--pprint`, `--resolution-cache`, `--resolution-cache-check` |
+| verify, build, run, test | Accepted without matching B3 behavior | Rejected with B3 | `--solver-log`, `--sprint`, `--verification-cache-solver-digest` |
+| verify, build, run, test | Native settings bound without B3 support | Rejected with B3 | `--isolate-assertions`, `--solver-option`, `--solver-option-help`, `--solver-plugin` |
+| verify, build, run, test | Partially enforced | Rejected with B3 | `--boogie`, `--error-limit` |
+| verify, build, run, test | `Batch` uses native result reporting | Shared symbol progress, `Batch` rejected with B3 | `--progress` |
+| verify, build, run, test | Rejected with B3 | Rejected with B3 | `--analyze-proofs`, `--cache-dir, --verification-cache`, `--extract-counterexample`, `--log-format`, `--suggest-proof-refactoring`, `--verification-coverage-report`, `--warn-contradictory-assumptions`, `--warn-redundant-assumptions` |
+| verify | Shared behavior | Shared behavior | `--batch-gc`, `--dont-verify-dependencies`, `--filter-symbol`, `--release-verified-modules`, `--server-gc-memory`, `--verification-module-window`, `--verification-module-window-memory` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--additional-axioms`, `--allow-axioms`, `--allow-deprecation`, `--allow-external-contracts`, `--allow-warnings`, `--ancestor-qualified-module-ids`, `--bitvector-map-keys`, `--bootstrapping`, `--check-source-location-consistency`, `--conservative-match-inference`, `--consistent-obligation-checks`, `--contextual-lambda-domains` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--contextual-quantifier-domains`, `--copy-imports`, `--datatype-subset-conversions`, `--decreases-orders`, `--default-function-opacity`, `--detect-witness-matching-loops`, `--enforce-determinism`, `--extended-newtype-bases`, `--find-project`, `--function-collection-results`, `--function-extensionality-axiom`, `--function-syntax` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--general-newtypes`, `--general-traits`, `--heap-free-lambda-facts`, `--ignore-indentation`, `--in-place-translation`, `--inherited-trait-axioms`, `--inlined-body-call-permissions`, `--input-format`, `--integer-bitwise`, `--invariant-constructor-inference`, `--json-diagnostics`, `--json-output` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--legacy-allocated-in-lambdas`, `--legacy-auto-generated-attributes`, `--legacy-boxed-newtype-obligations`, `--legacy-decreases-order`, `--legacy-early-yield-parameter-check`, `--legacy-elided-override-checks`, `--legacy-first-phase-const-reads`, `--legacy-function-store-locations`, `--legacy-generic-function-stores`, `--legacy-inferred-newtype-base-conversions`, `--legacy-inherited-constructor-fields`, `--legacy-inherited-name-capture` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--legacy-inherited-termination-checks`, `--legacy-member-invariant-dependence`, `--legacy-no-modular-termination`, `--legacy-no-unchecked-termination-warning`, `--legacy-noncanonical-map-payloads`, `--legacy-reading-functions-in-datatypes`, `--legacy-recursive-module-invariants`, `--legacy-replacement-cycles`, `--legacy-skeleton-modifying-calls`, `--legacy-stored-function-callbacks`, `--legacy-unchecked-import-binding`, `--legacy-unchecked-member-invariant-proofs` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--legacy-unchecked-type-variance`, `--legacy-unguarded-char`, `--lemma-bindings`, `--library`, `--log-level`, `--log-location`, `--manual-lemma-induction`, `--manual-triggers`, `--map-comprehension-domain-triggers`, `--member-invariants`, `--modular-termination`, `--modular-termination-runtime-trust` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--modular-termination-trust`, `--pipeline-profile`, `--pipeline-profile-gc-events`, `--pipeline-profile-heap`, `--pipeline-profile-hold`, `--plugin`, `--prelude`, `--print`, `--print-mode`, `--print-ranges`, `--prune-unreachable-declarations` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--quantified-check-call-facts`, `--quantifier-syntax`, `--raw-pointers`, `--reads-clauses-on-methods`, `--recursive-modules`, `--referrers`, `--refinement-extends`, `--refinement-renaming`, `--relax-definite-assignment`, `--resolution-threads`, `--rprint`, `--set-comprehension-emptiness` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--show-hints`, `--show-proof-obligation-expressions`, `--show-snippets`, `--standard-libraries`, `--statement-expression-conclusions`, `--stdin`, `--synonym-refines-abstract-type`, `--track-print-effects`, `--trait-rank-decreases`, `--type-inference-trace`, `--type-system-debug`, `--type-system-refresh` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--unchecked-invariant-extension`, `--unicode-char`, `--use-basename-for-filename`, `--user-defined-operators`, `--verbose`, `--verify-included-files`, `--wait-for-debugger`, `--warn-as-errors`, `--warn-missing-constructor-parentheses`, `--warn-shadowing`, `--warn-unchecked-termination` |
+| build, run, test | Boogie fallback through a project | Rejected by command or project gate | `--compile-suffix`, `--coverage-report`, `--cs-replacement-types`, `--go-module-name`, `--hidden-no-verify`, `--include-runtime`, `--legacy-cs-datatype-equality`, `--legacy-module-names`, `--no-verify`, `--optimize-erasable-datatype-wrapper`, `--project-output`, `--python-reorder-replacements` |
+| build, run, test | Boogie fallback through a project | Rejected by command or project gate | `--spill-translation`, `--system-module`, `--test-assumptions`, `--translate-standard-library`, `--translation-record` |
+| build, run, test | Boogie fallback through a project | Rejected by command or project gate | `--output` (alias `-o`), `--target` (alias `-t`) |
+| run | Boogie fallback through a project | Rejected by command or project gate | `--build` (alias `-b`), `--input`, `--main-method` |
+| test | Boogie fallback through a project | Rejected by command or project gate | `--methods-to-test` |
+
+## Raw overrides
+
+Every raw argument has the same disposition under B3, including raw Dafny
+spellings and arbitrary values to `/proverOpt`. A nonempty `--boogie` list
+from the CLI or project is rejected before binding. The public legacy help and
+the [pinned option parser](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/ExecutionEngine/CommandLineOptions.cs)
+supply the Boogie inventory.
+
+- `/alwaysAssumeFreeLoopInvariants`, `/boolControlVC`, `/break`, `/cacheBackground`, `/cacheUsedTypes`, `/checkInfer`, `/civlDesugaredFile`, `/coalesceBlocks`, `/concurrentHoudini`, `/contractInfer`, `/crossDependencies`, `/dbgRefuted`
+- `/debugConcurrentHoudini`, `/debugStagedHoudini`, `/deterministicExtractLoops`, `/deterministicLiteralHashes`, `/emitDebugInformation`, `/enableUnSatCoreExtraction`, `/enhancedErrorMessages`, `/env`, `/errorLimit`, `/errorTrace`, `/explainHoudini`, `/extractLoops`
+- `/forceBplErrors`, `/freeVarLambdaLifting`, `/infer`, `/inferModifies`, `/inline`, `/inlineDepth`, `/instrumentInfer`, `/keepQuantifier`, `/kInductionDepth`, `/launch`, `/legacyNoncanonicalMapPayloads`, `/legacySolverIdleTimeout`
+- `/lib`, `/liveVariableAnalysis`, `/lockFreeExpansion`, `/logPrefix`, `/loopUnroll`, `/modifyTopologicalSorting`, `/monomorphicSharedLiterals`, `/mv`, `/noProc`, `/noPruneInfeasibleEdges`, `/noResolve`, `/normalizeDeclarationOrder`
+- `/normalizeNames`, `/noTypecheck`, `/noVerify`, `/overlookTypeErrors`, `/p`, `/pretty`, `/print`, `/printAssignment`, `/printCFG`, `/printDefinitionAxiomsInPlace`, `/printDesugared`, `/printInlined`
+- `/printInstrumented`, `/printLambdaLifting`, `/printLean`, `/printModel`, `/printModelToFile`, `/printPassive`, `/printPruned`, `/printSplit`, `/printSplitDeclarations`, `/printUnstructured`, `/printVerifiedProceduresCount`, `/printWithUniqueIds`
+- `/proc`, `/processTimeLimit`, `/proverDll`, `/proverHelp`, `/proverLog`, `/proverLogAppend`, `/proverOpt`, `/proverPreamble`, `/proverWarnings`, `/prune`, `/quiet`, `/randomizeVcIterations`
+- `/randomSeed`, `/randomSeedIterations`, `/recursionBound`, `/reflectAdd`, `/relaxFocus`, `/removeEmptyBlocks`, `/restartProver`, `/reverseHoudiniWorklist`, `/rlimit`, `/runDiagnosticsOnTimeout`, `/scheduleByImplementation`, `/silent`
+- `/smoke`, `/smokeTimeout`, `/solverIdleTimeout`, `/soundLoopUnrolling`, `/stagedHoudini`, `/stagedHoudiniMergeIgnoredAnnotations`, `/stagedHoudiniReachabilityAnalysis`, `/stagedHoudiniThreads`, `/structuralLiterals`, `/subsumption`, `/timeLimit`, `/timeLimitPerAssertionInPercent`
+- `/trace`, `/traceCaching`, `/traceDiagnosticsOnTimeout`, `/tracePOs`, `/traceTimes`, `/traceverify`, `/trackVerificationCoverage`, `/trustLayersDownto`, `/trustLayersUpto`, `/trustMoverTypes`, `/trustNoninterference`, `/trustRefinement`
+- `/trustSequentialization`, `/typeEncoding`, `/useArrayAxioms`, `/useBaseNameForFileName`, `/useProverEvaluate`, `/useUnsatCoreForContractInfer`, `/variableDependenceIgnore`, `/vcBrackets`, `/vcsAssumeMult`, `/vcsCores`, `/vcsDumpSplits`, `/vcsFinalAssertTimeout`
+- `/vcsKeepGoingTimeout`, `/vcsLoad`, `/vcsMaxCost`, `/vcsMaxKeepGoingSplits`, `/vcsMaxSplits`, `/vcsPathCostMult`, `/vcsPathJoinMult`, `/vcsPathSplitMult`, `/vcsSplitOnEveryAssert`, `/verifyAsTasks`, `/verifySeparately`, `/verifySnapshots`
+- `/wait`, `/warnNotEliminatedVars`, `/warnVacuousProofs`, `/xml`
+
+The raw Dafny-specific spellings use the same rejection.
+
+- `/Main`, `/arith`, `/autoReqPrint`, `/autoTriggers`, `/check`, `/compile`, `/compileVerbose`, `/coverage`, `/dafnyVerify`, `/definiteAssignment`, `/deprecation`, `/diagnosticsFormat`
+- `/disableScopes`, `/emitUncompilableCode`, `/extractCounterexample`, `/funcCallGraph`, `/functionSyntax`, `/induction`, `/inductionHeuristic`, `/main`, `/noAutoReq`, `/noCheating`, `/noExterns`, `/noIncludes`
+- `/noNLarith`, `/optimize`, `/optimizeResolution`, `/printIncludes`, `/printTooltips`, `/quantifierSyntax`, `/rewriteFocalPredicates`, `/separateModuleOutput`, `/showProofObligationExpressions`, `/spillTargetCode`, `/stats`, `/stdin`
+- `/testContracts`, `/trackPrintEffects`, `/useRuntimeLib`, `/verifyAllModules`, `/view`, `/warnMissingConstructorParentheses`, `/warnShadowing`, `/warningsAsErrors`
+
+Registered legacy aliases follow the same rule, including options registered
+by plugins. The modern `--solver-option` escape hatch is also rejected in full.

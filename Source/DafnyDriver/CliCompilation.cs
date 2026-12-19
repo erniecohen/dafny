@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using DafnyCore;
 using IntervalTree;
 using Microsoft.Boogie;
 using Microsoft.Dafny;
@@ -120,10 +121,13 @@ public class CliCompilation {
           telemetryPublisher, oneShot: input.OneShot));
       var verifier = programVerifier ?? new DafnyProgramVerifier(factory.CreateLogger<DafnyProgramVerifier>());
       // The experimental B3 backend is selected only explicitly; it never prepares native Boogie tasks.
-      return DafnyB3.Backend.B3Options.Selected(options)
-        ? new(factory.CreateLogger<Compilation>(), fileSystem, loader, verifier, input,
-          (_, _) => DafnyB3.Backend.B3VerificationBackend.CreateRequest(options))
-        : new(factory.CreateLogger<Compilation>(), fileSystem, loader, verifier, engine, input);
+      if (DafnyB3.Backend.B3Options.Selected(options)) {
+        // All modules share the same worker capacity limit.
+        var request = new Lazy<VerificationPreparationRequest>(
+          () => DafnyB3.Backend.B3VerificationBackend.CreateRequest(options));
+        return new(factory.CreateLogger<Compilation>(), fileSystem, loader, verifier, input, (_, _) => request.Value);
+      }
+      return new(factory.CreateLogger<Compilation>(), fileSystem, loader, verifier, engine, input);
     }
   }
 

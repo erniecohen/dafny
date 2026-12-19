@@ -3,6 +3,26 @@ using System.Text;
 using DafnyB3;
 
 // Adversarial test peer; never part of the worker executable.
+if (args is ["--protocol-v2", ..] &&
+    Environment.GetEnvironmentVariable(B3BackendTests.WorkerProbeVariable) is { Length: > 0 } probe) {
+  if (Directory.Exists(probe)) {
+    var active = Path.Combine(probe, $"{Environment.ProcessId}.active");
+    File.WriteAllText(active, "");
+    // Allow the other work item to enter its worker if it has a slot.
+    for (var attempt = 0; attempt < 40; attempt++) {
+      if (Directory.GetFiles(probe, "*.active").Length > 1) {
+        File.WriteAllText(Path.Combine(probe, $"{Environment.ProcessId}.overlap"), "");
+        break;
+      }
+      await Task.Delay(50);
+    }
+    File.Move(active, Path.ChangeExtension(active, ".done"));
+  } else {
+    File.WriteAllLines(probe, args);
+    await Task.Delay(TimeSpan.FromSeconds(5));
+  }
+  return 2;
+}
 // As a stand-in for Dafny's own prover (--solver-path): it answers the version probe like the pinned Z3,
 // and any request to prove is recorded and fails, so a run that reaches the native prover cannot succeed.
 if (Environment.GetEnvironmentVariable(B3BackendTests.ProverMarkerVariable) is { Length: > 0 } marker) {

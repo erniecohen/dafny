@@ -39,6 +39,11 @@ module Parser {
     )
   }
 
+  // The parser `b()`, built each time it is applied rather than each time it is referenced.
+  function Deferred<R>(b: () -> B<R>): B<R> {
+    B((input: Input) => b().apply(input))
+  }
+
   // Parse `b`. If it succeeds, wrap `Some(_)` and return success.
   // If it fails with a recoverable error, return the failure, but reset the input.
   // If it fails fatally, return the failure.
@@ -127,12 +132,13 @@ module Parser {
         P.ParseSuccess(P.A.Slice(input, 0, n).View(), P.A.Drop(input, n))
     )
 
-  // W = whitespace or comment
-  const W: B<string> :=
+  // W = whitespace or comment. Nearly every token parser uses W, and translated module constants
+  // are evaluated at every use, so W builds its parser only when it is applied.
+  const W: B<string> := Deferred(() =>
     W1.I_I(
       S("/*").I_I(parseUntilEndOfLongComment).M2(MId, StringConcat)
       .I_I(W1).M2(MId, StringConcat).Rep()
-    ).M((wsMore: (string, seq<string>)) => wsMore.0 + Seq.Join(Seq.Map(MId, wsMore.1), ""))
+    ).M((wsMore: (string, seq<string>)) => wsMore.0 + Seq.Join(Seq.Map(MId, wsMore.1), "")))
 
   const canStartIdentifierChar := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ%"
   const identifierChar := canStartIdentifierChar + "0123456789_$."
@@ -612,13 +618,26 @@ module Parser {
       parseBitVectorPrimitive
     ])
 
+  // Apply `b()` if the input starts with '@'; otherwise fail like S("@") without consuming input.
+  // Translated module constants are evaluated at every use, so this keeps every atom that does
+  // not start with '@' from building the bitvector parsers.
+  function WhenAt<R>(b: () -> B<R>): B<R> {
+    B((input: Input) =>
+        var at := S("@").apply(input);
+        if at.IsFailure() then
+          P.ParseFailure(at.level, at.data)
+        else
+          b().apply(input)
+    )
+  }
+
   function parseAtomicExpr(c: ExprRecSel): B<Expr> {
     Or([
       T("false").M(_ => BLiteral(false)),
       T("true").M(_ => BLiteral(true)),
       parseNumber,
-      parseBitVectorOp.I_I(parseParenthesized(parseCommaDelimitedSeq(c("expr"))))
-        .M2(MId, (op, args) => OperatorExpr(BitVector(op), args)),
+      WhenAt(() => parseBitVectorOp.I_I(parseParenthesized(parseCommaDelimitedSeq(c("expr"))))
+        .M2(MId, (op, args) => OperatorExpr(BitVector(op), args))),
       T("@to_real").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToReal, [e])),
       T("@to_int").e_I(parseParenthesized(c("expr"))).M(e => OperatorExpr(ToInt, [e])),
       Sym("|").e_I(parseCustomLiteral).I_e(Sym(":")).I_I(parseType).I_e(Sym("|")).M2(MId, (lit, typ) => CustomLiteral(lit, typ)),
