@@ -73,7 +73,7 @@
     },
     {
       "path": "src/Parser/Parser.dfy",
-      "change": "Parse exact decimals, real division and explicit arithmetic coercions. Parse positive-width bitvector types and the allowlisted applications."
+      "change": "Parse exact decimals, real division and explicit arithmetic coercions. Parse positive-width bitvector types and the allowlisted applications, build the whitespace parser only when it is applied and the bitvector application parsers only for an atom that starts with @, since translated module constants are evaluated at every use."
     },
     {
       "path": "src/RawAst/Printer.dfy",
@@ -191,7 +191,7 @@
       "path": "src/Parser/Parser.dfy",
       "upstream_path": "src/Parser/Parser.dfy",
       "upstream_sha256": "d5760d8b759a1cc8ad8b95c9ae340bf814e93c483505fab94d76ee7d6e7f9b20",
-      "sha256": "62f5a3c323d7be368b42d55a8388b545eec5ad873fc3ef9d2fb2cf26edc4ba68"
+      "sha256": "de44912328883538c26115db39791f37e33d0068fb62c05e4a0be4bee7bf161e"
     },
     {
       "path": "src/RawAst/Printer.dfy",

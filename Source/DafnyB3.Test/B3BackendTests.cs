@@ -878,7 +878,7 @@ public class B3BackendTests {
     var directory = Directory.CreateTempSubdirectory("b3-backend-");
     try {
       File.WriteAllText(Path.Combine(directory.FullName, "input.dfy"), source.ReplaceLineEndings("\n") + "\n");
-      var arguments = new List<string> { "verify", "input.dfy", "--use-basename-for-filename" };
+      var arguments = new List<string> { "verify", "input.dfy", "--use-basename-for-filename", "--cores", "2" };
       extra = extra?.ToList() ?? [];
       if (!extra.Any(argument => argument == "--cores" || argument.StartsWith("--cores:", StringComparison.Ordinal))) {
         arguments.AddRange(["--cores", "2"]);
