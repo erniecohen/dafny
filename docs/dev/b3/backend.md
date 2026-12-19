@@ -1323,7 +1323,12 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P5 M2 replaces `old` allowed in a lambda in a program with globals by four: a
+tree. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
+commands rejected, translate left without the options, a failure compiled, diagnostics dropped,
+capacity per module, a non-proof and a timeout counted as verified, a preparation failure verified
+and left silent, a failed or incomplete work item verified, the native logger used, the log dropped, a
+log error ignored, a recorded library accepted, and progress accepted. It moves the command-gate
+mutation to its new site. Those eighteen were run: all are killed. P5 M2 replaces `old` allowed in a lambda in a program with globals by four: a
 global not captured, a global under `old` captured at its current value (`old` not
 entered), the old capture passed the current value, and the lifted body reading `old` in
 the current state. For P5 M2 those four and the nine earlier mutations at the sites it
