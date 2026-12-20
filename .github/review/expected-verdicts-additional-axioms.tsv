@@ -749,6 +749,7 @@ git-issues/git-issue-124-b3-reals.dfy	4	2 verified, 3 errors	25,31,38
 git-issues/git-issue-1231.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-1248.dfy	4	0 verified, 2 errors	13,19
 git-issues/git-issue-125-b3-visibility.dfy	4	4 verified, 4 errors	13,22,26,33
+git-issues/git-issue-126-b3-dependencies.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-126-b3-logs.dfy	4	1 verified, 1 error	21
 git-issues/git-issue-126-b3-options.dfy	4	1 verified, 1 error	16
 git-issues/git-issue-126-b3-propagation.dfy	0	2 verified, 0 errors	
