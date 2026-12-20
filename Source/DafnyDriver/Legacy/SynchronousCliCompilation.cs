@@ -333,6 +333,14 @@ namespace Microsoft.Dafny {
             await DafnyMain.LargeStackFactory.StartNew(() => Translate(engine.Options, dafnyProgram).ToList());
 
           string baseName = Cce.NonNull(Path.GetFileName(dafnyFileNames[^1]));
+          if (b3 && options.Backend is LibraryBackend) {
+            // A library records the solver that verified it, as natively: the one B3 shares with the frontend.
+            var before = dafnyProgram.Reporter.ErrorCount;
+            options.ProcessSolverOptions(dafnyProgram.Reporter, Token.Cli);
+            if (before != dafnyProgram.Reporter.ErrorCount) {
+              return ExitValue.PREPROCESSING_ERROR;
+            }
+          }
           if (b3) {
             // The selected backend verifies the translation of the program that is compiled; nothing native runs.
             var b3Result = await DafnyB3.Backend.B3ProgramVerification.VerifyAsync(options, dafnyProgram.Reporter, boogiePrograms);
