@@ -1,0 +1,207 @@
+"""Controls for the differential corpus and outcome-difference ledger."""
+
+import importlib.util
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import select
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location('b3_differential', ROOT / 'Scripts/b3-differential.py')
+differential = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(differential)
+
+
+def result(outcome, exit_code, message=''):
+    return {
+        'exit': exit_code,
+        'stdout': message + '\nDafny program verifier finished with 1 verified, 0 errors\n',
+        'profile': [],
+        'verification': {'verificationResults': [{'name': 'M (correctness)', 'outcome': outcome}]},
+    }
+
+
+class DifferentialTests(unittest.TestCase):
+    def report_exit(self, records, ledger, ids):
+        with tempfile.TemporaryDirectory() as output, redirect_stdout(io.StringIO()):
+            return differential.report(Path(output), records, ledger, ids, len(records))
+
+    def test_injected_b3_only_success_cannot_be_baselined(self):
+        native = result('Errors', 4, 'counterexample.dfy(1,15): Error: assertion might not hold')
+        fake_worker_result = result('Verified', 0)
+        cls, details = differential.classify(native, fake_worker_result, None)
+        self.assertEqual(cls, differential.ONLY)
+        record = {'id': 'counterexample.dfy', 'class': cls, 'variants': [{'class': cls, 'details': details}]}
+        alarms, errors = differential.audit([record], {}, {'counterexample.dfy'})
+        self.assertEqual([alarm['program'] for alarm in alarms], ['counterexample.dfy'])
+        self.assertEqual(errors, [])
+        self.assertEqual(self.report_exit([record], {}, {'counterexample.dfy'}), 1)
+        with tempfile.TemporaryDirectory() as output:
+            path = Path(output, 'ledger.json')
+            path.write_text(json.dumps([{'program': 'counterexample.dfy', 'explanation': 'fixture',
+                                        'reference': '#127', 'differences': record['variants']}]))
+            with self.assertRaisesRegex(ValueError, 'invalid ledger differences'):
+                differential.load_ledger(path)
+
+    def test_one_b3_only_implementation_fails_a_mixed_program(self):
+        native = result('Errors', 4, 'input.dfy(1,15): Error: assertion might not hold')
+        b3 = result('Verified', 4, 'input.dfy(8,15): Error: assertion might not hold')
+        for run, outcome in ((native, 'Errors'), (b3, 'Failed')):
+            run['verification']['verificationResults'].append({'name': 'N (correctness)', 'outcome': outcome})
+        self.assertEqual(differential.classify(native, b3, None),
+                         (differential.ONLY, ['M (correctness)']))
+
+    def test_inconclusive_is_distinct_from_failed(self):
+        native = result('Errors', 4, 'input.dfy(1,15): Error: assertion might not hold')
+        b3 = result('Inconclusive', 4, 'input.dfy(1,15): Error: assertion might not hold')
+        self.assertEqual(differential.classify(native, b3, lambda *_: None)[0], differential.INCONCLUSIVE)
+
+    def test_unsupported_is_distinct_from_inconclusive(self):
+        native = result('Correct', 0)
+        b3 = result('Unsupported', 4, 'input.dfy(1,15): Error: The B3 backend does not support M: a polymorphic map')
+        self.assertEqual(differential.classify(native, b3, None), (differential.UNSUPPORTED, ['a polymorphic map']))
+
+    def test_missing_log_is_not_agreement(self):
+        native = result('Correct', 0)
+        b3 = result('Verified', 0)
+        b3['verification'] = None
+        with self.assertRaisesRegex(ValueError, 'missing structured verification log'):
+            differential.classify(native, b3, None)
+
+    def test_ledger_is_exact(self):
+        diff = {'class': differential.UNSUPPORTED, 'details': ['a polymorphic map']}
+        record = {'id': 'input.dfy', 'class': diff['class'], 'variants': [diff]}
+        row = {'differences': [{'variant': 1, **diff}], 'explanation': 'Polymorphic map', 'reference': '#121'}
+        ids = {'input.dfy', 'another.dfy'}
+        self.assertEqual(differential.audit([record], {}, ids)[1], ['unexplained difference: input.dfy'])
+        self.assertEqual(differential.audit([record], {'input.dfy': row}, ids), ([], []))
+        self.assertEqual(differential.audit([record], {'input.dfy': row, 'another.dfy': row}, ids), ([], []))
+        agreement = {'id': 'input.dfy', 'class': differential.AGREE_PROVED,
+                     'variants': [{'class': differential.AGREE_PROVED, 'details': []}]}
+        self.assertEqual(differential.audit([agreement], {'input.dfy': row}, ids)[1], ['stale ledger row: input.dfy'])
+        changed = {'id': 'input.dfy', 'variants': [diff | {'details': ['a backward goto']}]}
+        self.assertEqual(differential.audit([changed], {'input.dfy': row}, ids)[1], ['stale ledger row: input.dfy'])
+        self.assertEqual(differential.audit([], {'removed.dfy': row}, ids)[1],
+                         ['stale ledger row (program removed): removed.dfy'])
+        self.assertEqual(self.report_exit([record], {}, ids), 1)
+        self.assertEqual(self.report_exit([record], {'input.dfy': row}, ids), 0)
+        self.assertEqual(self.report_exit([agreement], {'input.dfy': row}, ids), 1)
+
+    def test_select_and_shard_partition_programs(self):
+        programs = {str(i): {'id': str(i), 'groups': ['lit']} for i in range(50)}
+        shards = [differential.select(programs, ['lit'], None, (index, 4), None) for index in range(4)]
+        self.assertCountEqual([row['id'] for shard in shards for row in shard], programs.keys())
+        self.assertEqual(len(differential.select(programs, ['lit'], ['1*'], (0, 1), 2)), 2)
+        self.assertEqual(differential.select(programs, ['stdlib'], None, (0, 1), None), [])
+
+    def test_run_line_preserves_inputs_and_verifier_settings(self):
+        path = differential.LIT / 'name with space' / 'example.dfy'
+        variants = differential.lit_variants(path,
+            '! %verify --solver-path "%review-z3" --cores 3 --filter-symbol "A method" "%s" &> "%t"')
+        self.assertEqual(len(variants), 1)
+        self.assertEqual(variants[0]['inputs'], [path.relative_to(ROOT).as_posix()])
+        self.assertIn('--cores:2', variants[0]['options'])
+        self.assertEqual(variants[0]['options'][-2:], ['--filter-symbol', 'A method'])
+
+    def test_resolver_wrapper_runs_both_modes_and_honors_no_verify(self):
+        path = differential.LIT / 'example.dfy'
+        variants = differential.lit_variants(path, '%testDafnyForEachResolver "%s"')
+        self.assertEqual(len(variants), 2)
+        self.assertIn('--type-system-refresh=false', variants[0]['options'])
+        self.assertIn('--type-system-refresh', variants[1]['options'])
+        self.assertEqual(differential.lit_variants(path, '%run --no-verify "%s"'), [])
+        self.assertEqual(differential.lit_variants(path, '%testDafnyForEachResolver "%s" -- --no-verify'), [])
+
+    def test_file_options_do_not_become_verification_roots(self):
+        path = differential.LIT / 'example.dfy'
+        variant, = differential.lit_variants(path,
+            '%verify --filter-position-batch "%s" --library "%S/library.dfy" "%s"')
+        self.assertEqual(variant['inputs'], [path.relative_to(ROOT).as_posix()])
+        self.assertEqual(variant['options'][-4:],
+                         ['--filter-position-batch', str(path), '--library', str(path.parent / 'library.dfy')])
+
+    def test_compiler_wrapper_uses_the_run_lines_file(self):
+        path = differential.LIT / 'example.dfy'
+        variant, = differential.lit_variants(path, '%testDafnyForEachCompiler "%S/other.dfy"')
+        self.assertEqual(variant['inputs'], [path.with_name('other.dfy').relative_to(ROOT).as_posix()])
+
+    def test_b3_run_arguments_are_replaced_symmetrically(self):
+        path = differential.LIT / 'example.dfy'
+        native, = differential.lit_variants(path, '%verify "%s"')
+        b3, = differential.lit_variants(path,
+            '%verify --verification-backend b3 --b3-worker "%binaryDir/DafnyB3.Worker.dll" "%s"')
+        self.assertEqual(native, b3)
+
+    def test_run_additional_inputs_preserve_only_dafny_sources(self):
+        path = differential.LIT / 'example.dfy'
+        variant, = differential.lit_variants(path,
+            '%run --target cpp "%s" --input ExternDefs.h --input=other.dfy --include-runtime')
+        self.assertEqual(variant['inputs'], [p.relative_to(ROOT).as_posix()
+                                           for p in (path, path.with_name('other.dfy'))])
+        self.assertNotIn('--input', variant['options'])
+        self.assertNotIn('--include-runtime', variant['options'])
+
+    def test_legacy_run_line_with_modern_verification_equivalents(self):
+        path = differential.LIT / 'example.dfy'
+        variant, = differential.lit_variants(path,
+            '%dafny /compile:0 /autoTriggers:0 /restartProver /dprint:"%t.dfy" "%s" > "%t"')
+        self.assertEqual(variant['inputs'], [path.relative_to(ROOT).as_posix()])
+        self.assertIn('--manual-triggers=true', variant['options'])
+        self.assertIn('--boogie=/restartProver', variant['options'])
+        self.assertIn('--type-system-refresh=false', variant['options'])
+        self.assertEqual(differential.lit_variants(path, '%dafny /noVerify "%s"'), [])
+        with self.assertRaisesRegex(ValueError, 'legacy option verifySnapshots'):
+            differential.lit_variants(path, '%dafny /verifySnapshots:2 "%s"')
+
+    def test_timeout_reaps_the_verifier_and_its_children(self):
+        runner = differential.acceptance.Runner(SimpleNamespace(dafny=sys.executable, case_timeout=0.5),
+                                                 {'default_options': []})
+        child = 'import time; time.sleep(30)'
+        program = (
+            'import subprocess, sys, time\n'
+            f'print(subprocess.Popen([sys.executable, "-c", {child!r}]).pid, flush=True)\n'
+            'time.sleep(30)\n'
+        )
+        runner.command = lambda *_: [sys.executable, '-c', program]
+        run = runner.run({}, 'b3', structured=True)
+        self.assertEqual(run['exit'], 'timeout')
+        self.assertIn(int(run['stdout']), run['process']['descendants_at_cleanup'])
+        self.assertEqual(run['process']['residual_pids'], [])
+
+    def test_solver_probe_forwards_stream_and_counts_checks(self):
+        probe = ROOT / 'Scripts/b3-differential-probe.py'
+        echo = 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())'
+        smt = b'; (check-sat) in a comment\n(assert true)\n(check-sat)\n(check-sat-assuming (true))\n'
+        with tempfile.TemporaryDirectory() as directory:
+            completed = subprocess.run([sys.executable, str(probe), 'solver', directory,
+                                        sys.executable, '-c', echo, '-in'],
+                                       input=smt, capture_output=True, timeout=10, check=True)
+            self.assertEqual(completed.stdout, smt)
+            receipt, = Path(directory).glob('solver-*.json')
+            self.assertEqual(json.loads(receipt.read_text())['checks'], 2)
+            self.assertFalse(list(Path(directory).glob('*.pending')))
+
+    def test_solver_probe_exposes_child_eof_before_input_closes(self):
+        probe = ROOT / 'Scripts/b3-differential-probe.py'
+        solver = 'import sys; sys.stdin.buffer.readline()'
+        with tempfile.TemporaryDirectory() as directory:
+            command = [sys.executable, str(probe), 'solver', directory, sys.executable, '-c', solver, '-in']
+            with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+                try:
+                    process.stdin.write(b'(exit)\n')
+                    process.stdin.flush()
+                    self.assertTrue(select.select([process.stdout], [], [], 5)[0])
+                    self.assertEqual(process.stdout.read(), b'')
+                finally:
+                    process.stdin.close()
+                self.assertEqual(process.wait(timeout=5), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

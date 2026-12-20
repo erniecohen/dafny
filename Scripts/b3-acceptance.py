@@ -34,6 +34,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORPUS = os.path.join('docs', 'dev', 'b3', 'acceptance', 'corpus.json')
@@ -203,37 +205,92 @@ def analyze(native_run, b3_run, owner_of):
           'undecided': undecided}
 
 
+def process_group(group):
+  """Return the live members of a verifier's private session, with RSS in KiB."""
+  rows = subprocess.check_output(['ps', '-A', '-o', 'pid=,pgid=,rss=,stat='], text=True)
+  return {int(pid): int(rss) for pid, pgid, rss, status in (row.split() for row in rows.splitlines())
+          if int(pgid) == group and not status.startswith('Z')}
+
+
 class Runner:
   def __init__(self, args, corpus):
     self.args = args
     self.corpus = corpus
     driver = args.dafny
+    driver = os.path.abspath(driver) if os.path.exists(driver) else driver
     self.dafny = ['dotnet', driver] if driver.endswith('.dll') else [driver]
 
   def command(self, case, backend, extra=()):
     options = merge_options(self.corpus['default_options'], case['options'])
-    command = self.dafny + ['verify', os.path.join(ROOT, case['path'])] + options + \
-      ['--solver-path', self.args.solver] + list(extra)
+    inputs = case.get('inputs', [case['path']])
+    command = self.dafny + ['verify'] + [os.path.join(ROOT, name) for name in inputs] + options + \
+      ['--solver-path', os.path.abspath(self.args.solver)] + list(extra)
     if backend == 'b3':
-      command += ['--verification-backend', 'b3', '--b3-worker', self.args.worker]
+      command += ['--verification-backend', 'b3', '--b3-worker', os.path.abspath(self.args.worker)]
+    elif case.get('explicit_native'):
+      command += ['--verification-backend', 'boogie']
     return command
 
-  def run(self, case, backend, extra=()):
+  def run(self, case, backend, extra=(), *, structured=False):
     with tempfile.TemporaryDirectory(prefix='b3-acceptance-') as work:
       profile = os.path.join(work, 'profile.jsonl')
+      log = Path(work, 'verification.json')
       command = self.command(case, backend, extra) + ['--pipeline-profile', profile]
-      # A process group of its own, so that a timeout also stops the B3 worker and the solver.
-      process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                 start_new_session=True)
-      try:
-        stdout, _ = process.communicate(timeout=self.args.case_timeout)
-        exit_code = process.returncode
-      except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        stdout, _ = process.communicate()
+      if structured:
+        command += ['--log-format', f'json;LogFileName={log}']
+      command = [arg.replace('%t', os.path.join(work, 'lit')) for arg in command]
+      start = time.monotonic()
+      # Redirect to a file so a descendant keeping stdout open cannot delay cleanup.
+      with tempfile.TemporaryFile() as output:
+        cancel = getattr(self.args, 'cancel', None)
+        if cancel is not None and cancel.is_set():
+          raise ValueError('verification cancelled')
+        process = subprocess.Popen(command, cwd=case.get('cwd', ROOT), stdout=output,
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        peak_rss_kib = 0
         exit_code = 'timeout'
-      lines = open(profile, encoding='utf-8').read().splitlines() if os.path.exists(profile) else []
-    return {'exit': exit_code, 'stdout': stdout, 'profile': lines}
+        try:
+          while (structured or cancel is not None) and process.poll() is None:
+            if cancel is not None and cancel.is_set():
+              raise ValueError('verification cancelled')
+            if structured:
+              peak_rss_kib = max(peak_rss_kib, sum(process_group(process.pid).values()))
+            remaining = self.args.case_timeout - (time.monotonic() - start)
+            if remaining <= 0:
+              raise subprocess.TimeoutExpired(command, self.args.case_timeout)
+            try:
+              process.wait(timeout=min(remaining, 0.25))
+            except subprocess.TimeoutExpired:
+              continue
+          exit_code = process.wait(timeout=self.args.case_timeout)
+        except subprocess.TimeoutExpired:
+          pass
+        finally:
+          elapsed = time.monotonic() - start
+          if process.poll() is None:
+            process.kill()
+          process.wait()
+          residual = process_group(process.pid)
+          remaining_pids = set(residual)
+          cleanup_deadline = time.monotonic() + 1
+          while residual and time.monotonic() < cleanup_deadline:
+            for pid in residual:
+              try:
+                os.kill(pid, signal.SIGKILL)
+              except ProcessLookupError:
+                pass
+            time.sleep(0.02)
+            residual = process_group(process.pid)
+            remaining_pids.update(residual)
+        output.seek(0)
+        stdout = output.read().decode('utf-8', errors='replace')
+      lines = Path(profile).read_text(encoding='utf-8').splitlines() if os.path.exists(profile) else []
+      result = {'exit': exit_code, 'stdout': stdout, 'profile': lines}
+      if structured:
+        result.update(command=command, verification=json.loads(log.read_text()) if log.is_file() else None,
+                      process={'elapsed_seconds': elapsed, 'sampled_peak_group_rss_kib': peak_rss_kib or None,
+                               'descendants_at_cleanup': sorted(remaining_pids), 'residual_pids': sorted(residual)})
+      return result
 
   def case(self, case):
     native = self.run(case, 'native')

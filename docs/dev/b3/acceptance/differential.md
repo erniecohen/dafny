@@ -1,0 +1,97 @@
+# B3 differential corpus
+
+The differential runner checks native Boogie and the experimental B3 backend
+on the same Dafny inputs with the same options and solver. It shares execution
+and obligation comparison with [the P4 acceptance harness](README.md).
+
+Build `Source/Dafny/Dafny.csproj` and `Source/DafnyB3.Worker/DafnyB3.Worker.csproj`
+in Release from the checkout before running the comparison.
+With Z3 5.1.0 selected, a full invocation is:
+
+```sh
+python3 Scripts/b3-differential.py --output work/b3-differential
+```
+
+Set `Z3` or pass `--solver` to specify the solver. `--dafny` and `--worker`
+accept an assembly or executable. `-j` sets the number of programs in flight, up to
+three. Each program runs its native and B3 commands sequentially. Each
+command uses two verifier cores. `--case-timeout` is an outer process safety
+cap. An interrupted command gives an incomplete comparison and fails the run.
+
+## Corpus and selection
+
+- The runner reads Dafny verification commands from lit RUN lines, including
+  both applicable resolver variants. It preserves options that affect proof,
+  removes compilation and evidence-output options, and uses a single solver.
+  A program can have multiple distinct verification invocations.
+- The `soundness` group selects the shipped fix regressions in `git-issues`.
+  Invocations that exercise legacy opt-outs stay visible as distinct variants.
+- The `stdlib` group verifies the main standard-library source project and
+  each target-specific source group with its project configuration. Redundant
+  assumption warnings are disabled on both backends so the target-specific
+  tests can verify under B3.
+- The `b3` group includes the fork's B3 Dafny integration tests. The vendored
+  B3-language lit inputs require B3's own parser and have no native Dafny
+  invocation.
+- The `acceptance` group reuses the P4 manifest, including the paired
+  positive and negative controls.
+
+Use `--group` for one or more groups, `--select` for repository-relative
+globs, and `--limit` for a bounded prefix of the resulting selection.
+`--shard I/N` uses a zero-based stable hash partition, so the union of all
+shards covers the selection once. `--list` records the plan without launching
+Dafny. The plan includes excluded RUN lines and their reasons, including
+commands that need generated fixtures or legacy syntax without a replayable
+modern invocation.
+
+## Classification and ledger
+
+Both exit status and structured results are checked. The comparison also
+looks for native failures missing from the B3 diagnostics inside an
+implementation B3 lowered. For multiple invocations, a B3-only success takes
+precedence, followed by a lost proof, an unsupported construct, inconclusive
+verification, failure agreement, and proof agreement. The detailed result
+preserves every invocation.
+
+| Class | Meaning |
+|---|---|
+| `agree-proved` | Both backends complete verification successfully with matching implementation coverage. |
+| `agree-failed` | Both backends report the same failures, or the shared frontend rejects the input in both runs. |
+| `B3-unsupported` | B3 explicitly rejects a construct or verification option. |
+| `B3-inconclusive` | An outcome is undecided, verification is interrupted, or failure evidence differs. |
+| `B3 lost a proof` | B3 reports failure in an implementation native verifies. |
+| `B3-only success` | B3 proves a program, implementation, or obligation where native reports a failure. |
+
+The [ledger](differences.json) has one row per differing program. Each row
+records the differing invocation numbers, classes, comparison details, an
+explanation, and a reference. It is checked exactly for the selected programs.
+A sample stopped on the B3-only success in `git-issue-922.dfy`. The current
+ledger records reviewed differences from completed sample comparisons. Full
+corpus coverage is pending.
+A removed program, missing row, changed difference or resolved difference
+fails the runner. Infrastructure failures and B3-only successes fail
+independently of the ledger. `--stop-on-alarm` records the current programs and
+ends scheduling when a B3-only success is found.
+
+`programs.jsonl` is written as programs finish and includes the logs that
+support each classification. `summary.json` gives the counts and errors.
+Use `--rescore programs.jsonl` with the same selection to check an updated
+ledger against that record without invoking either backend.
+Keep these generated files out of version control.
+
+## Measurements
+
+The JSON output includes the reported resource units and any missing counts,
+the observed process-group memory peak, and process cleanup. Add `--measure`
+to observe solver and worker traffic. This mode adds process proxies and their
+overhead. Native normalized input size is the UTF-8 SMT-LIB stream submitted
+to its solver. B3 normalized input size is the sum of UTF-8 B3 program text in
+worker requests. The JSON also records the SMT-LIB byte count and calls in both
+modes of verification. These sizes describe different representations.
+
+Worker time outside the solver estimates the sum of worker and proxy wall time
+less the lifetimes of linked solver proxies. Incomplete probes have separate
+counts. If a solver is killed, its observed checks and bytes are lower bounds.
+Resource units come from Dafny's structured verification logs. Review those
+counts alongside the observed solver calls, since a native assertion batch
+can issue more than one solver query.

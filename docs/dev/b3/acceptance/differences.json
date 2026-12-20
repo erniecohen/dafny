@@ -1,0 +1,1115 @@
+[
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/HigherOrderIntrinsicSpecification/ReadPreconditionBypass3.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "The assertions and false postcondition in Main lead to a native verification failure and an inconclusive B3 result.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/ast/expression/functionCall.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the subset constraint on the argument in Caller. Native reports a verification error at that call.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/ast/redeclareBodyVerification.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the overriding postcondition in Bad.foo and for the recursive termination checks in Termination.M, CTermination.M, and CTermination.N. Native reports verification errors at those sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/AsIs-UnusedTypeParameters.dfy",
+    "differences": [
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "The refresh variant yields B3 solver unknown for type tests and casts across generic reference types in Test1 and Test2. Native reports verification errors at those checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/BadFunction.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants return B3 solver unknown for the recursive call decreases check in F. Native reports a termination error at the call.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Calculations.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown in CalcTest0, CalcTest2, and CalcTest4. Native reports verification errors for the invalid calculation steps and their checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Computations.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --solver-option"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --solver-option.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/ComputationsLoop.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants return B3 solver unknown for the recursive decreases check in KeepDoin'It and the assertion in Test. Native reports verification errors at both sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/ComputationsNeg.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the recursive decreases check in bad and the postconditions in go_bad and the test lemmas. Native reports verification errors in both resolver variants.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/ConcurrentAttribute.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the empty-frame checks on concurrent declarations and the ConcurrentJournal constructor postcondition. Native reports verification errors for the frame checks and verifies the constructor.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/DecreasesTo3.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants yield B3 solver unknown for the assertions over decreases tuple order in M1, M2, and the PrettyPrinting methods. Native reports verification errors for the assertions.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Fuel.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --error-limit"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --error-limit.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/GhostAutoInit.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for definite assignment, empty types and initialization in ghost and compiled contexts. Native reports verification errors at the deliberately invalid sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/MatchBraces.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native verifies the degenerate match in MoreDegenerateExamples. In both resolver variants B3 returns solver unknown for the checks that the Blue and Green cases are unreachable.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/MiscTypeInferenceTests.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the subset constraints, arrow variance, member calls and list variance checks. Native reports verification errors at the deliberately invalid sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/ModifyStmt.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants yield B3 solver unknown for the negative frame and assertion checks in MyClass. Native reports verification errors for the same checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/NoMoreAssume2Less2.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants yield B3 solver unknown for the negative assertions in M0 through M5. Native reports verification errors for those assertions.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Skeletons.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the postcondition of the refined method C0.M. Native reports that the postcondition could not be proved.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/TypeConversions.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants yield B3 solver unknown for the negative conversion and subset well-formedness checks. Native reports verification errors for the same checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny3/SetIterations.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native verifies both resolver variants. B3 returns solver unknown for the iterator loop invariants, assertions, and the client checks in UseIterToCopy.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/Bug146.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the reads-frame check in inhabited and the assertion in GameOfLife2. Native reports verification errors at both sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-dependency-newtype-general-arrow-characteristic-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-dependency-provided-no-characteristic-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-existing-arrow-raw-arrow-subset-nonvacuity-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-existing-arrow-raw-arrow-subset-positive.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-existing-codata-suspension-let-refinement-negative-raw.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-existing-codata-suspension-match-refinement-negative-raw.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-existing-sequence-newtype-allocation-pure.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-arrow-variance-control.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-codatatype-field-refinement-proof-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-datatype-trait-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-direct-reference-resolver-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-hidden-base-cast.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-hidden-base-introduction.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-hidden-base-typearguments.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-ordinal-runtime.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-113-extended-newtypes-witness-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the three newtype witness checks. Native reports that the witnesses fail their constraints.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-124-b3-casts.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "The negative real and bitvector casts and the vacuity assertion yield solver unknown in B3. Native reports definite failures for those checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-132-newtype-partial-total-universal-proof-nonvacuity.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-141-datatype-cast-invariant-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the two invalid casts from Invariant<int> to Invariant<nat>. Native reports verification errors at those casts.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-143-codatatype-clean-match-nonvacuity-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-143-codatatype-constructor-double-default-negative.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-143-codatatype-match-observation-positive.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-143-codatatype-ordinary-constant-default-positive.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2384.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants yield B3 solver unknown for the invalid reads and modifies frame overrides in C.M, C.P, and C.F. Native reports verification errors for the same overrides.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2612b.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Both resolver variants yield B3 solver unknown for the assertion using the opaque function in TestOpaque. Native reports a verification error at that assertion.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-264-refreshed.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 4,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 6,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 7,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the negative decreases, override and well-formedness checks. The repaired native checks return definite failures, and the legacy comparison invocations agree.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3571.dfy",
+    "differences": [
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --solver-log"
+        ]
+      },
+      {
+        "variant": 5,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --error-limit"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --error-limit. B3 cannot be combined with --solver-log.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-374-reference-preconditions.dfy",
+    "differences": [
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 4,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 5,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "The positive runs agree. On the invalid function references, call preconditions, and vacuity assertions, B3 reports solver unknown where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-446a.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native verifies the postcondition of A.mn. B3 returns solver unknown for that postcondition.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-466-stage2-opacity.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the opacity checks in Rev1.Bad, Hide1.Bad, and Rev2.Use. Native rejects the first two postconditions and proves the third.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-4939b.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the reads of two uninitialized variables in NoAutoInit.Test. Native reports a definite-assignment error at each read.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-5023.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for definite-assignment checks in the constructor and method examples with ghost or absent witnesses. Native reports verification errors at those checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-572.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the assertions in NotEmpty, NotMember, and Vacuity. Native reports verification errors for the three assertions.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-5726b.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the invalid reference type check, assertion, and null receiver check. Native reports verification errors at those sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-5881.dfy",
+    "differences": [
+      {
+        "variant": 9,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 10,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the Positive subset constraint in the bad-subset fixture. Native reports a verification error at that conversion.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-615.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the reads-frame checks in D1.objs and MyClass2.c. Native reports an insufficient reads clause at both calls.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-6531.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "The repaired datatype equality regression is rejected by both backends. B3 returns solver unknown for Bad and Contradiction, while native reports a definite failure for Bad.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-6533.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown on the negative forall-assignment regression. Native reports a definite failure in M.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-39.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for checks of the static-call receiver in the negative regressions. Native rejects the checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  }
+]
