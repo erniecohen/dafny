@@ -86,7 +86,8 @@ The slice models variables of the *modeled sorts*: parameters, outputs and local
 modeled sorts are `int`, `bool`, `real`, positive-width bitvectors, and every Boogie
 type constructor without arguments after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
 M1; see "Sorts" below), and every map type without type parameters over modeled sorts
-(M3; see "Maps" below). Polymorphic functions and axioms over types are specialized at
+(M3; see "Maps" below), also where a type variable among its components stands for a
+native type ([P7](https://github.com/erniecohen/dafny/issues/124) M4; see "Polymorphism" below). Polymorphic functions and axioms over types are specialized at
 the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
 
 - **Statements:** assignment, simultaneous assignment, assignment to a map location,
@@ -262,9 +263,8 @@ never the sort `int` or `bool`: `$Box<int>` is `G.U -> T.Box`, and a quantifier 
 argument from `int` into `G.U` and its result back, where the caller has an int, as the
 encoding does (`Int2U(U2Int(t))` for an int at a `U` position); a value that stays in
 `U`, one call's result passed to another at the same type variable, is not cast. A map
-type with a type variable at `int` or `bool` among its components is outside the
-fragment: the encoding reads that map in `U`, while the same map at the ground type,
-such as `[LayerType]int`, has its own sort here. So `AtLayer` at `int` is unsupported.
+type with a type variable at a native type among its components is read through its
+carrier view ("Maps at a native type variable" below).
 
 The pinned Boogie keeps `real` and every bitvector width native too
 ([TypeErasure](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCExpr/TypeErasure/TypeErasure.cs),
@@ -283,10 +283,8 @@ apart from the cast), and only the left-inverse law, triggered on the cast into 
 of each width are declared only where an instance uses them. So `$Box<real>` is
 `G.U -> T.Box`, `$Unbox($Box(r)): real` lowers to `G.U2real(I.$sUnbox$lreal$g(I.$sBox$lreal$g(G.real2U(V.r))))`,
 and boxes of a real, an int and a bitvector are neither equal nor distinct, as natively:
-all share the carrier and no law relates their casts. A map type with a type variable
-at `real` or a bitvector among its components stays outside the fragment, for the same
-reason as at `int`. So does a type variable at Boogie's raw `bv0`, which is not a
-modeled sort. A map of reals or bitvectors passed whole at a type variable, such as
+all share the carrier and no law relates their casts. A type variable at Boogie's raw
+`bv0` stays outside the fragment, since `bv0` is not a modeled sort. A map of reals or bitvectors passed whole at a type variable, such as
 `$Box<[int]real>`, is a value of its own map sort, not a native one, and needs no cast.
 
 **Axioms over types.** Only an axiom's own top-level `forall<T>` may bind types; a
@@ -342,9 +340,8 @@ is declared, so nothing identifies `U` with the reals or with the words of a wid
   type variable (`forall<T> x: T :: Q(g(x))` with `forall i: int :: !Q(i)` does not
   give `false`), and an existential over a type variable at `bool` does not bound the
   number of boxes.
-- *Unsupported:* the expansive axiom above, with its bound; `AtLayer` at `int`, a map
-  over a type variable at `int`; an axiom over types no instance determines is recorded
-  as lost.
+- *Unsupported:* the expansive axiom above, with its bound; an axiom over types no
+  instance determines is recorded as lost.
 - *Structure:* instances are named by their sorts, a type variable at `int` is in
   `G.U` with the casts at the call, and no instance is declared that nothing uses.
 
@@ -362,8 +359,6 @@ native Boogie):
   with the laws and both casts instantiated. The review counterexamples of M4, at `real`,
   `bv8` and `bv16`: no reverse cast through one call's result passed to another, and an
   existential over a type variable at the native sort does not bound the number of boxes.
-- *Unsupported:* a map over a type variable at `real` or `bv8`, in its index or its
-  result, nested maps included, and `AtLayer` at `bv8`.
 - *Structure:* the casts of `real` and `bv8` are declared, each with its left-inverse law
   triggered on the cast into `G.U`; no reverse law; one `G.U`; and no cast of `int` or
   of `bv16` where no instance uses them.
@@ -374,6 +369,91 @@ maps and datatypes and passed through generic functions, a bitvector converted t
 `int` to `real` and back from a generic position, a false assertion about a real and
 one about a bitvector read through a type variable, and `assert false` after the casts
 are in context.
+
+**Maps at a native type variable** (P7 M4, [issue 124](https://github.com/erniecohen/dafny/issues/124)).
+In the pinned arguments encoding every map is a value of `U`, whatever its type. Each
+abstracted map type has one select and one store, which take the type arguments and give
+and take every index and the value in `U`
+([MapTypeAbstractionBuilderArguments](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCExpr/TypeErasure/TypeErasureArguments.cs),
+`GenSelectStoreFunctions`). A read or write casts each component of a native type into
+`U`, and the result of a read back, while a component whose type is a type variable is
+already in `U` and is not cast (`OpTypeEraserArguments.AssembleOpExpression`). So
+`[LayerType]A` at `A := int` and `[LayerType]int` are one map, read by one select at the
+same type arguments; only the casts around it differ.
+
+The lowering follows. A map type keeps the sort of its ground signature, `G.mapN`,
+whatever its type variables stand for. A map sort read or written where a component is a
+type variable at a native type gets a *carrier view*, `G.selectUN` and `G.storeUN` over
+the same sort, with each component of a native type (`int`, `bool`, `real` or a
+positive-width bitvector) in `G.U` and each other component in its own sort, for which the
+encoding's casts are the identity. The view has the encoding's R0, guarded at a native
+result by the value being canonical (`G.real2U(G.U2real(v)) == v` at `real`), as the
+repaired encoding guards it at that result type, and one R1 per index coordinate. Two
+definitions tie the map's own select and store to the view, as the encoding reads and
+writes the map at its ground types; for `[int]real`,
+
+    G.selectN(m, i) == G.U2real(G.selectUN(m, G.int2U(i)))
+    G.storeN(m, i, v) == G.storeUN(m, G.int2U(i), G.real2U(v))
+
+each with the pattern of its left side. A read or write where a component is a type
+variable at a native type goes to the view: each component of a native type in the
+access is cast into `G.U`, each type-variable component is passed as it is, and a read's
+result is cast back where the access has a native type. A lambda whose map has such a
+component is read through the view in its axiom. A map sort that no such access reaches
+gets no view, so the lowering of the rest is unchanged, and the default Boogie route is
+not touched.
+
+*Why the axioms hold.* Interpret `G.mapN` as `U`, as under "Maps", `G.selectUN` and
+`G.storeUN` as the encoding's select and store at the type arguments of the ground
+signature, and `G.selectN` and `G.storeN` as before: the encoding's select at the encoded
+indexes, decoded, and its store of the encoded indexes and value. The two definitions
+then hold by construction. The view's R0 and R1 are the encoding's R0, with the same
+guard, and R1 at those type arguments. The ground R0 and R1 follow from the view's
+through the definitions, since an encoded B3 value is canonical and the encoding is
+injective, so they stay consistent with them. No axiom is added beyond the encoding's
+own, and the model-extension argument under "Sorts" carries over.
+
+*One difference from native Boogie*, which B3 already had at nominal types. Native Boogie
+lifts a lambda in the body of a polymorphic function, or of an axiom over types, without
+the type parameters it mentions: the type in the lifted lambda's axiom is a fresh
+constant, so native proves nothing about the lambda at an instance. B3 lowers the
+occurrence at the instance's types ("Lambdas" below) and proves, for example,
+`Const(r)[i] == r` for `function Const<K, V>(v: V): [K]V { (lambda k: K :: v) }`. That
+is B3 proving more than native Boogie on hand-written Boogie, from the lambda's own
+definition; Dafny's translation has no lambda in a polymorphic declaration.
+
+Dafny's translation reaches none of this today: the prelude's one map over a type
+variable is `AtLayer`'s, and the translation instantiates `AtLayer` only at `HandleType`.
+So no Dafny regression is added, and the acceptance corpus is expected not to move.
+
+**Polymorphic maps** (`<a>[Field a]a`) are a different design and stay outside the
+fragment. Their select and store take the type argument of each access as a term, and R1
+then also separates two accesses at different type arguments. B3 has no type terms: the
+plan is one view per type argument in use, over one map sort, with R0 and R1 per view and
+R1 across views stated per pair of distinct type arguments, and the same carrier casts at
+a native type argument. Dafny's translation no longer emits a polymorphic map (its heap is
+`[ref][Field]Box`), so nothing in the corpus needs it.
+
+**Controls at maps over a native type variable** (P7 M4, `B3LoweringTests`, each compared
+with native Boogie):
+
+- *Positive:* a generic read (`Get`, `AtLayer`) is the ground read, and a generic write
+  (`Put`) the ground write, at `int`, `bool`, `real` and `bv8`, in index and in result
+  positions; a read over a write, through either, at the same index and at another; a
+  generic read of a nested map; and a value read back through a generic body (`Probe`),
+  also one call's result passed to another at the type variable.
+- *Negative:* a wrong value, a wrong index and another index through a type-variable
+  position, at a real and a bitvector; a write of the value already there is not the same
+  map (no extensionality); and a quantifier over the type variable at `real` and at `bool`
+  ranges over the whole carrier, so the guarded R0 does not read back a value that need
+  not be canonical (`(forall x: V :: m[0 := x][0] == x)` is not proved).
+- *Vacuity:* `assert false` fails with the view, both definitions, a lambda and the casts
+  of `int`, `bool`, `real` and `bv8` instantiated.
+- *Lambdas:* a constant map and a one-point update lifted in a generic body are proved by
+  B3 and not by native Boogie, for the reason above; a wrong value is reported by both.
+- *Structure:* the view's select and store are declared over the map sort with the
+  carrier at the native components, its R0 guarded, one R1, and both definitions; a map
+  read only at its ground types gets no view.
 
 ### Lambdas
 
@@ -391,9 +471,9 @@ is the route only where B3 does not share Boogie's templates (below): under
 `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few
 bodies whose template B3 does not reproduce. Elsewhere alpha-equivalent occurrences share
 one function, as natively: both prove `(lambda y: int :: y) == (lambda v: int :: v)`.
-A lambda over types, a lambda whose map sort is not modeled (a map over a type variable
-at `int` or `bool` included, see "Polymorphism"), and one with a rejected attribute stay
-outside the fragment. An occurrence is lowered at the types bound where it is (in an
+A lambda over types, a lambda whose map sort is not modeled, and one with a rejected
+attribute stay outside the fragment; a lambda whose map has a type variable at a native
+type among its components is read through the map's carrier view (see "Polymorphism"). An occurrence is lowered at the types bound where it is (in an
 instance of a polymorphic function or of an axiom over types), so one occurrence at two
 types is two functions, each with its body at its own types.
 
@@ -1162,7 +1242,7 @@ natively verifies, never the reverse.
 | Specialization past its bounds | The obligation is unsupported, never truncated. |
 | Global variables of sorts not modeled | A check that reads one is unsupported; an assumption that reads one is dropped. (Dafny's heap is modeled since P5.) |
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
-| A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
+| A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
@@ -1245,8 +1325,8 @@ and compilation with B3 produce a diagnostic and a nonzero exit status.
 
 - Each obligation is one worker process: correct, but slow for large methods.
 - Counterexample models, proof dependencies and verification caching are unsupported.
-- Polymorphic maps and procedures, backward `goto`, and maps over a type variable at
-  a native sort (`int`, `bool`, `real` or a bitvector) remain outside the fragment.
+- Polymorphic maps and procedures, backward `goto`, and a type variable at `bv0` remain
+  outside the fragment.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
@@ -1444,3 +1524,12 @@ moves the M4 mutations "carrier collapsed" (now at `int` and `bool` only) and "r
 cast law added" to their new sites. Those thirteen and the three M4 carrier mutations
 (the two moved and "a map over a type variable at `int` modeled") were run: all 16 are
 killed.
+
+P7 M4 removes the three mutations that modeled a map over a type variable at `int`, at
+`real` and at a bitvector, whose site it removes, and adds seven at its new sites: the
+definition of the map's select by its carrier view dropped, and that of its store; the
+view's R0 unguarded; the view's R1 dropped; an index left uncast at a view access; a map
+at a native type variable reported unsupported again; and a lambda's axiom not read
+through the view. Their controls are the M4 controls under "Polymorphism", semantic ones
+first, and the cast controls now run them too. All seven are killed, and the restored
+tree passes.
