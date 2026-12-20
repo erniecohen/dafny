@@ -1375,6 +1375,12 @@ function Sum(f: int ~> real, lo: int, hi: int): real
 Note, only `reads` clauses, not `modifies` clauses, are allowed to
 include functions as just described.
 
+A lambda expression's `reads` clause is checked before its precondition, in an
+arbitrary later heap. So `reads f.reads` in a lambda, where `f` reads the heap,
+cannot establish `f.requires`, and its well-formedness check fails. Compute the set before forming
+the lambda, for example `var R := set i, o | lo <= i < hi && o in f.reads(i) :: o;`,
+and use `reads R` instead.
+
 Iterator specifications also allow `reads` clauses,
 with the same syntax and interpretation of arguments as above,
 but the meaning is quite different!
