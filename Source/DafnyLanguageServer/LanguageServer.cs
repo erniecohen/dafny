@@ -38,7 +38,7 @@ namespace Microsoft.Dafny.LanguageServer {
         DeveloperOptionBag.BoogiePrint,
         InternalDocstringRewritersPluginConfiguration.UseJavadocLikeDocstringRewriterOption,
         LegacySignatureAndCompletionTable.MigrateSignatureAndCompletionTable
-      }.Concat(DafnyCommands.VerificationOptions).
+      }.Concat(VerificationBackendOptions.All).Concat(DafnyCommands.VerificationOptions).
       Concat(DafnyCommands.ResolverOptions);
 
     public static readonly Option<uint> VerifySnapshots = new("--cache-verification", @"
@@ -57,7 +57,9 @@ namespace Microsoft.Dafny.LanguageServer {
       dafnyOptions.Set(Snippets.ShowSnippets, true);
     }
 
-    public static async Task Start(DafnyOptions dafnyOptions) {
+    /// <param name="configureServices">Registers services after the server's own, such as the verification
+    /// backends of its projects (IIdeVerificationBackends).</param>
+    public static async Task Start(DafnyOptions dafnyOptions, Action<IServiceCollection>? configureServices = null) {
       var configuration = CreateConfiguration();
       InitializeLogger(dafnyOptions, configuration);
 
@@ -73,6 +75,7 @@ namespace Microsoft.Dafny.LanguageServer {
             .WithUnhandledExceptionHandler(LogException)
             // ReSharper disable once AccessToModifiedClosure
             .WithDafnyLanguageServer(dafnyOptions, () => shutdownServer!())
+            .WithServices(services => configureServices?.Invoke(services))
         );
         // Prevent any other parts of the language server to actually write to standard output.
         await using var logWriter = new LogWriter();
