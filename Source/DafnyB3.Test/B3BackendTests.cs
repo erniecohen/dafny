@@ -529,9 +529,6 @@ public class B3BackendTests {
   }
 
   [Theory]
-  [InlineData("build")]
-  [InlineData("run")]
-  [InlineData("test")]
   [InlineData("measure-complexity")]
   [InlineData("generate-tests", "Block")]
   [InlineData("find-dead-code")]
@@ -551,6 +548,208 @@ public class B3BackendTests {
     var selected = await Run(["resolve", "dfyconfig.toml"], files.Path);
     Assert.Equal(1, selected.ExitCode);
     Assert.Contains("dafny resolve does not support --verification-backend b3", selected.Output);
+  }
+
+  private const string Runnable = """
+    method Inc(x: int) returns (y: int) ensures y == x + 1 { y := x + 1; }
+    method Main() { var y := Inc(41); print y, "\n"; }
+    """;
+
+  private const string Testable = """
+    method Inc(x: int) returns (y: int) ensures y == x + 1 { y := x + 1; }
+    method {:test} IncTest() { var y := Inc(41); expect y == 42; }
+    """;
+
+  /// <summary>The program of a compiling command, with a false postcondition when "correct" is false.</summary>
+  private static string Compilable(string command, bool correct = true) {
+    var source = command == "test" ? Testable : Runnable;
+    return correct ? source : source.Replace("ensures y == x + 1", "ensures y == x + 2");
+  }
+
+  private static string[] CommandPrefix(string command) => command == "translate" ? ["translate", "cs"] : [command];
+
+  private static readonly string[] CompileOptions = ["--use-basename-for-filename", "--standard-libraries:false",
+    "--show-snippets:false", "--cores", "2"];
+
+  private static string[] B3Selection(string? worker = null) =>
+    ["--verification-backend", "b3", "--b3-solver", B3Fixtures.Z3, "--b3-worker", worker ?? B3Fixtures.WorkerDll];
+
+  /// <summary>Whether the command produced its target: a program, its run, its tests' run or its translation.</summary>
+  private static bool Compiled(string command, string directory, string output) => command switch {
+    "build" => Directory.GetFiles(directory, "*.dll", SearchOption.AllDirectories).Length != 0,
+    "run" => output.Contains("42\n"),
+    "test" => output.Contains("PASSED"),
+    _ => Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories).Length != 0
+  };
+
+  /// <summary>
+  /// Positive and negative controls: under B3, build, run, test and translate prove a correct program and then
+  /// compile it, and report a false postcondition with exit 4 and compile nothing. In the B3 fragment both reports
+  /// are the native report, byte for byte.
+  /// </summary>
+  [Theory]
+  [InlineData("build")]
+  [InlineData("run")]
+  [InlineData("test")]
+  [InlineData("translate")]
+  public async Task CompilingCommandsVerifyWithB3BeforeCompiling(string command) {
+    foreach (var correct in new[] { true, false }) {
+      using var native = new ProjectFixture(Compilable(command, correct));
+      using var b3 = new ProjectFixture(Compilable(command, correct));
+      string[] arguments = [.. CommandPrefix(command), "input.dfy", .. CompileOptions, "--solver-path", B3Fixtures.Z3];
+      var nativeRun = await Run(arguments, native.Path);
+      var b3Run = await Run([.. arguments, .. B3Selection()], b3.Path);
+      Assert.Equal(correct ? 0 : 4, b3Run.ExitCode);
+      Assert.Equal(nativeRun, b3Run);
+      Assert.Contains(correct ? "verified, 0 errors" : "a postcondition could not be proved", b3Run.Output);
+      Assert.Equal(correct, Compiled(command, b3.Path, b3Run.Output));
+      Assert.Equal(correct, Compiled(command, native.Path, nativeRun.Output));
+    }
+  }
+
+  /// <summary>
+  /// The worker's answer, not a native proof, decides: a worker that fails every obligation stops a correct
+  /// program, and one that proves every obligation lets a false one through. Native verification would decide
+  /// both the other way, so neither run can have fallen back to it.
+  /// </summary>
+  [Theory]
+  [InlineData("build")]
+  [InlineData("run")]
+  [InlineData("test")]
+  [InlineData("translate")]
+  public async Task CompilingCommandsTakeTheB3Verdict(string command) {
+    foreach (var correct in new[] { true, false }) {
+      using var files = new ProjectFixture(Compilable(command, correct));
+      var marker = Path.Combine(files.Path, "native-prover");
+      var run = await Run([.. CommandPrefix(command), "input.dfy", .. CompileOptions,
+        "--solver-path", B3Fixtures.Z3, .. B3Selection(B3Fixtures.TestDll)], files.Path, marker,
+        correct ? "Failed" : "Proved");
+      Assert.Equal(correct ? 4 : 0, run.ExitCode);
+      Assert.Equal(!correct, Compiled(command, files.Path, run.Output));
+      Assert.False(File.Exists(marker));
+    }
+  }
+
+  /// <summary>
+  /// Every non-proof outcome of a compiling command's B3 verification is counted in its summary and its log, exits 4
+  /// and compiles nothing.
+  /// </summary>
+  [Theory]
+  [InlineData("Unknown", "Inconclusive", "errors")]
+  [InlineData("Timeout", "Timeout", "time out")]
+  [InlineData("ToolError", "ToolError", "solver exceptions")]
+  [InlineData("ResourceLimit", "ResourceExhaustion", "out of resource")]
+  public async Task CompilingCommandsReportEveryNonProof(string reply, string status, string summary) {
+    using var files = new ProjectFixture(Runnable);
+    var run = await Run(["build", "input.dfy", .. CompileOptions, "--solver-path", B3Fixtures.Z3,
+      .. B3Selection(B3Fixtures.TestDll), "--log-format", "json;LogFileName=status.json"], files.Path, workerProbe: reply);
+    Assert.Equal(4, run.ExitCode);
+    Assert.Contains(summary, run.Output);
+    Assert.False(Compiled("build", files.Path, run.Output));
+    // Inc has obligations; Main has none, so the worker is never asked about it.
+    var row = Assert.Single(ReadLog(files.Path, "status.json"), candidate => candidate.GetProperty("name").GetString() == "Inc (correctness)");
+    Assert.Equal(status, row.GetProperty("outcome").GetString());
+  }
+
+  /// <summary>
+  /// The override matrix of the compiling commands, with a native-valid program outside the B3 fragment. A
+  /// command-line choice overrides the project both ways, and the logs name the backend that ran.
+  /// </summary>
+  [Theory]
+  [InlineData("build")]
+  [InlineData("run")]
+  [InlineData("test")]
+  [InlineData("translate")]
+  public async Task CompilingCommandsHonorTheEffectiveBackend(string command) {
+    var body = "hide *; while false {} print 42, \"\\n\";";
+    var source = command == "test" ? $"method {{:test}} T() {{ {body} }}" : $"method Main() {{ {body} }}";
+    string[] project = [.. CommandPrefix(command), "dfyconfig.toml"];
+
+    using (var files = new ProjectFixture(source)) {
+      var b3 = await Run([.. project, "--log-format", "json;LogFileName=b3.json"], files.Path);
+      Assert.Equal(4, b3.ExitCode);
+      Assert.Contains("combines hide/reveal with a loop", b3.Output);
+      Assert.False(Compiled(command, files.Path, b3.Output));
+      Assert.Equal("Unsupported", Assert.Single(ReadLog(files.Path, "b3.json")).GetProperty("outcome").GetString());
+      using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(files.Path, "b3.json")));
+      Assert.Equal("b3", document.RootElement.GetProperty("backend").GetString());
+    }
+    using (var files = new ProjectFixture(source)) {
+      var native = await Run([.. project, "--verification-backend", "boogie", "--log-format",
+        "json;LogFileName=native.json"], files.Path);
+      Assert.Equal(0, native.ExitCode);
+      Assert.Contains("1 verified, 0 errors", native.Output);
+      Assert.True(Compiled(command, files.Path, native.Output));
+      using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(files.Path, "native.json")));
+      Assert.False(document.RootElement.TryGetProperty("backend", out _));
+    }
+    using (var files = new ProjectFixture(source)) {
+      files.WriteProject("boogie");
+      var b3 = await Run([.. project, "--verification-backend", "b3"], files.Path);
+      Assert.Equal(4, b3.ExitCode);
+      Assert.Contains("combines hide/reveal with a loop", b3.Output);
+      Assert.False(Compiled(command, files.Path, b3.Output));
+    }
+  }
+
+  /// <summary>A compiling command's B3 log never replaces an existing file, and failing to write it is an error.</summary>
+  [Fact]
+  public async Task CompilingCommandsNeverOverwriteALog() {
+    using var files = new ProjectFixture(Runnable);
+    string[] arguments = ["run", "input.dfy", .. CompileOptions, .. B3Selection(), "--log-format", "csv;LogFileName=status.csv"];
+    var first = await Run(arguments, files.Path);
+    Assert.Equal(0, first.ExitCode);
+    var path = Path.Combine(files.Path, "status.csv");
+    var contents = File.ReadAllText(path);
+    Assert.Contains(",Verified,", contents);
+    var second = await Run(arguments, files.Path);
+    Assert.Equal(1, second.ExitCode);
+    Assert.Contains("*** Error:", second.Output);
+    Assert.Equal(contents, File.ReadAllText(path));
+  }
+
+  /// <summary>One rejection control for each class of native-only option, on each compiling command.</summary>
+  [Theory]
+  [InlineData("build", "--boogie", "/proc:Absent")]
+  [InlineData("build", "--bprint", "probe.bpl")]
+  [InlineData("build", "--extract-counterexample")]
+  [InlineData("build", "--suggest-proof-refactoring")]
+  [InlineData("build", "--verification-coverage-report", "probe")]
+  [InlineData("build", "--isolate-assertions")]
+  [InlineData("build", "--progress", "Symbol")]
+  [InlineData("run", "--boogie", "/proc:Absent")]
+  [InlineData("run", "--progress", "Symbol")]
+  [InlineData("test", "--solver-option", "O:smt.arith.solver=6")]
+  [InlineData("test", "--warn-redundant-assumptions")]
+  [InlineData("translate", "--sprint", "probe.smt2")]
+  [InlineData("translate", "--progress", "Symbol")]
+  public async Task CompilingCommandsRejectNativeOnlyOptions(string command, string option, string? value = null) {
+    using var files = new ProjectFixture(Compilable(command));
+    var run = await Run([.. CommandPrefix(command), "input.dfy", .. CompileOptions, .. B3Selection(), option,
+      .. value == null ? Array.Empty<string>() : [value]], files.Path);
+    Assert.Equal(1, run.ExitCode);
+    Assert.Contains($"--verification-backend b3 cannot be combined with {option}", run.Output);
+    Assert.DoesNotContain("verified,", run.Output);
+    Assert.False(Compiled(command, files.Path, run.Output));
+  }
+
+  /// <summary>
+  /// A library's modular termination record is completed by verifying its stored program natively, so B3
+  /// refuses to build one. A library without the record builds under B3.
+  /// </summary>
+  [Fact]
+  public async Task ALibraryWithAModularTerminationRecordNeedsNativeVerification() {
+    using var files = new ProjectFixture("module Lib { function F(x: nat): int { 10 / (x + 1) } }");
+    string[] arguments = ["build", "input.dfy", .. CompileOptions, "--target", "lib", .. B3Selection()];
+    var recorded = await Run([.. arguments, "--modular-termination"], files.Path);
+    Assert.Equal(1, recorded.ExitCode);
+    Assert.Contains("cannot build a library with a modular termination record", recorded.Output);
+    Assert.DoesNotContain("verified,", recorded.Output);
+    Assert.Empty(Directory.GetFiles(files.Path, "*.doo"));
+    var plain = await Run(arguments, files.Path);
+    Assert.Equal(0, plain.ExitCode);
+    Assert.Contains("1 verified, 0 errors", plain.Output);
+    Assert.Single(Directory.GetFiles(files.Path, "*.doo"));
   }
 
   [Fact]
@@ -681,7 +880,9 @@ public class B3BackendTests {
   [Theory]
   [InlineData("1", false)]
   [InlineData("2", true)]
-  public async Task WorkerCapacityIsSharedAcrossModules(string cores, bool overlap) {
+  [InlineData("1", false, "build")]
+  [InlineData("2", true, "build")]
+  public async Task WorkerCapacityIsSharedAcrossModules(string cores, bool overlap, string command = "verify") {
     using var files = new ProjectFixture("""
       module First {
         method A(x: int) requires x > 1 { assert x > 0; }
@@ -693,8 +894,9 @@ public class B3BackendTests {
     var probe = Directory.CreateDirectory(Path.Combine(files.Path, "workers")).FullName;
     var proverMarker = Path.Combine(files.Path, "native-prover");
     var versionPeer = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "DafnyB3.Test.exe" : "DafnyB3.Test");
-    var run = await Run(["verify", "input.dfy", "--verification-backend", "b3", "--standard-libraries:false",
-      "--verification-module-window", "2", "--cores", cores,
+    string[] window = command == "verify" ? ["--verification-module-window", "2"] : [];
+    var run = await Run([command, "input.dfy", "--verification-backend", "b3", "--standard-libraries:false",
+      .. window, "--cores", cores,
       "--b3-worker", B3Fixtures.TestDll, "--b3-solver", versionPeer], files.Path, proverMarker, probe);
     Assert.Equal(4, run.ExitCode);
     Assert.False(File.Exists(proverMarker));

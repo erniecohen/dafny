@@ -48,6 +48,21 @@ internal sealed class B3VerificationLogger {
     }
   }
 
+  /// <summary>The logs of a compiling command's B3 verification. False, after an error, when one cannot be written.</summary>
+  public static async Task<bool> TryWrite(DafnyOptions options, IEnumerable<VerificationWorkItemResult> results) {
+    try {
+      var logger = new B3VerificationLogger(options);
+      foreach (var result in results) {
+        logger.Report(result);
+      }
+      await logger.Finish();
+      return true;
+    } catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException) {
+      await options.OutputWriter.Status($"*** Error: {error.Message}");
+      return false;
+    }
+  }
+
   public void Report(VerificationWorkItemResult work) {
     var source = work.Task.Source;
     var token = source.ScopeOrigin;

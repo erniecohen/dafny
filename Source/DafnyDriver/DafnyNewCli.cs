@@ -31,6 +31,14 @@ public static class DafnyNewCli {
         command.AddOption(option);
       }
     }
+    if (command.Name == "translate") {
+      // Each target verifies before it translates.
+      foreach (var target in command.Subcommands) {
+        foreach (var option in B3Options.All) {
+          target.AddOption(option);
+        }
+      }
+    }
     RootCommand.AddCommand(command);
     RootCommand.TreatUnmatchedTokensAsErrors = false;
   }
