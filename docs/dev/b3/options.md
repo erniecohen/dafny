@@ -1,8 +1,9 @@
 # B3 command and project options
 
 The B3 backend is experimental and opt-in. The command and project inventory below
-records the option surface of `verify`, `build`, `run` and `test`, including hidden
-options and aliases. The baseline is PR 729. Shared behavior uses the same Dafny
+records the option surface of `verify`, `build`, `run`, `test` and `translate`, including hidden
+options and aliases. The baseline is PR 729, and the third column gives the current
+disposition. Shared behavior uses the same Dafny
 input loading, frontend, translation or diagnostic path as native verification.
 Normal option prerequisites still apply.
 
@@ -43,19 +44,30 @@ project and leaves its worker settings dormant. A worker or B3 solver supplied
 directly on the CLI requires B3. Unknown or inapplicable project keys in a B3 verify
 invocation fail before proving.
 
-The effective B3 selection is rejected with exit 1 on `build`, `run`, `test`,
-`measure-complexity`, `generate-tests` and `find-dead-code`. Compilation of a
-project dependency that selects or inherits B3 is also rejected. A prebuilt library
-uses Dafny's existing library admission rules. Legacy invocation syntax has no
-B3 selection.
+`build`, `run`, `test` and each `translate` target honor the effective selection
+in the same way. They verify the shared translation of the resolved program they then
+compile, with the B3 worker in place of the native verifier, and compile only when every
+selected implementation is verified, as natively. Their console summary and diagnostics
+are those of `dafny verify` under B3, and `--log-format` writes the B3 logs. `--no-verify`
+compiles without verifying, as natively, and still requires a valid B3 configuration. These
+commands report no verification progress natively, so `--progress` is rejected with B3.
+B3 also refuses a `--target lib` build whose library would carry a modular termination
+record: that record is completed by a native verification of the stored program.
+
+The effective B3 selection is rejected with exit 1 on `measure-complexity`,
+`generate-tests` and `find-dead-code`, and by every other command that has no backend
+option. Compilation of a project dependency that selects or inherits B3 is also rejected.
+A prebuilt library uses Dafny's existing library admission rules, whichever backend built
+it. Legacy invocation syntax has no B3 selection, and a project file reaches it only as a
+dependency, under the same rejection.
 
 ## Dafny option inventory
 
-The dispositions apply when the effective backend is B3. For rows marked shared
-or mapped, the behavior applies to `verify`. Compilation commands reject the
-entire B3 invocation. Project keys use the registered option names.
+The dispositions apply when the effective backend is B3, on every command that lists the
+option; `translate` takes the options of `build` other than the execution options.
+Project keys use the registered option names.
 
-| Commands that expose the option | PR 729 | With the capability gate | Options |
+| Commands that expose the option | PR 729 | Current | Options |
 | --- | --- | --- | --- |
 | verify, build, run, test | CLI information | CLI information | `--help` (aliases `-h`, `-?`), `--help-internal` |
 | verify, build, run, test | Explicit mapping | Explicit mapping | `--b3-worker`, `--verification-backend` |
@@ -68,7 +80,7 @@ entire B3 invocation. Project keys use the registered option names.
 | verify, build, run, test | Accepted without matching B3 behavior | Rejected with B3 | `--solver-log`, `--sprint`, `--verification-cache-solver-digest` |
 | verify, build, run, test | Native settings bound without B3 support | Rejected with B3 | `--isolate-assertions`, `--solver-option`, `--solver-option-help`, `--solver-plugin` |
 | verify, build, run, test | Partially enforced | Rejected with B3 | `--boogie`, `--error-limit` |
-| verify, build, run, test | `Batch` uses native result reporting | Shared symbol progress, `Batch` rejected with B3 | `--progress` |
+| verify, build, run, test | `Batch` uses native result reporting | Shared symbol progress on `verify`; `Batch`, and any progress on a compiling command, rejected with B3 | `--progress` |
 | verify, build, run, test | Rejected with B3 | Explicit mapping | `--log-format` |
 | verify, build, run, test | Rejected with B3 | Rejected with B3 | `--analyze-proofs`, `--cache-dir, --verification-cache`, `--extract-counterexample`, `--suggest-proof-refactoring`, `--verification-coverage-report`, `--warn-contradictory-assumptions`, `--warn-redundant-assumptions` |
 | verify | Shared behavior | Shared behavior | `--batch-gc`, `--dont-verify-dependencies`, `--filter-symbol`, `--release-verified-modules`, `--server-gc-memory`, `--verification-module-window`, `--verification-module-window-memory` |
@@ -82,11 +94,11 @@ entire B3 invocation. Project keys use the registered option names.
 | verify, build, run, test | Shared behavior | Shared behavior | `--quantified-check-call-facts`, `--quantifier-syntax`, `--raw-pointers`, `--reads-clauses-on-methods`, `--recursive-modules`, `--referrers`, `--refinement-extends`, `--refinement-renaming`, `--relax-definite-assignment`, `--resolution-threads`, `--rprint`, `--set-comprehension-emptiness` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--show-hints`, `--show-proof-obligation-expressions`, `--show-snippets`, `--standard-libraries`, `--statement-expression-conclusions`, `--stdin`, `--synonym-refines-abstract-type`, `--track-print-effects`, `--trait-rank-decreases`, `--type-inference-trace`, `--type-system-debug`, `--type-system-refresh` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--unchecked-invariant-extension`, `--unicode-char`, `--use-basename-for-filename`, `--user-defined-operators`, `--verbose`, `--verify-included-files`, `--wait-for-debugger`, `--warn-as-errors`, `--warn-missing-constructor-parentheses`, `--warn-shadowing`, `--warn-unchecked-termination` |
-| build, run, test | Boogie fallback through a project | Rejected by command or project gate | `--compile-suffix`, `--coverage-report`, `--cs-replacement-types`, `--go-module-name`, `--hidden-no-verify`, `--include-runtime`, `--legacy-cs-datatype-equality`, `--legacy-module-names`, `--no-verify`, `--optimize-erasable-datatype-wrapper`, `--project-output`, `--python-reorder-replacements` |
-| build, run, test | Boogie fallback through a project | Rejected by command or project gate | `--spill-translation`, `--system-module`, `--test-assumptions`, `--translate-standard-library`, `--translation-record` |
-| build, run, test | Boogie fallback through a project | Rejected by command or project gate | `--output` (alias `-o`), `--target` (alias `-t`) |
-| run | Boogie fallback through a project | Rejected by command or project gate | `--build` (alias `-b`), `--input`, `--main-method` |
-| test | Boogie fallback through a project | Rejected by command or project gate | `--methods-to-test` |
+| build, run, test | Boogie fallback through a project | Shared behavior after B3 verification | `--compile-suffix`, `--coverage-report`, `--cs-replacement-types`, `--go-module-name`, `--hidden-no-verify`, `--include-runtime`, `--legacy-cs-datatype-equality`, `--legacy-module-names`, `--no-verify`, `--optimize-erasable-datatype-wrapper`, `--project-output`, `--python-reorder-replacements` |
+| build, run, test | Boogie fallback through a project | Shared behavior after B3 verification | `--spill-translation`, `--system-module`, `--test-assumptions`, `--translate-standard-library`, `--translation-record` |
+| build, run, test | Boogie fallback through a project | Shared behavior after B3 verification | `--output` (alias `-o`), `--target` (alias `-t`) |
+| run | Boogie fallback through a project | Shared behavior after B3 verification | `--build` (alias `-b`), `--input`, `--main-method` |
+| test | Boogie fallback through a project | Shared behavior after B3 verification | `--methods-to-test` |
 
 ## Raw overrides
 

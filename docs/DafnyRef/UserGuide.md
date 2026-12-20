@@ -1239,8 +1239,10 @@ Users are encouraged to migrate to the command-based style of command-lines and 
 #### Experimental B3 verification
 
 `dafny verify --verification-backend b3 --b3-worker <path>` selects the
-experimental B3 backend. A project file can select it with
-`verification-backend = "b3"` and `b3-worker = "<path>"` under `[options]`.
+experimental B3 backend. `dafny build`, `run`, `test` and `translate` accept the
+same selection: they verify with B3, and compile only a program that B3 verified.
+A project file can select it with `verification-backend = "b3"` and
+`b3-worker = "<path>"` under `[options]`.
 Explicit CLI scalar settings take precedence over project settings.
 
 B3 applies the time and resource limits to each verification obligation and

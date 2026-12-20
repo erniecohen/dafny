@@ -114,7 +114,7 @@ M = [
    'if (backendFromCli && dafnyOptions.DafnyProject?.TryGetValue(B3Options.VerificationBackend, out var backendValue) == true) {\n'
    '        dafnyOptions.Set(B3Options.VerificationBackend, (string)backendValue!);\n'
    '      }\n      var b3Selected = B3Options.Selected(dafnyOptions);'),
-  ('options-native-invocation-accepted', B, 'if (command.Name != "verify") {', 'if (false) {'),
+  ('options-native-invocation-accepted', B, 'if (!VerifiesWithSelectedBackend(command)) {', 'if (false) {'),
   ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3")) {', 'Equals(projectBackend, "unused")) {'),
   ('options-project-worker-leaks-into-boogie', CLI,
    'var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);',
@@ -522,6 +522,58 @@ LOG_MUTATIONS = [
 M += [mutation[:4] for mutation in LOG_MUTATIONS]
 LOG_CONTROLS = {name: test for name, _, _, _, test in LOG_MUTATIONS}
 
+# P9 M3: the compiling commands verify with the selected backend. Each mutant has its narrowest control.
+PV = 'Source/DafnyDriver/B3/B3ProgramVerification.cs'
+SC = 'Source/DafnyDriver/Legacy/SynchronousCliCompilation.cs'
+PROPAGATION_E2E = 'Source/DafnyB3.Test'
+PROPAGATION_UNIT = 'Source/DafnyDriver.Test'
+PROPAGATION_MUTATIONS = [
+  ('propagation-native-verifier', SC, '          if (b3) {\n', '          if (false) {\n',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsTakeTheB3Verdict')),
+  ('propagation-compiling-commands-rejected', B,
+   'command.Name is "verify" or "build" or "run" or "test" || IsTranslateTarget(command);', 'command.Name is "verify";',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-translate-unregistered', CLI, 'if (command.Name == "translate") {', 'if (false) {',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-failure-compiled', PV, '        verified &= work.Result.IsVerified;\n', '',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-diagnostics-dropped', PV, '        reporter.MessageCore(diagnostic);', '',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-capacity-per-module', PV, 'VerifyModuleAsync(options, configuration, module.Item2)',
+   'VerifyModuleAsync(options, B3Configuration.For(options), module.Item2)',
+   (PROPAGATION_E2E, 'B3BackendTests.WorkerCapacityIsSharedAcrossModules')),
+  ('propagation-non-proof-counted-verified', PV,
+   '        // Unsupported, cancelled and tool-error outcomes cannot disappear as success.\n        statistics.SolverExceptionCount++;',
+   '        statistics.VerifiedCount++;', (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsReportEveryNonProof')),
+  ('propagation-timeout-counted-verified', PV, '        statistics.TimeoutCount++;', '        statistics.VerifiedCount++;',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsReportEveryNonProof')),
+  ('propagation-preparation-failure-verified', PV, '      if (module.PreparationError is { } error) {\n        verified = false;',
+   '      if (module.PreparationError is { } error) {', (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-preparation-failure-silent', PV,
+   '        reporter.Error(MessageSource.Verifier, Microsoft.Dafny.Token.Cli,\n'
+   '          $"The B3 backend could not prepare module {moduleName}: {error.Message}");', '',
+   (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-run-failure-verified', PV, 'new VerificationWorkResult(VerificationOutcome.ToolError,',
+   'new VerificationWorkResult(VerificationOutcome.Verified,', (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-incomplete-run-accepted', PV, 'throw new InvalidOperationException("the B3 work item ended without a result");',
+   'return new VerificationWorkItemResult(work, new VerificationWorkResult(VerificationOutcome.Verified));',
+   (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-logs-native', SC, '      if (DafnyB3.Backend.B3Options.Selected(options)) {\n        // The B3 log',
+   '      if (false) {\n        // The B3 log', (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsHonorTheEffectiveBackend')),
+  ('propagation-logs-dropped', SC, '            B3Results.AddRange(b3Result.WorkResults);', '',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsHonorTheEffectiveBackend')),
+  ('propagation-log-error-ignored', SC, '          exitValue = ExitValue.PREPROCESSING_ERROR;\n        }\n      } else if',
+   '        }\n      } else if', (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsNeverOverwriteALog')),
+  ('propagation-modular-library-accepted', SC, 'if (b3 && options.Backend is LibraryBackend &&',
+   'if (false && options.Backend is LibraryBackend &&',
+   (PROPAGATION_E2E, 'B3BackendTests.ALibraryWithAModularTerminationRecordNeedsNativeVerification')),
+  ('propagation-progress-accepted', B, 'if (command.Name != "verify" && requested(CommonOptionBag.ProgressOption) &&',
+   'if (false && requested(CommonOptionBag.ProgressOption) &&',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsRejectNativeOnlyOptions')),
+]
+M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
+PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -646,6 +698,8 @@ def main():
       suites = [('Source/DafnyB3.Test', 'B3BackendTests.' + OPTION_CONTROLS[name])]
     if name in LOG_CONTROLS:
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
+    if name in PROPAGATION_CONTROLS:
+      suites = [PROPAGATION_CONTROLS[name]]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -663,6 +717,7 @@ def main():
         file.write(saved.replace(original, mutated))
       driver_only = name in OPTION_CONTROLS or name.startswith('visibility-') or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
+      driver_only |= name in PROPAGATION_CONTROLS
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:
