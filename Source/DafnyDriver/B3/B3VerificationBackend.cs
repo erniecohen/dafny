@@ -16,36 +16,27 @@ using Bpl = Microsoft.Boogie;
 
 namespace DafnyB3.Backend;
 
-/// <summary>The opt-in selection of the experimental B3 backend for <c>dafny verify</c>.</summary>
+/// <summary>The opt-in selection of the experimental B3 backend for the commands that verify.</summary>
 public static class B3Options {
-  public static readonly Option<string> VerificationBackend = new("--verification-backend", () => "boogie",
-    "Experimental. Select boogie (the default), or b3 on dafny verify. B3 lowers the supported fragment of " +
-    "the shared translation and proves it with --b3-worker. B3 applies --verification-time-limit (1 to 600 " +
-    "seconds) and --resource-limit to each obligation. Unsupported options and constructs are errors.") {
-    ArgumentHelpName = "backend"
-  };
-
-  public static readonly Option<FileInfo?> Worker = new("--b3-worker",
-    "Experimental. With --verification-backend b3, the B3 worker to run: DafnyB3.Worker.dll, or its executable.") {
-    ArgumentHelpName = "path"
-  };
-
-  public static readonly Option<FileInfo?> Solver = new("--b3-solver",
-    "Experimental. With --verification-backend b3, override the solver used by the worker and shared frontend. " +
-    "Default: --solver-path, the Z3 next to Dafny, then the PATH.") {
-    ArgumentHelpName = "path"
-  };
-
-  static B3Options() {
-    VerificationBackend.FromAmong("boogie", "b3");
-    OptionRegistry.RegisterOption(VerificationBackend, OptionScope.Cli);
-    OptionRegistry.RegisterOption(Worker, OptionScope.Cli);
-    OptionRegistry.RegisterOption(Solver, OptionScope.Cli);
-  }
+  // The options are defined in DafnyCore, so that the language server reads them from its options and project files.
+  public static readonly Option<string> VerificationBackend = VerificationBackendOptions.VerificationBackend;
+  public static readonly Option<FileInfo?> Worker = VerificationBackendOptions.Worker;
+  public static readonly Option<FileInfo?> Solver = VerificationBackendOptions.Solver;
 
   public static IEnumerable<Option> All => [VerificationBackend, Worker, Solver];
 
   public static bool Selected(DafnyOptions options) => options.Get(VerificationBackend) == "b3";
+
+  /// <summary>The commands whose verification runs on the selected backend: verify, the commands that verify
+  /// before they compile (build, run, test and each translate target), and the language server.</summary>
+  internal static bool VerifiesWithSelectedBackend(Command command) =>
+    command.Name is "verify" or "build" or "run" or "test" or "server" || IsTranslateTarget(command);
+
+  internal static bool IsTranslateTarget(Command command) =>
+    command.Parents.OfType<Command>().Any(parent => parent.Name == "translate");
+
+  private static string CommandName(Command command) =>
+    IsTranslateTarget(command) ? $"translate {command.Name}" : command.Name;
 
   // Check effective options before binding them. Some native bindings parse flags, open files or load plugins.
   internal static string? CapabilityConflict(DafnyOptions options, Command command, Func<Option, bool> requested) {
@@ -53,14 +44,15 @@ public static class B3Options {
       return options.Get(Worker) != null || options.Get(Solver) != null
         ? "--b3-worker and --b3-solver require --verification-backend b3" : null;
     }
-    if (command.Name != "verify") {
+    if (!VerifiesWithSelectedBackend(command)) {
       return $"dafny {command.Name} does not support --verification-backend b3";
     }
+    var commandName = CommandName(command);
     if (options.DafnyProject is { } project) {
       var commandOptions = command.Options.Select(option => option.Name).ToHashSet();
       var unavailable = project.Options.Keys.Where(name => !commandOptions.Contains(name)).Order().ToList();
       if (unavailable.Count != 0) {
-        return $"--verification-backend b3 cannot use project options unavailable to dafny verify: {string.Join(", ", unavailable)}";
+        return $"--verification-backend b3 cannot use project options unavailable to dafny {commandName}: {string.Join(", ", unavailable)}";
       }
     }
 
@@ -95,6 +87,10 @@ public static class B3Options {
     }
     if (options.Get(CommonOptionBag.ProgressOption) == CommonOptionBag.ProgressLevel.Batch) {
       return "--verification-backend b3 cannot be combined with --progress Batch, which reports native assertion batches";
+    }
+    if (command.Name != "verify" && requested(CommonOptionBag.ProgressOption) &&
+        options.Get(CommonOptionBag.ProgressOption) != CommonOptionBag.ProgressLevel.None) {
+      return $"--verification-backend b3 cannot be combined with --progress on dafny {commandName}, which reports no verification progress";
     }
     if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > 600) {
       return "--verification-backend b3 requires --verification-time-limit between 1 and 600 seconds";
@@ -181,7 +177,8 @@ public sealed class B3VerificationBackend(DafnyOptions options, B3Configuration 
 
   public static VerificationPreparationRequest CreateRequest(DafnyOptions options) {
     var configuration = B3Configuration.For(options);
-    return new VerificationPreparationRequest(false, () => new B3VerificationBackend(options, configuration));
+    return new VerificationPreparationRequest(false, () => new B3VerificationBackend(options, configuration),
+      Backend: VerificationBackendOptions.B3);
   }
 
   public Task<VerificationPreparation> PrepareAsync(Bpl.Program input, CancellationToken cancellationToken) {
@@ -362,6 +359,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
           new VerificationMetrics(result.ResourceCount, Stopwatch.GetElapsedTime(started)), result)));
         statuses.OnCompleted();
       } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+        // As a cancelled native run, a cancelled run leaves its work stale, with no result.
+        statuses.OnNext(new VerificationWorkStale());
         statuses.OnError(new VerificationWorkCancelledException());
       } catch (Exception error) {
         statuses.OnError(error);

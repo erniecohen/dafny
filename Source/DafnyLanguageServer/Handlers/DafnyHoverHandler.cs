@@ -106,6 +106,10 @@ namespace Microsoft.Dafny.LanguageServer.Handlers {
       if (state.Status != CompilationStatus.ResolutionSucceeded) {
         return null;
       }
+      // The details are those of native assertion batches. Another backend's project reports that they are disabled.
+      if (!IdeVerificationBackend.SelectsNative(state.Input.Options)) {
+        return null;
+      }
 
       var tree = state.VerificationTrees.GetValueOrDefault(uri);
       if (tree == null) {

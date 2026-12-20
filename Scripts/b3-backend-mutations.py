@@ -114,7 +114,7 @@ M = [
    'if (backendFromCli && dafnyOptions.DafnyProject?.TryGetValue(B3Options.VerificationBackend, out var backendValue) == true) {\n'
    '        dafnyOptions.Set(B3Options.VerificationBackend, (string)backendValue!);\n'
    '      }\n      var b3Selected = B3Options.Selected(dafnyOptions);'),
-  ('options-native-invocation-accepted', B, 'if (command.Name != "verify") {', 'if (false) {'),
+  ('options-native-invocation-accepted', B, 'if (!VerifiesWithSelectedBackend(command)) {', 'if (false) {'),
   ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3")) {', 'Equals(projectBackend, "unused")) {'),
   ('options-project-worker-leaks-into-boogie', CLI,
    'var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);',
@@ -567,6 +567,121 @@ LOG_MUTATIONS = [
 M += [mutation[:4] for mutation in LOG_MUTATIONS]
 LOG_CONTROLS = {name: test for name, _, _, _, test in LOG_MUTATIONS}
 
+# P9 M3: the compiling commands verify with the selected backend. Each mutant has its narrowest control.
+PV = 'Source/DafnyDriver/B3/B3ProgramVerification.cs'
+SC = 'Source/DafnyDriver/Legacy/SynchronousCliCompilation.cs'
+PROPAGATION_E2E = 'Source/DafnyB3.Test'
+PROPAGATION_UNIT = 'Source/DafnyDriver.Test'
+PROPAGATION_MUTATIONS = [
+  ('propagation-native-verifier', SC, '          if (b3) {\n', '          if (false) {\n',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsTakeTheB3Verdict')),
+  ('propagation-compiling-commands-rejected', B,
+   'command.Name is "verify" or "build" or "run" or "test" or "server" || IsTranslateTarget(command);',
+   'command.Name is "verify" or "server";',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-translate-unregistered', CLI, 'if (command.Name == "translate") {', 'if (false) {',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-failure-compiled', PV, '        verified &= work.Result.IsVerified;\n', '',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-diagnostics-dropped', PV, '        reporter.MessageCore(diagnostic);', '',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
+  ('propagation-capacity-per-module', PV, 'VerifyModuleAsync(options, configuration, module.Item2)',
+   'VerifyModuleAsync(options, B3Configuration.For(options), module.Item2)',
+   (PROPAGATION_E2E, 'B3BackendTests.WorkerCapacityIsSharedAcrossModules')),
+  ('propagation-non-proof-counted-verified', PV,
+   '        // Unsupported, cancelled and tool-error outcomes cannot disappear as success.\n        statistics.SolverExceptionCount++;',
+   '        statistics.VerifiedCount++;', (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsReportEveryNonProof')),
+  ('propagation-timeout-counted-verified', PV, '        statistics.TimeoutCount++;', '        statistics.VerifiedCount++;',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsReportEveryNonProof')),
+  ('propagation-preparation-failure-verified', PV, '      if (module.PreparationError is { } error) {\n        verified = false;',
+   '      if (module.PreparationError is { } error) {', (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-preparation-failure-silent', PV,
+   '        reporter.Error(MessageSource.Verifier, Microsoft.Dafny.Token.Cli,\n'
+   '          $"The B3 backend could not prepare module {moduleName}: {error.Message}");', '',
+   (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-run-failure-verified', PV, 'new VerificationWorkResult(VerificationOutcome.ToolError,',
+   'new VerificationWorkResult(VerificationOutcome.Verified,', (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-incomplete-run-accepted', PV, 'throw new InvalidOperationException("the B3 work item ended without a result");',
+   'return new VerificationWorkItemResult(work, new VerificationWorkResult(VerificationOutcome.Verified));',
+   (PROPAGATION_UNIT, 'B3ProgramVerificationTests')),
+  ('propagation-logs-native', SC, '      if (DafnyB3.Backend.B3Options.Selected(options)) {\n        // The B3 log',
+   '      if (false) {\n        // The B3 log', (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsHonorTheEffectiveBackend')),
+  ('propagation-logs-dropped', SC, '            B3Results.AddRange(b3Result.WorkResults);', '',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsHonorTheEffectiveBackend')),
+  ('propagation-log-error-ignored', SC, '          exitValue = ExitValue.PREPROCESSING_ERROR;\n        }\n      } else if',
+   '        }\n      } else if', (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsNeverOverwriteALog')),
+  ('propagation-modular-library-accepted', SC, 'if (b3 && options.Backend is LibraryBackend &&',
+   'if (false && options.Backend is LibraryBackend &&',
+   (PROPAGATION_E2E, 'B3BackendTests.ALibraryWithAModularTerminationRecordNeedsNativeVerification')),
+  ('propagation-progress-accepted', B, 'if (command.Name != "verify" && requested(CommonOptionBag.ProgressOption) &&',
+   'if (false && requested(CommonOptionBag.ProgressOption) &&',
+   (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsRejectNativeOnlyOptions')),
+]
+# P9 M4: the language server verifies with each project's backend, and caches never cross backends.
+IB = 'Source/DafnyDriver/B3/B3IdeVerificationBackends.cs'
+IV = 'Source/DafnyLanguageServer/Workspace/IdeVerificationBackend.cs'
+PM = 'Source/DafnyLanguageServer/Workspace/ProjectManager.cs'
+PMD = 'Source/DafnyLanguageServer/Workspace/ProjectManagerDatabase.cs'
+LSE = 'Source/DafnyLanguageServer/Language/LanguageServerExtensions.cs'
+IS = 'Source/DafnyLanguageServer/Workspace/IdeState.cs'
+NP = 'Source/DafnyLanguageServer/Workspace/NotificationPublisher.cs'
+HV = 'Source/DafnyLanguageServer/Handlers/DafnyHoverHandler.cs'
+CE = 'Source/DafnyLanguageServer/Handlers/Custom/DafnyCounterExampleHandler.cs'
+VPP = 'Source/DafnyCore/Pipeline/Verification/VerificationPreparationPipeline.cs'
+IDE_LS = 'Source/DafnyLanguageServer.Test'
+IDE_UNIT = 'Source/DafnyDriver.Test'
+IDE_CACHE = 'Source/DafnyCore.Test'
+LST = 'B3LanguageServerTest.'
+IDE_MUTATIONS = [
+  ('ide-project-backend-ignored', IB, 'var b3 = B3Options.Selected(options);', 'var b3 = false;',
+   (IDE_LS, LST + 'ChangingTheProjectBackendChangesTheVerdictSource')),
+  ('ide-gate-bypassed', IB, 'if (B3Options.CapabilityConflict(options, Server.Value, Requested) is { } conflict) {',
+   'if (B3Options.CapabilityConflict(options, Server.Value, Requested) is { } conflict && false) {',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+  ('ide-native-only-server-options-accepted', IB, 'if (nativeOnly.Count != 0) {', 'if (false) {',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+  ('ide-solver-unconfigured', IB, 'if (B3Options.ConfigureSolver(options) is { } solverConflict) {',
+   'if (B3Options.ConfigureSolver(options) is { } solverConflict && false) {', (IDE_LS, LST + 'ARejectedSelectionVerifiesNothing')),
+  ('ide-explicit-backend-ignored', IB, '      return explicitServerOptions.Contains(option);\n', '      return false;\n',
+   (IDE_LS, LST + 'AnExplicitServerSelectionOverridesTheProjectFile')),
+  ('ide-explicit-native-keeps-project-worker', IB,
+   '(explicitServerOptions.Contains(option) || serverSelectsNativeExplicitly)', 'explicitServerOptions.Contains(option)',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+  ('ide-server-command-rejected', B, 'command.Name is "verify" or "build" or "run" or "test" or "server"',
+   'command.Name is "verify" or "build" or "run" or "test"', (IDE_LS, LST + 'B3ProvesTheCorrectAndReportsTheFailing')),
+  ('ide-server-value-ignored', PM, 'if (backends.ServerValuePrevails(option)) {', 'if (false) {',
+   (IDE_LS, LST + 'AnExplicitServerSelectionOverridesTheProjectFile')),
+  ('ide-backend-errors-dropped', PM, '      errors.Error(MessageSource.Project, project.StartingToken, error);\n', '',
+   (IDE_LS, LST + 'ARejectedSelectionVerifiesNothing')),
+  ('ide-backend-warnings-dropped', PM, '      errors.Warning(MessageSource.Project, "", project.StartingToken, warning);\n', '',
+   (IDE_LS, LST + 'TheDisabledFeaturesAreNamedAndCounterexamplesAreRefused')),
+  ('ide-native-server-verifies-b3', IV, '    if (VerificationBackendOptions.SelectsB3(projectOptions)) {\n      return',
+   '    if (false) {\n      return', (IDE_LS, 'NativeOnlyLanguageServerTest')),
+  ('ide-native-compilation', LSE, 'if (!backend.IsNative || backend.Errors.Count != 0) {', 'if (false) {',
+   (IDE_LS, LST + 'ChangingTheProjectBackendChangesTheVerdictSource')),
+  ('ide-neutral-diagnostics-dropped', IS, '      diagnostics = NeutralDiagnostics(options, previousState.Uri, verificationUpdate.CanVerify,\n'
+   '        verificationUpdate.VerificationTask, neutral.Result).Select(d => d.ToLspDiagnostic()).ToList();',
+   '      diagnostics = [];', (IDE_LS, LST + 'B3ProvesTheCorrectAndReportsTheFailing')),
+  ('ide-native-gutter-for-b3', NP, 'var verificationStatusGutter = IdeVerificationBackend.SelectsNative(state.Input.Options)',
+   'var verificationStatusGutter = true', (IDE_LS, LST + 'SwitchingToB3ClearsTheNativeLineStatus')),
+  ('ide-native-hover-for-b3', HV, 'if (!IdeVerificationBackend.SelectsNative(state.Input.Options)) {', 'if (false) {',
+   (IDE_LS, LST + 'TheDisabledFeaturesAreNamedAndCounterexamplesAreRefused')),
+  ('ide-counterexamples-answered', CE, 'if (projectManager is { Backend.IsNative: false }) {', 'if (false) {',
+   (IDE_LS, LST + 'TheDisabledFeaturesAreNamedAndCounterexamplesAreRefused')),
+  ('ide-cancel-not-stale', B, '        statuses.OnNext(new VerificationWorkStale());\n', '',
+   (IDE_LS, LST + 'CancellingARunningB3SymbolLeavesItStale')),
+  ('ide-superseded-run-kept', PMD, '              retired.Dispose();\n', '',
+   (IDE_LS, LST + 'AProjectChangeRetiresTheRunningVerificationOfTheOtherBackend')),
+  ('cache-backend-guard-dropped', VPP, '    if (backend != VerificationBackendOptions.Native) {\n      return null;\n    }\n', '',
+   (IDE_CACHE, 'PersistentCacheBackendTests')),
+  ('cache-request-backend-dropped', VPP, 'request.Capture, request.RequiresNativeTasks, request.AcceptsCachedIdeReports, request.Backend);',
+   'request.Capture, request.RequiresNativeTasks, request.AcceptsCachedIdeReports);', (IDE_CACHE, 'PersistentCacheBackendTests')),
+  ('cache-b3-request-native', B, '(options, configuration),\n      Backend: VerificationBackendOptions.B3);', '(options, configuration));', (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+]
+PROPAGATION_MUTATIONS += IDE_MUTATIONS
+M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
+PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -693,6 +808,8 @@ def main():
       suites = [('Source/DafnyB3.Test', 'B3BackendTests.' + OPTION_CONTROLS[name])]
     if name in LOG_CONTROLS:
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
+    if name in PROPAGATION_CONTROLS:
+      suites = [PROPAGATION_CONTROLS[name]]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -710,6 +827,7 @@ def main():
         file.write(saved.replace(original, mutated))
       driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
+      driver_only |= name in PROPAGATION_CONTROLS
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:
