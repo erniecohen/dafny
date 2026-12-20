@@ -250,7 +250,7 @@ result and body are the function's at those types. `$Box<int>`, `$Box<DatatypeTy
 `$Unbox<int>` are three functions. A type argument that is not a modeled sort, or a type
 variable nothing determines, leaves the call outside the fragment.
 
-**The carrier at int and bool.** In the pinned arguments encoding a value of a type
+**The carrier at the native sorts.** In the pinned arguments encoding a value of a type
 variable is a value of the carrier `U`, also where the variable stands for `int` or
 `bool`. The program's ints and bools cross into `U` by casts, with one law,
 `U2Int(Int2U(n)) == n`; the reverse cast `Int2U(U2Int(u)) == u` is deliberately not
@@ -266,9 +266,29 @@ encoding does (`Int2U(U2Int(t))` for an int at a `U` position); a value that sta
 type with a type variable at `int` or `bool` among its components is outside the
 fragment: the encoding reads that map in `U`, while the same map at the ground type,
 such as `[LayerType]int`, has its own sort here. So `AtLayer` at `int` is unsupported.
-The arguments encoding also casts between `U` and concrete reals and bitvectors. A
-type-variable position at a real or bitvector sort, including one inside a map
-signature, remains unsupported until B3 models those casts.
+
+The pinned Boogie keeps `real` and every bitvector width native too
+([TypeErasure](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCExpr/TypeErasure/TypeErasure.cs),
+`UnchangedType`), and `GetTypeCasts` gives each such type the same pair of casts with
+the same single law: `real_2_U` and `U_2_real` with `U_2_real(real_2_U(x)) == x`,
+triggered on `real_2_U(x)`, and likewise `bv8_2_U` and `U_2_bv8` for `bv8`. The
+arguments encoding's reverse-cast axiom is `true` for every one of them
+(`TypeErasureArguments.GenReverseCastAxiom`), and its other cast axioms are `true` as
+well. Its call normal form casts a value of any native type, not only `int`, that reaches
+a `U` position (`OpTypeEraserArguments.AssembleOpExpression`). P7 milestone 3
+([issue 124](https://github.com/erniecohen/dafny/issues/124)) follows it: at `real` or
+at a positive width `N`, a type-variable position has the sort `G.U`, with the casts
+`G.real2U` and `G.U2real`, or `G.bvN_2U` and `G.U2bvN` (the underscore keeps the width
+apart from the cast), and only the left-inverse law, triggered on the cast into `G.U`.
+`int` and `bool` keep their casts as before, declared together; the casts of `real` and
+of each width are declared only where an instance uses them. So `$Box<real>` is
+`G.U -> T.Box`, `$Unbox($Box(r)): real` lowers to `G.U2real(I.$sUnbox$lreal$g(I.$sBox$lreal$g(G.real2U(V.r))))`,
+and boxes of a real, an int and a bitvector are neither equal nor distinct, as natively:
+all share the carrier and no law relates their casts. A map type with a type variable
+at `real` or a bitvector among its components stays outside the fragment, for the same
+reason as at `int`. So does a type variable at Boogie's raw `bv0`, which is not a
+modeled sort. A map of reals or bitvectors passed whole at a type variable, such as
+`$Box<[int]real>`, is a value of its own map sort, not a native one, and needs no cast.
 
 **Axioms over types.** Only an axiom's own top-level `forall<T>` may bind types; a
 quantifier over types anywhere else is outside the fragment, and an `exists<T>` is
@@ -299,7 +319,15 @@ also at `int` and `bool`; at a modeled monomorphic sort the sort's own domain. S
 a definable function in any model of the Boogie program. An axiom's instance is the
 axiom with its type variables fixed and nothing else changed (a value variable of a type
 variable still ranges over all of `U`): a consequence of the axiom. The casts are the
-encoding's own, with only the law it has. None of this adds a fact.
+encoding's own, with only the law it has. None of this adds a fact. For the casts at
+`real` and the bitvector widths (P7 M3) the model extension is the same: interpret
+`G.U` as the domain `U` of the pinned encoding, and `G.real2U`, `G.U2real`, `G.bvN_2U`
+and `G.U2bvN` as its `real_2_U`, `U_2_real`, `bvN_2_U` and `U_2_bvN`. Each declared law
+is the encoding's `typeInv` axiom for that type, so it holds in every model of the
+encoded Boogie program, and a lowered call is the encoded call: its arguments cast into
+`U` exactly where the encoding casts them, and its result cast back where the caller
+has the native type. No reverse law, and no law between the casts of different types,
+is declared, so nothing identifies `U` with the reals or with the words of a width.
 
 **Controls** (`B3LoweringTests`, each compared with native Boogie):
 
@@ -320,6 +348,33 @@ encoding's own, with only the law it has. None of this adds a fact.
   as lost.
 - *Structure:* instances are named by their sorts, a type variable at `int` is in
   `G.U` with the casts at the call, and no instance is declared that nothing uses.
+
+**Controls at real and the bitvectors** (P7 M3, `B3LoweringTests`, each compared with
+native Boogie):
+
+- *Positive:* `$Unbox($Box(x)) == x` at `real`, `bv8` and `bv16`; `Lit` through `$Box`;
+  boxing injective at `real` and at `bv8`; a generic body (`Id<T>`) at both, with native
+  arithmetic, division and extract on what comes out of the carrier; one call's result
+  passed to another; a map of reals boxed whole; and int, real and `bv8` boxes in one
+  check.
+- *Negative:* the reverse law at `real` and at `bv8`; boxes of a real and an int, of a
+  real and a `bv8`, and of `bv8` and `bv16` neither equal nor distinct; distinct reals do
+  not box alike; a wrong value through `$Unbox` and through `Id`; and `assert false`
+  with the laws and both casts instantiated. The review counterexamples of M4, at `real`,
+  `bv8` and `bv16`: no reverse cast through one call's result passed to another, and an
+  existential over a type variable at the native sort does not bound the number of boxes.
+- *Unsupported:* a map over a type variable at `real` or `bv8`, in its index or its
+  result, nested maps included, and `AtLayer` at `bv8`.
+- *Structure:* the casts of `real` and `bv8` are declared, each with its left-inverse law
+  triggered on the cast into `G.U`; no reverse law; one `G.U`; and no cast of `int` or
+  of `bv16` where no instance uses them.
+
+The Dafny regression `git-issue-124-b3-casts.dfy` runs one program under both
+backends and requires the same report: reals and bitvectors boxed in sequences, sets,
+maps and datatypes and passed through generic functions, a bitvector converted through
+`int` to `real` and back from a generic position, a false assertion about a real and
+one about a bitvector read through a type variable, and `assert false` after the casts
+are in context.
 
 ### Lambdas
 
@@ -1199,8 +1254,8 @@ native result.
 
 - Each obligation is one worker process: correct, but slow for large methods.
 - Counterexample models, proof dependencies and verification caching are unsupported.
-- Polymorphic maps and procedures, backward `goto`, and carrier casts for concrete
-  reals and bitvectors remain outside the fragment.
+- Polymorphic maps and procedures, backward `goto`, and maps over a type variable at
+  a native sort (`int`, `bool`, `real` or a bitvector) remain outside the fragment.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
@@ -1399,3 +1454,15 @@ type-constructor arguments ignored, a `{:builtin}` type modeled, and an oversize
 program sent to the worker. Dropping the
 havoc of a call's outputs is equivalent on Dafny's translation, which always calls
 into a fresh `$rhs` temporary; the Boogie-level call-output control kills it.
+
+P7 M3 replaces the four mutations that collapsed or modeled a type variable at `real` or a
+bitvector, whose sites it removes, with thirteen: a type variable at `real`, and at a
+bitvector, given the native sort instead of the carrier; a map over a type variable at
+`real`, and at a bitvector, modeled; the reverse law added at `real`, and at the
+bitvectors; the left-inverse law dropped at `real`, and at the bitvectors; the casts of
+different widths merged; the casts of `real` named as those of `int`; an argument, and a
+result, of a call left uncast; and the bitvector sorts not recognized as castable. It
+moves the M4 mutations "carrier collapsed" (now at `int` and `bool` only) and "reverse
+cast law added" to their new sites. Those thirteen and the three M4 carrier mutations
+(the two moved and "a map over a type variable at `int` modeled") were run: all 16 are
+killed.

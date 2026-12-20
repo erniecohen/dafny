@@ -1,0 +1,6 @@
+git-issue-124-b3-conversions.dfy(25,2): Error: assertion might not hold
+git-issue-124-b3-conversions.dfy(31,17): Error: value to be converted might not fit in bv8
+git-issue-124-b3-conversions.dfy(37,13): Error: the real-based number must be an integer (if you want truncation, apply .Floor to the real-based number)
+git-issue-124-b3-conversions.dfy(44,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 4 errors
