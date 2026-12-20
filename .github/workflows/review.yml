@@ -2124,6 +2124,10 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
+          # A release restores into its own empty global packages folder, so it never takes
+          # a package, Boogie's above all, from a cache that other builds share.
+          mkdir "$job_tmp/nuget-packages"
+          echo "NUGET_PACKAGES=$job_tmp/nuget-packages" >> "$GITHUB_ENV"
       - uses: erniecohen/dafny/.github/actions/self-hosted-job@54b453a5119344d672db2618101f23b2cd8163c6
         with:
           kind: ci:${{ github.workflow }}
@@ -2218,6 +2222,8 @@ jobs:
           name=dafny-${{ needs.build.outputs.version }}-${{ matrix.rid }}.zip
           (cd out && zip -Xqr "../$name" dafny)
           python3 .github/review/check-distribution.py out/dafny --archive "$name"
+          provenance=$(python3 .github/review/check-boogie-provenance.py out/dafny)  # not a pipe: no pipefail
+          echo "$provenance" | tee -a "$GITHUB_STEP_SUMMARY"
           dotnet build -p:NuGetAudit=false .github/review/CheckedCatalogResources/CheckedCatalogResources.csproj -c Release -o out/resource-reader -m:1
           python3 .github/review/check-release-catalog.py "$name" \
             --reader out/resource-reader/CheckedCatalogResources.dll --solver '${{ steps.release-z3.outputs.path }}'
@@ -2240,6 +2246,8 @@ jobs:
           (cd out/linux && zip -Xqr "../../$name" dafny)
           python3 .github/review/check-distribution.py out/linux/dafny --archive "$name"
           python3 .github/review/check-linux-release.py "$name"
+          provenance=$(python3 .github/review/check-boogie-provenance.py out/linux/dafny)  # not a pipe: no pipefail
+          echo "$provenance" | tee -a "$GITHUB_STEP_SUMMARY"
           file out/linux/dafny/dafny
           python3 .github/review/check-release-catalog.py "$name" --inspect-only \
             --reader out/resource-reader/CheckedCatalogResources.dll --solver '${{ steps.release-z3.outputs.path }}'

@@ -17,7 +17,8 @@ dafny verify program.dfy --verification-backend b3 \
 - `--b3-solver <path>`: the solver for the worker and shared frontend. The default is the solver Dafny
   would use: `--solver-path`, else the `z3` beside Dafny, else the one on the `PATH`.
 
-`dafny verify` accepts the backend on the CLI and in a project file. The
+`dafny verify`, `build`, `run`, `test` and `translate` accept the backend on the CLI and in a
+project file. The compiling commands verify with B3 before they compile. The
 [option inventory](options.md) describes the command and project capability gate.
 
 ## Where it sits
@@ -1238,8 +1239,16 @@ if any of its obligation counts is unavailable.
 
 The [option inventory](options.md) lists supported and rejected settings and
 the scope of resource, time and concurrency limits. B3 rejects raw Boogie
-overrides before the native option parser runs. Requests for native proof evidence
-and compilation with B3 produce a diagnostic and a nonzero exit status.
+overrides before the native option parser runs. Requests for native proof evidence,
+and the commands that cannot run on B3, produce a diagnostic and a nonzero exit status.
+
+`build`, `run`, `test` and `translate` take the shared translation of the program they
+compile and verify it with B3, in place of the native verification of their pipeline. The
+selection, the accounting of implementations, the diagnostics and the summary are those
+of `dafny verify`, and `--log-format` writes the [B3 logs](#structured-logs). Compilation
+follows only a run in which every selected implementation is verified. No native
+verification task or prover is created, and a B3 non-success is never replaced by a
+native result.
 
 ## Limits of the slice
 
@@ -1275,6 +1284,14 @@ and compilation with B3 produce a diagnostic and a nonzero exit status.
 - **Accounting:** one verdict per selected implementation, also with `--filter-symbol`.
 - **Native prover:** the prover substitution described above.
 - **Options:** the option checks.
+- **Compiling commands (P9 M3):** `build`, `run`, `test` and `translate cs` prove a
+  correct program and compile it, and fail a false postcondition with exit 4 and compile
+  nothing, each with the native report byte for byte. A worker that fails every obligation
+  stops a correct program, and one that proves every obligation lets a false one through:
+  B3's verdict decides, not a native one. A program outside the fragment shows the override
+  matrix: a project's choice holds, a CLI choice overrides it both ways, and the JSON log
+  names the backend that ran. Each class of native-only option is rejected on these commands,
+  as is a library with a modular termination record.
 
 `Source/DafnyDriver.Test/B3LoweringTests.cs` runs hand-written Boogie through the
 lowering, the worker and Z3, for what Dafny's translation never emits:
@@ -1361,7 +1378,12 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P5 M2 replaces `old` allowed in a lambda in a program with globals by four: a
+tree. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
+commands rejected, translate left without the options, a failure compiled, diagnostics dropped,
+capacity per module, a non-proof and a timeout counted as verified, a preparation failure verified
+and left silent, a failed or incomplete work item verified, the native logger used, the log dropped, a
+log error ignored, a recorded library accepted, and progress accepted. It moves the command-gate
+mutation to its new site. Those eighteen were run: all are killed. P5 M2 replaces `old` allowed in a lambda in a program with globals by four: a
 global not captured, a global under `old` captured at its current value (`old` not
 entered), the old capture passed the current value, and the lifted body reading `old` in
 the current state. For P5 M2 those four and the nine earlier mutations at the sites it

@@ -38,6 +38,9 @@ namespace Microsoft.Dafny {
   public class SynchronousCliCompilation : IDisposable {
     private readonly ExecutionEngine engine;
 
+    /// <summary>The results of B3 verification, for its logs.</summary>
+    private List<VerificationWorkItemResult> B3Results { get; } = [];
+
     public SynchronousCliCompilation(DafnyOptions dafnyOptions) {
       engine = ExecutionEngine.CreateWithoutSharedCache(dafnyOptions);
     }
@@ -59,7 +62,13 @@ namespace Microsoft.Dafny {
       using var driver = new SynchronousCliCompilation(options);
       ProofDependencyManager depManager = new();
       var exitValue = await driver.ProcessFilesAsync(dafnyFiles, otherFiles.AsReadOnly(), options, depManager);
-      if (options.Get(CommonOptionBag.VerificationLogFormat)?.Any() == true) {
+      if (DafnyB3.Backend.B3Options.Selected(options)) {
+        // The B3 log, never a native one, of what B3 verified.
+        if (options.Get(CommonOptionBag.VerificationLogFormat)?.Any() == true &&
+            !await DafnyB3.Backend.B3VerificationLogger.TryWrite(options, driver.B3Results)) {
+          exitValue = ExitValue.PREPROCESSING_ERROR;
+        }
+      } else if (options.Get(CommonOptionBag.VerificationLogFormat)?.Any() == true) {
         try {
           LegacyVerificationResultLogger.RaiseTestLoggerEvents(options, depManager);
         } catch (ArgumentException ae) {
@@ -313,12 +322,26 @@ namespace Microsoft.Dafny {
           outcome = PipelineOutcome.Done;
           moduleStats = new Dictionary<string, PipelineStatistics>();
         } else {
+          var b3 = DafnyB3.Backend.B3Options.Selected(options);
+          if (b3 && options.Backend is LibraryBackend && ModularTermination.Active(options, dafnyProgram)) {
+            // Its modular termination record is completed by a native verification of the stored program.
+            dafnyProgram.Reporter.Error(MessageSource.Project, Token.Cli, "--verification-backend b3 cannot build a " +
+                                        "library with a modular termination record, which requires native verification");
+            return ExitValue.PREPROCESSING_ERROR;
+          }
           var boogiePrograms =
             await DafnyMain.LargeStackFactory.StartNew(() => Translate(engine.Options, dafnyProgram).ToList());
 
           string baseName = Cce.NonNull(Path.GetFileName(dafnyFileNames[^1]));
-          (verified, outcome, moduleStats) =
-            await BoogieAsync(dafnyProgram.Reporter, options, baseName, boogiePrograms, programId);
+          if (b3) {
+            // The selected backend verifies the translation of the program that is compiled; nothing native runs.
+            var b3Result = await DafnyB3.Backend.B3ProgramVerification.VerifyAsync(options, dafnyProgram.Reporter, boogiePrograms);
+            B3Results.AddRange(b3Result.WorkResults);
+            (verified, outcome, moduleStats) = (b3Result.Verified, PipelineOutcome.VerificationCompleted, b3Result.ModuleStatistics);
+          } else {
+            (verified, outcome, moduleStats) =
+              await BoogieAsync(dafnyProgram.Reporter, options, baseName, boogiePrograms, programId);
+          }
 
           if (ModularTermination.Active(options, dafnyProgram) && options.Backend is LibraryBackend) {
             dafnyProgram.ModularTerminationCompletion =
