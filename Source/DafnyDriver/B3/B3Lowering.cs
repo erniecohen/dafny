@@ -122,10 +122,6 @@ public sealed class B3Lowering {
         Unsupported = "the implementation uses hide/reveal with Boogie's infeasible-edge pruning disabled";
         return;
       }
-      if (jumpTargets.Count != 0) {
-        Unsupported = "the implementation combines hide/reveal with goto";
-        return;
-      }
     }
     hideableDependencies = prune && axioms.Any(axiom => axiom.CanHide) ? B3HideableDependencies.For(program) : null;
     try {
@@ -1395,11 +1391,17 @@ public sealed class B3Lowering {
     private sealed class Region(string label) {
       public string Label { get; } = label;
       public bool Exited { get; set; }
+
+      /// <summary>The visibility state of each jump that leaves the region.</summary>
+      public List<(ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots)> Exits { get; } = [];
     }
 
     private sealed class LoopFrame(string label) {
       public string Label { get; } = label;
       public bool Exited { get; set; }
+
+      /// <summary>The visibility state of each break out of the loop.</summary>
+      public List<(ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots)> Exits { get; } = [];
     }
 
     private Implementation Implementation => owner.implementation;
@@ -1571,6 +1573,10 @@ public sealed class B3Lowering {
           indent--;
           Line("}");
           open.Remove(blocks[i].LabelName);
+          // The block is entered by falling through and by each jump to it, each with its own visibility.
+          var arriving = regions[next].Region.Exits.ToList();
+          if (falls) { arriving.Add(Visibility); }
+          if (arriving.Count != 0) { JoinVisibility(arriving); }
           falls = falls || regions[next].Region.Exited;
           next++;
         }
@@ -1599,6 +1605,7 @@ public sealed class B3Lowering {
         case BreakCmd { Label: null } when loops.TryPeek(out var innermost):
           // As Boogie: an unlabeled break leaves the innermost enclosing loop.
           innermost.Exited = true;
+          innermost.Exits.Add(Visibility);
           Line($"exit {innermost.Label}");
           return false;
         case BreakCmd { Label: not null }:
@@ -1633,6 +1640,7 @@ public sealed class B3Lowering {
             $"the goto at line {jump.tok.line} jumps to {label}, which is not later in an enclosing statement list");
         }
         region.Exited = true;
+        region.Exits.Add(Visibility);
         exits.Add($"exit {region.Label}");
       }
       if (exits.Count == 1) {
@@ -1646,6 +1654,27 @@ public sealed class B3Lowering {
         indent--;
         Line(i + 1 < exits.Count ? "} or {" : "}");
       }
+    }
+
+    /// <summary>
+    /// The scopes where paths join: what every incoming path reveals (<see cref="B3Availability.MeetScopes"/>). Only
+    /// the traversal that collects the masks tracks them.
+    /// </summary>
+    private ImmutableStack<B3Availability> Join(ImmutableStack<B3Availability> first,
+      ImmutableStack<B3Availability> second) {
+      if (!TracksVisibility) { return first; }
+      return B3Availability.MeetScopes(first, second) ??
+             throw new UnsupportedException("the implementation joins paths with different hide/reveal scope depths");
+    }
+
+    /// <summary>The visibility state of a path at a jump or a loop exit: its scopes and its roots.</summary>
+    private (ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots) Visibility =>
+      (revealScopes, visibilityRoots);
+
+    /// <summary>Continues after a join of the paths in <paramref name="incoming"/>, of which there is at least one.</summary>
+    private void JoinVisibility(IReadOnlyList<(ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots)> incoming) {
+      revealScopes = incoming.Skip(1).Aggregate(incoming[0].Scopes, (scopes, path) => Join(scopes, path.Scopes));
+      visibilityRoots = incoming.Skip(1).Aggregate(incoming[0].Roots, (roots, path) => roots.Union(path.Roots));
     }
 
     private bool If(IfCmd ifCmd) {
@@ -1678,12 +1707,7 @@ public sealed class B3Lowering {
         thenFalls = thenFalls && sourceGuard is not LiteralExpr { IsFalse: true };
         elseFalls = elseFalls && Expr.Not(sourceGuard) is not LiteralExpr { IsFalse: true };
       }
-      if (TracksVisibility && thenFalls && elseFalls &&
-          (thenScopes.Count() != revealScopes.Count() ||
-           !thenScopes.Zip(revealScopes).All(pair => pair.First.SameAs(pair.Second)))) {
-        throw new UnsupportedException("the implementation joins branches with different hide/reveal scopes");
-      }
-      if (thenFalls) { revealScopes = thenScopes; }
+      if (thenFalls) { revealScopes = elseFalls ? Join(thenScopes, revealScopes) : thenScopes; }
       if (thenFalls) { visibilityRoots = elseFalls ? thenRoots.Union(visibilityRoots) : thenRoots; }
       indent--;
       Line("}");
@@ -1702,9 +1726,6 @@ public sealed class B3Lowering {
     /// choices open. A break leaves through the loop's label. Returns whether control can continue after the loop.
     /// </summary>
     private bool While(WhileCmd loop) {
-      if (TracksVisibility) {
-        throw new UnsupportedException("the implementation combines hide/reveal with a loop");
-      }
       if (owner.nonstandardLoops is { } why) {
         throw new UnsupportedException($"the implementation contains a loop, and {why}");
       }
@@ -1733,6 +1754,9 @@ public sealed class B3Lowering {
         }
       }
       var loopGuard = loop.Guard == null ? null : Lower(loop.Guard);
+      // Boogie's graph after the cut, on which its reveal-state analysis runs: the head is entered only from before the
+      // loop, so the body starts, and the exit under the negated guard leaves, with the state on entry.
+      var head = Visibility;
       Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");
       indent++;
       loops.Push(frame);
@@ -1755,7 +1779,10 @@ public sealed class B3Lowering {
       indent--;
       Line("}");
       // A loop whose guard is the literal true is left only by a break.
-      return frame.Exited || loop.Guard is not LiteralExpr { IsTrue: true };
+      var exits = frame.Exits.ToList();
+      if (loop.Guard is not LiteralExpr { IsTrue: true }) { exits.Add(head); }
+      if (exits.Count != 0) { JoinVisibility(exits); }
+      return exits.Count != 0;
     }
 
     /// <summary>Whether a statement list does nothing: comments and solver-scope hints at most, and no jump.</summary>
