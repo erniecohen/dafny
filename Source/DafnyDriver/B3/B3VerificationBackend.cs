@@ -177,7 +177,8 @@ public sealed class B3VerificationBackend(DafnyOptions options, B3Configuration 
 
   public static VerificationPreparationRequest CreateRequest(DafnyOptions options) {
     var configuration = B3Configuration.For(options);
-    return new VerificationPreparationRequest(false, () => new B3VerificationBackend(options, configuration));
+    return new VerificationPreparationRequest(false, () => new B3VerificationBackend(options, configuration),
+      Backend: VerificationBackendOptions.B3);
   }
 
   public Task<VerificationPreparation> PrepareAsync(Bpl.Program input, CancellationToken cancellationToken) {
