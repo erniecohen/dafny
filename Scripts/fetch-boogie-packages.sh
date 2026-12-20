@@ -2,7 +2,9 @@
 # Download the Boogie packages this line builds against into Binaries/boogie-packages, the
 # local NuGet source that nuget.config names, and check each against
 # Scripts/boogie-packages.sha256.  Run it once before the first build; it downloads only
-# what is missing or does not match.
+# what is missing or does not match.  Then it checks the copies of these packages already in
+# the global packages folder ($NUGET_PACKAGES, else ~/.nuget/packages), which a restore
+# prefers to the feed, and fails if any differs from its checksum.
 #
 # The packages are Boogie 3.5.5 with the fix for boogie-org/boogie#1168, fixes to its
 # printer, opt-in split-setup options, repairs to /typeEncoding:m monomorphization and the
@@ -38,3 +40,32 @@ while read -r sum name; do
   n=$((n + 1))
 done < "$sums"
 echo "$n Boogie packages in $feed, each matching Scripts/boogie-packages.sha256"
+
+# A restore takes a package from the global packages folder whenever that folder holds its
+# id and version, without asking the feed above.  An entry left by a different build with
+# the same version string would be used in place of the pinned bytes, so check every entry
+# that is already there.  Nothing here deletes anything.
+cache=${NUGET_PACKAGES:-$HOME/.nuget/packages}
+stale=0
+while read -r sum name; do
+  [ -n "$sum" ] || continue
+  base=${name%.nupkg}
+  id=$(printf '%s\n' "$base" | sed 's/\.[0-9].*//')
+  version=${base#"$id".}
+  lid=$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')
+  lversion=$(printf '%s' "$version" | tr '[:upper:]' '[:lower:]')
+  dir="$cache/$lid/$lversion"
+  [ -d "$dir" ] || continue
+  cached="$dir/$lid.$lversion.nupkg"
+  if [ ! -f "$cached" ]; then
+    echo "$name: $dir has no $lid.$lversion.nupkg to check; remove $dir and restore again" >&2
+    stale=$((stale + 1))
+  elif [ "$(sha "$cached")" != "$sum" ]; then
+    echo "$name: the global packages folder holds different bytes (sha256 $(sha "$cached"), expected $sum); remove $dir and restore again" >&2
+    stale=$((stale + 1))
+  fi
+done < "$sums"
+if [ "$stale" -ne 0 ]; then
+  echo "$stale Boogie packages in $cache do not match Scripts/boogie-packages.sha256" >&2
+  exit 1
+fi

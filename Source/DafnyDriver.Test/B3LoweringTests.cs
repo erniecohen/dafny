@@ -440,10 +440,15 @@ public class B3LoweringTests {
     Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(vacuity)).Obligations.Select(o => o.Outcome));
   }
 
+  /// <summary>
+  /// A map over a type variable at real is not modeled (P7 M3 models the type variable itself, see
+  /// <see cref="CarrierCastsAtRealAndBitVectors"/>): the encoding reads that map in the carrier.
+  /// </summary>
   [Theory]
-  [InlineData("T", "real", "whose carrier cast is not modeled")]
-  [InlineData("[int]T", "[int]real", "the map type")]
-  public async Task ARealTypeVariableStillNeedsACarrierCast(string parameter, string actual, string reason) {
+  [InlineData("[int]T", "[int]real", "the map type [int]T at T := real")]
+  [InlineData("[T]int", "[real]int", "the map type [T]int at T := real")]
+  [InlineData("[int][int]T", "[int][int]real", "the map type [int][int]T at T := real")]
+  public async Task ARealTypeVariableInAMapIsUnsupported(string parameter, string actual, string reason) {
     var program = $"function F<T>(x: {parameter}): int;\n" +
                   $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
     Assert.Equal(VerificationOutcome.Verified, await Native(program));
@@ -578,10 +583,11 @@ public class B3LoweringTests {
     Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(ground)).Obligations.Select(o => o.Outcome));
   }
 
+  /// <summary>A map over a type variable at a bitvector sort is not modeled, as at real.</summary>
   [Theory]
-  [InlineData("T", "bv8", "whose carrier cast is not modeled")]
-  [InlineData("[int]T", "[int]bv8", "the map type")]
-  public async Task ABitVectorTypeVariableStillNeedsACarrierCast(string parameter, string actual, string reason) {
+  [InlineData("[int]T", "[int]bv8", "the map type [int]T at T := bv8")]
+  [InlineData("[T]int", "[bv8]int", "the map type [T]int at T := bv8")]
+  public async Task ABitVectorTypeVariableInAMapIsUnsupported(string parameter, string actual, string reason) {
     var program = $"function F<T>(x: {parameter}): int;\n" +
                   $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
     Assert.Equal(VerificationOutcome.Verified, await Native(program));
@@ -1202,6 +1208,122 @@ public class B3LoweringTests {
               "axiom (forall i: int :: !Q(i));\nprocedure p(); implementation p() { var b: bool; var c: int; c := g(0); b := Q(0); assert false; }")]
   public async Task AnInstanceAtIntOrBoolHasNoReverseCast(string program) =>
     await Agree(program, VerificationOutcome.Failed);
+
+  // P7 M3 (https://github.com/erniecohen/dafny/issues/124): the carrier casts at real and positive-width bitvectors.
+
+  /// <summary>
+  /// As <see cref="Boxes"/>, over reals and bitvectors of two widths, with a generic identity that has a body and a
+  /// map of reals passed whole at a type variable.
+  /// </summary>
+  private const string RealAndWordBoxes =
+    "type Box; type LayerType;\n" +
+    "function $Box<T>(T): Box; function $Unbox<T>(Box): T;\n" +
+    "axiom (forall<T> x: T :: { $Box(x) } $Unbox($Box(x)) == x);\n" +
+    "function {:identity} Lit<T>(x: T): T { x }\n" +
+    "axiom (forall<T> x: T :: { $Box(Lit(x)) } $Box(Lit(x)) == Lit($Box(x)));\n" +
+    "function Id<T>(x: T): T { x }\n" +
+    "function AtLayer<A>([LayerType]A, LayerType): A;\n" +
+    "axiom (forall<A> f: [LayerType]A, ly: LayerType :: { AtLayer(f, ly) } AtLayer(f, ly) == f[ly]);\n" +
+    "procedure Q(i: int, r: real, r2: real, w: bv8, w2: bv8, v: bv16, x: Box, mr: [int]real, mw: [LayerType]bv8, l: LayerType);\n" +
+    "implementation Q(i: int, r: real, r2: real, w: bv8, w2: bv8, v: bv16, x: Box, mr: [int]real, mw: [LayerType]bv8, l: LayerType) { {0} }";
+
+  /// <summary>
+  /// Positive controls: unboxing gives back a real and a bitvector of each width; Lit passes through Box; boxing is
+  /// injective at real and at bv8; a generic body at real and bv8; native operators on what comes out of the
+  /// carrier; a map of reals boxed whole.
+  /// </summary>
+  [Theory]
+  [InlineData("assert ($Unbox($Box(r)): real) == r;")]
+  [InlineData("assert ($Unbox($Box(w)): bv8) == w && ($Unbox($Box(v)): bv16) == v;")]
+  [InlineData("assert ($Unbox($Box(Lit(r))): real) == r && ($Unbox($Box(Lit(w))): bv8) == w;")]
+  [InlineData("assert $Box(Lit(r)) == Lit($Box(r)) && $Box(Lit(w)) == Lit($Box(w));")]
+  [InlineData("assume $Box(r) == $Box(r2); assert r == r2;")]
+  [InlineData("assume $Box(w) == $Box(w2); assert w == w2;")]
+  [InlineData("assert Id(r) == r && Id(w) == w && Id(Id(v)) == v;")]
+  [InlineData("assume r == 1.5 && w == 255bv8; assert Id(r) * 2.0 == 3.0 && Id(w)[4:0] == 15bv4;")]
+  [InlineData("assert ($Unbox($Box(Id(r))): real) == Id(r);")]
+  [InlineData("assert ($Unbox($Box(mr)): [int]real) == mr && ($Unbox($Box(mr)): [int]real)[i] == mr[i];")]
+  [InlineData("assert ($Unbox($Box(r)): real) == r && ($Unbox($Box(i)): int) == i && ($Unbox($Box(w)): bv8) == w;")]
+  public async Task CarrierCastsAtRealAndBitVectors(string body) =>
+    await Agree(RealAndWordBoxes.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// Negative controls: the reverse law, at real and at bv8; boxes of a real and of an int, of a real and of a
+  /// bitvector, and of two bitvector widths are neither equal nor distinct, since all share the carrier; a wrong
+  /// value through a type variable; and a vacuity control with the laws and both casts instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert $Box(($Unbox(x): real)) == x;")]
+  [InlineData("assert $Box(($Unbox(x): bv8)) == x;")]
+  [InlineData("assert $Box(r) == $Box(i);")]
+  [InlineData("assert $Box(r) != $Box(i);")]
+  [InlineData("assert $Box(r) == $Box(w);")]
+  [InlineData("assert $Box(r) != $Box(w);")]
+  [InlineData("assert $Box(w) != $Box(v);")]
+  [InlineData("assert ($Unbox($Box(r)): real) == r + 1.0;")]
+  [InlineData("assume w == 1bv8; assert Id(w) == 2bv8;")]
+  [InlineData("assume r != r2; assert $Box(r) == $Box(r2);")]
+  [InlineData("assume ($Unbox($Box(r)): real) == r && ($Unbox($Box(w)): bv8) == w && Id(v) == v && $Box(mr) == x; assert false;")]
+  public async Task NothingBeyondTheCarrierCastsAtRealAndBitVectorsHolds(string body) =>
+    await Agree(RealAndWordBoxes.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>A map over a type variable at bv8 is still outside the fragment, as at int: AtLayer at bv8.</summary>
+  [Fact]
+  public async Task AMapOverATypeVariableAtABitVectorIsUnsupported() {
+    var body = "assert AtLayer(mw, l) == mw[l];";
+    Assert.Equal(VerificationOutcome.Verified, await Native(RealAndWordBoxes.Replace("{0}", body)));
+    var obligation = Assert.Single((await Verify(RealAndWordBoxes.Replace("{0}", body))).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("the map type [LayerType]A at A := bv8", obligation.Reason);
+  }
+
+  /// <summary>
+  /// The review counterexamples of <see cref="AnInstanceAtIntOrBoolHasNoReverseCast"/>, at real and at bv8: a value
+  /// of a type variable is never routed through the native sort, and a quantifier over a type variable ranges over
+  /// the whole carrier.
+  /// </summary>
+  [Theory]
+  [InlineData("real", "0.5")]
+  [InlineData("bv8", "1bv8")]
+  [InlineData("bv16", "1bv16")]
+  public async Task AnInstanceAtRealOrABitVectorHasNoReverseCast(string sort, string literal) {
+    const string prelude = "function g<T>(x: T): T; function Q<T>(x: T): bool;\naxiom (forall<T> x: T :: Q(g(x)));\n";
+    await Agree(prelude + $"axiom (forall i: {sort} :: !Q(i));\nprocedure p(); implementation p() {{ var b: bool; b := Q({literal}); assert false; }}",
+      VerificationOutcome.Failed);
+    await Agree(prelude + $"axiom (forall i: {sort} :: !Q(i));\nprocedure p(); implementation p() {{ var b: bool; var c: {sort}; c := g({literal}); b := Q({literal}); assert false; }}",
+      VerificationOutcome.Failed);
+    // An existential over a type variable at the native sort does not bound the number of boxes.
+    await Agree("type Box; function B<T>(x: T): Box; function F(b: Box): bool;\n" +
+                "axiom (forall<T> b: Box :: F(b) ==> (exists x: T :: B(x) == b));\n" +
+                "procedure p(b1: Box, b2: Box, b3: Box); implementation p(b1: Box, b2: Box, b3: Box) {\n" +
+                $"  var c: bool; c := B({literal}) == b1; assume F(b1) && F(b2) && F(b3); assert b1 == b2 || b1 == b3 || b2 == b3; }}",
+      VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// The casts of each native sort are declared only where an instance uses them, each with the left-inverse law
+  /// only, triggered on the cast into the carrier; a call casts its argument into the carrier and its result back.
+  /// </summary>
+  [Fact]
+  public void CarrierCastsAreDeclaredPerSortWithTheLeftInverseOnly() {
+    var lowered = Lowered(RealAndWordBoxes.Replace("{0}", "assert ($Unbox($Box(r)): real) == r && Id(w) == w;"));
+    Assert.Contains("type G.U", lowered);
+    Assert.Contains("function I.$sBox$lreal$g(G.p0: G.U): T.Box", lowered);
+    Assert.Contains("function G.real2U(G.p0: real): G.U", lowered);
+    Assert.Contains("function G.U2real(G.p0: G.U): real", lowered);
+    Assert.Contains("function G.bv8_2U(G.p0: @bv8): G.U", lowered);
+    Assert.Contains("function G.U2bv8(G.p0: G.U): @bv8", lowered);
+    Assert.Contains("G.U2real(I.$sUnbox$lreal$g(I.$sBox$lreal$g(G.real2U(V.r))))", lowered);
+    Assert.Matches(@"axiom \(forall (G\.q\d+): real pattern G\.real2U\(\1\) \(G\.U2real\(G\.real2U\(\1\)\) == \1\)\)", lowered);
+    Assert.Matches(@"axiom \(forall (G\.q\d+): @bv8 pattern G\.bv8_2U\(\1\) \(G\.U2bv8\(G\.bv8_2U\(\1\)\) == \1\)\)", lowered);
+    Assert.DoesNotContain("G.real2U(G.U2real(G.q", lowered);
+    Assert.DoesNotContain("G.bv8_2U(G.U2bv8(G.q", lowered);
+    // Each type is declared once; no sort in use is merged with another, and nothing unused is declared.
+    Assert.Single(lowered.Split('\n'), line => line == "type G.U");
+    Assert.DoesNotContain("G.int2U", lowered);
+    Assert.DoesNotContain("G.bv16_2U", lowered);
+    Assert.DoesNotContain("G.U2bv16", lowered);
+  }
 
   // P5 (https://github.com/erniecohen/dafny/issues/122): global state, old, calls by their contracts, where clauses.
   // Each rule is the pinned Boogie's, read from its source: entry (VerificationConditionGenerator.PassifyImpl and

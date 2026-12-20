@@ -195,9 +195,10 @@ M = [
   ('relevance-ignores-uses', L, '      if (used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||',
    '      if (false && used.Any(symbol => symbol is Function { DefinitionAxioms: var definitions } && definitions.Contains(axiom) ||'),
   # M4 review: a value of a type variable at int or bool is in the encoding's carrier, with no reverse cast.
-  ('carrier-collapsed', L, '        if (IsCast(ground)) {', '        if (false) {'),
-  ('reverse-cast-added', L, '          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
-   '          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
+  ('carrier-collapsed', L, '          DeclareCasts(Sort(ground)!);\n          return CarrierSort;',
+   '          if (Expand(ground) is { IsInt: true } or { IsBool: true }) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
+  ('reverse-cast-added', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
+   '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
    '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
   ('carrier-map-modeled', L, '      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }', '      if (true || Expand(type) is not MapType map) { return null; }'),
   # M5: lambdas lifted to functions of their captures.
@@ -356,8 +357,6 @@ REAL_MUTATIONS = [
    '=> $"(if {args[0]} < 0.0 (- @to_int(- {args[0]})) else @to_int({args[0]}))",'),
   ('real-dividend-not-embedded', L, 'var left = RealOperand(nary.Args[0], args[0]!);', 'var left = args[0];'),
   ('real-divisor-not-embedded', L, 'var right = RealOperand(nary.Args[1], args[1]!);', 'var right = args[1];'),
-  ('real-carrier-collapsed', L, 'if (Expand(ground).IsReal) {', 'if (false) {'),
-  ('real-map-carrier-collapsed', L, '(IsCast(ground) || Expand(ground).IsReal || Expand(ground).IsBv)', '(IsCast(ground) || Expand(ground).IsBv)'),
   ('real-decimal-parsed-as-int', D + 'Parser/Parser.dfy', 'W.M(_ => RLiteral(whole, fraction))',
    'W.M(_ => ILiteral(whole))'),
   ('real-division-parsed-as-div', D + 'Parser/Parser.dfy', 'SymNotPrefix("/", ["//", "/*"]).M(_ => Operator.RealDiv)',
@@ -408,12 +407,43 @@ REAL_MUTATIONS = [
   ('real-smt-embedding-is-floor', D + 'Solver/RSolver.dfy', 'case ToReal => "to_real"', 'case ToReal => "to_int"'),
 ]
 M += REAL_MUTATIONS
+# P7 M3: the carrier casts at real and positive-width bitvectors, each with the left inverse only.
+CAST_MUTATIONS = [
+  ('cast-real-collapsed', L, '          DeclareCasts(Sort(ground)!);\n          return CarrierSort;',
+   '          if (Expand(ground).IsReal) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
+  ('cast-bv-collapsed', L, '          DeclareCasts(Sort(ground)!);\n          return CarrierSort;',
+   '          if (Expand(ground).IsBv) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
+  ('cast-real-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
+   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsReal) {'),
+  ('cast-bv-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
+   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsBv) {'),
+  ('cast-reverse-added-at-real', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
+   '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
+   '          if (sort == "real") { typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))"); }'),
+  ('cast-reverse-added-at-bv', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
+   '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
+   '          if (sort.StartsWith("@bv")) { typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))"); }'),
+  ('cast-left-inverse-dropped-at-real', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");', '          if (sort != "real") { typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))"); }'),
+  ('cast-left-inverse-dropped-at-bv', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");', '          if (!sort.StartsWith("@bv")) { typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))"); }'),
+  ('cast-widths-merged', L, "      var word = native.TrimStart('@');",
+   "      var word = native.StartsWith(\"@bv\") ? \"bv\" : native.TrimStart('@');"),
+  ('cast-real-shares-int-casts', L, "      var word = native.TrimStart('@');",
+   "      var word = native == \"real\" ? \"int\" : native.TrimStart('@');"),
+  ('cast-argument-not-cast', L, '      if (to == CarrierSort && IsCastSort(from)) {', '      if (to == CarrierSort && from is "int" or "bool") {'),
+  ('cast-result-not-cast', L, '      if (from == CarrierSort && IsCastSort(to)) {', '      if (from == CarrierSort && to is "int" or "bool") {'),
+  ('cast-bv-sort-unrecognized', V, '&& width > 0 && Sort(width) == sort;', '&& width < 0;'),
+]
+M += CAST_MUTATIONS
+# The semantic controls first, so a mutation is reported by the soundness or completeness control that kills it;
+# the structural control of the lowered text last.
+CAST_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in (
+  'AnInstanceAtRealOrABitVectorHasNoReverseCast', 'NothingBeyondTheCarrierCasts', 'CarrierCastsAtRealAndBitVectors',
+  'ARealTypeVariableInAMapIsUnsupported', 'ABitVectorTypeVariableInAMapIsUnsupported',
+  'AMapOverATypeVariableAtABitVectorIsUnsupported',
+  'CarrierCastsAreDeclaredPerSortWithTheLeftInverseOnly')]
 BITVECTOR_MUTATIONS = [
   ('bv-sort-missing', L, '      if (expanded is { IsBv: true, BvBits: > 0 } bv) { return B3BitVectors.Sort(bv.BvBits); }\n', ''),
   ('bv-sort-zero-admitted', L, 'if (expanded is { IsBv: true, BvBits: > 0 } bv)', 'if (expanded is { IsBv: true } bv)'),
-  ('bv-carrier-collapsed', L, 'if (Expand(ground).IsBv) {', 'if (false) {'),
-  ('bv-map-carrier-collapsed', L, '(IsCast(ground) || Expand(ground).IsReal || Expand(ground).IsBv)',
-   '(IsCast(ground) || Expand(ground).IsReal)'),
   ('bv-literal-truncated', V, 'var value = literal.Value.ToBigInteger;', 'var value = literal.Value.ToBigInteger % (1L << 32);'),
   ('bv-extract-end-inclusive', L, 'B3BitVectors.Extract(extract.End - 1,', 'B3BitVectors.Extract(extract.End,'),
   ('bv-concat-operands-reversed', V, '$"@concat({high}, {low})"', '$"@concat({low}, {high})"'),
@@ -647,8 +677,6 @@ BITVECTOR_WORKER_TESTS = [('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVector
 BITVECTOR_CONTROLS = {
   'bv-sort-missing': 'ExpressionKeepsWidthsAndOrder',
   'bv-sort-zero-admitted': 'OfWidthZeroIsNotAnSmtSort',
-  'bv-carrier-collapsed': 'TypeVariableStillNeedsACarrierCast',
-  'bv-map-carrier-collapsed': 'TypeVariableStillNeedsACarrierCast',
   'bv-literal-truncated': 'ExpressionKeepsWidthsAndOrder',
   'bv-extract-end-inclusive': 'ExpressionKeepsWidthsAndOrder',
   'bv-concat-operands-reversed': 'ExpressionKeepsWidthsAndOrder',
@@ -755,6 +783,8 @@ def main():
       suites = REAL_LOWERING_TESTS if relative == L else REAL_WORKER_TESTS
     if name.startswith('visibility-'):
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
+    if name.startswith('cast-'):
+      suites = CAST_TESTS
     if name == 'identity-any-axiom':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
@@ -778,7 +808,7 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      driver_only = name in OPTION_CONTROLS or name.startswith('visibility-') or name.startswith('bv-') and relative in (L, V)
+      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
       if not build(suites, driver_only=driver_only):

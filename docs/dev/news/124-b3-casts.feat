@@ -1,0 +1,1 @@
+The opt-in B3 verification backend supports reals and bitvectors in type-variable positions, such as boxed sequence, set and map elements and generic function arguments, through the carrier casts of the pinned Boogie type encoding.
