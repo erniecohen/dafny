@@ -21,7 +21,11 @@ public sealed record SolverOptions(TimeSpan CommandDeadline, long? ResourceLimit
 /// </summary>
 public sealed record GoalResult(string GoalId, Outcome Outcome, string SubmittedAssertion, string? Reason);
 
-public sealed class SolverException(string message) : IOException(message);
+/// <summary>A session failure. <see cref="ResourceLimit"/> marks one where the solver reported the resource limit the
+/// session configured as exhausted, which also ends the session.</summary>
+public sealed class SolverException(string message, bool resourceLimit = false) : IOException(message) {
+  public bool ResourceLimit => resourceLimit;
+}
 
 /// <summary>
 /// A lock-step SMT-LIB session with one solver process. Every command but <c>check-sat</c>, <c>echo</c> and
@@ -60,6 +64,7 @@ public sealed class SolverSession : IAsyncDisposable {
   private int syncCounter;
   private int depth;
   private volatile bool poisoned;
+  private volatile bool exhausted;
   private volatile bool closed;
   private int disposed;
 
@@ -170,7 +175,7 @@ public sealed class SolverSession : IAsyncDisposable {
       throw new ArgumentException("Invalid goal identity", nameof(goalId));
     }
     var negated = $"(assert (not {Parse(goalTerm)}))";
-    if (poisoned || closed) { throw new SolverException("Solver session is not usable"); }
+    if (poisoned || closed) { throw Unusable(); }
     GoalResult result;
     try {
       result = await RunAsync(async token => {
@@ -195,6 +200,8 @@ public sealed class SolverSession : IAsyncDisposable {
       result = new GoalResult(goalId, Outcome.Cancelled, negated, "Cancelled");
     } catch (OperationCanceledException) {
       result = new GoalResult(goalId, Outcome.Timeout, negated, "Solver exchange exceeded its deadline");
+    } catch (SolverException exhaustion) when (exhaustion.ResourceLimit) {
+      result = new GoalResult(goalId, Outcome.ResourceLimit, negated, exhaustion.Message);
     } catch (Exception) {
       result = new GoalResult(goalId, Outcome.ToolError, negated, "Solver session failed");
     }
@@ -272,7 +279,7 @@ public sealed class SolverSession : IAsyncDisposable {
   // Runs one exchange under the per-exchange deadline. Any exception poisons and kills the session.
   // An overlapping call sends nothing: it poisons the session, which fails the exchange in flight too.
   private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> exchange, CancellationToken cancellationToken) {
-    if (poisoned || closed) { throw new SolverException("Solver session is not usable"); }
+    if (poisoned || closed) { throw Unusable(); }
     if (!exchangeGate.Wait(0)) {
       Poison();
       throw new SolverException("Overlapping solver exchanges");
@@ -344,8 +351,24 @@ public sealed class SolverSession : IAsyncDisposable {
     return (outcome, reason.Length > 256 ? reason[..256] : reason);
   }
 
-  private static SolverException Error(SExpr response, string message) =>
-    new(response is SList { Items: [SAtom { Text: "error" }, ..] } ? "Solver reported an error" : message);
+  // Z3 answers a command that exhausts the :rlimit, a check-sat aside, with exactly
+  // (error "<position>: max. resource limit exceeded"). A push can do so: it internalizes the pending assertions.
+  private const string ResourceLimitError = ": max. resource limit exceeded";
+
+  private SolverException Error(SExpr response, string message) {
+    if (options.ResourceLimit != null &&
+        response is SList { Items: [SAtom { Text: "error" }, SString { Text: var text }] } &&
+        text.EndsWith(ResourceLimitError, StringComparison.Ordinal)) {
+      exhausted = true;
+      return new SolverException("Solver exhausted its resource limit", resourceLimit: true);
+    }
+    return new(response is SList { Items: [SAtom { Text: "error" }, ..] } ? "Solver reported an error" : message);
+  }
+
+  // A session that ended at its resource limit still fails every later call, and says why.
+  private SolverException Unusable() => exhausted
+    ? new SolverException("Solver session ended at its resource limit", resourceLimit: true)
+    : new SolverException("Solver session is not usable");
 
   private static async Task<(string, bool)> DrainAsync(Stream stream, CancellationToken token) {
     var retained = new MemoryStream();
