@@ -373,58 +373,73 @@ public sealed class B3Lowering {
       return name;
     }
 
-    /// <summary>The sort of the encoding's carrier <c>U</c>, where an instance holds a value of a type variable at int or bool.</summary>
+    /// <summary>
+    /// The sort of the encoding's carrier <c>U</c>, where an instance holds a value of a type variable at int, bool,
+    /// real or a positive-width bitvector.
+    /// </summary>
     public const string CarrierSort = "G.U";
     private bool carrierDeclared;
+    private readonly HashSet<string> castsDeclared = [];
 
     /// <summary>
-    /// Declares the carrier <c>U</c> and the casts between it and int and bool, with the one law the pinned
-    /// arguments encoding gives them, the left inverse <c>U2Int(Int2U(n)) == n</c>. Not the reverse cast
+    /// Declares the carrier <c>U</c> and the casts between it and a native sort, with the one law the pinned
+    /// arguments encoding gives them (TypeAxiomBuilderIntBoolU.GetTypeCasts), the left inverse
+    /// <c>U2Int(Int2U(n)) == n</c> triggered on the cast into U. Not the reverse cast
     /// <c>Int2U(U2Int(u)) == u</c>, which the encoding deliberately omits: it would make every value of U an int.
+    /// The pinned Boogie makes the same pair, with the same single law, for every type it keeps native:
+    /// int, bool, real and each bitvector width. int and bool are declared together, as before; real and each
+    /// bitvector sort only where they are used.
     /// </summary>
-    private void DeclareCarrier() {
-      if (carrierDeclared) { return; }
-      carrierDeclared = true;
-      typeDeclarations.Add($"type {CarrierSort}");
-      foreach (var native in new[] { "int", "bool" }) {
-        var (toU, fromU) = Casts(native);
-        typeDeclarations.Add($"function {toU}({B3Names.Generated("p", 0)}: {native}): {CarrierSort}");
-        typeDeclarations.Add($"function {fromU}({B3Names.Generated("p", 0)}: {CarrierSort}): {native}");
+    private void DeclareCasts(string native) {
+      if (!carrierDeclared) {
+        carrierDeclared = true;
+        typeDeclarations.Add($"type {CarrierSort}");
+      }
+      var natives = native is "int" or "bool" ? new[] { "int", "bool" } : new[] { native };
+      foreach (var sort in natives) {
+        if (!castsDeclared.Add(sort)) { continue; }
+        var (toU, fromU) = Casts(sort);
+        typeDeclarations.Add($"function {toU}({B3Names.Generated("p", 0)}: {sort}): {CarrierSort}");
+        typeDeclarations.Add($"function {fromU}({B3Names.Generated("p", 0)}: {CarrierSort}): {sort}");
         Closed(() => {
           var x = NewBound();
-          typeDeclarations.Add($"axiom (forall {x}: {native} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");
+          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");
           return true;
         });
       }
     }
 
-    private static (string ToU, string FromU) Casts(string native) => ($"G.{native}2U", $"G.U2{native}");
+    /// <summary>
+    /// The casts of a native sort: <c>G.int2U</c> and <c>G.U2int</c>, and likewise for bool and real; for a
+    /// bitvector sort <c>@bvN</c>, <c>G.bvN_2U</c> and <c>G.U2bvN</c>. The underscore keeps the width apart from the
+    /// cast, so the names of distinct sorts are distinct.
+    /// </summary>
+    private static (string ToU, string FromU) Casts(string native) {
+      var word = native.TrimStart('@');
+      return (word.StartsWith("bv") ? $"G.{word}_2U" : $"G.{word}2U", $"G.U2{word}");
+    }
 
     /// <summary>
     /// The sort of a type as declared in a polymorphic declaration, at the given (ground) values of its type
     /// variables. In the pinned arguments encoding a value of a type variable is a value of the carrier U, also
-    /// where the variable stands for int or bool: there the sort is <see cref="CarrierSort"/>, never int or bool,
-    /// whose casts from U are not invertible. A type variable at real or a bitvector also needs a carrier
-    /// cast, which is outside this fragment. Elsewhere it is the sort of the ground type. A map type with a
-    /// type variable instantiated at any of these native sorts is unsupported: the encoding reads it as U while the same map
-    /// at the ground type reads the native sort, and the lowering has one map sort per signature.
+    /// where the variable stands for a native type, int, bool, real or a bitvector: there the sort is
+    /// <see cref="CarrierSort"/>, never the native sort, whose casts from U are not invertible. Elsewhere it is the
+    /// sort of the ground type. A map type with a type variable instantiated at a native sort is unsupported:
+    /// the encoding reads it as U while the same map at the ground type reads the native sort, and the lowering
+    /// has one map sort per signature.
     /// </summary>
     public string? CarriedSort(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types,
       out string? why) {
       why = null;
       var expanded = Expand(type);
       if (expanded is TypeVariable variable && types.TryGetValue(variable, out var ground)) {
-        if (Expand(ground).IsReal) {
-          why = $"the type variable {variable.Name} at real, whose carrier cast is not modeled";
-          return null;
+        if (IsCast(ground)) {
+          DeclareCasts(Sort(ground)!);
+          return CarrierSort;
         }
-        if (Expand(ground).IsBv) {
+        if (IsNative(ground)) {
           why = $"the type variable {variable.Name} at {ground}, whose carrier cast is not modeled";
           return null;
-        }
-        if (IsCast(ground)) {
-          DeclareCarrier();
-          return CarrierSort;
         }
         return Sort(ground, out why);
       }
@@ -435,14 +450,18 @@ public sealed class B3Lowering {
       return Sort(Ground(type, types), out why);
     }
 
-    private static bool IsCast(Microsoft.Boogie.Type type) => Expand(type) is { IsInt: true } or { IsBool: true };
+    /// <summary>A native type whose carrier casts the lowering models: int, bool, real and a positive-width bitvector.</summary>
+    private static bool IsCast(Microsoft.Boogie.Type type) =>
+      Expand(type) is { IsInt: true } or { IsBool: true } or { IsReal: true } or { IsBv: true, BvBits: > 0 };
+
+    /// <summary>A type the pinned encoding keeps native, cast to and from U at a type variable: a bitvector of width zero included.</summary>
+    private static bool IsNative(Microsoft.Boogie.Type type) => IsCast(type) || Expand(type).IsBv;
 
     /// <summary>A type variable at a native sort among the components of a map type, maps nested in it included.</summary>
     private static TypeVariable? CastVariable(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types) {
       if (types.Count == 0 || Expand(type) is not MapType map) { return null; }
       foreach (var component in map.Arguments.Append(map.Result)) {
-        if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) &&
-            (IsCast(ground) || Expand(ground).IsReal || Expand(ground).IsBv)) {
+        if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) && IsNative(ground)) {
           return variable;
         }
         if (CastVariable(component, types) is { } nested) { return nested; }
@@ -451,15 +470,23 @@ public sealed class B3Lowering {
     }
 
     /// <summary>
-    /// A value of one sort where the other is expected: the same, or cast between int or bool and the carrier,
+    /// A value of one sort where the other is expected: the same, or cast between a native sort and the carrier,
     /// as the pinned encoding casts at a call (<c>Int2U(U2Int(t))</c> for an int at a U position); null otherwise.
     /// </summary>
-    public static string? Cast(string value, string from, string to) {
+    public string? Cast(string value, string from, string to) {
       if (from == to) { return value; }
-      if (to == CarrierSort && from is "int" or "bool") { return $"{Casts(from).ToU}({value})"; }
-      if (from == CarrierSort && to is "int" or "bool") { return $"{Casts(to).FromU}({value})"; }
+      if (to == CarrierSort && IsCastSort(from)) {
+        DeclareCasts(from);
+        return $"{Casts(from).ToU}({value})";
+      }
+      if (from == CarrierSort && IsCastSort(to)) {
+        DeclareCasts(to);
+        return $"{Casts(to).FromU}({value})";
+      }
       return null;
     }
+
+    private static bool IsCastSort(string sort) => sort is "int" or "bool" or "real" || B3BitVectors.IsSort(sort);
 
     /// <summary>
     /// The sort of a map type and its select and store functions, declared on first use with the axioms of
@@ -1155,14 +1182,14 @@ public sealed class B3Lowering {
           var passed = new List<string>();
           for (var i = 0; i < args.Count; i++) {
             if (symbols.CarriedSort(function.InParams[i].TypedIdent.Type, instanceTypes, out _) is not { } formal ||
-                SortOf(nary.Args[i].Type) is not { } actual || Symbols.Cast(args[i]!, actual, formal) is not { } cast) {
+                SortOf(nary.Args[i].Type) is not { } actual || symbols.Cast(args[i]!, actual, formal) is not { } cast) {
               return Fail($"an argument of {function.Name} at the types {string.Join(", ", typeArguments)}");
             }
             passed.Add(cast);
           }
           var call = $"{name}({string.Join(", ", passed)})";
           return symbols.CarriedSort(function.OutParams[0].TypedIdent.Type, instanceTypes, out _) is { } returned &&
-                 SortOf(nary.Type) is { } expected && Symbols.Cast(call, returned, expected) is { } value
+                 SortOf(nary.Type) is { } expected && symbols.Cast(call, returned, expected) is { } value
             ? value : Fail($"the result of {function.Name} at the types {string.Join(", ", typeArguments)}");
         case MapSelect or MapStore:
           if (nary.Args[0].Type is { } carried && SortOf(carried, out var carriedWhy) == null) { return Fail(carriedWhy!); }
