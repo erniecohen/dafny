@@ -129,9 +129,6 @@ M = [
   ('options-gate-bypassed', CLI,
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict) {',
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict && false) {'),
-  ('options-dependency-build-accepted', CLI,
-   'if (!options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&',
-   'if (false && !options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&'),
   ('options-time-limit-unchecked', B, 'is 0 or > 600) {', 'is 700) {'),
   ('options-core-count-unchecked', B, 'if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {', 'if (false) {'),
   ('options-native-batch-progress-accepted', B,
@@ -664,6 +661,47 @@ IDE_MUTATIONS = [
   ('cache-b3-request-native', B, '(options, configuration),\n      Backend: VerificationBackendOptions.B3);', '(options, configuration));', (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
 ]
 PROPAGATION_MUTATIONS += IDE_MUTATIONS
+# P9 M5: a project dependency is verified with its own effective backend, through the gate of the invoked command.
+DEP = 'Source/DafnyDriver/B3/B3Dependencies.cs'
+DEP_MATRIX = (PROPAGATION_E2E, 'B3BackendTests.ProjectDependencyBuildsWithItsEffectiveBackend')
+DEP_POSITIVE = (PROPAGATION_E2E, 'B3BackendTests.AProjectDependencyBuildsWithB3')
+DEP_GATE = (PROPAGATION_E2E, 'B3BackendTests.AProjectDependencyIsGatedForB3')
+DEPENDENCY_MUTATIONS = [
+  ('dependency-backend-unconfigured', CLI,
+   'if (B3Dependencies.Configure(options, dependencyOptions, dependencyProject) is { } conflict) {',
+   'if (((string?)null) is { } conflict) {', DEP_MATRIX),
+  ('dependency-cli-choice-unrecorded', CLI, 'new CliInvocation(command, command.Options.Where(FromCli).ToHashSet(),',
+   'new CliInvocation(command, new HashSet<Option>(),', DEP_MATRIX),
+  ('dependency-cli-choice-ignored', DEP, 'var backend = fromCli.Contains(B3Options.VerificationBackend) ?',
+   'var backend = false ?', DEP_MATRIX),
+  ('dependency-project-choice-ignored', DEP, ': ProjectValue(dependencyProject, B3Options.VerificationBackend) as string ??',
+   ': null as string ??', DEP_MATRIX),
+  ('dependency-inherits-b3', DEP,
+   '      if (B3Options.Selected(dependencyOptions)) {\n        dependencyOptions.Options.OptionArguments[B3Options.VerificationBackend] = backend;\n      }\n',
+   '', DEP_MATRIX),
+  ('dependency-legacy-falls-back-native', DEP, '      return Unsupported;\n',
+   '      dependencyOptions.Options.OptionArguments[B3Options.VerificationBackend] = VerificationBackendOptions.Native;\n'
+   '      return null;\n', (PROPAGATION_E2E, 'B3BackendTests.TheLegacyCliRefusesAB3Dependency')),
+  ('dependency-project-worker-ignored', DEP,
+   'if (!fromCli.Contains(option) && ProjectValue(dependencyProject, option) is { } value) {',
+   'if (!fromCli.Contains(option) && ProjectValue(dependencyProject, option) is { } value && value is null) {', DEP_POSITIVE),
+  ('dependency-project-worker-overrides-cli', DEP,
+   'if (!fromCli.Contains(option) && ProjectValue(dependencyProject, option) is { } value) {',
+   'if (ProjectValue(dependencyProject, option) is { } value) {', DEP_POSITIVE),
+  ('dependency-gate-bypassed', DEP,
+   '    return B3Options.CapabilityConflict(dependencyOptions, invocation.Command,\n'
+   '             option => fromCli.Contains(option) || invocation.ProjectOptionNames.Contains(option.Name) ||\n'
+   '                       dependencyProject.Options.ContainsKey(option.Name)) ??\n           B3Options',
+   '    return B3Options', DEP_GATE),
+  ('dependency-gate-ignores-root-project', DEP, ' || invocation.ProjectOptionNames.Contains(option.Name) ||', ' ||', DEP_GATE),
+  ('dependency-gate-ignores-own-project', DEP, ' ||\n                       dependencyProject.Options.ContainsKey(option.Name))',
+   ')', DEP_GATE),
+  ('dependency-gate-root-project-keys', DEP, '    dependencyOptions.DafnyProject = dependencyProject;\n', '', DEP_GATE),
+  ('dependency-solver-unconfigured', DEP, ' ??\n           B3Options.ConfigureSolver(dependencyOptions);', ';', DEP_GATE),
+  ('dependency-library-solver-unrecorded', SC, '            options.ProcessSolverOptions(dafnyProgram.Reporter, Token.Cli);\n', '',
+   DEP_POSITIVE),
+]
+PROPAGATION_MUTATIONS += DEPENDENCY_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
 
@@ -711,7 +749,6 @@ OPTION_CONTROLS = {
   'options-effective-false-rejected': 'ProjectOptionsAreGatedAfterMerging',
   'options-raw-boogie-accepted': 'UnsupportedOptionsFailBeforeVerification',
   'options-gate-bypassed': 'TheBackendIsOptInAndRejectsWhatItCannotHonor',
-  'options-dependency-build-accepted': 'ProjectDependencyBuildCannotSelectB3',
   'options-time-limit-unchecked': 'UnsupportedLimitsFailBeforeVerification',
   'options-core-count-unchecked': 'UnsupportedLimitsFailBeforeVerification',
   'options-native-batch-progress-accepted': 'BatchProgressRequiresNativeVerification',

@@ -1250,6 +1250,15 @@ follows only a run in which every selected implementation is verified. No native
 verification task or prover is created, and a B3 non-success is never replaced by a
 native result.
 
+A project dependency (a project file passed to `--library`) is verified before Dafny builds
+its library, with its own effective backend ([options](options.md#project-dependencies)): an
+explicit command-line choice, otherwise the dependency's project file, otherwise native
+verification. Under B3 its build is the build of a `--target lib` program: the dependency's
+effective options pass the gate of the invoked command, B3 verifies its translation, and the
+library is written only when every selected implementation is proved. The library records the
+solver, as natively, and no backend. Any other outcome fails the build with an error naming
+the dependency; there is no native fallback.
+
 ## The language server
 
 The language server verifies each project with the backend its effective options select,
@@ -1315,6 +1324,20 @@ cache stores translations, not verdicts, and is shared.
   matrix: a project's choice holds, a CLI choice overrides it both ways, and the JSON log
   names the backend that ran. Each class of native-only option is rejected on these commands,
   as is a library with a modular termination record.
+- **Project dependencies (P9 M5):** the inheritance matrix, a command-line choice of
+  `boogie`, `b3` or none against a dependency's project choice of `boogie`, `b3` or none,
+  plus a B3 root project over an unset dependency and a native root project over a B3 one,
+  with a dependency that only native verification proves: the B3 builds fail with B3's
+  diagnostic and write no library, the native ones succeed, and `--dont-verify-dependencies`
+  verifies neither. A dependency of a dependency keeps its own choice, and the command line's
+  holds at every depth. A correct dependency selecting B3 builds, the root verifies against
+  it, and its library's manifest is the native one; a false lemma fails the build, as
+  natively, and writes no library; a worker that fails every obligation stops the correct
+  dependency, and an explicit command-line worker overrides the dependency's. The gate
+  rejects native-only options from the command line, from the root project and from the
+  dependency's library options, a project key unavailable to the command and a missing
+  worker, and the modular termination library is refused. The legacy CLI still refuses a B3
+  dependency.
 
 `Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
 process with the B3 worker and the pinned Z3 (P9 M4):
@@ -1425,7 +1448,13 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
+tree. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
+dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
+replaced by native verification, the dependency's worker ignored or overriding the command line's,
+the gate bypassed, blind to the root project's options, blind to the dependency's own, or given the
+root project, the solver left unconfigured, and the library's solver unrecorded. It replaces the
+mutation of the former refusal. Those fourteen were run: all are killed. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
 narrowest control among the tests above: the project's selection ignored, the gate, the
 native-only server options and the solver configuration bypassed, an explicit server
 selection ignored by the backend choice or by the project's options, an explicit native
