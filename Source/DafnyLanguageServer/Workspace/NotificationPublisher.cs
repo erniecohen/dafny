@@ -226,14 +226,17 @@ namespace Microsoft.Dafny.LanguageServer.Workspace {
           return;
         }
 
-        var verificationStatusGutter = VerificationStatusGutter.ComputeFrom(
+        var verificationStatusGutter = IdeVerificationBackend.SelectsNative(state.Input.Options)
+          ? VerificationStatusGutter.ComputeFrom(
           DocumentUri.From(uri),
           fileVersion,
           tree.Children.ToList(),
           errors,
           linesCount,
           verificationStarted
-        );
+        )
+          // Another backend reports no line status. Its gutter is clear, so that no native status shown before remains.
+          : new VerificationStatusGutter(DocumentUri.From(uri), fileVersion, new LineVerificationStatus[linesCount]);
         if (logger.IsEnabled(LogLevel.Trace)) {
           var icons = string.Join(' ',
             verificationStatusGutter.PerLineStatus.Select(s => LineVerificationStatusToString[s]));

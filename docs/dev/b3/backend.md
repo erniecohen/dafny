@@ -1250,10 +1250,33 @@ follows only a run in which every selected implementation is verified. No native
 verification task or prover is created, and a B3 non-success is never replaced by a
 native result.
 
+## The language server
+
+The language server verifies each project with the backend its effective options select,
+chosen as for `dafny verify` ([options](options.md#commands-and-projects)). A B3 project's
+modules are prepared by the shared translation and verified by the worker, with the B3
+work items in place of native tasks: the IDE publishes their diagnostics through the
+backend-neutral path and their status through the usual verification status. The native
+evidence the IDE also shows, the line status, the verification details on hover,
+counterexamples and proof-dependency warnings, needs native assertion batches, so a B3
+project disables them or refuses the request, and says which. A cancelled B3 run leaves its
+symbol stale, as a native one does, and a change to the project file starts a new project
+whose first compilation is fresh: the previous project and its running verification are
+retired, so a verdict of the other backend never arrives afterwards.
+
+No verification result cache can answer a request of the other backend. B3 work is never
+cached; the native caches that the language server keeps (`--cache-verification`) and the
+options of the persistent caches are rejected with B3, as for `dafny verify`. The persistent
+module cache is keyed by a module's native translation and stores native tasks and results,
+so the preparation pipeline consults and writes it only for a native request: a request
+names its backend, and any other backend bypasses the cache. The in-process translation
+cache stores translations, not verdicts, and is shared.
+
 ## Limits of the slice
 
 - Each obligation is one worker process: correct, but slow for large methods.
-- Counterexample models, proof dependencies and verification caching are unsupported.
+- Counterexample models, proof dependencies and verification caching are unsupported, in the
+  CLI and in the IDE.
 - Polymorphic maps and procedures, backward `goto`, and maps over a type variable at
   a native sort (`int`, `bool`, `real` or a bitvector) remain outside the fragment.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
@@ -1292,6 +1315,30 @@ native result.
   matrix: a project's choice holds, a CLI choice overrides it both ways, and the JSON log
   names the backend that ran. Each class of native-only option is rejected on these commands,
   as is a library with a modular termination record.
+
+`Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
+process with the B3 worker and the pinned Z3 (P9 M4):
+
+- **Positive, negative and vacuity:** in a B3 project, a provable method has no
+  diagnostic, a false postcondition and `assert false` fail, and an edit gives the fresh
+  verdict.
+- **Backend switch:** a method that hides definitions around a loop verifies natively and
+  is unsupported under B3. Changing the project file from B3 to native and back flips which
+  verdict arrives, and the native line status is cleared under B3.
+- **Precedence and rejection:** an explicit server selection overrides the project file; a B3
+  project without a worker reports the reason on the project file and verifies nothing,
+  while the same document fails natively; a server without B3 rejects a B3 project.
+- **Disabled features:** the project warning names them, hover shows no verification
+  details, and a counterexample request is refused.
+- **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
+  an error, and a project change retires a running B3 verification, which then publishes no
+  verdict.
+
+`Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
+and the gate on project options, and
+`Source/DafnyCore.Test/Verification/PersistentCacheBackendTests.cs` is the cache's key
+collision control: after a native request has published a module under its translation key,
+a B3 request for the same module neither reads nor writes the persistent module cache.
 
 `Source/DafnyDriver.Test/B3LoweringTests.cs` runs hand-written Boogie through the
 lowering, the worker and Z3, for what Dafny's translation never emits:
@@ -1378,7 +1425,16 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
+tree. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
+narrowest control among the tests above: the project's selection ignored, the gate, the
+native-only server options and the solver configuration bypassed, an explicit server
+selection ignored by the backend choice or by the project's options, an explicit native
+selection that keeps the project's worker, the server command rejected, a rejection's error
+or the disabled features' warning dropped, a native-only server that verifies a B3 project
+natively, the native compilation used for B3, the B3 diagnostics dropped, the native gutter
+and hover kept, counterexamples answered, a cancellation not stale, a superseded run kept,
+the persistent cache's backend guard dropped, the request's backend not passed on, and the
+B3 request named native. It moves the command-gate mutation to its new site. Those twenty-two were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
 commands rejected, translate left without the options, a failure compiled, diagnostics dropped,
 capacity per module, a non-proof and a timeout counted as verified, a preparation failure verified
 and left silent, a failed or incomplete work item verified, the native logger used, the log dropped, a
