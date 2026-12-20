@@ -1570,14 +1570,20 @@ namespace Microsoft.Dafny {
         return FiniteView(tok, new Boogie.LambdaExpr(tok, [], [bvar], null, body));
       }
 
-      public Expr FiniteReadsSupport(IEnumerable<FrameExpression> reads) {
+      public Expr FiniteReadsSupport(IEnumerable<FrameExpression> reads, bool anyGoodHeap = false) {
         Expr support = Boogie.Expr.True;
         foreach (var frame in reads) {
           if (frame.E is not WildcardExpr && frame.E is not SetDisplayExpr &&
               frame.E.Type.NormalizeToAncestorType() is SetType { Finite: false }) {
             // An infinite reference iset has a finite footprint only when all
-            // selected references belong to this heap's finite allocation universe.
-            support = BplAnd(support, BoogieGenerator.MkIsAlloc(TrExpr(frame.E), frame.E.Type, HeapExpr));
+            // selected references belong to a good heap's finite allocation universe.
+            // The ordinary rule uses this good heap. The all-heaps rule (issue 703) may
+            // be in a heap that is not good, so it asks for the iset value at hand to be
+            // allocated in some good heap instead.
+            var value = TrExpr(frame.E);
+            support = BplAnd(support, anyGoodHeap
+              ? AllocatedInSomeGoodHeap(GetToken(frame.E), heap => BoogieGenerator.MkIsAlloc(value, frame.E.Type, heap))
+              : BoogieGenerator.MkIsAlloc(value, frame.E.Type, HeapExpr));
           }
         }
         return support;
@@ -1691,7 +1697,7 @@ namespace Microsoft.Dafny {
         }
         var footprintFact = et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(e, reads));
         if (reads.Count != 0) {
-          readsFacts = BplAnd(readsFacts, BplImp(et.FiniteReadsSupport(reads), footprintFact));
+          readsFacts = BplAnd(readsFacts, BplImp(et.FiniteReadsSupport(reads, arbitraryHeap), footprintFact));
         }
         var range = e.Range == null ? null : Substitute(e.Range, null, environment.Substitution);
         var rangeFacts = range == null ? Boogie.Expr.True : et.CanCallAssumption(range, lambdaOptions);

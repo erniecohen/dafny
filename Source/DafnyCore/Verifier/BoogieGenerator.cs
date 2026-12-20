@@ -4150,7 +4150,8 @@ namespace Microsoft.Dafny {
       return e.Reads.Expressions.Count != 0 &&
         e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression) &&
         e.Reads.Expressions.All(frame => frame.E.Type.IsRefType ||
-          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true } or MultiSetType { Arg.IsRefType: true });
+          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true } or
+            MultiSetType { Arg.IsRefType: true } or SetType { Finite: false, Arg.IsRefType: true });
     }
 
     private static bool IsUnrefinedHeapScalar(Type type) {
