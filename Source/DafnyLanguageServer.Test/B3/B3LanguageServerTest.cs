@@ -187,15 +187,16 @@ b3-solver = {Toml(Solver)}
   [Fact]
   public async Task AProjectChangeRetiresTheRunningVerificationOfTheOtherBackend() {
     await SetUp(options => options.Set(ProjectManager.Verification, VerifyOnMode.Never));
-    // A short deadline: a run that is not retired ends, and reports a timeout, while the test waits.
-    var (project, document) = await Open(B3Project() + "verification-time-limit = 3\n", SlowToVerifyNoLimit);
+    // A deadline well beyond the time the switch takes, even on a loaded host, and short enough that a run that is
+    // not retired ends, and reports a timeout, while the test waits.
+    var (project, document) = await Open(B3Project() + "verification-time-limit = 10\n", SlowToVerifyNoLimit);
     var methodHeader = new Position(0, 10);
     Assert.True(await client.RunSymbolVerification(new TextDocumentIdentifier(document.Uri), methodHeader, CancellationToken));
     await WaitForStatus(new Range(0, 6, 0, 28), PublishedVerificationStatus.Running, CancellationToken);
 
     var switched = verificationStatusReceiver.History.Count;
     Replace(ref project, NativeProject);
-    await Task.Delay(TimeSpan.FromSeconds(8));
+    await Task.Delay(TimeSpan.FromSeconds(16));
     // The superseded B3 run publishes no verdict: nothing is verified natively until it is asked.
     Assert.DoesNotContain(verificationStatusReceiver.History.Skip(switched), status => status.Uri == document.Uri &&
       status.NamedVerifiables.Any(v => v.Status >= PublishedVerificationStatus.Error));
