@@ -21,19 +21,19 @@ public static class B3Options {
   public static readonly Option<string> VerificationBackend = new("--verification-backend", () => "boogie",
     "Experimental. Select boogie (the default), or b3 on dafny verify, build, run, test and translate. " +
     "Commands that compile verify with the selected backend first. B3 lowers the supported fragment of " +
-    "the shared translation and proves it with --b3-worker. B3 applies --verification-time-limit (1 to 600 " +
+    "the shared translation and proves it with the bundled or explicitly selected worker. B3 applies --verification-time-limit (1 to 600 " +
     "seconds) and --resource-limit to each obligation. Unsupported options and constructs are errors.") {
     ArgumentHelpName = "backend"
   };
 
   public static readonly Option<FileInfo?> Worker = new("--b3-worker",
-    "Experimental. With --verification-backend b3, the B3 worker to run: DafnyB3.Worker.dll, or its executable.") {
+    "Experimental. With --verification-backend b3, override the bundled worker with DafnyB3.Worker.dll or a worker executable.") {
     ArgumentHelpName = "path"
   };
 
   public static readonly Option<FileInfo?> Solver = new("--b3-solver",
     "Experimental. With --verification-backend b3, override the solver used by the worker and shared frontend. " +
-    "Default: --solver-path, the Z3 next to Dafny, then the PATH.") {
+    "Default: --solver-path, then the bundled B3 solver. With an explicit worker, use ordinary Z3 discovery instead.") {
     ArgumentHelpName = "path"
   };
 
@@ -123,12 +123,24 @@ public static class B3Options {
   }
 
   internal static string? ConfigureSolver(DafnyOptions options) {
-    if (options.Get(Worker) is not { Exists: true }) {
-      return "--verification-backend b3 requires --b3-worker, the path of an existing B3 worker";
+    var requestedWorker = options.Get(Worker);
+    var bundledDirectory = Path.Combine(AppContext.BaseDirectory, "b3");
+    var worker = requestedWorker ?? new FileInfo(Path.Combine(bundledDirectory, "DafnyB3.Worker"));
+    if (!worker.Exists) {
+      return "--verification-backend b3 requires --b3-worker, the path of an existing B3 worker " +
+             $"(worker not found at '{worker.FullName}')";
     }
-    if (B3Configuration.SolverPath(options) is not { } path) {
+    var path = B3Configuration.SolverPath(options);
+    if (requestedWorker == null && options.Get(Solver) == null && options.Get(BoogieOptionBag.SolverPath) == null) {
+      path = Path.Combine(bundledDirectory, "z3");
+      if (!File.Exists(path)) {
+        return $"--verification-backend b3 found no bundled solver at '{path}': give --b3-solver or --solver-path";
+      }
+    }
+    if (path == null) {
       return "--verification-backend b3 found no solver: give --b3-solver or --solver-path";
     }
+    options.Set(Worker, worker);
     // The worker and shared frontend (including library admission) must refer to the same solver.
     options.ProverOptions.RemoveAll(option => option.StartsWith("PROVER_PATH=", StringComparison.Ordinal));
     options.ProverOptions.Add($"PROVER_PATH={path}");

@@ -1,0 +1,1 @@
+// CHECK: --verification-backend b3 requires --b3-worker, the path of an existing B3 worker [(]worker not found at
