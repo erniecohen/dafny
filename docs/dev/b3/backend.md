@@ -87,15 +87,16 @@ The slice models variables of the *modeled sorts*: parameters, outputs and local
 modeled sorts are `int`, `bool`, `real`, positive-width bitvectors, and every Boogie
 type constructor without arguments after type synonyms are expanded ([P4](https://github.com/erniecohen/dafny/issues/121),
 M1; see "Sorts" below), and every map type without type parameters over modeled sorts
-(M3; see "Maps" below). Polymorphic functions and axioms over types are specialized at
+(M3; see "Maps" below), also where a type variable among its components stands for a
+native type ([P7](https://github.com/erniecohen/dafny/issues/124) M4; see "Polymorphism" below). Polymorphic functions and axioms over types are specialized at
 the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
 
 - **Statements:** assignment, simultaneous assignment, assignment to a map location,
   havoc, assume, assert, calls,
   `if` with or without a guard, `return`, `while` with its invariants and unlabeled
   `break`, and `goto` forward to a label of an enclosing statement list (P6; see "Loops"
-  below). In acyclic bodies without jumps, `hide`, `reveal`, `push` and `pop` can
-  control axiom availability at a check. See "Definition visibility" below.
+  below). `hide`, `reveal`, `push` and `pop` control axiom availability at a check,
+  also across joins, loops and gotos. See "Definition visibility" below.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int` and `real`); typed bitvector operations; equality, `if then else` and `let` over
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
@@ -269,9 +270,8 @@ never the sort `int` or `bool`: `$Box<int>` is `G.U -> T.Box`, and a quantifier 
 argument from `int` into `G.U` and its result back, where the caller has an int, as the
 encoding does (`Int2U(U2Int(t))` for an int at a `U` position); a value that stays in
 `U`, one call's result passed to another at the same type variable, is not cast. A map
-type with a type variable at `int` or `bool` among its components is outside the
-fragment: the encoding reads that map in `U`, while the same map at the ground type,
-such as `[LayerType]int`, has its own sort here. So `AtLayer` at `int` is unsupported.
+type with a type variable at a native type among its components is read through its
+carrier view ("Maps at a native type variable" below).
 
 The pinned Boogie keeps `real` and every bitvector width native too
 ([TypeErasure](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCExpr/TypeErasure/TypeErasure.cs),
@@ -290,10 +290,8 @@ apart from the cast), and only the left-inverse law, triggered on the cast into 
 of each width are declared only where an instance uses them. So `$Box<real>` is
 `G.U -> T.Box`, `$Unbox($Box(r)): real` lowers to `G.U2real(I.$sUnbox$lreal$g(I.$sBox$lreal$g(G.real2U(V.r))))`,
 and boxes of a real, an int and a bitvector are neither equal nor distinct, as natively:
-all share the carrier and no law relates their casts. A map type with a type variable
-at `real` or a bitvector among its components stays outside the fragment, for the same
-reason as at `int`. So does a type variable at Boogie's raw `bv0`, which is not a
-modeled sort. A map of reals or bitvectors passed whole at a type variable, such as
+all share the carrier and no law relates their casts. A type variable at Boogie's raw
+`bv0` stays outside the fragment, since `bv0` is not a modeled sort. A map of reals or bitvectors passed whole at a type variable, such as
 `$Box<[int]real>`, is a value of its own map sort, not a native one, and needs no cast.
 
 **Axioms over types.** Only an axiom's own top-level `forall<T>` may bind types; a
@@ -349,9 +347,8 @@ is declared, so nothing identifies `U` with the reals or with the words of a wid
   type variable (`forall<T> x: T :: Q(g(x))` with `forall i: int :: !Q(i)` does not
   give `false`), and an existential over a type variable at `bool` does not bound the
   number of boxes.
-- *Unsupported:* the expansive axiom above, with its bound; `AtLayer` at `int`, a map
-  over a type variable at `int`; an axiom over types no instance determines is recorded
-  as lost.
+- *Unsupported:* the expansive axiom above, with its bound; an axiom over types no
+  instance determines is recorded as lost.
 - *Structure:* instances are named by their sorts, a type variable at `int` is in
   `G.U` with the casts at the call, and no instance is declared that nothing uses.
 
@@ -369,8 +366,6 @@ native Boogie):
   with the laws and both casts instantiated. The review counterexamples of M4, at `real`,
   `bv8` and `bv16`: no reverse cast through one call's result passed to another, and an
   existential over a type variable at the native sort does not bound the number of boxes.
-- *Unsupported:* a map over a type variable at `real` or `bv8`, in its index or its
-  result, nested maps included, and `AtLayer` at `bv8`.
 - *Structure:* the casts of `real` and `bv8` are declared, each with its left-inverse law
   triggered on the cast into `G.U`; no reverse law; one `G.U`; and no cast of `int` or
   of `bv16` where no instance uses them.
@@ -381,6 +376,91 @@ maps and datatypes and passed through generic functions, a bitvector converted t
 `int` to `real` and back from a generic position, a false assertion about a real and
 one about a bitvector read through a type variable, and `assert false` after the casts
 are in context.
+
+**Maps at a native type variable** (P7 M4, [issue 124](https://github.com/erniecohen/dafny/issues/124)).
+In the pinned arguments encoding every map is a value of `U`, whatever its type. Each
+abstracted map type has one select and one store, which take the type arguments and give
+and take every index and the value in `U`
+([MapTypeAbstractionBuilderArguments](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCExpr/TypeErasure/TypeErasureArguments.cs),
+`GenSelectStoreFunctions`). A read or write casts each component of a native type into
+`U`, and the result of a read back, while a component whose type is a type variable is
+already in `U` and is not cast (`OpTypeEraserArguments.AssembleOpExpression`). So
+`[LayerType]A` at `A := int` and `[LayerType]int` are one map, read by one select at the
+same type arguments; only the casts around it differ.
+
+The lowering follows. A map type keeps the sort of its ground signature, `G.mapN`,
+whatever its type variables stand for. A map sort read or written where a component is a
+type variable at a native type gets a *carrier view*, `G.selectUN` and `G.storeUN` over
+the same sort, with each component of a native type (`int`, `bool`, `real` or a
+positive-width bitvector) in `G.U` and each other component in its own sort, for which the
+encoding's casts are the identity. The view has the encoding's R0, guarded at a native
+result by the value being canonical (`G.real2U(G.U2real(v)) == v` at `real`), as the
+repaired encoding guards it at that result type, and one R1 per index coordinate. Two
+definitions tie the map's own select and store to the view, as the encoding reads and
+writes the map at its ground types; for `[int]real`,
+
+    G.selectN(m, i) == G.U2real(G.selectUN(m, G.int2U(i)))
+    G.storeN(m, i, v) == G.storeUN(m, G.int2U(i), G.real2U(v))
+
+each with the pattern of its left side. A read or write where a component is a type
+variable at a native type goes to the view: each component of a native type in the
+access is cast into `G.U`, each type-variable component is passed as it is, and a read's
+result is cast back where the access has a native type. A lambda whose map has such a
+component is read through the view in its axiom. A map sort that no such access reaches
+gets no view, so the lowering of the rest is unchanged, and the default Boogie route is
+not touched.
+
+*Why the axioms hold.* Interpret `G.mapN` as `U`, as under "Maps", `G.selectUN` and
+`G.storeUN` as the encoding's select and store at the type arguments of the ground
+signature, and `G.selectN` and `G.storeN` as before: the encoding's select at the encoded
+indexes, decoded, and its store of the encoded indexes and value. The two definitions
+then hold by construction. The view's R0 and R1 are the encoding's R0, with the same
+guard, and R1 at those type arguments. The ground R0 and R1 follow from the view's
+through the definitions, since an encoded B3 value is canonical and the encoding is
+injective, so they stay consistent with them. No axiom is added beyond the encoding's
+own, and the model-extension argument under "Sorts" carries over.
+
+*One difference from native Boogie*, which B3 already had at nominal types. Native Boogie
+lifts a lambda in the body of a polymorphic function, or of an axiom over types, without
+the type parameters it mentions: the type in the lifted lambda's axiom is a fresh
+constant, so native proves nothing about the lambda at an instance. B3 lowers the
+occurrence at the instance's types ("Lambdas" below) and proves, for example,
+`Const(r)[i] == r` for `function Const<K, V>(v: V): [K]V { (lambda k: K :: v) }`. That
+is B3 proving more than native Boogie on hand-written Boogie, from the lambda's own
+definition; Dafny's translation has no lambda in a polymorphic declaration.
+
+Dafny's translation reaches none of this today: the prelude's one map over a type
+variable is `AtLayer`'s, and the translation instantiates `AtLayer` only at `HandleType`.
+So no Dafny regression is added, and the acceptance corpus is expected not to move.
+
+**Polymorphic maps** (`<a>[Field a]a`) are a different design and stay outside the
+fragment. Their select and store take the type argument of each access as a term, and R1
+then also separates two accesses at different type arguments. B3 has no type terms: the
+plan is one view per type argument in use, over one map sort, with R0 and R1 per view and
+R1 across views stated per pair of distinct type arguments, and the same carrier casts at
+a native type argument. Dafny's translation no longer emits a polymorphic map (its heap is
+`[ref][Field]Box`), so nothing in the corpus needs it.
+
+**Controls at maps over a native type variable** (P7 M4, `B3LoweringTests`, each compared
+with native Boogie):
+
+- *Positive:* a generic read (`Get`, `AtLayer`) is the ground read, and a generic write
+  (`Put`) the ground write, at `int`, `bool`, `real` and `bv8`, in index and in result
+  positions; a read over a write, through either, at the same index and at another; a
+  generic read of a nested map; and a value read back through a generic body (`Probe`),
+  also one call's result passed to another at the type variable.
+- *Negative:* a wrong value, a wrong index and another index through a type-variable
+  position, at a real and a bitvector; a write of the value already there is not the same
+  map (no extensionality); and a quantifier over the type variable at `real` and at `bool`
+  ranges over the whole carrier, so the guarded R0 does not read back a value that need
+  not be canonical (`(forall x: V :: m[0 := x][0] == x)` is not proved).
+- *Vacuity:* `assert false` fails with the view, both definitions, a lambda and the casts
+  of `int`, `bool`, `real` and `bv8` instantiated.
+- *Lambdas:* a constant map and a one-point update lifted in a generic body are proved by
+  B3 and not by native Boogie, for the reason above; a wrong value is reported by both.
+- *Structure:* the view's select and store are declared over the map sort with the
+  carrier at the native components, its R0 guarded, one R1, and both definitions; a map
+  read only at its ground types gets no view.
 
 ### Lambdas
 
@@ -398,9 +478,9 @@ is the route only where B3 does not share Boogie's templates (below): under
 `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few
 bodies whose template B3 does not reproduce. Elsewhere alpha-equivalent occurrences share
 one function, as natively: both prove `(lambda y: int :: y) == (lambda v: int :: v)`.
-A lambda over types, a lambda whose map sort is not modeled (a map over a type variable
-at `int` or `bool` included, see "Polymorphism"), and one with a rejected attribute stay
-outside the fragment. An occurrence is lowered at the types bound where it is (in an
+A lambda over types, a lambda whose map sort is not modeled, and one with a rejected
+attribute stay outside the fragment; a lambda whose map has a type variable at a native
+type among its components is read through the map's carrier view (see "Polymorphism"). An occurrence is lowered at the types bound where it is (in an
 instance of a polymorphic function or of an axiom over types), so one occurrence at two
 types is two functions, each with its body at its own types.
 
@@ -956,16 +1036,64 @@ across obligations. Earlier checked assertions can still be learned on the
 paths where they occurred, so a later query can use the proved assertion
 without gaining the definition at a new argument. The change adds no axiom.
 
-When visibility commands are present, M1 supports structured acyclic statements
-whose falling-through branches agree on the whole visibility stack. A divergent
-join, a root pop, visibility combined with loops or gotos, and visibility with
-native declaration pruning or infeasible-edge pruning disabled are explicit
-unsupported results. Native Boogie can merge differing
-reveal states and can share availability across several assertions in a split.
-The correspondence here is to its per-assertion availability rule, with B3's
-existing lowering of assumptions, terms and control flow. Full native
-passification and split-specific declaration relevance, differing joins and
-loop cuts, and the full imported/opaque definition matrix remain follow-up work.
+**Joins and loops (P8 M2).** The pinned pruner runs its analysis
+(`RevealedAnalysis`, through `Pruner.GetLiveDeclarations`) on the blocks of a
+split. Splits are made after `PrepareImplementation` has cut the back edges
+(`ConvertCfg2DagStandard`) and passified the implementation, which keeps the
+visibility commands. So the analysis runs on an acyclic graph. A loop head's
+remaining predecessors come from before the loop. Its state is therefore the
+state on entry, and the analysis needs no iteration around the loop. The
+maintenance checks moved to the end of the body see the body's final state.
+B3 follows that graph:
+
+- **A loop** starts its body, and leaves under the negated guard, with the state
+  on entry. What the body does reaches only its own checks, the maintenance
+  checks, and the paths that leave it by a `break`.
+- **A join** is the end of an `if` whose branches both fall through, the block
+  after a loop, entered under the negated guard and by each `break`, and a label
+  that a `goto` names, entered by falling through and by each jump. Each check
+  after it uses, element by element on the scope stack, what every incoming path
+  reveals. Its roots are the union of the incoming paths' roots, as before.
+- **Stacks of different heights** at a join stay unsupported. The pinned merge
+  then reads the top of an empty stack and fails.
+
+The pinned merge (`RevealedAnalysis.MergeStates`) takes a union: a function
+revealed on one incoming path is revealed after the join. B3 does not use it,
+because the pinned analysis does not compute that union reliably below the top
+of the stack. It propagates a state only when the top of the stack changes
+(`StateEquals` compares tops), and it visits nodes in stack order. Suppose a
+join is first reached from one branch only, and then a `push`, a `hide *` and a
+`pop` follow. When the other branch arrives, the state after `hide *` has the
+same top as before, so it is not propagated. The `pop` still exposes the first
+branch's state. So the state at a later check can depend on the visit order.
+
+What B3 uses is a lower bound for every order. Write `meet` for what every path
+reveals, element by element. Every state the pinned analysis stores at a command
+reveals at least the meet over the paths reaching it. This holds by induction
+over the analysis's steps, for four reasons:
+
+- the entry state is the same;
+- each update is monotone in what is revealed (a named `reveal` adds a function,
+  a named `hide` removes one, a wildcard is constant, and `push` and `pop` copy
+  or drop elements);
+- the merge of two states reveals at least what both reveal (it takes the union
+  when the defaults agree, and otherwise the state whose default reveals);
+- a state that is not propagated keeps an earlier stored state, which is also
+  such a bound.
+
+A split of an isolated assertion keeps the paths to its assertion. Its meet can
+only reveal more. So a definition B3 uses at a check is available there natively
+too, and B3 adds no axiom and no assumption. B3 is weaker where the union
+matters. In `hide *; if (*) { reveal f; } assert P(f)`, native Boogie proves
+`P(f)` and B3 does not. The controls record each such case.
+
+A root pop, and visibility with native declaration pruning or infeasible-edge
+pruning disabled, remain explicit unsupported results. Native Boogie also shares
+availability across several assertions in a split. The correspondence here is to
+its per-assertion availability rule, with B3's existing lowering of assumptions,
+terms and control flow. Native split-specific declaration relevance after
+passification, the union at joins wherever it is order-independent, and the full
+imported/opaque definition matrix remain follow-up work.
 
 ### Reasons and losses
 
@@ -1169,9 +1297,10 @@ natively verifies, never the reverse.
 | Specialization past its bounds | The obligation is unsupported, never truncated. |
 | Global variables of sorts not modeled | A check that reads one is unsupported; an assumption that reads one is dropped. (Dafny's heap is modeled since P5.) |
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
-| A map over a type variable at `int` or `bool` (`AtLayer` at `int`) | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
+| A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas where B3 does not share Boogie's templates: under `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few bodies whose template B3 does not reproduce | Native Boogie merges them, and there B3 gives each occurrence its own function. Elsewhere they share one function, as natively (see "Lambdas"). |
+| A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
 Two things make the slice say *unsupported*, never verified:
@@ -1270,12 +1399,44 @@ follows only a run in which every selected implementation is verified. No native
 verification task or prover is created, and a B3 non-success is never replaced by a
 native result.
 
+A project dependency (a project file passed to `--library`) is verified before Dafny builds
+its library, with its own effective backend ([options](options.md#project-dependencies)): an
+explicit command-line choice, otherwise the dependency's project file, otherwise native
+verification. Under B3 its build is the build of a `--target lib` program: the dependency's
+effective options pass the gate of the invoked command, B3 verifies its translation, and the
+library is written only when every selected implementation is proved. The library records the
+solver, as natively, and no backend. Any other outcome fails the build with an error naming
+the dependency; there is no native fallback.
+
+## The language server
+
+The language server verifies each project with the backend its effective options select,
+chosen as for `dafny verify` ([options](options.md#commands-and-projects)). A B3 project's
+modules are prepared by the shared translation and verified by the worker, with the B3
+work items in place of native tasks: the IDE publishes their diagnostics through the
+backend-neutral path and their status through the usual verification status. The native
+evidence the IDE also shows, the line status, the verification details on hover,
+counterexamples and proof-dependency warnings, needs native assertion batches, so a B3
+project disables them or refuses the request, and says which. A cancelled B3 run leaves its
+symbol stale, as a native one does, and a change to the project file starts a new project
+whose first compilation is fresh: the previous project and its running verification are
+retired, so a verdict of the other backend never arrives afterwards.
+
+No verification result cache can answer a request of the other backend. B3 work is never
+cached; the native caches that the language server keeps (`--cache-verification`) and the
+options of the persistent caches are rejected with B3, as for `dafny verify`. The persistent
+module cache is keyed by a module's native translation and stores native tasks and results,
+so the preparation pipeline consults and writes it only for a native request: a request
+names its backend, and any other backend bypasses the cache. The in-process translation
+cache stores translations, not verdicts, and is shared.
+
 ## Limits of the slice
 
 - Each obligation is one worker process: correct, but slow for large methods.
-- Counterexample models, proof dependencies and verification caching are unsupported.
-- Polymorphic maps and procedures, backward `goto`, and maps over a type variable at
-  a native sort (`int`, `bool`, `real` or a bitvector) remain outside the fragment.
+- Counterexample models, proof dependencies and verification caching are unsupported, in the
+  CLI and in the IDE.
+- Polymorphic maps and procedures, backward `goto`, and a type variable at `bv0` remain
+  outside the fragment.
 - A request is at most 16 MiB, the worker's frame. An obligation whose B3
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
@@ -1293,7 +1454,8 @@ native result.
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
 - **Agreement:** inside the fragment, the report is the native report, byte for byte.
-- **Unsupported:** hiding in a body with a loop is explicit non-success, and a break out of a labeled
+- **Unsupported:** a loop that ends a branch of an `if` that ends a loop body with no
+  termination checks (see "Gotos") is explicit non-success, and a break out of a labeled
   block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
 - **Frames, well-formedness and overrides (P5 M2):** Dafny's modifies and reads frames
   (assignments and calls inside and outside a frame, `forall` statements, sets of
@@ -1312,6 +1474,68 @@ native result.
   matrix: a project's choice holds, a CLI choice overrides it both ways, and the JSON log
   names the backend that ran. Each class of native-only option is rejected on these commands,
   as is a library with a modular termination record.
+- **Project dependencies (P9 M5):** the inheritance matrix, a command-line choice of
+  `boogie`, `b3` or none against a dependency's project choice of `boogie`, `b3` or none,
+  plus a B3 root project over an unset dependency and a native root project over a B3 one,
+  with a dependency that only native verification proves: the B3 builds fail with B3's
+  diagnostic and write no library, the native ones succeed, and `--dont-verify-dependencies`
+  verifies neither. A dependency of a dependency keeps its own choice, and the command line's
+  holds at every depth. A correct dependency selecting B3 builds, the root verifies against
+  it, and its library's manifest is the native one; a false lemma fails the build, as
+  natively, and writes no library; a worker that fails every obligation stops the correct
+  dependency, and an explicit command-line worker overrides the dependency's. The gate
+  rejects native-only options from the command line, from the root project and from the
+  dependency's library options, a project key unavailable to the command and a missing
+  worker, and the modular termination library is refused. The legacy CLI still refuses a B3
+  dependency.
+
+`Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
+process with the B3 worker and the pinned Z3 (P9 M4):
+
+- **Positive, negative and vacuity:** in a B3 project, a provable method has no
+  diagnostic, a false postcondition and `assert false` fail, and an edit gives the fresh
+  verdict.
+- **Backend switch:** a method that hides definitions around a loop verifies natively and
+  is unsupported under B3. Changing the project file from B3 to native and back flips which
+  verdict arrives, and the native line status is cleared under B3.
+- **Precedence and rejection:** an explicit server selection overrides the project file; a B3
+  project without a worker reports the reason on the project file and verifies nothing,
+  while the same document fails natively; a server without B3 rejects a B3 project.
+- **Disabled features:** the project warning names them, hover shows no verification
+  details, and a counterexample request is refused.
+- **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
+  an error, and a project change retires a running B3 verification, which then publishes no
+  verdict.
+
+`Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
+and the gate on project options, and
+`Source/DafnyCore.Test/Verification/PersistentCacheBackendTests.cs` is the cache's key
+collision control: after a native request has published a module under its translation key,
+a B3 request for the same module neither reads nor writes the persistent module cache.
+
+`Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
+process with the B3 worker and the pinned Z3 (P9 M4):
+
+- **Positive, negative and vacuity:** in a B3 project, a provable method has no
+  diagnostic, a false postcondition and `assert false` fail, and an edit gives the fresh
+  verdict.
+- **Backend switch:** a method that hides definitions around a loop verifies natively and
+  is unsupported under B3. Changing the project file from B3 to native and back flips which
+  verdict arrives, and the native line status is cleared under B3.
+- **Precedence and rejection:** an explicit server selection overrides the project file; a B3
+  project without a worker reports the reason on the project file and verifies nothing,
+  while the same document fails natively; a server without B3 rejects a B3 project.
+- **Disabled features:** the project warning names them, hover shows no verification
+  details, and a counterexample request is refused.
+- **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
+  an error, and a project change retires a running B3 verification, which then publishes no
+  verdict.
+
+`Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
+and the gate on project options, and
+`Source/DafnyCore.Test/Verification/PersistentCacheBackendTests.cs` is the cache's key
+collision control: after a native request has published a module under its translation key,
+a B3 request for the same module neither reads nor writes the persistent module cache.
 
 `Source/DafnyDriver.Test/B3LoweringTests.cs` runs hand-written Boogie through the
 lowering, the worker and Z3, for what Dafny's translation never emits:
@@ -1342,7 +1566,10 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   native Boogie nor B3 proves the instance, and the axiom is not even relevant;
 - relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
   a triggered axiom whose trigger is not in use is not, nested triggers included;
-- visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths.
+- visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths;
+  differing joins at an `if`, at a goto's label and after a loop's breaks, and loops, have
+  positive, negative and context-leakage controls, each with a reachable false assertion after
+  the join (P8 M2). Where native Boogie's union proves a check that a path hides, B3 fails it.
   Controls compare failure sites with native isolated assertions, exercise direct definitions,
   constant edges, keep roots, joint triggers, and polymorphic instances, and interleave an
   unrestricted proof with a restricted counterexample. The Dafny lit regression checks
@@ -1398,7 +1625,22 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
+tree. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
+dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
+replaced by native verification, the dependency's worker ignored or overriding the command line's,
+the gate bypassed, blind to the root project's options, blind to the dependency's own, or given the
+root project, the solver left unconfigured, and the library's solver unrecorded. It replaces the
+mutation of the former refusal. Those fourteen were run: all are killed. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
+narrowest control among the tests above: the project's selection ignored, the gate, the
+native-only server options and the solver configuration bypassed, an explicit server
+selection ignored by the backend choice or by the project's options, an explicit native
+selection that keeps the project's worker, the server command rejected, a rejection's error
+or the disabled features' warning dropped, a native-only server that verifies a B3 project
+natively, the native compilation used for B3, the B3 diagnostics dropped, the native gutter
+and hover kept, counterexamples answered, a cancellation not stale, a superseded run kept,
+the persistent cache's backend guard dropped, the request's backend not passed on, and the
+B3 request named native. It moves the command-gate mutation to its new site. Those twenty-two were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
 commands rejected, translate left without the options, a failure compiled, diagnostics dropped,
 capacity per module, a non-proof and a timeout counted as verified, a preparation failure verified
 and left silent, a failed or incomplete work item verified, the native logger used, the log dropped, a
@@ -1447,7 +1689,16 @@ the fourteen earlier mutations at the sites it touches (the check itself, an unl
 site kept silent, the early and final returns, an unsupported implementation verified, the
 entry and maintenance checks, the havoc and its where clauses, the cut back edge kept, a
 break falling through, a loop left only by a break, a pruned path explored and an empty
-`if` emitted) were run: all 24 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
+`if` emitted) were run: all 24 are killed. P8 M2 replaces the rejections of differing
+joins, loops and gotos under visibility, and the whole-stack join check, by sixteen
+mutations at the new sites: the then-branch state discarded, or taken alone, at a join;
+joins left untracked; each of the four cases of the meet given a union or one side;
+stacks of different heights accepted; equal stacks recognized by their tops; only the top
+met; a loop left with the body's final state; breaks, a goto's jumps, or the fallthrough
+into its label left out of the join; and the roots of a join taken from one path. Those
+sixteen and four earlier mutations at the sites it touches (the else inheriting the
+then-branch's state or roots, the then-branch's roots lost, and an empty `if` skipping
+scopes) were run: all 20 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the
@@ -1486,3 +1737,12 @@ moves the M4 mutations "carrier collapsed" (now at `int` and `bool` only) and "r
 cast law added" to their new sites. Those thirteen and the three M4 carrier mutations
 (the two moved and "a map over a type variable at `int` modeled") were run: all 16 are
 killed.
+
+P7 M4 removes the three mutations that modeled a map over a type variable at `int`, at
+`real` and at a bitvector, whose site it removes, and adds seven at its new sites: the
+definition of the map's select by its carrier view dropped, and that of its store; the
+view's R0 unguarded; the view's R1 dropped; an index left uncast at a view access; a map
+at a native type variable reported unsupported again; and a lambda's axiom not read
+through the view. Their controls are the M4 controls under "Polymorphism", semantic ones
+first, and the cast controls now run them too. All seven are killed, and the restored
+tree passes.

@@ -24,8 +24,7 @@ namespace Microsoft.Dafny.LanguageServer.Language {
       ResolutionResult resolution,
       ModuleDefinition moduleDefinition,
       CancellationToken cancellationToken) =>
-      preparationPipeline.PrepareAsync(resolution, moduleDefinition, request.InsertChecksums,
-        request.CreateBackend, cancellationToken, request.Capture, requiresNativeTasks: request.RequiresNativeTasks, acceptsCachedIdeReports: request.AcceptsCachedIdeReports);
+      preparationPipeline.PrepareAsync(resolution, moduleDefinition, request, cancellationToken);
 
     public void Dispose() {
       preparationPipeline.Dispose();

@@ -1,0 +1,19 @@
+
+Dafny program verifier finished with 1 verified, 0 errors
+
+Dafny program verifier finished with 1 verified, 0 errors
+
+Dafny program verifier finished with 1 verified, 0 errors
+lib.dfy(3,29): Error: a postcondition could not be proved on this return path
+lib.dfy(3,24): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 1 error
+CLI: Error: Failed to build dependency dfyconfig.toml
+lib.dfy(3,8): Error: The B3 backend does not support Lib.L (correctness): the implementation combines hide/reveal with a loop
+
+Dafny program verifier finished with 0 verified, 0 errors, 1 solver exceptions
+CLI: Error: Failed to build dependency dfyconfig.toml
+
+Dafny program verifier finished with 1 verified, 0 errors
+
+Dafny program verifier finished with 1 verified, 0 errors

@@ -22,6 +22,8 @@ public static class FakeSolver {
     Task Line(string text) => Write(text + "\n");
 
     if (mode == "stale-startup") { await Line("unsat"); }
+    // A solver that takes a while to load before it reads its first command, as on a loaded host.
+    if (mode is "slow-startup" or "slow-hang-check") { await Task.Delay(1500); }
     if (mode == "stderr-flood") { await Console.OpenStandardError().WriteAsync(new byte[1024 * 1024]); }
     if (mode == "tree") {
       using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
@@ -45,7 +47,7 @@ public static class FakeSolver {
       }
       if (command == "(check-sat)") {
         switch (mode) {
-          case "hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
+          case "hang-check": case "slow-hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
           case "eof-check": return 0;
           case "truncated": await Write("(error \"abc"); return 0;
           case "truncated-atom": await Write("uns"); return 0;
