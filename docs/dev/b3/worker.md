@@ -48,16 +48,28 @@ verifies exactly the procedure named by the request, and fails if no procedure o
 more than one procedure has that name. The rest of the program is the procedure's
 context.
 
-The translated snapshot parses and checks a program by recursion over its nesting,
-and a string literal of n characters is a term nested n levels deep. Its parser
-needs so much stack for each level that on a pool thread a literal of fewer than
-100 characters overflowed the stack and killed the worker
-([issue 767](https://github.com/erniecohen/dafny/issues/767)). So the worker runs
-`VerifyUnit` on a thread of its own with a 512 MB stack (`B3Runner.StackBytes`),
-reserved but committed only as it is used. That holds programs nested many times
-deeper than Boogie's own front end, which every program passes before it is
-lowered, accepts. A program deeper still kills the worker, and the obligation is a
-tool error, never a proof.
+## Stack depth
+
+B3's parser, resolver, type checker and verifier all recurse on the nesting of a
+program, and two kinds of nesting grow with ordinary Dafny programs.
+
+B3's syntax makes each `var` or `val` declaration enclose the rest of its block.
+Dafny's lowering declares a B3 local for each Dafny local and for each call's
+temporaries, so the recursion depth grows with the number of declarations in a
+procedure, even in straight-line code. On a thread-pool thread's stack, a method
+of 40 declarations and calls overflowed it ([issue 766](https://github.com/erniecohen/dafny/issues/766)).
+
+A string literal of n characters is a chain of n sequence constructions, a term
+nested n levels deep. B3's parser needs so much stack for each level that on a
+thread-pool thread a literal of fewer than 100 characters overflowed it
+([issue 767](https://github.com/erniecohen/dafny/issues/767)).
+
+So the worker runs B3 on its own thread (`DeepStack.RunAsync`), with a 256 MB
+stack (`B3Runner.StackBytes`), of which only the pages in use are committed. That
+holds literals of thousands of characters. Making only the resolver iterative is
+not enough: with that change alone, a method of 150 declarations still
+overflowed, in the parser. A program deeper than the larger stack still ends the
+worker process, which the client reports as a tool error, never as a proof.
 
 ## The patch to B3
 

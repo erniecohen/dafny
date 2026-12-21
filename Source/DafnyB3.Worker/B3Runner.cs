@@ -7,10 +7,17 @@ namespace DafnyB3;
 /// <summary>Runs the translated, checked B3 snapshot on one unit and decides its outcome.</summary>
 public static class B3Runner {
   public const int MaxDiagnosticChars = 4096;
-  // B3 parses and checks a program by recursion over its nesting: its parser uses about 18 KB of stack
-  // for each level of a nested call, so a pool thread's stack holds fewer than 90 levels. A 100-character
-  // string literal is nested 100 levels deep. This stack holds well over 20000 levels.
-  public const int StackBytes = 512 << 20;
+  /// <summary>
+  /// The stack of the thread that runs B3 (<see cref="DeepStack"/>). B3's parser, resolver, type checker
+  /// and verifier recurse on the nesting of a program, and two kinds of nesting grow with ordinary Dafny:
+  /// B3's AST nests the rest of a block inside each local declaration, so the depth grows with the number
+  /// of declarations in a procedure (issue 766); and a string literal of n characters is a term nested n
+  /// levels deep (issue 767), for which the parser uses about 18 KB of stack per level. A thread-pool
+  /// thread's stack overflowed on a method with 40 declarations and calls, and on a literal of fewer than
+  /// 100 characters; this one holds literals of thousands. Only the pages in use are committed. An
+  /// overflow still ends the process, which the client reports as a tool error.
+  /// </summary>
+  public const int StackBytes = 256 * 1024 * 1024;
 
   public static async Task<(UnitResult Result, string Diagnostics)> VerifyAsync(string source, string unit,
     SolverCommand solver, SolverOptions options, CancellationToken cancellationToken) {

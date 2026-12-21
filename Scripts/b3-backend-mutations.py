@@ -2,8 +2,9 @@
 """Mutation run for the experimental B3 backend (docs/dev/b3/backend.md).
 
 Each mutation changes a backend or worker site, rebuilds its test project, and runs the tests for
-that site. The general mutations run the Boogie lowering, end-to-end, and transport tests. The native
-real and bitvector mutations run the focused lowering or worker tests. A failing test kills the mutation, and a build
+that site. The general mutations run the Boogie lowering, end-to-end, and transport tests. The worker
+stack mutations run the lit tests of issues 766 and 767. The native real and bitvector mutations run the
+focused lowering or worker tests. A failing test kills the mutation, and a build
 failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
 
     Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
@@ -29,8 +30,12 @@ A = 'Source/DafnyDriver/B3/B3Attributes.cs'
 C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
 V = 'Source/DafnyDriver/B3/B3BitVectors.cs'
 H = 'Source/DafnyDriver/B3/B3Availability.cs'
+R = 'Source/DafnyB3.Worker/B3Runner.cs'
 D = 'ThirdParty/B3/src/'
 M = [
+  ('worker-stack-thread-pool', R, 'await DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);',
+   'await Task.Run(() => Run(source, unit), cancellationToken);'),
+  ('worker-stack-small', R, 'StackBytes = 256 * 1024 * 1024;', 'StackBytes = 1024 * 1024;'),
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
   ('early-return-skips-ensures', L, '          Return(returnCmd);\n          Line("return");', '          Line("return");'),
@@ -701,7 +706,8 @@ M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
 
 # Issue 767: deep nesting (a string literal of n characters is a term nested n levels deep). Outgoing SMT
-# commands are parsed without the response bounds; B3 in the worker, and the lowering, run on stacks of their own.
+# commands are parsed without the response bounds, and the lowering runs on a stack of its own. B3 in the
+# worker runs on a stack of its own too: the worker-stack- mutations above cover it.
 DEEP_NESTING_MUTATIONS = [
   ('smt-command-depth-limit', 'Source/DafnyB3.Solver/SExpr.cs',
    'maxBytes: null, maxDepth: null', 'maxBytes: null, maxDepth: DefaultMaxDepth',
@@ -715,9 +721,6 @@ DEEP_NESTING_MUTATIONS = [
   ('smt-session-parses-commands-as-responses', 'Source/DafnyB3.Solver/SolverSession.cs',
    'SmtReader.ParseCommand(text)', 'SmtReader.ParseSingle(text)',
    ('Source/DafnyB3.Test', 'SolverBrokerTests.DeeplyNestedCommandsAreDecided')),
-  ('worker-b3-on-default-stack', 'Source/DafnyB3.Worker/B3Runner.cs',
-   'StackBytes = 512 << 20', 'StackBytes = 0',
-   ('Source/DafnyB3.Test', 'B3WorkerTests.DeeplyNestedProgramsAreVerified')),
   ('lowering-on-default-stack', 'Source/DafnyDriver/B3/B3VerificationBackend.cs',
    'LoweringStackBytes = 256 << 20', 'LoweringStackBytes = 0',
    ('Source/DafnyDriver.Test', 'B3LoweringTests.ADeeplyNestedTermIsLoweredWhole')),
@@ -728,6 +731,8 @@ DEEP_NESTING_CONTROLS = {name: control for name, _, _, _, control in DEEP_NESTIN
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
+STACK_DEPTH_TESTS = [('Source/IntegrationTests', 'git-issue-766.dfy'), ('Source/IntegrationTests', 'git-issue-767.dfy'),
+                     ('Source/DafnyB3.Test', 'B3WorkerTests.DeeplyNestedProgramsAreVerified')]
 REAL_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.AReal')]
 REAL_WORKER_TESTS = [('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal')]
 BITVECTOR_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.ABitVector')]
@@ -812,8 +817,9 @@ def test(complete=False, suites=TESTS):
   for project, name in suites:
     if (failed or errors) and not complete:
       break
+    property_name = 'DisplayName' if project == 'Source/IntegrationTests' else 'FullyQualifiedName'
     result = run(['dotnet', 'test', project, '-c', 'Release', '--no-build'] + FLAGS +
-                 ['--filter', f'FullyQualifiedName~{name}', '--', 'xUnit.MaxParallelThreads=3'])
+                 ['--filter', f'{property_name}~{name}', '--', 'xUnit.MaxParallelThreads=3'])
     if complete:
       for line in result.stdout.splitlines():
         if line.startswith(('Passed!', 'Failed!')):
@@ -828,13 +834,17 @@ def test(complete=False, suites=TESTS):
 
 def main():
   only = set(sys.argv[1:])
-  assert build(), 'the unmutated tree does not build'
+  baseline_suites = TESTS + STACK_DEPTH_TESTS if not only or any(
+    name.startswith('worker-stack-') for name in only) else TESTS
+  assert build(baseline_suites), 'the unmutated tree does not build'
   results = []
   for name, relative, original, mutated in M:
     if only and name not in only:
       continue
     path = os.path.join(ROOT, relative)
     suites = TESTS
+    if name.startswith('worker-stack-'):
+      suites = STACK_DEPTH_TESTS
     if name == 'unexpressed-value-kept':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.AnUnexpressedValueLeavesItsTargetArbitrary')]
     if name.startswith('real-'):
@@ -886,8 +896,8 @@ def main():
         file.write(saved)
     results.append((name, verdict))
     print(name, verdict, flush=True)
-  assert build(), 'the restored tree does not build'
-  failed, errors = test(complete=True)
+  assert build(baseline_suites), 'the restored tree does not build'
+  failed, errors = test(complete=True, suites=baseline_suites)
   print('restored tree:', 'PASS' if not failed and not errors else f'FAIL {failed + errors}')
   print('\nSUMMARY')
   for name, verdict in results:
