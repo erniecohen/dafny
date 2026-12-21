@@ -22,6 +22,7 @@ public sealed class SolverBroker {
 
   private readonly SolverSession session;
   private readonly CancellationToken cancellation;
+  private readonly Action? goalCompleted;
   private readonly List<GoalResult> goals = new();
   private readonly Queue<string> replies = new();
   private Phase phase = Phase.Ready;
@@ -29,9 +30,10 @@ public sealed class SolverBroker {
   private SExpr? pendingGoal;
   private string? failure;
 
-  public SolverBroker(SolverSession session, CancellationToken cancellation) {
+  public SolverBroker(SolverSession session, CancellationToken cancellation, Action? goalCompleted = null) {
     this.session = session;
     this.cancellation = cancellation;
+    this.goalCompleted = goalCompleted;
   }
 
   /// <summary>Every goal checked so far, in order, as the session decided it.</summary>
@@ -114,6 +116,7 @@ public sealed class SolverBroker {
         pendingGoal = null;
         var result = Wait(session.CheckGoalAsync($"goal-{goals.Count}", term.ToString(), cancellation));
         goals.Add(result);
+        goalCompleted?.Invoke();
         phase = Phase.Answered;
         replies.Enqueue(result.Outcome switch {
           Outcome.Proved => "unsat",

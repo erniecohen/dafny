@@ -414,7 +414,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
 
   private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, B3Obligation obligation, string text, CancellationToken cancellationToken) {
     var request = new Request(Protocol.SourceVersion, Guid.NewGuid().ToString("N"), B3Lowering.UnitName,
-      [B3Lowering.UnitName], text);
+      [B3Lowering.UnitName], text, ReportProgress: true);
     // A program too large for one frame is never truncated or split: the obligation is not proved.
     if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {
       return new B3ObligationResult(obligation, Outcome.Unsupported,
@@ -423,7 +423,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     if (configuration.Capacity is { } capacity) {
       await capacity.WaitAsync(cancellationToken);
     }
-    var deadline = TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds);
+    var deadline = WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds));
     try {
       var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];
@@ -432,8 +432,6 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
         report.ResourceCount);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       throw;
-    } catch (OperationCanceledException) {
-      return new B3ObligationResult(obligation, Outcome.Timeout, "the obligation deadline expired");
     } catch (Exception error) when (error is IOException or InvalidOperationException
                                       or System.ComponentModel.Win32Exception or AggregateException) {
       return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");

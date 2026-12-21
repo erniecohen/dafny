@@ -852,7 +852,7 @@ public class B3BackendTests {
   [Theory]
   [InlineData("", "4")]
   [InlineData("{:z3ArithmeticSolver 6}", "6")]
-  public async Task WorkerDeadlineAndArgumentsAreApplied(string moduleOptions, string solverMode) {
+  public async Task WorkerLimitsAndArgumentsAreApplied(string moduleOptions, string solverMode) {
     using var files = new ProjectFixture($$"""
       module {{moduleOptions}} A {
         method M(x: int) requires x > 1 { assert x > 0; }
@@ -867,7 +867,7 @@ public class B3BackendTests {
       "--solver-path", Path.Combine(files.Path, "unused-solver"),
       "--b3-worker", B3Fixtures.TestDll, "--b3-solver", versionPeer], files.Path, proverMarker, probe);
     Assert.Equal(4, run.ExitCode);
-    Assert.Contains("Timeout: the obligation deadline expired", run.Output);
+    Assert.Contains("ToolError: the worker failed: Worker did not complete the manifest", run.Output);
     Assert.False(File.Exists(proverMarker));
     var arguments = File.ReadAllLines(probe);
     Assert.Contains($"smt.arith.solver={solverMode}", arguments);
@@ -875,6 +875,7 @@ public class B3BackendTests {
     Assert.Contains("smt.refine_inj_axioms=false", arguments);
     Assert.Contains("89", arguments);
     Assert.Contains("2", arguments);
+    Assert.Contains("report-progress=True", arguments);
   }
 
   [Theory]
