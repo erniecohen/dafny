@@ -8,6 +8,15 @@ namespace DafnyB3;
 public static class B3Runner {
   public const int MaxDiagnosticChars = 4096;
 
+  /// <summary>
+  /// The stack of the thread that runs B3. B3's AST nests the rest of a block inside each local
+  /// declaration, and its parser, resolver, type checker and verifier recurse on that nesting, so their
+  /// depth grows with the number of declarations in a procedure (issue 766). A thread-pool thread's
+  /// stack overflowed on a method with 40 declarations and calls. Only the pages in use are committed.
+  /// An overflow still ends the process, which the client reports as a tool error.
+  /// </summary>
+  public const int StackBytes = 256 * 1024 * 1024;
+
   public static async Task<(UnitResult Result, string Diagnostics)> VerifyAsync(string source, string unit,
     SolverCommand solver, SolverOptions options, CancellationToken cancellationToken) {
     // B3 prints its diagnostics. The worker's standard output is the protocol channel, which is a raw
@@ -19,7 +28,7 @@ public static class B3Runner {
       SolverSession.StartAsync(solver, options, cancellationToken).GetAwaiter().GetResult(), cancellationToken);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
     try {
-      var result = await Task.Run(() => Run(source, unit), cancellationToken);
+      var result = await RunOnLargeStack(source, unit, cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
       // There is exactly one session in a worker unit. A poisoned or missing session has no final count.
@@ -48,6 +57,20 @@ public static class B3Runner {
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); OSProcessHandle.Opened.Clear(); }
       foreach (var broker in brokers) { await broker.Session.DisposeAsync(); }
     }
+  }
+
+  private static Task<UnitResult> RunOnLargeStack(string source, string unit, CancellationToken cancellationToken) {
+    cancellationToken.ThrowIfCancellationRequested();
+    var completion = new TaskCompletionSource<UnitResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var thread = new Thread(() => {
+      try {
+        completion.SetResult(Run(source, unit));
+      } catch (Exception e) {
+        completion.SetException(e);
+      }
+    }, StackBytes) { IsBackground = true, Name = "B3 unit" };
+    thread.Start();
+    return completion.Task;
   }
 
   private static UnitResult Run(string source, string unit) {

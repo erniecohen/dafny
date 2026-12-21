@@ -48,6 +48,22 @@ verifies exactly the procedure named by the request, and fails if no procedure o
 more than one procedure has that name. The rest of the program is the procedure's
 context.
 
+## Stack depth
+
+B3's syntax makes each `var` or `val` declaration enclose the rest of its block,
+and its parser, resolver, type checker and verifier all recurse on that nesting.
+Dafny's lowering declares a B3 local for each Dafny local and for each call's
+temporaries, so the recursion depth grows with the number of declarations in a
+procedure, even in straight-line code. On a thread-pool thread's stack, a method
+of 40 declarations and calls overflowed it ([issue 766](https://github.com/erniecohen/dafny/issues/766)).
+
+So the worker runs B3 on its own thread, with a 256 MB stack
+(`B3Runner.StackBytes`), of which only the pages in use are committed. Making
+only the resolver iterative is not enough: with that change alone, a method of
+150 declarations still overflowed, in the parser. A program deeper than the
+larger stack still ends the worker process, which the client reports as a tool
+error, never as a proof.
+
 ## The patch to B3
 
 The pinned B3 reports results only by printing. Its `reach` statements also invert
