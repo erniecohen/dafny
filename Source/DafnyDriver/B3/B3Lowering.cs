@@ -424,9 +424,9 @@ public sealed class B3Lowering {
     /// variables. In the pinned arguments encoding a value of a type variable is a value of the carrier U, also
     /// where the variable stands for a native type, int, bool, real or a bitvector: there the sort is
     /// <see cref="CarrierSort"/>, never the native sort, whose casts from U are not invertible. Elsewhere it is the
-    /// sort of the ground type. A map type with a type variable instantiated at a native sort is unsupported:
-    /// the encoding reads it as U while the same map at the ground type reads the native sort, and the lowering
-    /// has one map sort per signature.
+    /// sort of the ground type. A map type is the sort of its ground signature, also where a type variable among its
+    /// components stands for a native type: in the encoding every map is a value of U, whatever its type, and a
+    /// read or write at such a component goes through the map's carrier view (<see cref="CarrierView"/>).
     /// </summary>
     public string? CarriedSort(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types,
       out string? why) {
@@ -443,10 +443,6 @@ public sealed class B3Lowering {
         }
         return Sort(ground, out why);
       }
-      if (CastVariable(expanded, types) is { } inMap) {
-        why = $"the map type {type} at {inMap.Name} := {types[inMap]}, which is not modeled";
-        return null;
-      }
       return Sort(Ground(type, types), out why);
     }
 
@@ -456,18 +452,6 @@ public sealed class B3Lowering {
 
     /// <summary>A type the pinned encoding keeps native, cast to and from U at a type variable: a bitvector of width zero included.</summary>
     private static bool IsNative(Microsoft.Boogie.Type type) => IsCast(type) || Expand(type).IsBv;
-
-    /// <summary>A type variable at a native sort among the components of a map type, maps nested in it included.</summary>
-    private static TypeVariable? CastVariable(Microsoft.Boogie.Type type, IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types) {
-      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }
-      foreach (var component in map.Arguments.Append(map.Result)) {
-        if (Expand(component) is TypeVariable variable && types.TryGetValue(variable, out var ground) && IsNative(ground)) {
-          return variable;
-        }
-        if (CastVariable(component, types) is { } nested) { return nested; }
-      }
-      return null;
-    }
 
     /// <summary>
     /// A value of one sort where the other is expected: the same, or cast between a native sort and the carrier,
@@ -524,7 +508,7 @@ public sealed class B3Lowering {
       if (maps.TryGetValue(key, out var known)) { return known; }
       var index = maps.Count;
       var declared = new MapSort(B3Names.Generated("map", index), B3Names.Generated("select", index),
-        B3Names.Generated("store", index));
+        B3Names.Generated("store", index), indexes, result);
       maps[key] = declared;
       Closed(() => {
         DeclareMap(declared, indexes, result);
@@ -534,8 +518,18 @@ public sealed class B3Lowering {
     }
 
     private void DeclareMap(MapSort map, IReadOnlyList<string> indexes, string result) {
-      var (sort, select, store) = map;
-      typeDeclarations.Add($"type {sort}");
+      typeDeclarations.Add($"type {map.Sort}");
+      DeclareSelectStore(map, null);
+    }
+
+    /// <summary>
+    /// The select and store functions of a view of a map sort, with R0 and one R1 per index coordinate. R0 is guarded,
+    /// as the pinned encoding guards it, where the view's result holds the carrier encoding of a native sort
+    /// (<paramref name="native"/>): only a canonical value, one that the casts of that sort take back to itself, is
+    /// read back as written.
+    /// </summary>
+    private void DeclareSelectStore(MapSort map, string? native) {
+      var (sort, select, store, indexes, result) = map;
       var m = NewBound();
       var v = NewBound();
       var i = indexes.Select(_ => NewBound()).ToList();
@@ -546,9 +540,12 @@ public sealed class B3Lowering {
       typeDeclarations.Add($"function {store}({string.Join(", ", formals)}, {B3Names.Generated("p", indexes.Count + 1)}: {result}): {sort}");
       var written = $"{store}({m}, {string.Join(", ", i)}, {v})";
       // R0. The pinned encoding guards it, for a native result sort, by the value being canonical: a value of
-      // int or bool always is (its encoding decodes to itself), so the guard is true of every B3 value.
+      // int or bool always is (its encoding decodes to itself), so the guard is true of every B3 value. In the
+      // carrier view the value is the carrier's, which need not be canonical, and the guard is kept.
       var readBack = $"{select}({written}, {string.Join(", ", i)})";
-      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {v}: {result} pattern {readBack} ({readBack} == {v}))");
+      var readBackLaw = native == null ? $"({readBack} == {v})"
+        : $"(({Casts(native).ToU}({Casts(native).FromU}({v})) == {v}) ==> ({readBack} == {v}))";
+      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {v}: {result} pattern {readBack} {readBackLaw})");
       // R1, once per index coordinate, as the pinned encoding states it.
       var readOther = $"{select}({written}, {string.Join(", ", j)})";
       var readBefore = $"{select}({m}, {string.Join(", ", j)})";
@@ -558,6 +555,51 @@ public sealed class B3Lowering {
                              $"pattern {readOther} ({i[n]} == {j[n]} || {readOther} == {readBefore}))");
       }
     }
+
+    private readonly Dictionary<string, MapSort> carrierViews = new();
+
+    /// <summary>
+    /// The carrier view of a map sort: its select and store functions as the pinned encoding has them, with every
+    /// component of a native sort (int, bool, real, a positive-width bitvector) in the carrier <c>U</c>, and every other
+    /// component, whose encoding is the identity, in its own sort. The encoding's select and store take and give all
+    /// components in U (MapTypeAbstractionBuilderArguments.GenSelectStoreFunctions), and a read or write at a
+    /// component of a native type casts there (OpTypeEraserArguments.AssembleOpExpression); a component that is a type
+    /// variable at a native type is not cast, since its value is already in U. So a read or write in an instance where
+    /// a type variable of the map type stands for a native type goes through this view, and so, by the definitions
+    /// declared with it, does every read and write of the map sort at its own sorts: a select is the view's select at
+    /// the encoded indexes, decoded, and a store is the view's store of the encoded indexes and value. Declared on
+    /// first use, with the encoding's R0, guarded at a native result, and R1.
+    /// </summary>
+    public MapSort CarrierView(MapSort map) {
+      if (carrierViews.TryGetValue(map.Sort, out var known)) { return known; }
+      // The view is numbered as its map sort, G.mapN: G.selectUN and G.storeUN.
+      var number = int.Parse(map.Sort[(B3Names.Generated("map", 0).Length - 1)..]);
+      var view = new MapSort(map.Sort, B3Names.Generated("selectU", number), B3Names.Generated("storeU", number),
+        map.Indexes.Select(InCarrier).ToList(), InCarrier(map.Result));
+      carrierViews[map.Sort] = view;
+      Closed(() => {
+        foreach (var sort in map.Indexes.Append(map.Result).Where(IsCastSort)) { DeclareCasts(sort); }
+        DeclareSelectStore(view, IsCastSort(map.Result) ? map.Result : null);
+        // The definitions of the map's own select and store by the view, as the encoding reads and writes the map at
+        // its own sorts.
+        var m = NewBound();
+        var v = NewBound();
+        var i = map.Indexes.Select(_ => NewBound()).ToList();
+        var keys = string.Join(", ", map.Indexes.Select((k, n) => $"{i[n]}: {k}"));
+        var encoded = string.Join(", ", i.Select((index, n) => Cast(index, map.Indexes[n], view.Indexes[n])!));
+        var read = $"{map.Select}({m}, {string.Join(", ", i)})";
+        typeDeclarations.Add($"axiom (forall {m}: {map.Sort}, {keys} pattern {read} " +
+                             $"({read} == {Cast($"{view.Select}({m}, {encoded})", view.Result, map.Result)!}))");
+        var written = $"{map.Store}({m}, {string.Join(", ", i)}, {v})";
+        typeDeclarations.Add($"axiom (forall {m}: {map.Sort}, {keys}, {v}: {map.Result} pattern {written} " +
+                             $"({written} == {view.Store}({m}, {encoded}, {Cast(v, map.Result, view.Result)!})))");
+        return true;
+      });
+      return view;
+    }
+
+    /// <summary>The sort of a map component in the carrier view: the carrier for a native sort, the sort itself otherwise.</summary>
+    private static string InCarrier(string sort) => IsCastSort(sort) ? CarrierSort : sort;
 
     /// <summary>A type with its synonyms expanded and its resolved proxies followed, at the top.</summary>
     internal static Microsoft.Boogie.Type Expand(Microsoft.Boogie.Type type) => type switch {
@@ -921,7 +963,7 @@ public sealed class B3Lowering {
   }
 
   /// <summary>The B3 sort of a map type, and its select and store functions.</summary>
-  internal sealed record MapSort(string Sort, string Select, string Store);
+  internal sealed record MapSort(string Sort, string Select, string Store, IReadOnlyList<string> Indexes, string Result);
 
   /// <summary>The functions and constants an expression mentions, in the expression forms the fragment lowers.</summary>
   private static class SymbolCollector {
@@ -1196,7 +1238,23 @@ public sealed class B3Lowering {
           if (symbols.Map(nary.Args[0].Type is { } mapType ? Symbols.Ground(mapType, types) : null, out var mapWhy) is not { } map) {
             return Fail(mapWhy!);
           }
-          return $"{(nary.Fun is MapSelect ? map.Select : map.Store)}({string.Join(", ", args)})";
+          if (Components(nary.Args[0].Type) is not { } components) { return Fail($"the map type {nary.Args[0].Type}"); }
+          if (!components.Contains(Symbols.CarrierSort)) {
+            return $"{(nary.Fun is MapSelect ? map.Select : map.Store)}({string.Join(", ", args)})";
+          }
+          // A component is a type variable at a native type: its value is in the carrier here, and the access is the
+          // encoding's, through the map's carrier view, with each component of a native type cast there.
+          var view = symbols.CarrierView(map);
+          var inView = new List<string> { args[0]! };
+          for (var i = 1; i < args.Count; i++) {
+            var component = i <= map.Indexes.Count ? components[i - 1] : components[^1];
+            var target = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;
+            if (symbols.Cast(args[i]!, component, target) is not { } cast) { return Fail($"a component of the map type {nary.Args[0].Type}"); }
+            inView.Add(cast);
+          }
+          return nary.Fun is MapStore ? $"{view.Store}({string.Join(", ", inView)})"
+            : symbols.Cast($"{view.Select}({string.Join(", ", inView)})", view.Result, components[^1]) ??
+              Fail($"the result of the map type {nary.Args[0].Type}");
         case IfThenElse:
           return $"(if {args[0]} {args[1]} else {args[2]})";
         case TypeCoercion coercion:
@@ -1206,6 +1264,16 @@ public sealed class B3Lowering {
         default:
           return Fail($"the operator {nary.Fun.FunctionName}");
       }
+    }
+
+    /// <summary>
+    /// The sorts the indexes and the result of a map type have here, in order: the carrier where a component is a type
+    /// variable at a native type. Null if the type is not a map type or a component is not modeled.
+    /// </summary>
+    private List<string>? Components(Microsoft.Boogie.Type? type) {
+      if (type == null || Symbols.Expand(type) is not MapType map) { return null; }
+      var sorts = map.Arguments.Append(map.Result).Select(component => SortOf(component)).ToList();
+      return sorts.Any(sort => sort == null) ? null : sorts!;
     }
 
     private static QKeyValue? BitVectorAttribute(Function function) {
@@ -1354,9 +1422,26 @@ public sealed class B3Lowering {
         var parameters = capturedNames;
         var formals = parameters.Select((_, i) => $"{B3Names.Generated("p", i)}: {captureSorts[i]}");
         var read = $"{map.Select}({lifted}({string.Join(", ", parameters)}), {string.Join(", ", argumentNames)})";
+        var value = read;
+        if (Components(origin.Type) is { } components && components.Contains(Symbols.CarrierSort)) {
+          // A component is a type variable at a native type: the axiom reads the map's carrier view, as the encoding
+          // reads the lifted map, and its value is the body's, cast where the body has a native type.
+          var view = symbols.CarrierView(map);
+          var indexes = argumentNames.Select((argument, i) => symbols.Cast(argument, components[i], view.Indexes[i])).ToList();
+          if (indexes.Any(index => index == null)) {
+            Fail($"a component of the map type {origin.Type}");
+            return null;
+          }
+          read = $"{view.Select}({lifted}({string.Join(", ", parameters)}), {string.Join(", ", indexes)})";
+          if (symbols.Cast(read, view.Result, components[^1]) is not { } cast) {
+            Fail($"the result of the map type {origin.Type}");
+            return null;
+          }
+          value = cast;
+        }
         return [
           $"function {lifted}({string.Join(", ", formals)}): {map.Sort}",
-          $"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"
+          $"axiom (forall {string.Join(", ", bindings)} pattern {read} ({value} == {body}))"
         ];
       });
       return name == null ? null : $"{name}({string.Join(", ", arguments)})";
