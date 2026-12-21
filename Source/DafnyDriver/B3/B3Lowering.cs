@@ -64,12 +64,13 @@ public sealed class B3Lowering {
   private readonly HashSet<Function> identities;
   private readonly IReadOnlyList<GlobalVariable> globals;
   private readonly B3LambdaTemplates? lambdaTemplates;
-  private readonly ReturnCmd fallOffReturn;
+  private readonly IToken fallOffToken;
   private readonly HashSet<Variable> deadLocals;
   private readonly string? nonstandardLoops;
   private readonly B3LoopCuts? loopCuts;
-  private readonly B3HideableDependencies? hideableDependencies;
+  private readonly B3AxiomDependencies? axiomDependencies;
   private readonly bool usesVisibilityCommands;
+  private readonly bool restrictAxioms;
   private readonly IReadOnlyList<B3Availability> availability = [];
 
   /// <summary>The labels some <c>goto</c> of the implementation names.</summary>
@@ -84,14 +85,15 @@ public sealed class B3Lowering {
   /// null. With a reason, an implementation with a loop is unsupported.
   /// </param>
   public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true,
-    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true) {
+    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true,
+    bool legacyAxiomSelection = false) {
     this.nonstandardLoops = nonstandardLoops;
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
     identities = ProvenIdentities(program, axioms);
     globals = program.GlobalVariables.ToList();
     lambdaTemplates = shareLambdaTemplates ? new B3LambdaTemplates() : null;
-    fallOffReturn = new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok);
+    fallOffToken = implementation.StructuredStmts?.EndCurly ?? implementation.tok;
     deadLocals = DeadLocals(implementation);
     if (implementation.StructuredStmts == null) {
       Unsupported = "the implementation has no structured body";
@@ -122,12 +124,11 @@ public sealed class B3Lowering {
         Unsupported = "the implementation uses hide/reveal with Boogie's infeasible-edge pruning disabled";
         return;
       }
-      if (jumpTargets.Count != 0) {
-        Unsupported = "the implementation combines hide/reveal with goto";
-        return;
-      }
     }
-    hideableDependencies = prune && axioms.Any(axiom => axiom.CanHide) ? B3HideableDependencies.For(program) : null;
+    restrictAxioms = prune && !legacyAxiomSelection;
+    axiomDependencies = restrictAxioms || prune && axioms.Any(axiom => axiom.CanHide)
+      ? B3AxiomDependencies.For(program)
+      : null;
     try {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
@@ -191,9 +192,14 @@ public sealed class B3Lowering {
     var text = new StringBuilder();
     // The worker receives just this obligation's program and starts a fresh solver for it.
     var available = usesVisibilityCommands
-      ? hideableDependencies?.Reachable(emitter.TargetRoots, availability[index])
+      ? axiomDependencies?.Reachable(emitter.TargetRoots, availability[index])
       : null;
-    var included = emitter.Symbols.IncludeAxioms(axioms, hideableDependencies, available);
+    // Compute the ceiling before lowering any axioms. B3's own relevance fixpoint must not
+    // introduce symbols that open paths the native pruner did not have.
+    var reachable = restrictAxioms
+      ? available ?? axiomDependencies!.Reachable(emitter.Symbols.Used, B3Availability.AllRevealed)
+      : null;
+    var included = emitter.Symbols.IncludeAxioms(axioms, axiomDependencies, available, reachable);
     // Specialization that does not reach a fixpoint within the bounds is never truncated.
     if (emitter.Symbols.Overflow is { } overflow) {
       return new B3LoweredObligation(null, overflow, emitter.Symbols.Losses);
@@ -260,6 +266,7 @@ public sealed class B3Lowering {
     private readonly HashSet<(Axiom, string)> instantiated = [];
     private readonly List<string> declarations = [];
     private readonly HashSet<Declaration> used = [];
+    public IReadOnlySet<Declaration> Used => used;
     private readonly Dictionary<Declaration, string> unmodeled = new();
     private readonly List<string> losses = [];
     private int bound;
@@ -717,15 +724,12 @@ public sealed class B3Lowering {
     };
 
     /// <summary>
-    /// The axioms relevant to the symbols in use, to a fixpoint, each lowered whole: an axiom the fragment
-    /// cannot express is dropped, which only weakens what the solver may use. Relevance follows Boogie's own
-    /// pruning, which Dafny turns on, over the symbols of what is lowered: an axiom in the definition
-    /// (<c>uses</c>) of a function or constant in use; an axiom with triggers (on any of its quantifiers) when
-    /// every function and constant of one of them is in use, as only then can the solver instantiate it; and
-    /// any other axiom, or one marked <c>{:include_dep}</c>, when it mentions a symbol in use.
+    /// Lowers eligible axioms whole as their symbols and type instances come into use. Reachability
+    /// in Boogie's declaration graph bounds this fixpoint when native declaration pruning is enabled.
+    /// An axiom the fragment cannot express is dropped.
     /// </summary>
-    public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates, B3HideableDependencies? dependencies,
-      IReadOnlySet<Axiom>? available) {
+    public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates, B3AxiomDependencies? dependencies,
+      IReadOnlySet<Axiom>? available, IReadOnlySet<Axiom>? reachable) {
       var included = new List<string>();
       var done = new HashSet<Axiom>();
       var polymorphic = new HashSet<Axiom>();
@@ -734,7 +738,7 @@ public sealed class B3Lowering {
         changed = false;
         foreach (var axiom in candidates) {
           if (Overflow != null) { return included; }
-          if (done.Contains(axiom)) { continue; }
+          if (done.Contains(axiom) || reachable != null && !reachable.Contains(axiom)) { continue; }
           var relevant = axiom.CanHide && dependencies != null
             ? available?.Contains(axiom) ?? dependencies.AvailableWithoutHiding(axiom, used)
             : Relevant(axiom);
@@ -845,9 +849,7 @@ public sealed class B3Lowering {
                              constantDefinitions.Contains(axiom))) {
         return true;
       }
-      // Boogie takes an axiom's incoming edges from the triggers of every quantifier in it, and also from every
-      // symbol it mentions under {:include_dep}. An axiom with neither, Boogie never includes; the mention rule
-      // below keeps more than that.
+      // This is B3's demand rule. The separate graph filter accounts for Boogie's dependency edges.
       var triggers = SymbolCollector.Triggers(axiom.Expr).Where(symbols => symbols.Count != 0).ToList();
       if (triggers.Count != 0 && !axiom.Attributes.FindBoolAttribute("include_dep")) {
         return triggers.Any(symbols => symbols.All(used.Contains));
@@ -1053,6 +1055,20 @@ public sealed class B3Lowering {
   }
 
   /// <summary>
+  /// The right-hand sides of the lets in one expression, in order. The vendored B3 drops the incarnations of the
+  /// variables bound inside a let's right-hand side (<c>Incarnations.CreateForBoundVariables</c> extends the
+  /// incarnations from before the right-hand side), so its substitution halts on them. No right-hand side here
+  /// binds a variable: a let inside one floats out ahead of it, which only reorders definitions, since every
+  /// bound name is fresh and every term is total; and a right-hand side that contains a quantifier is not bound
+  /// but substituted for its variable.
+  /// </summary>
+  internal sealed class LetSink {
+    public readonly List<(string Name, string Sort, string Rhs)> Bindings = [];
+    /// <summary>Whether the right-hand side being lowered contains a quantifier.</summary>
+    public bool Binder;
+  }
+
+  /// <summary>
   /// Lowers expressions over an environment of lowered variables. A null result means the expression is
   /// outside the fragment; <see cref="Failure"/> then says why, for the first part that could not be
   /// lowered. Nested binders share their root's <see cref="Failure"/>.
@@ -1065,7 +1081,7 @@ public sealed class B3Lowering {
   /// </summary>
   internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment,
     IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type>? types = null, ExprLowering? root = null,
-    QuantifierExpr? typeBinder = null, IReadOnlyDictionary<Variable, string>? old = null) {
+    QuantifierExpr? typeBinder = null, IReadOnlyDictionary<Variable, string>? old = null, LetSink? sink = null) {
     private string? failure;
     private ExprLowering Root => root ?? this;
     private readonly IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types =
@@ -1153,7 +1169,7 @@ public sealed class B3Lowering {
       if (old == null) { return Lower(oldExpr.Expr); }
       var inner = new Dictionary<Variable, string>(environment);
       foreach (var (global, name) in old) { inner[global] = name; }
-      return new ExprLowering(symbols, inner, types, Root, typeBinder, old).Lower(oldExpr.Expr);
+      return new ExprLowering(symbols, inner, types, Root, typeBinder, old, sink).Lower(oldExpr.Expr);
     }
 
     private string? LowerNAry(NAryExpr nary) {
@@ -1162,7 +1178,15 @@ public sealed class B3Lowering {
           or ArithmeticCoercion or MapSelect or MapStore)) {
         return Fail($"the operator {nary.Fun.FunctionName}");
       }
-      var args = nary.Args.Select(Lower).ToList();
+      // A bitvector builtin may bind its operands (B3BitVectors.Rotate), so they are lowered as right-hand sides.
+      var target = nary.Fun is FunctionCall { Func: { } bound } && BitVectorAttribute(bound) != null ? sink ?? new LetSink() : null;
+      var binder = false;
+      var args = nary.Args.Select(arg => {
+        if (target == null) { return Lower(arg); }
+        var value = LowerRhs(target, arg, out var argBinder);
+        binder |= argBinder;
+        return value;
+      }).ToList();
       if (args.Any(a => a == null)) { return null; }
       switch (nary.Fun) {
         case BinaryOperator { Op: BinaryOperator.Opcode.RealDiv }:
@@ -1203,10 +1227,11 @@ public sealed class B3Lowering {
             _ => Fail($"the arithmetic coercion from {nary.Args[0].Type} to {nary.Type}")
           };
         case FunctionCall { Func: { } function } when BitVectorAttribute(function) is { } attribute:
-          var builtin = B3BitVectors.LowerBuiltin(function, attribute, nary, args, SortOf, symbols.NewBound, out var reason);
+          var builtin = B3BitVectors.LowerBuiltin(function, attribute, nary, args, SortOf,
+            (sort, value) => Bind(target!, binder, sort, value), out var reason);
           if (builtin == null) { return Fail(reason); }
           symbols.UseBuiltin(function);
-          return builtin;
+          return Close(target!, builtin);
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
           // The program defines the function as the identity (see ProvenIdentities), so a call is its
           // argument; the defining axiom is an assumption of the Boogie program in any case.
@@ -1248,8 +1273,8 @@ public sealed class B3Lowering {
           var inView = new List<string> { args[0]! };
           for (var i = 1; i < args.Count; i++) {
             var component = i <= map.Indexes.Count ? components[i - 1] : components[^1];
-            var target = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;
-            if (symbols.Cast(args[i]!, component, target) is not { } cast) { return Fail($"a component of the map type {nary.Args[0].Type}"); }
+            var componentType = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;
+            if (symbols.Cast(args[i]!, component, componentType) is not { } cast) { return Fail($"a component of the map type {nary.Args[0].Type}"); }
             inView.Add(cast);
           }
           return nary.Fun is MapStore ? $"{view.Store}({string.Join(", ", inView)})"
@@ -1329,6 +1354,7 @@ public sealed class B3Lowering {
         if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
       }
       var kind = quantifier is ForallExpr ? "forall" : "exists";
+      if (sink != null) { sink.Binder = true; }
       return $"({kind} {string.Join(", ", bindings)}{patterns} {body})";
     }
 
@@ -1449,24 +1475,47 @@ public sealed class B3Lowering {
 
     private string? LowerLet(LetExpr let) {
       if (B3Attributes.Rejection(let.Attributes) is { } rejected) { return Fail($"a let with {rejected}"); }
+      var target = sink ?? new LetSink();
       var inner = new Dictionary<Variable, string>(environment);
-      var bindings = new List<(string Name, string Type, string Rhs)>();
       for (var i = 0; i < let.Dummies.Count; i++) {
         var type = SortOf(let.Dummies[i].TypedIdent.Type, out var why);
         if (type == null) { return Fail($"the bound variable {let.Dummies[i].Name}: {why}"); }
-        var rhs = Lower(let.Rhss[i]);
+        var rhs = LowerRhs(target, let.Rhss[i], out var binder);
         if (rhs == null) { return null; }
-        var name = symbols.NewBound();
-        inner[let.Dummies[i]] = name;
-        bindings.Add((name, type, rhs));
+        inner[let.Dummies[i]] = Bind(target, binder, type, rhs);
       }
-      var body = new ExprLowering(symbols, inner, types, Root, old: old).Lower(let.Body);
-      if (body == null) { return null; }
-      return bindings.AsEnumerable().Reverse()
+      var body = new ExprLowering(symbols, inner, types, Root, old: old, sink: sink).Lower(let.Body);
+      return body == null ? null : Close(target, body);
+    }
+
+    /// <summary>Lowers <paramref name="expr"/> as a right-hand side whose lets float into <paramref name="target"/>.</summary>
+    private string? LowerRhs(LetSink target, Expr expr, out bool binder) {
+      var enclosing = target.Binder;
+      target.Binder = false;
+      var lowering = ReferenceEquals(target, sink) ? this : new ExprLowering(symbols, environment, types, Root, typeBinder, old, target);
+      var value = lowering.Lower(expr);
+      binder = target.Binder;
+      target.Binder = enclosing || binder;
+      return value;
+    }
+
+    /// <summary>The term for a bound value: a fresh name bound in <paramref name="target"/>, or the value itself.</summary>
+    private string Bind(LetSink target, bool binder, string sort, string value) {
+      if (binder) { return $"({value})"; }
+      var name = symbols.NewBound();
+      target.Bindings.Add((name, sort, value));
+      return name;
+    }
+
+    /// <summary>
+    /// Wraps <paramref name="body"/> in the bindings of <paramref name="target"/>, unless they belong to an enclosing
+    /// right-hand side, which wraps them itself.
+    /// </summary>
+    private string Close(LetSink target, string body) => ReferenceEquals(target, sink) ? body
+      : target.Bindings.AsEnumerable().Reverse()
         // The right-hand side is parenthesized: B3 would read an identifier followed by the parenthesized
         // body as a function application.
-        .Aggregate(body, (acc, b) => $"(val {b.Name}: {b.Type} := ({b.Rhs}) {acc})");
-    }
+        .Aggregate(body, (acc, b) => $"(val {b.Name}: {b.Sort} := ({b.Rhs}) {acc})");
   }
 
   /// <summary>
@@ -1507,12 +1556,28 @@ public sealed class B3Lowering {
     private sealed class Region(string label) {
       public string Label { get; } = label;
       public bool Exited { get; set; }
+
+      /// <summary>The visibility state of each jump that leaves the region.</summary>
+      public List<(ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots)> Exits { get; } = [];
     }
 
-    private sealed class LoopFrame(string label) {
+    private sealed class LoopFrame(string label, bool ends) {
       public string Label { get; } = label;
       public bool Exited { get; set; }
+      /// <summary>Whether control that leaves the loop falls off the end of the implementation.</summary>
+      public bool Ends { get; } = ends;
+
+      /// <summary>The visibility state of each break out of the loop.</summary>
+      public List<(ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots)> Exits { get; } = [];
     }
+
+    /// <summary>
+    /// Where each path that falls off the end of the implementation leaves, in order: the token Boogie's structured
+    /// translation gives the return it synthesizes there (BigBlocksResolutionContext.GotoSuccessor). That is the
+    /// closing token of the statement list whose last simple block falls off, the loop whose exit does, the if
+    /// without an else whose skipped branch does, or the break that leaves a last loop.
+    /// </summary>
+    private readonly List<IToken> fallOffs = [];
 
     private Implementation Implementation => owner.implementation;
 
@@ -1592,8 +1657,10 @@ public sealed class B3Lowering {
         if (formal.TypedIdent.WhereExpr is { } where) { Assume(where, procedureEnvironment, formal.Attributes); }
       }
       foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }
-      if (Statements(implementation.StructuredStmts)) {
-        Return(owner.fallOffReturn);
+      if (Statements(implementation.StructuredStmts, true)) {
+        // Native Boogie reports a postcondition at the return of the failing path. Paths that fall off at different
+        // tokens share this one site, at the first of them (backend.md, "Verdicts and reports").
+        Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));
       }
     }
 
@@ -1663,7 +1730,7 @@ public sealed class B3Lowering {
     /// A block that control can reach neither by falling through nor by a jump that was emitted is not emitted:
     /// Boogie removes it as unreachable.
     /// </summary>
-    private bool Statements(StmtList list) {
+    private bool Statements(StmtList list, bool ends = false) {
       var blocks = list.BigBlocks;
       var regions = new List<(int Index, Region Region)>();
       for (var i = 1; i < blocks.Count; i++) {
@@ -1683,16 +1750,24 @@ public sealed class B3Lowering {
           indent--;
           Line("}");
           open.Remove(blocks[i].LabelName);
+          // The block is entered by falling through and by each jump to it, each with its own visibility.
+          var arriving = regions[next].Region.Exits.ToList();
+          if (falls) { arriving.Add(Visibility); }
+          if (arriving.Count != 0) { JoinVisibility(arriving); }
           falls = falls || regions[next].Region.Exited;
           next++;
         }
-        if (falls) { falls = Block(blocks[i]); }
+        if (falls) { falls = Block(blocks[i], ends && i == blocks.Count - 1, list.EndCurly); }
       }
       return falls;
     }
 
-    /// <summary>Emits one block of a statement list; returns whether control can fall through to the next.</summary>
-    private bool Block(BigBlock block) {
+    /// <summary>
+    /// Emits one block of a statement list; returns whether control can fall through to the next. With
+    /// <paramref name="ends"/>, falling through falls off the end of the implementation, at the list's
+    /// <paramref name="endCurly"/> when the block is simple.
+    /// </summary>
+    private bool Block(BigBlock block, bool ends, IToken endCurly) {
       foreach (var command in block.simpleCmds) { Command(command); }
       // As Boogie prunes (PruneUnreachableBlocks): a block holding a literal assume false or assert false reaches
       // no successor, so nothing after it is checked natively. B3 would explore each path on past it, so the path
@@ -1705,12 +1780,14 @@ public sealed class B3Lowering {
         case null:
           break;
         case IfCmd ifCmd:
-          return If(ifCmd);
+          return If(ifCmd, ends);
         case WhileCmd loop:
-          return While(loop);
-        case BreakCmd { Label: null } when loops.TryPeek(out var innermost):
+          return While(loop, ends);
+        case BreakCmd { Label: null } breakCmd when loops.TryPeek(out var innermost):
           // As Boogie: an unlabeled break leaves the innermost enclosing loop.
           innermost.Exited = true;
+          if (innermost.Ends) { fallOffs.Add(breakCmd.tok); }
+          innermost.Exits.Add(Visibility);
           Line($"exit {innermost.Label}");
           return false;
         case BreakCmd { Label: not null }:
@@ -1720,6 +1797,7 @@ public sealed class B3Lowering {
       }
       switch (block.tc) {
         case null:
+          if (ends) { fallOffs.Add(endCurly); }
           return true;
         case ReturnCmd returnCmd:
           Return(returnCmd);
@@ -1745,6 +1823,7 @@ public sealed class B3Lowering {
             $"the goto at line {jump.tok.line} jumps to {label}, which is not later in an enclosing statement list");
         }
         region.Exited = true;
+        region.Exits.Add(Visibility);
         exits.Add($"exit {region.Label}");
       }
       if (exits.Count == 1) {
@@ -1760,12 +1839,37 @@ public sealed class B3Lowering {
       }
     }
 
-    private bool If(IfCmd ifCmd) {
+    /// <summary>
+    /// The scopes where paths join: what every incoming path reveals (<see cref="B3Availability.MeetScopes"/>). Only
+    /// the traversal that collects the masks tracks them.
+    /// </summary>
+    private ImmutableStack<B3Availability> Join(ImmutableStack<B3Availability> first,
+      ImmutableStack<B3Availability> second) {
+      if (!TracksVisibility) { return first; }
+      return B3Availability.MeetScopes(first, second) ??
+             throw new UnsupportedException("the implementation joins paths with different hide/reveal scope depths");
+    }
+
+    /// <summary>The visibility state of a path at a jump or a loop exit: its scopes and its roots.</summary>
+    private (ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots) Visibility =>
+      (revealScopes, visibilityRoots);
+
+    /// <summary>Continues after a join of the paths in <paramref name="incoming"/>, of which there is at least one.</summary>
+    private void JoinVisibility(IReadOnlyList<(ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots)> incoming) {
+      revealScopes = incoming.Skip(1).Aggregate(incoming[0].Scopes, (scopes, path) => Join(scopes, path.Scopes));
+      visibilityRoots = incoming.Skip(1).Aggregate(incoming[0].Roots, (roots, path) => roots.Union(path.Roots));
+    }
+
+    private bool If(IfCmd ifCmd, bool ends) {
       // Dafny's well-formedness checks leave many ifs whose branches hold nothing but comments. Such an if changes
       // nothing (assume guard, or assume its negation), and B3 would explore the rest of the program once per
       // branch, so it is left out.
       if (!TracksVisibility && ifCmd.ElseIf == null && IsEmpty(ifCmd.Thn) &&
           (ifCmd.ElseBlock == null || IsEmpty(ifCmd.ElseBlock))) {
+        if (ends) {
+          fallOffs.Add(ifCmd.Thn.EndCurly);
+          fallOffs.Add(ifCmd.ElseBlock?.EndCurly ?? ifCmd.tok);
+        }
         return true;
       }
       var guard = ifCmd.Guard == null ? null : Lower(ifCmd.Guard);
@@ -1774,7 +1878,9 @@ public sealed class B3Lowering {
       indent++;
       var incomingScopes = revealScopes;
       var incomingRoots = visibilityRoots;
-      var thenFalls = Statements(ifCmd.Thn);
+      var thenStart = fallOffs.Count;
+      var thenFalls = Statements(ifCmd.Thn, ends);
+      var thenEnd = fallOffs.Count;
       var thenScopes = revealScopes;
       var thenRoots = visibilityRoots;
       revealScopes = incomingScopes;
@@ -1782,20 +1888,19 @@ public sealed class B3Lowering {
       indent--;
       Line(guard == null ? "} or {" : "} else {");
       indent++;
-      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)
-        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);
+      if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) { fallOffs.Add(ifCmd.tok); }
+      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)
+        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock, ends);
       if (owner.usesVisibilityCommands && ifCmd.Guard is { } sourceGuard) {
         // Boogie's structured translation prefixes each arm with an assume. Its infeasible-edge pass
         // cuts the outgoing edges of a block with a literal false predicate.
         thenFalls = thenFalls && sourceGuard is not LiteralExpr { IsFalse: true };
         elseFalls = elseFalls && Expr.Not(sourceGuard) is not LiteralExpr { IsFalse: true };
+        // Nor does a path through a cut arm fall off the end.
+        if (Expr.Not(sourceGuard) is LiteralExpr { IsFalse: true }) { fallOffs.RemoveRange(thenEnd, fallOffs.Count - thenEnd); }
+        if (sourceGuard is LiteralExpr { IsFalse: true }) { fallOffs.RemoveRange(thenStart, thenEnd - thenStart); }
       }
-      if (TracksVisibility && thenFalls && elseFalls &&
-          (thenScopes.Count() != revealScopes.Count() ||
-           !thenScopes.Zip(revealScopes).All(pair => pair.First.SameAs(pair.Second)))) {
-        throw new UnsupportedException("the implementation joins branches with different hide/reveal scopes");
-      }
-      if (thenFalls) { revealScopes = thenScopes; }
+      if (thenFalls) { revealScopes = elseFalls ? Join(thenScopes, revealScopes) : thenScopes; }
       if (thenFalls) { visibilityRoots = elseFalls ? thenRoots.Union(visibilityRoots) : thenRoots; }
       indent--;
       Line("}");
@@ -1813,10 +1918,7 @@ public sealed class B3Lowering {
     /// under <c>assume guard</c> or leaves under <c>assume !guard</c>; a guard that cannot be lowered leaves both
     /// choices open. A break leaves through the loop's label. Returns whether control can continue after the loop.
     /// </summary>
-    private bool While(WhileCmd loop) {
-      if (TracksVisibility) {
-        throw new UnsupportedException("the implementation combines hide/reveal with a loop");
-      }
+    private bool While(WhileCmd loop, bool ends) {
       if (owner.nonstandardLoops is { } why) {
         throw new UnsupportedException($"the implementation contains a loop, and {why}");
       }
@@ -1824,7 +1926,7 @@ public sealed class B3Lowering {
         throw new UnsupportedException($"the loop at line {loop.tok.line} yields");
       }
       var cut = owner.loopCuts![loop];
-      var frame = new LoopFrame(B3Names.Generated("loop", loopLabels++));
+      var frame = new LoopFrame(B3Names.Generated("loop", loopLabels++), ends);
       Line($"{frame.Label}: {{");
       indent++;
       foreach (var invariant in loop.Invariants) {
@@ -1845,6 +1947,9 @@ public sealed class B3Lowering {
         }
       }
       var loopGuard = loop.Guard == null ? null : Lower(loop.Guard);
+      // Boogie's graph after the cut, on which its reveal-state analysis runs: the head is entered only from before the
+      // loop, so the body starts, and the exit under the negated guard leaves, with the state on entry.
+      var head = Visibility;
       Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");
       indent++;
       loops.Push(frame);
@@ -1867,7 +1972,12 @@ public sealed class B3Lowering {
       indent--;
       Line("}");
       // A loop whose guard is the literal true is left only by a break.
-      return frame.Exited || loop.Guard is not LiteralExpr { IsTrue: true };
+      var exits = frame.Exits.ToList();
+      var guardExits = loop.Guard is not LiteralExpr { IsTrue: true };
+      if (guardExits) { exits.Add(head); }
+      if (ends && guardExits) { fallOffs.Add(loop.tok); }
+      if (exits.Count != 0) { JoinVisibility(exits); }
+      return exits.Count != 0;
     }
 
     /// <summary>Whether a statement list does nothing: comments and solver-scope hints at most, and no jump.</summary>

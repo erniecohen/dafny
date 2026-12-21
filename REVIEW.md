@@ -660,7 +660,20 @@ fragment under `.github/review/regressions.d/`, mirroring its path relative to
 test path (or harness class selector), optionally with comments and blank lines.
 Independent test additions therefore do not edit a shared list or allocate sequence numbers. Fragments are
 read in sorted path order for deterministic filters; the harness receives an OR
-filter, so manifest order does not prescribe test execution order. The separate
+filter, so manifest order does not prescribe test execution order.
+The portable regressions run in four shards, the jobs "Regression tests (upstream
+harness, shard N of 4)". `regression-filter.py portable --shard N --of 4` gives a
+shard's filter: a deterministic greedy balance by the relative weights in
+`.github/review/regression-weights.tsv` (a selector without a row gets the median
+weight, so a new fragment needs no row; `regression-filter.py weigh LOG...` refreshes
+them from job logs). Selectors that contain one another, and so match each other's
+tests, share a shard. The job's other unit tests and controls run in shard 0 only,
+which the weights' `@controls` row accounts for. Each shard first runs
+`regression-filter.py check-shards 4`, which fails unless the shards are disjoint and
+their union is the whole portable partition (`test_regression_filter.py` checks the
+same). The job "Regression tests (upstream harness)" keeps the required check's name:
+it needs every shard and fails unless all succeeded, and it is skipped with them when
+a tree's verification is reused. The separate
 `regressions-linux` list still selects the Linux partition. Every
 self-hosted job has an explicit repository/event guard: only pushes, manual
 runs, or pull requests whose head repository is `erniecohen/dafny` are admitted.

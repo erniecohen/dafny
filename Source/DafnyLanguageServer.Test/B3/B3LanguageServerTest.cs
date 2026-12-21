@@ -26,13 +26,17 @@ namespace Microsoft.Dafny.LanguageServer.IntegrationTest.B3;
 /// <c>dafny verify</c> does, and never natively. The worker runs with the pinned Z3.
 /// </summary>
 public class B3LanguageServerTest : ClientBasedLanguageServerTest {
-  // Native verification proves it; the B3 backend reports that it does not support hide statements. Which of the two
-  // a verdict comes from is therefore visible in the diagnostics.
+  // Native verification proves it; the B3 backend reports that it does not support it: the inner loop ends a branch
+  // of an if that ends the outer loop's body, so Boogie's graph has a back edge to a block that is not the head of a
+  // loop (docs/dev/b3/backend.md, "Gotos"). Which of the two a verdict comes from is therefore visible in the
+  // diagnostics. The same program is B3BackendTests' unsupported control.
   private const string BackendWitness = @"
-method Outside(n: nat) {
-  hide *;
-  while false {}
-  assert n >= 0;
+method Outside(n: nat) decreases * {
+  var k := n;
+  while true decreases * {
+    assert n >= 0;
+    if k == 7 { while k > 0 decreases * { k := k - 1; } }
+  }
 }
 ";
 
