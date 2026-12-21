@@ -586,6 +586,52 @@ public class B3LoweringTests {
     await Agree(program, VerificationOutcome.Verified);
   }
 
+  private const string Bindings = """
+    function {:bvbuiltin "ext_rotate_left"} L(x: bv8, n: bv8): bv8;
+    function {:bvbuiltin "ext_rotate_right"} R(x: bv8, n: bv8): bv8;
+    function F(i: int): int;
+    var g: int;
+    procedure Q(x: bv8); modifies g;
+    implementation Q(x: bv8) { assert {0}; }
+    """;
+
+  /// <summary>
+  /// A rotation binds its operands, and the vendored B3 halts on a variable bound inside the right-hand side of a
+  /// binding (Incarnations.CreateForBoundVariables drops it). So nested rotations, a let in a let's right-hand side,
+  /// also under old, and a quantifier there lower with no binder in any right-hand side, and prove as natively
+  /// (positive controls).
+  /// </summary>
+  [Theory]
+  [InlineData("L(R(x, 3bv8), 3bv8) == x")]
+  [InlineData("L(L(L(x, 3bv8), 2bv8), 3bv8) == x")]
+  [InlineData("R(L(x, (var n := 3bv8; n)), (var m := (var k := 3bv8; k); m)) == x")]
+  [InlineData("(var a := (var b := x; L(b, 4bv8)); L(a, 4bv8)) == x")]
+  [InlineData("(var a := old((var b := g; b + 1)); a == old(g) + 1)")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p ==> F(0) > 0)")]
+  [InlineData("(var p := (var q := (forall i: int :: {F(i)} F(i) > i); q); p ==> F(0) > 0)")]
+  public async Task ABindingHoldsNoBinderInItsRightHandSide(string condition) {
+    var program = Bindings.Replace("{0}", condition);
+    var lowered = Lowered(program);
+    Assert.DoesNotContain(":= ((val ", lowered);
+    Assert.DoesNotContain(":= ((forall ", lowered);
+    await Agree(program, VerificationOutcome.Verified);
+  }
+
+  /// <summary>Negative controls for the bindings above, and a vacuity control after the nested rotations.</summary>
+  [Theory]
+  [InlineData("L(L(x, 3bv8), 3bv8) == x")]
+  [InlineData("(var a := (var b := x; L(b, 4bv8)); a) == x")]
+  [InlineData("(var a := old((var b := g; b + 1)); a == old(g))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p)")]
+  [InlineData("L(R(x, 3bv8), 3bv8) == x; assert false")]
+  public async Task ABindingWithoutABinderInItsRightHandSideStillFails(string condition) {
+    var program = Bindings.Replace("{0}", condition);
+    await Agree(program, VerificationOutcome.Failed);
+    if (condition.EndsWith("assert false")) {
+      Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(program)).Obligations.Select(o => o.Outcome));
+    }
+  }
+
   [Theory]
   [InlineData("x[4:0] ++ y", "167bv8")]
   [InlineData("y ++ x[4:0]", "122bv8")]
@@ -1457,6 +1503,32 @@ public class B3LoweringTests {
   }
 
   /// <summary>
+  /// A postcondition that fails where control falls off the end is reported at the return that Boogie's structured
+  /// translation synthesizes for that path, as natively: after a last loop, the loop; after a break out of a last
+  /// loop, the break; after a last if without an else, the if; after an empty last if whose else is infeasible, the
+  /// then branch's closing brace; and after a last simple block, the closing brace, also after a loop that is not last.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0;\n  while (x < 3) invariant x <= 3; { x := x + 1; }", 4)]
+  [InlineData("x := 0;\n  while (true) {\n    if (x >= 3) {\n      break;\n    }\n    x := x + 1;\n  }", 6)]
+  [InlineData("x := 0;\n  if (x > 7) { x := 5; return; }", 4)]
+  [InlineData("x := 0;\n  if (x > 7) { x := 5; return; } else { x := 1; }", 4)]
+  [InlineData("x := 0;\n  if (x < 7) { }", 4)]
+  [InlineData("x := 0;\n  while (x < 3) invariant x <= 3; { x := x + 1; }\n  x := x + 1;", 6)]
+  [InlineData("x := 0;", 4)]
+  public async Task AFallOffPostconditionIsReportedAtTheNativeReturn(string body, int line) {
+    var program = "procedure Q() returns (x: int); ensures x == 5;\nimplementation Q() returns (x: int) {\n  " +
+                  body + "\n}";
+    var native = new ConcurrentBag<(int Line, int Column)>();
+    Assert.Equal(VerificationOutcome.Failed, await Native(program, error => native.Add((error.Tok.line, error.Tok.col))));
+    var failure = Assert.Single((await Verify(program)).Obligations, o => o.Outcome != Outcome.Proved);
+    Assert.Equal(Outcome.Failed, failure.Outcome);
+    Assert.Equal(B3ObligationKind.Postcondition, failure.Obligation.Kind);
+    Assert.Equal(line, failure.Obligation.Token.line);
+    Assert.Equal([(failure.Obligation.Token.line, failure.Obligation.Token.col)], native.ToArray());
+  }
+
+  /// <summary>
   /// An earlier failure stays in the aggregate when a later site learns its condition: the second assertion is
   /// proved from the first, and the implementation still fails.
   /// </summary>
@@ -1945,6 +2017,68 @@ public class B3LoweringTests {
     await CheckVisibility(VisibilityDefinitions + "\nprocedure P() { " + body + " }", proved);
   }
 
+  /// <summary>
+  /// Joins of paths whose visibility differs (P8 M2), at the end of an if, at the label a goto jumps to and after a
+  /// loop, and loops, whose head the pinned analysis reaches only from before the loop once the back edge is cut. Each
+  /// obligation is proved (+) or not (-), under B3 and as a native isolated assertion. A check after a join sees what
+  /// every incoming path reveals: a definition revealed on all of them is used, one hidden on any of them is not, even
+  /// where the pinned analysis merges by a union and proves the check natively. B3 never proves what native Boogie
+  /// fails. Each case ends with a reachable false assertion after the join, which must fail.
+  /// </summary>
+  [Theory]
+  // If: revealed on both branches; g is revealed on one only.
+  [InlineData("hide *; if (*) { reveal f; } else { reveal f; reveal g; } assert f(0) == 42; assert g(0) == 72; assert false;",
+    "+--", "++-")]
+  [InlineData("hide *; if (*) { reveal f; } assert f(0) == 42; assert false;", "--", "+-")]
+  [InlineData("reveal *; if (*) { hide f; } else { hide g; } assert f(0) == 42; assert g(0) == 72; assert false;",
+    "---", "++-")]
+  [InlineData("hide *; if (*) { reveal f; } else { hide *; reveal f; reveal g; } assert f(0) == 42; assert g(0) == 72; assert false;",
+    "+--", "++-")]
+  // One branch reveals by default, the other hides by default.
+  [InlineData("if (*) { } else { hide *; reveal g; } assert f(0) == 42; assert g(0) == 72; assert false;", "-+-", "++-")]
+  [InlineData("if (*) { hide *; reveal g; } else { } assert f(0) == 42; assert g(0) == 72; assert false;", "-+-", "++-")]
+  // Below the top of the stack: a pop after the join exposes the meet of the saved states.
+  [InlineData("hide *; if (*) { reveal f; push; hide f; } else { push; } pop; assert f(0) == 42; assert false;", "--", "+-")]
+  [InlineData("hide *; push; if (*) { reveal f; } else { reveal f; } assert f(0) == 42; pop; assert f(1) == 42; assert false;",
+    "+--", "+--")]
+  // Goto: the label is entered by falling through and by the jump.
+  [InlineData("hide *; if (*) { reveal f; goto L; } reveal f; L: assert f(0) == 42; assert false;", "+-", "+-")]
+  [InlineData("hide *; if (*) { goto L; } reveal f; L: assert f(0) == 42; assert false;", "--", "+-")]
+  [InlineData("hide *; if (*) { reveal f; goto L; } assert f(0) == 42; L: assert false;", "--", "--")]
+  [InlineData("hide *; if (*) { reveal f; goto L; } L: assert f(0) == 42; assert false;", "--", "+-")]
+  // Loops: the body and the exit under the negated guard start from the state on entry.
+  [InlineData("hide *; reveal f; while (*) { assert f(0) == 42; } assert f(1) == 42; assert false;", "++-", "++-")]
+  [InlineData("hide *; reveal f; while (*) { hide f; } assert f(1) == 42; assert false;", "+-", "+-")]
+  [InlineData("hide *; while (*) { reveal f; } assert f(1) == 42; assert false;", "--", "--")]
+  [InlineData("var x: int; hide *; reveal f; x := 0; while (*) invariant f(x) == 42; { hide f; x := x + 1; } assert false;", "+--", "+--")]
+  [InlineData("var x: int; hide *; reveal f; x := 0; while (*) invariant f(x) == 42; { hide f; reveal f; x := x + 1; } assert false;", "++-", "++-")]
+  [InlineData("hide *; while (*) { if (*) { reveal f; } assert f(0) == 42; } assert false;", "--", "+-")]
+  // A break joins the exit with what held at the break.
+  [InlineData("hide *; reveal f; while (*) { if (*) { hide f; break; } } assert f(1) == 42; assert false;", "--", "+-")]
+  [InlineData("hide *; reveal f; while (*) { if (*) { reveal g; break; } } assert f(1) == 42; assert g(1) == 72; assert false;",
+    "+--", "++-")]
+  [InlineData("hide *; while (true) { if (*) { reveal f; break; } else { reveal f; reveal g; break; } } assert f(1) == 42; assert g(1) == 72; assert false;",
+    "+--", "++-")]
+  [InlineData("hide *; while (*) { push; reveal f; assert f(0) == 42; pop; } assert f(1) == 42; assert false;", "+--", "+--")]
+  public async Task VisibilityJoins(string body, string proved, string nativeProved) {
+    await CheckVisibility(VisibilityDefinitions + "\nprocedure P() { " + body + " }",
+      proved.Select(c => c == '+').ToArray(), nativeProved.Select(c => c == '+').ToArray());
+  }
+
+  /// <summary>
+  /// The roots of a check after a join come from the paths that reach it: a symbol mentioned only in a loop body that
+  /// every path leaves at the back edge, or only on a branch that returns, does not reach a hidden definition.
+  /// </summary>
+  [Theory]
+  [InlineData("hide f; while (*) { assume g() > 0; } assert f() == 42; assert false;", "--")]
+  [InlineData("hide f; while (*) { if (*) { assume g() > 0; break; } } assert f() == 42; assert false;", "+-")]
+  [InlineData("hide f; if (*) { assume g() > 0; goto L; } L: assert f() == 42; assert false;", "+-")]
+  [InlineData("hide f; if (*) { goto L; } assume g() > 0; L: assert f() == 42; assert false;", "+-")]
+  public async Task VisibilityJoinRoots(string body, string proved) {
+    const string declarations = "function f(): int; function g(): int uses { hideable axiom f() == 42; }";
+    await CheckVisibility(declarations + "\nprocedure P() { " + body + " }", proved.Select(c => c == '+').ToArray());
+  }
+
   [Theory]
   [InlineData("function f(x: int): int; hideable axiom (forall x: int :: { f(x) } f(x) == 42);",
     "hide *; assert f(0) == 42;", false)]
@@ -1981,13 +2115,10 @@ public class B3LoweringTests {
   }
 
   [Theory]
-  [InlineData("hide *; if (*) { reveal f; } assert f(0) == 42;", "joins branches", VerificationOutcome.Verified)]
-  [InlineData("hide *; if (*) { reveal f; push; hide f; } else { push; } pop; assert f(0) == 42;", "joins branches",
-    VerificationOutcome.Verified)]
-  [InlineData("hide *; if (*) { push; } assert f(0) == 42;", "joins branches", null)]
+  [InlineData("hide *; if (*) { push; } assert f(0) == 42;", "different hide/reveal scope depths", null)]
+  [InlineData("hide *; if (*) { goto L; } push; L: assert f(0) == 42;", "different hide/reveal scope depths", null)]
+  [InlineData("hide *; while (*) { if (*) { push; break; } } assert f(0) == 42;", "different hide/reveal scope depths", null)]
   [InlineData("hide *; pop; assert f(0) == 42;", "pops the root", null)]
-  [InlineData("hide *; while (*) { } assert f(0) == 42;", "with a loop", VerificationOutcome.Failed)]
-  [InlineData("hide *; goto L; L: assert f(0) == 42;", "with goto", VerificationOutcome.Failed)]
   public async Task VisibilityUnsupported(string body, string reason, VerificationOutcome? native) {
     var text = VisibilityDefinitions + "\nprocedure P() { " + body + " }";
     // Mismatched stack heights and popping the root violate the pruner's input discipline.
@@ -2052,8 +2183,15 @@ public class B3LoweringTests {
     Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(restricted, prune: true)).Obligations.Select(o => o.Outcome));
   }
 
-  private static async Task CheckVisibility(string text, bool[] proved) {
-    var expected = proved.All(value => value) ? VerificationOutcome.Verified : VerificationOutcome.Failed;
+  /// <summary>
+  /// B3 proves exactly the obligations in <paramref name="proved"/>, and native Boogie, each assertion isolated, fails
+  /// exactly at the others of <paramref name="nativeProved"/> (by default the same). B3 never proves one native fails.
+  /// </summary>
+  private static async Task CheckVisibility(string text, bool[] proved, bool[]? nativeProved = null) {
+    nativeProved ??= proved;
+    Assert.Equal(proved.Length, nativeProved.Length);
+    Assert.All(proved.Zip(nativeProved), pair => Assert.True(!pair.First || pair.Second));
+    var expected = nativeProved.All(value => value) ? VerificationOutcome.Verified : VerificationOutcome.Failed;
     var nativeFailures = new ConcurrentBag<(int Line, int Column)>();
     Assert.Equal(expected, await Native(text, error => nativeFailures.Add((error.Tok.line, error.Tok.col)),
       "/prune:1", "/vcsSplitOnEveryAssert"));
@@ -2061,8 +2199,9 @@ public class B3LoweringTests {
     Assert.Equal(proved, result.Obligations.Select(obligation => obligation.Outcome == Outcome.Proved));
     Assert.All(result.Obligations, obligation =>
       Assert.Contains(obligation.Outcome, new[] { Outcome.Proved, Outcome.Failed, Outcome.Unknown }));
-    Assert.Equal(result.Obligations.Where(o => o.Outcome != Outcome.Proved)
-      .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray(), nativeFailures.Order().ToArray());
+    Assert.Equal(result.Obligations.Where((_, index) => !nativeProved[index])
+        .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray(),
+      nativeFailures.Order().ToArray());
   }
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>

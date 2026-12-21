@@ -95,14 +95,20 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   havoc, assume, assert, calls,
   `if` with or without a guard, `return`, `while` with its invariants and unlabeled
   `break`, and `goto` forward to a label of an enclosing statement list (P6; see "Loops"
-  below). In acyclic bodies without jumps, `hide`, `reveal`, `push` and `pop` can
-  control axiom availability at a check. See "Definition visibility" below.
+  below). `hide`, `reveal`, `push` and `pop` control axiom availability at a check,
+  also across joins, loops and gotos. See "Definition visibility" below.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int` and `real`); typed bitvector operations; equality, `if then else` and `let` over
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
-  dropped.
+  dropped. No right-hand side of a B3 `val` binding holds a binder: the vendored B3
+  drops the incarnations of variables bound there (`Incarnations.CreateForBoundVariables`
+  extends the incarnations from before the right-hand side), and its substitution then
+  halts on them. A `let` inside a right-hand side, also under `old` or as an operand of
+  a rotation (which binds its operands), floats out ahead of the binding. Every bound
+  name is fresh and every term total, so this only reorders definitions. A right-hand
+  side that contains a quantifier is not bound but substituted for its variable.
 - **Variables:** parameters, outputs, locals and global variables of the modeled sorts
   (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
@@ -1045,16 +1051,64 @@ across obligations. Earlier checked assertions can still be learned on the
 paths where they occurred, so a later query can use the proved assertion
 without gaining the definition at a new argument. The change adds no axiom.
 
-When visibility commands are present, M1 supports structured acyclic statements
-whose falling-through branches agree on the whole visibility stack. A divergent
-join, a root pop, visibility combined with loops or gotos, and visibility with
-native declaration pruning or infeasible-edge pruning disabled are explicit
-unsupported results. Native Boogie can merge differing
-reveal states and can share availability across several assertions in a split.
-The correspondence here is to its per-assertion availability rule, with B3's
-existing lowering of assumptions, terms and control flow. Full native
-passification and split-specific declaration relevance, differing joins and
-loop cuts, and the full imported/opaque definition matrix remain follow-up work.
+**Joins and loops (P8 M2).** The pinned pruner runs its analysis
+(`RevealedAnalysis`, through `Pruner.GetLiveDeclarations`) on the blocks of a
+split. Splits are made after `PrepareImplementation` has cut the back edges
+(`ConvertCfg2DagStandard`) and passified the implementation, which keeps the
+visibility commands. So the analysis runs on an acyclic graph. A loop head's
+remaining predecessors come from before the loop. Its state is therefore the
+state on entry, and the analysis needs no iteration around the loop. The
+maintenance checks moved to the end of the body see the body's final state.
+B3 follows that graph:
+
+- **A loop** starts its body, and leaves under the negated guard, with the state
+  on entry. What the body does reaches only its own checks, the maintenance
+  checks, and the paths that leave it by a `break`.
+- **A join** is the end of an `if` whose branches both fall through, the block
+  after a loop, entered under the negated guard and by each `break`, and a label
+  that a `goto` names, entered by falling through and by each jump. Each check
+  after it uses, element by element on the scope stack, what every incoming path
+  reveals. Its roots are the union of the incoming paths' roots, as before.
+- **Stacks of different heights** at a join stay unsupported. The pinned merge
+  then reads the top of an empty stack and fails.
+
+The pinned merge (`RevealedAnalysis.MergeStates`) takes a union: a function
+revealed on one incoming path is revealed after the join. B3 does not use it,
+because the pinned analysis does not compute that union reliably below the top
+of the stack. It propagates a state only when the top of the stack changes
+(`StateEquals` compares tops), and it visits nodes in stack order. Suppose a
+join is first reached from one branch only, and then a `push`, a `hide *` and a
+`pop` follow. When the other branch arrives, the state after `hide *` has the
+same top as before, so it is not propagated. The `pop` still exposes the first
+branch's state. So the state at a later check can depend on the visit order.
+
+What B3 uses is a lower bound for every order. Write `meet` for what every path
+reveals, element by element. Every state the pinned analysis stores at a command
+reveals at least the meet over the paths reaching it. This holds by induction
+over the analysis's steps, for four reasons:
+
+- the entry state is the same;
+- each update is monotone in what is revealed (a named `reveal` adds a function,
+  a named `hide` removes one, a wildcard is constant, and `push` and `pop` copy
+  or drop elements);
+- the merge of two states reveals at least what both reveal (it takes the union
+  when the defaults agree, and otherwise the state whose default reveals);
+- a state that is not propagated keeps an earlier stored state, which is also
+  such a bound.
+
+A split of an isolated assertion keeps the paths to its assertion. Its meet can
+only reveal more. So a definition B3 uses at a check is available there natively
+too, and B3 adds no axiom and no assumption. B3 is weaker where the union
+matters. In `hide *; if (*) { reveal f; } assert P(f)`, native Boogie proves
+`P(f)` and B3 does not. The controls record each such case.
+
+A root pop, and visibility with native declaration pruning or infeasible-edge
+pruning disabled, remain explicit unsupported results. Native Boogie also shares
+availability across several assertions in a split. The correspondence here is to
+its per-assertion availability rule, with B3's existing lowering of assumptions,
+terms and control flow. Native split-specific declaration relevance after
+passification, the union at joins wherever it is order-independent, and the full
+imported/opaque definition matrix remain follow-up work.
 
 ### Reasons and losses
 
@@ -1260,7 +1314,8 @@ natively verifies, never the reverse.
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
-| Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
+| Equality of alpha-equivalent lambdas where B3 does not share Boogie's templates: under `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few bodies whose template B3 does not reproduce | Native Boogie merges them, and there B3 gives each occurrence its own function. Elsewhere they share one function, as natively (see "Lambdas"). |
+| A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
 Two things make the slice say *unsupported*, never verified:
@@ -1280,13 +1335,27 @@ obligation. A failed obligation is reported in Boogie's native form: an assertio
 including `--show-proof-obligation-expressions`. Inside the fragment, a run's report
 is the native report, byte for byte; the tests compare the two.
 
+A postcondition is reported at its return. Where control falls off the end, that is the
+return Boogie's structured translation synthesizes for the path
+([GotoSuccessor](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs#L594)):
+after a last loop, the loop; after a `break` out of a last loop, the `break`; after a
+last `if` without an `else`, the `if`; after a last simple block, the closing token of
+its statement list. One remaining difference: when paths that fall off at different
+tokens all reach the end, the slice checks the postcondition once, at the first of
+them, while native Boogie reports the return of the path in its counterexample.
+
 B3 runs Z3 with model-based quantifier instantiation off. A counterexample whose goal
 mentions a quantified axiom therefore comes back `unknown`, not `sat`. Boogie reports
 an undetermined result that is not a timeout or a resource limit as a failure that
 "might not hold". The slice does the same.
 
 A timeout, a resource limit, a worker failure, an unsupported construct or a
-cancellation is reported at its site, and is never success. The CLI counts it the way
+cancellation is reported at its site, and is never success. Z3 can exhaust the
+resource limit before the check, at a `push` or an assertion of the setup. It then
+answers that command with exactly `(error "<position>: max. resource limit exceeded")`.
+Under a limit the run configured, the worker reports that answer as out of resource, and
+the session stays ended. Any other error, a truncated or malformed reply, or that reply
+without a configured limit is a tool error. The CLI counts it the way
 it counts a native non-success outcome.
 
 ## Structured logs
@@ -1296,6 +1365,11 @@ supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
 `LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+The whole run includes the project dependencies it builds: a dependency's build writes no
+log of its own, which would collide with the run's, and the implementations of a dependency
+verified with B3 are rows of the run's logs. A dependency verified natively under a B3 run is
+not logged. A native run is unchanged, and a dependency that it builds with B3 writes its
+own B3 logs.
 
 Each selected implementation has one row. Its name is the same qualified
 implementation name as in the native log, including its correctness or
@@ -1345,6 +1419,15 @@ follows only a run in which every selected implementation is verified. No native
 verification task or prover is created, and a B3 non-success is never replaced by a
 native result.
 
+A project dependency (a project file passed to `--library`) is verified before Dafny builds
+its library, with its own effective backend ([options](options.md#project-dependencies)): an
+explicit command-line choice, otherwise the dependency's project file, otherwise native
+verification. Under B3 its build is the build of a `--target lib` program: the dependency's
+effective options pass the gate of the invoked command, B3 verifies its translation, and the
+library is written only when every selected implementation is proved. The library records the
+solver, as natively, and no backend. Any other outcome fails the build with an error naming
+the dependency; there is no native fallback.
+
 ## The language server
 
 The language server verifies each project with the backend its effective options select,
@@ -1391,7 +1474,8 @@ cache stores translations, not verdicts, and is shared.
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
 - **Agreement:** inside the fragment, the report is the native report, byte for byte.
-- **Unsupported:** hiding in a body with a loop is explicit non-success, and a break out of a labeled
+- **Unsupported:** a loop that ends a branch of an `if` that ends a loop body with no
+  termination checks (see "Gotos") is explicit non-success, and a break out of a labeled
   block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
 - **Frames, well-formedness and overrides (P5 M2):** Dafny's modifies and reads frames
   (assignments and calls inside and outside a frame, `forall` statements, sets of
@@ -1410,6 +1494,44 @@ cache stores translations, not verdicts, and is shared.
   matrix: a project's choice holds, a CLI choice overrides it both ways, and the JSON log
   names the backend that ran. Each class of native-only option is rejected on these commands,
   as is a library with a modular termination record.
+- **Project dependencies (P9 M5):** the inheritance matrix, a command-line choice of
+  `boogie`, `b3` or none against a dependency's project choice of `boogie`, `b3` or none,
+  plus a B3 root project over an unset dependency and a native root project over a B3 one,
+  with a dependency that only native verification proves: the B3 builds fail with B3's
+  diagnostic and write no library, the native ones succeed, and `--dont-verify-dependencies`
+  verifies neither. A dependency of a dependency keeps its own choice, and the command line's
+  holds at every depth. A correct dependency selecting B3 builds, the root verifies against
+  it, and its library's manifest is the native one; a false lemma fails the build, as
+  natively, and writes no library; a worker that fails every obligation stops the correct
+  dependency, and an explicit command-line worker overrides the dependency's. The gate
+  rejects native-only options from the command line, from the root project and from the
+  dependency's library options, a project key unavailable to the command and a missing
+  worker, and the modular termination library is refused. The legacy CLI still refuses a B3
+  dependency.
+
+`Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
+process with the B3 worker and the pinned Z3 (P9 M4):
+
+- **Positive, negative and vacuity:** in a B3 project, a provable method has no
+  diagnostic, a false postcondition and `assert false` fail, and an edit gives the fresh
+  verdict.
+- **Backend switch:** a method that hides definitions around a loop verifies natively and
+  is unsupported under B3. Changing the project file from B3 to native and back flips which
+  verdict arrives, and the native line status is cleared under B3.
+- **Precedence and rejection:** an explicit server selection overrides the project file; a B3
+  project without a worker reports the reason on the project file and verifies nothing,
+  while the same document fails natively; a server without B3 rejects a B3 project.
+- **Disabled features:** the project warning names them, hover shows no verification
+  details, and a counterexample request is refused.
+- **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
+  an error, and a project change retires a running B3 verification, which then publishes no
+  verdict.
+
+`Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
+and the gate on project options, and
+`Source/DafnyCore.Test/Verification/PersistentCacheBackendTests.cs` is the cache's key
+collision control: after a native request has published a module under its translation key,
+a B3 request for the same module neither reads nor writes the persistent module cache.
 
 `Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
 process with the B3 worker and the pinned Z3 (P9 M4):
@@ -1464,7 +1586,10 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   native Boogie nor B3 proves the instance, and the axiom is not even relevant;
 - relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
   a triggered axiom whose trigger is not in use is not, nested triggers included;
-- visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths.
+- visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths;
+  differing joins at an `if`, at a goto's label and after a loop's breaks, and loops, have
+  positive, negative and context-leakage controls, each with a reachable false assertion after
+  the join (P8 M2). Where native Boogie's union proves a check that a path hides, B3 fails it.
   Controls compare failure sites with native isolated assertions, exercise direct definitions,
   constant edges, keep roots, joint triggers, and polymorphic instances, and interleave an
   unrestricted proof with a restricted counterexample. The Dafny lit regression checks
@@ -1520,7 +1645,13 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
+tree. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
+dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
+replaced by native verification, the dependency's worker ignored or overriding the command line's,
+the gate bypassed, blind to the root project's options, blind to the dependency's own, or given the
+root project, the solver left unconfigured, and the library's solver unrecorded. It replaces the
+mutation of the former refusal. Those fourteen were run: all are killed. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
 narrowest control among the tests above: the project's selection ignored, the gate, the
 native-only server options and the solver configuration bypassed, an explicit server
 selection ignored by the backend choice or by the project's options, an explicit native
@@ -1578,7 +1709,16 @@ the fourteen earlier mutations at the sites it touches (the check itself, an unl
 site kept silent, the early and final returns, an unsupported implementation verified, the
 entry and maintenance checks, the havoc and its where clauses, the cut back edge kept, a
 break falling through, a loop left only by a break, a pruned path explored and an empty
-`if` emitted) were run: all 24 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
+`if` emitted) were run: all 24 are killed. P8 M2 replaces the rejections of differing
+joins, loops and gotos under visibility, and the whole-stack join check, by sixteen
+mutations at the new sites: the then-branch state discarded, or taken alone, at a join;
+joins left untracked; each of the four cases of the meet given a union or one side;
+stacks of different heights accepted; equal stacks recognized by their tops; only the top
+met; a loop left with the body's final state; breaks, a goto's jumps, or the fallthrough
+into its label left out of the join; and the roots of a join taken from one path. Those
+sixteen and four earlier mutations at the sites it touches (the else inheriting the
+then-branch's state or roots, the then-branch's roots lost, and an empty `if` skipping
+scopes) were run: all 20 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the

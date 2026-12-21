@@ -31,8 +31,10 @@ internal sealed class B3VerificationLogger {
   private readonly List<Row> rows = [];
   private readonly List<(string Format, string? Path)> configurations = [];
   private readonly IDafnyOutputWriter output;
+  private readonly DafnyOptions options;
 
   public B3VerificationLogger(DafnyOptions options) {
+    this.options = options;
     output = options.OutputWriter;
     foreach (var configuration in options.Get(CommonOptionBag.VerificationLogFormat)) {
       VerificationResultLogger.ParseParametersAndLoggerName(configuration, out var parameters, out var format);
@@ -74,6 +76,10 @@ internal sealed class B3VerificationLogger {
   }
 
   public async Task Finish() {
+    // The run's project dependencies were built before its own verification; their implementations are logged too.
+    foreach (var dependencyResult in B3Dependencies.DependencyResults(options)) {
+      Report(dependencyResult);
+    }
     var ordered = rows.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.Line)
       .ThenBy(row => row.Column).ThenBy(row => row.Name, StringComparer.Ordinal).ToList();
     foreach (var (format, configuredPath) in configurations) {

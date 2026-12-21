@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 
@@ -48,3 +49,10 @@ public static class VerificationBackendOptions {
   /// <summary>Whether these options select the B3 backend. Anything else verifies natively.</summary>
   public static bool SelectsB3(DafnyOptions options) => options.Get(VerificationBackend) == B3;
 }
+
+/// <summary>
+/// A command of the new CLI as it was invoked: the options given explicitly on its command line, and the names of
+/// the options set by its project file. A project dependency's build chooses its verification backend from the
+/// first, and applies the B3 capability gate to both (docs/dev/b3/options.md).
+/// </summary>
+public sealed record CliInvocation(Command Command, IReadOnlySet<Option> FromCli, IReadOnlySet<string> ProjectOptionNames);

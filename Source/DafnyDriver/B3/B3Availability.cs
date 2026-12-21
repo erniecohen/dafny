@@ -28,6 +28,38 @@ internal sealed record B3Availability(bool RevealByDefault, ImmutableHashSet<Fun
 
   public bool SameAs(B3Availability other) =>
     RevealByDefault == other.RevealByDefault && Exceptions.SetEquals(other.Exceptions);
+
+  /// <summary>
+  /// What both states reveal. With the default reveal, the exceptions are hidden; with the default hide, they are
+  /// revealed. The pinned analysis merges differing states by a union, which is at least this (see
+  /// <see cref="MeetScopes"/>).
+  /// </summary>
+  public B3Availability Meet(B3Availability other) => (RevealByDefault, other.RevealByDefault) switch {
+    (true, true) => new B3Availability(true, Exceptions.Union(other.Exceptions)),
+    (false, false) => new B3Availability(false, Exceptions.Intersect(other.Exceptions)),
+    (true, false) => new B3Availability(false, other.Exceptions.Except(Exceptions)),
+    (false, true) => new B3Availability(false, Exceptions.Except(other.Exceptions))
+  };
+
+  /// <summary>
+  /// The scope stacks at a join, element by element, or null when their heights differ: the pinned analysis then
+  /// reads the top of an empty stack. Equal stacks give themselves. Otherwise each element is what every incoming
+  /// path reveals. The pinned analysis (RevealedAnalysis, run on the blocks of a split after the back edges are cut)
+  /// merges differing states by a union, and it propagates a state only when the top of the stack changed, so what a
+  /// later pop exposes can depend on the order it visits blocks in. Every state it stores still reveals at least the
+  /// meet over all paths that reach that command: the start state is the same, each command is monotone, and its merge
+  /// reveals at least what both of its arguments reveal. So a check never gains a definition the pinned Boogie hides
+  /// there, in whatever order it runs.
+  /// </summary>
+  public static ImmutableStack<B3Availability>? MeetScopes(ImmutableStack<B3Availability> first,
+    ImmutableStack<B3Availability> second) {
+    var left = first.Reverse().ToList();
+    var right = second.Reverse().ToList();
+    if (left.Count != right.Count) { return null; }
+    if (left.Zip(right).All(pair => pair.First.SameAs(pair.Second))) { return first; }
+    return left.Zip(right).Aggregate(ImmutableStack<B3Availability>.Empty,
+      (stack, pair) => stack.Push(pair.First.Meet(pair.Second)));
+  }
 }
 
 /// <summary>
