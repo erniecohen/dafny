@@ -32,6 +32,17 @@ public sealed record B3Obligation(int Index, B3ObligationKind Kind, Absy Site, A
 public sealed record B3LoweredObligation(string? Program, string? Unsupported, IReadOnlyList<string> Losses);
 
 /// <summary>
+/// The options by which the pinned Boogie splits an implementation's checks: <c>/vcsSplitOnEveryAssert</c>
+/// (<c>--isolate-assertions</c>), <c>/vcsMaxSplits</c> and <c>/vcsMaxKeepGoingSplits</c>, which an implementation's
+/// attributes can override. They decide which checks share a split, and so a definition's availability under hiding.
+/// With <c>/removeEmptyBlocks</c> (on by default) Boogie prunes infeasible edges again after it has made the exit block,
+/// so a path that a literal false ends, including a cut back edge, no longer reaches the ensures.
+/// </summary>
+public sealed record B3Splitting(bool SplitOnEveryAssert, int MaxSplits, int MaxKeepGoingSplits, bool RemoveEmptyBlocks) {
+  public static readonly B3Splitting Default = new(false, 1, 1, true);
+}
+
+/// <summary>
 /// Lowers one Boogie implementation of the shared pre-VC translation, and the declarations and axioms
 /// it depends on, to B3: one B3 program per checked site. The program for site k checks site k and
 /// treats every other site as an assumption, as Boogie's own per-assertion splitting does.
@@ -73,6 +84,7 @@ public sealed class B3Lowering {
   private readonly bool checksVisibilityScopes;
   private readonly bool pruneInfeasibleEdges;
   private readonly IReadOnlyList<B3Availability> availability = [];
+  private readonly B3Splitting splitting;
 
   /// <summary>The labels some <c>goto</c> of the implementation names.</summary>
   private readonly HashSet<string> jumpTargets = [];
@@ -85,9 +97,16 @@ public sealed class B3Lowering {
   /// Why Boogie would not cut loops in its standard way (such as <c>/loopUnroll</c> or <c>/kInductionDepth</c>), or
   /// null. With a reason, an implementation with a loop is unsupported.
   /// </param>
+  /// <param name="splitting">How the native verifier would split the implementation; by default as Boogie's defaults.</param>
+  /// <param name="legacyCheckVisibility">
+  /// Use the visibility state at each check alone, as before issue 760, even where a native split shares a smaller one
+  /// (<c>--legacy-b3-check-visibility</c>, for comparison and migration only).
+  /// </param>
   public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true,
-    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true) {
+    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true,
+    B3Splitting? splitting = null, bool legacyCheckVisibility = false) {
     this.nonstandardLoops = nonstandardLoops;
+    this.splitting = splitting ?? B3Splitting.Default;
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
     identities = ProvenIdentities(program, axioms);
@@ -135,11 +154,63 @@ public sealed class B3Lowering {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
       Obligations = emitter.Collected;
-      availability = emitter.Masks;
+      availability = legacyCheckVisibility ? emitter.Masks : SplitAvailability(emitter);
     } catch (UnsupportedException unsupported) {
       Unsupported = unsupported.Message;
     }
   }
+
+  /// <summary>
+  /// The availability at each check: what its own state reveals and what native Boogie reveals for every split that
+  /// can contain the check. The pinned pruner does not use the state at a check. It folds the states of all the
+  /// assertions of a split with the merge (<c>Pruner.GetRevealedState</c>, <see cref="B3Availability.Merge"/>) and
+  /// prunes the definitions that the fold hides from the whole split. The checked ensures are asserted once, in the
+  /// exit block that every return goes on to, in the state merged over those paths (and over the paths a literal false
+  /// ends, without <c>/removeEmptyBlocks</c>). The merge is not monotone, so a split can hide what the state at one of
+  /// its checks reveals (issue 760).
+  /// - Under split-on-every-assert, each split holds one assertion and the paths to it. A return that the pinned
+  ///   Boogie isolates (one from the source, or marked <c>{:isolate}</c>) gets its own split for the ensures. The own
+  ///   state is a lower bound there. The ensures after any other return are also bounded by the meet of the states
+  ///   at every path end that reaches the exit block.
+  /// - With one split for the whole implementation, and every recorded state exactly the native one (no join of
+  ///   differing states, no arm the infeasible-edge pass cuts), the fold is replayed exactly.
+  /// - Otherwise each split folds the states of a subset of the assertions, each state at least B3's, and each merge
+  ///   reveals at least the meet. So the meet over every check and every path end that reaches the exit block bounds
+  ///   every split from below.
+  /// Each result is met with the check's own state, so this only removes availability.
+  /// </summary>
+  private IReadOnlyList<B3Availability> SplitAvailability(Emitter emitter) {
+    var splitOnEveryAssert = splitting.SplitOnEveryAssert;
+    implementation.CheckBooleanAttribute("vcs_split_on_every_assert", ref splitOnEveryAssert);
+    // Without a checked ensures the exit block asserts nothing, and the states of the path ends are never folded.
+    IReadOnlyList<B3Availability> ends = !implementation.Proc.Ensures.Any(ensures => !ensures.Free) ? []
+      : splitting.RemoveEmptyBlocks ? emitter.PathEnds : emitter.PathEnds.Concat(emitter.CutEnds).ToList();
+    if (splitOnEveryAssert) {
+      var atExit = ends.Aggregate(B3Availability.AllRevealed, (meet, state) => meet.Meet(state));
+      return emitter.Masks.Select((mask, index) => emitter.Isolated[index] ? mask : mask.Meet(atExit)).ToList();
+    }
+    // {:vcs_max_splits} and {:vcs_max_keep_going_splits} on the implementation are split attributes (SplitsChecks).
+    var oneSplit = emitter.MasksExact && splitting.MaxSplits <= 1 && splitting.MaxKeepGoingSplits <= 1 &&
+                   !SplitsChecks(implementation);
+    // The assertions of the native implementation: every check but the ensures, which the exit block asserts.
+    var asserted = emitter.Masks.Where((_, index) => emitter.Collected[index].Kind != B3ObligationKind.Postcondition)
+      .Concat(ends).ToList();
+    var shared = oneSplit
+      ? asserted.Aggregate(B3Availability.AllHidden, (fold, state) => fold.Merge(state))
+      : asserted.Aggregate(B3Availability.AllRevealed, (meet, state) => meet.Meet(state));
+    return emitter.Masks.Select(mask => mask.Meet(shared)).ToList();
+  }
+
+  /// <summary>Whether an attribute of the implementation, its procedure or a command splits, selects or focuses checks.</summary>
+  private static bool SplitsChecks(Implementation implementation) =>
+    B3Attributes.Splits(implementation.Attributes) || B3Attributes.Splits(implementation.Proc.Attributes) ||
+    implementation.Blocks.Any(block =>
+      block.Cmds.Any(command => command is ICarriesAttributes carrier && B3Attributes.Splits(carrier.Attributes)) ||
+      block.TransferCmd switch {
+        ReturnCmd returnCmd => B3Attributes.Splits(returnCmd.Attributes),
+        GotoCmd jump => B3Attributes.Splits(jump.Attributes),
+        _ => false
+      });
 
   private static HashSet<string> JumpTargets(StmtList list) {
     var result = new HashSet<string>();
@@ -1480,6 +1551,25 @@ public sealed class B3Lowering {
     public readonly Symbols Symbols = new(owner.identities, owner.lambdaTemplates);
     public readonly List<B3Obligation> Collected = [];
     public readonly List<B3Availability> Masks = [];
+
+    /// <summary>For each site, whether it is alone in its split, with only the paths to it, under split-on-every-assert.</summary>
+    public readonly List<bool> Isolated = [];
+
+    /// <summary>The state at each return, where a path goes on to the exit block.</summary>
+    public readonly List<B3Availability> PathEnds = [];
+
+    /// <summary>
+    /// The state at the end of each path that a literal false ends: a block that holds one, a cut back edge, and an arm
+    /// whose guard assumption is one. The pinned Boogie makes each a return before it makes the exit block, and, unless
+    /// it removes empty blocks, the path goes on to the exit block.
+    /// </summary>
+    public readonly List<B3Availability> CutEnds = [];
+
+    /// <summary>Whether every state recorded is the pinned analysis's own: no join met differing states, and no site or path end is missing or extra.</summary>
+    public bool MasksExact { get; private set; } = true;
+
+    /// <summary>Set while the first block of an arm that the infeasible-edge pass cuts is due.</summary>
+    private bool cutArmEntry;
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }
     public readonly StringBuilder Body = new();
@@ -1643,11 +1733,12 @@ public sealed class B3Lowering {
 
     /// <summary>A checked site: checked if it is the target, otherwise assumed if it can be lowered.</summary>
     private void Site(B3ObligationKind kind, Absy command, Absy? clause, Expr condition,
-      Dictionary<Variable, string> environment, bool assumeAfter, QKeyValue? attributes) {
+      Dictionary<Variable, string> environment, bool assumeAfter, QKeyValue? attributes, bool isolated = true) {
       var index = site++;
       if (target < 0) {
         Collected.Add(new B3Obligation(index, kind, command, clause));
         Masks.Add(revealScopes.Peek());
+        Isolated.Add(isolated);
       }
       var why = B3Attributes.Rejection(attributes) is { } rejected ? $"it carries {rejected}" : null;
       var lowered = why == null ? Lower(condition, environment, out why) : null;
@@ -1706,11 +1797,16 @@ public sealed class B3Lowering {
 
     /// <summary>Emits one block of a statement list; returns whether control can fall through to the next.</summary>
     private bool Block(BigBlock block) {
+      var armEntry = cutArmEntry;
+      cutArmEntry = false;
       foreach (var command in block.simpleCmds) { Command(command); }
+      // Boogie's structured translation can put the assumption that a cut arm starts with into this block.
+      if (armEntry) { PathEnd(cut: true); }
       // As Boogie prunes (PruneUnreachableBlocks): a block holding a literal assume false or assert false reaches
       // no successor, so nothing after it is checked natively. B3 would explore each path on past it, so the path
-      // ends here.
+      // ends here. Natively the block then returns, so its state reaches the exit block.
       if (B3LoopCuts.HoldsLiteralFalse(block)) {
+        PathEnd(cut: true);
         Line("return");
         return false;
       }
@@ -1782,6 +1878,8 @@ public sealed class B3Lowering {
     private ImmutableStack<B3Availability> Join(ImmutableStack<B3Availability> first,
       ImmutableStack<B3Availability> second) {
       if (!TracksVisibility) { return first; }
+      // The meet of differing states is below the pinned merge, so the state recorded after it is only a bound.
+      if (!B3Availability.SameScopes(first, second)) { MasksExact = false; }
       return B3Availability.MeetScopes(first, second) ??
              throw new UnsupportedException("the implementation joins paths with different hide/reveal scope depths");
     }
@@ -1789,6 +1887,22 @@ public sealed class B3Lowering {
     /// <summary>The visibility state of a path at a jump or a loop exit: its scopes and its roots.</summary>
     private (ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots) Visibility =>
       (revealScopes, visibilityRoots);
+
+    /// <summary>Records the current state as the end of a path: at a return, or where a literal false ends it.</summary>
+    private void PathEnd(bool cut = false) {
+      if (target < 0) { (cut ? CutEnds : PathEnds).Add(revealScopes.Peek()); }
+    }
+
+    /// <summary>
+    /// An arm that starts with an assumption that the infeasible-edge pass makes a return, before or after the arm's
+    /// first block. B3 still emits the arm, so its checks are recorded, though Boogie has none of them.
+    /// </summary>
+    private void CutArm() {
+      if (!TracksVisibility) { return; }
+      PathEnd(cut: true);
+      MasksExact = false;
+      cutArmEntry = true;
+    }
 
     /// <summary>Continues after a join of the paths in <paramref name="incoming"/>, of which there is at least one.</summary>
     private void JoinVisibility(IReadOnlyList<(ImmutableStack<B3Availability> Scopes, ImmutableHashSet<Declaration> Roots)> incoming) {
@@ -1810,7 +1924,12 @@ public sealed class B3Lowering {
       indent++;
       var incomingScopes = revealScopes;
       var incomingRoots = visibilityRoots;
+      // Each arm starts with an assumption of the guard or its negation (Expr.Not, as Boogie builds it); a literal
+      // false one ends the arm's path natively.
+      var cutsArms = owner.pruneInfeasibleEdges && ifCmd.Guard != null;
+      if (cutsArms && ifCmd.Guard is LiteralExpr { IsFalse: true }) { CutArm(); }
       var thenFalls = Statements(ifCmd.Thn);
+      cutArmEntry = false;
       var thenScopes = revealScopes;
       var thenRoots = visibilityRoots;
       revealScopes = incomingScopes;
@@ -1818,8 +1937,10 @@ public sealed class B3Lowering {
       indent--;
       Line(guard == null ? "} or {" : "} else {");
       indent++;
+      if (cutsArms && Expr.Not(ifCmd.Guard) is LiteralExpr { IsFalse: true }) { CutArm(); }
       var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)
         : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);
+      cutArmEntry = false;
       if ((owner.usesVisibilityCommands || TracksVisibility) && owner.pruneInfeasibleEdges && ifCmd.Guard is { } sourceGuard) {
         // Boogie's structured translation prefixes each arm with an assume. Its infeasible-edge pass
         // cuts the outgoing edges of a block with a literal false predicate.
@@ -1878,15 +1999,23 @@ public sealed class B3Lowering {
       var head = Visibility;
       Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");
       indent++;
+      // As at an if, the body starts with an assumption of the guard and the exit with one of its negation.
+      if (owner.pruneInfeasibleEdges && loop.Guard is LiteralExpr { IsFalse: true }) { CutArm(); }
       loops.Push(frame);
       var bodyFalls = Statements(loop.Body);
       loops.Pop();
+      cutArmEntry = false;
       if (bodyFalls) {
         if (cut.HasBackEdge) {
           foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {
             Site(B3ObligationKind.InvariantMaintained, assert, null, assert.Expr, variables, true, assert.Attributes);
           }
+        } else if (TracksVisibility) {
+          // Boogie has pruned the end of the body, which B3 still records.
+          MasksExact = false;
         }
+        // Natively the cut back edge assumes false and becomes a return.
+        PathEnd(cut: true);
         // The back edge is cut; without one, Boogie prunes this path. Either way the path ends here, as under Boogie's
         // assume false. B3 explores each branch with the whole rest of the program as its continuation, so ending the
         // path with return, rather than assume false, keeps every path through the body out of what follows the loop.
@@ -1897,6 +2026,13 @@ public sealed class B3Lowering {
       Line("}");
       indent--;
       Line("}");
+      if (owner.pruneInfeasibleEdges && loop.Guard != null && Expr.Not(loop.Guard) is LiteralExpr { IsFalse: true }) {
+        // Natively the exit under the negated guard becomes a return, with the state on entry.
+        if (target < 0) { CutEnds.Add(head.Scopes.Peek()); }
+      } else if (TracksVisibility && loop.Guard is LiteralExpr { IsTrue: true }) {
+        // A literal true that is not Boogie's own constant: Boogie keeps the exit, which B3 leaves out.
+        MasksExact = false;
+      }
       // A loop whose guard is the literal true is left only by a break.
       var exits = frame.Exits.ToList();
       if (loop.Guard is not LiteralExpr { IsTrue: true }) { exits.Add(head); }
@@ -1911,10 +2047,16 @@ public sealed class B3Lowering {
 
     /// <summary>As Boogie's return: in order, each checked ensures is checked, each always-assumed free one assumed.</summary>
     private void Return(ReturnCmd returnCmd) {
+      PathEnd();
+      // Under split-on-every-assert the pinned Boogie isolates the jump from a source return, or one marked
+      // {:isolate}, to the exit block (IsolateAttributeOnJumpsHandler). The implicit return at the end of the body is
+      // not from the source, and its ensures share a split with every other path that is not isolated.
+      var isolated = returnCmd != owner.fallOffReturn &&
+                     (returnCmd.tok.IsSourceToken || QKeyValue.FindAttribute(returnCmd.Attributes, a => a.Key == "isolate") != null);
       foreach (var ensures in Implementation.Proc.Ensures) {
         if (!ensures.Free) {
           Site(B3ObligationKind.Postcondition, returnCmd, ensures, ensures.Condition, procedureEnvironment, true,
-            ensures.Attributes);
+            ensures.Attributes, isolated);
         } else if (ensures.CanAlwaysAssume()) {
           Assume(ensures.Condition, procedureEnvironment, ensures.Attributes);
         }

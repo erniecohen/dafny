@@ -941,10 +941,73 @@ over the analysis's steps, for four reasons:
   such a bound.
 
 A split of an isolated assertion keeps the paths to its assertion. Its meet can
-only reveal more. So a definition B3 uses at a check is available there natively
-too, and B3 adds no axiom and no assumption. B3 is weaker where the union
+only reveal more. So the state B3 records at a check is a lower bound of the
+state the pinned analysis stores at that command. B3 is weaker where the union
 matters. In `hide *; if (*) { reveal f; } assert P(f)`, native Boogie proves
 `P(f)` and B3 does not. The controls record each such case.
+
+**Splits (issue 760).** The pinned pruner does not use the state at a command.
+`Pruner.GetRevealedState` folds the states of every assertion of a split with
+the same merge, starting from a state that hides everything, and the definitions
+the fold hides are pruned from the whole split. When the defaults differ, the
+merge keeps the state that reveals by default and drops what the other one
+reveals. So it is not monotone: an argument that reveals more can make the result
+reveal less. In
+
+```dafny
+hide *; reveal f; assert f(1) == 2; reveal *; hide f; assert y == y;
+```
+
+the fold of the two states hides `f`, and native Boogie fails the first
+assertion, which its own state would prove. The checked ensures are one more
+assertion of the split: Boogie asserts them once, in the exit block that every
+return goes on to, in the state merged over the returns. A path that a literal
+false ends, including a cut back edge, is made a return before the exit block is
+made, but with `/removeEmptyBlocks` (the default, which Dafny keeps) Boogie
+prunes the infeasible edges again after passification, and the path no longer
+reaches the exit block.
+
+Which assertions share a split depends on the options (`ManualSplitFinder`,
+`Split.DoSplit`). By default one split holds the whole implementation.
+`/vcsSplitOnEveryAssert` (`--isolate-assertions`, or `{:isolate_assertions}`,
+which Dafny emits as `{:vcs_split_on_every_assert}`) gives each assertion a split
+of its own with only the paths to it, and gives the jump from each source
+`return`, or one marked `{:isolate}`, its own split for the ensures. The implicit
+return at the end of the body is not from the source, so its ensures share a
+split with every return that is not isolated. `{:isolate}`, `{:split_here}`,
+`{:focus}`, `{:start_checking_here}` and the cost-based splits of
+`/vcsMaxSplits` and `/vcsMaxKeepGoingSplits` give splits that each hold a subset
+of the assertions, on a subset of the paths.
+
+B3 checks one obligation at a time, and makes a definition available at a check
+only if its own state reveals it and native Boogie reveals it in every split that
+can hold the check:
+
+- Under split-on-every-assert, each check uses its own state. The ensures after a
+  return that Boogie does not isolate use their own state met with the meet over
+  every return.
+- With one split for the whole implementation, and every recorded state exactly
+  the one the pinned analysis stores (no join of differing states, no arm that
+  the infeasible-edge pass cuts, so no check that Boogie does not have), B3
+  replays the fold over the states of the checks other than the ensures and the
+  states at the returns. Merges of the same set are independent of order.
+- Otherwise B3 uses the meet over all of those states. Every split folds the
+  states of a subset of the assertions, each at least B3's state there, and a
+  merge reveals at least the meet of its arguments, so the fold reveals at least
+  the meet of B3's states, whatever the split. This is the bound for any
+  combination of the options above.
+
+The result is always met with the check's own state, so the rule only removes
+availability: a definition B3 uses at a check is available there natively, for
+every split that holds the check, and B3 adds no axiom and no assumption. B3 is
+weaker than native Boogie where the fold is a union of hiding states (after
+`hide *; reveal f; assert A; hide f;`, native Boogie proves `f`'s definition at a
+later assertion, and B3 does not), wherever it bounds instead of replaying, and
+where the ensures after the end of the body share a split with a return that
+Boogie isolates. Without `/removeEmptyBlocks` (not reachable from Dafny under
+B3, which rejects `--boogie`), B3 also folds the state at the end of each path
+that a literal false ends. The hidden option `--legacy-b3-check-visibility`
+restores the state at the check alone, for comparison and migration only.
 
 **Unbalanced scopes (P8 M3).** Two shapes have no native result to match. At a
 join of stacks of different heights, the pinned merge (`RevealedAnalysis.Merge`)
@@ -986,12 +1049,11 @@ reach a check after a hide). Native Boogie and B3 fail the same assertions in
 all 48 members.
 
 Visibility with native declaration pruning or infeasible-edge pruning disabled
-remains an explicit unsupported result. Native Boogie also shares availability
-across several assertions in a split. The correspondence here is to its
-per-assertion availability rule, with B3's existing lowering of assumptions,
-terms and control flow. Native split-specific declaration relevance after
-passification, and the union at joins wherever it is order-independent, remain
-follow-up work.
+remains an explicit unsupported result. The correspondence here is to native
+availability per split (see "Splits (issue 760)" above), with B3's existing
+lowering of assumptions, terms and control flow. Native split-specific declaration
+relevance after passification, and the union at joins wherever it is
+order-independent, remain follow-up work.
 
 ### Reasons and losses
 
@@ -1199,6 +1261,7 @@ natively verifies, never the reverse.
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
 | A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
+| A definition revealed by a hiding state at one assertion of a split | Used only at checks whose own state reveals it, where native Boogie's fold of hiding states makes it available to the whole split; not used at all where B3 bounds the fold instead of replaying it (see "Splits (issue 760)"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
 Two things make the slice say *unsupported*, never verified:
@@ -1364,6 +1427,17 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   constant edges, keep roots, joint triggers, and polymorphic instances, and interleave an
   unrestricted proof with a restricted counterexample. The Dafny lit regression checks
   opaque reveal, pop restoration, learned facts, and a reachable false assertion.
+  Splits (issue 760): every visibility control also checks that B3 proves no
+  obligation that native Boogie fails with its default split. Further controls
+  compare each obligation with native Boogie's default split and with isolated
+  assertions: a later state that reveals by default hides a definition from the
+  whole split, at an assertion and at the ensures after a return; folds of hiding
+  and of revealing states; a join, a split attribute and the split options, where B3
+  bounds the fold; paths a literal false or a cut back edge ends, with and without
+  `/removeEmptyBlocks`; split-on-every-assert by option and by attribute; and the
+  opt-out. `git-issues/git-issue-760.dfy` has the reviewed reproductions as negative
+  controls (they verify under `--legacy-b3-check-visibility`), vacuity controls and
+  positive controls, with the same failures natively and under B3.
 - the map controls listed under "Maps", and the controls listed under "Polymorphism"
   and "Lambdas";
 - lost assumptions and axioms are recorded with their place and reason;
@@ -1473,7 +1547,16 @@ met; a loop left with the body's final state; breaks, a goto's jumps, or the fal
 into its label left out of the join; and the roots of a join taken from one path. Those
 sixteen and four earlier mutations at the sites it touches (the else inheriting the
 then-branch's state or roots, the then-branch's roots lost, and an empty `if` skipping
-scopes) were run: all 20 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
+scopes) were run: all 20 are killed. Issue 760 adds twenty-four mutations
+(`visibility-split-*`): the split rule ignored, the check's own state dropped, each
+case of the merge changed, the ensures left out of the fold or folded without a checked
+ensures, a return, a literal false or a cut back edge left unrecorded, the cut ends
+always or never folded, `/removeEmptyBlocks`, the split options, the isolation option
+or attribute, or the split attributes ignored, every return or the end of the body
+treated as isolated, a source return treated as shared, and a fold replayed over
+inexact states or after a join of differing states. With the two earlier mutations at
+the call site it changes (pruning and infeasible-edge pruning bypassed), all 26 are
+killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the

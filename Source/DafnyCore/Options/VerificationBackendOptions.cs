@@ -32,14 +32,19 @@ public static class VerificationBackendOptions {
     ArgumentHelpName = "path"
   };
 
+  public static readonly Option<bool> LegacyB3CheckVisibility = new("--legacy-b3-check-visibility", () => false,
+    "Restore B3's definition visibility at each check alone, without native Boogie's sharing across a split, " +
+    "for comparison and migration only.") { IsHidden = true };
+
   static VerificationBackendOptions() {
     VerificationBackend.FromAmong(Native, B3);
     OptionRegistry.RegisterOption(VerificationBackend, OptionScope.Cli);
     OptionRegistry.RegisterOption(Worker, OptionScope.Cli);
     OptionRegistry.RegisterOption(Solver, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyB3CheckVisibility, OptionScope.Cli);
   }
 
-  public static Option[] All => [VerificationBackend, Worker, Solver];
+  public static Option[] All => [VerificationBackend, Worker, Solver, LegacyB3CheckVisibility];
 
   /// <summary>Whether these options select the B3 backend. Anything else verifies natively.</summary>
   public static bool SelectsB3(DafnyOptions options) => options.Get(VerificationBackend) == B3;
