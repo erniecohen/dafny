@@ -1925,13 +1925,18 @@ public class B3LoweringTests {
 
   /// <summary>
   /// Acceptance of P5 and P6: the postcondition is checked on every normal return, also at the end of the body when
-  /// control reaches it through a goto to a label there, or by leaving a loop through a break.
+  /// control reaches it through a goto to a label there (also when only the jump reaches it), or by leaving a loop
+  /// through a break (also a loop whose guard is the literal true, which only a break leaves).
   /// </summary>
   [Theory]
   [InlineData("if (*) { r := 0 - 1; goto A; } r := 1; A: assume true;", VerificationOutcome.Failed)]
   [InlineData("if (*) { r := 2; goto A; } r := 1; A: assume true;", VerificationOutcome.Verified)]
+  [InlineData("if (*) { r := 0 - 1; goto A; } return; A: assume true;", VerificationOutcome.Failed)]
+  [InlineData("if (*) { r := 2; goto A; } return; A: assume true;", VerificationOutcome.Verified)]
   [InlineData("while (*) { if (*) { r := 0 - 1; break; } }", VerificationOutcome.Failed)]
   [InlineData("while (*) { if (*) { r := 3; break; } }", VerificationOutcome.Verified)]
+  [InlineData("while (true) { if (*) { r := 0 - 1; break; } }", VerificationOutcome.Failed)]
+  [InlineData("while (true) { if (*) { r := 3; break; } }", VerificationOutcome.Verified)]
   public async Task APostconditionIsCheckedAtTheEndReachedByAJump(string body, VerificationOutcome expected) =>
     await Agree(LoopProgram(body), expected);
 
