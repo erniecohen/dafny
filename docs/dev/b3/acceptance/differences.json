@@ -210,6 +210,20 @@
     "reference": "docs/dev/b3/options.md#verification-and-evidence"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/GeneralNewtypeMemberCompile.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      }
+    ],
+    "explanation": "B3 reports a tool error for the assertions in TestBoolBool that use BoolBool.G, whose body converts a Bool to bool. Native verifies the program.",
+    "reference": "https://github.com/erniecohen/dafny/issues/747"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/GhostAutoInit.dfy",
     "differences": [
       {
@@ -651,6 +665,27 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-1185.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants, B3 halts on the let-such-that bound inside the var of function F, a tool error at the calls in Main. Native verifies the program.",
+    "reference": "https://github.com/erniecohen/dafny/issues/747"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-124-b3-casts.dfy",
     "differences": [
       {
@@ -782,6 +817,20 @@
     ],
     "explanation": "B3 rejects the verification settings in this RUN line before translation. B3 cannot be combined with --boogie.",
     "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-1514c.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      }
+    ],
+    "explanation": "With --standard-libraries, B3 reports a tool error for every implementation. Native verifies the program.",
+    "reference": "https://github.com/erniecohen/dafny/issues/747"
   },
   {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2384.dfy",
