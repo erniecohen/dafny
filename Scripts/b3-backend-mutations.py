@@ -71,19 +71,37 @@ M = [
   ('visibility-follows-infeasible-then', L, 'thenFalls = thenFalls && sourceGuard is not LiteralExpr { IsFalse: true };', ''),
   ('visibility-follows-infeasible-else', L, 'elseFalls = elseFalls && Expr.Not(sourceGuard) is not LiteralExpr { IsFalse: true };', ''),
   ('visibility-nonpruning-accepted', L, 'if (!prune) {', 'if (false && !prune) {'),
-  ('visibility-goto-accepted', L, 'if (jumpTargets.Count != 0) {', 'if (false && jumpTargets.Count != 0) {'),
-  ('visibility-loop-accepted', L, 'if (TracksVisibility) {\n        throw new UnsupportedException("the implementation combines hide/reveal with a loop");',
-   'if (false) {\n        throw new UnsupportedException("the implementation combines hide/reveal with a loop");'),
   ('visibility-else-inherits-then', L, 'revealScopes = incomingScopes;', ''),
   ('visibility-else-inherits-then-roots', L, 'visibilityRoots = incomingRoots;', ''),
   ('visibility-target-loses-prefix-roots', L, 'TargetRoots = visibilityRoots;', ''),
   ('visibility-join-loses-then-roots', L, 'if (thenFalls) { visibilityRoots = elseFalls ? thenRoots.Union(visibilityRoots) : thenRoots; }', ''),
   ('visibility-uses-suffix-roots', L, 'available?.Contains(axiom) ?? dependencies.AvailableWithoutHiding(axiom, used)',
    'dependencies.AvailableWithoutHiding(axiom, used)'),
-  ('visibility-then-state-discarded', L, 'if (thenFalls) { revealScopes = thenScopes; }', ''),
-  ('visibility-join-ignored', L, 'if (TracksVisibility && thenFalls && elseFalls &&', 'if (false && TracksVisibility && thenFalls && elseFalls &&'),
-  ('visibility-join-ignores-outer-scopes', L, '!thenScopes.Zip(revealScopes).All(pair => pair.First.SameAs(pair.Second))',
-   '!thenScopes.Peek().SameAs(revealScopes.Peek())'),
+  # P8 M2: joins of differing visibility, loops and gotos.
+  ('visibility-then-state-discarded', L, 'if (thenFalls) { revealScopes = elseFalls ? Join(thenScopes, revealScopes) : thenScopes; }', ''),
+  ('visibility-join-takes-then', L, 'revealScopes = elseFalls ? Join(thenScopes, revealScopes) : thenScopes;', 'revealScopes = thenScopes;'),
+  ('visibility-join-untracked', L, 'if (!TracksVisibility) { return first; }', 'return first;'),
+  ('visibility-meet-reveal-union', H, 'new B3Availability(true, Exceptions.Union(other.Exceptions))',
+   'new B3Availability(true, Exceptions.Intersect(other.Exceptions))'),
+  ('visibility-meet-hide-union', H, 'new B3Availability(false, Exceptions.Intersect(other.Exceptions))',
+   'new B3Availability(false, Exceptions.Union(other.Exceptions))'),
+  ('visibility-meet-takes-revealing-first', H, '(true, false) => new B3Availability(false, other.Exceptions.Except(Exceptions))',
+   '(true, false) => this'),
+  ('visibility-meet-takes-revealing-second', H, '(false, true) => new B3Availability(false, Exceptions.Except(other.Exceptions))',
+   '(false, true) => other'),
+  ('visibility-meet-depth-mismatch-accepted', H, 'if (left.Count != right.Count) { return null; }',
+   'if (left.Count != right.Count) { return first; }'),
+  ('visibility-meet-compares-top-only', H, 'if (left.Zip(right).All(pair => pair.First.SameAs(pair.Second))) { return first; }',
+   'if (left[^1].SameAs(right[^1])) { return first; }'),
+  ('visibility-meet-top-only', H, '(stack, pair) => stack.Push(pair.First.Meet(pair.Second))',
+   '(stack, pair) => stack.Push(stack.Count() == left.Count - 1 ? pair.First.Meet(pair.Second) : pair.First)'),
+  ('visibility-loop-exit-from-body-end', L, 'if (loop.Guard is not LiteralExpr { IsTrue: true }) { exits.Add(head); }',
+   'if (loop.Guard is not LiteralExpr { IsTrue: true }) { exits.Add(Visibility); }'),
+  ('visibility-loop-breaks-ignored', L, '          innermost.Exits.Add(Visibility);\n', ''),
+  ('visibility-goto-exits-ignored', L, '        region.Exits.Add(Visibility);\n', ''),
+  ('visibility-goto-fallthrough-ignored', L, '          if (falls) { arriving.Add(Visibility); }\n', ''),
+  ('visibility-join-keeps-last-roots', L, '      visibilityRoots = incoming.Skip(1).Aggregate(incoming[0].Roots, (roots, path) => roots.Union(path.Roots));\n', ''),
+  ('visibility-join-drops-later-roots', L, '(roots, path) => roots.Union(path.Roots)', '(roots, path) => roots'),
   ('visibility-empty-branch-skips-scopes', L, 'if (!TracksVisibility && ifCmd.ElseIf == null', 'if (ifCmd.ElseIf == null'),
   ('visibility-root-pop-accepted', L, 'throw new UnsupportedException("the implementation pops the root hide/reveal scope");', 'break;'),
   ('visibility-push-ignored', L, 'revealScopes = revealScopes.Push(revealScopes.Peek());', ''),
@@ -197,7 +215,6 @@ M = [
   ('reverse-cast-added', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
    '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
    '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
-  ('carrier-map-modeled', L, '      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }', '      if (true || Expand(type) is not MapType map) { return null; }'),
   # M5: lambdas lifted to functions of their captures.
   ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
   ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"',
@@ -410,10 +427,6 @@ CAST_MUTATIONS = [
    '          if (Expand(ground).IsReal) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
   ('cast-bv-collapsed', L, '          DeclareCasts(Sort(ground)!);\n          return CarrierSort;',
    '          if (Expand(ground).IsBv) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
-  ('cast-real-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
-   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsReal) {'),
-  ('cast-bv-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
-   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsBv) {'),
   ('cast-reverse-added-at-real', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
    '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
    '          if (sort == "real") { typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))"); }'),
@@ -435,9 +448,29 @@ M += CAST_MUTATIONS
 # the structural control of the lowered text last.
 CAST_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in (
   'AnInstanceAtRealOrABitVectorHasNoReverseCast', 'NothingBeyondTheCarrierCasts', 'CarrierCastsAtRealAndBitVectors',
-  'ARealTypeVariableInAMapIsUnsupported', 'ABitVectorTypeVariableInAMapIsUnsupported',
-  'AMapOverATypeVariableAtABitVectorIsUnsupported',
+  'NothingBeyondTheMapsAtNativeTypeVariablesHolds', 'MapsAtNativeTypeVariables',
   'CarrierCastsAreDeclaredPerSortWithTheLeftInverseOnly')]
+# P7 M4: maps over a type variable at a native type, read and written through the map sort's carrier view.
+MAP_MUTATIONS = [
+  ('map-select-definition-dropped', L,
+   '$"({read} == {Cast($"{view.Select}({m}, {encoded})", view.Result, map.Result)!}))");', '"(true))");'),
+  ('map-store-definition-dropped', L,
+   '$"({written} == {view.Store}({m}, {encoded}, {Cast(v, map.Result, view.Result)!})))");', '"(true))");'),
+  ('map-view-read-back-unguarded', L, 'var readBackLaw = native == null ?', 'var readBackLaw = true ?'),
+  ('map-view-read-other-dropped', L, 'for (var n = 0; n < indexes.Count; n++) {\n        typeDeclarations.Add($"axiom (forall {m}: {sort}',
+   'for (var n = 0; !select.Contains("selectU") && n < indexes.Count; n++) {\n        typeDeclarations.Add($"axiom (forall {m}: {sort}'),
+  ('map-view-index-uncast', L, '            var target = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;',
+   '            var target = i <= map.Indexes.Count ? component : view.Result;'),
+  ('map-at-native-unsupported', L, '          if (!components.Contains(Symbols.CarrierSort)) {',
+   '          if (components.Contains(Symbols.CarrierSort)) { return Fail("a map at a native type variable"); }\n          if (true) {'),
+  ('map-lambda-view-unused', L, 'if (Components(origin.Type) is { } components && components.Contains(Symbols.CarrierSort)) {',
+   'if (Components(origin.Type) is { } components && false) {'),
+]
+M += MAP_MUTATIONS
+# The semantic controls first, the structural control of the lowered text last.
+MAP_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in (
+  'NothingBeyondTheMapsAtNativeTypeVariablesHolds', 'MapsAtNativeTypeVariables',
+  'ALambdaAtANativeTypeVariableReadsTheCarrierView', 'AMapAtANativeTypeVariableHasACarrierView')]
 BITVECTOR_MUTATIONS = [
   ('bv-sort-missing', L, '      if (expanded is { IsBv: true, BvBits: > 0 } bv) { return B3BitVectors.Sort(bv.BvBits); }\n', ''),
   ('bv-sort-zero-admitted', L, 'if (expanded is { IsBv: true, BvBits: > 0 } bv)', 'if (expanded is { IsBv: true } bv)'),
@@ -822,6 +855,8 @@ def main():
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
     if name.startswith('cast-'):
       suites = CAST_TESTS
+    if name.startswith('map-'):
+      suites = MAP_TESTS
     if name == 'identity-any-axiom':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
@@ -845,7 +880,7 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-')) or name.startswith('bv-') and relative in (L, V)
+      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
       if not build(suites, driver_only=driver_only):
