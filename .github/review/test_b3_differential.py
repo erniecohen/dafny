@@ -95,6 +95,59 @@ class DifferentialTests(unittest.TestCase):
         self.assertEqual(differential.audit([cancelled], matching, ids)[1], ['tool.dfy: ' + differential.TOOL_ERROR])
         self.assertEqual(self.report_exit([cancelled], matching, ids), 1)
 
+    def test_deadline_entry_excuses_only_b3_at_the_cap(self):
+        capped = {'class': differential.INCONCLUSIVE, 'details': ['B3: process deadline'],
+                  'error': differential.DEADLINE_ERROR, 'timed_out': ['b3'], 'b3_seconds': 900.4}
+        finished = {'class': differential.AGREE_PROVED, 'details': []}
+        record = {'id': 'slow.dfy', 'class': differential.INCONCLUSIVE, 'variants': [finished, capped]}
+        ids = {'slow.dfy'}
+        row = {'program': 'slow.dfy', 'explanation': 'fixture', 'reference': 'docs/dev/b3/acceptance/deadlines.json',
+               'differences': differential.observed_differences(record)}
+        ledger = {'slow.dfy': row}
+        entry = {'program': 'slow.dfy', 'variant': 2, 'reason': differential.DEADLINE_REASON}
+        deadlines = {('slow.dfy', 2): entry}
+        interrupted = 'slow.dfy: ' + differential.DEADLINE_ERROR
+        self.assertEqual(differential.audit([record], ledger, ids)[1], [interrupted])
+        self.assertEqual(differential.audit([record], ledger, ids, deadlines), ([], []))
+        # The entry excuses only the interruption: the difference still needs its ledger row.
+        self.assertEqual(differential.audit([record], {}, ids, deadlines)[1], ['unexplained difference: slow.dfy'])
+        # The excuse is per invocation, and only for B3 alone at the default cap.
+        other = {('slow.dfy', 1): entry | {'variant': 1}}
+        self.assertEqual(differential.audit([record], ledger, ids, other)[1],
+                         ['stale deadline entry: slow.dfy variant 1', interrupted])
+        for change in ({'timed_out': ['native']}, {'timed_out': ['native', 'b3']}, {'b3_seconds': 120.2}):
+            early = record | {'variants': [finished, capped | change]}
+            self.assertEqual(differential.audit([early], ledger, ids, deadlines)[1],
+                             ['stale deadline entry: slow.dfy variant 2', interrupted])
+        # A listed invocation that finishes is scored normally, and its entry is stale.
+        done = record | {'class': differential.AGREE_PROVED, 'variants': [finished, finished]}
+        self.assertEqual(differential.audit([done], {}, ids, deadlines)[1], ['stale deadline entry: slow.dfy variant 2'])
+        self.assertEqual(differential.audit([record], ledger, ids, {('slow.dfy', 3): entry | {'variant': 3}})[1],
+                         ['stale deadline entry: slow.dfy variant 3', interrupted])
+        self.assertEqual(differential.audit([], {}, set(), deadlines)[1],
+                         ['stale deadline entry (program removed): slow.dfy variant 2'])
+        # A wrong verdict is never excused, even in a listed invocation.
+        alarm = record | {'variants': [finished, capped | {'class': differential.ONLY, 'details': ['M (correctness)']}]}
+        self.assertEqual(len(differential.audit([alarm], ledger, ids, deadlines)[0]), 1)
+        self.assertEqual(self.report_exit([record], ledger, ids), 1)
+        with tempfile.TemporaryDirectory() as output, redirect_stdout(io.StringIO()):
+            self.assertEqual(differential.report(Path(output), [record], ledger, ids, 1, deadlines), 0)
+        # Records written before the timing fields existed carry the full process evidence.
+        legacy = {key: value for key, value in capped.items() if key not in ('timed_out', 'b3_seconds')}
+        legacy |= {'native': {'exit': 0}, 'b3': {'exit': 'timeout', 'process': {'elapsed_seconds': 901.0}}}
+        self.assertTrue(differential.b3_exceeded_deadline(legacy))
+        self.assertFalse(differential.b3_exceeded_deadline(legacy | {'b3': {'exit': 'timeout', 'process': {}}}))
+        with tempfile.TemporaryDirectory() as output:
+            path = Path(output, 'deadlines.json')
+            for rows, message in (([entry | {'reason': 'slow'}], 'needs a variant and the reason'),
+                                  ([entry | {'variant': 0}], 'needs a variant and the reason'),
+                                  ([entry, entry], 'duplicate deadline entry')):
+                path.write_text(json.dumps(rows))
+                with self.assertRaisesRegex(ValueError, message):
+                    differential.load_deadlines(path)
+            path.write_text(json.dumps([entry]))
+            self.assertEqual(differential.load_deadlines(path), deadlines)
+
     def test_one_b3_only_implementation_fails_a_mixed_program(self):
         native = result('Errors', 4, 'input.dfy(1,15): Error: assertion might not hold')
         b3 = result('Verified', 4, 'input.dfy(8,15): Error: assertion might not hold')

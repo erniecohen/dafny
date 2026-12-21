@@ -25,6 +25,7 @@ ROOT = Path(acceptance.ROOT)
 DRIVER = ROOT / 'Binaries/net10.0/Dafny.dll'
 WORKER = ROOT / 'Source/DafnyB3.Worker/bin/Release/net10.0/DafnyB3.Worker.dll'
 LEDGER = ROOT / 'docs/dev/b3/acceptance/differences.json'
+DEADLINES = ROOT / 'docs/dev/b3/acceptance/deadlines.json'
 LIT = ROOT / 'Source/IntegrationTests/TestFiles/LitTests/LitTest'
 STD = ROOT / 'Source/DafnyStandardLibraries/src/Std'
 TARGETS = ('notarget', 'cs', 'java', 'js', 'go', 'py')
@@ -39,6 +40,10 @@ DIFFERENCES = (UNSUPPORTED, INCONCLUSIVE, LOST, ONLY)
 ISSUE_URL = r'https://github\.com/erniecohen/dafny/issues/[1-9][0-9]*'
 TOOL_ERROR = 'B3 reported a tool error or cancellation'
 TOOL_ERROR_DETAIL = 'B3: ToolError'
+DEADLINE_ERROR = 'the outer process deadline interrupted verification'
+# A reviewed invocation that B3 cannot finish within the default process cap.
+DEADLINE_SECONDS = 900
+DEADLINE_REASON = f'B3 exceeds {DEADLINE_SECONDS} s'
 GROUPS = ('lit', 'soundness', 'stdlib', 'b3', 'acceptance')
 DEFAULTS = ['--allow-warnings', '--cores:2', '--verification-time-limit:120']
 LIT_DEFAULTS = [
@@ -508,8 +513,10 @@ def run_program(runner, program):
             item['native'] = native = run_backend(runner, case, 'native')
             item['b3'] = b3 = run_backend(runner, case, 'b3')
             item['class'], item['details'] = classify(native, b3, owner_of)
-            if native['exit'] == 'timeout' or b3['exit'] == 'timeout':
-                item['error'] = 'the outer process deadline interrupted verification'
+            item['timed_out'] = [side for side, run in (('native', native), ('b3', b3)) if run['exit'] == 'timeout']
+            item['b3_seconds'] = b3.get('process', {}).get('elapsed_seconds')
+            if item['timed_out']:
+                item['error'] = DEADLINE_ERROR
             elif set(item['details']).intersection(('B3: ToolError', 'B3: Cancelled')):
                 item['error'] = TOOL_ERROR
         except (OSError, ValueError) as error:
@@ -555,16 +562,49 @@ def reviewed_success(record, ledger):
     return bool(row and row['differences'] == observed_differences(record))
 
 
-def audit(records, ledger, program_ids):
+def load_deadlines(path):
+    rows = {}
+    for row in json.loads(path.read_text(encoding='utf-8')):
+        key = (row['program'], row['variant'])
+        if key in rows:
+            raise ValueError(f'duplicate deadline entry: {key[0]} variant {key[1]}')
+        if not isinstance(row['variant'], int) or row['variant'] < 1 or row['reason'] != DEADLINE_REASON:
+            raise ValueError(f'deadline entry needs a variant and the reason {DEADLINE_REASON!r}: {key[0]}')
+        rows[key] = row
+    return rows
+
+
+def b3_exceeded_deadline(item):
+    """Whether B3 alone was interrupted, at no less than the default process cap."""
+    if item.get('error') != DEADLINE_ERROR:
+        return False
+    sides = item.get('timed_out')
+    seconds = item.get('b3_seconds')
+    if sides is None:
+        # Records written before these fields existed.
+        sides = [side for side in ('native', 'b3') if item.get(side, {}).get('exit') == 'timeout']
+        seconds = item.get('b3', {}).get('process', {}).get('elapsed_seconds')
+    return sides == ['b3'] and seconds is not None and seconds >= DEADLINE_SECONDS
+
+
+def audit(records, ledger, program_ids, deadlines=None):
+    deadlines = deadlines or {}
     errors = [f'stale ledger row (program removed): {key}' for key in sorted(ledger.keys() - program_ids)]
+    errors += [f'stale deadline entry (program removed): {name} variant {variant}'
+               for name, variant in sorted(deadlines) if name not in program_ids]
     alarms = []
     for record in records:
         name = record['id']
         reviewed = reviewed_success(record, ledger)
+        listed = {variant for program, variant in deadlines if program == name}
+        errors += [f'stale deadline entry: {name} variant {variant}' for variant in sorted(listed)
+                   if variant > len(record['variants']) or not b3_exceeded_deadline(record['variants'][variant - 1])]
         # A B3 tool error is a defect of the backend. A row may record it only
-        # with a fork issue, and only while the evidence matches exactly.
-        failures = [item['error'] for item in record['variants'] if 'error' in item
-                    and not (reviewed and item['error'] == TOOL_ERROR and item['details'] == [TOOL_ERROR_DETAIL])]
+        # with a fork issue, and only while the evidence matches exactly. A
+        # reviewed deadline entry excuses only B3's own interruption at the cap.
+        failures = [item['error'] for i, item in enumerate(record['variants'], 1) if 'error' in item
+                    and not (reviewed and item['error'] == TOOL_ERROR and item['details'] == [TOOL_ERROR_DETAIL])
+                    and not (i in listed and b3_exceeded_deadline(item))]
         if failures:
             errors.extend(f'{name}: {failure}' for failure in failures)
         if not reviewed:
@@ -596,6 +636,8 @@ def main(argv=None):
     parser.add_argument('--worker', default=str(WORKER))
     parser.add_argument('--solver', default=os.environ.get('Z3') or str(ROOT / acceptance.SOLVER))
     parser.add_argument('--ledger', type=Path, default=LEDGER)
+    parser.add_argument('--deadlines', type=Path, default=DEADLINES,
+                        help='reviewed invocations that B3 cannot finish within the default process cap')
     parser.add_argument('--output', type=Path, required=True, help='write private JSON evidence to this directory')
     parser.add_argument('--group', choices=GROUPS, action='append')
     parser.add_argument('--select', action='append', metavar='GLOB', help='select repository-relative program ids')
@@ -628,6 +670,7 @@ def main(argv=None):
         return 0
 
     ledger = load_ledger(args.ledger)
+    deadlines = load_deadlines(args.deadlines)
     if args.rescore:
         expected = {program['id']: program for program in selected}
         records = []
@@ -644,7 +687,7 @@ def main(argv=None):
                     parser.error(f'rescore invocation changed: {name}')
             seen.add(name)
             records.append(record)
-        return report(args.output, records, ledger, programs.keys(), len(selected))
+        return report(args.output, records, ledger, programs.keys(), len(selected), deadlines)
 
     solver_version = subprocess.check_output([args.solver, '--version'], text=True).strip()
     if not re.match(r'^Z3 version 5\.1\.0(?:\b|$)', solver_version):
@@ -683,7 +726,7 @@ def main(argv=None):
                               'variants': [{'error': str(error)}]}
                 stream.write(json.dumps(record) + '\n')
                 records.append(record | {'variants': [
-                    {key: value for key, value in variant.items() if key in ('class', 'details', 'error')}
+                    {key: value for key, value in variant.items() if key in ('class', 'details', 'error', 'timed_out', 'b3_seconds')}
                     for variant in record['variants']
                 ]})
                 stop |= bool(args.stop_on_alarm and record['class'] == ONLY and not reviewed_success(record, ledger))
@@ -692,17 +735,21 @@ def main(argv=None):
                 for _ in done:
                     if (program := next(queue, None)) is not None:
                         pending[pool.submit(run_program, runner, program)] = program
-    return report(args.output, records, ledger, programs.keys(), len(selected))
+    return report(args.output, records, ledger, programs.keys(), len(selected), deadlines)
 
 
-def report(output, records, ledger, program_ids, selected):
+def report(output, records, ledger, program_ids, selected, deadlines=None):
     records.sort(key=lambda record: record['id'])
-    alarms, errors = audit(records, ledger, program_ids)
+    alarms, errors = audit(records, ledger, program_ids, deadlines)
+    exceeded = [{'program': record['id'], 'variant': i} for record in records
+                for i, item in enumerate(record['variants'], 1)
+                if (record['id'], i) in (deadlines or {}) and b3_exceeded_deadline(item)]
     counts = {cls: sum(record['class'] == cls for record in records) for cls in CLASSES}
     reviewed = [{'program': record['id'], 'reference': ledger[record['id']]['reference'],
                  'differences': [d for d in observed_differences(record) if d['class'] == ONLY]}
                 for record in records if record['class'] == ONLY and reviewed_success(record, ledger)]
     summary = {'B3-only successes': alarms, 'reviewed B3-only successes': reviewed,
+               f'reviewed invocations where {DEADLINE_REASON}': exceeded,
                'counts': counts, 'selected': selected, 'completed': len(records),
                'unclassified': sum(r['class'] is None for r in records), 'errors': errors}
     (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')

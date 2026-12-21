@@ -73,9 +73,24 @@ An unreviewed B3-only success fails the run. `--stop-on-alarm` ends scheduling
 after such a success and retains the results of programs already in flight.
 Infrastructure failures fail independently of the ledger. A B3 tool error is
 a backend defect. It fails the run unless a row with a fork issue URL matches
-its invocations and details exactly. A cancellation or an interrupted process
-always fails the run. The current ledger
-covers reviewed sample differences. Full corpus coverage is pending.
+its invocations and details exactly. A cancellation always fails the run, and
+so does an interrupted process, except as the next section allows. The current
+ledger covers reviewed sample differences. Full corpus coverage is pending.
+
+## Process cap
+
+`--case-timeout` defaults to 900 seconds. Some invocations need more than that
+under B3. [`deadlines.json`](deadlines.json) lists them, one row per program and
+invocation number, each with the reason `B3 exceeds 900 s`. A listed invocation
+is excused from the interruption error only when B3 alone reached the cap, after
+at least 900 seconds. An interruption of native, an earlier cap, or an
+interruption of an unlisted invocation still fails the run. The entry excuses
+nothing else. The invocation's difference still needs its ledger row, and a
+B3-only success in it still fails the run. If a listed invocation finishes, it
+is scored normally, and its entry fails the run as stale. So does an entry for
+an invocation that does not exist, or for a program that is no longer in the
+corpus. `--deadlines` selects another list. The summary names the excused
+invocations.
 
 `programs.jsonl` is written as programs finish and includes the logs that
 support each classification. `summary.json` gives the counts and errors.
