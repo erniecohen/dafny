@@ -42,6 +42,20 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/comp/ExternDafnyString.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native verifies Main. B3 returns solver unknown for the string slice bounds in the loop and after it.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/AsIs-UnusedTypeParameters.dfy",
     "differences": [
       {
@@ -1092,6 +1106,106 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-922.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-only success",
+        "details": [
+          "FOO.KK (well-formedness)",
+          "FOO.M (correctness)"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-only success",
+        "details": [
+          "FOO.KK (well-formedness)",
+          "FOO.M (correctness)"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants, B3 verifies the nonempty-sequence subset checks for D([]) in FOO.KK and FOO.M, which native rejects. Both backends reject the separate constructor call in FOO'.M.",
+    "reference": "https://github.com/erniecohen/dafny/issues/744"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-966.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native verifies the assertions in Test1 and Tesst4. B3 returns solver unknown for the assertions in both resolver variants.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-241-cache-background.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --isolate-assertions"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --boogie, --isolate-assertions"
+        ]
+      }
+    ],
+    "explanation": "B3 rejects the requested verification settings before translation. B3 cannot be combined with --boogie, --isolate-assertions. B3 cannot be combined with --isolate-assertions.",
+    "reference": "docs/dev/b3/options.md#verification-and-evidence"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-241.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for the false postcondition of B.Wrong. Native reports a verification error at that postcondition.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-363.dfy",
+    "differences": [
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 4,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "The positive function-value variants agree. Native reports verification errors for the invalid identity, constant, handle and vacuity controls, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-39.dfy",
     "differences": [
       {
@@ -1110,6 +1224,195 @@
       }
     ],
     "explanation": "B3 returns solver unknown for checks of the static-call receiver in the negative regressions. Native rejects the checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-88-runtime.dfy",
+    "differences": [
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 4,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "The refinement variants of the runtime test agree. In both resolver variants of the false control, native reports the failing assertion in Control.FalseControl, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/hofs/Lambda.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants, native reports the invalid assertion about the precondition of f9 in M, where B3 returns solver unknown. The other implementations agree.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/logger/CSVLogger.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the invalid split assertion in ExampleWithSplits, where B3 returns solver unknown. The other implementations agree.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/proof-obligation-desc/array-init-empty.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the nonempty array allocation without an initializer, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/proof-obligation-desc/char-underflow-unicode.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the possible char subtraction underflow, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/proof-obligation-desc/concurrent-frame-empty.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the nonempty reads and modifies clauses of the {:concurrent} declarations, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/proof-obligation-desc/conversion-fit.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the conversion that might not fit in bv8, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/proof-obligation-desc/distinct-lhs.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the three simultaneous assignments whose left-hand sides may alias with different values, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/proof-obligation-desc/for-range-bounds-valid.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the for-loop range whose lower bound may exceed its upper bound, where B3 returns solver unknown.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/proof-obligation-desc/yield-ensures.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the yield-ensures violations of Repeat0 and Repeat1, where B3 returns solver unknown. Their Valid well-formedness checks agree.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/traits/TraitUsingParentMembers.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "Native reports the array update outside the modifies clause in P1.N0, where B3 returns solver unknown. The other implementations agree.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/triggers/induction-triggers.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants, native reports the postconditions that need induction in NoInduction, NoTriggers and NoWarning3, where B3 returns solver unknown. The other implementations agree.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   }
 ]

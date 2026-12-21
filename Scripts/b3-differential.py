@@ -35,7 +35,10 @@ INCONCLUSIVE = 'B3-inconclusive'
 LOST = 'B3 lost a proof'
 ONLY = 'B3-only success'
 CLASSES = (ONLY, AGREE_PROVED, AGREE_FAILED, UNSUPPORTED, INCONCLUSIVE, LOST)
-DIFFERENCES = (UNSUPPORTED, INCONCLUSIVE, LOST)
+DIFFERENCES = (UNSUPPORTED, INCONCLUSIVE, LOST, ONLY)
+ISSUE_URL = r'https://github\.com/erniecohen/dafny/issues/[1-9][0-9]*'
+TOOL_ERROR = 'B3 reported a tool error or cancellation'
+TOOL_ERROR_DETAIL = 'B3: ToolError'
 GROUPS = ('lit', 'soundness', 'stdlib', 'b3', 'acceptance')
 DEFAULTS = ['--allow-warnings', '--cores:2', '--verification-time-limit:120']
 LIT_DEFAULTS = [
@@ -55,7 +58,7 @@ OUTPUT_VALUE = {
 }
 OUTPUT_FLAG = {
     '--compile-verbose', '--spill-translation', '--optimize-erasable-datatype-wrapper',
-    '--add-compile-suffix', '--json-diagnostics', '--json-output',
+    '--add-compile-suffix', '--compile-suffix', '--json-diagnostics', '--json-output',
     '--include-runtime', '--include-test-runner',
 }
 OWNED_VALUE = {
@@ -508,7 +511,7 @@ def run_program(runner, program):
             if native['exit'] == 'timeout' or b3['exit'] == 'timeout':
                 item['error'] = 'the outer process deadline interrupted verification'
             elif set(item['details']).intersection(('B3: ToolError', 'B3: Cancelled')):
-                item['error'] = 'B3 reported a tool error or cancellation'
+                item['error'] = TOOL_ERROR
         except (OSError, ValueError) as error:
             item['error'] = str(error)
         variants.append(item)
@@ -535,8 +538,21 @@ def load_ledger(path):
             raise ValueError(f'ledger row needs an explanation and reference: {name}')
         if not row['differences'] or any(d['class'] not in DIFFERENCES for d in row['differences']):
             raise ValueError(f'invalid ledger differences: {name}')
+        if any(d['class'] == ONLY for d in row['differences']):
+            if not re.fullmatch(ISSUE_URL, row['reference']):
+                raise ValueError(f'B3-only success needs a fork issue URL: {name}')
+            if any(not d.get('details') for d in row['differences'] if d['class'] == ONLY):
+                raise ValueError(f'B3-only success needs exact evidence: {name}')
+        if any(TOOL_ERROR_DETAIL in d['details'] for d in row['differences']):
+            if not re.fullmatch(ISSUE_URL, row['reference']):
+                raise ValueError(f'B3 tool error needs a fork issue URL: {name}')
         rows[name] = row
     return rows
+
+
+def reviewed_success(record, ledger):
+    row = ledger.get(record['id'])
+    return bool(row and row['differences'] == observed_differences(record))
 
 
 def audit(records, ledger, program_ids):
@@ -544,15 +560,20 @@ def audit(records, ledger, program_ids):
     alarms = []
     for record in records:
         name = record['id']
-        failures = [item['error'] for item in record['variants'] if 'error' in item]
+        reviewed = reviewed_success(record, ledger)
+        # A B3 tool error is a defect of the backend. A row may record it only
+        # with a fork issue, and only while the evidence matches exactly.
+        failures = [item['error'] for item in record['variants'] if 'error' in item
+                    and not (reviewed and item['error'] == TOOL_ERROR and item['details'] == [TOOL_ERROR_DETAIL])]
         if failures:
             errors.extend(f'{name}: {failure}' for failure in failures)
-        for i, item in enumerate(record['variants'], 1):
-            if item.get('class') == ONLY:
-                alarms.append({'program': name, 'variant': i, 'details': item['details']})
+        if not reviewed:
+            for i, item in enumerate(record['variants'], 1):
+                if item.get('class') == ONLY:
+                    alarms.append({'program': name, 'variant': i, 'details': item['details']})
         row = ledger.get(name)
         differences = observed_differences(record)
-        if row is None and differences:
+        if row is None and any(d['class'] != ONLY for d in differences):
             errors.append(f'unexplained difference: {name}')
         elif row is not None and row['differences'] != differences:
             errors.append(f'stale ledger row: {name}')
@@ -582,7 +603,7 @@ def main(argv=None):
     parser.add_argument('--limit', type=int)
     parser.add_argument('-j', '--jobs', type=int, choices=(1, 2, 3), default=2)
     parser.add_argument('--case-timeout', type=int, default=900)
-    parser.add_argument('--stop-on-alarm', action='store_true', help='stop scheduling after the first B3-only success')
+    parser.add_argument('--stop-on-alarm', action='store_true', help='stop scheduling after the first unreviewed B3-only success')
     parser.add_argument('--list', action='store_true', help='only write the selected corpus and exclusions')
     parser.add_argument('--measure', action='store_true', help='observe solver traffic and B3 worker requests')
     parser.add_argument('--rescore', type=Path, help='check the ledger against an existing programs.jsonl')
@@ -665,7 +686,7 @@ def main(argv=None):
                     {key: value for key, value in variant.items() if key in ('class', 'details', 'error')}
                     for variant in record['variants']
                 ]})
-                stop |= bool(args.stop_on_alarm and record['class'] == ONLY)
+                stop |= bool(args.stop_on_alarm and record['class'] == ONLY and not reviewed_success(record, ledger))
             stream.flush()
             if not stop and not args.cancel.is_set():
                 for _ in done:
@@ -678,7 +699,11 @@ def report(output, records, ledger, program_ids, selected):
     records.sort(key=lambda record: record['id'])
     alarms, errors = audit(records, ledger, program_ids)
     counts = {cls: sum(record['class'] == cls for record in records) for cls in CLASSES}
-    summary = {'B3-only successes': alarms, 'counts': counts, 'selected': selected, 'completed': len(records),
+    reviewed = [{'program': record['id'], 'reference': ledger[record['id']]['reference'],
+                 'differences': [d for d in observed_differences(record) if d['class'] == ONLY]}
+                for record in records if record['class'] == ONLY and reviewed_success(record, ledger)]
+    summary = {'B3-only successes': alarms, 'reviewed B3-only successes': reviewed,
+               'counts': counts, 'selected': selected, 'completed': len(records),
                'unclassified': sum(r['class'] is None for r in records), 'errors': errors}
     (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
     print(json.dumps({**summary, 'errors': len(errors)}, indent=2))

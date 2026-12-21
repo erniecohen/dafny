@@ -65,13 +65,17 @@ preserves every invocation.
 The [ledger](differences.json) has one row per differing program. Each row
 records the differing invocation numbers, classes, comparison details, an
 explanation, and a reference. It is checked exactly for the selected programs.
-A sample stopped on the B3-only success in `git-issue-922.dfy`. The current
-ledger records reviewed differences from completed sample comparisons. Full
-corpus coverage is pending.
 A removed program, missing row, changed difference or resolved difference
-fails the runner. Infrastructure failures and B3-only successes fail
-independently of the ledger. `--stop-on-alarm` records the current programs and
-ends scheduling when a B3-only success is found.
+fails the runner. A reviewed B3-only success must include a fork issue URL and
+exactly match the observed variants and details. It remains visible in the
+class counts and appears under `reviewed B3-only successes` in the summary.
+An unreviewed B3-only success fails the run. `--stop-on-alarm` ends scheduling
+after such a success and retains the results of programs already in flight.
+Infrastructure failures fail independently of the ledger. A B3 tool error is
+a backend defect. It fails the run unless a row with a fork issue URL matches
+its invocations and details exactly. A cancellation or an interrupted process
+always fails the run. The current ledger
+covers reviewed sample differences. Full corpus coverage is pending.
 
 `programs.jsonl` is written as programs finish and includes the logs that
 support each classification. `summary.json` gives the counts and errors.

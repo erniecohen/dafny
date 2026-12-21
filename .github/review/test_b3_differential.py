@@ -32,7 +32,7 @@ class DifferentialTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as output, redirect_stdout(io.StringIO()):
             return differential.report(Path(output), records, ledger, ids, len(records))
 
-    def test_injected_b3_only_success_cannot_be_baselined(self):
+    def test_b3_only_success_requires_exact_reviewed_row(self):
         native = result('Errors', 4, 'counterexample.dfy(1,15): Error: assertion might not hold')
         fake_worker_result = result('Verified', 0)
         cls, details = differential.classify(native, fake_worker_result, None)
@@ -42,12 +42,58 @@ class DifferentialTests(unittest.TestCase):
         self.assertEqual([alarm['program'] for alarm in alarms], ['counterexample.dfy'])
         self.assertEqual(errors, [])
         self.assertEqual(self.report_exit([record], {}, {'counterexample.dfy'}), 1)
+        row = {'program': 'counterexample.dfy', 'explanation': 'fixture',
+               'reference': 'https://github.com/erniecohen/dafny/issues/744',
+               'differences': differential.observed_differences(record)}
         with tempfile.TemporaryDirectory() as output:
             path = Path(output, 'ledger.json')
-            path.write_text(json.dumps([{'program': 'counterexample.dfy', 'explanation': 'fixture',
-                                        'reference': '#127', 'differences': record['variants']}]))
-            with self.assertRaisesRegex(ValueError, 'invalid ledger differences'):
+            path.write_text(json.dumps([row | {'reference': '#744'}]))
+            with self.assertRaisesRegex(ValueError, 'needs a fork issue URL'):
                 differential.load_ledger(path)
+            path.write_text(json.dumps([row]))
+            ledger = differential.load_ledger(path)
+        ids = {'counterexample.dfy'}
+        self.assertEqual(self.report_exit([record], ledger, ids), 0)
+        self.assertTrue(differential.reviewed_success(record, ledger))
+        wrong = {'counterexample.dfy': row | {'differences': [
+            d | {'details': ['N (correctness)']} for d in row['differences']]}}
+        self.assertFalse(differential.reviewed_success(record, wrong))
+        alarms, errors = differential.audit([record], wrong, ids)
+        self.assertEqual([alarm['program'] for alarm in alarms], ['counterexample.dfy'])
+        self.assertEqual(errors, ['stale ledger row: counterexample.dfy'])
+        self.assertEqual(self.report_exit([record], wrong, ids), 1)
+        changed =record | {'variants': [{'class': cls, 'details': details + ['N (correctness)']}]}
+        self.assertEqual(self.report_exit([changed], ledger, ids), 1)
+        self.assertFalse(differential.reviewed_success(changed, ledger))
+        resolved = record | {'class': differential.AGREE_PROVED,
+                             'variants': [{'class': differential.AGREE_PROVED, 'details': []}]}
+        self.assertEqual(differential.audit([resolved], ledger, ids)[1], ['stale ledger row: counterexample.dfy'])
+        self.assertEqual(self.report_exit([resolved], ledger, ids), 1)
+
+    def test_b3_tool_error_requires_exact_row_with_issue(self):
+        detail = differential.TOOL_ERROR_DETAIL
+        variant = {'class': differential.INCONCLUSIVE, 'details': [detail], 'error': differential.TOOL_ERROR}
+        record = {'id': 'tool.dfy', 'class': differential.INCONCLUSIVE, 'variants': [variant]}
+        ids = {'tool.dfy'}
+        self.assertEqual(differential.audit([record], {}, ids)[1],
+                         ['tool.dfy: ' + differential.TOOL_ERROR, 'unexplained difference: tool.dfy'])
+        row = {'program': 'tool.dfy', 'explanation': 'fixture',
+               'reference': 'https://github.com/erniecohen/dafny/issues/1',
+               'differences': differential.observed_differences(record)}
+        with tempfile.TemporaryDirectory() as output:
+            path = Path(output, 'ledger.json')
+            path.write_text(json.dumps([row | {'reference': 'docs/dev/b3/backend.md'}]))
+            with self.assertRaisesRegex(ValueError, 'tool error needs a fork issue URL'):
+                differential.load_ledger(path)
+            path.write_text(json.dumps([row]))
+            ledger = differential.load_ledger(path)
+        self.assertEqual(self.report_exit([record], ledger, ids), 0)
+        cancelled = {'id': 'tool.dfy', 'class': differential.INCONCLUSIVE,
+                     'variants': [variant | {'details': ['B3: Cancelled']}]}
+        # A cancellation is not a reviewed defect, even when a row matches it.
+        matching = {'tool.dfy': row | {'differences': differential.observed_differences(cancelled)}}
+        self.assertEqual(differential.audit([cancelled], matching, ids)[1], ['tool.dfy: ' + differential.TOOL_ERROR])
+        self.assertEqual(self.report_exit([cancelled], matching, ids), 1)
 
     def test_one_b3_only_implementation_fails_a_mixed_program(self):
         native = result('Errors', 4, 'input.dfy(1,15): Error: assertion might not hold')
@@ -146,6 +192,8 @@ class DifferentialTests(unittest.TestCase):
                                            for p in (path, path.with_name('other.dfy'))])
         self.assertNotIn('--input', variant['options'])
         self.assertNotIn('--include-runtime', variant['options'])
+        variant, = differential.lit_variants(path, '%baredafny build --compile-suffix --target=rs "%s"')
+        self.assertNotIn('--compile-suffix', variant['options'])
 
     def test_legacy_run_line_with_modern_verification_equivalents(self):
         path = differential.LIT / 'example.dfy'
