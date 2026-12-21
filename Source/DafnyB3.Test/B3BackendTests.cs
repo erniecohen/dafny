@@ -903,7 +903,8 @@ public class B3BackendTests {
   }
 
   /// <summary>A library that native verification proves and B3 does not support: which backend verified it shows.</summary>
-  private const string OutsideLibrary = "module Lib { method Outside(n: nat) { hide *; while false {} assert n >= 0; } }";
+  private const string OutsideLibrary = "module Lib { method Outside(n: nat) decreases * { var k := n; while true decreases * " +
+    "{ assert n >= 0; if k == 7 { while k > 0 decreases * { k := k - 1; } } } } }";
 
   private const string ProvableLibrary = "module Lib { function F(): int { 1 } lemma L() ensures F() == 1 {} }";
 
@@ -956,7 +957,7 @@ public class B3BackendTests {
     var b3 = (cli ?? dependencyBackend) == "b3";
     if (b3) {
       Assert.NotEqual(0, run.ExitCode);
-      Assert.Contains("combines hide/reveal with a loop", run.Output);
+      Assert.Contains(OutsideTheFragmentReason, run.Output);
       Assert.Contains("Failed to build dependency", run.Output);
       Assert.Empty(Libraries(root, dependency));
     } else {
@@ -992,7 +993,7 @@ public class B3BackendTests {
     var run = await Run(["verify", "dfyconfig.toml", "--library", Path.Combine(middle.Path, "dfyconfig.toml"), .. Cli(cli)],
       root.Path);
     Assert.Equal(builds, run.ExitCode == 0);
-    Assert.Equal(!builds, run.Output.Contains("combines hide/reveal with a loop"));
+    Assert.Equal(!builds, run.Output.Contains(OutsideTheFragmentReason));
     Assert.Equal(builds ? 2 : 0, Libraries(root, middle, leaf).Length);
   }
 
