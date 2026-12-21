@@ -23,6 +23,7 @@ using System.Linq;
 using Microsoft.Boogie;
 using Bpl = Microsoft.Boogie;
 using System.Diagnostics;
+using DafnyB3.Backend;
 using Microsoft.Dafny.Compilers;
 using Microsoft.Dafny.Plugins;
 using VC;
@@ -54,6 +55,17 @@ namespace Microsoft.Dafny {
       }
       options.Backend = backend;
 
+      var sharedLog = B3Dependencies.SharedLog(options);
+      DafnyConsolePrinter nativeLogPrinter = null;
+      if (sharedLog != null && options.Invocation?.UsesB3 == true && !B3Options.Selected(options) &&
+          options.Get(CommonOptionBag.VerificationLogFormat)?.Any() == true) {
+        // Dependency options can inherit the parent's printer. Collect only this build's results.
+        nativeLogPrinter = options.Printer is DafnyJsonConsolePrinter
+          ? new DafnyJsonConsolePrinter(options)
+          : new DafnyConsolePrinter(options);
+        options.Printer = nativeLogPrinter;
+      }
+
       var (getFilesExitCode, dafnyFiles, otherFiles) = await GetDafnyFiles(options);
       if (getFilesExitCode != ExitValue.SUCCESS) {
         return (int)getFilesExitCode;
@@ -62,10 +74,12 @@ namespace Microsoft.Dafny {
       using var driver = new SynchronousCliCompilation(options);
       ProofDependencyManager depManager = new();
       var exitValue = await driver.ProcessFilesAsync(dafnyFiles, otherFiles.AsReadOnly(), options, depManager);
-      if (DafnyB3.Backend.B3Dependencies.SharedLog(options) is { } sharedLog) {
-        // A dependency built by a B3 invocation: its B3 results join the invocation's logs, and it writes none.
+      if (sharedLog != null) {
+        // A dependency built by a B3 invocation contributes rows to its logs.
         lock (sharedLog) {
-          sharedLog.AddRange(driver.B3Results);
+          sharedLog.AddRange(nativeLogPrinter == null
+            ? driver.B3Results.Select(B3VerificationLogger.ToRow)
+            : nativeLogPrinter.VerificationResults.Select(B3VerificationLogger.ToRow));
         }
       } else if (DafnyB3.Backend.B3Options.Selected(options)) {
         // The B3 log, never a native one, of what B3 verified.

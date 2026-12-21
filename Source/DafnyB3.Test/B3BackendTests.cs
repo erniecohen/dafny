@@ -950,30 +950,93 @@ public class B3BackendTests {
 
   /// <summary>
   /// The logs of a B3 invocation cover its whole run (issue 126): a project dependency's build writes none of its own,
-  /// which would collide with the invocation's (B3 creates each log file once), and the implementations of a
-  /// dependency verified with B3 join the invocation's log. A dependency verified natively under a B3 invocation is
-  /// not logged. Before, the dependency's build created the named file and the invocation then failed on it.
+  /// which would collide with the invocation's. Both backends contribute implementation rows to each run log.
   /// </summary>
   [Theory]
   [InlineData("b3", "verify")]
   [InlineData(null, "verify")]
   [InlineData("b3", "build")]
-  [InlineData(null, "build")]
+  [InlineData("boogie", "build")]
   public async Task ADependencyBuildJoinsTheInvocationsLogs(string? dependencyBackend, string command) {
     using var root = new ProjectFixture(UsesLibrary);
     using var dependency = new ProjectFixture(ProvableLibrary);
-    dependency.WriteProject(dependencyBackend);
+    dependency.WriteProject(dependencyBackend, worker: dependencyBackend == "b3");
     var library = Path.Combine(dependency.Path, "dfyconfig.toml");
     var run = await Run([command, "dfyconfig.toml", "--library", library,
-      "--log-format", "json;LogFileName=run.json", "--log-format", "csv"], root.Path);
+      "--log-format", "json;LogFileName=run.json", "--log-format", "csv",
+      "--log-format", "text;LogFileName=run.txt", "--log-format", "trx"], root.Path);
     Assert.Equal(0, run.ExitCode);
-    var names = ReadLog(root.Path, "run.json").Select(row => row.GetProperty("name").GetString()).ToList();
-    Assert.Contains("Root.M (correctness)", names);
-    Assert.Equal(dependencyBackend == "b3", names.Contains("Lib.L (correctness)"));
-    Assert.All(ReadLog(root.Path, "run.json"), row => Assert.Equal("b3", row.GetProperty("backend").GetString()));
-    var csv = Assert.Single(Directory.GetFiles(Path.Combine(root.Path, "TestResults"), "*.csv"));
-    Assert.Equal(names.Count + 1, File.ReadAllLines(csv).Length);
-    Assert.Equal(2, run.Output.Split('\n').Count(line => line.StartsWith("Results File:")));
+    var rows = ReadLog(root.Path, "run.json");
+    Assert.Equal(2, rows.Length);
+    var directory = Path.Combine(root.Path, "TestResults");
+    var csv = File.ReadAllLines(Assert.Single(Directory.GetFiles(directory, "*.csv")));
+    Assert.Equal(3, csv.Length);
+    var trx = XDocument.Load(Assert.Single(Directory.GetFiles(directory, "*.trx")));
+    var trxRows = trx.Descendants().Where(element => element.Name.LocalName == "UnitTestResult").ToList();
+    Assert.Equal(2, trxRows.Count);
+    var human = File.ReadAllText(Path.Combine(root.Path, "run.txt"));
+    var libraryBackend = dependencyBackend == "b3" ? "b3" : "boogie";
+    foreach (var (name, backend, project) in new[] {
+               ("Root.M (correctness)", "b3", root), ("Lib.L (correctness)", libraryBackend, dependency)
+             }) {
+      var row = Assert.Single(rows, row => row.GetProperty("name").GetString() == name);
+      var outcome = backend == "b3" ? "Verified" : "Correct";
+      Assert.Equal(backend, row.GetProperty("backend").GetString());
+      Assert.Equal(outcome, row.GetProperty("outcome").GetString());
+      Assert.Equal(Path.Combine(project.Path, "input.dfy"), row.GetProperty("source").GetString());
+      Assert.True(row.GetProperty("line").GetInt32() > 0);
+      var duration = row.GetProperty("runTime").GetString()!;
+      Assert.True(TimeSpan.Parse(duration) > TimeSpan.Zero);
+      var resourceCount = row.GetProperty("resourceCount");
+      Assert.Equal(JsonValueKind.Number, resourceCount.ValueKind);
+      Assert.True(resourceCount.GetInt64() > 0);
+      Assert.Equal(JsonValueKind.Null, row.GetProperty("randomSeed").ValueKind);
+      Assert.Equal(JsonValueKind.Null, row.GetProperty("vcResults").ValueKind);
+      var csvRow = Assert.Single(csv, line => line.StartsWith($"\"{name}\","));
+      Assert.StartsWith($"\"{name}\",{outcome},{duration},{resourceCount.GetInt64()},unavailable,{backend},", csvRow);
+      var trxRow = Assert.Single(trxRows, element => element.Attribute("testName")?.Value == name);
+      Assert.Equal("Passed", trxRow.Attribute("outcome")?.Value);
+      Assert.Contains($"Backend: {backend}", trxRow.Value);
+      Assert.Contains($"ResourceCount: {resourceCount.GetInt64()}", trxRow.Value);
+      Assert.Contains("RandomSeed: unavailable", trxRow.Value);
+      var definition = Assert.Single(trx.Descendants(),
+        element => element.Name.LocalName == "UnitTest" && element.Attribute("name")?.Value == name);
+      Assert.Contains(definition.Elements(), element => element.Name.LocalName == "TestMethod" &&
+        element.Attribute("adapterTypeName")?.Value == $"executor://dafnyverifier/{backend}");
+      Assert.Contains($"{name} [{backend}, ", human);
+    }
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task NestedNativeDependenciesJoinOnlyB3Invocations(bool b3Invocation) {
+    using var root = new ProjectFixture(UsesLibrary);
+    using var middle = new ProjectFixture(ProvableLibrary);
+    using var leaf = new ProjectFixture("module Leaf { lemma L(x: int) ensures x + 1 > x {} }");
+    var leafProject = JsonSerializer.Serialize(Path.Combine(leaf.Path, "dfyconfig.toml").Replace('\\', '/'));
+    root.WriteProject(b3Invocation ? "b3" : null);
+    middle.WriteProject(b3Invocation ? null : "b3", $"library = [{leafProject}]");
+    leaf.WriteProject("boogie", worker: false);
+
+    // JSON diagnostics install a printer on the root. Dependency options copy that printer by reference.
+    var run = await Run(["verify", "dfyconfig.toml", "--json-diagnostics",
+      "--library", Path.Combine(middle.Path, "dfyconfig.toml"), "--log-format", "json;LogFileName=run.json",
+      "--log-format", "text"], root.Path);
+    Assert.Equal(0, run.ExitCode);
+    var rows = ReadLog(root.Path, "run.json").ToDictionary(row => row.GetProperty("name").GetString()!);
+    if (b3Invocation) {
+      Assert.Equal(3, rows.Count);
+      Assert.Equal("boogie", rows["Leaf.L (correctness)"].GetProperty("backend").GetString());
+      Assert.Equal("boogie", rows["Lib.L (correctness)"].GetProperty("backend").GetString());
+      Assert.Equal("b3", rows["Root.M (correctness)"].GetProperty("backend").GetString());
+    } else {
+      var rootRow = Assert.Single(rows);
+      Assert.Equal("Root.M (correctness)", rootRow.Key);
+      Assert.False(rootRow.Value.TryGetProperty("backend", out _));
+      Assert.DoesNotContain("Leaf.L (correctness)", run.Output);
+      Assert.Contains($"Lib.L (correctness) [{Path.Combine(middle.Path, "input.dfy")}(", run.Output);
+    }
   }
 
   /// <summary>

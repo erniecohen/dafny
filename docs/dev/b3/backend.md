@@ -1201,16 +1201,15 @@ supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
 `LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
-The whole run includes the project dependencies it builds: a dependency's build writes no
-log of its own, which would collide with the run's, and the implementations of a dependency
-verified with B3 are rows of the run's logs. A dependency verified natively under a B3 run is
-not logged. A native run is unchanged, and a dependency that it builds with B3 writes its
-own B3 logs.
+For a B3 invocation, the log includes implementations verified while building project dependencies, at any depth.
+These builds share the invocation's log files. Each row names its backend (`b3` or `boogie`).
+The top-level JSON `backend` remains `b3`.
+A B3 dependency of a native invocation keeps its own existing B3 log behavior.
 
 Each selected implementation has one row. Its name is the same qualified
 implementation name as in the native log, including its correctness or
 well-formedness suffix. It includes the source path, line and column.
-Elapsed time covers lowering, waiting for worker capacity and running the
+For B3, elapsed time covers lowering, waiting for worker capacity and running the
 obligations. A definite failed obligation makes the implementation `Failed`.
 Otherwise the first non-proof obligation determines its status. An implementation
 rejected during lowering is `Unsupported`. `Inconclusive` denotes a solver
@@ -1224,8 +1223,11 @@ assertion-batch count, this measures solver work in Z3 resource units. The
 B3 count includes setup and repeated work in separate sessions. Native
 Boogie attributes solver work to its own assertion batches, and can reuse
 solver setup. The counts can therefore differ even for the same source.
-The implementation total is unavailable if it has no solver sessions or
-if any of its obligation counts is unavailable.
+The B3 implementation total is unavailable if it has no solver sessions or
+if any of its obligation counts is unavailable. A Boogie row uses the native
+implementation outcome (such as `Correct`), elapsed time and reported resource total
+when available. The shared log contains implementation summaries. Per-batch details
+and random seeds are unavailable for its rows.
 
 - CSV carries the usual display name, outcome, duration, resource count and
   random seed columns, followed by backend, source, line and column. Missing
@@ -1234,11 +1236,11 @@ if any of its obligation counts is unavailable.
   `name`, `source`, `line`, `column`, `outcome`, `runTime`, `resourceCount`,
   `backend`, `randomSeed` and `vcResults`. Missing values are `null`.
 - TRX uses the standard pass/fail result for test tools and records the measured
-  implementation interval. Its output records
-  the precise B3 outcome, source location and resource count, with
+  duration and any available start and end timestamps. Its output records the
+  backend, verification outcome, source location and resource count, with
   `unavailable` for missing metrics.
-- Text prints the implementation name, location, outcome, duration and
-  resource count. B3 has no native assertion batches or per-batch seed.
+- Text prints the implementation name, backend, location, outcome, duration and
+  resource count.
 
 ## Command and project options
 

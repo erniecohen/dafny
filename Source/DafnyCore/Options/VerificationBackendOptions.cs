@@ -51,4 +51,7 @@ public static class VerificationBackendOptions {
 /// the options set by its project file. A project dependency's build chooses its verification backend from the
 /// first, and applies the B3 capability gate to both (docs/dev/b3/options.md).
 /// </summary>
-public sealed record CliInvocation(Command Command, IReadOnlySet<Option> FromCli, IReadOnlySet<string> ProjectOptionNames);
+public sealed record CliInvocation(Command Command, IReadOnlySet<Option> FromCli, IReadOnlySet<string> ProjectOptionNames) {
+  /// <summary>Whether the invoked command itself selects B3, independent of its dependencies' choices.</summary>
+  public bool UsesB3 { get; init; }
+}
