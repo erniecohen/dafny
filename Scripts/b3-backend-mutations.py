@@ -53,6 +53,9 @@ M = [
   ('identity-any-axiom', L, 'StatesIdentity(axiom.Expr, function)))',
    'axiom.Expr.ToString().Contains(function.Name)))'),
   ('identity-never', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&', 'return false &&'),
+  # Issues 764 and 765: Boogie's declaration graph bounds the axioms, so a witness's type axiom is not
+  # admitted through a mention of $Is. This restores the mention-based admission.
+  ('witness-axioms-by-mention', L, 'restrictAxioms = prune && !legacyAxiomSelection;', 'restrictAxioms = false;'),
   # P8: availability and scope.
   ('visibility-commands-ignored', L, 'usesVisibilityCommands = implementation.Blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));',
    'usesVisibilityCommands = false;'),
@@ -802,6 +805,8 @@ def main():
       suites = CAST_TESTS
     if name.startswith('map-'):
       suites = MAP_TESTS
+    if name == 'witness-axioms-by-mention':
+      suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.AWitnessCheckDoesNotAdmitTheWitnessAxioms')]
     if name == 'identity-any-axiom':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
@@ -828,6 +833,7 @@ def main():
       driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
+      driver_only |= name == 'witness-axioms-by-mention'
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:

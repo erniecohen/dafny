@@ -2052,6 +2052,57 @@ public class B3LoweringTests {
     Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(restricted, prune: true)).Obligations.Select(o => o.Outcome));
   }
 
+  /// <summary>
+  /// Issues 764 and 765: the shape of a datatype witness with a member invariant. Dafny gives the witness
+  /// <c>W</c> a hideable definition and a ground type axiom, both in its <c>uses</c> block, and checks the
+  /// witness against the invariant in an implementation that never mentions <c>W</c>. The native pruner leaves
+  /// both axioms out there. Admitting the type axiom because it mentions <c>Is</c> and <c>TU</c>, which are in
+  /// use, brings <c>W</c> into use and then its definition, and the check follows from the axioms it is meant
+  /// to justify: with a witness that breaks the invariant, B3 proved <c>false</c>.
+  /// </summary>
+  [Fact]
+  public async Task AWitnessCheckDoesNotAdmitTheWitnessAxioms() {
+    const string declarations = """
+      type Ty; type DT;
+      function Is(d: DT, t: Ty): bool;
+      const TU: Ty;
+      function Inv(d: DT): bool;
+      function MkU(n: int): DT;
+      function N(d: DT): int;
+      axiom (forall n: int :: {MkU(n)} N(MkU(n)) == n);
+      axiom (forall d: DT :: {Inv(d)} Inv(d) <==> N(d) > 0);
+      axiom (forall d: DT :: {Is(d, TU)} Is(d, TU) ==> Inv(d));
+      function W(): DT uses { hideable axiom W() == MkU(0); axiom Is(W(), TU); }
+      """;
+    var check = declarations + "\nprocedure P(x: DT) requires Is(x, TU); { assert Inv(MkU(0)); }";
+    Assert.Equal(VerificationOutcome.Failed, await Native(check, "/prune:1"));
+    // B3 may report the check unknown rather than failed (no model-based instantiation); it must not prove it.
+    Assert.NotEqual(Outcome.Proved, Assert.Single((await Verify(check, prune: true)).Obligations).Outcome);
+    var lowered = WitnessLowering(check, legacyAxiomSelection: false);
+    Assert.DoesNotContain("F.W()", lowered);
+    // Control: the former selection admitted both axioms, and through them proved the check.
+    var legacy = WitnessLowering(check, legacyAxiomSelection: true);
+    Assert.Contains("axiom (F.W() == F.MkU(0))", legacy);
+    Assert.Contains("axiom F.Is(F.W(), C.TU())", legacy);
+    // Positive control: where the implementation reads the witness, both axioms are in use, natively and in B3.
+    var reads = declarations + "\nprocedure P() { assert Inv(W()); }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(reads, "/prune:1"));
+    Assert.Equal(Outcome.Proved, Assert.Single((await Verify(reads, prune: true)).Obligations).Outcome);
+  }
+
+  private static string WitnessLowering(string text, bool legacyAxiomSelection) {
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Assert.Equal(0, program.Resolve(options));
+    Assert.Equal(0, program.Typecheck(options));
+    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), prune: true,
+      legacyAxiomSelection: legacyAxiomSelection);
+    Assert.Null(lowering.Unsupported);
+    var lowered = lowering.Lower(0);
+    Assert.Null(lowered.Unsupported);
+    return lowered.Program!.ReplaceLineEndings("\n");
+  }
+
   private static async Task CheckVisibility(string text, bool[] proved) {
     var expected = proved.All(value => value) ? VerificationOutcome.Verified : VerificationOutcome.Failed;
     var nativeFailures = new ConcurrentBag<(int Line, int Column)>();

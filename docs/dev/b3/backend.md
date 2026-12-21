@@ -1028,6 +1028,14 @@ reachable through every symbol in that axiom. For example, a subset check
 using `$Is` does not thereby see the type axiom of an unrelated constant.
 That axiom would expose the constant's symbol and could pull in its definition,
 including during verification of the constant's own initializer.
+A datatype witness under `--member-invariants` has the same shape
+([issue 764](https://github.com/erniecohen/dafny/issues/764),
+[issue 765](https://github.com/erniecohen/dafny/issues/765)): its type axiom
+`$Is(witness, T)` and its definition stay out of the check of the witness
+against the invariant, and out of every check that does not read the witness,
+so the check cannot follow from the axioms it is meant to justify.
+`git-issue-764.dfy`, `git-issue-765.dfy` and
+`B3LoweringTests.AWitnessCheckDoesNotAdmitTheWitnessAxioms` cover it.
 
 The graph filter runs before the relevance and specialization fixpoint.
 The fixpoint may drop additional axioms and may specialize only the
