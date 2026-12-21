@@ -54,6 +54,24 @@ commands report no verification progress natively, so `--progress` is rejected w
 B3 also refuses a `--target lib` build whose library would carry a modular termination
 record: that record is completed by a native verification of the stored program.
 
+The language server (`dafny server`) chooses each project's backend in the same way. A
+project file's `verification-backend`, `b3-worker` and `b3-solver` select and configure
+B3 for the files of that project, and the server's own options give the default. An
+explicit `--verification-backend` on the server's command line overrides every project,
+as on the command line of `dafny verify`, and an explicit `boogie` leaves the projects'
+worker settings dormant; an explicit `--b3-worker` or `--b3-solver` overrides theirs. Each
+project is checked by the gate of `dafny verify`, with the options of `dafny server`: a
+project whose selection is rejected reports the reason as an error on its project file and
+verifies nothing, natively or otherwise. The server's native-only options,
+`--cache-verification` and `--reuse-solvers`, are rejected with B3. Under B3 the IDE shows
+B3's diagnostics and verification status. Line verification status
+(`--notify-line-verification-status`) and the verification details on hover describe native
+assertion batches, so a B3 project names them in a warning on its project file and shows
+neither; a request for counterexamples is refused with an error that names them. A change
+to a project file retires the project's running verification, so no verdict of the previous
+backend arrives after the change. A server built without the B3 backend rejects a project
+that selects it.
+
 The effective B3 selection is rejected with exit 1 on `measure-complexity`,
 `generate-tests` and `find-dead-code`, and by every other command that has no backend
 option. Compilation of a project dependency that selects or inherits B3 is also rejected.

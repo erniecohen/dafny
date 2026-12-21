@@ -28,6 +28,9 @@
     <ProjectReference Include="..\DafnyCore.Test\DafnyCore.Test.csproj" />
     <ProjectReference Include="..\DafnyLanguageServer\DafnyLanguageServer.csproj" />
     <ProjectReference Include="..\DafnyPipeline\DafnyPipeline.csproj" />
+    <!-- The language server with the B3 backend, and the B3 worker that B3LanguageServerTest runs. -->
+    <ProjectReference Include="..\DafnyDriver\DafnyDriver.csproj" />
+    <ProjectReference Include="..\DafnyB3.Worker\DafnyB3.Worker.csproj" />
   </ItemGroup>
 
   <ItemGroup>

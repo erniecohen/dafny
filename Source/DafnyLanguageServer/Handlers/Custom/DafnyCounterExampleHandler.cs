@@ -9,6 +9,7 @@ using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Dafny.LanguageServer.Workspace.Notifications;
+using OmniSharp.Extensions.JsonRpc;
 
 namespace Microsoft.Dafny.LanguageServer.Handlers.Custom {
   public class DafnyCounterExampleHandler : ICounterExampleHandler {
@@ -30,6 +31,11 @@ namespace Microsoft.Dafny.LanguageServer.Handlers.Custom {
     public async Task<CounterExampleList> Handle(CounterExampleParams request, CancellationToken cancellationToken) {
       try {
         var projectManager = await projects.GetProjectManager(request.TextDocument);
+        if (projectManager is { Backend.IsNative: false }) {
+          // Counterexamples are native models; another backend has none, so the request is refused, not answered empty.
+          throw new RpcErrorException(RequestFailedCode, null,
+            $"--verification-backend {projectManager.Backend.Name} does not support counterexamples (dafny/counterExample)");
+        }
         if (projectManager != null) {
           var uri = request.TextDocument.Uri.ToUri();
           await projectManager.VerifyEverythingAsync(uri);
@@ -45,6 +51,8 @@ namespace Microsoft.Dafny.LanguageServer.Handlers.Custom {
         logger.LogWarning("counter-examples requested for unloaded document {DocumentUri}",
           request.TextDocument.Uri);
         return new CounterExampleList();
+      } catch (RpcErrorException) {
+        throw;
       } catch (OperationCanceledException) {
         logger.LogWarning("counter-examples requested for unverified document {DocumentUri}",
           request.TextDocument.Uri);
@@ -54,6 +62,9 @@ namespace Microsoft.Dafny.LanguageServer.Handlers.Custom {
         return new CounterExampleList();
       }
     }
+
+    /// <summary>The LSP code of a request that is valid but failed (RequestFailed); its message is shown to the user.</summary>
+    public const int RequestFailedCode = -32803;
 
     private static bool FinishedVerifyingUri(IdeState s, Uri uri) {
       return s.Status == CompilationStatus.ResolutionSucceeded &&

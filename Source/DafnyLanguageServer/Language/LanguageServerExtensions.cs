@@ -40,7 +40,23 @@ namespace Microsoft.Dafny.LanguageServer.Language {
             serviceProvider.GetRequiredService<INotificationPublisher>(),
             compilation))
         .AddSingleton(CreateVerifier)
-        .AddSingleton<CreateCompilation>(serviceProvider => (engine, compilation) => new Compilation(
+        .AddSingleton<IIdeVerificationBackends, NativeIdeVerificationBackends>()
+        .AddSingleton<CreateCompilation>(serviceProvider => (engine, compilation) => {
+          var backend = serviceProvider.GetRequiredService<IIdeVerificationBackends>().Choose(compilation.Options);
+          if (!backend.IsNative || backend.Errors.Count != 0) {
+            // A rejected project reports its errors before it parses, so it never reaches verification; if it did,
+            // it would fail rather than verify with another backend.
+            return new Compilation(
+              serviceProvider.GetRequiredService<ILogger<Compilation>>(),
+              serviceProvider.GetRequiredService<IFileSystem>(),
+              serviceProvider.GetRequiredService<ITextDocumentLoader>(),
+              serviceProvider.GetRequiredService<IProgramVerifier>(),
+              compilation,
+              backend.Errors.Count == 0 && backend.CreateRequest != null ? backend.CreateRequest
+                : (_, _) => throw new InvalidOperationException(
+                  $"The project cannot verify: {string.Join("; ", backend.Errors)}"));
+          }
+          return new Compilation(
           serviceProvider.GetRequiredService<ILogger<Compilation>>(),
           serviceProvider.GetRequiredService<IFileSystem>(),
           serviceProvider.GetRequiredService<ITextDocumentLoader>(),
@@ -51,7 +67,8 @@ namespace Microsoft.Dafny.LanguageServer.Language {
             AcceptsCachedIdeReports = resolution.ResolvedProgram.Options.Get(CommonOptionBag.PersistentIdeReports)
           },
           work => BoogieVerificationBackend.ReleasePrograms(engine, work)
-          ))
+          );
+        })
         .AddSingleton<ISymbolTableFactory, SymbolTableFactory>()
         .AddSingleton<IGhostStateDiagnosticCollector, GhostStateDiagnosticCollector>();
     }

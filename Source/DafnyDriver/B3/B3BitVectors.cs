@@ -13,6 +13,11 @@ namespace DafnyB3.Backend;
 internal static class B3BitVectors {
   public static string Sort(int width) => FormattableString.Invariant($"@bv{width}");
 
+  /// <summary>Whether a B3 sort is a positive-width bitvector sort, as <see cref="Sort"/> spells it.</summary>
+  public static bool IsSort(string sort) =>
+    sort.StartsWith("@bv", StringComparison.Ordinal) && int.TryParse(sort.AsSpan(3), NumberStyles.None,
+      CultureInfo.InvariantCulture, out var width) && width > 0 && Sort(width) == sort;
+
   public static int Width(Type? type) =>
     type != null && B3Lowering.Symbols.Expand(type) is { IsBv: true } bv ? bv.BvBits : 0;
 
