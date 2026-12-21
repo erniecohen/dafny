@@ -14,13 +14,20 @@ public sealed class BrokerException(string message) : IOException(message);
 /// assertion back until it sees the check, and submits the goal E through
 /// <see cref="SolverSession.CheckGoalAsync"/>, which alone can answer <c>unsat</c>. Everything else is
 /// forwarded and must be acknowledged while the solver is active. After a solver interruption the
-/// broker stops forwarding commands and records every remaining goal as inconclusive. An invalid
-/// command sequence or an unrelated failure in the active session poisons the broker and stops replies.
+/// broker retires the process. Before another check it can start a fresh session and replay the context.
+/// An invalid command sequence or an unrelated solver failure poisons the broker and stops replies.
 /// </summary>
-public sealed class SolverBroker {
+public sealed class SolverBroker : IAsyncDisposable {
   private enum Phase { Ready, Answered, ModelAnswered }
 
-  private readonly SolverSession session;
+  // At most two replacement processes per unit, including unsuccessful replay attempts.
+  private const int MaxRestarts = 2;
+
+  private readonly Func<Task<SolverSession>> startSession;
+  private SolverSession session;
+  private readonly Queue<Func<Task>> deferred = new();
+  private int restarts;
+  private bool needsRestart;
   private readonly CancellationToken cancellation;
   private readonly List<GoalResult> goals = new();
   private readonly Queue<string> replies = new();
@@ -29,8 +36,9 @@ public sealed class SolverBroker {
   private SExpr? pendingGoal;
   private string? failure;
 
-  public SolverBroker(SolverSession session, CancellationToken cancellation) {
-    this.session = session;
+  public SolverBroker(Func<Task<SolverSession>> startSession, CancellationToken cancellation) {
+    this.startSession = startSession;
+    session = Wait(startSession());
     this.cancellation = cancellation;
   }
 
@@ -39,6 +47,8 @@ public sealed class SolverBroker {
   public string? Failure => failure;
   public Outcome? Interruption { get; private set; }
   public SolverSession Session => session;
+
+  public ValueTask DisposeAsync() => session.DisposeAsync();
 
   public void Send(string command) {
     if (failure != null) { throw new BrokerException("Solver broker is poisoned: " + failure); }
@@ -114,10 +124,11 @@ public sealed class SolverBroker {
         pendingPush = false;
         pendingGoal = null;
         var goalId = $"goal-{goals.Count}";
-        var result = Interruption == null
+        if (needsRestart) { Resume(); }
+        var result = !needsRestart
           ? Wait(session.CheckGoalAsync(goalId, term.ToString(), cancellation))
           : new GoalResult(goalId, Outcome.Unknown, null, "The solver session was interrupted before this goal");
-        if (result.Interrupted) { Interruption = result.Outcome; }
+        if (result.Interrupted) { Interrupt(result.Outcome); }
         goals.Add(result);
         phase = Phase.Answered;
         replies.Enqueue(result.Outcome switch {
@@ -146,11 +157,43 @@ public sealed class SolverBroker {
   }
 
   private void Forward(Func<Task> command) {
-    if (Interruption != null) { return; }
+    if (needsRestart) {
+      if (restarts < MaxRestarts) { deferred.Enqueue(command); }
+      return;
+    }
     try {
       command().GetAwaiter().GetResult();
     } catch (SolverInterruptedException interrupted) {
-      Interruption = interrupted.Outcome;
+      Interrupt(interrupted.Outcome);
+    }
+  }
+
+  private void Interrupt(Outcome outcome) {
+    Interruption ??= outcome;
+    needsRestart = true;
+    if (restarts >= MaxRestarts) { deferred.Clear(); }
+  }
+
+  private void Resume() {
+    if (restarts >= MaxRestarts) { return; }
+    restarts++;
+    session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    SolverSession? replacement = null;
+    try {
+      replacement = Wait(startSession());
+      replacement.ReplayPreambleAsync(session, cancellation).GetAwaiter().GetResult();
+      session = replacement;
+    } catch (SolverInterruptedException interrupted) {
+      Interrupt(interrupted.Outcome);
+      return;
+    } finally {
+      if (replacement != null && replacement != session) {
+        replacement.DisposeAsync().AsTask().GetAwaiter().GetResult();
+      }
+    }
+    needsRestart = false;
+    while (!needsRestart && deferred.TryDequeue(out var command)) {
+      Forward(command);
     }
   }
 

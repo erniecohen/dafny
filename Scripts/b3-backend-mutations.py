@@ -685,27 +685,38 @@ PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_
 SESSION = 'Source/DafnyB3.Solver/SolverSession.cs'
 BROKER = 'Source/DafnyB3.Worker/SolverBroker.cs'
 VERDICT = 'Source/DafnyB3.Worker/UnitVerdict.cs'
-INTERRUPTED = 'SolverBrokerTests.AnInterruptedSolverLeavesTheRemainingGoalsInconclusive'
+INTERRUPTED = 'SolverBrokerTests.AnInterruptionRestartsBeforeTheNextGoal'
+RESTART_BOUND = 'SolverBrokerTests.RepeatedCancellationExhaustsTheRestartBudget'
+PREAMBLE = 'SolverBrokerTests.AChangedPreambleCannotProveAfterRestart'
 INCOMPLETE = 'SolverBrokerTests.AnIncompleteCheckCanBeFollowedByAProof'
 INTERRUPTED_UNIT = 'UnitVerdictTests.AnInterruptionAlsoBlocksProofWhenNoFurtherGoalsWereRequested'
 RECOVERY_MUTATIONS = [
-  ('solver-continues-after-limit', BROKER, '        if (result.Interrupted) { Interruption = result.Outcome; }', '', INTERRUPTED),
-  ('solver-forwards-after-interruption', BROKER, '    if (Interruption != null) { return; }', '', INTERRUPTED),
+  ('solver-continues-after-limit', BROKER, '        if (result.Interrupted) { Interrupt(result.Outcome); }', '', INTERRUPTED),
+  ('solver-forwards-after-interruption', BROKER,
+   '    if (needsRestart) {\n      if (restarts < MaxRestarts) { deferred.Enqueue(command); }\n      return;\n    }\n', '', INTERRUPTED),
   ('solver-skipped-goal-proved', BROKER, 'new GoalResult(goalId, Outcome.Unknown, null,',
-   'new GoalResult(goalId, Outcome.Proved, null,', INTERRUPTED),
+   'new GoalResult(goalId, Outcome.Proved, null,', RESTART_BOUND),
   ('solver-limit-lost-during-cleanup', SESSION, 'result = interrupted ?? new GoalResult(goalId, error.Outcome,',
    'result = new GoalResult(goalId, error.Outcome,', INTERRUPTED),
   ('solver-canceled-is-tool-error', SESSION, 'return new SolverInterruptedException(CanceledOutcome);',
    'return new SolverException("Solver reported an error");', INTERRUPTED),
-  ('solver-retires-on-any-unknown', BROKER, 'if (result.Interrupted) { Interruption = result.Outcome; }',
-   'if (result.Interrupted || result.Outcome == Outcome.Unknown) { Interruption = result.Outcome; }', INCOMPLETE),
+  ('solver-retires-on-any-unknown', BROKER, 'if (result.Interrupted) { Interrupt(result.Outcome); }',
+   'if (result.Interrupted || result.Outcome == Outcome.Unknown) { Interrupt(result.Outcome); }', INCOMPLETE),
   ('solver-unit-ignores-interruption', VERDICT, 'if ((interruption ?? inconclusive) is { } other)',
    'if (inconclusive is { } other)', INTERRUPTED_UNIT),
+  ('solver-restart-disabled', BROKER, '        if (needsRestart) { Resume(); }', '', INTERRUPTED),
+  ('solver-restart-unbounded', BROKER, 'private const int MaxRestarts = 2;', 'private const int MaxRestarts = int.MaxValue;', RESTART_BOUND),
+  ('solver-preamble-check-skipped', SESSION,
+   '    if (preamble.Count != retired.preamble.Count ||\n'
+   '        !preamble.Zip(retired.preamble).All(pair => pair.First.Bytes.AsSpan().SequenceEqual(pair.Second.Bytes))) {\n'
+   '      throw new SolverException("Replayed solver preamble differs from the original");\n    }\n', '', PREAMBLE),
 ]
 M += [mutation[:4] for mutation in RECOVERY_MUTATIONS]
 RECOVERY_CONTROLS = {name: [('Source/DafnyB3.Test', test)] for name, _, _, _, test in RECOVERY_MUTATIONS}
 RECOVERY_TESTS = [('Source/DafnyB3.Test', test) for test in
-                  (INTERRUPTED, INCOMPLETE, INTERRUPTED_UNIT, 'B3WorkerTests.ASolverLimitDoesNotBecomeAWorkerError')]
+                  (INTERRUPTED, INCOMPLETE, INTERRUPTED_UNIT, RESTART_BOUND, PREAMBLE,
+                   'SolverBrokerTests.ACommandCanceledBeforeTheFirstGoalIsReplayed',
+                   'B3WorkerTests.ASolverLimitDoesNotBecomeAWorkerError')]
 
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),

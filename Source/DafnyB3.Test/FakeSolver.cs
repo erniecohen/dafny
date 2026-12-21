@@ -62,7 +62,7 @@ public static class FakeSolver {
         var answer = mode switch {
           "sat" => "sat",
           "limit-then-canceled-push" or "limit-then-canceled-pop" or "incomplete-then-unsat" when checks == 1 => "unknown",
-          "unknown-incomplete" => "unknown", "unknown-timeout" => "unknown", "unknown-canceled" => "unknown",
+          "unknown-incomplete" or "cancel-every-check" => "unknown", "unknown-timeout" => "unknown", "unknown-canceled" => "unknown",
           "unknown-memout" => "unknown", "malformed-reason" => "unknown", "unknown-error" => "unknown",
           "unsat-string" => "\"unsat\"", "unsat-quoted" => "|unsat|", "unsat-upper" => "UNSAT", "unsat-list" => "(unsat)",
           "unsat-paren" => "unsat)", "unsat-adjacent" => "unsat|x|", "control" => "\u0001",
@@ -82,7 +82,7 @@ public static class FakeSolver {
           "unknown-incomplete" => "(:reason-unknown \"(incomplete quantifiers)\")",
           "unknown-timeout" => "(:reason-unknown \"timeout\")",
           "unknown-canceled" => "(:reason-unknown |canceled|)",
-          "limit-then-canceled-push" => "(:reason-unknown \"canceled\")",
+          "limit-then-canceled-push" or "cancel-every-check" => "(:reason-unknown \"canceled\")",
           "limit-then-canceled-pop" => "(:reason-unknown \"timeout\")",
           "incomplete-then-unsat" => "(:reason-unknown \"(incomplete quantifiers)\")",
           "unknown-memout" => "(:reason-unknown memout)",

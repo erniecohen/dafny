@@ -96,7 +96,7 @@ public class UnitVerdictTests {
 
 /// <summary>The broker between B3's command stream and the hardened session, against the pinned Z3.</summary>
 public class SolverBrokerTests {
-  private static async Task<SolverBroker> Open() => new(await SolverSession.StartAsync(
+  private static SolverBroker Open() => new(() => SolverSession.StartAsync(
     new SolverCommand(B3Fixtures.Z3, ["-in"]), new SolverOptions(TimeSpan.FromSeconds(60))), CancellationToken.None);
 
   // B3's start-up and goal shape (ExternalSolvers.StartSmtSolverProcess, REngine.Prove, SolverState.Prove).
@@ -124,8 +124,8 @@ public class SolverBrokerTests {
 
   [Fact]
   public async Task GoalsAreDecidedByTheSessionInTheirOwnScope() {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     Startup(broker);
     broker.Send("(declare-fun x () Int)");
     broker.Send("(push)");
@@ -142,45 +142,122 @@ public class SolverBrokerTests {
   }
 
   [Theory]
-  [InlineData("limit-then-canceled-push", 1000L, Outcome.ResourceLimit)]
-  [InlineData("limit-then-canceled-push", null, Outcome.Unknown)]
-  [InlineData("limit-then-canceled-pop", 1000L, Outcome.Timeout)]
-  [InlineData("canceled-push", 1000L, Outcome.ResourceLimit)]
-  public async Task AnInterruptedSolverLeavesTheRemainingGoalsInconclusive(string mode, long? limit, Outcome expected) {
-    await using var session = await SolverSession.StartAsync(Fake(mode),
-      new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: limit));
-    var broker = new SolverBroker(session, CancellationToken.None);
+  [InlineData("limit-then-canceled-push", 1000L, Outcome.ResourceLimit, Outcome.ResourceLimit)]
+  [InlineData("limit-then-canceled-push", null, Outcome.Unknown, Outcome.Unknown)]
+  [InlineData("limit-then-canceled-pop", 1000L, Outcome.Timeout, Outcome.Timeout)]
+  public async Task AnInterruptionRestartsBeforeTheNextGoal(string mode, long? limit, Outcome first, Outcome interruption) {
+    var log = Path.GetTempFileName();
+    try {
+      var starts = 0;
+      var options = new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: limit);
+      await using var broker = new SolverBroker(() => SolverSession.StartAsync(
+        starts++ == 0 ? Fake(mode) : Fake("record", log), options), CancellationToken.None);
+      Startup(broker);
+      broker.Send("(declare-fun  x () Int)");
+      broker.Send("(push)");
+      broker.Send("(assert (> x 0))");
+
+      Assert.Equal("unknown", Prove(broker, "(> x 1)"));
+      Assert.Equal(first, Assert.Single(broker.Goals).Outcome);
+      Assert.Equal(interruption, broker.Interruption);
+      Assert.Equal(1, starts);
+
+      // Context commands after retirement must also be applied, in order, before the next check.
+      broker.Send("(pop)");
+      broker.Send("(assert (= x 0))");
+      Assert.Equal("unsat", Prove(broker, "(= x 0)"));
+      Assert.Equal([first, Outcome.Proved], broker.Goals.Select(g => g.Outcome));
+      Assert.Equal("(assert (not (= x 0)))", broker.Goals[1].SubmittedAssertion);
+      Assert.Equal(2, starts);
+      Assert.Null(broker.Failure);
+      await broker.Session.CloseAsync();
+
+      var commands = File.ReadLines(log).Where(line => !line.StartsWith("(echo ")).ToArray();
+      var expected = new List<string> { "(set-option :print-success true)" };
+      if (limit != null) { expected.Add($"(set-option :rlimit {limit})"); }
+      expected.AddRange([
+        "(set-logic ALL)", "(set-option :produce-models true)", "(set-option :auto_config false)",
+        "(set-option :smt.mbqi false)", "(declare-fun x () Int)", "(push 1)", "(assert (> x 0))",
+        "(push 1)", "(pop 1)", // The first goal's outer client scope.
+        "(pop 1)", "(assert (= x 0))", "(push 1)", "(push 1)", "(assert (not (= x 0)))", "(check-sat)",
+        "(pop 1)", "(pop 1)", "(exit)"
+      ]);
+      Assert.Equal(expected, commands);
+    } finally {
+      File.Delete(log);
+    }
+  }
+
+  [Fact]
+  public async Task ACommandCanceledBeforeTheFirstGoalIsReplayed() {
+    var starts = 0;
+    await using var broker = new SolverBroker(() => SolverSession.StartAsync(
+      Fake(starts++ == 0 ? "canceled-push" : "unsat"), new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000)),
+      CancellationToken.None);
     Startup(broker);
 
-    Assert.Equal("unknown", Prove(broker, "true"));
-    var firstOutcome = mode == "canceled-push" ? Outcome.Unknown : expected;
-    Assert.Equal(firstOutcome, Assert.Single(broker.Goals).Outcome);
-    Assert.Equal(expected, broker.Interruption);
-    Assert.Equal("unknown", Prove(broker, "false"));
-    Assert.Equal([firstOutcome, Outcome.Unknown], broker.Goals.Select(g => g.Outcome));
-    Assert.Null(broker.Goals[1].SubmittedAssertion);
-    if (mode == "limit-then-canceled-push") {
-      // This peer poisons the session if it receives another push after the limit.
-      Assert.False(session.Poisoned);
+    Assert.Equal("unsat", Prove(broker, "true"));
+    Assert.Equal(2, starts);
+    Assert.Equal(Outcome.ResourceLimit, broker.Interruption);
+    Assert.Equal(Outcome.Proved, Assert.Single(broker.Goals).Outcome);
+    await broker.Session.CloseAsync();
+  }
+
+  [Theory]
+  [InlineData("cancel-every-check", Outcome.ResourceLimit)]
+  [InlineData("canceled-push", Outcome.Unknown)]
+  public async Task RepeatedCancellationExhaustsTheRestartBudget(string mode, Outcome attempted) {
+    var starts = 0;
+    await using var broker = new SolverBroker(() => {
+      starts++;
+      return SolverSession.StartAsync(Fake(mode),
+        new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000));
+    }, CancellationToken.None);
+    Startup(broker);
+
+    for (var i = 0; i < 5; i++) {
+      Assert.Equal("unknown", Prove(broker, "true"));
     }
+    Assert.Equal(3, starts);
+    Assert.Equal([attempted, attempted, attempted, Outcome.Unknown, Outcome.Unknown], broker.Goals.Select(g => g.Outcome));
+    Assert.All(broker.Goals.Take(3), goal => Assert.Equal(attempted == Outcome.ResourceLimit, goal.SubmittedAssertion != null));
+    Assert.All(broker.Goals.Skip(3), goal => Assert.Null(goal.SubmittedAssertion));
     Assert.Null(broker.Failure);
   }
 
   [Fact]
+  public async Task AChangedPreambleCannotProveAfterRestart() {
+    var starts = 0;
+    await using var broker = new SolverBroker(() => SolverSession.StartAsync(
+      Fake(starts == 0 ? "limit-then-canceled-pop" : "unsat"),
+      new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000 + starts++)), CancellationToken.None);
+    Startup(broker);
+
+    Assert.Equal("unknown", Prove(broker, "false"));
+    var error = Assert.Throws<BrokerException>(() => Prove(broker, "true"));
+    Assert.Contains("Replayed solver preamble differs", error.Message);
+    Assert.Equal(Outcome.Timeout, Assert.Single(broker.Goals).Outcome);
+  }
+
+  [Fact]
   public async Task AnIncompleteCheckCanBeFollowedByAProof() {
-    await using var session = await SolverSession.StartAsync(Fake("incomplete-then-unsat"),
-      new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000));
-    var broker = new SolverBroker(session, CancellationToken.None);
+    var starts = 0;
+    await using var broker = new SolverBroker(() => {
+      starts++;
+      return SolverSession.StartAsync(Fake("incomplete-then-unsat"),
+        new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000));
+    }, CancellationToken.None);
     Startup(broker);
 
     Assert.Equal("unknown", Prove(broker, "false"));
     Assert.Equal("unsat", Prove(broker, "true"));
     Assert.Equal([Outcome.Unknown, Outcome.Proved], broker.Goals.Select(g => g.Outcome));
-    await session.CloseAsync();
+    Assert.Equal(1, starts);
+    await broker.Session.CloseAsync();
   }
 
-  private static SolverCommand Fake(string mode) =>
-    new(B3Fixtures.Dotnet, [B3Fixtures.TestDll, "smt-" + mode]);
+  private static SolverCommand Fake(string mode, params string[] arguments) =>
+    new(B3Fixtures.Dotnet, [B3Fixtures.TestDll, "smt-" + mode, ..arguments]);
 
   [Theory]
   [InlineData("(check-sat)")]                 // a check outside a goal scope
@@ -194,8 +271,8 @@ public class SolverBrokerTests {
   [InlineData("(pop)")]                       // no open scope
   [InlineData("(assert (> 1 0)) (assert true)")] // not one command
   public async Task AnyOtherShapePoisonsTheBroker(params string[] commands) {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     Assert.ThrowsAny<Exception>(() => { foreach (var command in commands) { broker.Send(command); } });
     Assert.NotNull(broker.Failure);
     Assert.Throws<BrokerException>(() => broker.Send("(push)"));
@@ -205,11 +282,11 @@ public class SolverBrokerTests {
 
   [Fact]
   public async Task AReplyMustBeReadBeforeTheNextCommandAndOnlyOnce() {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     Assert.Throws<BrokerException>(() => broker.ReadLine());
-    broker = await Open();
-    await using var __ = broker.Session;
+    broker = Open();
+    await using var __ = broker;
     broker.Send("(push)");
     broker.Send("(assert (not true))");
     broker.Send("(check-sat)");
@@ -218,8 +295,8 @@ public class SolverBrokerTests {
 
   [Fact]
   public async Task AfterAnAnswerOnlyTheGoalsPopMayFollow() {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     broker.Send("(push)");
     broker.Send("(assert (not true))");
     broker.Send("(check-sat)");
