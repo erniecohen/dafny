@@ -682,6 +682,31 @@ PROPAGATION_MUTATIONS += IDE_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
 
+SESSION = 'Source/DafnyB3.Solver/SolverSession.cs'
+BROKER = 'Source/DafnyB3.Worker/SolverBroker.cs'
+VERDICT = 'Source/DafnyB3.Worker/UnitVerdict.cs'
+INTERRUPTED = 'SolverBrokerTests.AnInterruptedSolverLeavesTheRemainingGoalsInconclusive'
+INCOMPLETE = 'SolverBrokerTests.AnIncompleteCheckCanBeFollowedByAProof'
+INTERRUPTED_UNIT = 'UnitVerdictTests.AnInterruptionAlsoBlocksProofWhenNoFurtherGoalsWereRequested'
+RECOVERY_MUTATIONS = [
+  ('solver-continues-after-limit', BROKER, '        if (result.Interrupted) { Interruption = result.Outcome; }', '', INTERRUPTED),
+  ('solver-forwards-after-interruption', BROKER, '    if (Interruption != null) { return; }', '', INTERRUPTED),
+  ('solver-skipped-goal-proved', BROKER, 'new GoalResult(goalId, Outcome.Unknown, null,',
+   'new GoalResult(goalId, Outcome.Proved, null,', INTERRUPTED),
+  ('solver-limit-lost-during-cleanup', SESSION, 'result = interrupted ?? new GoalResult(goalId, error.Outcome,',
+   'result = new GoalResult(goalId, error.Outcome,', INTERRUPTED),
+  ('solver-canceled-is-tool-error', SESSION, 'return new SolverInterruptedException(CanceledOutcome);',
+   'return new SolverException("Solver reported an error");', INTERRUPTED),
+  ('solver-retires-on-any-unknown', BROKER, 'if (result.Interrupted) { Interruption = result.Outcome; }',
+   'if (result.Interrupted || result.Outcome == Outcome.Unknown) { Interruption = result.Outcome; }', INCOMPLETE),
+  ('solver-unit-ignores-interruption', VERDICT, 'if ((interruption ?? inconclusive) is { } other)',
+   'if (inconclusive is { } other)', INTERRUPTED_UNIT),
+]
+M += [mutation[:4] for mutation in RECOVERY_MUTATIONS]
+RECOVERY_CONTROLS = {name: [('Source/DafnyB3.Test', test)] for name, _, _, _, test in RECOVERY_MUTATIONS}
+RECOVERY_TESTS = [('Source/DafnyB3.Test', test) for test in
+                  (INTERRUPTED, INCOMPLETE, INTERRUPTED_UNIT, 'B3WorkerTests.ASolverLimitDoesNotBecomeAWorkerError')]
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -785,7 +810,8 @@ def test(complete=False, suites=TESTS):
 
 def main():
   only = set(sys.argv[1:])
-  assert build(), 'the unmutated tree does not build'
+  baseline_suites = RECOVERY_TESTS if only and only <= RECOVERY_CONTROLS.keys() else TESTS
+  assert build(baseline_suites), 'the unmutated tree does not build'
   results = []
   for name, relative, original, mutated in M:
     if only and name not in only:
@@ -810,6 +836,8 @@ def main():
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name in PROPAGATION_CONTROLS:
       suites = [PROPAGATION_CONTROLS[name]]
+    if name in RECOVERY_CONTROLS:
+      suites = RECOVERY_CONTROLS[name]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -841,8 +869,8 @@ def main():
         file.write(saved)
     results.append((name, verdict))
     print(name, verdict, flush=True)
-  assert build(), 'the restored tree does not build'
-  failed, errors = test(complete=True)
+  assert build(baseline_suites), 'the restored tree does not build'
+  failed, errors = test(complete=True, suites=baseline_suites)
   print('restored tree:', 'PASS' if not failed and not errors else f'FAIL {failed + errors}')
   print('\nSUMMARY')
   for name, verdict in results:

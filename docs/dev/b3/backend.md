@@ -1274,6 +1274,14 @@ A timeout, a resource limit, a worker failure, an unsupported construct or a
 cancellation is reported at its site, and is never success. The CLI counts it the way
 it counts a native non-success outcome.
 
+The B3 broker retires an obligation's solver session after a check reaches a
+limit or the solver reports cancellation. It preserves the interrupted goal's
+outcome and records any remaining goals for that obligation as inconclusive,
+without sending more commands to the retired solver. Other obligations use
+their own sessions. An incomplete-quantifier result can leave the session
+usable, and the broker continues submitting goals in that case. The native
+backend uses Boogie's prover and never goes through this broker.
+
 ## Structured logs
 
 `dafny verify --verification-backend b3 --log-format <configuration>`

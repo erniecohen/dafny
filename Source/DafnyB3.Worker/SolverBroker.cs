@@ -13,9 +13,9 @@ public sealed class BrokerException(string message) : IOException(message);
 /// <c>(check-sat)</c>, an optional <c>(get-model)</c>, then <c>(pop)</c>. The broker holds that push and
 /// assertion back until it sees the check, and submits the goal E through
 /// <see cref="SolverSession.CheckGoalAsync"/>, which alone can answer <c>unsat</c>. Everything else is
-/// forwarded and must be acknowledged. A check in any other shape, a command B3 never sends, or any
-/// session failure poisons the broker: every later command fails and no further reply is produced, so B3
-/// can never read an answer that the session did not give for exactly its goal.
+/// forwarded and must be acknowledged while the solver is active. After a solver interruption the
+/// broker stops forwarding commands and records every remaining goal as inconclusive. An invalid
+/// command sequence or an unrelated failure in the active session poisons the broker and stops replies.
 /// </summary>
 public sealed class SolverBroker {
   private enum Phase { Ready, Answered, ModelAnswered }
@@ -34,9 +34,10 @@ public sealed class SolverBroker {
     this.cancellation = cancellation;
   }
 
-  /// <summary>Every goal checked so far, in order, as the session decided it.</summary>
+  /// <summary>Every goal requested so far, in order, including those left inconclusive by an interruption.</summary>
   public IReadOnlyList<GoalResult> Goals => goals;
   public string? Failure => failure;
+  public Outcome? Interruption { get; private set; }
   public SolverSession Session => session;
 
   public void Send(string command) {
@@ -74,7 +75,7 @@ public sealed class SolverBroker {
         phase = Phase.ModelAnswered;
         return;
       case Phase.Answered or Phase.ModelAnswered when head == "pop" && items.Count == 1:
-        // CheckGoalAsync popped the goal's scope itself; B3's matching pop is already done.
+        // CheckGoalAsync owns the solver-side goal scope, when the goal was submitted.
         phase = Phase.Ready;
         return;
       case Phase.Answered or Phase.ModelAnswered:
@@ -83,7 +84,7 @@ public sealed class SolverBroker {
     switch (head) {
       case "set-logic" or "set-option":
         Flush();
-        Wait(session.ConfigureAsync(command, cancellation));
+        Forward(() => session.ConfigureAsync(command, cancellation));
         return;
       case "push" when items.Count == 1:
         Flush();
@@ -91,11 +92,11 @@ public sealed class SolverBroker {
         return;
       case "pop" when items.Count == 1:
         Flush();
-        Wait(session.PopAsync(cancellation));
+        Forward(() => session.PopAsync(cancellation));
         return;
       case "declare-sort" or "declare-fun" or "declare-const":
         Flush();
-        Wait(session.DeclareAsync(command, cancellation));
+        Forward(() => session.DeclareAsync(command, cancellation));
         return;
       case "assert" when items.Count == 2:
         if (pendingPush && pendingGoal == null && items[1] is SList { Items: [SAtom { Text: "not" }, var goal] }) {
@@ -103,7 +104,7 @@ public sealed class SolverBroker {
           return;
         }
         Flush();
-        Wait(session.AssertAsync(items[1].ToString(), cancellation));
+        Forward(() => session.AssertAsync(items[1].ToString(), cancellation));
         return;
       case "check-sat" when items.Count == 1:
         if (!pendingPush || pendingGoal == null) {
@@ -112,7 +113,11 @@ public sealed class SolverBroker {
         var term = pendingGoal;
         pendingPush = false;
         pendingGoal = null;
-        var result = Wait(session.CheckGoalAsync($"goal-{goals.Count}", term.ToString(), cancellation));
+        var goalId = $"goal-{goals.Count}";
+        var result = Interruption == null
+          ? Wait(session.CheckGoalAsync(goalId, term.ToString(), cancellation))
+          : new GoalResult(goalId, Outcome.Unknown, null, "The solver session was interrupted before this goal");
+        if (result.Interrupted) { Interruption = result.Outcome; }
         goals.Add(result);
         phase = Phase.Answered;
         replies.Enqueue(result.Outcome switch {
@@ -131,16 +136,24 @@ public sealed class SolverBroker {
   private void Flush() {
     if (pendingPush) {
       pendingPush = false;
-      Wait(session.PushAsync(cancellation));
+      Forward(() => session.PushAsync(cancellation));
     }
     if (pendingGoal != null) {
       var goal = pendingGoal;
       pendingGoal = null;
-      Wait(session.AssertAsync($"(not {goal})", cancellation));
+      Forward(() => session.AssertAsync($"(not {goal})", cancellation));
+    }
+  }
+
+  private void Forward(Func<Task> command) {
+    if (Interruption != null) { return; }
+    try {
+      command().GetAwaiter().GetResult();
+    } catch (SolverInterruptedException interrupted) {
+      Interruption = interrupted.Outcome;
     }
   }
 
   // Dafny's extern methods are synchronous. The worker has no synchronization context, so waiting is safe.
-  private static void Wait(Task task) => task.GetAwaiter().GetResult();
   private static T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
 }

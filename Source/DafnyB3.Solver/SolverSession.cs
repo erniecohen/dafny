@@ -19,9 +19,17 @@ public sealed record SolverOptions(TimeSpan CommandDeadline, long? ResourceLimit
 /// assertion of exactly <see cref="SubmittedAssertion"/> were acknowledged, the check-sat that followed was
 /// answered by the exact atom <c>unsat</c>, and the transcript was still aligned after the answer and the pop.
 /// </summary>
-public sealed record GoalResult(string GoalId, Outcome Outcome, string SubmittedAssertion, string? Reason);
+public sealed record GoalResult(string GoalId, Outcome Outcome, string? SubmittedAssertion, string? Reason) {
+  public bool Interrupted => Outcome is Outcome.Timeout or Outcome.ResourceLimit ||
+    Outcome == Outcome.Unknown && Reason?.Contains("canceled", StringComparison.OrdinalIgnoreCase) == true;
+}
 
-public sealed class SolverException(string message) : IOException(message);
+public class SolverException(string message) : IOException(message);
+
+/// <summary>Z3 explicitly rejected a command because it was in a canceled state.</summary>
+public sealed class SolverInterruptedException(Outcome outcome) : SolverException("Solver canceled") {
+  public Outcome Outcome { get; } = outcome;
+}
 
 /// <summary>
 /// A lock-step SMT-LIB session with one solver process. Every command but <c>check-sat</c>, <c>echo</c> and
@@ -172,6 +180,7 @@ public sealed class SolverSession : IAsyncDisposable {
     var negated = $"(assert (not {Parse(goalTerm)}))";
     if (poisoned || closed) { throw new SolverException("Solver session is not usable"); }
     GoalResult result;
+    GoalResult? interrupted = null;
     try {
       result = await RunAsync(async token => {
         await SyncAsync(token);
@@ -186,15 +195,19 @@ public sealed class SolverSession : IAsyncDisposable {
           SAtom { Text: "unknown" } => await ReasonUnknownAsync(token),
           _ => throw Error(answer, "Unexpected check-sat response")
         };
+        var goal = new GoalResult(goalId, outcome, negated, reason);
+        if (goal.Interrupted) { interrupted = goal; }
         await SyncAsync(token);
         await CommandAsync("(pop 1)", token);
         await SyncAsync(token);
-        return new GoalResult(goalId, outcome, negated, reason);
+        return goal;
       }, cancellationToken);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       result = new GoalResult(goalId, Outcome.Cancelled, negated, "Cancelled");
     } catch (OperationCanceledException) {
-      result = new GoalResult(goalId, Outcome.Timeout, negated, "Solver exchange exceeded its deadline");
+      result = interrupted ?? new GoalResult(goalId, Outcome.Timeout, negated, "Solver exchange exceeded its deadline");
+    } catch (SolverInterruptedException error) {
+      result = interrupted ?? new GoalResult(goalId, error.Outcome, negated, "canceled");
     } catch (Exception) {
       result = new GoalResult(goalId, Outcome.ToolError, negated, "Solver session failed");
     }
@@ -338,14 +351,28 @@ public sealed class SolverSession : IAsyncDisposable {
       text.Contains("memout") || text.Contains("memory") || text.Contains("resource") || text.Contains("rlimit")
         ? Outcome.ResourceLimit :
       // Z3 reports an exhausted :rlimit as "canceled"; attribute it only to a limit this session configured.
-      text.Contains("canceled") && options.ResourceLimit != null ? Outcome.ResourceLimit :
-      text.Contains("canceled") && options.TimeoutMilliseconds != null ? Outcome.Timeout :
+      text.Contains("canceled") ? CanceledOutcome :
       Outcome.Unknown;
     return (outcome, reason.Length > 256 ? reason[..256] : reason);
   }
 
-  private static SolverException Error(SExpr response, string message) =>
-    new(response is SList { Items: [SAtom { Text: "error" }, ..] } ? "Solver reported an error" : message);
+  private Outcome CanceledOutcome =>
+    options.ResourceLimit != null ? Outcome.ResourceLimit :
+    options.TimeoutMilliseconds != null ? Outcome.Timeout : Outcome.Unknown;
+
+  private SolverException Error(SExpr response, string message) {
+    if (response is SList { Items: [SAtom { Text: "error" }, SString { Text: var diagnostic }] }) {
+      // Z3 prefixes command errors with a source location (for example, "line 1330 column 7: ").
+      var separator = diagnostic.IndexOf(": ", StringComparison.Ordinal);
+      var detail = separator >= 0 && diagnostic.StartsWith("line ", StringComparison.Ordinal)
+        ? diagnostic[(separator + 2)..] : diagnostic;
+      if (detail is "canceled" or "push canceled" or "pop canceled") {
+        return new SolverInterruptedException(CanceledOutcome);
+      }
+    }
+    return new SolverException(response is SList { Items: [SAtom { Text: "error" }, ..] }
+      ? "Solver reported an error" : message);
+  }
 
   private static async Task<(string, bool)> DrainAsync(Stream stream, CancellationToken token) {
     var retained = new MemoryStream();

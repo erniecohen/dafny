@@ -11,6 +11,7 @@ public static class FakeSolver {
     var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     StreamWriter? record = mode is "record" or "slow-record" ? new StreamWriter(rest[0]) { AutoFlush = true } : null;
     var echoes = 0;
+    var checks = 0;
     string? lastNonce = null;
     string? firstNonce = null;
 
@@ -44,6 +45,7 @@ public static class FakeSolver {
         continue;
       }
       if (command == "(check-sat)") {
+        checks++;
         switch (mode) {
           case "hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
           case "eof-check": return 0;
@@ -59,6 +61,7 @@ public static class FakeSolver {
         }
         var answer = mode switch {
           "sat" => "sat",
+          "limit-then-canceled-push" or "limit-then-canceled-pop" or "incomplete-then-unsat" when checks == 1 => "unknown",
           "unknown-incomplete" => "unknown", "unknown-timeout" => "unknown", "unknown-canceled" => "unknown",
           "unknown-memout" => "unknown", "malformed-reason" => "unknown", "unknown-error" => "unknown",
           "unsat-string" => "\"unsat\"", "unsat-quoted" => "|unsat|", "unsat-upper" => "UNSAT", "unsat-list" => "(unsat)",
@@ -79,6 +82,9 @@ public static class FakeSolver {
           "unknown-incomplete" => "(:reason-unknown \"(incomplete quantifiers)\")",
           "unknown-timeout" => "(:reason-unknown \"timeout\")",
           "unknown-canceled" => "(:reason-unknown |canceled|)",
+          "limit-then-canceled-push" => "(:reason-unknown \"canceled\")",
+          "limit-then-canceled-pop" => "(:reason-unknown \"timeout\")",
+          "incomplete-then-unsat" => "(:reason-unknown \"(incomplete quantifiers)\")",
           "unknown-memout" => "(:reason-unknown memout)",
           "unknown-error" => "(error \"no reason\")",
           _ => "(:reason-unknown)"
@@ -100,10 +106,16 @@ public static class FakeSolver {
         if (mode == "omit-goal-ack") { continue; }
         if (mode == "error-goal") { response = "(error \"goal rejected\")"; }
       } else if (command == "(push 1)") {
+        if (mode == "canceled-push" || mode == "limit-then-canceled-push" && checks != 0) {
+          response = "(error \"line 1330 column 7: push canceled\")";
+        }
         if (mode == "error-push") { response = "(error \"push\")"; }
         if (mode == "stale-push") { response = "success\nunsat"; }
         if (mode == "omit-push-ack") { continue; }
       } else if (command == "(pop 1)") {
+        if (mode == "limit-then-canceled-pop" && checks != 0) {
+          response = "(error \"line 1330 column 7: pop canceled\")";
+        }
         if (mode == "error-pop") { response = "(error \"pop\")"; }
         if (mode == "omit-pop-ack") { continue; }
       } else if (command.StartsWith("(declare-")) {

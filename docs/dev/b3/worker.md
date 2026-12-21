@@ -78,7 +78,7 @@ back until it sees the check. It then submits E through
 `SolverSession.CheckGoalAsync`, which alone can answer `unsat`, and only for an
 exact `unsat` to that goal in its own scope.
 
-Every other command must be acknowledged:
+While the solver session is active, every other command must be acknowledged:
 
 - options: `set-logic`, plus an allowlist of `set-option` keys that steer the
   search but not the transcript or the limits;
@@ -88,8 +88,11 @@ Every other command must be acknowledged:
 
 Anything else poisons the broker, and from then on B3 gets no answer to anything.
 That covers a check in any other shape, a command B3 never sends, a read without a
-pending reply, and any session failure. A model is never reported: the goal's scope
-is already closed, and B3 only appends a model to its failure message.
+pending reply, and session failures other than solver interruptions. A check
+that reaches a limit, or a reply that reports solver cancellation, retires the
+session. The broker keeps accounting for goal requests and answers each
+remaining one with `unknown` without submitting it. A model is never reported,
+and B3 only appends a model to its failure message.
 
 ## The outcome
 
@@ -112,8 +115,8 @@ Any other result is one of the following:
 - `Failed`: a check got `sat`, or a reach statement was not reached on any path. A
   definite failure outranks an undecided goal.
 - `Unknown`, `Timeout` or `ResourceLimit`: a goal was not decided, whatever its
-  polarity. A goal that exceeds its deadline ends its session, and the unit
-  reports that timeout.
+  polarity. A solver interruption also makes the unit inconclusive if it
+  occurs between goals.
 - `Unsupported`: the unit produced no goals, so nothing was proved.
 - `ToolError`: the front end failed, the two accounts disagree, the broker was
   poisoned, the session failed or did not close cleanly, or B3 halted at a
