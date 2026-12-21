@@ -95,8 +95,8 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   havoc, assume, assert, calls,
   `if` with or without a guard, `return`, `while` with its invariants and unlabeled
   `break`, and `goto` forward to a label of an enclosing statement list (P6; see "Loops"
-  below). In acyclic bodies without jumps, `hide`, `reveal`, `push` and `pop` can
-  control axiom availability at a check. See "Definition visibility" below.
+  below). `hide`, `reveal`, `push` and `pop` control axiom availability at a check,
+  also across joins, loops and gotos. See "Definition visibility" below.
 - **Expressions:** literals; the arithmetic, comparison and logical operators (the
   arithmetic and ordering ones over `int` and `real`); typed bitvector operations; equality, `if then else` and `let` over
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
@@ -1030,16 +1030,64 @@ across obligations. Earlier checked assertions can still be learned on the
 paths where they occurred, so a later query can use the proved assertion
 without gaining the definition at a new argument. The change adds no axiom.
 
-When visibility commands are present, M1 supports structured acyclic statements
-whose falling-through branches agree on the whole visibility stack. A divergent
-join, a root pop, visibility combined with loops or gotos, and visibility with
-native declaration pruning or infeasible-edge pruning disabled are explicit
-unsupported results. Native Boogie can merge differing
-reveal states and can share availability across several assertions in a split.
-The correspondence here is to its per-assertion availability rule, with B3's
-existing lowering of assumptions, terms and control flow. Full native
-passification and split-specific declaration relevance, differing joins and
-loop cuts, and the full imported/opaque definition matrix remain follow-up work.
+**Joins and loops (P8 M2).** The pinned pruner runs its analysis
+(`RevealedAnalysis`, through `Pruner.GetLiveDeclarations`) on the blocks of a
+split. Splits are made after `PrepareImplementation` has cut the back edges
+(`ConvertCfg2DagStandard`) and passified the implementation, which keeps the
+visibility commands. So the analysis runs on an acyclic graph. A loop head's
+remaining predecessors come from before the loop. Its state is therefore the
+state on entry, and the analysis needs no iteration around the loop. The
+maintenance checks moved to the end of the body see the body's final state.
+B3 follows that graph:
+
+- **A loop** starts its body, and leaves under the negated guard, with the state
+  on entry. What the body does reaches only its own checks, the maintenance
+  checks, and the paths that leave it by a `break`.
+- **A join** is the end of an `if` whose branches both fall through, the block
+  after a loop, entered under the negated guard and by each `break`, and a label
+  that a `goto` names, entered by falling through and by each jump. Each check
+  after it uses, element by element on the scope stack, what every incoming path
+  reveals. Its roots are the union of the incoming paths' roots, as before.
+- **Stacks of different heights** at a join stay unsupported. The pinned merge
+  then reads the top of an empty stack and fails.
+
+The pinned merge (`RevealedAnalysis.MergeStates`) takes a union: a function
+revealed on one incoming path is revealed after the join. B3 does not use it,
+because the pinned analysis does not compute that union reliably below the top
+of the stack. It propagates a state only when the top of the stack changes
+(`StateEquals` compares tops), and it visits nodes in stack order. Suppose a
+join is first reached from one branch only, and then a `push`, a `hide *` and a
+`pop` follow. When the other branch arrives, the state after `hide *` has the
+same top as before, so it is not propagated. The `pop` still exposes the first
+branch's state. So the state at a later check can depend on the visit order.
+
+What B3 uses is a lower bound for every order. Write `meet` for what every path
+reveals, element by element. Every state the pinned analysis stores at a command
+reveals at least the meet over the paths reaching it. This holds by induction
+over the analysis's steps, for four reasons:
+
+- the entry state is the same;
+- each update is monotone in what is revealed (a named `reveal` adds a function,
+  a named `hide` removes one, a wildcard is constant, and `push` and `pop` copy
+  or drop elements);
+- the merge of two states reveals at least what both reveal (it takes the union
+  when the defaults agree, and otherwise the state whose default reveals);
+- a state that is not propagated keeps an earlier stored state, which is also
+  such a bound.
+
+A split of an isolated assertion keeps the paths to its assertion. Its meet can
+only reveal more. So a definition B3 uses at a check is available there natively
+too, and B3 adds no axiom and no assumption. B3 is weaker where the union
+matters. In `hide *; if (*) { reveal f; } assert P(f)`, native Boogie proves
+`P(f)` and B3 does not. The controls record each such case.
+
+A root pop, and visibility with native declaration pruning or infeasible-edge
+pruning disabled, remain explicit unsupported results. Native Boogie also shares
+availability across several assertions in a split. The correspondence here is to
+its per-assertion availability rule, with B3's existing lowering of assumptions,
+terms and control flow. Native split-specific declaration relevance after
+passification, the union at joins wherever it is order-independent, and the full
+imported/opaque definition matrix remain follow-up work.
 
 ### Reasons and losses
 
@@ -1246,6 +1294,7 @@ natively verifies, never the reverse.
 | A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
+| A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
 Two things make the slice say *unsupported*, never verified:
@@ -1376,7 +1425,8 @@ cache stores translations, not verdicts, and is shared.
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
 - **Agreement:** inside the fragment, the report is the native report, byte for byte.
-- **Unsupported:** hiding in a body with a loop is explicit non-success, and a break out of a labeled
+- **Unsupported:** a loop that ends a branch of an `if` that ends a loop body with no
+  termination checks (see "Gotos") is explicit non-success, and a break out of a labeled
   block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
 - **Frames, well-formedness and overrides (P5 M2):** Dafny's modifies and reads frames
   (assignments and calls inside and outside a frame, `forall` statements, sets of
@@ -1449,7 +1499,10 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   native Boogie nor B3 proves the instance, and the axiom is not even relevant;
 - relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
   a triggered axiom whose trigger is not in use is not, nested triggers included;
-- visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths.
+- visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths;
+  differing joins at an `if`, at a goto's label and after a loop's breaks, and loops, have
+  positive, negative and context-leakage controls, each with a reachable false assertion after
+  the join (P8 M2). Where native Boogie's union proves a check that a path hides, B3 fails it.
   Controls compare failure sites with native isolated assertions, exercise direct definitions,
   constant edges, keep roots, joint triggers, and polymorphic instances, and interleave an
   unrestricted proof with a restricted counterexample. The Dafny lit regression checks
@@ -1563,7 +1616,16 @@ the fourteen earlier mutations at the sites it touches (the check itself, an unl
 site kept silent, the early and final returns, an unsupported implementation verified, the
 entry and maintenance checks, the havoc and its where clauses, the cut back edge kept, a
 break falling through, a loop left only by a break, a pruned path explored and an empty
-`if` emitted) were run: all 24 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
+`if` emitted) were run: all 24 are killed. P8 M2 replaces the rejections of differing
+joins, loops and gotos under visibility, and the whole-stack join check, by sixteen
+mutations at the new sites: the then-branch state discarded, or taken alone, at a join;
+joins left untracked; each of the four cases of the meet given a union or one side;
+stacks of different heights accepted; equal stacks recognized by their tops; only the top
+met; a loop left with the body's final state; breaks, a goto's jumps, or the fallthrough
+into its label left out of the join; and the roots of a join taken from one path. Those
+sixteen and four earlier mutations at the sites it touches (the else inheriting the
+then-branch's state or roots, the then-branch's roots lost, and an empty `if` skipping
+scopes) were run: all 20 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the
