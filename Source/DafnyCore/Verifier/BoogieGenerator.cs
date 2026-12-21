@@ -4150,7 +4150,44 @@ namespace Microsoft.Dafny {
       return e.Reads.Expressions.Count != 0 &&
         e.SubExpressions.All(SupportsArbitraryHeapLambdaExpression) &&
         e.Reads.Expressions.All(frame => frame.E.Type.IsRefType ||
-          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true } or MultiSetType { Arg.IsRefType: true });
+          frame.E.Type.NormalizeToAncestorType() is SetType { Finite: true } or SeqType { Arg.IsRefType: true } or
+            MultiSetType { Arg.IsRefType: true } or SetType { Finite: false, Arg.IsRefType: true });
+    }
+
+    /// <summary>
+    /// Issue 703: the set comprehension "set x1, ..., xn, obj | obj in e(x1, ..., xn) :: obj" that
+    /// BoundsDiscovery.FrameArrowToObjectSet makes from a function-valued frame "e", where "e" has an
+    /// arrow type without read effects and every "xi" an allocation-independent domain.  Then
+    /// "e(x1, ..., xn)" is a pure application, translated at $OneHeap, and the comprehension's
+    /// characteristic map does not depend on the heap.  Its finite image is defined under the
+    /// heap-independent premise of DefineSourceFiniteImage.  The comprehension's only other
+    /// child is "obj", which occurs in nothing that the stronger check has to check.
+    /// </summary>
+    private static bool IsPureFunctionFrame(SetComprehension comprehension) {
+      if (!comprehension.Finite || !Attributes.Contains(comprehension.Attributes, "_reads") ||
+          comprehension.Bounds == null || comprehension.Bounds.Count != comprehension.BoundVars.Count ||
+          comprehension.BoundVars.Count < 2) {
+        return false;
+      }
+      var arguments = comprehension.BoundVars.SkipLast(1).ToList();
+      var obj = comprehension.BoundVars[^1];
+      if (comprehension.Term.Resolved is not IdentifierExpr { Var: var term } || term != obj ||
+          comprehension.Range.Resolved is not BinaryExpr { Op: BinaryExpr.Opcode.In } membership ||
+          membership.E0.Resolved is not IdentifierExpr { Var: var member } || member != obj ||
+          membership.E1.Resolved is not ApplyExpr apply ||
+          !apply.Function.Type.IsArrowTypeWithoutReadEffects ||
+          apply.Args.Count != arguments.Count ||
+          // A collection bound keeps any allocation conjunct out of the characteristic map.
+          comprehension.Bounds[^1] is not CollectionBoundedPool) {
+        return false;
+      }
+      for (var i = 0; i < arguments.Count; i++) {
+        if (apply.Args[i].Resolved is not IdentifierExpr { Var: var argument } || argument != arguments[i] ||
+            !IsHeapIndependentBinder(arguments[i], comprehension.Bounds[i])) {
+          return false;
+        }
+      }
+      return SupportsArbitraryHeapLambdaExpression(apply.Function);
     }
 
     private static bool IsUnrefinedHeapScalar(Type type) {
@@ -4190,6 +4227,9 @@ namespace Microsoft.Dafny {
           function.Ins.All(formal => !formal.Type.MayShowReferences) &&
           !call.Type.MayShowReferences && call.Args.All(argument => !argument.Type.MayShowReferences):
           break;
+        case SetComprehension comprehension when IsPureFunctionFrame(comprehension):
+          // A pure function-valued reads frame (issue 703). Its callee was inspected above.
+          return true;
         case ComprehensionExpr comprehension when
           comprehension is QuantifierExpr or SetComprehension or MapComprehension &&
           HasHeapIndependentComprehensionDomain(comprehension):
@@ -4264,19 +4304,22 @@ namespace Microsoft.Dafny {
       if (comprehension.Bounds == null || comprehension.Bounds.Count != comprehension.BoundVars.Count) {
         return false;
       }
-      return comprehension.BoundVars.Zip(comprehension.Bounds, (variable, bound) =>
-        !variable.Type.MayShowReferences && (bound switch {
-          // Substituter preserves these source types. An unrestricted parameter
-          // becoming int at an instantiation must not enable permissions whose
-          // original lambda was not checked without formal allocation.
-          AllocFreeBoundedPool pool => !pool.Type.MayShowReferences,
-          CollectionBoundedPool pool => !pool.BoundVariableType.MayShowReferences,
-          // These pools can only originate at a type already known not to show
-          // references. Substitution preserves their kinds.
-          BoolBoundedPool or CharBoundedPool or IntBoundedPool or DatatypeBoundedPool or
-            AssignSuchThatStmt.WiggleWaggleBound => true,
-          _ => false
-        })).All(independent => independent);
+      return comprehension.BoundVars.Zip(comprehension.Bounds, IsHeapIndependentBinder).All(independent => independent);
+    }
+
+    private static bool IsHeapIndependentBinder(BoundVar variable, BoundedPool bound) {
+      return !variable.Type.MayShowReferences && (bound switch {
+        // Substituter preserves these source types. An unrestricted parameter
+        // becoming int at an instantiation must not enable permissions whose
+        // original lambda was not checked without formal allocation.
+        AllocFreeBoundedPool pool => !pool.Type.MayShowReferences,
+        CollectionBoundedPool pool => !pool.BoundVariableType.MayShowReferences,
+        // These pools can only originate at a type already known not to show
+        // references. Substitution preserves their kinds.
+        BoolBoundedPool or CharBoundedPool or IntBoundedPool or DatatypeBoundedPool or
+          AssignSuchThatStmt.WiggleWaggleBound => true,
+        _ => false
+      });
     }
 
     Dictionary<IVariable, Expression> SetupBoundVarsAsLocals(List<BoundVar> boundVars, out Bpl.Expr typeAntecedent,

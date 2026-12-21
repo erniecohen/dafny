@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 
@@ -32,15 +33,29 @@ public static class VerificationBackendOptions {
     ArgumentHelpName = "path"
   };
 
+  public static readonly Option<bool> LegacyB3AxiomSelection = new("--legacy-b3-axiom-selection", () => false,
+    "Restore B3's broader axiom selection for comparison and migration only.") { IsHidden = true };
+
   static VerificationBackendOptions() {
     VerificationBackend.FromAmong(Native, B3);
     OptionRegistry.RegisterOption(VerificationBackend, OptionScope.Cli);
     OptionRegistry.RegisterOption(Worker, OptionScope.Cli);
     OptionRegistry.RegisterOption(Solver, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyB3AxiomSelection, OptionScope.Cli);
   }
 
-  public static Option[] All => [VerificationBackend, Worker, Solver];
+  public static Option[] All => [VerificationBackend, Worker, Solver, LegacyB3AxiomSelection];
 
   /// <summary>Whether these options select the B3 backend. Anything else verifies natively.</summary>
   public static bool SelectsB3(DafnyOptions options) => options.Get(VerificationBackend) == B3;
+}
+
+/// <summary>
+/// A command of the new CLI as it was invoked: the options given explicitly on its command line, and the names of
+/// the options set by its project file. A project dependency's build chooses its verification backend from the
+/// first, and applies the B3 capability gate to both (docs/dev/b3/options.md).
+/// </summary>
+public sealed record CliInvocation(Command Command, IReadOnlySet<Option> FromCli, IReadOnlySet<string> ProjectOptionNames) {
+  /// <summary>Whether the invoked command itself selects B3, independent of its dependencies' choices.</summary>
+  public bool UsesB3 { get; init; }
 }

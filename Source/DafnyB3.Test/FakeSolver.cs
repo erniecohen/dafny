@@ -23,6 +23,8 @@ public static class FakeSolver {
     Task Line(string text) => Write(text + "\n");
 
     if (mode == "stale-startup") { await Line("unsat"); }
+    // A solver that takes a while to load before it reads its first command, as on a loaded host.
+    if (mode is "slow-startup" or "slow-hang-check") { await Task.Delay(1500); }
     if (mode == "stderr-flood") { await Console.OpenStandardError().WriteAsync(new byte[1024 * 1024]); }
     if (mode == "tree") {
       using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
@@ -51,7 +53,7 @@ public static class FakeSolver {
             await Task.Delay(int.Parse(rest[0]));
             await File.AppendAllTextAsync(rest[1], "timeout\n");
             break;
-          case "hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
+          case "hang-check": case "slow-hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
           case "eof-check": return 0;
           case "truncated": await Write("(error \"abc"); return 0;
           case "truncated-atom": await Write("uns"); return 0;
@@ -105,8 +107,13 @@ public static class FakeSolver {
       if (command.StartsWith("(assert (not ")) {
         if (mode == "omit-goal-ack") { continue; }
         if (mode == "error-goal") { response = "(error \"goal rejected\")"; }
+        if (mode == "rlimit-goal") { response = "(error \"line 4 column 0: max. resource limit exceeded\")"; }
       } else if (command == "(push 1)") {
         if (mode == "error-push") { response = "(error \"push\")"; }
+        if (mode == "rlimit-push") { response = "(error \"line 3 column 7: max. resource limit exceeded\")"; }
+        if (mode == "rlimit-push-extra") { response = "(error \"line 3 column 7: max. resource limit exceeded\" x)"; }
+        if (mode == "rlimit-push-symbol") { response = "(error |line 3 column 7: max. resource limit exceeded|)"; }
+        if (mode == "rlimit-push-truncated") { await Write("(error \"line 3 column 7: max. resource limit exc"); return 0; }
         if (mode == "stale-push") { response = "success\nunsat"; }
         if (mode == "omit-push-ack") { continue; }
       } else if (command == "(pop 1)") {
