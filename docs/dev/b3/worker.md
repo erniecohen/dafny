@@ -48,6 +48,17 @@ verifies exactly the procedure named by the request, and fails if no procedure o
 more than one procedure has that name. The rest of the program is the procedure's
 context.
 
+The translated snapshot parses and checks a program by recursion over its nesting,
+and a string literal of n characters is a term nested n levels deep. Its parser
+needs so much stack for each level that on a pool thread a literal of fewer than
+100 characters overflowed the stack and killed the worker
+([issue 767](https://github.com/erniecohen/dafny/issues/767)). So the worker runs
+`VerifyUnit` on a thread of its own with a 512 MB stack (`B3Runner.StackBytes`),
+reserved but committed only as it is used. That holds programs nested many times
+deeper than Boogie's own front end, which every program passes before it is
+lowered, accepts. A program deeper still kills the worker, and the obligation is a
+tool error, never a proof.
+
 ## The patch to B3
 
 The pinned B3 reports results only by printing. Its `reach` statements also invert

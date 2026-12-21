@@ -60,7 +60,7 @@ public sealed class SolverBroker {
   }
 
   private void SendChecked(string command) {
-    var parsed = SmtReader.ParseSingle(command);
+    var parsed = SmtReader.ParseCommand(command);
     if (parsed is not SList { Items: [SAtom { Text: var head }, ..] } list) {
       throw new BrokerException("Not an SMT-LIB command");
     }

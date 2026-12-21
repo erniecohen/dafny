@@ -7,6 +7,10 @@ namespace DafnyB3;
 /// <summary>Runs the translated, checked B3 snapshot on one unit and decides its outcome.</summary>
 public static class B3Runner {
   public const int MaxDiagnosticChars = 4096;
+  // B3 parses and checks a program by recursion over its nesting: its parser uses about 18 KB of stack
+  // for each level of a nested call, so a pool thread's stack holds fewer than 90 levels. A 100-character
+  // string literal is nested 100 levels deep. This stack holds well over 20000 levels.
+  public const int StackBytes = 512 << 20;
 
   public static async Task<(UnitResult Result, string Diagnostics)> VerifyAsync(string source, string unit,
     SolverCommand solver, SolverOptions options, CancellationToken cancellationToken) {
@@ -19,7 +23,7 @@ public static class B3Runner {
       SolverSession.StartAsync(solver, options, cancellationToken).GetAwaiter().GetResult(), cancellationToken);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
     try {
-      var result = await Task.Run(() => Run(source, unit), cancellationToken);
+      var result = await DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
       // There is exactly one session in a worker unit. A poisoned or missing session has no final count.

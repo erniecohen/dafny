@@ -269,7 +269,7 @@ public sealed class SolverSession : IAsyncDisposable {
   }
 
   private static SExpr Parse(string text) {
-    try { return SmtReader.ParseSingle(text); }
+    try { return SmtReader.ParseCommand(text); }
     catch (SmtSyntaxException) { throw new ArgumentException("Expected exactly one well-formed S-expression"); }
   }
 

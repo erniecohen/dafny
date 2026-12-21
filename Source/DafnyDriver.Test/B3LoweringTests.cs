@@ -643,6 +643,22 @@ public class B3LoweringTests {
     await Agree(program.Replace("{0}", "false"), VerificationOutcome.Failed);
   }
 
+  /// <summary>
+  /// Issue 767: a deeply nested term, such as the chain of sequence constructions of a long string literal, is
+  /// lowered whole, not left arbitrary. The lowering gives up on a term too deep for its stack; it runs on a
+  /// stack of its own (B3VerificationWork.LoweringStackBytes), whatever thread runs the work.
+  /// </summary>
+  [Fact]
+  public async Task ADeeplyNestedTermIsLoweredWhole() {
+    const int depth = 1000;
+    static string Chain(int n) => string.Concat(Enumerable.Repeat("f(", n)) + "0" + new string(')', n);
+    var program = $"function f(x: int): int;\nprocedure Q(); implementation Q() {{ var y: int; y := {Chain(depth)}; assert {{0}}; }}";
+    var proved = await Verify(program.Replace("{0}", $"y == {Chain(depth)}"));
+    Assert.Equal(Outcome.Proved, Assert.Single(proved.Obligations).Outcome);
+    var failed = await Verify(program.Replace("{0}", $"y == {Chain(depth + 1)}"));
+    Assert.Equal(Outcome.Failed, Assert.Single(failed.Obligations).Outcome);
+  }
+
   [Fact]
   public async Task AnUnexpressedValueLeavesItsTargetArbitrary() {
     const string program = """
@@ -2178,10 +2194,14 @@ public class B3LoweringTests {
       Prune = prune,
       PruneInfeasibleEdges = pruneInfeasibleEdges
     };
-    Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
-    Wildcard(program);
-    Assert.Equal(0, program.Resolve(options));
-    Assert.Equal(0, program.Typecheck(options));
+    // Boogie's parser and type checker recurse over the nesting too; give them room for deep test programs.
+    var program = await DeepStack.RunAsync(() => {
+      Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var parsed));
+      Wildcard(parsed);
+      Assert.Equal(0, parsed.Resolve(options));
+      Assert.Equal(0, parsed.Typecheck(options));
+      return parsed;
+    }, 256 << 20);
     var configuration = new B3Configuration(new WorkerCommand(Dotnet,
       [Path.Combine(AppContext.BaseDirectory, "DafnyB3.Worker.dll"), "--protocol-v2", "--solver", Z3,
         "--goal-deadline-seconds", "60"]), 60, null);

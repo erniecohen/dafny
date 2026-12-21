@@ -183,7 +183,11 @@ assumes, and never what it checks:
 - a function becomes uninterpreted;
 - uniqueness of `unique` constants is dropped;
 - an expression too deep to lower on the lowering's stack is treated as one the
-  fragment cannot express.
+  fragment cannot express. The lowering runs on a thread of its own with a 256 MB
+  stack (`B3VerificationWork.LoweringStackBytes`), so how deep it goes does not
+  depend on the thread that runs the work, and a string literal of thousands of
+  characters, nested one level per character, is lowered whole
+  ([issue 767](https://github.com/erniecohen/dafny/issues/767)).
 
 Every variable outside the fragment (a global of a sort that is not modeled among
 them) is left out entirely, so no lowered expression can read it.

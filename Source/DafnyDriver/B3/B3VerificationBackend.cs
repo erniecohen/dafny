@@ -376,9 +376,15 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     try { Volatile.Read(ref running)?.Cancel(); } catch (ObjectDisposedException) { }
   }
 
+  // The lowering recurses over the nesting of Boogie expressions, and gives up on an expression nested too
+  // deeply for the stack it has. On its own stack of this size, how deep it can go does not depend on the
+  // thread that runs the work: a long string literal is nested one level per character.
+  public const int LoweringStackBytes = 256 << 20;
+
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
-    var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
-      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);
+    var lowering = await DeepStack.RunAsync(() => new B3Lowering(program, implementation,
+      options.ExpandLambdas && !options.FreeVarLambdaLifting,
+      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges), LoweringStackBytes, cancellationToken);
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
@@ -387,7 +393,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     var results = new List<B3ObligationResult>();
     foreach (var obligation in lowering.Obligations) {
       cancellationToken.ThrowIfCancellationRequested();
-      var (text, unsupported, _) = lowering.Lower(obligation.Index);
+      var (text, unsupported, _) = await DeepStack.RunAsync(() => lowering.Lower(obligation.Index), LoweringStackBytes,
+        cancellationToken);
       if (text == null) {
         results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, unsupported));
         continue;

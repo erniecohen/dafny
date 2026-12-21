@@ -700,6 +700,31 @@ PROPAGATION_MUTATIONS += IDE_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
 
+# Issue 767: deep nesting (a string literal of n characters is a term nested n levels deep). Outgoing SMT
+# commands are parsed without the response bounds; B3 in the worker, and the lowering, run on stacks of their own.
+DEEP_NESTING_MUTATIONS = [
+  ('smt-command-depth-limit', 'Source/DafnyB3.Solver/SExpr.cs',
+   'maxBytes: null, maxDepth: null', 'maxBytes: null, maxDepth: DefaultMaxDepth',
+   ('Source/DafnyB3.Test', 'SmtReaderTests.DeepCommandsRoundTrip')),
+  ('smt-command-byte-limit', 'Source/DafnyB3.Solver/SExpr.cs',
+   'maxBytes: null, maxDepth: null', 'maxBytes: DefaultMaxBytes, maxDepth: null',
+   ('Source/DafnyB3.Test', 'SmtReaderTests.LargeCommandsRoundTrip')),
+  ('smt-broker-parses-commands-as-responses', 'Source/DafnyB3.Worker/SolverBroker.cs',
+   'SmtReader.ParseCommand(command)', 'SmtReader.ParseSingle(command)',
+   ('Source/DafnyB3.Test', 'SolverBrokerTests.DeeplyNestedCommandsAreDecided')),
+  ('smt-session-parses-commands-as-responses', 'Source/DafnyB3.Solver/SolverSession.cs',
+   'SmtReader.ParseCommand(text)', 'SmtReader.ParseSingle(text)',
+   ('Source/DafnyB3.Test', 'SolverBrokerTests.DeeplyNestedCommandsAreDecided')),
+  ('worker-b3-on-default-stack', 'Source/DafnyB3.Worker/B3Runner.cs',
+   'StackBytes = 512 << 20', 'StackBytes = 0',
+   ('Source/DafnyB3.Test', 'B3WorkerTests.DeeplyNestedProgramsAreVerified')),
+  ('lowering-on-default-stack', 'Source/DafnyDriver/B3/B3VerificationBackend.cs',
+   'LoweringStackBytes = 256 << 20', 'LoweringStackBytes = 0',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.ADeeplyNestedTermIsLoweredWhole')),
+]
+M += [mutation[:4] for mutation in DEEP_NESTING_MUTATIONS]
+DEEP_NESTING_CONTROLS = {name: control for name, _, _, _, control in DEEP_NESTING_MUTATIONS}
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -828,6 +853,8 @@ def main():
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name in PROPAGATION_CONTROLS:
       suites = [PROPAGATION_CONTROLS[name]]
+    if name in DEEP_NESTING_CONTROLS:
+      suites = [DEEP_NESTING_CONTROLS[name]]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(

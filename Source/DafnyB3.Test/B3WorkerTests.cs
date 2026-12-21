@@ -168,6 +168,26 @@ public class SolverBrokerTests {
     Assert.Throws<BrokerException>(() => broker.Send("(pop)"));
   }
 
+  // Issue 767: a long string literal is a chain of sequence constructions, one level per character. The
+  // broker forwards such commands intact, and the goal is still decided by the session alone.
+  [Fact]
+  public async Task DeeplyNestedCommandsAreDecided() {
+    const int depth = 10000;
+    static string Chain(int n) => string.Concat(Enumerable.Repeat("(f ", n)) + "x" + new string(')', n);
+    var broker = await Open();
+    await using var _ = broker.Session;
+    Startup(broker);
+    broker.Send("(declare-fun f (Int) Int)");
+    broker.Send("(declare-fun x () Int)");
+    broker.Send("(declare-fun y () Int)");
+    broker.Send($"(assert (= y {Chain(depth)}))");
+    Assert.Equal("unsat", Prove(broker, $"(= y {Chain(depth)})"));
+    Assert.Equal("sat", Prove(broker, $"(= y {Chain(depth + 1)})"));
+    Assert.Equal([Outcome.Proved, Outcome.Failed], broker.Goals.Select(g => g.Outcome));
+    Assert.Null(broker.Failure);
+    await broker.Session.CloseAsync();
+  }
+
   [Fact]
   public async Task AfterAnAnswerOnlyTheGoalsPopMayFollow() {
     var broker = await Open();
@@ -205,6 +225,20 @@ public class B3WorkerTests {
   private static async Task<Outcome> Verify(string unit, string source, WorkerCommand? command = null) {
     var report = await WorkerClient.VerifyAsync(command ?? Worker(), Request(unit, source), TimeSpan.FromMinutes(5));
     return Assert.Single(report.Outcomes, o => o.Key == unit).Value;
+  }
+
+  // Issue 767: B3 parses and checks a program by recursion over its nesting, and a string literal of n
+  // characters is nested n levels deep. On a pool thread's stack B3 overflowed, and the worker died, at
+  // fewer than 100 levels. The worker runs B3 on a stack of its own (B3Runner.StackBytes).
+  [Fact]
+  public async Task DeeplyNestedProgramsAreVerified() {
+    const int depth = 500;
+    static string Chain(int n) => string.Concat(Enumerable.Repeat("f(", n)) + "0" + new string(')', n);
+    const string declaration = "function f(x: int): int ";
+    Assert.Equal(Outcome.Proved,
+      await Verify("P", $"{declaration}procedure P() {{ check {Chain(depth)} == {Chain(depth)} }}"));
+    Assert.Equal(Outcome.Failed,
+      await Verify("P", $"{declaration}procedure P() {{ check {Chain(depth)} == {Chain(depth + 1)} }}"));
   }
 
   [Theory]

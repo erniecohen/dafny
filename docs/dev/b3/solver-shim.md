@@ -65,7 +65,13 @@ head is the symbol `declare-sort`, `define-sort`, `declare-const`, `declare-fun`
 `declare-datatypes`. Background assertions go through `AssertAsync`. Goals,
 assertions and declarations must each parse as exactly one S-expression and are
 re-serialized from the parse, so text such as `true)) (assert false` is rejected
-before anything is sent. Commands that would change the stack, the options or the
+before anything is sent. A command is parsed with `SmtReader.ParseCommand`, which
+has neither the byte bound nor the nesting bound of a solver response: a command
+is text the caller already holds, and a string literal of n characters is a term
+nested n levels deep. Under the response bound of 64 levels, a 61-character
+literal failed the session ([issue 767](https://github.com/erniecohen/dafny/issues/767)).
+Parsing and printing use explicit stacks, so no nesting can overflow the call stack.
+Responses keep both bounds. Commands that would change the stack, the options or the
 output (`push`, `pop`, `check-sat`, `echo`, `set-option`, `reset`, `exit`) are not
 accepted from the caller. Background assertions are premises: the shim does not
 check that they are consistent, and a caller that asserts `false` proves every goal.
