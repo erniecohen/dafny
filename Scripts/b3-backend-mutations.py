@@ -200,7 +200,6 @@ M = [
   ('reverse-cast-added', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
    '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
    '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
-  ('carrier-map-modeled', L, '      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }', '      if (true || Expand(type) is not MapType map) { return null; }'),
   # M5: lambdas lifted to functions of their captures.
   ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
   ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"',
@@ -413,10 +412,6 @@ CAST_MUTATIONS = [
    '          if (Expand(ground).IsReal) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
   ('cast-bv-collapsed', L, '          DeclareCasts(Sort(ground)!);\n          return CarrierSort;',
    '          if (Expand(ground).IsBv) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
-  ('cast-real-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
-   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsReal) {'),
-  ('cast-bv-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
-   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsBv) {'),
   ('cast-reverse-added-at-real', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
    '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
    '          if (sort == "real") { typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))"); }'),
@@ -438,9 +433,29 @@ M += CAST_MUTATIONS
 # the structural control of the lowered text last.
 CAST_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in (
   'AnInstanceAtRealOrABitVectorHasNoReverseCast', 'NothingBeyondTheCarrierCasts', 'CarrierCastsAtRealAndBitVectors',
-  'ARealTypeVariableInAMapIsUnsupported', 'ABitVectorTypeVariableInAMapIsUnsupported',
-  'AMapOverATypeVariableAtABitVectorIsUnsupported',
+  'NothingBeyondTheMapsAtNativeTypeVariablesHolds', 'MapsAtNativeTypeVariables',
   'CarrierCastsAreDeclaredPerSortWithTheLeftInverseOnly')]
+# P7 M4: maps over a type variable at a native type, read and written through the map sort's carrier view.
+MAP_MUTATIONS = [
+  ('map-select-definition-dropped', L,
+   '$"({read} == {Cast($"{view.Select}({m}, {encoded})", view.Result, map.Result)!}))");', '"(true))");'),
+  ('map-store-definition-dropped', L,
+   '$"({written} == {view.Store}({m}, {encoded}, {Cast(v, map.Result, view.Result)!})))");', '"(true))");'),
+  ('map-view-read-back-unguarded', L, 'var readBackLaw = native == null ?', 'var readBackLaw = true ?'),
+  ('map-view-read-other-dropped', L, 'for (var n = 0; n < indexes.Count; n++) {\n        typeDeclarations.Add($"axiom (forall {m}: {sort}',
+   'for (var n = 0; !select.Contains("selectU") && n < indexes.Count; n++) {\n        typeDeclarations.Add($"axiom (forall {m}: {sort}'),
+  ('map-view-index-uncast', L, '            var target = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;',
+   '            var target = i <= map.Indexes.Count ? component : view.Result;'),
+  ('map-at-native-unsupported', L, '          if (!components.Contains(Symbols.CarrierSort)) {',
+   '          if (components.Contains(Symbols.CarrierSort)) { return Fail("a map at a native type variable"); }\n          if (true) {'),
+  ('map-lambda-view-unused', L, 'if (Components(origin.Type) is { } components && components.Contains(Symbols.CarrierSort)) {',
+   'if (Components(origin.Type) is { } components && false) {'),
+]
+M += MAP_MUTATIONS
+# The semantic controls first, the structural control of the lowered text last.
+MAP_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in (
+  'NothingBeyondTheMapsAtNativeTypeVariablesHolds', 'MapsAtNativeTypeVariables',
+  'ALambdaAtANativeTypeVariableReadsTheCarrierView', 'AMapAtANativeTypeVariableHasACarrierView')]
 BITVECTOR_MUTATIONS = [
   ('bv-sort-missing', L, '      if (expanded is { IsBv: true, BvBits: > 0 } bv) { return B3BitVectors.Sort(bv.BvBits); }\n', ''),
   ('bv-sort-zero-admitted', L, 'if (expanded is { IsBv: true, BvBits: > 0 } bv)', 'if (expanded is { IsBv: true } bv)'),
@@ -561,7 +576,8 @@ PROPAGATION_MUTATIONS = [
   ('propagation-native-verifier', SC, '          if (b3) {\n', '          if (false) {\n',
    (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsTakeTheB3Verdict')),
   ('propagation-compiling-commands-rejected', B,
-   'command.Name is "verify" or "build" or "run" or "test" || IsTranslateTarget(command);', 'command.Name is "verify";',
+   'command.Name is "verify" or "build" or "run" or "test" or "server" || IsTranslateTarget(command);',
+   'command.Name is "verify" or "server";',
    (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
   ('propagation-translate-unregistered', CLI, 'if (command.Name == "translate") {', 'if (false) {',
    (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsVerifyWithB3BeforeCompiling')),
@@ -601,6 +617,68 @@ PROPAGATION_MUTATIONS = [
    'if (false && requested(CommonOptionBag.ProgressOption) &&',
    (PROPAGATION_E2E, 'B3BackendTests.CompilingCommandsRejectNativeOnlyOptions')),
 ]
+# P9 M4: the language server verifies with each project's backend, and caches never cross backends.
+IB = 'Source/DafnyDriver/B3/B3IdeVerificationBackends.cs'
+IV = 'Source/DafnyLanguageServer/Workspace/IdeVerificationBackend.cs'
+PM = 'Source/DafnyLanguageServer/Workspace/ProjectManager.cs'
+PMD = 'Source/DafnyLanguageServer/Workspace/ProjectManagerDatabase.cs'
+LSE = 'Source/DafnyLanguageServer/Language/LanguageServerExtensions.cs'
+IS = 'Source/DafnyLanguageServer/Workspace/IdeState.cs'
+NP = 'Source/DafnyLanguageServer/Workspace/NotificationPublisher.cs'
+HV = 'Source/DafnyLanguageServer/Handlers/DafnyHoverHandler.cs'
+CE = 'Source/DafnyLanguageServer/Handlers/Custom/DafnyCounterExampleHandler.cs'
+VPP = 'Source/DafnyCore/Pipeline/Verification/VerificationPreparationPipeline.cs'
+IDE_LS = 'Source/DafnyLanguageServer.Test'
+IDE_UNIT = 'Source/DafnyDriver.Test'
+IDE_CACHE = 'Source/DafnyCore.Test'
+LST = 'B3LanguageServerTest.'
+IDE_MUTATIONS = [
+  ('ide-project-backend-ignored', IB, 'var b3 = B3Options.Selected(options);', 'var b3 = false;',
+   (IDE_LS, LST + 'ChangingTheProjectBackendChangesTheVerdictSource')),
+  ('ide-gate-bypassed', IB, 'if (B3Options.CapabilityConflict(options, Server.Value, Requested) is { } conflict) {',
+   'if (B3Options.CapabilityConflict(options, Server.Value, Requested) is { } conflict && false) {',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+  ('ide-native-only-server-options-accepted', IB, 'if (nativeOnly.Count != 0) {', 'if (false) {',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+  ('ide-solver-unconfigured', IB, 'if (B3Options.ConfigureSolver(options) is { } solverConflict) {',
+   'if (B3Options.ConfigureSolver(options) is { } solverConflict && false) {', (IDE_LS, LST + 'ARejectedSelectionVerifiesNothing')),
+  ('ide-explicit-backend-ignored', IB, '      return explicitServerOptions.Contains(option);\n', '      return false;\n',
+   (IDE_LS, LST + 'AnExplicitServerSelectionOverridesTheProjectFile')),
+  ('ide-explicit-native-keeps-project-worker', IB,
+   '(explicitServerOptions.Contains(option) || serverSelectsNativeExplicitly)', 'explicitServerOptions.Contains(option)',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+  ('ide-server-command-rejected', B, 'command.Name is "verify" or "build" or "run" or "test" or "server"',
+   'command.Name is "verify" or "build" or "run" or "test"', (IDE_LS, LST + 'B3ProvesTheCorrectAndReportsTheFailing')),
+  ('ide-server-value-ignored', PM, 'if (backends.ServerValuePrevails(option)) {', 'if (false) {',
+   (IDE_LS, LST + 'AnExplicitServerSelectionOverridesTheProjectFile')),
+  ('ide-backend-errors-dropped', PM, '      errors.Error(MessageSource.Project, project.StartingToken, error);\n', '',
+   (IDE_LS, LST + 'ARejectedSelectionVerifiesNothing')),
+  ('ide-backend-warnings-dropped', PM, '      errors.Warning(MessageSource.Project, "", project.StartingToken, warning);\n', '',
+   (IDE_LS, LST + 'TheDisabledFeaturesAreNamedAndCounterexamplesAreRefused')),
+  ('ide-native-server-verifies-b3', IV, '    if (VerificationBackendOptions.SelectsB3(projectOptions)) {\n      return',
+   '    if (false) {\n      return', (IDE_LS, 'NativeOnlyLanguageServerTest')),
+  ('ide-native-compilation', LSE, 'if (!backend.IsNative || backend.Errors.Count != 0) {', 'if (false) {',
+   (IDE_LS, LST + 'ChangingTheProjectBackendChangesTheVerdictSource')),
+  ('ide-neutral-diagnostics-dropped', IS, '      diagnostics = NeutralDiagnostics(options, previousState.Uri, verificationUpdate.CanVerify,\n'
+   '        verificationUpdate.VerificationTask, neutral.Result).Select(d => d.ToLspDiagnostic()).ToList();',
+   '      diagnostics = [];', (IDE_LS, LST + 'B3ProvesTheCorrectAndReportsTheFailing')),
+  ('ide-native-gutter-for-b3', NP, 'var verificationStatusGutter = IdeVerificationBackend.SelectsNative(state.Input.Options)',
+   'var verificationStatusGutter = true', (IDE_LS, LST + 'SwitchingToB3ClearsTheNativeLineStatus')),
+  ('ide-native-hover-for-b3', HV, 'if (!IdeVerificationBackend.SelectsNative(state.Input.Options)) {', 'if (false) {',
+   (IDE_LS, LST + 'TheDisabledFeaturesAreNamedAndCounterexamplesAreRefused')),
+  ('ide-counterexamples-answered', CE, 'if (projectManager is { Backend.IsNative: false }) {', 'if (false) {',
+   (IDE_LS, LST + 'TheDisabledFeaturesAreNamedAndCounterexamplesAreRefused')),
+  ('ide-cancel-not-stale', B, '        statuses.OnNext(new VerificationWorkStale());\n', '',
+   (IDE_LS, LST + 'CancellingARunningB3SymbolLeavesItStale')),
+  ('ide-superseded-run-kept', PMD, '              retired.Dispose();\n', '',
+   (IDE_LS, LST + 'AProjectChangeRetiresTheRunningVerificationOfTheOtherBackend')),
+  ('cache-backend-guard-dropped', VPP, '    if (backend != VerificationBackendOptions.Native) {\n      return null;\n    }\n', '',
+   (IDE_CACHE, 'PersistentCacheBackendTests')),
+  ('cache-request-backend-dropped', VPP, 'request.Capture, request.RequiresNativeTasks, request.AcceptsCachedIdeReports, request.Backend);',
+   'request.Capture, request.RequiresNativeTasks, request.AcceptsCachedIdeReports);', (IDE_CACHE, 'PersistentCacheBackendTests')),
+  ('cache-b3-request-native', B, '(options, configuration),\n      Backend: VerificationBackendOptions.B3);', '(options, configuration));', (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
+]
+PROPAGATION_MUTATIONS += IDE_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
 
@@ -722,6 +800,8 @@ def main():
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
     if name.startswith('cast-'):
       suites = CAST_TESTS
+    if name.startswith('map-'):
+      suites = MAP_TESTS
     if name == 'identity-any-axiom':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
@@ -745,7 +825,7 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-')) or name.startswith('bv-') and relative in (L, V)
+      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
       if not build(suites, driver_only=driver_only):

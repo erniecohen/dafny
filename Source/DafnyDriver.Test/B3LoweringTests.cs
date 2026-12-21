@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using DafnyB3;
 using DafnyB3.Backend;
 using Microsoft.Dafny;
@@ -440,23 +441,6 @@ public class B3LoweringTests {
     Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(vacuity)).Obligations.Select(o => o.Outcome));
   }
 
-  /// <summary>
-  /// A map over a type variable at real is not modeled (P7 M3 models the type variable itself, see
-  /// <see cref="CarrierCastsAtRealAndBitVectors"/>): the encoding reads that map in the carrier.
-  /// </summary>
-  [Theory]
-  [InlineData("[int]T", "[int]real", "the map type [int]T at T := real")]
-  [InlineData("[T]int", "[real]int", "the map type [T]int at T := real")]
-  [InlineData("[int][int]T", "[int][int]real", "the map type [int][int]T at T := real")]
-  public async Task ARealTypeVariableInAMapIsUnsupported(string parameter, string actual, string reason) {
-    var program = $"function F<T>(x: {parameter}): int;\n" +
-                  $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
-    Assert.Equal(VerificationOutcome.Verified, await Native(program));
-    var obligation = Assert.Single((await Verify(program)).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains(reason, obligation.Reason);
-  }
-
   [Fact]
   public void ARealLiteralWithSignedMantissaHasTheSameSignInB3() {
     const string text = "procedure Q(); implementation Q() { assert 1.2 == -1.2; }";
@@ -581,19 +565,6 @@ public class B3LoweringTests {
       "0 <= unsigned(255bv8) && unsigned(255bv8) < 256 && unsigned(255bv8) == native(255bv8)");
     Assert.Equal(VerificationOutcome.Failed, await Native(ground));
     Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(ground)).Obligations.Select(o => o.Outcome));
-  }
-
-  /// <summary>A map over a type variable at a bitvector sort is not modeled, as at real.</summary>
-  [Theory]
-  [InlineData("[int]T", "[int]bv8", "the map type [int]T at T := bv8")]
-  [InlineData("[T]int", "[bv8]int", "the map type [T]int at T := bv8")]
-  public async Task ABitVectorTypeVariableInAMapIsUnsupported(string parameter, string actual, string reason) {
-    var program = $"function F<T>(x: {parameter}): int;\n" +
-                  $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
-    Assert.Equal(VerificationOutcome.Verified, await Native(program));
-    var obligation = Assert.Single((await Verify(program)).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains(reason, obligation.Reason);
   }
 
   [Fact]
@@ -880,18 +851,7 @@ public class B3LoweringTests {
     await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Failed);
 
   /// <summary>Each instance is a function of its own, named by the function and the sorts of its type arguments.</summary>
-    /// <summary>
-  /// A map over a type variable at int or bool is not modeled: the encoding reads it in the carrier, while the
-  /// same map at the ground type reads ints. So AtLayer at int is outside the fragment.
-  /// </summary>
-  [Fact]
-  public async Task AMapOverATypeVariableAtIntIsUnsupported() {
-    var obligation = Assert.Single((await Verify(Boxes.Replace("{0}", "assert AtLayer(m, l) == m[l];"))).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains("the map type [LayerType]A at A := int", obligation.Reason);
-  }
-
-  [Fact]
+    [Fact]
   public void InstancesAreNamedBySort() {
     var lowered = Lowered(Boxes.Replace("{0}", "assert ($Unbox($Box(i)): int) == i && ($Unbox($Box(d)): DT) == d;"));
     // At int a value of T is in the encoding's carrier, cast from and to the program's ints.
@@ -1267,16 +1227,6 @@ public class B3LoweringTests {
   public async Task NothingBeyondTheCarrierCastsAtRealAndBitVectorsHolds(string body) =>
     await Agree(RealAndWordBoxes.Replace("{0}", body), VerificationOutcome.Failed);
 
-  /// <summary>A map over a type variable at bv8 is still outside the fragment, as at int: AtLayer at bv8.</summary>
-  [Fact]
-  public async Task AMapOverATypeVariableAtABitVectorIsUnsupported() {
-    var body = "assert AtLayer(mw, l) == mw[l];";
-    Assert.Equal(VerificationOutcome.Verified, await Native(RealAndWordBoxes.Replace("{0}", body)));
-    var obligation = Assert.Single((await Verify(RealAndWordBoxes.Replace("{0}", body))).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains("the map type [LayerType]A at A := bv8", obligation.Reason);
-  }
-
   /// <summary>
   /// The review counterexamples of <see cref="AnInstanceAtIntOrBoolHasNoReverseCast"/>, at real and at bv8: a value
   /// of a type variable is never routed through the native sort, and a quantifier over a type variable ranges over
@@ -1323,6 +1273,108 @@ public class B3LoweringTests {
     Assert.DoesNotContain("G.int2U", lowered);
     Assert.DoesNotContain("G.bv16_2U", lowered);
     Assert.DoesNotContain("G.U2bv16", lowered);
+  }
+
+  // P7 M4 (https://github.com/erniecohen/dafny/issues/124): maps over a type variable at a native type, read and
+  // written through the map's carrier view, as the pinned arguments encoding reads and writes every map.
+
+  /// <summary>
+  /// Generic reads, writes and constant maps (Get, Put, Const, and Dafny's AtLayer), and a generic read of a nested map
+  /// (Corner), at int, bool, real and bv8 in index and result positions; maps at the ground types besides.
+  /// </summary>
+  private const string NativeMaps =
+    "type LayerType;\n" +
+    "function AtLayer<A>([LayerType]A, LayerType): A;\n" +
+    "axiom (forall<A> f: [LayerType]A, ly: LayerType :: { AtLayer(f, ly) } AtLayer(f, ly) == f[ly]);\n" +
+    "function Get<K, V>(m: [K]V, k: K): V { m[k] }\n" +
+    "function Put<K, V>(m: [K]V, k: K, v: V): [K]V { m[k := v] }\n" +
+    "function Const<K, V>(v: V): [K]V { (lambda k: K :: v) }\n" +
+    "function Corner<T>(m: [int][int]T): T { m[0][0] }\n" +
+    "function Probe<V>(m: [int]V, x: V): bool { m[0 := x][0] == x }\nfunction Junk<T>(): T;\n" +
+    "function AllProbe<V>(m: [int]V): bool { (forall x: V :: m[0 := x][0] == x) }\n" +
+    "function Upd<V>(m: [int]V, v: V): [int]V { (lambda k: int :: if k == 0 then v else m[k]) }\n" +
+    "procedure Q(i: int, j: int, b: bool, r: real, r2: real, w: bv8, w2: bv8, l: LayerType, mi: [LayerType]int,\n" +
+    "  mb: [int]bool, mr: [int]real, rk: [real]int, mw: [LayerType]bv8, wk: [bv8]int, nr: [int][int]real);\n" +
+    "implementation Q(i: int, j: int, b: bool, r: real, r2: real, w: bv8, w2: bv8, l: LayerType, mi: [LayerType]int,\n" +
+    "  mb: [int]bool, mr: [int]real, rk: [real]int, mw: [LayerType]bv8, wk: [bv8]int, nr: [int][int]real) { {0} }";
+
+  /// <summary>
+  /// Positive controls: a generic read is the ground read, a generic write is the ground write, a read over a write
+  /// through either at the same and at another index, a constant map, and a nested map, at each native type.
+  /// </summary>
+  [Theory]
+  [InlineData("assert AtLayer(mi, l) == mi[l] && AtLayer(mw, l) == mw[l];")]
+  [InlineData("assert Get(mr, i) == mr[i] && Get(rk, r) == rk[r] && Get(mb, i) == mb[i] && Get(wk, w) == wk[w];")]
+  [InlineData("assert Get(Put(mr, i, r), i) == r && Put(mr, i, r)[i] == r && Put(wk, w, j)[w] == j;")]
+  [InlineData("assert Get(mr[i := r], i) == r && Get(mw[l := w], l) == w && Get(mb[i := b], i) == b;")]
+  [InlineData("assume i != j; assert Get(Put(mr, i, r), j) == mr[j] && Put(mb, i, b)[j] == mb[j];")]
+  [InlineData("assume w != w2; assert Put(wk, w, j)[w2] == wk[w2] && Get(wk[w := j], w2) == wk[w2];")]
+  [InlineData("assert Put(mr, i, r) == mr[i := r] && Put(mi, l, j) == mi[l := j] && Put(rk, r, i) == rk[r := i];")]
+  [InlineData("assert Corner(nr) == nr[0][0] && Corner(nr[0 := mr]) == mr[0];")]
+  [InlineData("assert Probe(mr, r) && Probe(mb, b);")]
+  [InlineData("assert Probe(mr, Junk());")]
+  public async Task MapsAtNativeTypeVariables(string body) =>
+    await Agree(NativeMaps.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// A lambda in an instance, with its map at a native type variable, is read through the carrier view. Native Boogie
+  /// lifts a lambda in the body of a polymorphic function without the function's type parameters: the type in its
+  /// axiom is a fresh constant, so the axiom does not apply at the instance and native proves none of these. B3
+  /// lowers the lambda at the instance's types (see "Lambdas" in docs/dev/b3/backend.md), as it already did at a
+  /// nominal type, and proves each; a wrong value is reported by both.
+  /// </summary>
+  [Theory]
+  [InlineData("assert Const(r)[i] == r;")]
+  [InlineData("assert Get(Const(w), i) == w && (Const(b): [real]bool)[r] == b;")]
+  [InlineData("assert Upd(mr, r)[0] == r && Upd(mr, r)[1] == mr[1] && Get(Upd(mr, r), 0) == r;")]
+  public async Task ALambdaAtANativeTypeVariableReadsTheCarrierView(string body) {
+    var program = NativeMaps.Replace("{0}", body);
+    Assert.Equal(VerificationOutcome.Failed, await Native(program));
+    Assert.Equal(VerificationOutcome.Verified, (await Verify(program)).Outcome);
+    await Agree(NativeMaps.Replace("{0}", body.Replace("== r", "== r2").Replace("== w", "== w2").Replace("== b", "== !b")),
+      VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// Negative controls: a wrong value, a wrong index and another index through a type-variable position; a write of the
+  /// value already there is not the same map; a value of the carrier that need not be canonical, bound by a
+  /// quantifier over the type variable at a native type, is not read back as written, since R0 of the view is guarded, as in the encoding, by the
+  /// value being canonical; and a vacuity control with the view, both definitions and the casts of
+  /// every native type instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert Get(Put(mr, i, r), i) == r2;")]
+  [InlineData("assert Get(Put(mr, i, r), j) == mr[j];")]
+  [InlineData("assert Put(wk, w, j)[w2] == j;")]
+  [InlineData("assume w != w2; assert AtLayer(mw[l := w], l) == w2;")]
+  [InlineData("assert Const(r)[i] == r2;")]
+  [InlineData("assert Corner(nr) == nr[0][1];")]
+  [InlineData("assert Put(mr, i, mr[i]) == mr;")]
+  [InlineData("assert AllProbe(mr);")]
+  [InlineData("assert AllProbe(mb);")]
+  [InlineData("assume Get(Put(mr, i, r), i) == r && AtLayer(mi, l) == mi[l] && Put(mw, l, w)[l] == w && " +
+              "Const(b)[i] == b && Get(rk[r := j], r) == j && Corner(nr) == nr[0][0]; assert false;")]
+  public async Task NothingBeyondTheMapsAtNativeTypeVariablesHolds(string body) =>
+    await Agree(NativeMaps.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// A map sort read at a native type variable has a carrier view, with its R0 guarded by the value being canonical,
+  /// one R1, and the definitions of the map's own select and store by the view; a map read only at its ground types
+  /// has none.
+  /// </summary>
+  [Fact]
+  public void AMapAtANativeTypeVariableHasACarrierView() {
+    var lowered = Lowered(NativeMaps.Replace("{0}", "assert Get(mr, i) == mr[i];"));
+    Assert.Matches(@"function (G\.selectU\d+)\(G\.p0: (G\.map\d+), G\.p1: G\.U\): G\.U", lowered);
+    var view = Regex.Match(lowered, @"function G\.selectU(\d+)\(").Groups[1].Value;
+    Assert.Contains($"function G.storeU{view}(G.p0: G.map{view}, G.p1: G.U, G.p2: G.U): G.map{view}", lowered);
+    // R0, guarded at the native result, and R1.
+    Assert.Matches($@"\(\(G\.real2U\(G\.U2real\((G\.q\d+)\)\) == \1\) ==> \(G\.selectU{view}\(G\.storeU{view}\(", lowered);
+    Assert.Matches($@"G\.q\d+ == G\.q\d+ \|\| G\.selectU{view}\(G\.storeU{view}\(", lowered);
+    // The definitions of the ground select and store.
+    Assert.Matches($@"\(G\.select{view}\((G\.q\d+), (G\.q\d+)\) == G\.U2real\(G\.selectU{view}\(\1, G\.int2U\(\2\)\)\)\)", lowered);
+    Assert.Matches($@"== G\.storeU{view}\((G\.q\d+), G\.int2U\((G\.q\d+)\), G\.real2U\((G\.q\d+)\)\)\)\)", lowered);
+    Assert.DoesNotContain("G.selectU", Lowered(NativeMaps.Replace("{0}", "assert mr[i] == mr[i];")));
   }
 
   // P5 (https://github.com/erniecohen/dafny/issues/122): global state, old, calls by their contracts, where clauses.

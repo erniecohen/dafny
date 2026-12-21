@@ -153,16 +153,29 @@ namespace Microsoft.Dafny.LanguageServer.Workspace {
 
             var projectFileContentHasChanged = projectManagerForFile.Project.Uri == project.Uri;
             if (projectFileContentHasChanged) {
+              // The project's options, and with them its verification backend, may have changed. Its manager is
+              // retired with all its files, so that no compilation of the previous content publishes a result once
+              // the new content's manager has started.
+              var retired = projectManagerForFile;
               managersByProject.Remove(project.Uri);
-            }
-            var previousProjectHasNoDocuments = projectManagerForFile.CloseDocument(projectManagerForFile.Project.Uri);
-            if (previousProjectHasNoDocuments) {
-              // Enable garbage collection
-              managersByProject.Remove(projectManagerForFile.Project.Uri);
-            }
+              projectManagerForFile = createProjectManager(scheduler, verificationCache, project);
+              foreach (var (file, manager) in managersBySourceFile.ToList()) {
+                if (manager == retired && file != uri) {
+                  managersBySourceFile[file] = projectManagerForFile;
+                  projectManagerForFile.OpenDocument(file, false);
+                }
+              }
+              retired.Dispose();
+            } else {
+              var previousProjectHasNoDocuments = projectManagerForFile.CloseDocument(projectManagerForFile.Project.Uri);
+              if (previousProjectHasNoDocuments) {
+                // Enable garbage collection
+                managersByProject.Remove(projectManagerForFile.Project.Uri);
+              }
 
-            projectManagerForFile = managersByProject.GetValueOrDefault(project.Uri) ??
-                                    createProjectManager(scheduler, verificationCache, project);
+              projectManagerForFile = managersByProject.GetValueOrDefault(project.Uri) ??
+                                      createProjectManager(scheduler, verificationCache, project);
+            }
             projectManagerForFile.OpenDocument(uri, true);
             triggerCompilation = true;
           }
