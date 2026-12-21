@@ -7,7 +7,7 @@ public sealed record WorkerCommand(string Executable, IReadOnlyList<string> Argu
 public sealed record TransportReceipt(string StandardError, bool StandardErrorTruncated);
 /// <summary>A complete, correlated account of every obligation, proved or not.</summary>
 public sealed record WorkerReport(IReadOnlyDictionary<string, Outcome> Outcomes, TransportReceipt Receipt,
-  long? ResourceCount = null) {
+  long? ResourceCount = null, int? ReturnPath = null) {
   public bool AllProved => Outcomes.Count != 0 && Outcomes.Values.All(o => o == Outcome.Proved);
 }
 
@@ -78,7 +78,7 @@ public static class WorkerClient {
       if (process.ExitCode != (ledger.AllProved ? 0 : 1)) {
         throw new ProtocolException("Worker exit status does not match its results");
       }
-      return new WorkerReport(outcomes, receipt, ledger.ResourceCount);
+      return new WorkerReport(outcomes, receipt, ledger.ResourceCount, ledger.ReturnPath);
     } catch (Exception error) {
       primaryError = error;
       throw;

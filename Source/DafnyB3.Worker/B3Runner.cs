@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using DafnyB3.Solver;
 using OSProcesses;
@@ -70,7 +71,22 @@ public static class B3Runner {
     var value = outcome.dtor_value;
     var goals = value.dtor_goals.CloneAsArray().Select(g => new B3Goal(g.dtor_refute, g.dtor_result.is_Proved)).ToList();
     var report = new B3Report(goals, (int)value.dtor_unreachedReach);
-    return UnitVerdict.Decide(report, brokers[0].Goals, brokers[0].Failure);
+    var session = brokers[0].Goals;
+    var result = UnitVerdict.Decide(report, session, brokers[0].Failure);
+    if (result.Outcome is Outcome.Failed or Outcome.Unknown) {
+      // If several paths fail the same check, report the first failed goal in traversal order.
+      var returnPaths = value.dtor_returnPaths;
+      for (var i = 0; i < session.Count; i++) {
+        var ordinal = new BigInteger(i);
+        if (goals[i].Refute || session[i].Outcome != result.Outcome || !returnPaths.Contains(ordinal)) { continue; }
+        var label = Dafny.Map<BigInteger, Dafny.ISequence<Dafny.Rune>>.Select(returnPaths, ordinal).ToVerbatimString(false);
+        if (label.StartsWith(Protocol.ReturnPathLabelPrefix, StringComparison.Ordinal) &&
+            int.TryParse(label.AsSpan(Protocol.ReturnPathLabelPrefix.Length), out var path) && path >= 0) {
+          return result with { ReturnPath = path };
+        }
+      }
+    }
+    return result;
   }
 
   private static string Bound(string text) => text.Length <= 512 ? text : text[..512];

@@ -1392,6 +1392,7 @@ git-issues/git-issue-748.dfy	2		17,18,19
 git-issues/git-issue-748a.dfy	2		17,18,19
 git-issues/git-issue-750.dfy	2		8,9,10
 git-issues/git-issue-757.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-762.dfy	4	0 verified, 8 errors	11,21,28,39,48,55,73,81
 git-issues/git-issue-779.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-784.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-816.dfy	4	1 verified, 3 errors	7,20,26

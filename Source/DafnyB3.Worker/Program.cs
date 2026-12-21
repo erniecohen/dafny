@@ -40,7 +40,7 @@ try {
   Console.Error.WriteLine($"B3 unit {request.UnitId}: {result.Outcome}: {result.Reason}");
   if (diagnostics.Length != 0) { Console.Error.Write(diagnostics); }
   await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
-    0, "result", request.UnitId, result.Outcome, 0, result.ResourceCount), deadline.Token);
+    0, "result", request.UnitId, result.Outcome, 0, result.ResourceCount, result.ReturnPath), deadline.Token);
   await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
     1, "complete", null, result.Outcome, 1), deadline.Token);
   return result.Outcome == Outcome.Proved ? 0 : 1;

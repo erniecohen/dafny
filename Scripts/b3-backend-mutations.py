@@ -35,6 +35,11 @@ M = [
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
   ('early-return-skips-ensures', L, '          Return(returnCmd);\n          Line("return");', '          Line("return");'),
   ('fall-off-skips-ensures', L, '        Return(owner.fallOffReturn);', ''),
+  ('return-path-opening-brace', L, 'implicitReturns.Length == 1 ? implicitReturns[0]',
+   'false ? implicitReturns[0]'),
+  ('return-path-markers-dropped', L, '        Line($"{Protocol.ReturnPathLabelPrefix}{index}: {{}}");', ''),
+  ('return-path-first-token', B, 'Site = lowered.ReturnPaths[path]', 'Site = lowered.ReturnPaths[0]'),
+  ('return-path-explicit-token-lost', L, '          Return(returnCmd);', '          Return(owner.fallOffReturn);'),
   ('free-ensures-checked', L, '        if (!ensures.Free) {\n          Site(B3ObligationKind.Postcondition',
    '        if (true) {\n          Site(B3ObligationKind.Postcondition'),
   ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }', ''),
@@ -46,7 +51,7 @@ M = [
   ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
    'if (value != null) { Line($"{target} := {value}"); }'),
   ('guard-dropped', L, 'Line(guard == null ? "choose {" : $"if {guard} {{");', 'Line("choose {");'),
-  ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);',
+  ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, returns)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);',
    '      var elseFalls = true;'),
   ('identity-unproven', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&',
    'return call.Args.Count == 1 &&'),
@@ -176,8 +181,8 @@ M = [
   ('sorts-merged', L, 'var name = B3Names.Type(decl.Name);', 'var name = B3Names.Type("Any");'),
   ('constructor-arguments-ignored', L, 'CtorType { Arguments.Count: 0, Decl: { } decl }', 'CtorType { Decl: { } decl }'),
   ('builtin-type-modeled', L, 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected && false) {'),
-  ('oversized-program-sent', B, 'if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {',
-   'if (Protocol.FrameBytes(request) is var bytes && false) {'),
+  ('oversized-program-sent', B, 'if (bytes > Protocol.MaxFrameBytes) {',
+   'if (false) {'),
   # M2: typed expressions, the attribute and builtin table, recorded losses.
   ('builtin-as-identity', L, ' ||\n          B3Attributes.Rejection(function.Attributes) != null) {\n        continue;', ') {\n        continue;'),
   ('builtin-function-uninterpreted', L,
@@ -816,6 +821,8 @@ def main():
       suites = REAL_LOWERING_TESTS if relative == L else REAL_WORKER_TESTS
     if name.startswith('visibility-'):
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
+    if name.startswith('return-path-'):
+      suites = [('Source/DafnyB3.Test', 'B3BackendTests.APostconditionFailureUsesTheFailingReturnToken')]
     if name.startswith('cast-'):
       suites = CAST_TESTS
     if name.startswith('map-'):
@@ -843,7 +850,7 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
+      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-', 'return-path-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
       if not build(suites, driver_only=driver_only):

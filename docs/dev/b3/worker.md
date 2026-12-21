@@ -135,6 +135,9 @@ The worker answers with one `result` and one `complete`, both with the unit's
 outcome. The `result` may also carry a positive 64-bit `ResourceCount`.
 The worker samples Z3's cumulative `rlimit-count` after the unit's solver
 goals. It omits the field when the session cannot provide the counter.
+For a failed or unknown goal with a marked implicit return, the `result` can also
+carry `ReturnPath`, the zero-based index of the original return in the backend's
+table. This is diagnostic metadata. The outcome comes from the same goal ledger.
 It exits 0 if and only if the unit was proved, and 1 otherwise. A request
 the worker cannot serve exits 2 with a fixed diagnostic. A request whose version
 does not match the worker's mode is one such request.
