@@ -107,14 +107,11 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
   when it can be, and otherwise the function is uninterpreted.
-- **Axioms:** the axioms relevant to the symbols in use, repeated until nothing new
-  is added. Relevance follows Boogie's own pruning, which Dafny turns on, over the
-  symbols of what is lowered: an axiom in the definition (`uses`) of a function or constant in
-  use; an axiom with triggers (on any of its quantifiers, nested ones included) once
-  every function and constant of one of them is in use, since only then can the solver
-  instantiate it; and any other axiom, or one marked `{:include_dep}`, once it mentions
-  a symbol in use. Each axiom is lowered whole or dropped. Relevance
-  only decides what the solver may use, so it can make a check fail, never pass.
+- **Axioms:** with declaration pruning enabled, the pinned Boogie's declaration
+  dependency graph bounds the candidate set before axiom lowering. Within that
+  set, B3 lowers relevant axioms and repeats as new symbols and type instances
+  come into use. It lowers each axiom whole or drops it. See "Definition visibility"
+  for the roots and the effect of hiding.
 
 A one-argument function marked `{:identity}`, such as `Lit`, `LitInt` or `LitReal`,
 is replaced by its argument when it does not change the type. The attribute alone
@@ -1020,6 +1017,24 @@ a constant or keep root. At a joint trigger, the graph traversal tests every
 parent, so all function parents of the edge must be revealed. A declaration
 can have more than one incoming route. Hiding a function leaves its symbol,
 non-hideable axioms and ordinary path facts available.
+
+**Declaration pruning.** With no hide/reveal commands, the roots are the
+symbols used by the lowered implementation before any axioms are lowered, and
+every function is revealed. With hide/reveal commands, the per-check roots and
+mask above apply. Boogie's graph bounds both hideable and non-hideable axioms.
+It has edges for declaration ownership, triggers and explicit dependencies
+such as `{:include_dep}`. A mention alone does not make a ground type axiom
+reachable through every symbol in that axiom. For example, a subset check
+using `$Is` does not thereby see the type axiom of an unrelated constant.
+That axiom would expose the constant's symbol and could pull in its definition,
+including during verification of the constant's own initializer.
+
+The graph filter runs before the relevance and specialization fixpoint.
+The fixpoint may drop additional axioms and may specialize only the
+reachable ones. The roots are computed from B3's lowering of the body, so
+they can differ from those of a particular native split after passification.
+The hidden `--legacy-b3-axiom-selection` option restores the previous B3
+candidate selection for comparison and migration.
 
 **Solver isolation.** The mask is applied before the axiom lowering and
 specialization fixpoint. A hideable axiom also cannot justify the identity

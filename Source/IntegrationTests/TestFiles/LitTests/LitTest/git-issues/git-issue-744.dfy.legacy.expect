@@ -1,0 +1,6 @@
+git-issue-744.dfy(15,4): Error: assertion might not hold
+git-issue-744.dfy(43,16): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(61,25): Error: result of operation might violate newtype constraint for 'Positive'
+git-issue-744.dfy(63,23): Error: result of operation might violate newtype constraint for 'Positive'
+
+Dafny program verifier finished with 14 verified, 4 errors

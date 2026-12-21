@@ -32,14 +32,18 @@ public static class VerificationBackendOptions {
     ArgumentHelpName = "path"
   };
 
+  public static readonly Option<bool> LegacyB3AxiomSelection = new("--legacy-b3-axiom-selection", () => false,
+    "Restore B3's broader axiom selection for comparison and migration only.") { IsHidden = true };
+
   static VerificationBackendOptions() {
     VerificationBackend.FromAmong(Native, B3);
     OptionRegistry.RegisterOption(VerificationBackend, OptionScope.Cli);
     OptionRegistry.RegisterOption(Worker, OptionScope.Cli);
     OptionRegistry.RegisterOption(Solver, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyB3AxiomSelection, OptionScope.Cli);
   }
 
-  public static Option[] All => [VerificationBackend, Worker, Solver];
+  public static Option[] All => [VerificationBackend, Worker, Solver, LegacyB3AxiomSelection];
 
   /// <summary>Whether these options select the B3 backend. Anything else verifies natively.</summary>
   public static bool SelectsB3(DafnyOptions options) => options.Get(VerificationBackend) == B3;

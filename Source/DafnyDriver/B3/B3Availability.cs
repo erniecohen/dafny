@@ -34,13 +34,13 @@ internal sealed record B3Availability(bool RevealByDefault, ImmutableHashSet<Fun
 /// The pinned pruner's dependencies. For a hideable axiom every function on an incoming edge must be
 /// revealed, including every function in a joint trigger. Constants and keep roots need no reveal.
 /// </summary>
-internal sealed class B3HideableDependencies {
-  private static readonly ConditionalWeakTable<Program, Lazy<B3HideableDependencies>> Cache = new();
+internal sealed class B3AxiomDependencies {
+  private static readonly ConditionalWeakTable<Program, Lazy<B3AxiomDependencies>> Cache = new();
   private readonly Dictionary<object, List<object>> edges;
   private readonly ILookup<Axiom, object> incoming;
   private readonly IReadOnlyList<Declaration> keepRoots;
 
-  private B3HideableDependencies(Program program) {
+  private B3AxiomDependencies(Program program) {
     var options = new CommandLineOptions(TextWriter.Null, new ConsolePrinter()) { Prune = true };
     edges = Pruner.ComputeDeclarationDependencies(options, program)!;
     incoming = edges.SelectMany(edge => edge.Value.OfType<Axiom>().Where(axiom => axiom.CanHide)
@@ -49,10 +49,10 @@ internal sealed class B3HideableDependencies {
     keepRoots = program.TopLevelDeclarations.Where(declaration => declaration.Attributes.FindBoolAttribute("keep")).ToList();
   }
 
-  public static B3HideableDependencies For(Program program) {
+  public static B3AxiomDependencies For(Program program) {
     // The pruner annotates expression positions during this read. Build the index once after resolution and
     // typechecking, even when implementations of the same translated program are being lowered concurrently.
-    return Cache.GetValue(program, source => new Lazy<B3HideableDependencies>(() => new B3HideableDependencies(source))).Value;
+    return Cache.GetValue(program, source => new Lazy<B3AxiomDependencies>(() => new B3AxiomDependencies(source))).Value;
   }
 
   public HashSet<Axiom> Reachable(IReadOnlySet<Declaration> roots, B3Availability mask) =>

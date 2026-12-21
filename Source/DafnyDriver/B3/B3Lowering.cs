@@ -68,8 +68,9 @@ public sealed class B3Lowering {
   private readonly HashSet<Variable> deadLocals;
   private readonly string? nonstandardLoops;
   private readonly B3LoopCuts? loopCuts;
-  private readonly B3HideableDependencies? hideableDependencies;
+  private readonly B3AxiomDependencies? axiomDependencies;
   private readonly bool usesVisibilityCommands;
+  private readonly bool restrictAxioms;
   private readonly IReadOnlyList<B3Availability> availability = [];
 
   /// <summary>The labels some <c>goto</c> of the implementation names.</summary>
@@ -84,7 +85,8 @@ public sealed class B3Lowering {
   /// null. With a reason, an implementation with a loop is unsupported.
   /// </param>
   public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true,
-    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true) {
+    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true,
+    bool legacyAxiomSelection = false) {
     this.nonstandardLoops = nonstandardLoops;
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
@@ -127,7 +129,10 @@ public sealed class B3Lowering {
         return;
       }
     }
-    hideableDependencies = prune && axioms.Any(axiom => axiom.CanHide) ? B3HideableDependencies.For(program) : null;
+    restrictAxioms = prune && !legacyAxiomSelection;
+    axiomDependencies = restrictAxioms || prune && axioms.Any(axiom => axiom.CanHide)
+      ? B3AxiomDependencies.For(program)
+      : null;
     try {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
@@ -191,9 +196,14 @@ public sealed class B3Lowering {
     var text = new StringBuilder();
     // The worker receives just this obligation's program and starts a fresh solver for it.
     var available = usesVisibilityCommands
-      ? hideableDependencies?.Reachable(emitter.TargetRoots, availability[index])
+      ? axiomDependencies?.Reachable(emitter.TargetRoots, availability[index])
       : null;
-    var included = emitter.Symbols.IncludeAxioms(axioms, hideableDependencies, available);
+    // Compute the ceiling before lowering any axioms. B3's own relevance fixpoint must not
+    // introduce symbols that open paths the native pruner did not have.
+    var reachable = restrictAxioms
+      ? available ?? axiomDependencies!.Reachable(emitter.Symbols.Used, B3Availability.AllRevealed)
+      : null;
+    var included = emitter.Symbols.IncludeAxioms(axioms, axiomDependencies, available, reachable);
     // Specialization that does not reach a fixpoint within the bounds is never truncated.
     if (emitter.Symbols.Overflow is { } overflow) {
       return new B3LoweredObligation(null, overflow, emitter.Symbols.Losses);
@@ -260,6 +270,7 @@ public sealed class B3Lowering {
     private readonly HashSet<(Axiom, string)> instantiated = [];
     private readonly List<string> declarations = [];
     private readonly HashSet<Declaration> used = [];
+    public IReadOnlySet<Declaration> Used => used;
     private readonly Dictionary<Declaration, string> unmodeled = new();
     private readonly List<string> losses = [];
     private int bound;
@@ -717,15 +728,12 @@ public sealed class B3Lowering {
     };
 
     /// <summary>
-    /// The axioms relevant to the symbols in use, to a fixpoint, each lowered whole: an axiom the fragment
-    /// cannot express is dropped, which only weakens what the solver may use. Relevance follows Boogie's own
-    /// pruning, which Dafny turns on, over the symbols of what is lowered: an axiom in the definition
-    /// (<c>uses</c>) of a function or constant in use; an axiom with triggers (on any of its quantifiers) when
-    /// every function and constant of one of them is in use, as only then can the solver instantiate it; and
-    /// any other axiom, or one marked <c>{:include_dep}</c>, when it mentions a symbol in use.
+    /// Lowers eligible axioms whole as their symbols and type instances come into use. Reachability
+    /// in Boogie's declaration graph bounds this fixpoint when native declaration pruning is enabled.
+    /// An axiom the fragment cannot express is dropped.
     /// </summary>
-    public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates, B3HideableDependencies? dependencies,
-      IReadOnlySet<Axiom>? available) {
+    public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates, B3AxiomDependencies? dependencies,
+      IReadOnlySet<Axiom>? available, IReadOnlySet<Axiom>? reachable) {
       var included = new List<string>();
       var done = new HashSet<Axiom>();
       var polymorphic = new HashSet<Axiom>();
@@ -734,7 +742,7 @@ public sealed class B3Lowering {
         changed = false;
         foreach (var axiom in candidates) {
           if (Overflow != null) { return included; }
-          if (done.Contains(axiom)) { continue; }
+          if (done.Contains(axiom) || reachable != null && !reachable.Contains(axiom)) { continue; }
           var relevant = axiom.CanHide && dependencies != null
             ? available?.Contains(axiom) ?? dependencies.AvailableWithoutHiding(axiom, used)
             : Relevant(axiom);
@@ -845,9 +853,7 @@ public sealed class B3Lowering {
                              constantDefinitions.Contains(axiom))) {
         return true;
       }
-      // Boogie takes an axiom's incoming edges from the triggers of every quantifier in it, and also from every
-      // symbol it mentions under {:include_dep}. An axiom with neither, Boogie never includes; the mention rule
-      // below keeps more than that.
+      // This is B3's demand rule. The separate graph filter accounts for Boogie's dependency edges.
       var triggers = SymbolCollector.Triggers(axiom.Expr).Where(symbols => symbols.Count != 0).ToList();
       if (triggers.Count != 0 && !axiom.Attributes.FindBoolAttribute("include_dep")) {
         return triggers.Any(symbols => symbols.All(used.Contains));
