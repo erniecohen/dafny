@@ -10,9 +10,12 @@ public sealed record SolverCommand(string Executable, IReadOnlyList<string> Argu
 /// Limits for one session. <see cref="CommandDeadline"/> is a wall-clock safety cap on each exchange,
 /// including a check; <see cref="ResourceLimit"/> and <see cref="TimeoutMilliseconds"/> are passed to the
 /// solver as options, so that the solver itself reports a limit as <c>unknown</c>.
+/// <see cref="StartupDeadline"/> caps the startup handshake instead, which also waits for the solver process
+/// to load and begin reading; when it is null, the startup handshake has the <see cref="CommandDeadline"/>.
 /// </summary>
 public sealed record SolverOptions(TimeSpan CommandDeadline, long? ResourceLimit = null, int? TimeoutMilliseconds = null,
-  int MaxResponseBytes = SmtReader.DefaultMaxBytes, int MaxDepth = SmtReader.DefaultMaxDepth);
+  int MaxResponseBytes = SmtReader.DefaultMaxBytes, int MaxDepth = SmtReader.DefaultMaxDepth,
+  TimeSpan? StartupDeadline = null);
 
 /// <summary>
 /// The verdict for one goal. <see cref="Outcome.Proved"/> means: the session was aligned, the push and the
@@ -78,6 +81,7 @@ public sealed class SolverSession : IAsyncDisposable {
   public static async Task<SolverSession> StartAsync(SolverCommand command, SolverOptions options,
     CancellationToken cancellationToken = default) {
     if (options.CommandDeadline <= TimeSpan.Zero || options.CommandDeadline > TimeSpan.FromHours(1) ||
+        options.StartupDeadline is { } startup && (startup <= TimeSpan.Zero || startup > TimeSpan.FromHours(1)) ||
         options.ResourceLimit is <= 0 || options.TimeoutMilliseconds is <= 0 ||
         options.MaxResponseBytes <= 0 || options.MaxDepth <= 0) {
       throw new ArgumentOutOfRangeException(nameof(options));
@@ -103,7 +107,7 @@ public sealed class SolverSession : IAsyncDisposable {
         if (options.TimeoutMilliseconds is { } ms) { await session.CommandAsync($"(set-option :timeout {ms})", token); }
         await session.SyncAsync(token);
         return 0;
-      }, cancellationToken);
+      }, cancellationToken, options.StartupDeadline ?? options.CommandDeadline);
     } catch {
       await session.DisposeAsync();
       throw;
@@ -269,9 +273,11 @@ public sealed class SolverSession : IAsyncDisposable {
     catch (SmtSyntaxException) { throw new ArgumentException("Expected exactly one well-formed S-expression"); }
   }
 
-  // Runs one exchange under the per-exchange deadline. Any exception poisons and kills the session.
-  // An overlapping call sends nothing: it poisons the session, which fails the exchange in flight too.
-  private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> exchange, CancellationToken cancellationToken) {
+  // Runs one exchange under the per-exchange deadline (or the given one, for the startup handshake). Any
+  // exception poisons and kills the session. An overlapping call sends nothing: it poisons the session, which
+  // fails the exchange in flight too.
+  private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> exchange, CancellationToken cancellationToken,
+    TimeSpan? deadlineOverride = null) {
     if (poisoned || closed) { throw new SolverException("Solver session is not usable"); }
     if (!exchangeGate.Wait(0)) {
       Poison();
@@ -279,7 +285,7 @@ public sealed class SolverSession : IAsyncDisposable {
     }
     try {
       using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
-      deadline.CancelAfter(options.CommandDeadline);
+      deadline.CancelAfter(deadlineOverride ?? options.CommandDeadline);
       return await exchange(deadline.Token);
     } catch {
       Poison();
