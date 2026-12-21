@@ -37,6 +37,8 @@ public sealed class SolverBroker {
   /// <summary>Every goal checked so far, in order, as the session decided it.</summary>
   public IReadOnlyList<GoalResult> Goals => goals;
   public string? Failure => failure;
+  /// <summary>Whether the broker failed because the session ended at its resource limit.</summary>
+  public bool FailedAtResourceLimit { get; private set; }
   public SolverSession Session => session;
 
   public void Send(string command) {
@@ -44,6 +46,7 @@ public sealed class SolverBroker {
     try {
       SendChecked(command);
     } catch (Exception error) {
+      if (failure == null) { FailedAtResourceLimit = error is SolverException { ResourceLimit: true }; }
       failure ??= error is BrokerException or SolverException or ArgumentException ? error.Message : "Solver session failed";
       throw new BrokerException("Solver broker is poisoned: " + failure);
     }

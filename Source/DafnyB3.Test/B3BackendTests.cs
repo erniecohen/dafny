@@ -822,22 +822,236 @@ public class B3BackendTests {
     Assert.Equal(direct, project);
   }
 
+  /// <summary>A library that native verification proves and B3 does not support: which backend verified it shows.</summary>
+  private const string OutsideLibrary = "module Lib { method Outside(n: nat) { hide *; while false {} assert n >= 0; } }";
+
+  private const string ProvableLibrary = "module Lib { function F(): int { 1 } lemma L() ensures F() == 1 {} }";
+
+  private const string UsesLibrary = "module Root { import Lib method M() { Lib.L(); assert Lib.F() == 1; } }";
+
+  /// <summary>An explicit command-line backend; B3 brings its worker, since a project without a backend names none.</summary>
+  private static string[] Cli(string? backend) => backend switch {
+    null => [],
+    "b3" => ["--verification-backend", "b3", "--b3-worker", B3Fixtures.WorkerDll],
+    _ => ["--verification-backend", backend]
+  };
+
+  /// <summary>The libraries a dependency's build wrote, under its directory and the root's.</summary>
+  private static string[] Libraries(params ProjectFixture[] projects) =>
+    projects.SelectMany(project => Directory.GetFiles(project.Path, "*.doo", SearchOption.AllDirectories)).ToArray();
+
+  private static string Manifest(string doo) {
+    using var archive = System.IO.Compression.ZipFile.OpenRead(doo);
+    using var reader = new StreamReader(archive.GetEntry("manifest.toml")!.Open());
+    return reader.ReadToEnd();
+  }
+
+  /// <summary>
+  /// The inheritance matrix of a project dependency's build: an explicit command-line choice holds, in both
+  /// directions; otherwise the dependency's own project file chooses, and otherwise native verification. The root's
+  /// project file does not reach the dependency. The dependency is outside the B3 fragment, so a B3 build fails and
+  /// a native one succeeds: the route that ran shows, and B3 never falls back to native verification.
+  /// </summary>
   [Theory]
-  [InlineData("b3", "boogie")]
-  [InlineData("boogie", "b3")]
-  public async Task ProjectDependencyBuildCannotSelectB3(string rootBackend, string dependencyBackend) {
+  [InlineData(null, null, null)]
+  [InlineData(null, "boogie", null)]
+  [InlineData(null, "b3", null)]
+  [InlineData("boogie", null, null)]
+  [InlineData("boogie", "boogie", null)]
+  [InlineData("boogie", "b3", null)]
+  [InlineData("b3", null, null)]
+  [InlineData("b3", "boogie", null)]
+  [InlineData("b3", "b3", null)]
+  [InlineData(null, null, "b3")]
+  [InlineData(null, "b3", "boogie")]
+  public async Task ProjectDependencyBuildsWithItsEffectiveBackend(string? cli, string? dependencyBackend, string? rootBackend) {
     using var root = new ProjectFixture();
-    using var dependency = new ProjectFixture("module Lib { function F(): int { 1 } }");
-    root.WriteProject(rootBackend);
+    using var dependency = new ProjectFixture(OutsideLibrary);
+    // A native root names no worker, which it would reject.
+    root.WriteProject(rootBackend, worker: rootBackend == "b3");
     dependency.WriteProject(dependencyBackend);
     var library = Path.Combine(dependency.Path, "dfyconfig.toml");
-    var arguments = new[] { "verify", "dfyconfig.toml", "--library", library };
-    // A Boogie root can discard its B3-only project settings through the explicit override.
-    var run = await Run([.. arguments, "--verification-backend", rootBackend], root.Path);
-    Assert.NotEqual(0, run.ExitCode);
-    Assert.Contains("Building a project dependency with --verification-backend b3 is unsupported", run.Output);
-    var skipped = await Run([.. arguments, "--verification-backend", rootBackend, "--dont-verify-dependencies"], root.Path);
+    string[] arguments = ["verify", "dfyconfig.toml", "--library", library];
+    var run = await Run([.. arguments, .. Cli(cli)], root.Path);
+    var b3 = (cli ?? dependencyBackend) == "b3";
+    if (b3) {
+      Assert.NotEqual(0, run.ExitCode);
+      Assert.Contains("combines hide/reveal with a loop", run.Output);
+      Assert.Contains("Failed to build dependency", run.Output);
+      Assert.Empty(Libraries(root, dependency));
+    } else {
+      Assert.Equal(0, run.ExitCode);
+      Assert.DoesNotContain("hide/reveal", run.Output);
+      Assert.Single(Libraries(root, dependency));
+    }
+    // Without verification of dependencies, neither backend runs on it.
+    var skipped = await Run([.. arguments, "--dont-verify-dependencies", .. Cli(cli)], root.Path);
     Assert.Equal(0, skipped.ExitCode);
+    Assert.DoesNotContain("hide/reveal", skipped.Output);
+  }
+
+  /// <summary>
+  /// A dependency of a dependency: a project file's choice reaches neither the projects it depends on nor the
+  /// project that depends on it, and an explicit command-line choice holds at every depth.
+  /// </summary>
+  [Theory]
+  [InlineData(null, "b3", null, true)]
+  [InlineData(null, null, "b3", false)]
+  [InlineData(null, "boogie", "b3", false)]
+  [InlineData("b3", "boogie", null, false)]
+  [InlineData("boogie", "b3", "b3", true)]
+  public async Task ADependencyOfADependencyHasItsOwnEffectiveBackend(string? cli, string? middleBackend,
+    string? leafBackend, bool builds) {
+    using var root = new ProjectFixture();
+    using var middle = new ProjectFixture("module Mid { function G(): int { 2 } }");
+    using var leaf = new ProjectFixture(OutsideLibrary);
+    root.WriteProject(null);
+    static string Quote(string path) => JsonSerializer.Serialize(path.Replace('\\', '/'));
+    middle.WriteProject(middleBackend, $"library = [{Quote(Path.Combine(leaf.Path, "dfyconfig.toml"))}]");
+    leaf.WriteProject(leafBackend);
+    var run = await Run(["verify", "dfyconfig.toml", "--library", Path.Combine(middle.Path, "dfyconfig.toml"), .. Cli(cli)],
+      root.Path);
+    Assert.Equal(builds, run.ExitCode == 0);
+    Assert.Equal(!builds, run.Output.Contains("combines hide/reveal with a loop"));
+    Assert.Equal(builds ? 2 : 0, Libraries(root, middle, leaf).Length);
+  }
+
+  /// <summary>
+  /// Positive and negative controls. A correct dependency that selects B3 is built and the root verifies against
+  /// it; its library is the one native verification writes. A false lemma fails the build under B3, as natively,
+  /// and no library is written. A worker that fails every obligation stops the correct dependency: B3 decides.
+  /// </summary>
+  [Fact]
+  public async Task AProjectDependencyBuildsWithB3() {
+    using var root = new ProjectFixture(UsesLibrary);
+    using var dependency = new ProjectFixture(ProvableLibrary);
+    root.WriteProject(null);
+    var library = Path.Combine(dependency.Path, "dfyconfig.toml");
+    string[] arguments = ["verify", "dfyconfig.toml", "--library", library];
+
+    var native = await Run([.. arguments, "--verification-backend", "boogie"], root.Path);
+    Assert.Equal(0, native.ExitCode);
+    var nativeManifest = Manifest(Assert.Single(Libraries(root, dependency)));
+    var b3 = await Run(arguments, root.Path);
+    Assert.Equal(0, b3.ExitCode);
+    Assert.Equal(native, b3);
+    Assert.EndsWith("1 verified, 0 errors", b3.Output.Trim());
+    // The manifest records no backend; it is the native one, byte for byte.
+    Assert.Equal(nativeManifest, Manifest(Assert.Single(Libraries(root, dependency))));
+
+    var marker = Path.Combine(root.Path, "native-prover");
+    dependency.WriteProject("b3", $"b3-worker = {JsonSerializer.Serialize(B3Fixtures.TestDll.Replace('\\', '/'))}");
+    foreach (var doo in Libraries(root, dependency)) { File.Delete(doo); }
+    var failing = await Run(arguments, root.Path, marker, "Failed");
+    Assert.NotEqual(0, failing.ExitCode);
+    Assert.Contains("Failed to build dependency", failing.Output);
+    Assert.Empty(Libraries(root, dependency));
+    Assert.False(File.Exists(marker));
+    // An explicit command-line worker overrides the dependency's.
+    var overridden = await Run([.. arguments, .. Cli("b3")], root.Path, marker, "Failed");
+    Assert.Equal(0, overridden.ExitCode);
+    Assert.Single(Libraries(root, dependency));
+    foreach (var doo in Libraries(root, dependency)) { File.Delete(doo); }
+
+    dependency.WriteProject("b3");
+    File.WriteAllText(Path.Combine(dependency.Path, "input.dfy"), ProvableLibrary.Replace("ensures F() == 1", "ensures F() == 2"));
+    var nativeFalse = await Run([.. arguments, "--verification-backend", "boogie"], root.Path);
+    Assert.Empty(Libraries(root, dependency));
+    var b3False = await Run(arguments, root.Path);
+    Assert.NotEqual(0, b3False.ExitCode);
+    Assert.Equal(nativeFalse, b3False);
+    Assert.Contains("a postcondition could not be proved", b3False.Output);
+    Assert.Contains("Failed to build dependency", b3False.Output);
+    Assert.Empty(Libraries(root, dependency));
+  }
+
+  /// <summary>
+  /// The logs of a B3 invocation cover its whole run (issue 126): a project dependency's build writes none of its own,
+  /// which would collide with the invocation's (B3 creates each log file once), and the implementations of a
+  /// dependency verified with B3 join the invocation's log. A dependency verified natively under a B3 invocation is
+  /// not logged. Before, the dependency's build created the named file and the invocation then failed on it.
+  /// </summary>
+  [Theory]
+  [InlineData("b3", "verify")]
+  [InlineData(null, "verify")]
+  [InlineData("b3", "build")]
+  [InlineData(null, "build")]
+  public async Task ADependencyBuildJoinsTheInvocationsLogs(string? dependencyBackend, string command) {
+    using var root = new ProjectFixture(UsesLibrary);
+    using var dependency = new ProjectFixture(ProvableLibrary);
+    dependency.WriteProject(dependencyBackend);
+    var library = Path.Combine(dependency.Path, "dfyconfig.toml");
+    var run = await Run([command, "dfyconfig.toml", "--library", library,
+      "--log-format", "json;LogFileName=run.json", "--log-format", "csv"], root.Path);
+    Assert.Equal(0, run.ExitCode);
+    var names = ReadLog(root.Path, "run.json").Select(row => row.GetProperty("name").GetString()).ToList();
+    Assert.Contains("Root.M (correctness)", names);
+    Assert.Equal(dependencyBackend == "b3", names.Contains("Lib.L (correctness)"));
+    Assert.All(ReadLog(root.Path, "run.json"), row => Assert.Equal("b3", row.GetProperty("backend").GetString()));
+    var csv = Assert.Single(Directory.GetFiles(Path.Combine(root.Path, "TestResults"), "*.csv"));
+    Assert.Equal(names.Count + 1, File.ReadAllLines(csv).Length);
+    Assert.Equal(2, run.Output.Split('\n').Count(line => line.StartsWith("Results File:")));
+  }
+
+  /// <summary>
+  /// A dependency built with B3 passes the capability gate of the invoked command, over its effective options, and
+  /// B3 still refuses to build a library with a modular termination record. Each refusal names the dependency. The
+  /// native-only options come from the command line, the root's project file, and the dependency's library options
+  /// (a library-neutral --boogie argument, which library admission accepts).
+  /// </summary>
+  [Theory]
+  [InlineData("", "", "--isolate-assertions", "cannot be combined with --isolate-assertions")]
+  [InlineData("", "isolate-assertions = true", null, "cannot be combined with --isolate-assertions")]
+  [InlineData("boogie = [\"/normalizeDeclarationOrder:1\"]", "", null, "cannot be combined with --boogie")]
+  [InlineData("b3-worker = \"absent-worker.dll\"", "", null, "requires --b3-worker")]
+  [InlineData("no-verify = true", "", null, "project options unavailable to dafny verify: no-verify")]
+  [InlineData("", "", "--bprint", "cannot be combined with --bprint")]
+  [InlineData("", "", "--modular-termination", "cannot build a library with a modular termination record")]
+  public async Task AProjectDependencyIsGatedForB3(string dependencyExtra, string rootExtra, string? cliOption,
+    string diagnostic) {
+    using var root = new ProjectFixture();
+    using var dependency = new ProjectFixture(ProvableLibrary);
+    root.WriteProject(null, rootExtra);
+    dependency.WriteProject("b3", dependencyExtra);
+    var library = Path.Combine(dependency.Path, "dfyconfig.toml");
+    string[] option = cliOption switch {
+      null => [],
+      "--bprint" => [cliOption, Path.Combine(root.Path, "probe.bpl")],
+      _ => [cliOption]
+    };
+    var run = await Run(["verify", "dfyconfig.toml", "--library", library, .. option], root.Path);
+    Assert.NotEqual(0, run.ExitCode);
+    Assert.Contains(diagnostic, run.Output);
+    if (cliOption != "--modular-termination") {
+      Assert.Contains("Cannot build dependency", run.Output);
+    } else {
+      Assert.Contains("Failed to build dependency", run.Output);
+    }
+    Assert.Empty(Libraries(root, dependency));
+    // The same project builds natively.
+    var native = await Run(["verify", "dfyconfig.toml", "--library", library, .. option, "--verification-backend", "boogie"],
+      root.Path);
+    Assert.DoesNotContain("Cannot build dependency", native.Output);
+  }
+
+  /// <summary>
+  /// The legacy CLI has no B3 selection and no command whose gate a dependency's build could share, so it still
+  /// refuses a dependency that selects B3. A native dependency is verified natively (the legacy CLI then cannot
+  /// write its library, as before).
+  /// </summary>
+  [Theory]
+  [InlineData("b3", false)]
+  [InlineData("boogie", true)]
+  public async Task TheLegacyCliRefusesAB3Dependency(string dependencyBackend, bool native) {
+    using var root = new ProjectFixture();
+    using var dependency = new ProjectFixture(ProvableLibrary);
+    dependency.WriteProject(dependencyBackend, worker: dependencyBackend == "b3");
+    var run = await Run(["/compile:0", "/useBaseNameForFileName", $"/proverOpt:PROVER_PATH={B3Fixtures.Z3}",
+      $"/library:{Path.Combine(dependency.Path, "dfyconfig.toml")}", "input.dfy"], root.Path);
+    Assert.NotEqual(0, run.ExitCode);
+    Assert.Equal(!native, run.Output.Contains("Building a project dependency with --verification-backend b3 is unsupported"));
+    Assert.Equal(native, run.Output.Contains("1 verified, 0 errors"));
+    Assert.Empty(Libraries(root, dependency));
   }
 
   [Theory]
@@ -1074,15 +1288,15 @@ public class B3BackendTests {
       WriteProject("b3");
     }
 
-    public void WriteProject(string backend, string extra = "") {
+    public void WriteProject(string? backend, string extra = "", bool worker = true) {
       static string Quote(string path) => System.Text.Json.JsonSerializer.Serialize(path.Replace('\\', '/'));
       var solver = Environment.GetEnvironmentVariable("Z3") ?? B3Fixtures.Z3;
       File.WriteAllText(System.IO.Path.Combine(Path, "dfyconfig.toml"),
         $"""
         includes = ["input.dfy"]
         [options]
-        verification-backend = "{backend}"
-        b3-worker = {Quote(B3Fixtures.WorkerDll)}
+        {(backend == null ? "" : $"verification-backend = \"{backend}\"")}
+        {(backend == null || !worker || extra.Contains("b3-worker") ? "" : $"b3-worker = {Quote(B3Fixtures.WorkerDll)}")}
         solver-path = {Quote(solver)}
         use-basename-for-filename = true
         standard-libraries = false

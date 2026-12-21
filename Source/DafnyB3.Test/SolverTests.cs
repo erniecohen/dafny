@@ -216,6 +216,38 @@ public class SolverSessionTests {
     }
   }
 
+  /// <summary>
+  /// Z3 answers a command other than a check that exhausts the configured :rlimit, such as a push, with an error that
+  /// names the limit. That is out of resource, never a proof, and the session stays ended. Any other shape of the
+  /// reply, and the same reply without a configured limit, is a tool error (negative controls).
+  /// </summary>
+  [Theory]
+  [InlineData("rlimit-push", 1000L, Outcome.ResourceLimit)]
+  [InlineData("rlimit-goal", 1000L, Outcome.ResourceLimit)]
+  [InlineData("rlimit-push", null, Outcome.ToolError)]
+  [InlineData("rlimit-push-extra", 1000L, Outcome.ToolError)]
+  [InlineData("rlimit-push-symbol", 1000L, Outcome.ToolError)]
+  [InlineData("rlimit-push-truncated", 1000L, Outcome.ToolError)]
+  [InlineData("error-push", 1000L, Outcome.ToolError)]
+  public async Task AnExhaustedLimitBeforeTheCheckIsOutOfResource(string mode, long? rlimit, Outcome expected) {
+    var (result, session) = await CheckOne(Fake(mode), Options with { CommandDeadline = TimeSpan.FromSeconds(2), ResourceLimit = rlimit });
+    await using (session) {
+      Assert.Equal(expected, result.Outcome);
+      Assert.True(session.Poisoned);
+      var later = await Assert.ThrowsAsync<SolverException>(() => session.CheckGoalAsync("goal:1", "true"));
+      Assert.Equal(expected == Outcome.ResourceLimit, later.ResourceLimit);
+      await Assert.ThrowsAsync<SolverException>(() => session.CloseAsync());
+    }
+  }
+
+  [Fact]
+  public async Task AnExhaustedLimitAtAClientPushEndsTheSession() {
+    await using var session = await SolverSession.StartAsync(Fake("rlimit-push"), Options with { ResourceLimit = 1000 });
+    Assert.True((await Assert.ThrowsAsync<SolverException>(() => session.PushAsync())).ResourceLimit);
+    Assert.True(session.Poisoned);
+    Assert.True((await Assert.ThrowsAsync<SolverException>(() => session.DeclareAsync("(declare-const y Int)"))).ResourceLimit);
+  }
+
   [Fact]
   public async Task DuplicatedAcknowledgementIsCaughtAtTheNextSync() {
     var (result, session) = await CheckOne(Fake("duplicate-success"));

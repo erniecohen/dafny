@@ -102,19 +102,22 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
-  dropped.
+  dropped. No right-hand side of a B3 `val` binding holds a binder: the vendored B3
+  drops the incarnations of variables bound there (`Incarnations.CreateForBoundVariables`
+  extends the incarnations from before the right-hand side), and its substitution then
+  halts on them. A `let` inside a right-hand side, also under `old` or as an operand of
+  a rotation (which binds its operands), floats out ahead of the binding. Every bound
+  name is fresh and every term total, so this only reorders definitions. A right-hand
+  side that contains a quantifier is not bound but substituted for its variable.
 - **Variables:** parameters, outputs, locals and global variables of the modeled sorts
   (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
   when it can be, and otherwise the function is uninterpreted.
-- **Axioms:** the axioms relevant to the symbols in use, repeated until nothing new
-  is added. Relevance follows Boogie's own pruning, which Dafny turns on, over the
-  symbols of what is lowered: an axiom in the definition (`uses`) of a function or constant in
-  use; an axiom with triggers (on any of its quantifiers, nested ones included) once
-  every function and constant of one of them is in use, since only then can the solver
-  instantiate it; and any other axiom, or one marked `{:include_dep}`, once it mentions
-  a symbol in use. Each axiom is lowered whole or dropped. Relevance
-  only decides what the solver may use, so it can make a check fail, never pass.
+- **Axioms:** with declaration pruning enabled, the pinned Boogie's declaration
+  dependency graph bounds the candidate set before axiom lowering. Within that
+  set, B3 lowers relevant axioms and repeats as new symbols and type instances
+  come into use. It lowers each axiom whole or drops it. See "Definition visibility"
+  for the roots and the effect of hiding.
 
 A one-argument function marked `{:identity}`, such as `Lit`, `LitInt` or `LitReal`,
 is replaced by its argument when it does not change the type. The attribute alone
@@ -1021,6 +1024,24 @@ parent, so all function parents of the edge must be revealed. A declaration
 can have more than one incoming route. Hiding a function leaves its symbol,
 non-hideable axioms and ordinary path facts available.
 
+**Declaration pruning.** With no hide/reveal commands, the roots are the
+symbols used by the lowered implementation before any axioms are lowered, and
+every function is revealed. With hide/reveal commands, the per-check roots and
+mask above apply. Boogie's graph bounds both hideable and non-hideable axioms.
+It has edges for declaration ownership, triggers and explicit dependencies
+such as `{:include_dep}`. A mention alone does not make a ground type axiom
+reachable through every symbol in that axiom. For example, a subset check
+using `$Is` does not thereby see the type axiom of an unrelated constant.
+That axiom would expose the constant's symbol and could pull in its definition,
+including during verification of the constant's own initializer.
+
+The graph filter runs before the relevance and specialization fixpoint.
+The fixpoint may drop additional axioms and may specialize only the
+reachable ones. The roots are computed from B3's lowering of the body, so
+they can differ from those of a particular native split after passification.
+The hidden `--legacy-b3-axiom-selection` option restores the previous B3
+candidate selection for comparison and migration.
+
 **Solver isolation.** The mask is applied before the axiom lowering and
 specialization fixpoint. A hideable axiom also cannot justify the identity
 shortcut, which would otherwise put its equality into every occurrence of the
@@ -1293,7 +1314,7 @@ natively verifies, never the reverse.
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
-| Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
+| Equality of alpha-equivalent lambdas where B3 does not share Boogie's templates: under `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few bodies whose template B3 does not reproduce | Native Boogie merges them, and there B3 gives each occurrence its own function. Elsewhere they share one function, as natively (see "Lambdas"). |
 | A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
@@ -1314,13 +1335,27 @@ obligation. A failed obligation is reported in Boogie's native form: an assertio
 including `--show-proof-obligation-expressions`. Inside the fragment, a run's report
 is the native report, byte for byte; the tests compare the two.
 
+A postcondition is reported at its return. Where control falls off the end, that is the
+return Boogie's structured translation synthesizes for the path
+([GotoSuccessor](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs#L594)):
+after a last loop, the loop; after a `break` out of a last loop, the `break`; after a
+last `if` without an `else`, the `if`; after a last simple block, the closing token of
+its statement list. One remaining difference: when paths that fall off at different
+tokens all reach the end, the slice checks the postcondition once, at the first of
+them, while native Boogie reports the return of the path in its counterexample.
+
 B3 runs Z3 with model-based quantifier instantiation off. A counterexample whose goal
 mentions a quantified axiom therefore comes back `unknown`, not `sat`. Boogie reports
 an undetermined result that is not a timeout or a resource limit as a failure that
 "might not hold". The slice does the same.
 
 A timeout, a resource limit, a worker failure, an unsupported construct or a
-cancellation is reported at its site, and is never success. The CLI counts it the way
+cancellation is reported at its site, and is never success. Z3 can exhaust the
+resource limit before the check, at a `push` or an assertion of the setup. It then
+answers that command with exactly `(error "<position>: max. resource limit exceeded")`.
+Under a limit the run configured, the worker reports that answer as out of resource, and
+the session stays ended. Any other error, a truncated or malformed reply, or that reply
+without a configured limit is a tool error. The CLI counts it the way
 it counts a native non-success outcome.
 
 ## Structured logs
@@ -1330,6 +1365,11 @@ supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
 `LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+The whole run includes the project dependencies it builds: a dependency's build writes no
+log of its own, which would collide with the run's, and the implementations of a dependency
+verified with B3 are rows of the run's logs. A dependency verified natively under a B3 run is
+not logged. A native run is unchanged, and a dependency that it builds with B3 writes its
+own B3 logs.
 
 Each selected implementation has one row. Its name is the same qualified
 implementation name as in the native log, including its correctness or
@@ -1378,6 +1418,15 @@ of `dafny verify`, and `--log-format` writes the [B3 logs](#structured-logs). Co
 follows only a run in which every selected implementation is verified. No native
 verification task or prover is created, and a B3 non-success is never replaced by a
 native result.
+
+A project dependency (a project file passed to `--library`) is verified before Dafny builds
+its library, with its own effective backend ([options](options.md#project-dependencies)): an
+explicit command-line choice, otherwise the dependency's project file, otherwise native
+verification. Under B3 its build is the build of a `--target lib` program: the dependency's
+effective options pass the gate of the invoked command, B3 verifies its translation, and the
+library is written only when every selected implementation is proved. The library records the
+solver, as natively, and no backend. Any other outcome fails the build with an error naming
+the dependency; there is no native fallback.
 
 ## The language server
 
@@ -1445,6 +1494,44 @@ cache stores translations, not verdicts, and is shared.
   matrix: a project's choice holds, a CLI choice overrides it both ways, and the JSON log
   names the backend that ran. Each class of native-only option is rejected on these commands,
   as is a library with a modular termination record.
+- **Project dependencies (P9 M5):** the inheritance matrix, a command-line choice of
+  `boogie`, `b3` or none against a dependency's project choice of `boogie`, `b3` or none,
+  plus a B3 root project over an unset dependency and a native root project over a B3 one,
+  with a dependency that only native verification proves: the B3 builds fail with B3's
+  diagnostic and write no library, the native ones succeed, and `--dont-verify-dependencies`
+  verifies neither. A dependency of a dependency keeps its own choice, and the command line's
+  holds at every depth. A correct dependency selecting B3 builds, the root verifies against
+  it, and its library's manifest is the native one; a false lemma fails the build, as
+  natively, and writes no library; a worker that fails every obligation stops the correct
+  dependency, and an explicit command-line worker overrides the dependency's. The gate
+  rejects native-only options from the command line, from the root project and from the
+  dependency's library options, a project key unavailable to the command and a missing
+  worker, and the modular termination library is refused. The legacy CLI still refuses a B3
+  dependency.
+
+`Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
+process with the B3 worker and the pinned Z3 (P9 M4):
+
+- **Positive, negative and vacuity:** in a B3 project, a provable method has no
+  diagnostic, a false postcondition and `assert false` fail, and an edit gives the fresh
+  verdict.
+- **Backend switch:** a method that hides definitions around a loop verifies natively and
+  is unsupported under B3. Changing the project file from B3 to native and back flips which
+  verdict arrives, and the native line status is cleared under B3.
+- **Precedence and rejection:** an explicit server selection overrides the project file; a B3
+  project without a worker reports the reason on the project file and verifies nothing,
+  while the same document fails natively; a server without B3 rejects a B3 project.
+- **Disabled features:** the project warning names them, hover shows no verification
+  details, and a counterexample request is refused.
+- **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
+  an error, and a project change retires a running B3 verification, which then publishes no
+  verdict.
+
+`Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
+and the gate on project options, and
+`Source/DafnyCore.Test/Verification/PersistentCacheBackendTests.cs` is the cache's key
+collision control: after a native request has published a module under its translation key,
+a B3 request for the same module neither reads nor writes the persistent module cache.
 
 `Source/DafnyLanguageServer.Test/B3/B3LanguageServerTest.cs` runs the language server in
 process with the B3 worker and the pinned Z3 (P9 M4):
@@ -1558,7 +1645,13 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
+tree. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
+dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
+replaced by native verification, the dependency's worker ignored or overriding the command line's,
+the gate bypassed, blind to the root project's options, blind to the dependency's own, or given the
+root project, the solver left unconfigured, and the library's solver unrecorded. It replaces the
+mutation of the former refusal. Those fourteen were run: all are killed. P9 M4 adds twenty-one at the sites of the language server and the cache, each with its
 narrowest control among the tests above: the project's selection ignored, the gate, the
 native-only server options and the solver configuration bypassed, an explicit server
 selection ignored by the backend choice or by the project's options, an explicit native
