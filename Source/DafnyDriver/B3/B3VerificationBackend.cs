@@ -38,6 +38,32 @@ public static class B3Options {
   private static string CommandName(Command command) =>
     IsTranslateTarget(command) ? $"translate {command.Name}" : command.Name;
 
+  /// <summary>
+  /// The options rejected with B3 on every command that selects a backend, when requested with a value other than off or
+  /// empty: they configure or report native verification only. docs/dev/b3/options.md lists them as "Rejected with B3".
+  /// </summary>
+  public static IReadOnlyList<Option> NativeOnly => [
+    BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,
+    BoogieOptionBag.SolverOptionHelp, BoogieOptionBag.LegacyAllowUnsoundBvSolver,
+    BoogieOptionBag.IsolateAssertions, BoogieOptionBag.VerificationErrorLimit, BoogieOptionBag.SolverLog,
+    BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
+    DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
+    CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
+    CommonOptionBag.NoTimeStampForCoverageReport,
+    CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
+    CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
+    CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
+    CommonOptionBag.CachePartition, CommonOptionBag.CachePartitionBudget, CommonOptionBag.CacheSizeCap,
+    CommonOptionBag.CacheOrphanDays, CommonOptionBag.ResolutionCache, CommonOptionBag.ResolutionCacheCheck,
+    CommonOptionBag.EmitUncompilableCode, CommonOptionBag.PersistentTranslation, CommonOptionBag.PersistentIdeReports,
+    CommonOptionBag.PersistentCounterexamples, CommonOptionBag.PersistentTranslationAudit,
+    CommonOptionBag.ReleaseCacheRecordings, CommonOptionBag.TranslationCache,
+    CommonOptionBag.TranslationGlobalInputs, CommonOptionBag.OptimizeTranslationCopy,
+    CommonOptionBag.TranslationWorkers, CommonOptionBag.TranslationWorkersStress,
+    CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,
+    VerifyCommand.PerformanceStatisticsOption
+  ];
+
   // Check effective options before binding them. Some native bindings parse flags, open files or load plugins.
   internal static string? CapabilityConflict(DafnyOptions options, Command command, Func<Option, bool> requested) {
     if (!Selected(options)) {
@@ -56,28 +82,7 @@ public static class B3Options {
       }
     }
 
-    var nativeOnly = new Option[] {
-      BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,
-      BoogieOptionBag.SolverOptionHelp, BoogieOptionBag.LegacyAllowUnsoundBvSolver,
-      BoogieOptionBag.IsolateAssertions, BoogieOptionBag.VerificationErrorLimit, BoogieOptionBag.SolverLog,
-      BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
-      DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
-      CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
-      CommonOptionBag.NoTimeStampForCoverageReport,
-      CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
-      CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
-      CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
-      CommonOptionBag.CachePartition, CommonOptionBag.CachePartitionBudget, CommonOptionBag.CacheSizeCap,
-      CommonOptionBag.CacheOrphanDays, CommonOptionBag.ResolutionCache, CommonOptionBag.ResolutionCacheCheck,
-      CommonOptionBag.EmitUncompilableCode, CommonOptionBag.PersistentTranslation, CommonOptionBag.PersistentIdeReports,
-      CommonOptionBag.PersistentCounterexamples, CommonOptionBag.PersistentTranslationAudit,
-      CommonOptionBag.ReleaseCacheRecordings, CommonOptionBag.TranslationCache,
-      CommonOptionBag.TranslationGlobalInputs, CommonOptionBag.OptimizeTranslationCopy,
-      CommonOptionBag.TranslationWorkers, CommonOptionBag.TranslationWorkersStress,
-      CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,
-      VerifyCommand.PerformanceStatisticsOption
-    };
-    var unsupported = nativeOnly.Where(option => requested(option) && options.Get(option) switch {
+    var unsupported = NativeOnly.Where(option => requested(option) && options.Get(option) switch {
       null or false => false,
       System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
       _ => true
@@ -91,6 +96,11 @@ public static class B3Options {
     if (command.Name != "verify" && requested(CommonOptionBag.ProgressOption) &&
         options.Get(CommonOptionBag.ProgressOption) != CommonOptionBag.ProgressLevel.None) {
       return $"--verification-backend b3 cannot be combined with --progress on dafny {commandName}, which reports no verification progress";
+    }
+    if (command.Name == "server" && requested(CommonOptionBag.VerificationLogFormat) &&
+        options.Get(CommonOptionBag.VerificationLogFormat).Count != 0) {
+      // The language server accepts the option of dafny verify, but writes no verification log.
+      return "--verification-backend b3 cannot be combined with --log-format on dafny server, which writes no verification logs";
     }
     if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > 600) {
       return "--verification-backend b3 requires --verification-time-limit between 1 and 600 seconds";

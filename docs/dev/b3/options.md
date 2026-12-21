@@ -33,7 +33,8 @@ The existing `--b3-solver` override takes precedence over `--solver-path` and bo
 the shared frontend and the worker use the resulting path. The fallback is Dafny's
 normal solver discovery. Arbitrary solver flags, native verification evidence and the native verification
 cache are unsupported. The [B3 log formats](backend.md#structured-logs)
-report implementation results through `--log-format`.
+report implementation results through `--log-format`. The language server writes no
+verification log, so `dafny server` rejects `--log-format` with B3.
 
 ## Commands and projects
 
@@ -105,7 +106,9 @@ the program of `dafny build`, and its library is written only when every selecte
 implementation is proved. A failure, an unsupported construct or an inconclusive result
 fails the build with an error that names the dependency, writes no library, and never falls
 back to native verification. B3 still refuses to build a library that would carry a modular
-termination record.
+termination record. The logs that `--log-format` requests cover the whole run, so the
+dependencies' builds write none of their own; the [B3 logs](backend.md#structured-logs) list
+the implementations of the dependencies verified with B3.
 
 The library is the one native verification writes, byte for byte in its manifest, which
 records the solver as natively and records no backend. Library admission is unaffected: it
@@ -123,7 +126,10 @@ dependency whose effective backend is B3.
 ## Dafny option inventory
 
 The dispositions apply when the effective backend is B3, on every command that lists the
-option; `translate` takes the options of `build` other than the execution options.
+option; `translate` takes the options of `build` other than the execution options, and those
+of its target. `server` takes most options of `verify` and its own. Each option exposed by a
+command that selects a backend has exactly one row, and the options rejected outright are those
+of the gate: `Source/DafnyDriver.Test/B3OptionInventoryTest.cs` checks both.
 Project keys use the registered option names.
 
 | Commands that expose the option | PR 729 | Current | Options |
@@ -140,8 +146,8 @@ Project keys use the registered option names.
 | verify, build, run, test | Native settings bound without B3 support | Rejected with B3 | `--isolate-assertions`, `--solver-option`, `--solver-option-help`, `--solver-plugin` |
 | verify, build, run, test | Partially enforced | Rejected with B3 | `--boogie`, `--error-limit` |
 | verify, build, run, test | `Batch` uses native result reporting | Shared symbol progress on `verify`; `Batch`, and any progress on a compiling command, rejected with B3 | `--progress` |
-| verify, build, run, test | Rejected with B3 | Explicit mapping | `--log-format` |
-| verify, build, run, test | Rejected with B3 | Rejected with B3 | `--analyze-proofs`, `--cache-dir, --verification-cache`, `--extract-counterexample`, `--suggest-proof-refactoring`, `--verification-coverage-report`, `--warn-contradictory-assumptions`, `--warn-redundant-assumptions` |
+| verify, build, run, test, server | Rejected with B3 | Explicit mapping on `verify`, `build`, `run` and `test`; rejected with B3 on `server`, which writes no log | `--log-format` |
+| verify, build, run, test | Rejected with B3 | Rejected with B3 | `--analyze-proofs`, `--verification-cache` (alias `--cache-dir`), `--extract-counterexample`, `--suggest-proof-refactoring`, `--verification-coverage-report`, `--warn-contradictory-assumptions`, `--warn-redundant-assumptions` |
 | verify | Shared behavior | Shared behavior | `--batch-gc`, `--dont-verify-dependencies`, `--filter-symbol`, `--release-verified-modules`, `--server-gc-memory`, `--verification-module-window`, `--verification-module-window-memory` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--additional-axioms`, `--allow-axioms`, `--allow-deprecation`, `--allow-external-contracts`, `--allow-warnings`, `--ancestor-qualified-module-ids`, `--bitvector-map-keys`, `--bootstrapping`, `--check-source-location-consistency`, `--conservative-match-inference`, `--consistent-obligation-checks`, `--contextual-lambda-domains` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--contextual-quantifier-domains`, `--copy-imports`, `--datatype-subset-conversions`, `--decreases-orders`, `--default-function-opacity`, `--detect-witness-matching-loops`, `--enforce-determinism`, `--extended-newtype-bases`, `--find-project`, `--function-collection-results`, `--function-extensionality-axiom`, `--function-syntax` |
@@ -158,6 +164,13 @@ Project keys use the registered option names.
 | build, run, test | Boogie fallback through a project | Shared behavior after B3 verification | `--output` (alias `-o`), `--target` (alias `-t`) |
 | run | Boogie fallback through a project | Shared behavior after B3 verification | `--build` (alias `-b`), `--input`, `--main-method` |
 | test | Boogie fallback through a project | Shared behavior after B3 verification | `--methods-to-test` |
+| translate (every target) | Boogie fallback through a project | Shared behavior after B3 verification | `--include-test-runner`, `--outer-module`, `--translation-record-output` |
+| translate java | Boogie fallback through a project | Shared behavior after B3 verification | `--legacy-data-constructors` |
+| translate py | Boogie fallback through a project | Shared behavior after B3 verification | `--python-module-name` |
+| translate rs | Boogie fallback through a project | Shared behavior after B3 verification | `--rust-module-name`, `--rust-sync` |
+| server | No B3 selection | Rejected with B3 | `--cache-verification` |
+| server | No B3 selection | Disabled for a B3 project, with a warning on its project file | `--notify-line-verification-status` |
+| server | No B3 selection | Shared behavior | `--javadoclike-docstring-plugin`, `--migrate-signature-and-completion-table`, `--notify-ghostness`, `--project-file-cache-expiry`, `--update-throttling`, `--use-caching`, `--verify-on` |
 
 ## Raw overrides
 
