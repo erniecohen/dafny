@@ -57,6 +57,9 @@ process, it is an infrastructure failure. After an interruption, the
 invocation is inconclusive, under the process cap rules below. When both
 backends reject the input with exit code 2 and the same diagnostics, or with
 the same unlocated message, the runs agree as a shared frontend rejection.
+Identical command-line rejections with exit code 1 agree only when the RUN
+line expects exit code 1. Otherwise they fail the run, since the runner may
+have built the command wrongly.
 The comparison also
 looks for native failures missing from the B3 diagnostics inside an
 implementation B3 lowered. For multiple invocations, a B3-only success takes

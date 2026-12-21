@@ -189,7 +189,9 @@ def lit_variants(path, line, generated=frozenset()):
     fixture that the runner does not replay, so it is excluded with that reason.
     """
     tokens = run_tokens(line)
+    expected_exit = None
     if tokens[:1] == ['%exits-with']:
+        expected_exit = int(tokens[1]) if tokens[1:2] and tokens[1].isdigit() else None
         tokens = tokens[2:]
     if tokens[:1] == ['!']:
         tokens = tokens[1:]
@@ -306,7 +308,11 @@ def lit_variants(path, line, generated=frozenset()):
         options = acceptance.merge_options(options, clean)
         # Default arguments may set this already. An explicit value in a RUN
         # line is stripped above, as the scheduling limit is corpus-wide.
-        result.append({'inputs': inputs, 'options': options, 'cwd': str(cwd)})
+        variant = {'inputs': inputs, 'options': options, 'cwd': str(cwd)}
+        if expected_exit == 1:
+            # The test expects Dafny to reject the command line; see classify.
+            variant['expected_exit'] = expected_exit
+        result.append(variant)
     return result
 
 
@@ -418,8 +424,11 @@ def successful(run, outcomes):
             and all(outcome == 'verified' for outcome in outcomes.values()))
 
 
-def classify(native, b3, owner_of):
-    """Return a program class, with diagnostic and implementation evidence."""
+def classify(native, b3, owner_of, expected_exit=None):
+    """Return a program class, with diagnostic and implementation evidence.
+
+    `expected_exit` is the exit code that the RUN line requires, when it requires a command-line rejection.
+    """
     n = structured_outcomes(native, NATIVE)
     b = structured_outcomes(b3, B3)
     for side, run in (('native', native), ('B3', b3)):
@@ -440,6 +449,12 @@ def classify(native, b3, owner_of):
         # source location. Identical output shows the same rejection.
         if not nd and not bd and native['stdout'].strip() and native['stdout'] == b3['stdout']:
             return AGREE_FAILED, ['shared frontend rejection']
+    # A command-line rejection that the RUN line itself expects, given
+    # identically by both backends. Without that expectation, exit code 1 is
+    # more likely a command that the runner built wrongly, and fails below.
+    if (expected_exit == 1 and native['exit'] == b3['exit'] == 1
+            and native['stdout'].strip() and native['stdout'] == b3['stdout']):
+        return AGREE_FAILED, ['shared command-line rejection']
     if b3['exit'] == 1 and (match := CAPABILITY.search(b3['stdout'])):
         return UNSUPPORTED, [match[0]]
     if native['exit'] not in (0, 4, 'timeout') or b3['exit'] not in (0, 4, 'timeout'):
@@ -585,7 +600,7 @@ def run_program(runner, program):
         try:
             item['native'] = native = run_backend(runner, case, 'native')
             item['b3'] = b3 = run_backend(runner, case, 'b3')
-            item['class'], item['details'] = classify(native, b3, owner_of)
+            item['class'], item['details'] = classify(native, b3, owner_of, variant.get('expected_exit'))
             item['timed_out'] = [side for side, run in (('native', native), ('b3', b3)) if run['exit'] == 'timeout']
             item['b3_seconds'] = b3.get('process', {}).get('elapsed_seconds')
             if item['timed_out']:

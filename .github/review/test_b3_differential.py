@@ -238,6 +238,23 @@ class DifferentialTests(unittest.TestCase):
             differential.classify(native | {'stdout': ''}, native | {'stdout': ''}, None)
         with self.assertRaisesRegex(ValueError, 'unexpected verifier exit pair 1, 1'):
             differential.classify(native | {'exit': 1}, native | {'exit': 1}, None)
+        # github-issue-241-translation-workers.dfy: a command-line rejection that the RUN line expects.
+        usage = {'exit': 1, 'stdout': '--translation-workers must be a positive integer.\n', 'profile': [],
+                 'verification': None}
+        self.assertEqual(differential.classify(usage, dict(usage), None, 1),
+                         (differential.AGREE_FAILED, ['shared command-line rejection']))
+        # Controls: without that expectation, or with different output, exit code 1 is not agreement.
+        with self.assertRaisesRegex(ValueError, 'unexpected verifier exit pair 1, 1'):
+            differential.classify(usage, dict(usage), None)
+        with self.assertRaisesRegex(ValueError, 'unexpected verifier exit pair 1, 1'):
+            differential.classify(usage, usage | {'stdout': 'Usage: other\n'}, None, 1)
+        capability = usage | {'stdout': 'CLI: Error: --verification-backend b3 cannot be combined with --x\n'}
+        self.assertEqual(differential.classify(usage, capability, None, 1)[0], differential.UNSUPPORTED)
+        path = differential.LIT / 'example.dfy'
+        variant, = differential.lit_variants(path, '%exits-with 1 %verify "%s" 2> "%t"')
+        self.assertEqual(variant['expected_exit'], 1)
+        variant, = differential.lit_variants(path, '%exits-with 2 %verify "%s"')
+        self.assertNotIn('expected_exit', variant)
 
     def test_descriptor_redirection_is_not_an_argument(self):
         # github-issue-241-translation-workers.dfy: `2> "%t"` passed a stray `2` to Dafny.
