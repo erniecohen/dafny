@@ -480,7 +480,7 @@ class WorkflowControls(unittest.TestCase):
         workflow = Path(__file__).parents[1] / 'workflows/review.yml'
         text = workflow.read_text()
         guards = {name: re.search(r'^  ' + name + r':\n.*?    if: \$\{\{ ([^\n]*) \}\}', text, re.M | re.S)[1]
-                  for name in ['build', 'regressions', 'resolver-tests', 'default-comparison', 'decreases-order-comparison']}
+                  for name in ['build', 'regression-shards', 'regressions', 'resolver-tests', 'default-comparison', 'decreases-order-comparison']}
         for event in ['push', 'pull_request', 'workflow_dispatch']:
             for ref in ['refs/heads/dev', 'refs/heads/review/4.11.0', 'refs/tags/v1', 'refs/heads/scratch/test']:
                 for flag in [False, True]:
@@ -500,6 +500,8 @@ class WorkflowControls(unittest.TestCase):
                                 'inputs.decreases_order_comparison': decreases_flag,
                                 # A tree that no earlier run verified.
                                 'needs.tree.outputs.reuse': '',
+                                # The aggregate regression job's guard; never cancelled here.
+                                'cancelled': lambda: False,
                             }
                             actual = evaluate_expression(guard, context)
                             wanted = (manual_scratch and flag if name == 'default-comparison' else

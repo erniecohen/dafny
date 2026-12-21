@@ -69,6 +69,25 @@ public class B3IdeVerificationBackendsTests {
     AssertRejected(backends.Choose(limit), "--verification-time-limit");
   }
 
+  /// <summary>
+  /// The server takes --log-format from the options of dafny verify, but writes no verification log, so B3 rejects it
+  /// rather than accept it and write nothing. An empty list is no request, and native projects are unaffected.
+  /// </summary>
+  [Fact]
+  public void TheServerRejectsALogItWouldNotWrite() {
+    var explicitLog = new B3IdeVerificationBackends([CommonOptionBag.VerificationLogFormat], Options());
+    var logged = Options("b3", worker: true);
+    logged.Set(CommonOptionBag.VerificationLogFormat, new List<string> { "json" });
+    AssertRejected(explicitLog.Choose(logged), "cannot be combined with --log-format on dafny server");
+
+    var none = Options("b3", worker: true);
+    none.Set(CommonOptionBag.VerificationLogFormat, new List<string>());
+    Assert.NotNull(explicitLog.Choose(none).CreateRequest);
+    var nativeLogged = Options();
+    nativeLogged.Set(CommonOptionBag.VerificationLogFormat, new List<string> { "json" });
+    Assert.True(explicitLog.Choose(nativeLogged).IsNative);
+  }
+
   // A rejected project has its errors and no request: its compilation stops before parsing.
   private static void AssertRejected(IdeVerificationBackend backend, string reason) {
     Assert.Null(backend.CreateRequest);
