@@ -1387,6 +1387,7 @@ git-issues/git-issue-705.dfy	0	0 verified, 0 errors
 git-issues/git-issue-716.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-731.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-731b.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-744.dfy	4	9 verified, 9 errors	13,15,30,32,43,50,55,61,63
 git-issues/git-issue-748.dfy	2		17,18,19
 git-issues/git-issue-748a.dfy	2		17,18,19
 git-issues/git-issue-750.dfy	2		8,9,10
