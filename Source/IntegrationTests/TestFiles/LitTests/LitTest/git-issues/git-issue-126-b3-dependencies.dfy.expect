@@ -9,11 +9,11 @@ lib.dfy(3,24): Related location: this is the postcondition that could not be pro
 
 Dafny program verifier finished with 0 verified, 1 error
 CLI: Error: Failed to build dependency dfyconfig.toml
-lib.dfy(3,8): Error: The B3 backend does not support Lib.L (correctness): the implementation combines hide/reveal with a loop
+lib.dfy(4,9): Error: The B3 backend does not support Lib.Outside (correctness): a back edge jumps to the block anon0, which is not the head of a loop
 
-Dafny program verifier finished with 0 verified, 0 errors, 1 solver exceptions
+Dafny program verifier finished with 1 verified, 0 errors, 1 solver exceptions
 CLI: Error: Failed to build dependency dfyconfig.toml
 
-Dafny program verifier finished with 1 verified, 0 errors
+Dafny program verifier finished with 2 verified, 0 errors
 
 Dafny program verifier finished with 1 verified, 0 errors
