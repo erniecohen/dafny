@@ -14,6 +14,48 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/VSComp2010/Problem5-DoubleEndedQueue.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 exceeds the 900-second process cap. Native verifies the program.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/VSI-Benchmarks/b6.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for Collection.GetIterator (well-formedness), Iterator.Init and Iterator.MoveNext, where native verifies.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/ast/expression/functionCall.dfy",
     "differences": [
       {
@@ -42,6 +84,48 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/autoRevealDependencies/ast.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      }
+    ],
+    "explanation": "B3 reports a tool error for AST.Expr_Raw.Depth (well-formedness): B3 halts on a let expression nested in a let's right-hand side.",
+    "reference": "https://github.com/erniecohen/dafny/issues/747"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/cloudmake/CloudMake-ParallelBuilds.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      }
+    ],
+    "explanation": "B3 exceeds the 900-second process cap. Native verifies the program.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/comp/CovariantCollections.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      }
+    ],
+    "explanation": "B3 reports a tool error for Downcasts: B3 halts on a let expression nested in a let's right-hand side.",
+    "reference": "https://github.com/erniecohen/dafny/issues/747"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/comp/ExternDafnyString.dfy",
     "differences": [
       {
@@ -53,6 +137,85 @@
       }
     ],
     "explanation": "Native verifies Main. B3 returns solver unknown for the string slice bounds in the loop and after it.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/comp/ForallNewSyntax.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 reports a tool error for an obligation of ArrayTests.Functions: the solver broker fails after the solver rejects a push as canceled. B3 returns solver unknown for ArrayTests.Functions, ArrayTests.IndexCollection, ArrayTests.Run, ArrayTests.SequenceConversion and 6 other implementations, where native verifies.",
+    "reference": "https://github.com/erniecohen/dafny/issues/756"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/concurrency/10-SequenceInvariant.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline",
+          "native: OutOfResource"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline",
+          "native: OutOfResource"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 exceeds the 900-second process cap. Native reports verification errors and runs out of resources in Incrementer.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/AdvancedLHS.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for C.M, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/ArrayElementInit.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for M0, M4, P0 and P1, where native verifies; and for AllocateMatrix, Display0, Display1, Display2 and 6 other implementations, where native reports verification errors.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
@@ -102,6 +265,20 @@
       }
     ],
     "explanation": "B3 returns solver unknown in CalcTest0, CalcTest2, and CalcTest4. Native reports verification errors for the invalid calculation steps and their checks.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Comprehensions.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for M, SeqOp.S0 (well-formedness), SeqOp.S2 (well-formedness), SeqOp.S4 (well-formedness) and 11 other implementations, where native reports verification errors.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
@@ -196,6 +373,27 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/ForLoops.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for BodylessFor1, BodylessFor3, BodylessFor4, Break3 and 16 other implementations, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Fuel.dfy",
     "differences": [
       {
@@ -235,6 +433,34 @@
       }
     ],
     "explanation": "B3 returns solver unknown for definite assignment, empty types and initialization in ghost and compiled contexts. Native reports verification errors at the deliberately invalid sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Iterators.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      }
+    ],
+    "explanation": "B3 exceeds the 900-second process cap. Native reports verification errors.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/LabeledAsserts.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for Calc, I1, Iter0, M0 and 7 other implementations, where native reports verification errors.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
@@ -315,6 +541,20 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/OlderVerification.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for Reachable1.ReachableVia (well-formedness), Reachable3.ReachableVia (well-formedness), Reachable4.ReachableVia (well-formedness), Simple0 (well-formedness) and 9 other implementations, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Skeletons.dfy",
     "differences": [
       {
@@ -350,6 +590,62 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny1/UnboundedStack.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for Node.InitNode, UnboundedStack.InitUnboundedStack, UnboundedStack.Pop and UnboundedStack.Push, where native verifies.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny2/Z-BirthdayBook.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for Implementation.BirthdayBook.AddBirthday, Implementation.BirthdayBook.Init and Main, where native verifies.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny3/Abstemious.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for Fib (well-formedness), Fib1 (well-formedness), OhOnes (well-formedness) and fib (well-formedness), where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny3/SetIterations.dfy",
     "differences": [
       {
@@ -382,6 +678,34 @@
       }
     ],
     "explanation": "B3 returns solver unknown for the reads-frame check in inhabited and the assertion in GameOfLife2. Native reports verification errors at both sites.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/GHC-MergeSort.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      }
+    ],
+    "explanation": "B3 exceeds the 900-second process cap. Native verifies the program.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/examples/induction-principle-code/VarUnchanged.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for VarUnchanged.BindStartScope (well-formedness), VarUnchanged.InductAssign_Fail, VarUnchanged.InductAssign_Succ, VarUnchanged.InductBind_Fail and 10 other implementations, where native verifies.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
@@ -854,6 +1178,41 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-245-summary.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      }
+    ],
+    "explanation": "In invocation 1: B3 exceeds the 900-second process cap. Native verifies the program.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2597-verification.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for C.Postconditions, C.Postconditions (well-formedness), C.Reveal and C.VerificationIssues, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-2612b.dfy",
     "differences": [
       {
@@ -973,6 +1332,63 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-374-sequence-reads.dfy",
+    "differences": [
+      {
+        "variant": 2,
+        "class": "B3-unsupported",
+        "details": [
+          "--verification-backend b3 cannot be combined with --bprint"
+        ]
+      },
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 4,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 5,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 6,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In invocation 2: B3 rejects the requested verification settings before translation: --verification-backend b3 cannot be combined with --bprint. In invocations 3 and 4: B3 returns solver unknown for Captured, DuplicatesAndNull, FalsePrecondition, Generic and 6 other implementations, where native reports verification errors. In invocations 5 and 6: B3 returns solver unknown for DifferentPre, DifferentReads, DifferentResult, FormalVacuity and 7 other implementations, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3855.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline",
+          "native: TimedOut"
+        ]
+      }
+    ],
+    "explanation": "B3 exceeds the 900-second process cap. Native reports verification errors and times out in Memory.dynMove.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-446a.dfy",
     "differences": [
       {
@@ -984,6 +1400,55 @@
       }
     ],
     "explanation": "Native verifies the postcondition of A.mn. B3 returns solver unknown for that postcondition.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-466-js-refinement.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      },
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      },
+      {
+        "variant": 5,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In invocation 1: B3 reports a tool error (the worker stops at its fixed whole-request deadline and does not complete the manifest) and then exceeds the 900-second process cap. Native verifies the program. In invocations 2 and 3: B3 reports a tool error for Client.Main: the worker stops at its fixed whole-request deadline and does not complete the manifest. In invocation 5: B3 returns solver unknown for Control.ReachableFalse, Control.WrongConstructor and Control.WrongGeneric, where native reports verification errors.",
+    "reference": "https://github.com/erniecohen/dafny/issues/755"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-466-rust-partial-refinement.dfy",
+    "differences": [
+      {
+        "variant": 3,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In invocation 3: B3 returns solver unknown for Control.ReachableFalse and Control.WrongResult, where native reports verification errors.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
@@ -1199,6 +1664,202 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-211.dfy",
+    "differences": [
+      {
+        "variant": 4,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 5,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 7,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 8,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 9,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 10,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 11,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 13,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 14,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 15,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 16,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 17,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 19,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 20,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 22,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 23,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 26,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 27,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 29,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 30,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 33,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 34,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 36,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 37,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 47,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 49,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 50,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In invocations 4 and 10: B3 returns solver unknown for L.Tie (well-formedness), X.X.B (well-formedness) and Y.Y.A (well-formedness), where native reports verification errors. In invocations 5 and 11: B3 returns solver unknown for Y.Y.A (well-formedness), where native reports verification errors. In invocations 7 and 13: B3 returns solver unknown for X.X.B (well-formedness), X.X.M, Y.Y.A (well-formedness) and Y.Y.M, where native reports verification errors. In invocations 8 and 14: B3 returns solver unknown for Impl.Same.Run, Impl.Up.Run and Impl.Vacuous.Run, where native reports verification errors. In invocations 9 and 15: B3 returns solver unknown for Ext.E.Go, Impl.C.I, Impl.C.M (override check) and Tr.T.D (well-formedness), where native reports verification errors. In invocation 16: B3 returns solver unknown for C.Same.M, where native reports verification errors. In invocation 17: B3 returns solver unknown for Y.Y.F (well-formedness), Y2.Y.F (well-formedness) and Y3.Y.F (well-formedness), where native reports verification errors. In invocations 19 and 22: B3 returns solver unknown for C4.C.G (well-formedness), L.Count (well-formedness), L.H (well-formedness), L.HM and 4 other implementations, where native reports verification errors. In invocations 20 and 23: B3 returns solver unknown for L8.E (well-formedness), Y.Shorter (well-formedness), Y.Y.F (well-formedness), Y.Y.M and 5 other implementations, where native reports verification errors. In invocations 26 and 29: B3 returns solver unknown for Y.Probe (well-formedness), Y.Use and Y.Y.F (well-formedness), where native reports verification errors. In invocations 27 and 30: B3 returns solver unknown for Y.Y.F (well-formedness), where native reports verification errors. In invocations 33 and 36: B3 returns solver unknown for L.Apply (well-formedness), L.ApplyM, L.ApplyPartial (well-formedness), L.Twice (well-formedness) and 4 other implementations, where native reports verification errors. In invocations 34 and 37: B3 returns solver unknown for L.Forward (well-formedness), L.Level (well-formedness), Y.Escape (well-formedness), Y.Free (well-formedness) and Y.Y.F (well-formedness), where native reports verification errors. In invocations 47 and 49: B3 returns solver unknown for Closed.Fuel (well-formedness), Closed.Ordinary (well-formedness), Closed.R (well-formedness), Closed.ViaConstant (well-formedness) and 6 other implementations, where native reports verification errors. In invocation 50: B3 returns solver unknown for Ensures.C.F (well-formedness), MethodEnsures.C.M, MethodEnsures.C.M (well-formedness), MethodRequires.C.M and 4 other implementations, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-241-cache-background.dfy",
     "differences": [
       {
@@ -1276,6 +1937,27 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-431-more.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for ISetComprehension, MapComprehension, Old, SeqConstructor and 5 other implementations, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-88-runtime.dfy",
     "differences": [
       {
@@ -1316,6 +1998,20 @@
     ],
     "explanation": "In both resolver variants, native reports the invalid assertion about the precondition of f9 in M, where B3 returns solver unknown. The other implementations agree.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/lambdas/MatrixAssoc.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: ToolError"
+        ]
+      }
+    ],
+    "explanation": "B3 reports a tool error (the worker stops at its fixed whole-request deadline and does not complete the manifest) and then exceeds the 900-second process cap. Native verifies the program.",
+    "reference": "https://github.com/erniecohen/dafny/issues/755"
   },
   {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/logger/CSVLogger.dfy",
@@ -1430,6 +2126,20 @@
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   },
   {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/traits/NonReferenceTraitsVerify.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "B3 returns solver unknown for ChildIsClass.ErrorChild.F (well-formedness), ChildIsClass.ErrorChild.M, ChildIsClass.OverrideErrors.F (override check), ChildIsClass.OverrideErrors.M (override check) and 8 other implementations, where native reports verification errors.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
     "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/traits/TraitUsingParentMembers.dfy",
     "differences": [
       {
@@ -1462,6 +2172,78 @@
       }
     ],
     "explanation": "In both resolver variants, native reports the postconditions that need induction in NoInduction, NoTriggers and NoWarning3, where B3 returns solver unknown. The other implementations agree.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/triggers/some-terms-do-not-look-like-the-triggers-they-match.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      }
+    ],
+    "explanation": "B3 exceeds the 900-second process cap. Native reports verification errors.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/vacid0/SparseArray.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: process deadline"
+        ]
+      }
+    ],
+    "explanation": "B3 exceeds the 900-second process cap. Native verifies the program.",
+    "reference": "docs/dev/b3/acceptance/differential.md#process-cap"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/vstte2012/RingBufferAuto.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for RingBuffer.Clear, RingBuffer.Create, RingBuffer.Dequeue, RingBuffer.Enqueue and RingBuffer.ResizingEnqueue, where native verifies.",
+    "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/vstte2012/Tree.dfy",
+    "differences": [
+      {
+        "variant": 1,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive",
+          "native: OutOfResource"
+        ]
+      },
+      {
+        "variant": 2,
+        "class": "B3-inconclusive",
+        "details": [
+          "B3: Inconclusive",
+          "native: OutOfResource"
+        ]
+      }
+    ],
+    "explanation": "In both resolver variants: B3 returns solver unknown for build (well-formedness), build_rec (well-formedness), harness0 and harness1, where native verifies.",
     "reference": "docs/dev/b3/backend.md#verdicts-and-reports"
   }
 ]
