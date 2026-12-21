@@ -34,7 +34,7 @@ M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
   ('early-return-skips-ensures', L, '          Return(returnCmd);\n          Line("return");', '          Line("return");'),
-  ('fall-off-skips-ensures', L, '        Return(owner.fallOffReturn);', ''),
+  ('fall-off-skips-ensures', L, '        Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));', ''),
   ('free-ensures-checked', L, '        if (!ensures.Free) {\n          Site(B3ObligationKind.Postcondition',
    '        if (true) {\n          Site(B3ObligationKind.Postcondition'),
   ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }', ''),
@@ -46,7 +46,7 @@ M = [
   ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
    'if (value != null) { Line($"{target} := {value}"); }'),
   ('guard-dropped', L, 'Line(guard == null ? "choose {" : $"if {guard} {{");', 'Line("choose {");'),
-  ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);',
+  ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock, ends);',
    '      var elseFalls = true;'),
   ('identity-unproven', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&',
    'return call.Args.Count == 1 &&'),
@@ -157,9 +157,6 @@ M = [
   ('options-gate-bypassed', CLI,
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict) {',
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict && false) {'),
-  ('options-dependency-build-accepted', CLI,
-   'if (!options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&',
-   'if (false && !options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&'),
   ('options-time-limit-unchecked', B, 'is 0 or > 600) {', 'is 700) {'),
   ('options-core-count-unchecked', B, 'if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {', 'if (false) {'),
   ('options-native-batch-progress-accepted', B,
@@ -203,7 +200,7 @@ M = [
   ('rejected-variable-modeled', L, '&& B3Attributes.Rejection(variable.Attributes) == null) {', ') {'),
   ('multi-trigger-split', L, 'if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }',
    'if (terms.All(t => t != null)) { patterns.Append(string.Concat(terms.Select(t => $" pattern {t}"))); }'),
-  ('let-right-side-bare', L, '$"(val {b.Name}: {b.Type} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Type} := {b.Rhs} {acc})"'),
+  ('let-right-side-bare', L, '$"(val {b.Name}: {b.Sort} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Sort} := {b.Rhs} {acc})"'),
   ('lost-assumption-unrecorded', L, '          Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");\n', ''),
   # M3: raw maps with only the read-over-write axioms.
   ('map-r0-dropped', L, '      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {v}: {result} pattern {readBack} ({readBack} == {v}))");', ''),
@@ -332,7 +329,7 @@ M = [
   ('loop-back-edge-kept', L, 'out of what follows the loop.\n        Line("return");\n', 'out of what follows the loop.\n'),
   ('loop-guard-dropped', L, 'Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");', 'Line("choose {");'),
   ('loop-break-falls-through', L, '          Line($"exit {innermost.Label}");\n', ''),
-  ('loop-exit-only-by-break', L, 'return frame.Exited || loop.Guard is not LiteralExpr { IsTrue: true };', 'return frame.Exited;'),
+  ('loop-exit-only-by-break', L, 'return frame.Exited || exits;', 'return frame.Exited;'),
   ('loop-options-ignored', L, 'if (owner.nonstandardLoops is { } why) {', 'if (false && owner.nonstandardLoops is { } why) {'),
   ('loop-unroll-accepted', B, '      (options.LoopUnrollCount != -1, "/loopUnroll"),\n', ''),
   ('pruned-path-explored', L, 'if (B3LoopCuts.HoldsLiteralFalse(block)) {', 'if (false) {'),
@@ -707,8 +704,94 @@ IDE_MUTATIONS = [
   ('cache-b3-request-native', B, '(options, configuration),\n      Backend: VerificationBackendOptions.B3);', '(options, configuration));', (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
 ]
 PROPAGATION_MUTATIONS += IDE_MUTATIONS
+# P9 M5: a project dependency is verified with its own effective backend, through the gate of the invoked command.
+DEP = 'Source/DafnyDriver/B3/B3Dependencies.cs'
+DEP_MATRIX = (PROPAGATION_E2E, 'B3BackendTests.ProjectDependencyBuildsWithItsEffectiveBackend')
+DEP_POSITIVE = (PROPAGATION_E2E, 'B3BackendTests.AProjectDependencyBuildsWithB3')
+DEP_GATE = (PROPAGATION_E2E, 'B3BackendTests.AProjectDependencyIsGatedForB3')
+DEPENDENCY_MUTATIONS = [
+  ('dependency-backend-unconfigured', CLI,
+   'if (B3Dependencies.Configure(options, dependencyOptions, dependencyProject) is { } conflict) {',
+   'if (((string?)null) is { } conflict) {', DEP_MATRIX),
+  ('dependency-cli-choice-unrecorded', CLI, 'new CliInvocation(command, command.Options.Where(FromCli).ToHashSet(),',
+   'new CliInvocation(command, new HashSet<Option>(),', DEP_MATRIX),
+  ('dependency-cli-choice-ignored', DEP, 'var backend = fromCli.Contains(B3Options.VerificationBackend) ?',
+   'var backend = false ?', DEP_MATRIX),
+  ('dependency-project-choice-ignored', DEP, ': ProjectValue(dependencyProject, B3Options.VerificationBackend) as string ??',
+   ': null as string ??', DEP_MATRIX),
+  ('dependency-inherits-b3', DEP,
+   '      if (B3Options.Selected(dependencyOptions)) {\n        dependencyOptions.Options.OptionArguments[B3Options.VerificationBackend] = backend;\n      }\n',
+   '', DEP_MATRIX),
+  ('dependency-legacy-falls-back-native', DEP, '      return Unsupported;\n',
+   '      dependencyOptions.Options.OptionArguments[B3Options.VerificationBackend] = VerificationBackendOptions.Native;\n'
+   '      return null;\n', (PROPAGATION_E2E, 'B3BackendTests.TheLegacyCliRefusesAB3Dependency')),
+  ('dependency-project-worker-ignored', DEP,
+   'if (!fromCli.Contains(option) && ProjectValue(dependencyProject, option) is { } value) {',
+   'if (!fromCli.Contains(option) && ProjectValue(dependencyProject, option) is { } value && value is null) {', DEP_POSITIVE),
+  ('dependency-project-worker-overrides-cli', DEP,
+   'if (!fromCli.Contains(option) && ProjectValue(dependencyProject, option) is { } value) {',
+   'if (ProjectValue(dependencyProject, option) is { } value) {', DEP_POSITIVE),
+  ('dependency-gate-bypassed', DEP,
+   '    return B3Options.CapabilityConflict(dependencyOptions, invocation.Command,\n'
+   '             option => fromCli.Contains(option) || invocation.ProjectOptionNames.Contains(option.Name) ||\n'
+   '                       dependencyProject.Options.ContainsKey(option.Name)) ??\n           B3Options',
+   '    return B3Options', DEP_GATE),
+  ('dependency-gate-ignores-root-project', DEP, ' || invocation.ProjectOptionNames.Contains(option.Name) ||', ' ||', DEP_GATE),
+  ('dependency-gate-ignores-own-project', DEP, ' ||\n                       dependencyProject.Options.ContainsKey(option.Name))',
+   ')', DEP_GATE),
+  ('dependency-gate-root-project-keys', DEP, '    dependencyOptions.DafnyProject = dependencyProject;\n', '', DEP_GATE),
+  ('dependency-solver-unconfigured', DEP, ' ??\n           B3Options.ConfigureSolver(dependencyOptions);', ';', DEP_GATE),
+  ('dependency-library-solver-unrecorded', SC, '            options.ProcessSolverOptions(dafnyProgram.Reporter, Token.Cli);\n', '',
+   DEP_POSITIVE),
+]
+PROPAGATION_MUTATIONS += DEPENDENCY_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
+
+# Issue 741: no binder in a binding's right-hand side, a resource limit exhausted before the check, and the
+# native return token where control falls off the end. Each mutant has its narrowest control.
+SS = 'Source/DafnyB3.Solver/SolverSession.cs'
+BINDINGS = ('Source/DafnyDriver.Test', 'B3LoweringTests.ABindingHoldsNoBinderInItsRightHandSide')
+FALL_OFF = ('Source/DafnyDriver.Test', 'B3LoweringTests.AFallOffPostconditionIsReportedAtTheNativeReturn')
+LIMIT_SESSION = ('Source/DafnyB3.Test', 'SolverSessionTests.AnExhaustedLimit')
+LIMIT_WORKER = ('Source/DafnyB3.Test', 'B3WorkerTests.AnExhaustedLimitIsOutOfResourceThroughTheWorker')
+ISSUE741_MUTATIONS = [
+  ('binding-rhs-not-floated', L,
+   'var lowering = ReferenceEquals(target, sink) ? this : new ExprLowering(symbols, environment, types, Root, typeBinder, old, target);',
+   'var lowering = this;', BINDINGS),
+  ('binding-let-body-not-floated', L, 'var body = new ExprLowering(symbols, inner, types, Root, old: old, sink: sink).Lower(let.Body);',
+   'var body = new ExprLowering(symbols, inner, types, Root, old: old).Lower(let.Body);', BINDINGS),
+  ('binding-old-not-floated', L, 'return new ExprLowering(symbols, inner, types, Root, typeBinder, old, sink).Lower(oldExpr.Expr);',
+   'return new ExprLowering(symbols, inner, types, Root, typeBinder, old).Lower(oldExpr.Expr);', BINDINGS),
+  ('binding-quantifier-bound', L, '      if (binder) { return $"({value})"; }\n', '', BINDINGS),
+  ('binding-quantifier-unflagged', L, '      if (sink != null) { sink.Binder = true; }\n', '', BINDINGS),
+  ('binding-floated-dropped', L, 'private string Close(LetSink target, string body) => ReferenceEquals(target, sink) ? body',
+   'private string Close(LetSink target, string body) => true ? body', BINDINGS),
+  ('limit-error-is-tool-error', SS, 'text.EndsWith(ResourceLimitError, StringComparison.Ordinal)', 'false', LIMIT_SESSION),
+  ('limit-any-error-accepted', SS, 'text.EndsWith(ResourceLimitError, StringComparison.Ordinal)', 'true', LIMIT_SESSION),
+  ('limit-unconfigured-accepted', SS, 'if (options.ResourceLimit != null &&\n        response is SList', 'if (response is SList', LIMIT_SESSION),
+  ('limit-goal-is-tool-error', SS, 'when (exhaustion.ResourceLimit)', 'when (false)', LIMIT_SESSION),
+  ('limit-ended-session-forgotten', SS, 'private SolverException Unusable() => exhausted', 'private SolverException Unusable() => false',
+   LIMIT_SESSION),
+  ('limit-broker-forgets', 'Source/DafnyB3.Worker/SolverBroker.cs',
+   '      if (failure == null) { FailedAtResourceLimit = error is SolverException { ResourceLimit: true }; }\n', '', LIMIT_WORKER),
+  ('limit-verdict-tool-error', 'Source/DafnyB3.Worker/UnitVerdict.cs',
+   '      if (brokerFailedAtResourceLimit) { return new(Outcome.ResourceLimit, brokerFailure); }\n', '',
+   ('Source/DafnyB3.Test', 'UnitVerdictTests.ABrokenSessionIsNeverAProof')),
+  ('limit-runner-drops-flag', 'Source/DafnyB3.Worker/B3Runner.cs', 'brokers[0].Failure, brokers[0].FailedAtResourceLimit);',
+   'brokers[0].Failure);', LIMIT_WORKER),
+  ('fall-off-at-end-curly', L, 'Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));',
+   'Return(new ReturnCmd(owner.fallOffToken));', FALL_OFF),
+  ('fall-off-every-block-ends', L, 'falls = Block(blocks[i], ends && i == blocks.Count - 1, list.EndCurly);',
+   'falls = Block(blocks[i], ends, list.EndCurly);', FALL_OFF),
+  ('fall-off-loop-dropped', L, '      if (ends && exits) { fallOffs.Add(loop.tok); }\n', '', FALL_OFF),
+  ('fall-off-break-dropped', L, '          if (innermost.Ends) { fallOffs.Add(breakCmd.tok); }\n', '', FALL_OFF),
+  ('fall-off-if-dropped', L, '      if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) { fallOffs.Add(ifCmd.tok); }\n', '',
+   FALL_OFF),
+  ('fall-off-empty-if-dropped', L, '          fallOffs.Add(ifCmd.Thn.EndCurly);\n', '', FALL_OFF),
+]
+M += [mutation[:4] for mutation in ISSUE741_MUTATIONS]
+ISSUE741_CONTROLS = {name: control for name, _, _, _, control in ISSUE741_MUTATIONS}
 
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
@@ -754,7 +837,6 @@ OPTION_CONTROLS = {
   'options-effective-false-rejected': 'ProjectOptionsAreGatedAfterMerging',
   'options-raw-boogie-accepted': 'UnsupportedOptionsFailBeforeVerification',
   'options-gate-bypassed': 'TheBackendIsOptInAndRejectsWhatItCannotHonor',
-  'options-dependency-build-accepted': 'ProjectDependencyBuildCannotSelectB3',
   'options-time-limit-unchecked': 'UnsupportedLimitsFailBeforeVerification',
   'options-core-count-unchecked': 'UnsupportedLimitsFailBeforeVerification',
   'options-native-batch-progress-accepted': 'BatchProgressRequiresNativeVerification',
@@ -838,6 +920,8 @@ def main():
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name in PROPAGATION_CONTROLS:
       suites = [PROPAGATION_CONTROLS[name]]
+    if name in ISSUE741_CONTROLS:
+      suites = [ISSUE741_CONTROLS[name]]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -856,6 +940,7 @@ def main():
       driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
+      driver_only |= name in ISSUE741_CONTROLS and relative == L
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:
