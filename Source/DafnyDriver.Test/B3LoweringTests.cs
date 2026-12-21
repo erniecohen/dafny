@@ -1869,18 +1869,61 @@ public class B3LoweringTests {
   }
 
   [Theory]
-  [InlineData("hide *; if (*) { push; } assert f(0) == 42;", "different hide/reveal scope depths", null)]
-  [InlineData("hide *; if (*) { goto L; } push; L: assert f(0) == 42;", "different hide/reveal scope depths", null)]
-  [InlineData("hide *; while (*) { if (*) { push; break; } } assert f(0) == 42;", "different hide/reveal scope depths", null)]
-  [InlineData("hide *; pop; assert f(0) == 42;", "pops the root", null)]
-  public async Task VisibilityUnsupported(string body, string reason, VerificationOutcome? native) {
+  [InlineData("hide *; if (*) { push; } assert f(0) == 42;", false)]
+  [InlineData("hide *; if (*) { goto L; } push; L: assert f(0) == 42;", false)]
+  [InlineData("if (*) { push; } assert f(0) == 42;", false)]
+  [InlineData("hide *; pop; assert f(0) == 42;", true)]
+  [InlineData("pop; assert f(0) == 42;", true)]
+  public async Task VisibilityUnsupported(string body, bool popsRoot) {
     var text = VisibilityDefinitions + "\nprocedure P() { " + body + " }";
-    // Mismatched stack heights and popping the root violate the pruner's input discipline.
-    if (native.HasValue) {
-      Assert.Equal(native.Value, await Native(text, "/prune:1", "/vcsSplitOnEveryAssert"));
+    var options = new Bpl.CommandLineOptions(TextWriter.Null, new Bpl.ConsolePrinter()) { Prune = true };
+    Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Wildcard(program);
+    Assert.Equal(0, program.Resolve(options));
+    Assert.Equal(0, program.Typecheck(options));
+    program.DeclarationDependencies = Bpl.Pruner.ComputeDeclarationDependencies(options, program);
+    var blocks = Assert.Single(program.Implementations).Blocks;
+    if (popsRoot) {
+      var error = Assert.Throws<Exception>(() => Bpl.Pruner.GetLiveDeclarations(options, program, blocks));
+      Assert.Equal("Unbalanced use of push and pop commands", error.Message);
+    } else {
+      Assert.Throws<InvalidOperationException>(() => Bpl.Pruner.GetLiveDeclarations(options, program, blocks));
     }
     var result = await Verify(text, true);
-    Assert.Contains(reason, result.Unsupported);
+    Assert.Contains(popsRoot ? "pops the root" : "different hide/reveal scope depths", result.Unsupported);
+  }
+
+  /// <summary>
+  /// Without infeasible-edge pruning the pinned pruner keeps the edge out of a literal false arm, so it fails on
+  /// the join of unequal depths. B3 keeps that arm too, and the result is unsupported, not verified.
+  /// </summary>
+  [Fact]
+  public async Task VisibilityScopesTrackedWithoutInfeasibleEdgePruning() {
+    var text = VisibilityDefinitions + "\nprocedure P() { if (false) { push; } assert f(0) == 42; }";
+    var result = await Verify(text, true, pruneInfeasibleEdges: false);
+    Assert.Contains("different hide/reveal scope depths", result.Unsupported);
+  }
+
+  [Fact]
+  public async Task VisibilityUnsupportedAtUnequalDepthLoopExit() {
+    var program = VisibilityDefinitions + """
+      procedure P() {
+        hide *;
+        while (*) {
+          if (*) { push; break; }
+        }
+        assert f(0) == 42;
+      }
+      """;
+    Assert.Contains("different hide/reveal scope depths", (await Verify(program, true)).Unsupported);
+  }
+
+  [Theory]
+  [InlineData("push; assert f(0) == 42; pop; assert f(1) == 42; assert false;")]
+  [InlineData("if (*) { push; } else { push; } pop; assert f(0) == 42; assert f(1) == 42; assert false;")]
+  [InlineData("if (false) { push; } assert f(0) == 42; assert f(1) == 42; assert false;")]
+  public async Task VisibilityBalancedWithoutHideOrReveal(string body) {
+    await CheckVisibility(VisibilityDefinitions + "\nprocedure P() { " + body + " }", [true, true, false]);
   }
 
   [Fact]
