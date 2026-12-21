@@ -69,6 +69,7 @@ public sealed class B3Lowering {
   private readonly string? nonstandardLoops;
   private readonly B3LoopCuts? loopCuts;
   private readonly B3HideableDependencies? hideableDependencies;
+  private readonly bool pruneLibraryAxioms;
   private readonly bool usesVisibilityCommands;
   private readonly IReadOnlyList<B3Availability> availability = [];
 
@@ -84,7 +85,8 @@ public sealed class B3Lowering {
   /// null. With a reason, an implementation with a loop is unsupported.
   /// </param>
   public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true,
-    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true) {
+    string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true,
+    bool standardLibraries = false) {
     this.nonstandardLoops = nonstandardLoops;
     this.implementation = implementation;
     axioms = program.TopLevelDeclarations.OfType<Axiom>().ToList();
@@ -127,7 +129,9 @@ public sealed class B3Lowering {
         return;
       }
     }
-    hideableDependencies = prune && axioms.Any(axiom => axiom.CanHide) ? B3HideableDependencies.For(program) : null;
+    pruneLibraryAxioms = prune && standardLibraries;
+    hideableDependencies = pruneLibraryAxioms || prune && axioms.Any(axiom => axiom.CanHide)
+      ? B3HideableDependencies.For(program) : null;
     try {
       var emitter = new Emitter(this, -1);
       emitter.Procedure();
@@ -193,7 +197,12 @@ public sealed class B3Lowering {
     var available = usesVisibilityCommands
       ? hideableDependencies?.Reachable(emitter.TargetRoots, availability[index])
       : null;
-    var included = emitter.Symbols.IncludeAxioms(axioms, hideableDependencies, available);
+    // The standard library has many axioms mentioning ubiquitous symbols such as heap predicates.
+    // Restrict the candidates to Boogie's declaration dependencies before B3 specializes them.
+    var candidates = pruneLibraryAxioms
+      ? axioms.Where(hideableDependencies!.Reachable(emitter.Symbols.UsedDeclarations, B3Availability.AllRevealed).Contains)
+      : axioms;
+    var included = emitter.Symbols.IncludeAxioms(candidates, hideableDependencies, available);
     // Specialization that does not reach a fixpoint within the bounds is never truncated.
     if (emitter.Symbols.Overflow is { } overflow) {
       return new B3LoweredObligation(null, overflow, emitter.Symbols.Losses);
@@ -265,6 +274,7 @@ public sealed class B3Lowering {
     private int bound;
     public IReadOnlyList<string> TypeDeclarations => typeDeclarations;
     public IReadOnlyList<string> Declarations => declarations;
+    public IReadOnlySet<Declaration> UsedDeclarations => used;
 
     /// <summary>
     /// What the program leaves out, in order: each assumption, axiom and function definition that could not be
@@ -724,7 +734,7 @@ public sealed class B3Lowering {
     /// every function and constant of one of them is in use, as only then can the solver instantiate it; and
     /// any other axiom, or one marked <c>{:include_dep}</c>, when it mentions a symbol in use.
     /// </summary>
-    public List<string> IncludeAxioms(IReadOnlyList<Axiom> candidates, B3HideableDependencies? dependencies,
+    public List<string> IncludeAxioms(IEnumerable<Axiom> candidates, B3HideableDependencies? dependencies,
       IReadOnlySet<Axiom>? available) {
       var included = new List<string>();
       var done = new HashSet<Axiom>();
@@ -1065,7 +1075,9 @@ public sealed class B3Lowering {
   /// </summary>
   internal sealed class ExprLowering(Symbols symbols, Dictionary<Variable, string> environment,
     IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type>? types = null, ExprLowering? root = null,
-    QuantifierExpr? typeBinder = null, IReadOnlyDictionary<Variable, string>? old = null) {
+    QuantifierExpr? typeBinder = null, IReadOnlyDictionary<Variable, string>? old = null,
+    bool inlineLets = false) {
+    private const int MaxInlinedExpressionChars = 1024 * 1024;
     private string? failure;
     private ExprLowering Root => root ?? this;
     private readonly IReadOnlyDictionary<TypeVariable, Microsoft.Boogie.Type> types =
@@ -1090,6 +1102,13 @@ public sealed class B3Lowering {
     public string? Lower(Expr expr) {
       // An expression too deep to lower on this thread's stack is outside the fragment.
       if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return Fail("an expression too deeply nested"); }
+      var lowered = LowerExpression(expr);
+      return inlineLets && lowered?.Length > MaxInlinedExpressionChars
+        ? Fail("a let right-hand side too large after substitution")
+        : lowered;
+    }
+
+    private string? LowerExpression(Expr expr) {
       switch (expr) {
         case LiteralExpr { isBool: true } literal:
           return literal.asBool ? "true" : "false";
@@ -1153,7 +1172,7 @@ public sealed class B3Lowering {
       if (old == null) { return Lower(oldExpr.Expr); }
       var inner = new Dictionary<Variable, string>(environment);
       foreach (var (global, name) in old) { inner[global] = name; }
-      return new ExprLowering(symbols, inner, types, Root, typeBinder, old).Lower(oldExpr.Expr);
+      return new ExprLowering(symbols, inner, types, Root, typeBinder, old, inlineLets).Lower(oldExpr.Expr);
     }
 
     private string? LowerNAry(NAryExpr nary) {
@@ -1256,7 +1275,8 @@ public sealed class B3Lowering {
             : symbols.Cast($"{view.Select}({string.Join(", ", inView)})", view.Result, components[^1]) ??
               Fail($"the result of the map type {nary.Args[0].Type}");
         case IfThenElse:
-          return $"(if {args[0]} {args[1]} else {args[2]})";
+          // A bare guard followed by a parenthesized branch parses as a function application in B3.
+          return $"(if ({args[0]}) {args[1]} else {args[2]})";
         case TypeCoercion coercion:
           // A coercion only annotates a type; it is the identity where both sides are the same modeled sort.
           return SortOf(coercion.Type) is { } sort && sort == SortOf(nary.Args[0].Type) ? args[0]
@@ -1316,7 +1336,7 @@ public sealed class B3Lowering {
         inner[dummy] = name;
         bindings.Add($"{name}: {type}");
       }
-      var body = new ExprLowering(symbols, inner, types, Root, old: old).Lower(quantifier.Body);
+      var body = new ExprLowering(symbols, inner, types, Root, old: old, inlineLets: inlineLets).Lower(quantifier.Body);
       if (body == null) { return null; }
       var patterns = new StringBuilder();
       for (var trigger = quantifier.Triggers; trigger != null; trigger = trigger.Next) {
@@ -1324,7 +1344,7 @@ public sealed class B3Lowering {
         if (!trigger.Pos) { continue; }
         // Each trigger is one multi-term pattern, kept whole or dropped whole: a pattern only steers
         // instantiation, so one the fragment cannot express is dropped, and that is no failure.
-        var patternLowering = new ExprLowering(symbols, inner, types, old: old);
+        var patternLowering = new ExprLowering(symbols, inner, types, old: old, inlineLets: inlineLets);
         var terms = trigger.Tr.Select(patternLowering.Lower).ToList();
         if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
       }
@@ -1451,16 +1471,27 @@ public sealed class B3Lowering {
       if (B3Attributes.Rejection(let.Attributes) is { } rejected) { return Fail($"a let with {rejected}"); }
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<(string Name, string Type, string Rhs)>();
+      // B3's CreateForBoundVariables discards the bindings collected in a let's RHS when it adds
+      // the outer binder. Substitute nested lets in the RHS, using the original environment
+      // for every RHS and fresh names for binders in the body to avoid capture.
+      var rhsLowering = new ExprLowering(symbols, environment, types, Root, old: old, inlineLets: true);
       for (var i = 0; i < let.Dummies.Count; i++) {
         var type = SortOf(let.Dummies[i].TypedIdent.Type, out var why);
         if (type == null) { return Fail($"the bound variable {let.Dummies[i].Name}: {why}"); }
-        var rhs = Lower(let.Rhss[i]);
+        var rhs = rhsLowering.Lower(let.Rhss[i]);
         if (rhs == null) { return null; }
+        if (inlineLets) {
+          if (SortOf(let.Rhss[i].Type) != type) {
+            return Fail($"a let right-hand side with a different modeled sort from {let.Dummies[i].Name}");
+          }
+          inner[let.Dummies[i]] = rhs;
+          continue;
+        }
         var name = symbols.NewBound();
         inner[let.Dummies[i]] = name;
         bindings.Add((name, type, rhs));
       }
-      var body = new ExprLowering(symbols, inner, types, Root, old: old).Lower(let.Body);
+      var body = new ExprLowering(symbols, inner, types, Root, old: old, inlineLets: inlineLets).Lower(let.Body);
       if (body == null) { return null; }
       return bindings.AsEnumerable().Reverse()
         // The right-hand side is parenthesized: B3 would read an identifier followed by the parenthesized

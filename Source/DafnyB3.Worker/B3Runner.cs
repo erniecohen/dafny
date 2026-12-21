@@ -55,12 +55,16 @@ public static class B3Runner {
     try {
       outcome = B3Unit.__default.VerifyUnit(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(source),
         Dafny.Sequence<Dafny.Rune>.UnicodeFromString(unit));
-    } catch (Exception) {
+    } catch (Exception error) {
       // A runtime guard of the checked snapshot halted (or the translation failed at run time).
-      return new UnitResult(Outcome.ToolError, "B3 halted");
+      // Use the method and exception type since a generated halt message can contain a build path.
+      return new UnitResult(Outcome.ToolError, $"B3 runtime failed in {error.TargetSite?.Name ?? "VerifyUnit"} ({error.GetType().Name})");
     }
     if (outcome.is_Failure) {
-      return new UnitResult(Outcome.ToolError, Bound(outcome.dtor_error.ToVerbatimString(false)));
+      var reason = outcome.dtor_error.ToVerbatimString(false);
+      return new UnitResult(Outcome.ToolError, string.IsNullOrWhiteSpace(reason)
+        ? "B3 rejected the unit without a diagnostic"
+        : Bound(reason));
     }
     SolverBroker[] brokers;
     lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }

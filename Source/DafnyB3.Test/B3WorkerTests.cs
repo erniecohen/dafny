@@ -431,12 +431,20 @@ public class B3WorkerTests {
   }
 
   [Theory]
-  [InlineData("Q", "procedure P() { check true }")]   // no such unit
-  [InlineData("P", "procedure P( { check true }")]    // parse error
-  [InlineData("P", "procedure P() { check 1 }")]      // type error
-  [InlineData("P", "procedure P() { check x }")]      // resolution error
-  public async Task InputThatDoesNotSelectAWellFormedUnitIsAToolError(string unit, string source) {
-    Assert.Equal(Outcome.ToolError, await Verify(unit, source));
+  [InlineData("Q", "procedure P() { check true }", "expected exactly one procedure named Q")]
+  [InlineData("P", "procedure P( { check true }", "B3 could not parse the unit: expected")]
+  [InlineData("P", "procedure P() { check 1 }", "bool")]
+  [InlineData("P", "procedure P() { check x }", "undeclared variable: x")]
+  // Exercise the snapshot's runtime guard directly. Dafny's lowering avoids producing this form.
+  [InlineData("P", "procedure P() { check (val x: int := ((val y: int := (1) y)) x) == 1 }",
+    "B3 runtime failed in Substitute (HaltException)")]
+  public async Task InputThatDoesNotSelectAVerifiableUnitExplainsTheToolError(string unit, string source, string reason) {
+    var report = await WorkerClient.VerifyAsync(Worker(), Request(unit, source), TimeSpan.FromMinutes(5));
+    Assert.Equal(Outcome.ToolError, Assert.Single(report.Outcomes, o => o.Key == unit).Value);
+    var prefix = $"B3 unit {unit}: ToolError: ";
+    var diagnostic = report.Receipt.StandardError.Split('\n')[0];
+    Assert.StartsWith(prefix, diagnostic);
+    Assert.Contains(reason, diagnostic[prefix.Length..]);
   }
 
   // The solver is trusted for its answers, but nothing else about it is: through the worker, a solver that

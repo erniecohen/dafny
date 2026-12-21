@@ -645,6 +645,9 @@ public class B3BackendTests {
       .. B3Selection(B3Fixtures.TestDll), "--log-format", "json;LogFileName=status.json"], files.Path, workerProbe: reply);
     Assert.Equal(4, run.ExitCode);
     Assert.Contains(summary, run.Output);
+    if (reply == "ToolError") {
+      Assert.Contains("the worker reported a tool error without a diagnostic", run.Output);
+    }
     Assert.False(Compiled("build", files.Path, run.Output));
     // Inc has obligations; Main has none, so the worker is never asked about it.
     var row = Assert.Single(ReadLog(files.Path, "status.json"), candidate => candidate.GetProperty("name").GetString() == "Inc (correctness)");

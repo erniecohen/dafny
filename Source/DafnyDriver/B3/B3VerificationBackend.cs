@@ -378,7 +378,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
     var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
-      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);
+      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges,
+      standardLibraries: options.Get(CommonOptionBag.UseStandardLibraries));
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
@@ -427,9 +428,11 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     try {
       var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];
-      return new B3ObligationResult(obligation, outcome,
-        outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError),
-        report.ResourceCount);
+      var reason = outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError);
+      if (outcome == Outcome.ToolError && reason == null) {
+        reason = "the worker reported a tool error without a diagnostic";
+      }
+      return new B3ObligationResult(obligation, outcome, reason, report.ResourceCount);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       throw;
     } catch (OperationCanceledException) {

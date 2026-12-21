@@ -1,0 +1,6 @@
+git-issue-747.dfy(13,2): Error: assertion might not hold
+git-issue-747.dfy(20,2): Error: assertion might not hold
+git-issue-747.dfy(41,21): Error: assertion might not hold
+git-issue-747.dfy(46,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 4 errors
