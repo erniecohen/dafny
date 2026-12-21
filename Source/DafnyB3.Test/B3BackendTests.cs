@@ -949,6 +949,34 @@ public class B3BackendTests {
   }
 
   /// <summary>
+  /// The logs of a B3 invocation cover its whole run (issue 126): a project dependency's build writes none of its own,
+  /// which would collide with the invocation's (B3 creates each log file once), and the implementations of a
+  /// dependency verified with B3 join the invocation's log. A dependency verified natively under a B3 invocation is
+  /// not logged. Before, the dependency's build created the named file and the invocation then failed on it.
+  /// </summary>
+  [Theory]
+  [InlineData("b3", "verify")]
+  [InlineData(null, "verify")]
+  [InlineData("b3", "build")]
+  [InlineData(null, "build")]
+  public async Task ADependencyBuildJoinsTheInvocationsLogs(string? dependencyBackend, string command) {
+    using var root = new ProjectFixture(UsesLibrary);
+    using var dependency = new ProjectFixture(ProvableLibrary);
+    dependency.WriteProject(dependencyBackend);
+    var library = Path.Combine(dependency.Path, "dfyconfig.toml");
+    var run = await Run([command, "dfyconfig.toml", "--library", library,
+      "--log-format", "json;LogFileName=run.json", "--log-format", "csv"], root.Path);
+    Assert.Equal(0, run.ExitCode);
+    var names = ReadLog(root.Path, "run.json").Select(row => row.GetProperty("name").GetString()).ToList();
+    Assert.Contains("Root.M (correctness)", names);
+    Assert.Equal(dependencyBackend == "b3", names.Contains("Lib.L (correctness)"));
+    Assert.All(ReadLog(root.Path, "run.json"), row => Assert.Equal("b3", row.GetProperty("backend").GetString()));
+    var csv = Assert.Single(Directory.GetFiles(Path.Combine(root.Path, "TestResults"), "*.csv"));
+    Assert.Equal(names.Count + 1, File.ReadAllLines(csv).Length);
+    Assert.Equal(2, run.Output.Split('\n').Count(line => line.StartsWith("Results File:")));
+  }
+
+  /// <summary>
   /// A dependency built with B3 passes the capability gate of the invoked command, over its effective options, and
   /// B3 still refuses to build a library with a modular termination record. Each refusal names the dependency. The
   /// native-only options come from the command line, the root's project file, and the dependency's library options

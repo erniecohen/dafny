@@ -501,6 +501,7 @@ public static class DafnyNewCli {
             : $"Cannot build dependency {options.GetPrintPath(uri.LocalPath)}: {conflict}");
         yield break;
       }
+      B3Dependencies.ShareLogs(options, dependencyOptions);
       if (options.Verbose) {
         await options.OutputWriter.Status($"Building dependency {options.GetPrintPath(uri.LocalPath)}");
       }
