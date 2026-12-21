@@ -205,6 +205,26 @@ def analyze(native_run, b3_run, owner_of):
           'undecided': undecided}
 
 
+def read_verification_log(path):
+  """Dafny's structured verification log, and whether it could be read.
+
+  A process stopped at the cap, or one that failed, can leave the log missing, empty or truncated. Such a log
+  is no evidence: return None, with the reason, instead of raising.
+  """
+  if not path.is_file():
+    return None, 'missing'
+  text = path.read_text(encoding='utf-8', errors='replace')
+  if not text.strip():
+    return None, 'empty'
+  try:
+    data = json.loads(text)
+  except ValueError as error:
+    return None, f'unparsed: {error}'
+  if not isinstance(data, dict):
+    return None, 'unparsed: not a JSON object'
+  return data, 'parsed'
+
+
 def process_group(group):
   """Return the live members of a verifier's private session, with RSS in KiB."""
   rows = subprocess.check_output(['ps', '-A', '-o', 'pid=,pgid=,rss=,stat='], text=True)
@@ -287,7 +307,8 @@ class Runner:
       lines = Path(profile).read_text(encoding='utf-8').splitlines() if os.path.exists(profile) else []
       result = {'exit': exit_code, 'stdout': stdout, 'profile': lines}
       if structured:
-        result.update(command=command, verification=json.loads(log.read_text()) if log.is_file() else None,
+        verification, log_state = read_verification_log(log)
+        result.update(command=command, verification=verification, verification_log=log_state,
                       process={'elapsed_seconds': elapsed, 'sampled_peak_group_rss_kib': peak_rss_kib or None,
                                'descendants_at_cleanup': sorted(remaining_pids), 'residual_pids': sorted(residual)})
       return result

@@ -42,11 +42,22 @@ globs, and `--limit` for a bounded prefix of the resulting selection.
 shards covers the selection once. `--list` records the plan without launching
 Dafny. The plan includes excluded RUN lines and their reasons, including
 commands that need generated fixtures or legacy syntax without a replayable
-modern invocation.
+modern invocation. The runner does not replay the commands that build
+fixtures. A RUN line whose input or `--library` file an earlier RUN line of
+the same test writes, with `--output` or as the library that `build -t:lib`
+writes beside its source, is excluded as needing that fixture, even if a
+stale copy exists. A descriptor redirection such as `2>` ends the command.
 
 ## Classification and ledger
 
-Both exit status and structured results are checked. The comparison also
+Both exit status and structured results are checked. A missing, empty or
+truncated structured log is recorded as such in the run's
+`verification_log` and is never evidence of a verdict. After a completed
+process, it is an infrastructure failure. After an interruption, the
+invocation is inconclusive, under the process cap rules below. When both
+backends reject the input with exit code 2 and the same diagnostics, or with
+the same unlocated message, the runs agree as a shared frontend rejection.
+The comparison also
 looks for native failures missing from the B3 diagnostics inside an
 implementation B3 lowered. For multiple invocations, a B3-only success takes
 precedence, followed by a lost proof, an unsupported construct, inconclusive

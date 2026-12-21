@@ -64,7 +64,7 @@ OUTPUT_VALUE = {
 OUTPUT_FLAG = {
     '--compile-verbose', '--spill-translation', '--optimize-erasable-datatype-wrapper',
     '--add-compile-suffix', '--compile-suffix', '--json-diagnostics', '--json-output',
-    '--include-runtime', '--include-test-runner',
+    '--include-runtime', '--include-test-runner', '--translate-standard-library',
 }
 OWNED_VALUE = {
     '--verification-backend', '--b3-worker', '--b3-solver', '--solver-path', '--cores',
@@ -73,6 +73,8 @@ PATH_VALUE = {
     '--library', '--filter-position', '--filter-position-batch', '--prelude',
     '--bprint', '--dprint', '--pprint', '--print', '--rprint', '--sprint', '--solver-log',
 }
+# Options whose value is a file that verification reads.
+READ_PATH_VALUE = {'--library', '--prelude'}
 SOURCE_SUFFIXES = ('.dfy', '.toml', '.doo', '.dfyi')
 COMPILER_INPUT_SUFFIXES = ('.cs', '.dll', '.go', '.h', '.jar', '.java', '.js', '.mjs', '.py', '.rs')
 # Review.md identifies the repaired cases. Include legacy comparison variants
@@ -136,12 +138,57 @@ def legacy_verify_args(args):
     return result
 
 
-def lit_variants(path, line):
-    """Extract a direct Dafny verification from a lit RUN line without executing shell."""
+def run_tokens(line):
+    # A descriptor redirection such as `2>` would lex as an argument `2`
+    # followed by `>`. Drop the descriptor; a separated `2 >` stays an argument.
+    line = re.sub(r'(^|\s)\d+(?=[<>])', r'\1', line)
     lexer = shlex.shlex(line, posix=True, punctuation_chars='<>|&;')
     lexer.whitespace_split = True
     lexer.commenters = ''
-    tokens = list(lexer)
+    return list(lexer)
+
+
+def generated_outputs(path, line):
+    """The files that a lit RUN line writes for later lines: an --output or -o path, and the library
+    that `build -t:lib` writes beside each Dafny source when no output is named."""
+    tokens = run_tokens(line)
+    cwd = ROOT if '%baredafnyAtRepositoryRoot' in tokens else path.parent
+
+    def resolve(value):
+        value = value.replace('%S', str(path.parent)).replace('%s', str(path))
+        return (cwd / value).resolve() if value and '%' not in value else None
+
+    outputs = set()
+    named = False
+    for pos, arg in enumerate(tokens):
+        name, sep, value = arg.partition('=')
+        if name in ('--output', '-o'):
+            named = True
+            if output := resolve(value if sep else ''.join(tokens[pos + 1:pos + 2])):
+                outputs.add(output)
+    library = any(re.fullmatch(r'(?:-t|--target)[:=]lib', arg) or (arg in ('-t', '--target') and nxt == 'lib')
+                  for arg, nxt in zip(tokens, tokens[1:] + ['']))
+    building = '%build' in tokens or any(command in ('%baredafny', '%baredafnyAtRepositoryRoot') and arg == 'build'
+                                         for command, arg in zip(tokens, tokens[1:]))
+    if building and library and not named:
+        outputs |= {output.with_suffix('.doo') for arg in tokens if arg.endswith('.dfy')
+                    if (output := resolve(arg)) is not None}
+    return outputs
+
+
+def generated_by(source, outputs):
+    """The earlier output that `source` is: that path, or, for a library, that path with `.doo` added."""
+    return next((output for output in sorted(outputs) if source == output
+                 or (source.suffix == '.doo' and source.with_suffix('') == output)), None)
+
+
+def lit_variants(path, line, generated=frozenset()):
+    """Extract a direct Dafny verification from a lit RUN line without executing shell.
+
+    `generated` holds the outputs of the file's earlier RUN lines. A verification that reads one needs a
+    fixture that the runner does not replay, so it is excluded with that reason.
+    """
+    tokens = run_tokens(line)
     if tokens[:1] == ['%exits-with']:
         tokens = tokens[2:]
     if tokens[:1] == ['!']:
@@ -227,6 +274,12 @@ def lit_variants(path, line):
                 continue
             if re.search(r'%(?!t(?=[0-9./_-]|$))[A-Za-z]', arg):
                 raise ValueError('verification needs another lit substitution')
+            if (not arg.startswith('-') and '%t' not in arg
+                    and (arg.endswith(SOURCE_SUFFIXES) or (clean and clean[-1] in READ_PATH_VALUE))):
+                source = (cwd / arg).resolve()
+                if generated_by(source, generated):
+                    raise ValueError('verification needs a fixture that an earlier RUN line generates: '
+                                     + (repo_path(source) if source.is_relative_to(ROOT) else source.name))
             if (arg.endswith(SOURCE_SUFFIXES) and not arg.startswith('-')
                     and '%t' not in arg and (not clean or clean[-1] not in PATH_VALUE)):
                 source = (cwd / arg).resolve()
@@ -257,26 +310,41 @@ def lit_variants(path, line):
     return result
 
 
+def file_variants(path, text):
+    """The distinct verification invocations of a lit file's RUN lines, its groups, and its exclusions."""
+    variants = []
+    groups = {'lit'}
+    exclusions = []
+    generated = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        match = RUN.match(line)
+        if not match:
+            continue
+        if re.search(r'--verification-backend[ =:]b3\b', match[1]) or '--b3-worker' in match[1]:
+            groups.add('b3')
+        try:
+            for variant in lit_variants(path, match[1], frozenset(generated)):
+                options = variant['options']
+                read = [options[i + 1] for i, option in enumerate(options[:-1]) if option in READ_PATH_VALUE]
+                missing = [name for name in variant['inputs'] if not (ROOT / name).is_file()]
+                missing += [repo_path(file) if file.is_relative_to(ROOT) else name for name in read
+                            if not (file := (Path(variant['cwd']) / name).resolve()).is_file()]
+                if missing:
+                    raise ValueError('verification input is missing: ' + ', '.join(missing))
+                if variant not in variants:
+                    variants.append(variant)
+        except ValueError as error:
+            exclusions.append({'path': repo_path(path), 'line': number, 'reason': str(error)})
+        generated |= generated_outputs(path, match[1])
+    return variants, groups, exclusions
+
+
 def corpus():
     programs = {}
     exclusions = []
     for path in sorted(LIT.rglob('*.dfy')):
-        variants = []
-        groups = {'lit'}
-        for number, line in enumerate(path.read_text(encoding='utf-8-sig', errors='replace').splitlines(), 1):
-            match = RUN.match(line)
-            if not match:
-                continue
-            if re.search(r'--verification-backend[ =:]b3\b', match[1]) or '--b3-worker' in match[1]:
-                groups.add('b3')
-            try:
-                for variant in lit_variants(path, match[1]):
-                    if missing := [name for name in variant['inputs'] if not (ROOT / name).is_file()]:
-                        raise ValueError('verification input is missing: ' + ', '.join(missing))
-                    if variant not in variants:
-                        variants.append(variant)
-            except ValueError as error:
-                exclusions.append({'path': repo_path(path), 'line': number, 'reason': str(error)})
+        variants, groups, excluded = file_variants(path, path.read_text(encoding='utf-8-sig', errors='replace'))
+        exclusions += excluded
         if not variants:
             continue
         issue = re.match(r'(?:git(?:hub)?|boogie)-issue-?(\d+)', path.name)
@@ -354,11 +422,12 @@ def classify(native, b3, owner_of):
     """Return a program class, with diagnostic and implementation evidence."""
     n = structured_outcomes(native, NATIVE)
     b = structured_outcomes(b3, B3)
-    for run in (native, b3):
+    for side, run in (('native', native), ('B3', b3)):
         if run.get('process', {}).get('residual_pids'):
             raise ValueError('verifier left live descendants')
         if run['exit'] in (0, 4) and run['verification'] is None:
-            raise ValueError('missing structured verification log')
+            # A missing, empty or truncated log is no evidence of a verdict.
+            raise ValueError(f"missing structured verification log ({side}: {run.get('verification_log', 'missing')})")
         if run['exit'] == 0 and 'verifier finished with' not in run['stdout']:
             raise ValueError('successful process did not run verification')
 
@@ -366,6 +435,10 @@ def classify(native, b3, owner_of):
         nd = acceptance.parse_diagnostics(native['stdout'])
         bd = acceptance.parse_diagnostics(b3['stdout'])
         if nd == bd and any(d['kind'] == 'Error' for d in nd):
+            return AGREE_FAILED, ['shared frontend rejection']
+        # An option combination that Dafny rejects before resolution has no
+        # source location. Identical output shows the same rejection.
+        if not nd and not bd and native['stdout'].strip() and native['stdout'] == b3['stdout']:
             return AGREE_FAILED, ['shared frontend rejection']
     if b3['exit'] == 1 and (match := CAPABILITY.search(b3['stdout'])):
         return UNSUPPORTED, [match[0]]

@@ -173,6 +173,113 @@ class DifferentialTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'missing structured verification log'):
             differential.classify(native, b3, None)
 
+    def test_unreadable_log_is_recorded_and_never_a_pass(self):
+        # cli/defaultTimeLimit.dfy: a run stopped at the cap left an empty JSON log, which crashed the runner.
+        runner = differential.acceptance.Runner(SimpleNamespace(dafny=sys.executable, case_timeout=0.5),
+                                                 {'default_options': []})
+
+        def fake(content, exit_code, sleep=0):
+            program = ('import sys, time\n'
+                       'log = sys.argv[sys.argv.index("--log-format") + 1].split("LogFileName=", 1)[1]\n'
+                       f'content = {content!r}\n'
+                       'if content is not None: open(log, "w").write(content)\n'
+                       'print("Dafny program verifier finished with 1 verified, 0 errors", flush=True)\n'
+                       f'time.sleep({sleep}); sys.exit({exit_code})\n')
+            runner.command = lambda *_: [sys.executable, '-c', program]
+            return runner.run({}, 'b3', structured=True)
+
+        # Control: the fake writes a log that the runner reads.
+        good = '{"verificationResults": [{"name": "M (correctness)", "outcome": "Correct"}]}'
+        run = fake(good, 0)
+        self.assertEqual(run['verification_log'], 'parsed')
+        self.assertEqual(run['verification'], json.loads(good))
+        for content, state in ((None, 'missing'), ('', 'empty'), (good[:30], 'unparsed: ')):
+            run = fake(content, 0)
+            self.assertIsNone(run['verification'])
+            self.assertTrue(run['verification_log'].startswith(state), run['verification_log'])
+            with self.assertRaisesRegex(ValueError, r'missing structured verification log \(B3: ' + state):
+                differential.classify(result('Correct', 0), run, None)
+        capped = fake('', 0, sleep=30)
+        self.assertEqual((capped['exit'], capped['verification_log']), ('timeout', 'empty'))
+
+        # Through the program loop: both runs stay in the record, and a capped
+        # or unreadable run is never an agreement.
+        def program_record(native, b3):
+            fixture = SimpleNamespace(args=SimpleNamespace(measure=False),
+                                      run=lambda case, backend, *_, **__: dict({'native': native, 'b3': b3}[backend]))
+            return differential.run_program(fixture, {'id': 'x.dfy', 'groups': ['lit'],
+                                                      'variants': [{'inputs': ['x.dfy'], 'options': []}]})
+        native = result('Correct', 0)
+        record = program_record(native, capped)
+        item, = record['variants']
+        self.assertEqual((item['class'], item['details'], item['error'], item['timed_out']),
+                         (differential.INCONCLUSIVE, ['B3: process deadline'], differential.DEADLINE_ERROR, ['b3']))
+        self.assertEqual(item['b3']['verification_log'], 'empty')
+        for side in ('native', 'b3'):
+            unreadable = fake(good[:30], 0)
+            pair = (unreadable, result('Verified', 0)) if side == 'native' else (native, unreadable)
+            item, = program_record(*pair)['variants']
+            self.assertNotIn('class', item)
+            self.assertIn('missing structured verification log', item['error'])
+            self.assertEqual(item[side]['verification_log'][:10], 'unparsed: ')
+        # Control: readable logs on both sides agree.
+        self.assertEqual(program_record(native, result('Verified', 0))['class'], differential.AGREE_PROVED)
+
+    def test_option_rejection_without_location_is_shared(self):
+        # github-issue-241-resolution-options.dfy: both backends reject the options before resolution.
+        message = 'Error: --resolution-threads requires --type-system-refresh.\n'
+        native = {'exit': 2, 'stdout': message, 'profile': [], 'verification': None}
+        self.assertEqual(differential.classify(native, dict(native), None),
+                         (differential.AGREE_FAILED, ['shared frontend rejection']))
+        # Controls: different rejections, or a usage error, are not agreement.
+        with self.assertRaisesRegex(ValueError, 'unexpected verifier exit pair 2, 2'):
+            differential.classify(native, native | {'stdout': 'Error: another rejection\n'}, None)
+        with self.assertRaisesRegex(ValueError, 'unexpected verifier exit pair 2, 2'):
+            differential.classify(native | {'stdout': ''}, native | {'stdout': ''}, None)
+        with self.assertRaisesRegex(ValueError, 'unexpected verifier exit pair 1, 1'):
+            differential.classify(native | {'exit': 1}, native | {'exit': 1}, None)
+
+    def test_descriptor_redirection_is_not_an_argument(self):
+        # github-issue-241-translation-workers.dfy: `2> "%t"` passed a stray `2` to Dafny.
+        path = differential.LIT / 'example.dfy'
+        variant, = differential.lit_variants(path, '%exits-with 1 %verify --translation-workers 0 "%s" 2> "%t.zero.out"')
+        self.assertEqual(variant['options'][-2:], ['--translation-workers', '0'])
+        variant, = differential.lit_variants(path, '%verify "%s" 2>&1 > "%t"')
+        self.assertEqual(variant['inputs'], [path.relative_to(ROOT).as_posix()])
+        # Control: a number separated from the redirection stays an argument.
+        variant, = differential.lit_variants(path, '%verify --verification-time-limit 0 "%s" > "%t"')
+        self.assertEqual(variant['options'][-2:], ['--verification-time-limit', '0'])
+
+    def test_fixture_from_an_earlier_run_line_is_excluded(self):
+        # comp/separate-compilation/standard-libaries/user.dfy reads Outputs.doo, which line 2 builds.
+        path = differential.LIT / 'comp/separate-compilation/standard-libaries/user.dfy'
+        variants, _, exclusions = differential.file_variants(path, path.read_text(encoding='utf-8'))
+        inputs = [variant['inputs'] for variant in variants]
+        self.assertEqual(inputs, [[path.with_name('Inputs').joinpath('library.dfy').relative_to(ROOT).as_posix()]])
+        fixture = 'verification needs a fixture that an earlier RUN line generates: '
+        self.assertEqual({(row['line'], row['reason']) for row in exclusions},
+                         {(line, fixture + path.with_name('Outputs.doo').relative_to(ROOT).as_posix()) for line in (3, 8)})
+        # The library that `build -t:lib` writes beside its source, without --output.
+        text = ('// RUN: %baredafny build %args -t:lib %S/Inputs/library.dfy\n'
+                '// RUN: %baredafny build %args -t:lib %s --library %S/Inputs/library.doo\n')
+        _, _, exclusions = differential.file_variants(path, text)
+        self.assertEqual([row['line'] for row in exclusions], [2])
+        self.assertTrue(exclusions[0]['reason'].startswith(fixture))
+        # The fixture is excluded even when a stale copy exists, as library.dfy does here.
+        library = path.with_name('Inputs') / 'library.dfy'
+        with self.assertRaisesRegex(ValueError, 'earlier RUN line generates'):
+            differential.lit_variants(path, '%verify "%s" --library "%S/Inputs/library.dfy"', frozenset({library}))
+        # Controls: a checked-in library, or an output of a later line, is not a fixture; a missing one is missing.
+        text = ('// RUN: %verify "%s" --library "%S/Inputs/library.dfy"\n'
+                '// RUN: %build --no-verify -t:lib "%S/Inputs/library.dfy" --output "%S/Inputs/library"\n'
+                '// RUN: %verify "%s" --library "%S/Inputs/absent.doo"\n')
+        variants, _, exclusions = differential.file_variants(path, text)
+        self.assertEqual(len(variants), 1)
+        self.assertEqual([(row['line'], row['reason'].split(':')[0]) for row in exclusions],
+                         [(3, 'verification input is missing')])
+        self.assertNotIn('--translate-standard-library=false',
+                         differential.lit_variants(path, '%run "%s" --translate-standard-library=false')[0]['options'])
+
     def test_ledger_is_exact(self):
         diff = {'class': differential.UNSUPPORTED, 'details': ['a polymorphic map']}
         record = {'id': 'input.dfy', 'class': diff['class'], 'variants': [diff]}
