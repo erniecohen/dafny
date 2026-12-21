@@ -94,7 +94,13 @@ public class UnitVerdictTests {
   }
 }
 
+// The broker blocks on asynchronous solver exchanges. Isolate its test collection so other
+// collections do not compete for xUnit's limited continuation threads.
+[CollectionDefinition(nameof(SolverBrokerTests), DisableParallelization = true)]
+public class SolverBrokerCollection { }
+
 /// <summary>The broker between B3's command stream and the hardened session, against the pinned Z3.</summary>
+[Collection(nameof(SolverBrokerTests))]
 public class SolverBrokerTests {
   private static SolverBroker Open() => new(() => SolverSession.StartAsync(
     new SolverCommand(B3Fixtures.Z3, ["-in"]), new SolverOptions(TimeSpan.FromSeconds(60))), CancellationToken.None);
