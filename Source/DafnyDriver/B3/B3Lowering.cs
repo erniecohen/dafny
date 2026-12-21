@@ -1267,8 +1267,8 @@ public sealed class B3Lowering {
           var inView = new List<string> { args[0]! };
           for (var i = 1; i < args.Count; i++) {
             var component = i <= map.Indexes.Count ? components[i - 1] : components[^1];
-            var target = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;
-            if (symbols.Cast(args[i]!, component, target) is not { } cast) { return Fail($"a component of the map type {nary.Args[0].Type}"); }
+            var componentType = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;
+            if (symbols.Cast(args[i]!, component, componentType) is not { } cast) { return Fail($"a component of the map type {nary.Args[0].Type}"); }
             inView.Add(cast);
           }
           return nary.Fun is MapStore ? $"{view.Store}({string.Join(", ", inView)})"
