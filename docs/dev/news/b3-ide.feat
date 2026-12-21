@@ -1,0 +1,1 @@
+The language server honors the experimental B3 backend selected by a project file, as `dafny verify` does: it publishes B3's diagnostics and verification status, names the IDE features that B3 disables, refuses counterexample requests, and never verifies such a project natively. The persistent module cache serves native requests only.

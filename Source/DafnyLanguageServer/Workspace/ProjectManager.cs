@@ -81,6 +81,11 @@ Determine when to automatically verify the program. Choose from: Never, OnChange
 
   private readonly DafnyOptions options;
   private readonly DafnyOptions serverOptions;
+  /// <summary>The project as its compilations see it: with the errors and warnings of its backend selection.</summary>
+  private readonly DafnyProject compilationProject;
+
+  /// <summary>The verification backend of this project, chosen once from its options.</summary>
+  public IdeVerificationBackend Backend { get; }
   private readonly CreateCompilation createCompilation;
   private ExecutionEngine? boogieEngine;
   private readonly IFileSystem fileSystem;
@@ -101,7 +106,8 @@ Determine when to automatically verify the program. Choose from: Never, OnChange
     CreateIdeStateObserver createIdeStateObserver,
     TaskScheduler scheduler,
     VerificationResultCache cache,
-    DafnyProject project) {
+    DafnyProject project,
+    IIdeVerificationBackends? backends = null) {
     Project = project;
     this.telemetryPublisher = telemetryPublisher;
     this.projectDatabase = projectDatabase;
@@ -111,11 +117,14 @@ Determine when to automatically verify the program. Choose from: Never, OnChange
     this.createMigrator = createMigrator;
     this.logger = logger;
 
-    options = DetermineProjectOptions(project, serverOptions);
+    backends ??= new NativeIdeVerificationBackends();
+    options = DetermineProjectOptions(project, serverOptions, backends);
     options.Printer = new OutputLogger(logger);
+    Backend = backends.Choose(options);
+    compilationProject = WithBackendDiagnostics(project, Backend);
     this.cache = cache;
     this.scheduler = scheduler;
-    var compilationInput = new CompilationInput(options, version, Project);
+    var compilationInput = new CompilationInput(options, version, compilationProject);
     var initialIdeState = IdeState.InitialIdeState(compilationInput);
     latestIdeState = initialIdeState;
 
@@ -135,7 +144,7 @@ Determine when to automatically verify the program. Choose from: Never, OnChange
     observerSubscription.Dispose();
     version += 1;
 
-    var input = new CompilationInput(options, version, Project);
+    var input = new CompilationInput(options, version, compilationProject);
     IMigrator migrator = changes == null ? new NoopMigrator(triggeringFile) : createMigrator(changes, CancellationToken.None);
     // If we migrate the observer before accessing latestIdeState, we can be sure it's migrated before it receives new events.
     observer.Migrate(options, migrator, version);
@@ -232,10 +241,34 @@ Determine when to automatically verify the program. Choose from: Never, OnChange
     }
   }
 
-  private static DafnyOptions DetermineProjectOptions(DafnyProject projectOptions, DafnyOptions serverOptions) {
+  /// <summary>
+  /// The project unchanged, or, when its backend selection is rejected or disables IDE features, a copy whose
+  /// errors also report that. A rejected selection is an error on the project, so its compilations stop before
+  /// parsing, as for any other project error, and nothing is verified.
+  /// </summary>
+  private static DafnyProject WithBackendDiagnostics(DafnyProject project, IdeVerificationBackend backend) {
+    if (backend.Errors.Count == 0 && backend.Warnings.Count == 0) {
+      return project;
+    }
+    var errors = new BatchErrorReporter(DafnyOptions.Default);
+    project.Errors.CopyDiagnostics(errors);
+    foreach (var error in backend.Errors) {
+      errors.Error(MessageSource.Project, project.StartingToken, error);
+    }
+    foreach (var warning in backend.Warnings) {
+      errors.Warning(MessageSource.Project, "", project.StartingToken, warning);
+    }
+    return project.WithErrors(errors);
+  }
+
+  private static DafnyOptions DetermineProjectOptions(DafnyProject projectOptions, DafnyOptions serverOptions,
+    IIdeVerificationBackends backends) {
     var result = new DafnyOptions(serverOptions);
 
     foreach (var option in LanguageServer.Options) {
+      if (backends.ServerValuePrevails(option)) {
+        continue;
+      }
       var hasProjectFileValue = projectOptions.TryGetValue(option, out var projectFileValue);
       if (hasProjectFileValue) {
         result.Options.OptionArguments[option] = projectFileValue;

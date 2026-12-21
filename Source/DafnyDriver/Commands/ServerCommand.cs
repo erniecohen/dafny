@@ -1,4 +1,7 @@
 using System.CommandLine;
+using System.Linq;
+using DafnyB3.Backend;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Dafny.LanguageServer.Language;
 using Microsoft.Dafny.LanguageServer.Language.Symbols;
 using Microsoft.Dafny.LanguageServer.Workspace;
@@ -32,7 +35,11 @@ public class ServerCommand {
     DafnyNewCli.SetHandlerUsingDafnyOptionsContinuation(result, async (options, context) => {
       options.Set(DafnyFile.DoNotVerifyDependencies, true);
       LanguageServer.ConfigureDafnyOptionsForServer(options);
-      await LanguageServer.Start(options);
+      // Each project's backend is checked as dafny verify checks its own; the backend selection given here
+      // overrides a project file's, as on the command line of dafny verify.
+      var explicitOptions = result.Options.Where(option => context.ParseResult.FindResultFor(option)?.Token is not null).ToList();
+      await LanguageServer.Start(options, services =>
+        services.AddSingleton<IIdeVerificationBackends>(new B3IdeVerificationBackends(explicitOptions, options)));
       return 0;
     });
     return result;
