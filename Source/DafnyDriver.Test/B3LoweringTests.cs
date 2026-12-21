@@ -56,6 +56,52 @@ public class B3LoweringTests {
     Assert.Contains("check (V.y == V.y)", lowered);
   }
 
+  /// <summary>
+  /// A conditional whose guard is a variable and whose branch starts with a parenthesis
+  /// (https://github.com/erniecohen/dafny/issues/771). B3 writes no keyword between the guard and the branch, so a
+  /// bare guard would read as a call of the variable, and B3 would reject the program. With a false control.
+  /// </summary>
+  [Fact]
+  public async Task AConditionalWithAVariableGuardAndAParenthesizedBranchIsLowered() {
+    const string program = "procedure Q(c: bool, x: int); implementation Q(c: bool, x: int) { assert {0}; }";
+    await Agree(program.Replace("{0}", "(if c then (x + 1) else x) >= x"), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", "(if c then (x + 1) else x) > x"), VerificationOutcome.Failed);
+    await Agree(program.Replace("{0}", "(if c then (if c then (x + 1) else x) else (x - 1)) != x"), VerificationOutcome.Verified);
+    Assert.Contains("(if (V.c) (V.x + 1) else V.x)", Lowered(program.Replace("{0}", "(if c then (x + 1) else x) >= x")));
+  }
+
+  /// <summary>
+  /// The unique constants of one type are pairwise distinct, as in Boogie (https://github.com/erniecohen/dafny/issues/771).
+  /// Controls: constants that are not unique, or of which only one is unique, are not known to differ; distinct
+  /// constants say nothing about the values of other symbols; and they make nothing false.
+  /// </summary>
+  [Fact]
+  public async Task UniqueConstantsOfOneTypeAreDistinct() {
+    const string declarations = "type T; type S; const unique a: T; const unique b: T; const unique c: T; const d: T; const e: T;\n" +
+                                "const unique s: S; const unique t: S; const unique i: int; const unique j: int;\n";
+    const string check = "procedure Q(x: T); implementation Q(x: T) { assert {0}; }";
+    var program = declarations + check;
+    await Agree(program.Replace("{0}", "a != b && b != c && a != c"), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", "s != t && i != j"), VerificationOutcome.Verified);
+    await Agree(program.Replace("{0}", "a != b && s != t"), VerificationOutcome.Verified);
+    // Not unique, or only one of the two unique.
+    await Agree(program.Replace("{0}", "d != e"), VerificationOutcome.Failed);
+    await Agree(program.Replace("{0}", "a != d"), VerificationOutcome.Failed);
+    // A variable of the type may equal any of them.
+    await Agree(program.Replace("{0}", "x != a"), VerificationOutcome.Failed);
+    await Agree(program.Replace("{0}", "x == a || x == b"), VerificationOutcome.Failed);
+    // Vacuity.
+    await Agree(program.Replace("{0}", "false"), VerificationOutcome.Failed);
+    var lowered = Lowered(program.Replace("{0}", "a != b && s != t && d != e"));
+    Assert.Contains("function G.unique0(G.p0: T.T): int", lowered);
+    Assert.Contains("axiom (G.unique0(C.a()) == 0)", lowered);
+    Assert.Contains("axiom (G.unique0(C.b()) == 1)", lowered);
+    Assert.Contains("function G.unique1(G.p0: T.S): int", lowered);
+    Assert.Contains("axiom (G.unique1(C.s()) == 0)", lowered);
+    Assert.DoesNotContain("C.d()) ==", lowered);
+    Assert.DoesNotContain("C.e()) ==", lowered);
+  }
+
   // M1 (https://github.com/erniecohen/dafny/issues/121): canonical names and nominal sorts.
 
   /// <summary>

@@ -615,13 +615,33 @@ public sealed class B3Lowering {
       string? name = null;
       if (type != null) {
         name = B3Names.Constant(constant.Name);
-        // Uniqueness of a unique constant is an assumption, and is dropped.
         declarations.Add($"function {name}(): {type}");
+        if (constant.Unique) { Distinguish(name, type); }
       }
       names[constant] = name;
       if (name != null) { used.Add(constant); }
       return name;
     }
+
+    /// <summary>
+    /// Boogie's meaning of <c>unique</c>: the unique constants of one type are pairwise distinct. Each sort with a
+    /// unique constant in use gets a function <c>G.uniqueN</c> from the sort to <c>int</c>, and each unique constant
+    /// of the sort in use is mapped to a number of its own, so any two of them differ. Only constants in use are
+    /// numbered, a subset of those Boogie makes distinct, and a function into <c>int</c> adds no fact about the
+    /// program's own symbols: given a model of the Boogie program, map each of these constants to its number and
+    /// everything else to 0. A sort is one Boogie type (see "Sorts"), so constants of different types are never
+    /// made distinct.
+    /// </summary>
+    private void Distinguish(string constant, string sort) {
+      if (!uniques.TryGetValue(sort, out var tag)) {
+        tag = (B3Names.Generated("unique", uniques.Count), 0);
+        declarations.Add($"function {tag.Function}({B3Names.Generated("p", 0)}: {sort}): int");
+      }
+      declarations.Add($"axiom ({tag.Function}({constant}()) == {tag.Count})");
+      uniques[sort] = (tag.Function, tag.Count + 1);
+    }
+
+    private readonly Dictionary<string, (string Function, int Count)> uniques = new();
 
     /// <summary>
     /// The B3 name of a function at the given (ground) type arguments, declared on first use, or null with the
@@ -1252,7 +1272,10 @@ public sealed class B3Lowering {
             : symbols.Cast($"{view.Select}({string.Join(", ", inView)})", view.Result, components[^1]) ??
               Fail($"the result of the map type {nary.Args[0].Type}");
         case IfThenElse:
-          return $"(if {args[0]} {args[1]} else {args[2]})";
+          // B3 writes `if guard then-branch else else-branch`, with nothing between the guard and the branch, so a
+          // guard that ends in a name before a branch that starts with "(" would read as a call of that name. The
+          // guard is parenthesized, so the branch always starts after it.
+          return $"(if ({args[0]}) {args[1]} else {args[2]})";
         case TypeCoercion coercion:
           // A coercion only annotates a type; it is the identity where both sides are the same modeled sort.
           return SortOf(coercion.Type) is { } sort && sort == SortOf(nary.Args[0].Type) ? args[0]

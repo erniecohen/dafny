@@ -239,19 +239,20 @@ public class B3BackendTests {
     """;
 
   /// <summary>
-  /// A conservative loss: distinctness of <c>unique</c> constants is not modeled, so the constructors of a
-  /// datatype are not known to differ. Natively this verifies; under B3 it fails, never the reverse.
+  /// Distinctness of <c>unique</c> constants is modeled (https://github.com/erniecohen/dafny/issues/771), so the
+  /// constructors of a datatype are known to differ, as natively. Control: two values of the datatype may be equal.
   /// </summary>
   [Fact]
-  public async Task UniqueConstantsAreNotKnownDistinct() {
+  public async Task UniqueConstantsAreKnownDistinct() {
     const string source = """
       datatype D = A(x: int) | B
       method Distinct(n: int) ensures A(n) != B {}
+      method MayBeEqual(d: D, e: D) ensures d != e {}
       """;
-    Assert.EndsWith("1 verified, 0 errors", (await Verify(source, null)).Output.Trim());
-    var run = await Verify(source, "b3");
-    Assert.Contains("input.dfy(2,42): Error: a postcondition could not be proved on this return path", run.Output);
-    Assert.EndsWith("0 verified, 1 error", run.Output.Trim());
+    var native = await Verify(source, null);
+    Assert.Matches(@"input\.dfy\(3,\d+\): Error: a postcondition could not be proved on this return path", native.Output);
+    Assert.EndsWith("1 verified, 1 error", native.Output.Trim());
+    Assert.Equal(native.Output, (await Verify(source, "b3")).Output);
   }
 
   /// <summary>

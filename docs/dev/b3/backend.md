@@ -102,7 +102,11 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
-  dropped.
+  dropped. B3 writes a conditional as `if guard then-branch else else-branch`, with
+  nothing between the guard and the branch, so the lowering parenthesizes the guard: a
+  guard that ends in a name would otherwise read as a call when the branch starts with
+  `(` ([issue 771](https://github.com/erniecohen/dafny/issues/771)). The right-hand
+  side of a `let` is parenthesized for the same reason.
 - **Variables:** parameters, outputs, locals and global variables of the modeled sorts
   (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
@@ -169,6 +173,23 @@ merged sort would identify two domains, and a Boogie type with a single element 
 then force every value of the other sort to be equal. The tests check the sorts in the
 lowered text, and check that single-element axiom semantically.
 
+#### Unique constants
+
+The `unique` constants of one Boogie type are pairwise distinct, as in Boogie
+([issue 771](https://github.com/erniecohen/dafny/issues/771)). Dafny relies on this for
+field names, datatype constructors and type tags: a callee's field-granularity frame,
+`(o, f) != (this, x)`, needs `f != x`. Each sort with a unique constant in use gets a
+function `G.uniqueN` from the sort to `int`, and each unique constant of that sort in use
+gets its own number: `axiom (G.uniqueN(C.c()) == k)`. So any two of them differ.
+
+This adds no fact that the Boogie program does not state. Boogie makes all the unique
+constants of a type distinct; the lowering numbers only those in use, a subset. Given a
+model of the Boogie program, interpret `G.uniqueN` as the map from each numbered constant
+to its number, and everything else to 0: it is a model of the lowered program. Constants
+of different types are never related, since a sort is one Boogie type. A constant that
+is not `unique` gets no number. Boogie's partial orders over constants (`extends`) are
+not modeled; Dafny's translation uses none.
+
 These types are not modeled, so any variable, symbol or check that mentions one is
 handled as below: a type constructor with arguments, a constructor with a `{:builtin}`
 interpretation, a Boogie `datatype`, a map type with type parameters or with an index
@@ -181,7 +202,6 @@ assumes, and never what it checks:
 - a value is replaced by an arbitrary one (`reinit`);
 - a guard becomes a nondeterministic choice;
 - a function becomes uninterpreted;
-- uniqueness of `unique` constants is dropped;
 - an expression too deep to lower on the lowering's stack is treated as one the
   fragment cannot express.
 
@@ -1286,7 +1306,6 @@ natively verifies, never the reverse.
 | --- | --- |
 | A builtin interpretation | An assumption that uses it is dropped; a check that uses it is unsupported. |
 | A rejected or unknown attribute | As listed under "Attributes and builtins". |
-| Distinctness of `unique` constants | Datatype constructors, type tags and field names are not known to differ: `A(n) != B` fails. |
 | Instances of an axiom over types at types no call in use determines | What such an instance says about the program's other symbols is not used. An axiom with no instance at all is recorded. |
 | Specialization past its bounds | The obligation is unsupported, never truncated. |
 | Global variables of sorts not modeled | A check that reads one is unsupported; an assumption that reads one is dropped. (Dafny's heap is modeled since P5.) |
@@ -1543,8 +1562,11 @@ program (the `{:builtin}` type).
 `B3BackendTests` also covers `let`, conditionals and quantifiers over datatype
 values on real Dafny, with the native report byte for byte, and the nominal sorts: datatype values,
 references, sequences, characters and `ORDINAL` give the native report byte for byte;
-`assert false` fails with their axioms in context; and the loss of `unique`
-distinctness makes `A(n) != B` fail where it verifies natively.
+`assert false` fails with their axioms in context; and `A(n) != B` verifies, as natively,
+since unique constants are distinct, while two values of the datatype may still be equal.
+`B3LoweringTests` checks unique constants on hand-written Boogie: distinct within a type,
+not for constants that are not unique, not against a variable, `assert false` still fails,
+and one numbering function per sort in the lowered text.
 
 The P5 M3 lit regression runs the same file with default Boogie and with B3.
 Both must prove the heap comprehension postcondition after an update and the

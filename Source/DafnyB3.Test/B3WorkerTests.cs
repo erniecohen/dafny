@@ -439,6 +439,36 @@ public class B3WorkerTests {
     Assert.Equal(Outcome.ToolError, await Verify(unit, source));
   }
 
+  // A rejected program is a tool error whose first diagnostic line, the only one the client reports, says what B3
+  // rejected and why (https://github.com/erniecohen/dafny/issues/771): never B3's bare parse header "Error:".
+  [Theory]
+  [InlineData("P", "procedure P( { check true }", "B3 unit P: ToolError: B3 could not parse the program at line 1, column ")]
+  [InlineData("P", "procedure P(c: bool, x: int) { check (if c (x + 1) else x) >= x }",
+    "B3 unit P: ToolError: B3 could not parse the program at line 1, column ", "expected 'else'")]
+  [InlineData("P", "procedure P() { check 1 }", "B3 unit P: ToolError: B3 rejected the program: ")]
+  [InlineData("P", "procedure P() { check x }", "B3 unit P: ToolError: B3 rejected the program: undeclared variable: x")]
+  public async Task ARejectedProgramSaysWhyOnItsFirstDiagnosticLine(string unit, string source, string expected,
+    string? message = null) {
+    var report = await WorkerClient.VerifyAsync(Worker(), Request(unit, source), TimeSpan.FromMinutes(5));
+    Assert.Equal(Outcome.ToolError, report.Outcomes[unit]);
+    var first = report.Receipt.StandardError.Split('\n')[0].TrimEnd();
+    Assert.StartsWith(expected, first);
+    Assert.DoesNotMatch(@":$", first);
+    if (message != null) { Assert.Contains(message, first); }
+  }
+
+  [Fact]
+  public void AParseFailureIsOneLineWithItsPositionAndMessages() {
+    var source = "  check ((if V.c (V.x + 1) else V.x) >= V.x)" + new string(' ', 600);
+    var failure = "Error:\n63: " + source + "\n" + new string(' ', 4 + 26) + "^\nexpected 'else', or\nexpected ')'\n";
+    Assert.Equal("B3 could not parse the program at line 63, column 27: expected 'else', or expected ')'",
+      B3Runner.Rejection(failure));
+    Assert.Equal("B3 rejected the program: undeclared function: F.f", B3Runner.Rejection("undeclared function: F.f"));
+    Assert.Equal("B3 rejected the program: no reason given", B3Runner.Rejection(""));
+    Assert.Equal("B3 could not parse the program: no reason given", B3Runner.Rejection("Error:\n"));
+    Assert.True(B3Runner.Rejection(new string('a', 2000)).Length <= 512);
+  }
+
   // The solver is trusted for its answers, but nothing else about it is: through the worker, a solver that
   // proves everything cannot pass a reach check, and every transcript fault is a tool error.
   [Theory]

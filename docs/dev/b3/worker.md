@@ -119,6 +119,13 @@ Any other result is one of the following:
   poisoned, the session failed or did not close cleanly, or B3 halted at a
   runtime guard.
 
+The worker's first line of diagnostics, `B3 unit <id>: <outcome>: <reason>`, is the only
+one the client reports, so the reason is always one line that says what failed. When B3's
+front end rejects the program, it is `B3 could not parse the program at line L, column C:`
+followed by the parser's messages, or `B3 rejected the program:` followed by the
+resolver's or type checker's message. The parser's own report spans several lines, with
+the offending source line, which can be long, in place of the position.
+
 The solver is trusted for its answers, and nothing else about it is trusted. The
 tests show this with a solver that answers `unsat` to everything. Through the
 worker, it proves a false check, as any trusted solver could. It still cannot make

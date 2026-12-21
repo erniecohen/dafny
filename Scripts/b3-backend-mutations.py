@@ -700,6 +700,31 @@ PROPAGATION_MUTATIONS += IDE_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
 
+# Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
+# worker's B3 rejects says why on one line. Each mutant has its narrowest control.
+RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
+CONDITIONAL_CONTROL = ('Source/DafnyDriver.Test', 'B3LoweringTests.AConditionalWithAVariableGuardAndAParenthesizedBranchIsLowered')
+UNIQUE_CONTROL = ('Source/DafnyDriver.Test', 'B3LoweringTests.UniqueConstantsOfOneTypeAreDistinct')
+REJECTION_CONTROLS = [('Source/DafnyB3.Test', 'B3WorkerTests.AParseFailureIsOneLineWithItsPositionAndMessages'),
+                      ('Source/DafnyB3.Test', 'B3WorkerTests.ARejectedProgramSaysWhyOnItsFirstDiagnosticLine')]
+ISSUE_771_MUTATIONS = [
+  ('ite-guard-bare', L, 'return $"(if ({args[0]}) {args[1]} else {args[2]})";',
+   'return $"(if {args[0]} {args[1]} else {args[2]})";', [CONDITIONAL_CONTROL]),
+  ('unique-dropped', L, 'if (constant.Unique) { Distinguish(name, type); }', '', [UNIQUE_CONTROL]),
+  ('unique-any-constant', L, 'if (constant.Unique) { Distinguish(name, type); }', 'Distinguish(name, type);', [UNIQUE_CONTROL]),
+  ('unique-same-number', L, 'uniques[sort] = (tag.Function, tag.Count + 1);', 'uniques[sort] = (tag.Function, tag.Count);',
+   [UNIQUE_CONTROL]),
+  ('unique-one-function-for-all-sorts', L, 'tag = (B3Names.Generated("unique", uniques.Count), 0);',
+   'tag = (B3Names.Generated("unique", 0), 0);', [UNIQUE_CONTROL]),
+  ('rejection-first-line-only', RUNNER, 'Rejection(outcome.dtor_error.ToVerbatimString(false))',
+   'Bound(outcome.dtor_error.ToVerbatimString(false))', REJECTION_CONTROLS),
+  ('rejection-source-line-kept', RUNNER, 'parts.Add($"at line {lines[i][..colon]}, column {column + 1}:");\n        i++;',
+   'parts.Add(line);', REJECTION_CONTROLS),
+  ('rejection-messages-dropped', RUNNER, '      parts.Add(line);\n    }', '    }', REJECTION_CONTROLS),
+]
+M += [mutation[:4] for mutation in ISSUE_771_MUTATIONS]
+ISSUE_771_CONTROLS = {name: (relative, controls) for name, relative, _, _, controls in ISSUE_771_MUTATIONS}
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -828,6 +853,8 @@ def main():
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name in PROPAGATION_CONTROLS:
       suites = [PROPAGATION_CONTROLS[name]]
+    if name in ISSUE_771_CONTROLS:
+      suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -846,6 +873,7 @@ def main():
       driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
+      driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:
