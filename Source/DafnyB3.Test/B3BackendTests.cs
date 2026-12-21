@@ -15,6 +15,86 @@ public class B3BackendTests {
   public const string ProverMarkerVariable = "DAFNYB3_TEST_NATIVE_PROVER_MARKER";
   public const string WorkerProbeVariable = "DAFNYB3_TEST_WORKER_PROBE";
 
+  /// <summary>
+  /// The imported and opaque definition matrix (issue 125): a definition from an imported module, declared with
+  /// `opaque`, with `{:opaque}`, or transparent, used from a lemma and from a method, through a direct or an
+  /// inherited import that is opened or not and abstract or not. Each member has a positive control (a reveal
+  /// proves the definition), a vacuity control (a reachable `assert false` after it), a negative control (a hide,
+  /// or a wrong value) and a context-leakage control (a reveal in an inner block does not reach a check after a
+  /// hide). Native and B3 fail exactly the same assertions.
+  /// </summary>
+  [Theory]
+  [InlineData(false, false, false)]
+  [InlineData(false, false, true)]
+  [InlineData(false, true, false)]
+  [InlineData(false, true, true)]
+  [InlineData(true, false, false)]
+  [InlineData(true, false, true)]
+  [InlineData(true, true, false)]
+  [InlineData(true, true, true)]
+  public async Task ImportedDefinitionVisibility(bool refines, bool abstractImport, bool opened) {
+    var opening = opened ? "opened " : "";
+    var qualifier = opened ? "" : "I.";
+    var kind = abstractImport ? "abstract module" : "module";
+    var import = $"import {opening}I {(abstractImport ? ":" : "=")} Definitions";
+    // In a concrete refinement, bind an inherited abstract import. In an abstract refinement,
+    // inherit it unchanged. A direct client declares the import itself.
+    var parent = refines ? $"abstract module Parent {{ import {opening}I : Definitions }}" : "";
+    var inheritance = refines ? " refines Parent" : "";
+    var clientImport = refines && abstractImport ? "" : import;
+    var members = from caller in new[] { "lemma", "method" }
+      from spelling in new[] { "Keyword", "Attribute", "Transparent" }
+      let function = qualifier + spelling
+      select $$"""
+        {{caller}} {:isolate_assertions} {{caller}}_{{spelling}}(mode: int, i: int, j: int) {
+          if mode == 0 {
+            reveal {{function}}();
+            assert {{function}}(i) == i + 5;
+            assert false; // fails
+          } else if mode == 1 {
+            hide {{function}};
+            assert {{function}}(i) == i + 5; // fails
+          } else if mode == 2 {
+            reveal {{function}}();
+            assert {{function}}(i) == i + 6; // fails
+          } else {
+            {
+              reveal {{function}}();
+              assert {{function}}(i) == i + 5;
+            }
+            hide {{function}};
+            assert {{function}}(j) == j + 5; // fails
+          }
+        }
+        """;
+    var source = $$"""
+      module Definitions {
+        export reveals Keyword, Attribute, Transparent
+        opaque function Keyword(x: int): int { x + 5 }
+        function {:opaque} Attribute(x: int): int { x + 5 }
+        function Transparent(x: int): int { x + 5 }
+      }
+      {{parent}}
+      {{kind}} Client{{inheritance}} {
+        {{clientImport}}
+        {{string.Join("\n", members)}}
+      }
+      """;
+    var expectedLines = source.Split('\n').Select((line, index) => (line, index))
+      .Where(item => item.line.EndsWith("// fails", StringComparison.Ordinal))
+      .Select(item => item.index + 1).ToArray();
+    Assert.Equal(24, expectedLines.Length);
+    foreach (var backend in new[] { null, "b3" }) {
+      var (exit, output) = await Verify(source, backend, ["--standard-libraries:false", "--show-snippets:false"]);
+      Assert.True(exit == 4, output);
+      // Native counts each isolated assertion batch; B3 counts a member verified only when all its checks are.
+      Assert.EndsWith(backend == null ? " 12 verified, 24 errors" : " 0 verified, 24 errors", output.Trim());
+      var actualLines = Regex.Matches(output, @"input\.dfy\((\d+),\d+\): Error: assertion might not hold")
+        .Select(match => int.Parse(match.Groups[1].Value)).Order().ToArray();
+      Assert.Equal(expectedLines, actualLines);
+    }
+  }
+
   private const string Provable = """
     method Inc(x: int) returns (y: int)
       requires x >= 0
@@ -384,12 +464,12 @@ public class B3BackendTests {
   [Fact]
   public async Task AnUnsupportedConstructIsExplicitNonSuccess() {
     const string source = """
-      method Hide(n: nat) returns (s: int) {
-        s := 0;
-        hide *;
-        while false {}
-        s := 1;
-      }
+      method Hide(n: nat) decreases * {
+        var k := n;
+        while true decreases * {
+          assert n >= 0;
+          if k == 7 { while k > 0 decreases * { k := k - 1; } }
+      } }
       class C { var f: int }
       method Heap(c: C) modifies c ensures c.f == 1 { c.f := 1; }
       method Jump(n: nat) returns (s: int) ensures n == 0 ==> s == 0 {
@@ -403,7 +483,7 @@ public class B3BackendTests {
     Assert.EndsWith("4 verified, 0 errors", native.Output.Trim());
     var run = await Verify(source, "b3");
     Assert.NotEqual(0, run.ExitCode);
-    Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Hide (correctness): the implementation combines hide/reveal with a loop", run.Output);
+    Assert.Contains("input.dfy(1,7): Error: The B3 backend does not support Hide (correctness): a back edge jumps to the block anon0, which is not the head of a loop", run.Output);
     // A break out of a labeled statement is a goto, lowered since P6 M2.
     Assert.DoesNotContain("support Jump", run.Output);
     // The heap is a global variable of a modeled sort, [ref][Field]Box, so since P5 the postcondition, which reads it
@@ -433,7 +513,7 @@ public class B3BackendTests {
     var nativeFiltered = await Verify(Provable, null, ["--filter-symbol", "Max"]);
     Assert.Equal(nativeFiltered, filtered);
     // Three implementations, natively one verified and two errors: one verdict each.
-    const string mixed = FalsePostcondition + "\nmethod Hide(n: nat) { hide *; while false {} assert n >= 0; }\nmethod Ok() ensures 1 > 0 {}\n";
+    const string mixed = FalsePostcondition + "\n" + OutsideTheFragment + "\nmethod Ok() ensures 1 > 0 {}\n";
     Assert.EndsWith("2 verified, 1 error", (await Verify(mixed, null)).Output.Trim());
     Assert.EndsWith("1 verified, 1 error, 1 solver exceptions", (await Verify(mixed, "b3")).Output.Trim());
   }
@@ -550,6 +630,22 @@ public class B3BackendTests {
     Assert.Contains("dafny resolve does not support --verification-backend b3", selected.Output);
   }
 
+  /// <summary>
+  /// A native-valid method outside the B3 fragment: the inner loop ends a branch of an if that ends a loop body with no
+  /// termination checks, so Boogie sends its break back to the outer loop's statement (see "Gotos" in the backend note).
+  /// </summary>
+  private const string OutsideTheFragment = """
+    method Outside(n: nat) decreases * {
+      var k := n;
+      while true decreases * {
+        assert n >= 0;
+        if k == 7 { while k > 0 decreases * { k := k - 1; } }
+      }
+    }
+    """;
+
+  private const string OutsideTheFragmentReason = "which is not the head of a loop";
+
   private const string Runnable = """
     method Inc(x: int) returns (y: int) ensures y == x + 1 { y := x + 1; }
     method Main() { var y := Inc(41); print y, "\n"; }
@@ -661,14 +757,15 @@ public class B3BackendTests {
   [InlineData("test")]
   [InlineData("translate")]
   public async Task CompilingCommandsHonorTheEffectiveBackend(string command) {
-    var body = "hide *; while false {} print 42, \"\\n\";";
-    var source = command == "test" ? $"method {{:test}} T() {{ {body} }}" : $"method Main() {{ {body} }}";
+    var body = "print 42, \"\\n\";";
+    var source = (command == "test" ? $"method {{:test}} T() {{ {body} }}" : $"method Main() {{ {body} }}") + "\n" +
+                 OutsideTheFragment;
     string[] project = [.. CommandPrefix(command), "dfyconfig.toml"];
 
     using (var files = new ProjectFixture(source)) {
       var b3 = await Run([.. project, "--log-format", "json;LogFileName=b3.json"], files.Path);
       Assert.Equal(4, b3.ExitCode);
-      Assert.Contains("combines hide/reveal with a loop", b3.Output);
+      Assert.Contains(OutsideTheFragmentReason, b3.Output);
       Assert.False(Compiled(command, files.Path, b3.Output));
       Assert.Equal("Unsupported", Assert.Single(ReadLog(files.Path, "b3.json")).GetProperty("outcome").GetString());
       using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(files.Path, "b3.json")));
@@ -687,7 +784,7 @@ public class B3BackendTests {
       files.WriteProject("boogie");
       var b3 = await Run([.. project, "--verification-backend", "b3"], files.Path);
       Assert.Equal(4, b3.ExitCode);
-      Assert.Contains("combines hide/reveal with a loop", b3.Output);
+      Assert.Contains(OutsideTheFragmentReason, b3.Output);
       Assert.False(Compiled(command, files.Path, b3.Output));
     }
   }
@@ -755,11 +852,11 @@ public class B3BackendTests {
   [Fact]
   public async Task ProjectSelectionAndScalarOverridesAreEffective() {
     // A native-valid source outside the B3 fragment distinguishes selection from silent fallback.
-    const string source = "method Outside(n: nat) { hide *; while false {} assert n >= 0; }";
+    const string source = OutsideTheFragment;
     using var files = new ProjectFixture(source);
     var b3 = await Run(["verify", "dfyconfig.toml"], files.Path);
     Assert.Equal(4, b3.ExitCode);
-    Assert.Contains("combines hide/reveal with a loop", b3.Output);
+    Assert.Contains(OutsideTheFragmentReason, b3.Output);
     var discovered = await Run(["verify", "input.dfy", "--find-project"], files.Path);
     Assert.Equal(b3, discovered);
     var native = await Run(["verify", "dfyconfig.toml", "--verification-backend", "boogie"], files.Path);
@@ -806,7 +903,8 @@ public class B3BackendTests {
   }
 
   /// <summary>A library that native verification proves and B3 does not support: which backend verified it shows.</summary>
-  private const string OutsideLibrary = "module Lib { method Outside(n: nat) { hide *; while false {} assert n >= 0; } }";
+  private const string OutsideLibrary = "module Lib { method Outside(n: nat) decreases * { var k := n; while true decreases * " +
+    "{ assert n >= 0; if k == 7 { while k > 0 decreases * { k := k - 1; } } } } }";
 
   private const string ProvableLibrary = "module Lib { function F(): int { 1 } lemma L() ensures F() == 1 {} }";
 
@@ -859,7 +957,7 @@ public class B3BackendTests {
     var b3 = (cli ?? dependencyBackend) == "b3";
     if (b3) {
       Assert.NotEqual(0, run.ExitCode);
-      Assert.Contains("combines hide/reveal with a loop", run.Output);
+      Assert.Contains(OutsideTheFragmentReason, run.Output);
       Assert.Contains("Failed to build dependency", run.Output);
       Assert.Empty(Libraries(root, dependency));
     } else {
@@ -895,7 +993,7 @@ public class B3BackendTests {
     var run = await Run(["verify", "dfyconfig.toml", "--library", Path.Combine(middle.Path, "dfyconfig.toml"), .. Cli(cli)],
       root.Path);
     Assert.Equal(builds, run.ExitCode == 0);
-    Assert.Equal(!builds, run.Output.Contains("combines hide/reveal with a loop"));
+    Assert.Equal(!builds, run.Output.Contains(OutsideTheFragmentReason));
     Assert.Equal(builds ? 2 : 0, Libraries(root, middle, leaf).Length);
   }
 
@@ -1251,9 +1349,12 @@ public class B3BackendTests {
   [Fact]
   public async Task LogsUnsupportedAndUnavailableMetrics() {
     using var files = new ProjectFixture("""
-      method Hide() {
-        hide *;
-        while false {}
+      method Hide(n: nat) decreases * {
+        var k := n;
+        while true decreases * {
+          assert n >= 0;
+          if k == 7 { while k > 0 decreases * { k := k - 1; } }
+        }
       }
       """);
     files.WriteProject("b3", """log-format = ["json;LogFileName=status.json", "csv;LogFileName=status.csv", "trx;LogFileName=status.trx"]""");

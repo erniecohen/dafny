@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using DafnyB3;
 using DafnyB3.Backend;
 using Microsoft.Dafny;
@@ -201,7 +202,7 @@ public class B3LoweringTests {
   }
 
   private static B3LoweredObligation Lowering(Bpl.Program program, bool shareLambdaTemplates = true) {
-    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates);
+    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates, prune: false);
     Assert.Null(lowering.Unsupported);
     var lowered = lowering.Lower(0);
     Assert.Null(lowered.Unsupported);
@@ -440,23 +441,6 @@ public class B3LoweringTests {
     Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(vacuity)).Obligations.Select(o => o.Outcome));
   }
 
-  /// <summary>
-  /// A map over a type variable at real is not modeled (P7 M3 models the type variable itself, see
-  /// <see cref="CarrierCastsAtRealAndBitVectors"/>): the encoding reads that map in the carrier.
-  /// </summary>
-  [Theory]
-  [InlineData("[int]T", "[int]real", "the map type [int]T at T := real")]
-  [InlineData("[T]int", "[real]int", "the map type [T]int at T := real")]
-  [InlineData("[int][int]T", "[int][int]real", "the map type [int][int]T at T := real")]
-  public async Task ARealTypeVariableInAMapIsUnsupported(string parameter, string actual, string reason) {
-    var program = $"function F<T>(x: {parameter}): int;\n" +
-                  $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
-    Assert.Equal(VerificationOutcome.Verified, await Native(program));
-    var obligation = Assert.Single((await Verify(program)).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains(reason, obligation.Reason);
-  }
-
   [Fact]
   public void ARealLiteralWithSignedMantissaHasTheSameSignInB3() {
     const string text = "procedure Q(); implementation Q() { assert 1.2 == -1.2; }";
@@ -583,19 +567,6 @@ public class B3LoweringTests {
     Assert.Equal(new[] { Outcome.Proved, Outcome.Failed }, (await Verify(ground)).Obligations.Select(o => o.Outcome));
   }
 
-  /// <summary>A map over a type variable at a bitvector sort is not modeled, as at real.</summary>
-  [Theory]
-  [InlineData("[int]T", "[int]bv8", "the map type [int]T at T := bv8")]
-  [InlineData("[T]int", "[bv8]int", "the map type [T]int at T := bv8")]
-  public async Task ABitVectorTypeVariableInAMapIsUnsupported(string parameter, string actual, string reason) {
-    var program = $"function F<T>(x: {parameter}): int;\n" +
-                  $"procedure Q(x: {actual}); implementation Q(x: {actual}) {{ assert F(x) == F(x); }}";
-    Assert.Equal(VerificationOutcome.Verified, await Native(program));
-    var obligation = Assert.Single((await Verify(program)).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains(reason, obligation.Reason);
-  }
-
   [Fact]
   public async Task ABitVectorOfWidthZeroIsNotAnSmtSort() {
     const string program = "procedure Q(x: bv0); implementation Q(x: bv0) { assert x == x; }";
@@ -613,6 +584,52 @@ public class B3LoweringTests {
       implementation Q() { assert L(129bv8, 9bv8) == 3bv8 && R(129bv8, 9bv8) == 192bv8; }
       """;
     await Agree(program, VerificationOutcome.Verified);
+  }
+
+  private const string Bindings = """
+    function {:bvbuiltin "ext_rotate_left"} L(x: bv8, n: bv8): bv8;
+    function {:bvbuiltin "ext_rotate_right"} R(x: bv8, n: bv8): bv8;
+    function F(i: int): int;
+    var g: int;
+    procedure Q(x: bv8); modifies g;
+    implementation Q(x: bv8) { assert {0}; }
+    """;
+
+  /// <summary>
+  /// A rotation binds its operands, and the vendored B3 halts on a variable bound inside the right-hand side of a
+  /// binding (Incarnations.CreateForBoundVariables drops it). So nested rotations, a let in a let's right-hand side,
+  /// also under old, and a quantifier there lower with no binder in any right-hand side, and prove as natively
+  /// (positive controls).
+  /// </summary>
+  [Theory]
+  [InlineData("L(R(x, 3bv8), 3bv8) == x")]
+  [InlineData("L(L(L(x, 3bv8), 2bv8), 3bv8) == x")]
+  [InlineData("R(L(x, (var n := 3bv8; n)), (var m := (var k := 3bv8; k); m)) == x")]
+  [InlineData("(var a := (var b := x; L(b, 4bv8)); L(a, 4bv8)) == x")]
+  [InlineData("(var a := old((var b := g; b + 1)); a == old(g) + 1)")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p ==> F(0) > 0)")]
+  [InlineData("(var p := (var q := (forall i: int :: {F(i)} F(i) > i); q); p ==> F(0) > 0)")]
+  public async Task ABindingHoldsNoBinderInItsRightHandSide(string condition) {
+    var program = Bindings.Replace("{0}", condition);
+    var lowered = Lowered(program);
+    Assert.DoesNotContain(":= ((val ", lowered);
+    Assert.DoesNotContain(":= ((forall ", lowered);
+    await Agree(program, VerificationOutcome.Verified);
+  }
+
+  /// <summary>Negative controls for the bindings above, and a vacuity control after the nested rotations.</summary>
+  [Theory]
+  [InlineData("L(L(x, 3bv8), 3bv8) == x")]
+  [InlineData("(var a := (var b := x; L(b, 4bv8)); a) == x")]
+  [InlineData("(var a := old((var b := g; b + 1)); a == old(g))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p)")]
+  [InlineData("L(R(x, 3bv8), 3bv8) == x; assert false")]
+  public async Task ABindingWithoutABinderInItsRightHandSideStillFails(string condition) {
+    var program = Bindings.Replace("{0}", condition);
+    await Agree(program, VerificationOutcome.Failed);
+    if (condition.EndsWith("assert false")) {
+      Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(program)).Obligations.Select(o => o.Outcome));
+    }
   }
 
   [Theory]
@@ -880,18 +897,7 @@ public class B3LoweringTests {
     await Agree(Boxes.Replace("{0}", body), VerificationOutcome.Failed);
 
   /// <summary>Each instance is a function of its own, named by the function and the sorts of its type arguments.</summary>
-    /// <summary>
-  /// A map over a type variable at int or bool is not modeled: the encoding reads it in the carrier, while the
-  /// same map at the ground type reads ints. So AtLayer at int is outside the fragment.
-  /// </summary>
-  [Fact]
-  public async Task AMapOverATypeVariableAtIntIsUnsupported() {
-    var obligation = Assert.Single((await Verify(Boxes.Replace("{0}", "assert AtLayer(m, l) == m[l];"))).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains("the map type [LayerType]A at A := int", obligation.Reason);
-  }
-
-  [Fact]
+    [Fact]
   public void InstancesAreNamedBySort() {
     var lowered = Lowered(Boxes.Replace("{0}", "assert ($Unbox($Box(i)): int) == i && ($Unbox($Box(d)): DT) == d;"));
     // At int a value of T is in the encoding's carrier, cast from and to the program's ints.
@@ -1267,16 +1273,6 @@ public class B3LoweringTests {
   public async Task NothingBeyondTheCarrierCastsAtRealAndBitVectorsHolds(string body) =>
     await Agree(RealAndWordBoxes.Replace("{0}", body), VerificationOutcome.Failed);
 
-  /// <summary>A map over a type variable at bv8 is still outside the fragment, as at int: AtLayer at bv8.</summary>
-  [Fact]
-  public async Task AMapOverATypeVariableAtABitVectorIsUnsupported() {
-    var body = "assert AtLayer(mw, l) == mw[l];";
-    Assert.Equal(VerificationOutcome.Verified, await Native(RealAndWordBoxes.Replace("{0}", body)));
-    var obligation = Assert.Single((await Verify(RealAndWordBoxes.Replace("{0}", body))).Obligations);
-    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
-    Assert.Contains("the map type [LayerType]A at A := bv8", obligation.Reason);
-  }
-
   /// <summary>
   /// The review counterexamples of <see cref="AnInstanceAtIntOrBoolHasNoReverseCast"/>, at real and at bv8: a value
   /// of a type variable is never routed through the native sort, and a quantifier over a type variable ranges over
@@ -1323,6 +1319,108 @@ public class B3LoweringTests {
     Assert.DoesNotContain("G.int2U", lowered);
     Assert.DoesNotContain("G.bv16_2U", lowered);
     Assert.DoesNotContain("G.U2bv16", lowered);
+  }
+
+  // P7 M4 (https://github.com/erniecohen/dafny/issues/124): maps over a type variable at a native type, read and
+  // written through the map's carrier view, as the pinned arguments encoding reads and writes every map.
+
+  /// <summary>
+  /// Generic reads, writes and constant maps (Get, Put, Const, and Dafny's AtLayer), and a generic read of a nested map
+  /// (Corner), at int, bool, real and bv8 in index and result positions; maps at the ground types besides.
+  /// </summary>
+  private const string NativeMaps =
+    "type LayerType;\n" +
+    "function AtLayer<A>([LayerType]A, LayerType): A;\n" +
+    "axiom (forall<A> f: [LayerType]A, ly: LayerType :: { AtLayer(f, ly) } AtLayer(f, ly) == f[ly]);\n" +
+    "function Get<K, V>(m: [K]V, k: K): V { m[k] }\n" +
+    "function Put<K, V>(m: [K]V, k: K, v: V): [K]V { m[k := v] }\n" +
+    "function Const<K, V>(v: V): [K]V { (lambda k: K :: v) }\n" +
+    "function Corner<T>(m: [int][int]T): T { m[0][0] }\n" +
+    "function Probe<V>(m: [int]V, x: V): bool { m[0 := x][0] == x }\nfunction Junk<T>(): T;\n" +
+    "function AllProbe<V>(m: [int]V): bool { (forall x: V :: m[0 := x][0] == x) }\n" +
+    "function Upd<V>(m: [int]V, v: V): [int]V { (lambda k: int :: if k == 0 then v else m[k]) }\n" +
+    "procedure Q(i: int, j: int, b: bool, r: real, r2: real, w: bv8, w2: bv8, l: LayerType, mi: [LayerType]int,\n" +
+    "  mb: [int]bool, mr: [int]real, rk: [real]int, mw: [LayerType]bv8, wk: [bv8]int, nr: [int][int]real);\n" +
+    "implementation Q(i: int, j: int, b: bool, r: real, r2: real, w: bv8, w2: bv8, l: LayerType, mi: [LayerType]int,\n" +
+    "  mb: [int]bool, mr: [int]real, rk: [real]int, mw: [LayerType]bv8, wk: [bv8]int, nr: [int][int]real) { {0} }";
+
+  /// <summary>
+  /// Positive controls: a generic read is the ground read, a generic write is the ground write, a read over a write
+  /// through either at the same and at another index, a constant map, and a nested map, at each native type.
+  /// </summary>
+  [Theory]
+  [InlineData("assert AtLayer(mi, l) == mi[l] && AtLayer(mw, l) == mw[l];")]
+  [InlineData("assert Get(mr, i) == mr[i] && Get(rk, r) == rk[r] && Get(mb, i) == mb[i] && Get(wk, w) == wk[w];")]
+  [InlineData("assert Get(Put(mr, i, r), i) == r && Put(mr, i, r)[i] == r && Put(wk, w, j)[w] == j;")]
+  [InlineData("assert Get(mr[i := r], i) == r && Get(mw[l := w], l) == w && Get(mb[i := b], i) == b;")]
+  [InlineData("assume i != j; assert Get(Put(mr, i, r), j) == mr[j] && Put(mb, i, b)[j] == mb[j];")]
+  [InlineData("assume w != w2; assert Put(wk, w, j)[w2] == wk[w2] && Get(wk[w := j], w2) == wk[w2];")]
+  [InlineData("assert Put(mr, i, r) == mr[i := r] && Put(mi, l, j) == mi[l := j] && Put(rk, r, i) == rk[r := i];")]
+  [InlineData("assert Corner(nr) == nr[0][0] && Corner(nr[0 := mr]) == mr[0];")]
+  [InlineData("assert Probe(mr, r) && Probe(mb, b);")]
+  [InlineData("assert Probe(mr, Junk());")]
+  public async Task MapsAtNativeTypeVariables(string body) =>
+    await Agree(NativeMaps.Replace("{0}", body), VerificationOutcome.Verified);
+
+  /// <summary>
+  /// A lambda in an instance, with its map at a native type variable, is read through the carrier view. Native Boogie
+  /// lifts a lambda in the body of a polymorphic function without the function's type parameters: the type in its
+  /// axiom is a fresh constant, so the axiom does not apply at the instance and native proves none of these. B3
+  /// lowers the lambda at the instance's types (see "Lambdas" in docs/dev/b3/backend.md), as it already did at a
+  /// nominal type, and proves each; a wrong value is reported by both.
+  /// </summary>
+  [Theory]
+  [InlineData("assert Const(r)[i] == r;")]
+  [InlineData("assert Get(Const(w), i) == w && (Const(b): [real]bool)[r] == b;")]
+  [InlineData("assert Upd(mr, r)[0] == r && Upd(mr, r)[1] == mr[1] && Get(Upd(mr, r), 0) == r;")]
+  public async Task ALambdaAtANativeTypeVariableReadsTheCarrierView(string body) {
+    var program = NativeMaps.Replace("{0}", body);
+    Assert.Equal(VerificationOutcome.Failed, await Native(program));
+    Assert.Equal(VerificationOutcome.Verified, (await Verify(program)).Outcome);
+    await Agree(NativeMaps.Replace("{0}", body.Replace("== r", "== r2").Replace("== w", "== w2").Replace("== b", "== !b")),
+      VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// Negative controls: a wrong value, a wrong index and another index through a type-variable position; a write of the
+  /// value already there is not the same map; a value of the carrier that need not be canonical, bound by a
+  /// quantifier over the type variable at a native type, is not read back as written, since R0 of the view is guarded, as in the encoding, by the
+  /// value being canonical; and a vacuity control with the view, both definitions and the casts of
+  /// every native type instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert Get(Put(mr, i, r), i) == r2;")]
+  [InlineData("assert Get(Put(mr, i, r), j) == mr[j];")]
+  [InlineData("assert Put(wk, w, j)[w2] == j;")]
+  [InlineData("assume w != w2; assert AtLayer(mw[l := w], l) == w2;")]
+  [InlineData("assert Const(r)[i] == r2;")]
+  [InlineData("assert Corner(nr) == nr[0][1];")]
+  [InlineData("assert Put(mr, i, mr[i]) == mr;")]
+  [InlineData("assert AllProbe(mr);")]
+  [InlineData("assert AllProbe(mb);")]
+  [InlineData("assume Get(Put(mr, i, r), i) == r && AtLayer(mi, l) == mi[l] && Put(mw, l, w)[l] == w && " +
+              "Const(b)[i] == b && Get(rk[r := j], r) == j && Corner(nr) == nr[0][0]; assert false;")]
+  public async Task NothingBeyondTheMapsAtNativeTypeVariablesHolds(string body) =>
+    await Agree(NativeMaps.Replace("{0}", body), VerificationOutcome.Failed);
+
+  /// <summary>
+  /// A map sort read at a native type variable has a carrier view, with its R0 guarded by the value being canonical,
+  /// one R1, and the definitions of the map's own select and store by the view; a map read only at its ground types
+  /// has none.
+  /// </summary>
+  [Fact]
+  public void AMapAtANativeTypeVariableHasACarrierView() {
+    var lowered = Lowered(NativeMaps.Replace("{0}", "assert Get(mr, i) == mr[i];"));
+    Assert.Matches(@"function (G\.selectU\d+)\(G\.p0: (G\.map\d+), G\.p1: G\.U\): G\.U", lowered);
+    var view = Regex.Match(lowered, @"function G\.selectU(\d+)\(").Groups[1].Value;
+    Assert.Contains($"function G.storeU{view}(G.p0: G.map{view}, G.p1: G.U, G.p2: G.U): G.map{view}", lowered);
+    // R0, guarded at the native result, and R1.
+    Assert.Matches($@"\(\(G\.real2U\(G\.U2real\((G\.q\d+)\)\) == \1\) ==> \(G\.selectU{view}\(G\.storeU{view}\(", lowered);
+    Assert.Matches($@"G\.q\d+ == G\.q\d+ \|\| G\.selectU{view}\(G\.storeU{view}\(", lowered);
+    // The definitions of the ground select and store.
+    Assert.Matches($@"\(G\.select{view}\((G\.q\d+), (G\.q\d+)\) == G\.U2real\(G\.selectU{view}\(\1, G\.int2U\(\2\)\)\)\)", lowered);
+    Assert.Matches($@"== G\.storeU{view}\((G\.q\d+), G\.int2U\((G\.q\d+)\), G\.real2U\((G\.q\d+)\)\)\)\)", lowered);
+    Assert.DoesNotContain("G.selectU", Lowered(NativeMaps.Replace("{0}", "assert mr[i] == mr[i];")));
   }
 
   // P5 (https://github.com/erniecohen/dafny/issues/122): global state, old, calls by their contracts, where clauses.
@@ -1402,6 +1500,32 @@ public class B3LoweringTests {
     await Agree(late, VerificationOutcome.Failed);
     Assert.Equal([Outcome.Failed, Outcome.Proved], (await Verify(late)).Obligations.Select(o => o.Outcome));
     await Agree(StateProgram("call P(); if (*) { call P(); return; } call P();", twice), VerificationOutcome.Verified);
+  }
+
+  /// <summary>
+  /// A postcondition that fails where control falls off the end is reported at the return that Boogie's structured
+  /// translation synthesizes for that path, as natively: after a last loop, the loop; after a break out of a last
+  /// loop, the break; after a last if without an else, the if; after an empty last if whose else is infeasible, the
+  /// then branch's closing brace; and after a last simple block, the closing brace, also after a loop that is not last.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0;\n  while (x < 3) invariant x <= 3; { x := x + 1; }", 4)]
+  [InlineData("x := 0;\n  while (true) {\n    if (x >= 3) {\n      break;\n    }\n    x := x + 1;\n  }", 6)]
+  [InlineData("x := 0;\n  if (x > 7) { x := 5; return; }", 4)]
+  [InlineData("x := 0;\n  if (x > 7) { x := 5; return; } else { x := 1; }", 4)]
+  [InlineData("x := 0;\n  if (x < 7) { }", 4)]
+  [InlineData("x := 0;\n  while (x < 3) invariant x <= 3; { x := x + 1; }\n  x := x + 1;", 6)]
+  [InlineData("x := 0;", 4)]
+  public async Task AFallOffPostconditionIsReportedAtTheNativeReturn(string body, int line) {
+    var program = "procedure Q() returns (x: int); ensures x == 5;\nimplementation Q() returns (x: int) {\n  " +
+                  body + "\n}";
+    var native = new ConcurrentBag<(int Line, int Column)>();
+    Assert.Equal(VerificationOutcome.Failed, await Native(program, error => native.Add((error.Tok.line, error.Tok.col))));
+    var failure = Assert.Single((await Verify(program)).Obligations, o => o.Outcome != Outcome.Proved);
+    Assert.Equal(Outcome.Failed, failure.Outcome);
+    Assert.Equal(B3ObligationKind.Postcondition, failure.Obligation.Kind);
+    Assert.Equal(line, failure.Obligation.Token.line);
+    Assert.Equal([(failure.Obligation.Token.line, failure.Obligation.Token.col)], native.ToArray());
   }
 
   /// <summary>
@@ -1533,6 +1657,57 @@ public class B3LoweringTests {
     await Agree("var g: int; procedure Q(); free ensures g > 0; ensures g > 0; implementation Q() { }", VerificationOutcome.Failed);
     await Agree("var g: int; procedure Q(); free ensures {:always_assume} g > 0; ensures g > 0; implementation Q() { }",
       VerificationOutcome.Verified);
+  }
+
+  /// <summary>
+  /// Acceptance of P5 (the audit of https://github.com/erniecohen/dafny/issues/122): free and checked clauses keep
+  /// their source order. At a return and at a call Boogie walks the clauses in order, checking each checked one and
+  /// assuming each always-assumed free one (DesugarReturns.InjectPostConditions, CallCmd.ComputeDesugaring), so a
+  /// free clause written after a checked one is not a hypothesis of that check. The implementation's own free
+  /// requires is assumed on entry, and gives no more than it says. Each pair is a good and a bad program.
+  /// </summary>
+  [Theory]
+  [InlineData("procedure Q(); ensures g > 0; free ensures {:always_assume} g > 0; implementation Q() { }",
+    VerificationOutcome.Failed)]
+  [InlineData("procedure Q(); free ensures {:always_assume} g > 0; ensures g > 0; implementation Q() { }",
+    VerificationOutcome.Verified)]
+  [InlineData("procedure P(); requires g > 0; free requires {:always_assume} g > 0;\n" +
+              "procedure Q(); implementation Q() { call P(); }", VerificationOutcome.Failed)]
+  [InlineData("procedure P(); free requires {:always_assume} g > 0; requires g > 0;\n" +
+              "procedure Q(); implementation Q() { call P(); }", VerificationOutcome.Verified)]
+  [InlineData("procedure Q(); free requires g > 0; implementation Q() { assert g > 0; }", VerificationOutcome.Verified)]
+  [InlineData("procedure Q(); free requires g > 0; implementation Q() { assert g > 1; }", VerificationOutcome.Failed)]
+  public async Task FreeAndCheckedClausesKeepTheirOrder(string program, VerificationOutcome expected) =>
+    await Agree("var g: int;\n" + program, expected);
+
+  /// <summary>
+  /// Acceptance of P5: a simultaneous assignment evaluates every right-hand side before it assigns any target, for
+  /// globals and locals alike. The bad programs verify under a lowering that assigns one target at a time.
+  /// </summary>
+  [Theory]
+  [InlineData("g := 1; h := 2; g, h := h, g; assert g == 2 && h == 1;", VerificationOutcome.Verified)]
+  [InlineData("g := 1; h := 2; g, h := h, g; assert g == h;", VerificationOutcome.Failed)]
+  [InlineData("x := 1; g := 2; x, g := g, x; assert x == 2 && g == 1;", VerificationOutcome.Verified)]
+  [InlineData("x := 1; g := 2; x, g := g, x; assert x == g;", VerificationOutcome.Failed)]
+  public async Task ASimultaneousAssignmentReadsEveryValueFirst(string body, VerificationOutcome expected) =>
+    await Agree(StateProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P5: an earlier failure stays in the aggregate when a later site learns its condition, also when
+  /// the earlier site is a call's requires or a loop invariant on entry. In each, the last obligation listed is a
+  /// check of the failing condition, proved only because the earlier site is assumed after it.
+  /// </summary>
+  [Fact]
+  public async Task AnEarlierFailureOfAnySiteKindStaysInTheAggregate() {
+    var precondition = "var g: int; procedure P(); requires g > 0;\n" +
+                       "procedure Q(); modifies g; implementation Q() { call P(); assert g > 0; }";
+    await Agree(precondition, VerificationOutcome.Failed);
+    Assert.Equal([Outcome.Failed, Outcome.Proved], (await Verify(precondition)).Obligations.Select(o => o.Outcome));
+    var invariant = LoopProgram("x := 1; while (*) invariant x == 0; { } assert x == 0;");
+    await Agree(invariant, VerificationOutcome.Failed);
+    var outcomes = (await Verify(invariant)).Obligations.Select(o => o.Outcome).ToList();
+    Assert.Equal(Outcome.Failed, outcomes[0]);
+    Assert.All(outcomes.Skip(1), outcome => Assert.Equal(Outcome.Proved, outcome));
   }
 
   /// <summary>
@@ -1758,6 +1933,85 @@ public class B3LoweringTests {
     Assert.DoesNotContain("7", empty);
   }
 
+  /// <summary>
+  /// Acceptance of P6 (the audit of https://github.com/erniecohen/dafny/issues/123): nondeterministic and guarded
+  /// branches never drop a failing path. Each bad program fails on one arm only: the then arm, the else arm, the last
+  /// arm of an else-if chain, a nested arm, the arm of a guarded if the guard selects, one label of a two-label goto,
+  /// and a postcondition at the end that only one arm breaks. The good programs hold on every arm.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0; if (*) { x := 1; } else { } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { } else { x := 1; } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { } else { assert x == 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { x := 1; } else if (*) { x := 2; } else { x := 3; } assert x != 3;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { x := 1; } else if (*) { x := 2; } else { x := 3; } assert x != 2;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { if (*) { } else { x := 1; } } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (x == 0) { x := 1; } else { } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; goto A, B; A: x := 1; goto C; B: x := 2; C: assert x == 2;", VerificationOutcome.Failed)]
+  [InlineData("if (*) { r := 0 - 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { x := 1; } else if (*) { x := 2; } else { x := 3; } assert 1 <= x && x <= 3;",
+    VerificationOutcome.Verified)]
+  [InlineData("x := 0; if (*) { if (*) { x := 1; } else { x := 1; } } else { x := 1; } assert x == 1;", VerificationOutcome.Verified)]
+  [InlineData("x := 0; if (x == 0) { x := 1; } else { assert false; } assert x == 1;", VerificationOutcome.Verified)]
+  [InlineData("if (*) { r := 1; } else { r := 2; }", VerificationOutcome.Verified)]
+  public async Task NoBranchDropsAFailingPath(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P6: rarely reached assertions. Each bad program fails only on a path that a single guard value
+  /// selects: one iteration of a loop of a thousand, the end of a loop of a thousand, three nested arms, and one label
+  /// of a goto followed by a guard. The good programs hold there.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0; while (x < 1000) invariant 0 <= x && x <= 1000; { if (x == 999) { assert x != 999; } x := x + 1; }",
+    VerificationOutcome.Failed)]
+  [InlineData("x := 0; while (x < 1000) invariant 0 <= x && x <= 1000; { x := x + 1; } if (x == 1000) { assert x == 999; }",
+    VerificationOutcome.Failed)]
+  [InlineData("x := 0; y := 0; if (*) { x := 1; if (*) { y := 1; if (x == y) { assert x == 2; } } }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; goto A, B; A: x := 1; goto C; B: x := 2; C: if (x == 2) { assert x == 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; while (x < 1000) invariant 0 <= x && x <= 1000; { if (x == 999) { assert x + 1 == 1000; } x := x + 1; }",
+    VerificationOutcome.Verified)]
+  [InlineData("x := 0; y := 0; if (*) { x := 1; if (*) { y := 1; if (x == y) { assert x == 1; } } }", VerificationOutcome.Verified)]
+  public async Task ARarelyReachedAssertionIsChecked(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P6: a free invariant follows the documented source schedule. It is assumed at the head only: not
+  /// before the loop, so neither an earlier assertion nor the entry check of a checked invariant learns it; not at the
+  /// back edge, so the maintenance check of a checked invariant does not learn it there; and not inside the body after
+  /// an assignment. At the head it is a hypothesis of the maintenance check and of what follows the loop. And a loop
+  /// that assigns a global directly havocs it at the head, where the global's where clause is assumed.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 1; while (*) free invariant x == 0; invariant x == 0; { }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; while (*) free invariant x == 0; invariant x == 0; { x := x + 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 5; assert x == 0; while (*) free invariant x == 0; { x := 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 5; while (*) free invariant x >= 0; { x := 0 - 1; assert x >= 0; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; y := 0; while (*) free invariant y == 0; invariant x == 0; { x := y; y := y; }", VerificationOutcome.Verified)]
+  [InlineData("x := 5; while (*) free invariant x >= 0; { x := 0 - 1; } assert x >= 0;", VerificationOutcome.Verified)]
+  [InlineData("w := 0; while (*) { assert w == 0; w := 1; }", VerificationOutcome.Failed)]
+  [InlineData("w := 0; while (*) { w := w + 1; } assert w >= 1;", VerificationOutcome.Failed)]
+  [InlineData("w := 0; while (*) { w := w + 1; } assert w >= 0;", VerificationOutcome.Verified)]
+  public async Task AFreeInvariantIsAssumedAtTheHeadOnly(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P5 and P6: the postcondition is checked on every normal return, also at the end of the body when
+  /// control reaches it through a goto to a label there (also when only the jump reaches it), or by leaving a loop
+  /// through a break (also a loop whose guard is the literal true, which only a break leaves).
+  /// </summary>
+  [Theory]
+  [InlineData("if (*) { r := 0 - 1; goto A; } r := 1; A: assume true;", VerificationOutcome.Failed)]
+  [InlineData("if (*) { r := 2; goto A; } r := 1; A: assume true;", VerificationOutcome.Verified)]
+  [InlineData("if (*) { r := 0 - 1; goto A; } return; A: assume true;", VerificationOutcome.Failed)]
+  [InlineData("if (*) { r := 2; goto A; } return; A: assume true;", VerificationOutcome.Verified)]
+  [InlineData("while (*) { if (*) { r := 0 - 1; break; } }", VerificationOutcome.Failed)]
+  [InlineData("while (*) { if (*) { r := 3; break; } }", VerificationOutcome.Verified)]
+  [InlineData("while (true) { if (*) { r := 0 - 1; break; } }", VerificationOutcome.Failed)]
+  [InlineData("while (true) { if (*) { r := 3; break; } }", VerificationOutcome.Verified)]
+  public async Task APostconditionIsCheckedAtTheEndReachedByAJump(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
+
   // Gotos (P6 M2). Dafny translates break, continue and a break out of a labeled block to a goto forward to a label of
   // an enclosing statement list (after_N, continue_N). Boogie's blocks jump to the block of the label, and its loop
   // cutting computes back edges and natural loops on that graph, so a continue reaches the loop's back edge, and a
@@ -1893,6 +2147,68 @@ public class B3LoweringTests {
     await CheckVisibility(VisibilityDefinitions + "\nprocedure P() { " + body + " }", proved);
   }
 
+  /// <summary>
+  /// Joins of paths whose visibility differs (P8 M2), at the end of an if, at the label a goto jumps to and after a
+  /// loop, and loops, whose head the pinned analysis reaches only from before the loop once the back edge is cut. Each
+  /// obligation is proved (+) or not (-), under B3 and as a native isolated assertion. A check after a join sees what
+  /// every incoming path reveals: a definition revealed on all of them is used, one hidden on any of them is not, even
+  /// where the pinned analysis merges by a union and proves the check natively. B3 never proves what native Boogie
+  /// fails. Each case ends with a reachable false assertion after the join, which must fail.
+  /// </summary>
+  [Theory]
+  // If: revealed on both branches; g is revealed on one only.
+  [InlineData("hide *; if (*) { reveal f; } else { reveal f; reveal g; } assert f(0) == 42; assert g(0) == 72; assert false;",
+    "+--", "++-")]
+  [InlineData("hide *; if (*) { reveal f; } assert f(0) == 42; assert false;", "--", "+-")]
+  [InlineData("reveal *; if (*) { hide f; } else { hide g; } assert f(0) == 42; assert g(0) == 72; assert false;",
+    "---", "++-")]
+  [InlineData("hide *; if (*) { reveal f; } else { hide *; reveal f; reveal g; } assert f(0) == 42; assert g(0) == 72; assert false;",
+    "+--", "++-")]
+  // One branch reveals by default, the other hides by default.
+  [InlineData("if (*) { } else { hide *; reveal g; } assert f(0) == 42; assert g(0) == 72; assert false;", "-+-", "++-")]
+  [InlineData("if (*) { hide *; reveal g; } else { } assert f(0) == 42; assert g(0) == 72; assert false;", "-+-", "++-")]
+  // Below the top of the stack: a pop after the join exposes the meet of the saved states.
+  [InlineData("hide *; if (*) { reveal f; push; hide f; } else { push; } pop; assert f(0) == 42; assert false;", "--", "+-")]
+  [InlineData("hide *; push; if (*) { reveal f; } else { reveal f; } assert f(0) == 42; pop; assert f(1) == 42; assert false;",
+    "+--", "+--")]
+  // Goto: the label is entered by falling through and by the jump.
+  [InlineData("hide *; if (*) { reveal f; goto L; } reveal f; L: assert f(0) == 42; assert false;", "+-", "+-")]
+  [InlineData("hide *; if (*) { goto L; } reveal f; L: assert f(0) == 42; assert false;", "--", "+-")]
+  [InlineData("hide *; if (*) { reveal f; goto L; } assert f(0) == 42; L: assert false;", "--", "--")]
+  [InlineData("hide *; if (*) { reveal f; goto L; } L: assert f(0) == 42; assert false;", "--", "+-")]
+  // Loops: the body and the exit under the negated guard start from the state on entry.
+  [InlineData("hide *; reveal f; while (*) { assert f(0) == 42; } assert f(1) == 42; assert false;", "++-", "++-")]
+  [InlineData("hide *; reveal f; while (*) { hide f; } assert f(1) == 42; assert false;", "+-", "+-")]
+  [InlineData("hide *; while (*) { reveal f; } assert f(1) == 42; assert false;", "--", "--")]
+  [InlineData("var x: int; hide *; reveal f; x := 0; while (*) invariant f(x) == 42; { hide f; x := x + 1; } assert false;", "+--", "+--")]
+  [InlineData("var x: int; hide *; reveal f; x := 0; while (*) invariant f(x) == 42; { hide f; reveal f; x := x + 1; } assert false;", "++-", "++-")]
+  [InlineData("hide *; while (*) { if (*) { reveal f; } assert f(0) == 42; } assert false;", "--", "+-")]
+  // A break joins the exit with what held at the break.
+  [InlineData("hide *; reveal f; while (*) { if (*) { hide f; break; } } assert f(1) == 42; assert false;", "--", "+-")]
+  [InlineData("hide *; reveal f; while (*) { if (*) { reveal g; break; } } assert f(1) == 42; assert g(1) == 72; assert false;",
+    "+--", "++-")]
+  [InlineData("hide *; while (true) { if (*) { reveal f; break; } else { reveal f; reveal g; break; } } assert f(1) == 42; assert g(1) == 72; assert false;",
+    "+--", "++-")]
+  [InlineData("hide *; while (*) { push; reveal f; assert f(0) == 42; pop; } assert f(1) == 42; assert false;", "+--", "+--")]
+  public async Task VisibilityJoins(string body, string proved, string nativeProved) {
+    await CheckVisibility(VisibilityDefinitions + "\nprocedure P() { " + body + " }",
+      proved.Select(c => c == '+').ToArray(), nativeProved.Select(c => c == '+').ToArray());
+  }
+
+  /// <summary>
+  /// The roots of a check after a join come from the paths that reach it: a symbol mentioned only in a loop body that
+  /// every path leaves at the back edge, or only on a branch that returns, does not reach a hidden definition.
+  /// </summary>
+  [Theory]
+  [InlineData("hide f; while (*) { assume g() > 0; } assert f() == 42; assert false;", "--")]
+  [InlineData("hide f; while (*) { if (*) { assume g() > 0; break; } } assert f() == 42; assert false;", "+-")]
+  [InlineData("hide f; if (*) { assume g() > 0; goto L; } L: assert f() == 42; assert false;", "+-")]
+  [InlineData("hide f; if (*) { goto L; } assume g() > 0; L: assert f() == 42; assert false;", "+-")]
+  public async Task VisibilityJoinRoots(string body, string proved) {
+    const string declarations = "function f(): int; function g(): int uses { hideable axiom f() == 42; }";
+    await CheckVisibility(declarations + "\nprocedure P() { " + body + " }", proved.Select(c => c == '+').ToArray());
+  }
+
   [Theory]
   [InlineData("function f(x: int): int; hideable axiom (forall x: int :: { f(x) } f(x) == 42);",
     "hide *; assert f(0) == 42;", false)]
@@ -1929,21 +2245,61 @@ public class B3LoweringTests {
   }
 
   [Theory]
-  [InlineData("hide *; if (*) { reveal f; } assert f(0) == 42;", "joins branches", VerificationOutcome.Verified)]
-  [InlineData("hide *; if (*) { reveal f; push; hide f; } else { push; } pop; assert f(0) == 42;", "joins branches",
-    VerificationOutcome.Verified)]
-  [InlineData("hide *; if (*) { push; } assert f(0) == 42;", "joins branches", null)]
-  [InlineData("hide *; pop; assert f(0) == 42;", "pops the root", null)]
-  [InlineData("hide *; while (*) { } assert f(0) == 42;", "with a loop", VerificationOutcome.Failed)]
-  [InlineData("hide *; goto L; L: assert f(0) == 42;", "with goto", VerificationOutcome.Failed)]
-  public async Task VisibilityUnsupported(string body, string reason, VerificationOutcome? native) {
+  [InlineData("hide *; if (*) { push; } assert f(0) == 42;", false)]
+  [InlineData("hide *; if (*) { goto L; } push; L: assert f(0) == 42;", false)]
+  [InlineData("if (*) { push; } assert f(0) == 42;", false)]
+  [InlineData("hide *; pop; assert f(0) == 42;", true)]
+  [InlineData("pop; assert f(0) == 42;", true)]
+  public async Task VisibilityUnsupported(string body, bool popsRoot) {
     var text = VisibilityDefinitions + "\nprocedure P() { " + body + " }";
-    // Mismatched stack heights and popping the root violate the pruner's input discipline.
-    if (native.HasValue) {
-      Assert.Equal(native.Value, await Native(text, "/prune:1", "/vcsSplitOnEveryAssert"));
+    var options = new Bpl.CommandLineOptions(TextWriter.Null, new Bpl.ConsolePrinter()) { Prune = true };
+    Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Wildcard(program);
+    Assert.Equal(0, program.Resolve(options));
+    Assert.Equal(0, program.Typecheck(options));
+    program.DeclarationDependencies = Bpl.Pruner.ComputeDeclarationDependencies(options, program);
+    var blocks = Assert.Single(program.Implementations).Blocks;
+    if (popsRoot) {
+      var error = Assert.Throws<Exception>(() => Bpl.Pruner.GetLiveDeclarations(options, program, blocks));
+      Assert.Equal("Unbalanced use of push and pop commands", error.Message);
+    } else {
+      Assert.Throws<InvalidOperationException>(() => Bpl.Pruner.GetLiveDeclarations(options, program, blocks));
     }
-    var result = await Verify(text, true);
-    Assert.Contains(reason, result.Unsupported);
+    var result = await Verify(text, true, prune: true);
+    Assert.Contains(popsRoot ? "pops the root" : "different hide/reveal scope depths", result.Unsupported);
+  }
+
+  /// <summary>
+  /// Without infeasible-edge pruning the pinned pruner keeps the edge out of a literal false arm, so it fails on
+  /// the join of unequal depths. B3 keeps that arm too, and the result is unsupported, not verified.
+  /// </summary>
+  [Fact]
+  public async Task VisibilityScopesTrackedWithoutInfeasibleEdgePruning() {
+    var text = VisibilityDefinitions + "\nprocedure P() { if (false) { push; } assert f(0) == 42; }";
+    var result = await Verify(text, true, prune: true, pruneInfeasibleEdges: false);
+    Assert.Contains("different hide/reveal scope depths", result.Unsupported);
+  }
+
+  [Fact]
+  public async Task VisibilityUnsupportedAtUnequalDepthLoopExit() {
+    var program = VisibilityDefinitions + """
+      procedure P() {
+        hide *;
+        while (*) {
+          if (*) { push; break; }
+        }
+        assert f(0) == 42;
+      }
+      """;
+    Assert.Contains("different hide/reveal scope depths", (await Verify(program, true, prune: true)).Unsupported);
+  }
+
+  [Theory]
+  [InlineData("push; assert f(0) == 42; pop; assert f(1) == 42; assert false;")]
+  [InlineData("if (*) { push; } else { push; } pop; assert f(0) == 42; assert f(1) == 42; assert false;")]
+  [InlineData("if (false) { push; } assert f(0) == 42; assert f(1) == 42; assert false;")]
+  public async Task VisibilityBalancedWithoutHideOrReveal(string body) {
+    await CheckVisibility(VisibilityDefinitions + "\nprocedure P() { " + body + " }", [true, true, false]);
   }
 
   [Fact]
@@ -1967,14 +2323,14 @@ public class B3LoweringTests {
     Assert.Equal(VerificationOutcome.Verified,
       await Native(text, "/prune:1", "/noPruneInfeasibleEdges", "/vcsSplitOnEveryAssert"));
     Assert.Contains("infeasible-edge pruning disabled",
-      (await Verify(text, true, pruneInfeasibleEdges: false)).Unsupported);
+      (await Verify(text, true, prune: true, pruneInfeasibleEdges: false)).Unsupported);
   }
 
   [Fact]
   public async Task VisibilityUnknownHiddenAttributeIsExplicit() {
     const string text = "function {:hidden} f(x: int): int { x }\nprocedure P() { assert f(0) == 0; }";
     Assert.Equal(VerificationOutcome.Verified, await Native(text));
-    var obstacle = Assert.Single((await Verify(text)).Obligations);
+    var obstacle = Assert.Single((await Verify(text, prune: true)).Obligations);
     Assert.Equal(Outcome.Unsupported, obstacle.Outcome);
     Assert.Contains("{:hidden}", obstacle.Reason);
   }
@@ -1988,7 +2344,7 @@ public class B3LoweringTests {
       procedure P() { assert f(0) == 0; }
       """;
     Assert.Equal(VerificationOutcome.Verified, await Native(text));
-    Assert.Equal(Outcome.Failed, Assert.Single((await Verify(text)).Obligations).Outcome);
+    Assert.Equal(Outcome.Failed, Assert.Single((await Verify(text, prune: true)).Obligations).Outcome);
   }
 
   [Fact]
@@ -1997,20 +2353,28 @@ public class B3LoweringTests {
     var restricted = declaration + "\nprocedure P() { if (*) { assert f() == 42; return; } hide *; assert f() == 42; }";
     var permissive = declaration + "\nprocedure P() { hide *; reveal f; assert f() == 42; }";
     await Task.WhenAll(CheckVisibility(restricted, [true, false]), CheckVisibility(permissive, [true]));
-    Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(restricted)).Obligations.Select(o => o.Outcome));
+    Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(restricted, prune: true)).Obligations.Select(o => o.Outcome));
   }
 
-  private static async Task CheckVisibility(string text, bool[] proved) {
-    var expected = proved.All(value => value) ? VerificationOutcome.Verified : VerificationOutcome.Failed;
+  /// <summary>
+  /// B3 proves exactly the obligations in <paramref name="proved"/>, and native Boogie, each assertion isolated, fails
+  /// exactly at the others of <paramref name="nativeProved"/> (by default the same). B3 never proves one native fails.
+  /// </summary>
+  private static async Task CheckVisibility(string text, bool[] proved, bool[]? nativeProved = null) {
+    nativeProved ??= proved;
+    Assert.Equal(proved.Length, nativeProved.Length);
+    Assert.All(proved.Zip(nativeProved), pair => Assert.True(!pair.First || pair.Second));
+    var expected = nativeProved.All(value => value) ? VerificationOutcome.Verified : VerificationOutcome.Failed;
     var nativeFailures = new ConcurrentBag<(int Line, int Column)>();
     Assert.Equal(expected, await Native(text, error => nativeFailures.Add((error.Tok.line, error.Tok.col)),
       "/prune:1", "/vcsSplitOnEveryAssert"));
-    var result = await Verify(text);
+    var result = await Verify(text, prune: true);
     Assert.Equal(proved, result.Obligations.Select(obligation => obligation.Outcome == Outcome.Proved));
     Assert.All(result.Obligations, obligation =>
       Assert.Contains(obligation.Outcome, new[] { Outcome.Proved, Outcome.Failed, Outcome.Unknown }));
-    Assert.Equal(result.Obligations.Where(o => o.Outcome != Outcome.Proved)
-      .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray(), nativeFailures.Order().ToArray());
+    Assert.Equal(result.Obligations.Where((_, index) => !nativeProved[index])
+        .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray(),
+      nativeFailures.Order().ToArray());
   }
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
@@ -2052,8 +2416,9 @@ public class B3LoweringTests {
     };
   }
 
+  // Match Native's raw Boogie default. Tests of declaration visibility enable pruning explicitly.
   private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false,
-    bool freeVarLambdaLifting = false, bool prune = true, bool pruneInfeasibleEdges = true) {
+    bool freeVarLambdaLifting = false, bool prune = false, bool pruneInfeasibleEdges = true) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) {
       FreeVarLambdaLifting = freeVarLambdaLifting,
       Prune = prune,

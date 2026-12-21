@@ -42,7 +42,7 @@ internal static class B3BitVectors {
     RegexOptions.CultureInvariant);
 
   public static string? LowerBuiltin(Function function, QKeyValue attribute, NAryExpr application,
-    IReadOnlyList<string?> arguments, Func<Type?, string?> actualSort, Func<string> fresh, out string reason) {
+    IReadOnlyList<string?> arguments, Func<Type?, string?> actualSort, Func<string, string, string> bind, out string reason) {
     reason = $"the function {function.Name} has a malformed or unsupported bitvector builtin";
     if (function.TypeParameters.Count != 0 || function.Body != null ||
         attribute.Params is not [string builtin] || B3Attributes.Rejection(function.Attributes, attribute) != null ||
@@ -78,7 +78,7 @@ internal static class B3BitVectors {
           reason = $"the solver-specific builtin {builtin} is unsupported at non-power-of-two width {resultWidth}";
           return null;
         }
-        return Rotate(builtin == "ext_rotate_left", resultWidth, arguments[0]!, arguments[1]!, fresh);
+        return Rotate(builtin == "ext_rotate_left", resultWidth, arguments[0]!, arguments[1]!, bind);
     }
 
     var indexed = Indexed.Match(builtin);
@@ -101,15 +101,14 @@ internal static class B3BitVectors {
 
   private static bool EqualWidths(int[] widths) => widths is [> 0, _] && widths[0] == widths[1];
 
-  private static string Rotate(bool left, int width, string value, string count, Func<string> fresh) {
-    var word = fresh();
-    var reduced = fresh();
+  /// <summary><paramref name="bind"/> names a value of a sort, so that each operand occurs once in the lowered term.</summary>
+  private static string Rotate(bool left, int width, string value, string count, Func<string, string, string> bind) {
     var bits = FormattableString.Invariant($"@bv_literal[{width}, {width}]()");
     var first = left ? "bvshl" : "bvlshr";
     var second = left ? "bvlshr" : "bvshl";
+    var word = bind(Sort(width), value);
     // The reduced count and its complement are representable at every positive width.
-    return $"(val {word}: {Sort(width)} := ({value}) " +
-           $"(val {reduced}: {Sort(width)} := (@bvurem({count}, {bits})) " +
-           $"@bvor(@{first}({word}, {reduced}), @{second}({word}, @bvsub({bits}, {reduced})))))";
+    var reduced = bind(Sort(width), $"@bvurem({count}, {bits})");
+    return $"@bvor(@{first}({word}, {reduced}), @{second}({word}, @bvsub({bits}, {reduced})))";
   }
 }

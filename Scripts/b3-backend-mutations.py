@@ -34,7 +34,7 @@ M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
   ('early-return-skips-ensures', L, '          Return(returnCmd);\n          Line("return");', '          Line("return");'),
-  ('fall-off-skips-ensures', L, '        Return(owner.fallOffReturn);', ''),
+  ('fall-off-skips-ensures', L, '        Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));', ''),
   ('free-ensures-checked', L, '        if (!ensures.Free) {\n          Site(B3ObligationKind.Postcondition',
    '        if (true) {\n          Site(B3ObligationKind.Postcondition'),
   ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }', ''),
@@ -46,7 +46,7 @@ M = [
   ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
    'if (value != null) { Line($"{target} := {value}"); }'),
   ('guard-dropped', L, 'Line(guard == null ? "choose {" : $"if {guard} {{");', 'Line("choose {");'),
-  ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock);',
+  ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock, ends);',
    '      var elseFalls = true;'),
   ('identity-unproven', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&',
    'return call.Args.Count == 1 &&'),
@@ -71,21 +71,49 @@ M = [
   ('visibility-follows-infeasible-then', L, 'thenFalls = thenFalls && sourceGuard is not LiteralExpr { IsFalse: true };', ''),
   ('visibility-follows-infeasible-else', L, 'elseFalls = elseFalls && Expr.Not(sourceGuard) is not LiteralExpr { IsFalse: true };', ''),
   ('visibility-nonpruning-accepted', L, 'if (!prune) {', 'if (false && !prune) {'),
-  ('visibility-goto-accepted', L, 'if (jumpTargets.Count != 0) {', 'if (false && jumpTargets.Count != 0) {'),
-  ('visibility-loop-accepted', L, 'if (TracksVisibility) {\n        throw new UnsupportedException("the implementation combines hide/reveal with a loop");',
-   'if (false) {\n        throw new UnsupportedException("the implementation combines hide/reveal with a loop");'),
   ('visibility-else-inherits-then', L, 'revealScopes = incomingScopes;', ''),
   ('visibility-else-inherits-then-roots', L, 'visibilityRoots = incomingRoots;', ''),
   ('visibility-target-loses-prefix-roots', L, 'TargetRoots = visibilityRoots;', ''),
   ('visibility-join-loses-then-roots', L, 'if (thenFalls) { visibilityRoots = elseFalls ? thenRoots.Union(visibilityRoots) : thenRoots; }', ''),
   ('visibility-uses-suffix-roots', L, 'available?.Contains(axiom) ?? dependencies.AvailableWithoutHiding(axiom, used)',
    'dependencies.AvailableWithoutHiding(axiom, used)'),
-  ('visibility-then-state-discarded', L, 'if (thenFalls) { revealScopes = thenScopes; }', ''),
-  ('visibility-join-ignored', L, 'if (TracksVisibility && thenFalls && elseFalls &&', 'if (false && TracksVisibility && thenFalls && elseFalls &&'),
-  ('visibility-join-ignores-outer-scopes', L, '!thenScopes.Zip(revealScopes).All(pair => pair.First.SameAs(pair.Second))',
-   '!thenScopes.Peek().SameAs(revealScopes.Peek())'),
+  # P8 M2: joins of differing visibility, loops and gotos.
+  ('visibility-then-state-discarded', L, 'if (thenFalls) { revealScopes = elseFalls ? Join(thenScopes, revealScopes) : thenScopes; }', ''),
+  ('visibility-join-takes-then', L, 'revealScopes = elseFalls ? Join(thenScopes, revealScopes) : thenScopes;', 'revealScopes = thenScopes;'),
+  ('visibility-join-untracked', L, 'if (!TracksVisibility) { return first; }', 'return first;'),
+  ('visibility-meet-reveal-union', H, 'new B3Availability(true, Exceptions.Union(other.Exceptions))',
+   'new B3Availability(true, Exceptions.Intersect(other.Exceptions))'),
+  ('visibility-meet-hide-union', H, 'new B3Availability(false, Exceptions.Intersect(other.Exceptions))',
+   'new B3Availability(false, Exceptions.Union(other.Exceptions))'),
+  ('visibility-meet-takes-revealing-first', H, '(true, false) => new B3Availability(false, other.Exceptions.Except(Exceptions))',
+   '(true, false) => this'),
+  ('visibility-meet-takes-revealing-second', H, '(false, true) => new B3Availability(false, Exceptions.Except(other.Exceptions))',
+   '(false, true) => other'),
+  ('visibility-meet-depth-mismatch-accepted', H, 'if (left.Count != right.Count) { return null; }',
+   'if (left.Count != right.Count) { return first; }'),
+  ('visibility-meet-compares-top-only', H, 'if (left.Zip(right).All(pair => pair.First.SameAs(pair.Second))) { return first; }',
+   'if (left[^1].SameAs(right[^1])) { return first; }'),
+  ('visibility-meet-top-only', H, '(stack, pair) => stack.Push(pair.First.Meet(pair.Second))',
+   '(stack, pair) => stack.Push(stack.Count() == left.Count - 1 ? pair.First.Meet(pair.Second) : pair.First)'),
+  ('visibility-loop-exit-from-body-end', L, 'if (loop.Guard is not LiteralExpr { IsTrue: true }) { exits.Add(head); }',
+   'if (loop.Guard is not LiteralExpr { IsTrue: true }) { exits.Add(Visibility); }'),
+  ('visibility-loop-breaks-ignored', L, '          innermost.Exits.Add(Visibility);\n', ''),
+  ('visibility-goto-exits-ignored', L, '        region.Exits.Add(Visibility);\n', ''),
+  ('visibility-goto-fallthrough-ignored', L, '          if (falls) { arriving.Add(Visibility); }\n', ''),
+  ('visibility-join-keeps-last-roots', L, '      visibilityRoots = incoming.Skip(1).Aggregate(incoming[0].Roots, (roots, path) => roots.Union(path.Roots));\n', ''),
+  ('visibility-join-drops-later-roots', L, '(roots, path) => roots.Union(path.Roots)', '(roots, path) => roots'),
   ('visibility-empty-branch-skips-scopes', L, 'if (!TracksVisibility && ifCmd.ElseIf == null', 'if (ifCmd.ElseIf == null'),
   ('visibility-root-pop-accepted', L, 'throw new UnsupportedException("the implementation pops the root hide/reveal scope");', 'break;'),
+  ('visibility-scope-only-undetected', L, 'implementation.Blocks.Any(block => block.Cmds.Any(command => command is ChangeScope));',
+   'false;'),
+  ('visibility-scope-only-untracked', L, 'target < 0 && (owner.usesVisibilityCommands || owner.checksVisibilityScopes)',
+   'target < 0 && owner.usesVisibilityCommands'),
+  ('visibility-scope-only-follows-infeasible-edge', L,
+   '(owner.usesVisibilityCommands || TracksVisibility) && owner.pruneInfeasibleEdges && ifCmd.Guard',
+   'owner.usesVisibilityCommands && ifCmd.Guard'),
+  ('visibility-infeasible-edge-cut-without-pruning', L, '&& owner.pruneInfeasibleEdges && ifCmd.Guard', '&& ifCmd.Guard'),
+  ('visibility-scopes-untracked-without-infeasible-pruning', L, 'checksVisibilityScopes = prune &&',
+   'checksVisibilityScopes = prune && pruneInfeasibleEdges &&'),
   ('visibility-push-ignored', L, 'revealScopes = revealScopes.Push(revealScopes.Peek());', ''),
   ('visibility-pop-ignored', L, 'revealScopes = revealScopes.Pop();', ''),
   ('visibility-wildcard-keeps-exceptions', H, ': new B3Availability(reveal, []);', ': new B3Availability(reveal, Exceptions);'),
@@ -172,7 +200,7 @@ M = [
   ('rejected-variable-modeled', L, '&& B3Attributes.Rejection(variable.Attributes) == null) {', ') {'),
   ('multi-trigger-split', L, 'if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }',
    'if (terms.All(t => t != null)) { patterns.Append(string.Concat(terms.Select(t => $" pattern {t}"))); }'),
-  ('let-right-side-bare', L, '$"(val {b.Name}: {b.Type} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Type} := {b.Rhs} {acc})"'),
+  ('let-right-side-bare', L, '$"(val {b.Name}: {b.Sort} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Sort} := {b.Rhs} {acc})"'),
   ('lost-assumption-unrecorded', L, '          Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");\n', ''),
   # M3: raw maps with only the read-over-write axioms.
   ('map-r0-dropped', L, '      typeDeclarations.Add($"axiom (forall {m}: {sort}, {string.Join(", ", keys)}, {v}: {result} pattern {readBack} ({readBack} == {v}))");', ''),
@@ -197,7 +225,6 @@ M = [
   ('reverse-cast-added', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
    '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
    '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
-  ('carrier-map-modeled', L, '      if (types.Count == 0 || Expand(type) is not MapType map) { return null; }', '      if (true || Expand(type) is not MapType map) { return null; }'),
   # M5: lambdas lifted to functions of their captures.
   ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
   ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({read} == {body}))"',
@@ -302,7 +329,7 @@ M = [
   ('loop-back-edge-kept', L, 'out of what follows the loop.\n        Line("return");\n', 'out of what follows the loop.\n'),
   ('loop-guard-dropped', L, 'Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");', 'Line("choose {");'),
   ('loop-break-falls-through', L, '          Line($"exit {innermost.Label}");\n', ''),
-  ('loop-exit-only-by-break', L, 'return frame.Exited || loop.Guard is not LiteralExpr { IsTrue: true };', 'return frame.Exited;'),
+  ('loop-exit-only-by-break', L, 'return frame.Exited || exits;', 'return frame.Exited;'),
   ('loop-options-ignored', L, 'if (owner.nonstandardLoops is { } why) {', 'if (false && owner.nonstandardLoops is { } why) {'),
   ('loop-unroll-accepted', B, '      (options.LoopUnrollCount != -1, "/loopUnroll"),\n', ''),
   ('pruned-path-explored', L, 'if (B3LoopCuts.HoldsLiteralFalse(block)) {', 'if (false) {'),
@@ -410,10 +437,6 @@ CAST_MUTATIONS = [
    '          if (Expand(ground).IsReal) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
   ('cast-bv-collapsed', L, '          DeclareCasts(Sort(ground)!);\n          return CarrierSort;',
    '          if (Expand(ground).IsBv) { return Sort(ground, out why); }\n          DeclareCasts(Sort(ground)!);\n          return CarrierSort;'),
-  ('cast-real-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
-   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsReal) {'),
-  ('cast-bv-map-modeled', L, 'types.TryGetValue(variable, out var ground) && IsNative(ground)) {',
-   'types.TryGetValue(variable, out var ground) && IsNative(ground) && !Expand(ground).IsBv) {'),
   ('cast-reverse-added-at-real', L, '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");',
    '          typeDeclarations.Add($"axiom (forall {x}: {sort} pattern {toU}({x}) ({fromU}({toU}({x})) == {x}))");\n'
    '          if (sort == "real") { typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))"); }'),
@@ -435,9 +458,29 @@ M += CAST_MUTATIONS
 # the structural control of the lowered text last.
 CAST_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in (
   'AnInstanceAtRealOrABitVectorHasNoReverseCast', 'NothingBeyondTheCarrierCasts', 'CarrierCastsAtRealAndBitVectors',
-  'ARealTypeVariableInAMapIsUnsupported', 'ABitVectorTypeVariableInAMapIsUnsupported',
-  'AMapOverATypeVariableAtABitVectorIsUnsupported',
+  'NothingBeyondTheMapsAtNativeTypeVariablesHolds', 'MapsAtNativeTypeVariables',
   'CarrierCastsAreDeclaredPerSortWithTheLeftInverseOnly')]
+# P7 M4: maps over a type variable at a native type, read and written through the map sort's carrier view.
+MAP_MUTATIONS = [
+  ('map-select-definition-dropped', L,
+   '$"({read} == {Cast($"{view.Select}({m}, {encoded})", view.Result, map.Result)!}))");', '"(true))");'),
+  ('map-store-definition-dropped', L,
+   '$"({written} == {view.Store}({m}, {encoded}, {Cast(v, map.Result, view.Result)!})))");', '"(true))");'),
+  ('map-view-read-back-unguarded', L, 'var readBackLaw = native == null ?', 'var readBackLaw = true ?'),
+  ('map-view-read-other-dropped', L, 'for (var n = 0; n < indexes.Count; n++) {\n        typeDeclarations.Add($"axiom (forall {m}: {sort}',
+   'for (var n = 0; !select.Contains("selectU") && n < indexes.Count; n++) {\n        typeDeclarations.Add($"axiom (forall {m}: {sort}'),
+  ('map-view-index-uncast', L, '            var target = i <= map.Indexes.Count ? view.Indexes[i - 1] : view.Result;',
+   '            var target = i <= map.Indexes.Count ? component : view.Result;'),
+  ('map-at-native-unsupported', L, '          if (!components.Contains(Symbols.CarrierSort)) {',
+   '          if (components.Contains(Symbols.CarrierSort)) { return Fail("a map at a native type variable"); }\n          if (true) {'),
+  ('map-lambda-view-unused', L, 'if (Components(origin.Type) is { } components && components.Contains(Symbols.CarrierSort)) {',
+   'if (Components(origin.Type) is { } components && false) {'),
+]
+M += MAP_MUTATIONS
+# The semantic controls first, the structural control of the lowered text last.
+MAP_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in (
+  'NothingBeyondTheMapsAtNativeTypeVariablesHolds', 'MapsAtNativeTypeVariables',
+  'ALambdaAtANativeTypeVariableReadsTheCarrierView', 'AMapAtANativeTypeVariableHasACarrierView')]
 BITVECTOR_MUTATIONS = [
   ('bv-sort-missing', L, '      if (expanded is { IsBv: true, BvBits: > 0 } bv) { return B3BitVectors.Sort(bv.BvBits); }\n', ''),
   ('bv-sort-zero-admitted', L, 'if (expanded is { IsBv: true, BvBits: > 0 } bv)', 'if (expanded is { IsBv: true } bv)'),
@@ -660,6 +703,57 @@ IDE_MUTATIONS = [
    'request.Capture, request.RequiresNativeTasks, request.AcceptsCachedIdeReports);', (IDE_CACHE, 'PersistentCacheBackendTests')),
   ('cache-b3-request-native', B, '(options, configuration),\n      Backend: VerificationBackendOptions.B3);', '(options, configuration));', (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
 ]
+# The acceptance audit of P5 and P6 (issues 122 and 123): each mutation at a site that the audit's new controls
+# guard, with the narrowest of those controls.
+ACCEPT = ('Source/DafnyDriver.Test', 'B3LoweringTests.')
+ACCEPTANCE_MUTATIONS = [
+  ('accept-return-free-ensures-hoisted', L,
+   '    private void Return(ReturnCmd returnCmd) {\n      foreach (var ensures in Implementation.Proc.Ensures) {',
+   '    private void Return(ReturnCmd returnCmd) {\n'
+   '      foreach (var free in Implementation.Proc.Ensures.Where(e => e.Free && e.CanAlwaysAssume())) { Assume(free.Condition, procedureEnvironment, free.Attributes); }\n'
+   '      foreach (var ensures in Implementation.Proc.Ensures) {',
+   (ACCEPT[0], ACCEPT[1] + 'FreeAndCheckedClausesKeepTheirOrder')),
+  ('accept-call-free-requires-hoisted', L, '      var checkedTogether = new List<Expr>();\n',
+   '      var checkedTogether = new List<Expr>();\n'
+   '      foreach (var free in callee.Requires.Where(r => r.Free && r.CanAlwaysAssume())) { Assume(free.Condition, environment, free.Attributes); }\n',
+   (ACCEPT[0], ACCEPT[1] + 'FreeAndCheckedClausesKeepTheirOrder')),
+  ('accept-entry-free-requires-dropped', L,
+   'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }',
+   'foreach (var requires in procedure.Requires.Where(r => !r.Free)) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }',
+   (ACCEPT[0], ACCEPT[1] + 'FreeAndCheckedClausesKeepTheirOrder')),
+  ('accept-assignment-sequential', L, 'if (value != null && assign.Lhss.Count > 1) {', 'if (false) {',
+   (ACCEPT[0], ACCEPT[1] + 'ASimultaneousAssignmentReadsEveryValueFirst')),
+  ('accept-aggregate-last-only', B,
+   'public VerificationOutcome Outcome => Obligations.Any(o => IsFailure(o.Outcome))\n    ? VerificationOutcome.Failed : StructuredOutcome;',
+   'public VerificationOutcome Outcome => Obligations.TakeLast(1).Any(o => IsFailure(o.Outcome))\n    ? VerificationOutcome.Failed : VerificationOutcome.Verified;',
+   (ACCEPT[0], ACCEPT[1] + 'AnEarlierFailureOfAnySiteKindStaysInTheAggregate')),
+  ('accept-nondeterministic-else-dropped', L,
+   '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n',
+   '      if (guard == null) { Line("assume false"); }\n      var elseFalls = guard == null ? false : ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n',
+   (ACCEPT[0], ACCEPT[1] + 'NoBranchDropsAFailingPath')),
+  ('accept-else-if-chain-truncated', L, 'var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n',
+   'var elseFalls = ifCmd.ElseIf != null ? If(new IfCmd(ifCmd.ElseIf.tok, ifCmd.ElseIf.Guard, ifCmd.ElseIf.Thn, null, null))\n',
+   (ACCEPT[0], ACCEPT[1] + 'NoBranchDropsAFailingPath')),
+  ('accept-guarded-then-vacuous', L, '      Line(guard == null ? "choose {" : $"if {guard} {{");\n',
+   '      Line(guard == null ? "choose {" : $"if {guard} {{");\n      if (guard != null) { Line("assume false"); }\n',
+   (ACCEPT[0], ACCEPT[1] + 'ARarelyReachedAssertionIsChecked')),
+  ('accept-free-invariant-on-entry', L, '        } else if (invariant is AssertCmd assert) {\n          Site(B3ObligationKind.InvariantEntry',
+   '        } else if (invariant is not AssertCmd) {\n          Assume(invariant.Expr, variables, invariant.Attributes);\n'
+   '        } else if (invariant is AssertCmd assert) {\n          Site(B3ObligationKind.InvariantEntry',
+   (ACCEPT[0], ACCEPT[1] + 'AFreeInvariantIsAssumedAtTheHeadOnly')),
+  ('accept-free-invariant-at-back-edge', L,
+   '          foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {\n            Site(B3ObligationKind.InvariantMaintained',
+   '          foreach (var free in loop.Invariants.OfType<AssumeCmd>()) { Assume(free.Expr, variables, free.Attributes); }\n'
+   '          foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {\n            Site(B3ObligationKind.InvariantMaintained',
+   (ACCEPT[0], ACCEPT[1] + 'AFreeInvariantIsAssumedAtTheHeadOnly')),
+  ('accept-loop-globals-kept', L, 'var havocked = cut.Targets.Where(variables.ContainsKey).ToList();',
+   'var havocked = cut.Targets.Where(t => variables.ContainsKey(t) && !globals.ContainsKey(t)).ToList();',
+   (ACCEPT[0], ACCEPT[1] + 'AFreeInvariantIsAssumedAtTheHeadOnly')),
+  ('accept-jump-to-end-dropped', L, 'falls = falls || regions[next].Region.Exited;',
+   'falls = falls || regions[next].Region.Exited && i < blocks.Count - 1;',
+   (ACCEPT[0], ACCEPT[1] + 'APostconditionIsCheckedAtTheEndReachedByAJump')),
+]
+PROPAGATION_MUTATIONS += ACCEPTANCE_MUTATIONS
 PROPAGATION_MUTATIONS += IDE_MUTATIONS
 # P9 M5: a project dependency is verified with its own effective backend, through the gate of the invoked command.
 DEP = 'Source/DafnyDriver/B3/B3Dependencies.cs'
@@ -704,6 +798,51 @@ DEPENDENCY_MUTATIONS = [
 PROPAGATION_MUTATIONS += DEPENDENCY_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
+
+# Issue 741: no binder in a binding's right-hand side, a resource limit exhausted before the check, and the
+# native return token where control falls off the end. Each mutant has its narrowest control.
+SS = 'Source/DafnyB3.Solver/SolverSession.cs'
+BINDINGS = ('Source/DafnyDriver.Test', 'B3LoweringTests.ABindingHoldsNoBinderInItsRightHandSide')
+FALL_OFF = ('Source/DafnyDriver.Test', 'B3LoweringTests.AFallOffPostconditionIsReportedAtTheNativeReturn')
+LIMIT_SESSION = ('Source/DafnyB3.Test', 'SolverSessionTests.AnExhaustedLimit')
+LIMIT_WORKER = ('Source/DafnyB3.Test', 'B3WorkerTests.AnExhaustedLimitIsOutOfResourceThroughTheWorker')
+ISSUE741_MUTATIONS = [
+  ('binding-rhs-not-floated', L,
+   'var lowering = ReferenceEquals(target, sink) ? this : new ExprLowering(symbols, environment, types, Root, typeBinder, old, target);',
+   'var lowering = this;', BINDINGS),
+  ('binding-let-body-not-floated', L, 'var body = new ExprLowering(symbols, inner, types, Root, old: old, sink: sink).Lower(let.Body);',
+   'var body = new ExprLowering(symbols, inner, types, Root, old: old).Lower(let.Body);', BINDINGS),
+  ('binding-old-not-floated', L, 'return new ExprLowering(symbols, inner, types, Root, typeBinder, old, sink).Lower(oldExpr.Expr);',
+   'return new ExprLowering(symbols, inner, types, Root, typeBinder, old).Lower(oldExpr.Expr);', BINDINGS),
+  ('binding-quantifier-bound', L, '      if (binder) { return $"({value})"; }\n', '', BINDINGS),
+  ('binding-quantifier-unflagged', L, '      if (sink != null) { sink.Binder = true; }\n', '', BINDINGS),
+  ('binding-floated-dropped', L, 'private string Close(LetSink target, string body) => ReferenceEquals(target, sink) ? body',
+   'private string Close(LetSink target, string body) => true ? body', BINDINGS),
+  ('limit-error-is-tool-error', SS, 'text.EndsWith(ResourceLimitError, StringComparison.Ordinal)', 'false', LIMIT_SESSION),
+  ('limit-any-error-accepted', SS, 'text.EndsWith(ResourceLimitError, StringComparison.Ordinal)', 'true', LIMIT_SESSION),
+  ('limit-unconfigured-accepted', SS, 'if (options.ResourceLimit != null &&\n        response is SList', 'if (response is SList', LIMIT_SESSION),
+  ('limit-goal-is-tool-error', SS, 'when (exhaustion.ResourceLimit)', 'when (false)', LIMIT_SESSION),
+  ('limit-ended-session-forgotten', SS, 'private SolverException Unusable() => exhausted', 'private SolverException Unusable() => false',
+   LIMIT_SESSION),
+  ('limit-broker-forgets', 'Source/DafnyB3.Worker/SolverBroker.cs',
+   '      if (failure == null) { FailedAtResourceLimit = error is SolverException { ResourceLimit: true }; }\n', '', LIMIT_WORKER),
+  ('limit-verdict-tool-error', 'Source/DafnyB3.Worker/UnitVerdict.cs',
+   '      if (brokerFailedAtResourceLimit) { return new(Outcome.ResourceLimit, brokerFailure); }\n', '',
+   ('Source/DafnyB3.Test', 'UnitVerdictTests.ABrokenSessionIsNeverAProof')),
+  ('limit-runner-drops-flag', 'Source/DafnyB3.Worker/B3Runner.cs', 'brokers[0].Failure, brokers[0].FailedAtResourceLimit);',
+   'brokers[0].Failure);', LIMIT_WORKER),
+  ('fall-off-at-end-curly', L, 'Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));',
+   'Return(new ReturnCmd(owner.fallOffToken));', FALL_OFF),
+  ('fall-off-every-block-ends', L, 'falls = Block(blocks[i], ends && i == blocks.Count - 1, list.EndCurly);',
+   'falls = Block(blocks[i], ends, list.EndCurly);', FALL_OFF),
+  ('fall-off-loop-dropped', L, '      if (ends && exits) { fallOffs.Add(loop.tok); }\n', '', FALL_OFF),
+  ('fall-off-break-dropped', L, '          if (innermost.Ends) { fallOffs.Add(breakCmd.tok); }\n', '', FALL_OFF),
+  ('fall-off-if-dropped', L, '      if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) { fallOffs.Add(ifCmd.tok); }\n', '',
+   FALL_OFF),
+  ('fall-off-empty-if-dropped', L, '          fallOffs.Add(ifCmd.Thn.EndCurly);\n', '', FALL_OFF),
+]
+M += [mutation[:4] for mutation in ISSUE741_MUTATIONS]
+ISSUE741_CONTROLS = {name: control for name, _, _, _, control in ISSUE741_MUTATIONS}
 
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
@@ -822,6 +961,8 @@ def main():
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
     if name.startswith('cast-'):
       suites = CAST_TESTS
+    if name.startswith('map-'):
+      suites = MAP_TESTS
     if name == 'identity-any-axiom':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
@@ -830,6 +971,8 @@ def main():
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name in PROPAGATION_CONTROLS:
       suites = [PROPAGATION_CONTROLS[name]]
+    if name in ISSUE741_CONTROLS:
+      suites = [ISSUE741_CONTROLS[name]]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -845,9 +988,10 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-')) or name.startswith('bv-') and relative in (L, V)
+      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
+      driver_only |= name in ISSUE741_CONTROLS and relative == L
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:

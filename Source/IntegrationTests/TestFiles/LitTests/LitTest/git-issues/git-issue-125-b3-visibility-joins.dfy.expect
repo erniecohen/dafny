@@ -1,0 +1,7 @@
+git-issue-125-b3-visibility-joins.dfy(16,9): Error: a postcondition could not be proved on this return path
+git-issue-125-b3-visibility-joins.dfy(11,10): Related location: this is the postcondition that could not be proved
+git-issue-125-b3-visibility-joins.dfy(42,2): Error: assertion might not hold
+git-issue-125-b3-visibility-joins.dfy(53,2): Error: assertion might not hold
+git-issue-125-b3-visibility-joins.dfy(68,2): Error: assertion might not hold
+
+Dafny program verifier finished with 14 verified, 4 errors
