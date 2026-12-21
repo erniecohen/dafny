@@ -474,13 +474,16 @@ public record IdeState(
     var gutterIconManager = new GutterIconAndHoverVerificationDetailsManager(logger);
 
     var uri = canVerifyPartsIdentified.CanVerify.Origin.Uri;
-    var native = canVerifyPartsIdentified.Parts.Select(BoogieVerificationReporting.GetTask).ToList();
-    if (native.Any(task => Caching.VerificationTaskFacts.IdeReport(task) != null)) {
-      gutterIconManager.ReportCachedImplementations(previousState, canVerifyPartsIdentified.CanVerify,
-        native.Select(task => Caching.VerificationTaskFacts.IdeReport(task)!));
-    } else {
-      gutterIconManager.ReportImplementationsBeforeVerification(previousState,
-        canVerifyPartsIdentified.CanVerify, native.Select(task => task.Split.Implementation).Distinct().ToArray());
+    // The gutter and hover details report native assertion batches; another backend's work has none.
+    if (canVerifyPartsIdentified.Parts.All(IsNative)) {
+      var native = canVerifyPartsIdentified.Parts.Select(BoogieVerificationReporting.GetTask).ToList();
+      if (native.Any(task => Caching.VerificationTaskFacts.IdeReport(task) != null)) {
+        gutterIconManager.ReportCachedImplementations(previousState, canVerifyPartsIdentified.CanVerify,
+          native.Select(task => Caching.VerificationTaskFacts.IdeReport(task)!));
+      } else {
+        gutterIconManager.ReportImplementationsBeforeVerification(previousState,
+          canVerifyPartsIdentified.CanVerify, native.Select(task => task.Split.Implementation).Distinct().ToArray());
+      }
     }
 
     var range = canVerifyPartsIdentified.CanVerify.NavigationRange.ToLspRange();
@@ -561,7 +564,12 @@ public record IdeState(
       hitErrorLimit = false;
     }
 
-    if (verificationUpdate.Status is VerificationWorkCompleted completed) {
+    if (verificationUpdate.Status is VerificationWorkCompleted { Result.Payload: not BoogieVerificationResult } neutral) {
+      // Another backend's result reports its own diagnostics, as on the command line. It has no native model, so it
+      // adds no counterexample.
+      diagnostics = NeutralDiagnostics(options, previousState.Uri, verificationUpdate.CanVerify,
+        verificationUpdate.VerificationTask, neutral.Result).Select(d => d.ToLspDiagnostic()).ToList();
+    } else if (verificationUpdate.Status is VerificationWorkCompleted completed) {
       // WarnContradictoryAssumptions should be computable after completing a single assertion batch.
       // And we should do this because it allows this warning to be shown when doing --filter-position on a single assertion
       // https://github.com/dafny-lang/dafny/issues/5039 
@@ -593,9 +601,12 @@ public record IdeState(
       List<DafnyDiagnostic> verificationCoverageDiagnostics = [];
       errorReporter.Updates.Subscribe(d => verificationCoverageDiagnostics.Add(d.Diagnostic));
 
-      ProofDependencyWarnings.ReportSuspiciousDependencies(options,
-        scopeGroup.Select(s => BoogieVerificationReporting.GetTaskResult(s.Task, ((VerificationWorkCompleted)s.RawStatus).Result)),
-        errorReporter, verificationUpdate.ProofDependencyManager);
+      // Proof dependencies are native evidence; another backend rejects the options that report them.
+      if (scopeGroup.All(s => IsNative(s.Task))) {
+        ProofDependencyWarnings.ReportSuspiciousDependencies(options,
+          scopeGroup.Select(s => BoogieVerificationReporting.GetTaskResult(s.Task, ((VerificationWorkCompleted)s.RawStatus).Result)),
+          errorReporter, verificationUpdate.ProofDependencyManager);
+      }
 
       newCanVerifyDiagnostics = (previousVerificationResult.DiagnosticsPerCopy.GetValueOrDefault(diagnosticsKey) ?? [])
         .Concat(verificationCoverageDiagnostics.Select(d => d.ToLspDiagnostic())).ToList();
@@ -614,6 +625,9 @@ public record IdeState(
   }
 
   private void UpdateGutterIconTrees(ILogger logger, VerificationUpdate verificationUpdate, IReadOnlyList<IdeVerificationTaskState> scopeGroup) {
+    if (!IsNative(verificationUpdate.VerificationTask)) {
+      return;
+    }
     var gutterIconManager = new GutterIconAndHoverVerificationDetailsManager(logger);
     if (Caching.VerificationTaskFacts.IdeReport(BoogieVerificationReporting.GetTask(verificationUpdate.VerificationTask)) is { } report) {
       if (verificationUpdate.Status is VerificationWorkCompleted cached) {
@@ -650,6 +664,20 @@ public record IdeState(
       var outcome = results.Select(e => Compilation.GetOutcome(e.Outcome)).Max();
       gutterIconManager.ReportEndVerifyImplementation(this, BoogieVerificationReporting.GetTask(verificationUpdate.VerificationTask).Split.Implementation, resourceCount, outcome);
     }
+  }
+
+  /// <summary>Whether the work is native, with the Boogie task that the gutter, models and proof dependencies read.</summary>
+  private static bool IsNative(IVerificationWork work) => work.Payload is BoogieVerificationTask;
+
+  /// <summary>The diagnostics of another backend's result, as its own reporting makes them for the command line.</summary>
+  private static List<DafnyDiagnostic> NeutralDiagnostics(DafnyOptions options, Uri uri, ICanVerify canVerify,
+    IVerificationWork work, VerificationWorkResult result) {
+    var errorReporter = new ObservableErrorReporter(options, uri);
+    List<DafnyDiagnostic> diagnostics = [];
+    errorReporter.Updates.Subscribe(d => diagnostics.Add(d.Diagnostic));
+    new VerificationWorkItemResult(work, result).ReportDiagnostics(options, canVerify.NavigationRange.StartToken.val,
+      errorReporter);
+    return diagnostics.OrderBy(d => d.Range.StartToken.GetLspPosition()).ToList();
   }
 
   private static PublishedVerificationStatus StatusFromVerificationStatus(VerificationWorkStatus verificationStatus) {

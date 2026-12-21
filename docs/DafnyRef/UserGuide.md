@@ -1244,6 +1244,10 @@ same selection: they verify with B3, and compile only a program that B3 verified
 A project file can select it with `verification-backend = "b3"` and
 `b3-worker = "<path>"` under `[options]`.
 Explicit CLI scalar settings take precedence over project settings.
+The language server (`dafny server`, which the IDE runs) verifies the files of such a
+project with B3 in the same way. The line verification status, verification details on
+hover and counterexamples describe native verification, so they are not available for
+a B3 project, and a warning on its project file says so.
 
 B3 applies the time and resource limits to each verification obligation and
 limits concurrent workers using `--cores`. The

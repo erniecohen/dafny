@@ -54,12 +54,71 @@ commands report no verification progress natively, so `--progress` is rejected w
 B3 also refuses a `--target lib` build whose library would carry a modular termination
 record: that record is completed by a native verification of the stored program.
 
+The language server (`dafny server`) chooses each project's backend in the same way. A
+project file's `verification-backend`, `b3-worker` and `b3-solver` select and configure
+B3 for the files of that project, and the server's own options give the default. An
+explicit `--verification-backend` on the server's command line overrides every project,
+as on the command line of `dafny verify`, and an explicit `boogie` leaves the projects'
+worker settings dormant; an explicit `--b3-worker` or `--b3-solver` overrides theirs. Each
+project is checked by the gate of `dafny verify`, with the options of `dafny server`: a
+project whose selection is rejected reports the reason as an error on its project file and
+verifies nothing, natively or otherwise. The server's native-only options,
+`--cache-verification` and `--reuse-solvers`, are rejected with B3. Under B3 the IDE shows
+B3's diagnostics and verification status. Line verification status
+(`--notify-line-verification-status`) and the verification details on hover describe native
+assertion batches, so a B3 project names them in a warning on its project file and shows
+neither; a request for counterexamples is refused with an error that names them. A change
+to a project file retires the project's running verification, so no verdict of the previous
+backend arrives after the change. A server built without the B3 backend rejects a project
+that selects it.
+
 The effective B3 selection is rejected with exit 1 on `measure-complexity`,
 `generate-tests` and `find-dead-code`, and by every other command that has no backend
-option. Compilation of a project dependency that selects or inherits B3 is also rejected.
-A prebuilt library uses Dafny's existing library admission rules, whichever backend built
-it. Legacy invocation syntax has no B3 selection, and a project file reaches it only as a
-dependency, under the same rejection.
+option.
+
+### Project dependencies
+
+A project file passed to `--library` is a project dependency: unless
+`--dont-verify-dependencies` is given or the command does not verify, Dafny verifies it and
+builds its library before verifying the program that uses it. Its effective backend is
+chosen as follows.
+
+- An explicit `--verification-backend` on the command line chooses, in both directions: `b3`
+  verifies every dependency with B3, and `boogie` every dependency natively, whatever their
+  project files say.
+- Otherwise the dependency's own project file chooses, and without a choice there, the
+  default, native verification. A dependency that selects B3 under a native project is
+  verified with B3, and a dependency that selects nothing under a B3 project is verified
+  natively.
+- A dependency of a dependency is chosen for in the same way: the command line's explicit
+  choice holds at every depth, and otherwise each project file chooses for its own project
+  only. A project file's choice reaches neither the projects it depends on nor the project
+  that depends on it.
+
+For a dependency verified with B3, an explicit `--b3-worker` or `--b3-solver` on the command
+line wins, then the dependency's project file, then the setting of the project that depends
+on it. The dependency's effective options pass the gate of the invoked command, as for
+`dafny verify` (above). Those are the options of the command line and of the invoking
+project's file, except the library options (those a `.doo` records), which come from the
+dependency's own project file. B3 verifies it as it verifies
+the program of `dafny build`, and its library is written only when every selected
+implementation is proved. A failure, an unsupported construct or an inconclusive result
+fails the build with an error that names the dependency, writes no library, and never falls
+back to native verification. B3 still refuses to build a library that would carry a modular
+termination record.
+
+The library is the one native verification writes, byte for byte in its manifest, which
+records the solver as natively and records no backend. Library admission is unaffected: it
+compares the recorded options that change the meaning of a program, and a library's manifest
+is no evidence of how, or whether, it was verified, since `--no-verify` writes an equally
+admissible one. The only admission rule that depends on a verification, the modular
+termination record, applies only to libraries that native verification built, because B3
+refuses to build one. A prebuilt library likewise uses Dafny's existing library admission
+rules, whichever backend built it.
+
+The language server, which has no compiling command whose gate a dependency's build could
+share, and legacy invocation syntax, which has no B3 selection, still reject a project
+dependency whose effective backend is B3.
 
 ## Dafny option inventory
 

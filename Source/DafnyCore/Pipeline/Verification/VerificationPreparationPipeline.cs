@@ -12,9 +12,12 @@ using Bpl = Microsoft.Boogie;
 namespace Microsoft.Dafny;
 
 /// <summary>Backend selection and translation flags, independent of a native execution engine.</summary>
+/// <param name="Backend">The backend that <paramref name="CreateBackend"/> creates. The persistent module cache
+/// records and replays native tasks and their results under a key of the native translation alone, so it serves
+/// only the native backend: another backend never reads or writes it.</param>
 public record VerificationPreparationRequest(bool InsertChecksums,
   Func<IVerificationBackend<Bpl.Program>> CreateBackend, Action<Bpl.Program>? Capture = null, bool RequiresNativeTasks = false,
-  bool AcceptsCachedIdeReports = false);
+  bool AcceptsCachedIdeReports = false, string Backend = VerificationBackendOptions.Native);
 
 /// <summary>A prepared module and its source/dependency map retain one reporting owner.</summary>
 public record ModuleVerificationPreparation(VerificationPreparation Preparation, ProofDependencyManager ProofDependencies);
@@ -126,10 +129,17 @@ public sealed class VerificationPreparationPipeline : IDisposable {
   /// <param name="requiresNativeTasks">The consumer needs native split, assertion and model evidence.
   /// Unless the consumer explicitly accepts complete cached IDE reports, keep translation/preparation
   /// on the fresh route; the task transport can still replay solver responses against current native graphs.</param>
+  /// <summary>Prepares a module as the request asks, for the backend it names.</summary>
+  public Task<ModuleVerificationPreparation> PrepareAsync(ResolutionResult resolution, ModuleDefinition moduleDefinition,
+    VerificationPreparationRequest request, CancellationToken cancellationToken) =>
+    PrepareAsync(resolution, moduleDefinition, request.InsertChecksums, request.CreateBackend, cancellationToken,
+      request.Capture, request.RequiresNativeTasks, request.AcceptsCachedIdeReports, request.Backend);
+
   public async Task<ModuleVerificationPreparation> PrepareAsync(
     ResolutionResult resolution, ModuleDefinition moduleDefinition, bool insertChecksums,
     Func<IVerificationBackend<Bpl.Program>> createBackend, CancellationToken cancellationToken,
-    Action<Bpl.Program>? capture = null, bool requiresNativeTasks = false, bool acceptsCachedIdeReports = false) {
+    Action<Bpl.Program>? capture = null, bool requiresNativeTasks = false, bool acceptsCachedIdeReports = false,
+    string backend = VerificationBackendOptions.Native) {
     if (!BoogieGenerator.ShouldVerifyModule(resolution.ResolvedProgram, moduleDefinition)) {
       throw new Exception("tried to get verification tasks for a module that is not verified");
     }
@@ -137,7 +147,7 @@ public sealed class VerificationPreparationPipeline : IDisposable {
     var workers = TranslationWorkers(resolution.ResolvedProgram, out _);
     if (workers > 1) {
       return await PrepareInParallelAsync(workers, resolution, moduleDefinition, insertChecksums, createBackend,
-        cancellationToken, capture, requiresNativeTasks, acceptsCachedIdeReports);
+        cancellationToken, capture, requiresNativeTasks, acceptsCachedIdeReports, backend);
     }
 
     var profile = PipelineProfile.For(resolution.ResolvedProgram.Options);
@@ -152,7 +162,7 @@ public sealed class VerificationPreparationPipeline : IDisposable {
       cancellationToken.ThrowIfCancellationRequested();
 
       var program = resolution.ResolvedProgram;
-      if (LookUpPersistent(program, moduleDefinition, insertChecksums, profile, moduleName, requiresNativeTasks, acceptsCachedIdeReports, out var identity) is { } stored) {
+      if (LookUpPersistent(program, moduleDefinition, insertChecksums, profile, moduleName, requiresNativeTasks, acceptsCachedIdeReports, backend, out var identity) is { } stored) {
         return stored;
       }
       var (boogieProgram, dependencies, _, translated) = await DafnyMain.LargeStackFactory.StartNew(
@@ -181,7 +191,7 @@ public sealed class VerificationPreparationPipeline : IDisposable {
   private async Task<ModuleVerificationPreparation> PrepareInParallelAsync(int workers,
     ResolutionResult resolution, ModuleDefinition moduleDefinition, bool insertChecksums,
     Func<IVerificationBackend<Bpl.Program>> createBackend, CancellationToken cancellationToken,
-    Action<Bpl.Program>? capture, bool requiresNativeTasks, bool acceptsCachedIdeReports) {
+    Action<Bpl.Program>? capture, bool requiresNativeTasks, bool acceptsCachedIdeReports, string backend) {
     var options = resolution.ResolvedProgram.Options;
     var ready = options.Get(CommonOptionBag.ReadyModuleVerification) && options.RestartProverPerVC;
     var profile = PipelineProfile.For(options);
@@ -211,7 +221,7 @@ public sealed class VerificationPreparationPipeline : IDisposable {
     try {
       // A translation-key hit needs no translation slot. In ordered mode its ticket still
       // completes only after its predecessor's (the finally below), preserving the cursor.
-      if (LookUpPersistent(program, moduleDefinition, insertChecksums, profile, moduleName, requiresNativeTasks, acceptsCachedIdeReports, out var identity) is { } stored) {
+      if (LookUpPersistent(program, moduleDefinition, insertChecksums, profile, moduleName, requiresNativeTasks, acceptsCachedIdeReports, backend, out var identity) is { } stored) {
         return stored;
       }
       var profileStart = profile?.Begin();
@@ -363,8 +373,13 @@ public sealed class VerificationPreparationPipeline : IDisposable {
   /// </summary>
   private static ModuleVerificationPreparation? LookUpPersistent(Program program, ModuleDefinition moduleDefinition,
     bool insertChecksums, PipelineProfile? profile, string? moduleName, bool requiresNativeTasks, bool acceptsCachedIdeReports,
-    out Caching.PersistentModuleCache.ModuleIdentity? identity) {
+    string backend, out Caching.PersistentModuleCache.ModuleIdentity? identity) {
     identity = null;
+    // Its key has no backend in it, and its entries are native results: another backend bypasses the cache. With no
+    // identity, the module is neither published nor recorded either.
+    if (backend != VerificationBackendOptions.Native) {
+      return null;
+    }
     var persistent = Caching.PersistentModuleCache.For(program.Options);
     if (persistent == null) {
       return null;
