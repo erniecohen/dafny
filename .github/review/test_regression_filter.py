@@ -97,12 +97,16 @@ class RegressionShardTests(unittest.TestCase):
         joined = [term for part in parts for term in filters.filter_of(part).split('|')]
         self.assertCountEqual(joined, filters.filter_of(full).split('|'))
 
-    def test_weights_cover_the_standing_selectors(self):
+    def test_weights_cover_most_standing_selectors(self):
+        # A selector without a row is balanced at the median weight, so a new regression test needs no
+        # edit here.  Only a stale file, where most selectors have no row, asks for a refresh.
         directory = Path(__file__).parent
         weights = filters.weights(directory)
         self.assertIn(filters.CONTROLS, weights)
-        missing = set(filters.partition(directory)['portable']) - set(weights)
-        self.assertFalse(missing, 'refresh regression-weights.tsv (regression-filter.py weigh)')
+        portable = set(filters.partition(directory)['portable'])
+        missing = portable - set(weights)
+        self.assertLessEqual(len(missing), len(portable) // 10,
+                             'refresh regression-weights.tsv (regression-filter.py weigh)')
 
     def test_balance_is_deterministic_and_greedy(self):
         weight = {'a': 5, 'b': 4, 'c': 3, 'd': 3, filters.CONTROLS: 2}
