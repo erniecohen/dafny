@@ -110,6 +110,9 @@ The p95 is the sorted value at index `round(0.95 * (n - 1))`, using Python's
 round-to-even rule. Insufficient history uses `default-peak-mb`. The selected
 peak, source, sample count, project and kind are logged. Sampled peaks are lower
 bounds and p95 excludes the upper tail; neither is an upper-bound guarantee.
+A waiting job reads the history again at most once a minute, since the estimate
+covers days of completed jobs. Locks, slots, the budget, free memory and pressure
+are checked on every attempt.
 
 After acquiring a slot, bounded local probes read `memory_pressure -Q`,
 `sysctl -n hw.memsize`, and `sysctl -n kern.memorystatus_vm_pressure_level`.
