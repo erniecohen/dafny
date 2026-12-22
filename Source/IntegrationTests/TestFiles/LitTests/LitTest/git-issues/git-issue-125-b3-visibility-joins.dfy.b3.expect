@@ -1,6 +1,6 @@
-git-issue-125-b3-visibility-joins.dfy(12,0): Error: a postcondition could not be proved on this return path
+git-issue-125-b3-visibility-joins.dfy(14,7): Error: a postcondition could not be proved on this return path
 git-issue-125-b3-visibility-joins.dfy(11,10): Related location: this is the postcondition that could not be proved
-git-issue-125-b3-visibility-joins.dfy(23,0): Error: a postcondition could not be proved on this return path
+git-issue-125-b3-visibility-joins.dfy(25,7): Error: a postcondition could not be proved on this return path
 git-issue-125-b3-visibility-joins.dfy(22,20): Related location: this is the postcondition that could not be proved
 git-issue-125-b3-visibility-joins.dfy(42,2): Error: assertion might not hold
 git-issue-125-b3-visibility-joins.dfy(53,2): Error: assertion might not hold
