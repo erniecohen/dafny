@@ -91,7 +91,10 @@ public class SmtReaderTests {
 }
 
 public class SolverSessionTests {
-  private static readonly SolverOptions Options = new(TimeSpan.FromSeconds(10));
+  // The fake solver is a .NET process, and on a loaded host it can take seconds to load before it reads its
+  // first command. Its startup is therefore bounded separately and generously, so that each test's
+  // CommandDeadline measures only the exchanges it is about.
+  private static readonly SolverOptions Options = new(TimeSpan.FromSeconds(10), StartupDeadline: TimeSpan.FromSeconds(60));
 
   private static SolverCommand Fake(string mode, params string[] rest) => new(
     Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
@@ -200,8 +203,10 @@ public class SolverSessionTests {
   [InlineData("stale-echo", Outcome.ToolError)]
   [InlineData("unknown-error", Outcome.ToolError)]
   public async Task MalformedOrUncorrelatedTranscriptIsNeverAProof(string mode, Outcome expected) {
-    // A missing acknowledgement stalls the lock-step exchange, so it ends at the deadline.
-    var (result, session) = await CheckOne(Fake(mode), Options with { CommandDeadline = TimeSpan.FromSeconds(2) });
+    // A missing acknowledgement stalls the lock-step exchange, so it ends at the deadline. Every other mode is
+    // answered at once, and its deadline is only a safety cap.
+    var deadline = TimeSpan.FromSeconds(expected == Outcome.Timeout ? 2 : 10);
+    var (result, session) = await CheckOne(Fake(mode), Options with { CommandDeadline = deadline });
     await using (session) {
       Assert.Equal(expected, result.Outcome);
       Assert.True(session.Poisoned);
@@ -209,6 +214,38 @@ public class SolverSessionTests {
       await Assert.ThrowsAsync<SolverException>(() => session.DeclareAsync("(declare-const y Int)"));
       await Assert.ThrowsAsync<SolverException>(() => session.CloseAsync());
     }
+  }
+
+  /// <summary>
+  /// Z3 answers a command other than a check that exhausts the configured :rlimit, such as a push, with an error that
+  /// names the limit. That is out of resource, never a proof, and the session stays ended. Any other shape of the
+  /// reply, and the same reply without a configured limit, is a tool error (negative controls).
+  /// </summary>
+  [Theory]
+  [InlineData("rlimit-push", 1000L, Outcome.ResourceLimit)]
+  [InlineData("rlimit-goal", 1000L, Outcome.ResourceLimit)]
+  [InlineData("rlimit-push", null, Outcome.ToolError)]
+  [InlineData("rlimit-push-extra", 1000L, Outcome.ToolError)]
+  [InlineData("rlimit-push-symbol", 1000L, Outcome.ToolError)]
+  [InlineData("rlimit-push-truncated", 1000L, Outcome.ToolError)]
+  [InlineData("error-push", 1000L, Outcome.ToolError)]
+  public async Task AnExhaustedLimitBeforeTheCheckIsOutOfResource(string mode, long? rlimit, Outcome expected) {
+    var (result, session) = await CheckOne(Fake(mode), Options with { CommandDeadline = TimeSpan.FromSeconds(2), ResourceLimit = rlimit });
+    await using (session) {
+      Assert.Equal(expected, result.Outcome);
+      Assert.True(session.Poisoned);
+      var later = await Assert.ThrowsAsync<SolverException>(() => session.CheckGoalAsync("goal:1", "true"));
+      Assert.Equal(expected == Outcome.ResourceLimit, later.ResourceLimit);
+      await Assert.ThrowsAsync<SolverException>(() => session.CloseAsync());
+    }
+  }
+
+  [Fact]
+  public async Task AnExhaustedLimitAtAClientPushEndsTheSession() {
+    await using var session = await SolverSession.StartAsync(Fake("rlimit-push"), Options with { ResourceLimit = 1000 });
+    Assert.True((await Assert.ThrowsAsync<SolverException>(() => session.PushAsync())).ResourceLimit);
+    Assert.True(session.Poisoned);
+    Assert.True((await Assert.ThrowsAsync<SolverException>(() => session.DeclareAsync("(declare-const y Int)"))).ResourceLimit);
   }
 
   [Fact]
@@ -228,7 +265,35 @@ public class SolverSessionTests {
   [InlineData("wrong-echo")]
   public async Task StartupMustBeAcknowledgedAndAligned(string mode) {
     await Assert.ThrowsAnyAsync<Exception>(() => SolverSession.StartAsync(Fake(mode),
-      Options with { CommandDeadline = TimeSpan.FromSeconds(2), ResourceLimit = 1000 }));
+      Options with { CommandDeadline = TimeSpan.FromSeconds(2), StartupDeadline = TimeSpan.FromSeconds(2), ResourceLimit = 1000 }));
+  }
+
+  // The startup handshake, which waits for the solver process to load, has its own deadline; the exchanges
+  // after it keep the command deadline.
+  [Fact]
+  public async Task SlowStartupIsBoundedByTheStartupDeadlineNotTheCommandDeadline() {
+    var quick = Options with { CommandDeadline = TimeSpan.FromMilliseconds(500) };
+    var (result, session) = await CheckOne(Fake("slow-startup"), quick);
+    await using (session) {
+      Assert.Equal(Outcome.Proved, result.Outcome);
+      Assert.Equal([result], await session.CloseAsync());
+    }
+    var clock = Stopwatch.StartNew();
+    (result, session) = await CheckOne(Fake("slow-hang-check"), quick);
+    await using (session) {
+      Assert.Equal(Outcome.Timeout, result.Outcome);
+      Assert.True(session.Poisoned);
+    }
+    Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"The check took {clock.Elapsed}, not the command deadline");
+  }
+
+  [Fact]
+  public async Task StartupLongerThanItsDeadlineIsAnError() {
+    // The startup handshake falls back to the command deadline, or is bounded by its own deadline.
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SolverSession.StartAsync(Fake("slow-startup"),
+      Options with { CommandDeadline = TimeSpan.FromMilliseconds(500), StartupDeadline = null }));
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SolverSession.StartAsync(Fake("slow-startup"),
+      Options with { CommandDeadline = TimeSpan.FromSeconds(60), StartupDeadline = TimeSpan.FromMilliseconds(500) }));
   }
 
   [Theory]
@@ -397,6 +462,8 @@ public class SolverSessionTests {
       Options with { TimeoutMilliseconds = value }));
     await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => SolverSession.StartAsync(Fake("unsat"),
       Options with { CommandDeadline = TimeSpan.FromSeconds(value) }));
+    await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => SolverSession.StartAsync(Fake("unsat"),
+      Options with { StartupDeadline = TimeSpan.FromSeconds(value) }));
   }
 
   private static async Task<int[]> Pids(string file) {

@@ -9,14 +9,14 @@ public static class B3Runner {
   public const int MaxDiagnosticChars = 4096;
 
   public static async Task<(UnitResult Result, string Diagnostics)> VerifyAsync(string source, string unit,
-    SolverCommand solver, SolverOptions options, CancellationToken cancellationToken) {
+    SolverCommand solver, SolverOptions options, CancellationToken cancellationToken, Action? goalCompleted = null) {
     // B3 prints its diagnostics. The worker's standard output is the protocol channel, which is a raw
     // stream unaffected by Console.Out; keep a bounded copy of what B3 prints, for diagnostics only.
     var printed = new BoundedWriter(MaxDiagnosticChars);
     var previous = Console.Out;
     Console.SetOut(printed);
     OSProcessHandle.OpenBroker = () => new SolverBroker(
-      SolverSession.StartAsync(solver, options, cancellationToken).GetAwaiter().GetResult(), cancellationToken);
+      SolverSession.StartAsync(solver, options, cancellationToken).GetAwaiter().GetResult(), cancellationToken, goalCompleted);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
     try {
       var result = await Task.Run(() => Run(source, unit), cancellationToken);
@@ -71,7 +71,7 @@ public static class B3Runner {
     var goals = value.dtor_goals.CloneAsArray().Select(g => new B3Goal(g.dtor_refute, g.dtor_result.is_Proved)).ToList();
     var report = new B3Report(goals, (int)value.dtor_unreachedReach);
     var broker = brokers[0];
-    return UnitVerdict.Decide(report, broker.Goals, broker.Failure, broker.Interruption);
+    return UnitVerdict.Decide(report, broker.Goals, broker.Failure, broker.FailedAtResourceLimit, broker.Interruption);
   }
 
   private static string Bound(string text) => text.Length <= 512 ? text : text[..512];

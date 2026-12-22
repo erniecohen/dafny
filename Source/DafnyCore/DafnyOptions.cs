@@ -106,6 +106,12 @@ namespace Microsoft.Dafny {
 
     public DafnyProject DafnyProject { get; set; }
 
+    /// <summary>
+    /// The new CLI's invocation, for the build of a project dependency; null for the legacy CLI. Copies of
+    /// these options, such as a dependency's, carry it.
+    /// </summary>
+    public CliInvocation Invocation { get; set; }
+
     public static void ParseDefaultFunctionOpacity(Option<CommonOptionBag.DefaultFunctionOpacityOptions> option, Bpl.CommandLineParseState ps, DafnyOptions options) {
       if (ps.ConfirmArgumentCount(1)) {
         if (ps.args[ps.i].Equals("transparent")) {

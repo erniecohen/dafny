@@ -84,13 +84,16 @@ public class UnitVerdictTests {
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Timeout), Goal(1, Outcome.Proved)], "poisoned").Outcome);
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.ToolError)], null).Outcome);
     Assert.Equal(Outcome.Cancelled, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Cancelled)], null).Outcome);
+    // A session the solver ended at its resource limit is out of resource, whatever B3 reported before it.
+    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report((false, true)), [Goal(0, Outcome.Proved)], "limit", true).Outcome);
+    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report(), [], "limit", true).Outcome);
   }
 
   [Fact]
   public void AnInterruptionAlsoBlocksProofWhenNoFurtherGoalsWereRequested() {
     Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report((false, true)),
-      [Goal(0, Outcome.Proved)], null, Outcome.ResourceLimit).Outcome);
-    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report(), [], null, Outcome.ResourceLimit).Outcome);
+      [Goal(0, Outcome.Proved)], null, interruption: Outcome.ResourceLimit).Outcome);
+    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report(), [], null, interruption: Outcome.ResourceLimit).Outcome);
   }
 }
 
@@ -214,6 +217,32 @@ public class SolverBrokerTests {
     broker.Send("(assert (not true))");
     broker.Send("(check-sat)");
     Assert.Throws<BrokerException>(() => broker.Send("(pop)"));
+  }
+
+  /// <summary>
+  /// With a small limit the pinned Z3 exhausts it at a push, before any check, as for B3's axioms: the broker fails
+  /// at the limit, and the unit is out of resource, never proved.
+  /// </summary>
+  [Fact]
+  public async Task AnExhaustedLimitAtAPushIsOutOfResource() {
+    var broker = new SolverBroker(await SolverSession.StartAsync(new SolverCommand(B3Fixtures.Z3, ["-in"]),
+      new SolverOptions(TimeSpan.FromSeconds(60), ResourceLimit: 1000)), CancellationToken.None);
+    await using var _ = broker.Session;
+    Startup(broker);
+    broker.Send("(declare-sort M 0)");
+    broker.Send("(declare-fun s (M Int) Int)");
+    broker.Send("(declare-fun u (M Int Int) M)");
+    Assert.Throws<BrokerException>(() => {
+      for (var i = 0; i < 1000; i++) {
+        broker.Send("(push)");
+        broker.Send($"(assert (forall ((m M) (j Int) (v Int)) (! (or (= j {i}) (= (s (u m j v) {i}) (s m {i}))) :pattern ((s (u m j v) {i})))))");
+      }
+    });
+    Assert.True(broker.FailedAtResourceLimit);
+    Assert.Empty(broker.Goals);
+    var verdict = UnitVerdict.Decide(new B3Report([new B3Goal(false, true)], 0), broker.Goals, broker.Failure,
+      broker.FailedAtResourceLimit);
+    Assert.Equal(Outcome.ResourceLimit, verdict.Outcome);
   }
 
   [Fact]
@@ -514,6 +543,52 @@ public class B3WorkerTests {
   public async Task ASolverLimitDoesNotBecomeAWorkerError() {
     var command = Worker(["--rlimit", "1000"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-limit-then-canceled-push");
     Assert.Equal(Outcome.ResourceLimit, await Verify("P", "procedure P() { check true check false }", command));
+  }
+
+  // A limit exhausted at a push ends the session: before a check, at a push of the axioms, and at the goal's own
+  // push. Through the worker that is out of resource, with the limit configured; without it, or with a truncated
+  // reply, a tool error.
+  [Theory]
+  [InlineData("rlimit-push", "function F(): int axiom F() == 1 procedure P() { check F() == 1 }", true, Outcome.ResourceLimit)]
+  [InlineData("rlimit-push", "procedure P() { check true }", true, Outcome.ResourceLimit)]
+  [InlineData("rlimit-push", "function F(): int axiom F() == 1 procedure P() { check F() == 1 }", false, Outcome.ToolError)]
+  [InlineData("rlimit-push-truncated", "function F(): int axiom F() == 1 procedure P() { check F() == 1 }", true, Outcome.ToolError)]
+  public async Task AnExhaustedLimitIsOutOfResourceThroughTheWorker(string mode, string source, bool limited, Outcome expected) {
+    string[] options = limited ? ["--goal-deadline-seconds", "5", "--rlimit", "1000"] : ["--goal-deadline-seconds", "5"];
+    var command = Worker(options, B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-" + mode);
+    Assert.Equal(expected, await Verify("P", source, command));
+  }
+
+  // Goals that each take most of the goal deadline, or a little more to return the answer and finish the exchange,
+  // can together exceed the original request budget. A goal the solver reports as timed out retires the session
+  // (issue 756), so the remaining goals are not submitted and the unit is a timeout.
+  [Theory]
+  [InlineData("paced-incomplete", "650", Outcome.Unknown, 5)]
+  [InlineData("paced-incomplete", "1250", Outcome.Unknown, 5)] // Includes time to return the answer and finish the exchange.
+  [InlineData("paced-timeout", "1250", Outcome.Timeout, 1)]
+  public async Task SlowGoalsCanExceedTheOriginalRequestBudget(string mode, string delay, Outcome expected, int submitted) {
+    var checks = Path.GetTempFileName();
+    try {
+      var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
+        "smt-" + mode, delay, checks);
+      var request = Request("P", "procedure P() { check true check true check true check true check true }")
+        with { ReportProgress = true };
+      // Five exchanges exceed one watchdog interval, even at the shorter delay.
+      var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(2800));
+      Assert.Equal(expected, report.Outcomes["P"]);
+      Assert.False(report.AllProved);
+      Assert.Equal(submitted, File.ReadAllLines(checks).Length);
+    } finally {
+      File.Delete(checks);
+    }
+  }
+
+  [Fact]
+  public async Task UnresponsiveSolverIsACompletedGoalTimeout() {
+    var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-hang-check");
+    var request = Request("P", "procedure P() { check true }") with { ReportProgress = true };
+    var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromSeconds(12));
+    Assert.Equal(Outcome.Timeout, report.Outcomes["P"]);
   }
 
   [Theory]

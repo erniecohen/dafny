@@ -23,7 +23,7 @@ public static class B3Options {
   public static readonly Option<FileInfo?> Worker = VerificationBackendOptions.Worker;
   public static readonly Option<FileInfo?> Solver = VerificationBackendOptions.Solver;
 
-  public static IEnumerable<Option> All => [VerificationBackend, Worker, Solver];
+  public static IEnumerable<Option> All => VerificationBackendOptions.All;
 
   public static bool Selected(DafnyOptions options) => options.Get(VerificationBackend) == "b3";
 
@@ -37,6 +37,32 @@ public static class B3Options {
 
   private static string CommandName(Command command) =>
     IsTranslateTarget(command) ? $"translate {command.Name}" : command.Name;
+
+  /// <summary>
+  /// The options rejected with B3 on every command that selects a backend, when requested with a value other than off or
+  /// empty: they configure or report native verification only. docs/dev/b3/options.md lists them as "Rejected with B3".
+  /// </summary>
+  public static IReadOnlyList<Option> NativeOnly => [
+    BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,
+    BoogieOptionBag.SolverOptionHelp, BoogieOptionBag.LegacyAllowUnsoundBvSolver,
+    BoogieOptionBag.IsolateAssertions, BoogieOptionBag.VerificationErrorLimit, BoogieOptionBag.SolverLog,
+    BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
+    DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
+    CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
+    CommonOptionBag.NoTimeStampForCoverageReport,
+    CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
+    CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
+    CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
+    CommonOptionBag.CachePartition, CommonOptionBag.CachePartitionBudget, CommonOptionBag.CacheSizeCap,
+    CommonOptionBag.CacheOrphanDays, CommonOptionBag.ResolutionCache, CommonOptionBag.ResolutionCacheCheck,
+    CommonOptionBag.EmitUncompilableCode, CommonOptionBag.PersistentTranslation, CommonOptionBag.PersistentIdeReports,
+    CommonOptionBag.PersistentCounterexamples, CommonOptionBag.PersistentTranslationAudit,
+    CommonOptionBag.ReleaseCacheRecordings, CommonOptionBag.TranslationCache,
+    CommonOptionBag.TranslationGlobalInputs, CommonOptionBag.OptimizeTranslationCopy,
+    CommonOptionBag.TranslationWorkers, CommonOptionBag.TranslationWorkersStress,
+    CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,
+    VerifyCommand.PerformanceStatisticsOption
+  ];
 
   // Check effective options before binding them. Some native bindings parse flags, open files or load plugins.
   internal static string? CapabilityConflict(DafnyOptions options, Command command, Func<Option, bool> requested) {
@@ -56,28 +82,7 @@ public static class B3Options {
       }
     }
 
-    var nativeOnly = new Option[] {
-      BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,
-      BoogieOptionBag.SolverOptionHelp, BoogieOptionBag.LegacyAllowUnsoundBvSolver,
-      BoogieOptionBag.IsolateAssertions, BoogieOptionBag.VerificationErrorLimit, BoogieOptionBag.SolverLog,
-      BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
-      DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
-      CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
-      CommonOptionBag.NoTimeStampForCoverageReport,
-      CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
-      CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
-      CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
-      CommonOptionBag.CachePartition, CommonOptionBag.CachePartitionBudget, CommonOptionBag.CacheSizeCap,
-      CommonOptionBag.CacheOrphanDays, CommonOptionBag.ResolutionCache, CommonOptionBag.ResolutionCacheCheck,
-      CommonOptionBag.EmitUncompilableCode, CommonOptionBag.PersistentTranslation, CommonOptionBag.PersistentIdeReports,
-      CommonOptionBag.PersistentCounterexamples, CommonOptionBag.PersistentTranslationAudit,
-      CommonOptionBag.ReleaseCacheRecordings, CommonOptionBag.TranslationCache,
-      CommonOptionBag.TranslationGlobalInputs, CommonOptionBag.OptimizeTranslationCopy,
-      CommonOptionBag.TranslationWorkers, CommonOptionBag.TranslationWorkersStress,
-      CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,
-      VerifyCommand.PerformanceStatisticsOption
-    };
-    var unsupported = nativeOnly.Where(option => requested(option) && options.Get(option) switch {
+    var unsupported = NativeOnly.Where(option => requested(option) && options.Get(option) switch {
       null or false => false,
       System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
       _ => true
@@ -91,6 +96,11 @@ public static class B3Options {
     if (command.Name != "verify" && requested(CommonOptionBag.ProgressOption) &&
         options.Get(CommonOptionBag.ProgressOption) != CommonOptionBag.ProgressLevel.None) {
       return $"--verification-backend b3 cannot be combined with --progress on dafny {commandName}, which reports no verification progress";
+    }
+    if (command.Name == "server" && requested(CommonOptionBag.VerificationLogFormat) &&
+        options.Get(CommonOptionBag.VerificationLogFormat).Count != 0) {
+      // The language server accepts the option of dafny verify, but writes no verification log.
+      return "--verification-backend b3 cannot be combined with --log-format on dafny server, which writes no verification logs";
     }
     if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > 600) {
       return "--verification-backend b3 requires --verification-time-limit between 1 and 600 seconds";
@@ -378,7 +388,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
     var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
-      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);
+      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges,
+      options.Get(VerificationBackendOptions.LegacyB3AxiomSelection));
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
@@ -414,7 +425,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
 
   private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, B3Obligation obligation, string text, CancellationToken cancellationToken) {
     var request = new Request(Protocol.SourceVersion, Guid.NewGuid().ToString("N"), B3Lowering.UnitName,
-      [B3Lowering.UnitName], text);
+      [B3Lowering.UnitName], text, ReportProgress: true);
     // A program too large for one frame is never truncated or split: the obligation is not proved.
     if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {
       return new B3ObligationResult(obligation, Outcome.Unsupported,
@@ -423,7 +434,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     if (configuration.Capacity is { } capacity) {
       await capacity.WaitAsync(cancellationToken);
     }
-    var deadline = TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds);
+    var deadline = WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds));
     try {
       var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];
@@ -432,8 +443,6 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
         report.ResourceCount);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       throw;
-    } catch (OperationCanceledException) {
-      return new B3ObligationResult(obligation, Outcome.Timeout, "the obligation deadline expired");
     } catch (Exception error) when (error is IOException or InvalidOperationException
                                       or System.ComponentModel.Win32Exception or AggregateException) {
       return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");
