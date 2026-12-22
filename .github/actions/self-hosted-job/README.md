@@ -15,7 +15,7 @@ failure; admission failure also removes it. Existing job-temp cleanup is separat
 Workflow pins follow the implementation-commit-then-caller-update procedure used
 by https://github.com/erniecohen/dafny/pull/596 and
 https://github.com/erniecohen/dafny/pull/652. Keep the
-`ci/admission-private-ready` branch as a retained reference after squash merge:
+`issue-777/admission-peak-cache` branch as a retained reference after squash merge:
 its history contains the pinned implementation commit. Do not delete this branch
 while either fork references that commit. Repository automatic branch deletion is
 disabled, and scheduled scratch cleanup applies only to `scratch/**` branches.
