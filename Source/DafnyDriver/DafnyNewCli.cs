@@ -306,6 +306,9 @@ public static class DafnyNewCli {
         }
       }
 
+      // A project dependency's build chooses its backend, and is gated, under this invocation.
+      dafnyOptions.Invocation = new CliInvocation(command, command.Options.Where(FromCli).ToHashSet(),
+        dafnyOptions.DafnyProject?.Options.Keys.ToHashSet() ?? []);
       context.ExitCode = await continuation(dafnyOptions, context);
 
       void ReportBackendConflict(string message) {
@@ -476,13 +479,6 @@ public static class DafnyNewCli {
     }
 
     var dependencyProject = await DafnyProject.Open(fileSystem, uri, uriOrigin);
-    if (!options.Get(DafnyFile.DoNotVerifyDependencies) && options.Verify &&
-        (B3Options.Selected(options) ||
-         dependencyProject.Options.TryGetValue(B3Options.VerificationBackend.Name, out var backend) && Equals(backend, "b3"))) {
-      reporter.Error(MessageSource.Project, uriOrigin,
-        "Building a project dependency with --verification-backend b3 is unsupported");
-      yield break;
-    }
     var dependencyOptions =
       DooFile.CheckAndGetLibraryOptions(reporter, uri, options, uriOrigin, dependencyProject.Options);
     if (dependencyOptions == null) {
@@ -498,6 +494,13 @@ public static class DafnyNewCli {
         }
       }
     } else {
+      // The dependency is verified by its effective backend, B3 or native, and never by the other.
+      if (B3Dependencies.Configure(options, dependencyOptions, dependencyProject) is { } conflict) {
+        reporter.Error(MessageSource.Project, uriOrigin,
+          conflict == B3Dependencies.Unsupported ? conflict
+            : $"Cannot build dependency {options.GetPrintPath(uri.LocalPath)}: {conflict}");
+        yield break;
+      }
       if (options.Verbose) {
         await options.OutputWriter.Status($"Building dependency {options.GetPrintPath(uri.LocalPath)}");
       }
