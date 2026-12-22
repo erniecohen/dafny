@@ -7,4 +7,4 @@ function Refined(): seq<Cell> ~> int {
 function ReferenceField(c: Cell): () ~> int {
   () reads c.objects => 0
 }
-ghost function Infinite(): iset<Cell> ~> int { (cs: iset<Cell>) reads cs => 0 }
+function HeapFunctionFrame(g: int ~> set<Cell>): () ~> int { () reads g => 0 }

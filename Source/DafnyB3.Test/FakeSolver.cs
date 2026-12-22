@@ -109,8 +109,13 @@ public static class FakeSolver {
       if (command.StartsWith("(assert (not ")) {
         if (mode == "omit-goal-ack") { continue; }
         if (mode == "error-goal") { response = "(error \"goal rejected\")"; }
+        if (mode == "rlimit-goal") { response = "(error \"line 4 column 0: max. resource limit exceeded\")"; }
       } else if (command == "(push 1)") {
         if (mode == "error-push") { response = "(error \"push\")"; }
+        if (mode == "rlimit-push") { response = "(error \"line 3 column 7: max. resource limit exceeded\")"; }
+        if (mode == "rlimit-push-extra") { response = "(error \"line 3 column 7: max. resource limit exceeded\" x)"; }
+        if (mode == "rlimit-push-symbol") { response = "(error |line 3 column 7: max. resource limit exceeded|)"; }
+        if (mode == "rlimit-push-truncated") { await Write("(error \"line 3 column 7: max. resource limit exc"); return 0; }
         if (mode == "stale-push") { response = "success\nunsat"; }
         if (mode == "omit-push-ack") { continue; }
       } else if (command == "(pop 1)") {
