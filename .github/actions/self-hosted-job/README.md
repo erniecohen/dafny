@@ -15,7 +15,7 @@ failure; admission failure also removes it. Existing job-temp cleanup is separat
 Workflow pins follow the implementation-commit-then-caller-update procedure used
 by https://github.com/erniecohen/dafny/pull/596 and
 https://github.com/erniecohen/dafny/pull/652. Keep the
-`ci/admission-private-ready` branch as a retained reference after squash merge:
+`issue-777/admission-peak-cache` branch as a retained reference after squash merge:
 its history contains the pinned implementation commit. Do not delete this branch
 while either fork references that commit. Repository automatic branch deletion is
 disabled, and scheduled scratch cleanup applies only to `scratch/**` branches.
@@ -110,6 +110,9 @@ The p95 is the sorted value at index `round(0.95 * (n - 1))`, using Python's
 round-to-even rule. Insufficient history uses `default-peak-mb`. The selected
 peak, source, sample count, project and kind are logged. Sampled peaks are lower
 bounds and p95 excludes the upper tail; neither is an upper-bound guarantee.
+A waiting job reads the history again at most once a minute, since the estimate
+covers days of completed jobs. Locks, slots, the budget, free memory and pressure
+are checked on every attempt.
 
 After acquiring a slot, bounded local probes read `memory_pressure -Q`,
 `sysctl -n hw.memsize`, and `sysctl -n kern.memorystatus_vm_pressure_level`.

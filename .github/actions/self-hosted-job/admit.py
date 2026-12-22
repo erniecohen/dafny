@@ -19,6 +19,7 @@ STOPPED = 0
 POLICY_KEYS = ('reserve_mb', 'default_peak_mb', 'peak_min_samples', 'peak_history_days',
                'probe_timeout_s', 'slot_poll_s', 'memory_backoff_s')
 DEFAULT_HEAVY_WAIT_MAX_S = 14400
+PEAK_REFRESH_SECONDS = 60  # A waiting job re-reads the peak history at most this often.
 
 
 def identity(pid):
@@ -110,7 +111,7 @@ def memory_healthy(policy, expected_mb, outstanding_mb, now=None):
 
 
 def history_records(path):
-    """The runner supplies a file path; daily rotations sit alongside that file."""
+    """The completed-job records. The runner supplies a file path; daily rotations sit alongside that file."""
     if not path:
         return []
     path = Path(path)
@@ -125,6 +126,8 @@ def history_records(path):
         try:
             with file.open() as stream:
                 for line in stream:
+                    if '"end"' not in line:
+                        continue  # Not a completed job. Most of the history is running samples, costly to parse.
                     try:
                         record = json.loads(line)
                         if isinstance(record, dict):
@@ -162,6 +165,26 @@ def expected_peak(project, kind, policy, caller=None, now=None):
             values.sort()
             return {'mb': values[round(0.95 * (len(values) - 1))], 'source': source, 'n': len(values)}
     return {'mb': policy['default_peak_mb'], 'source': 'default', 'n': 0}
+
+
+class RefreshedPeak:
+    """expected_peak, recomputed at most once per PEAK_REFRESH_SECONDS while its inputs stay the same.
+
+    A waiting job polls every slot_poll_s, while the estimate is a percentile over days of completed
+    jobs. Only the estimate is reused: every lock, slot, budget and memory check stays live.
+    """
+    clock = staticmethod(time.monotonic)
+
+    def __init__(self):
+        self.key, self.computed, self.peak = None, None, None
+
+    def __call__(self, project, kind, policy, caller=None):
+        key = (project, kind, caller, os.environ.get('ADMISSION_RSS_HISTORY'))
+        now = self.clock()
+        if self.computed is None or key != self.key or now - self.computed >= PEAK_REFRESH_SECONDS:
+            self.peak = expected_peak(project, kind, policy, caller)
+            self.key, self.computed = key, now
+        return self.peak
 
 
 def process_tree_mb(pid, timeout):
@@ -393,7 +416,7 @@ def pool_usage(directory, candidate, timeout):
 
 
 def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=print, *, owner_pid,
-              report_ignored=print):
+              report_ignored=print, estimate=None):
     validate_policy(policy)
     positive_integer(slots, 'Admission slots')
     positive_integer(owner_pid, 'Owner PID')
@@ -404,7 +427,7 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
     base = Path(os.environ['ADMISSION_LOCK_DIR']) / 'active.lock' if 'ADMISSION_LOCK_DIR' in os.environ else Path(lock)
     base.parent.mkdir(parents=True, exist_ok=True)
     project = os.environ.get('ADMISSION_PROJECT') or (settings[2] if settings else repository)
-    peak = expected_peak(project, kind, policy, caller)
+    peak = (estimate or expected_peak)(project, kind, policy, caller)
     report_peak(f'Admission peak: project={project} kind={kind} expected_mb={peak["mb"]} '
           f'source={peak["source"]} n={peak["n"]}', flush=True)
     amount = math.ceil(peak['mb'])
@@ -471,9 +494,10 @@ def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', call
             previous_peak = message
 
     backoff = Backoff(policy)
+    estimate = RefreshedPeak()
     while not STOPPED and identity(pid) == expected:
         stream, reason = try_admit(lock, slots, repository, kind, policy, caller, report_peak,
-                                   owner_pid=pid, report_ignored=report_ignored)
+                                   owner_pid=pid, report_ignored=report_ignored, estimate=estimate)
         if stream is not None:
             try:
                 if STOPPED or identity(pid) != expected:
