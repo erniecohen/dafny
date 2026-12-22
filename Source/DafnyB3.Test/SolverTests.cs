@@ -150,6 +150,20 @@ public class SolverSessionTests {
     }
   }
 
+  // Here standard error always ends after the solver exits, which a loaded host makes happen by chance.
+  // Closing waits for it, but not without bound, and it never changes the results.
+  [Theory]
+  [InlineData("late-stderr", "late diagnostic", false)]
+  [InlineData("held-stderr", "", true)]
+  public async Task ClosingWaitsBoundedlyForTheLastDiagnostics(string mode, string expected, bool expectedTruncated) {
+    var (result, session) = await CheckOne(Fake(mode));
+    await using (session) {
+      Assert.Equal(Outcome.Proved, result.Outcome);
+      Assert.Equal([result], await session.CloseAsync());
+      Assert.Equal((expected, expectedTruncated), await session.StandardErrorAsync());
+    }
+  }
+
   [Theory]
   [InlineData("sat", Outcome.Failed)]
   [InlineData("unknown-incomplete", Outcome.Unknown)]
