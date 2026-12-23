@@ -1,0 +1,11 @@
+git-issue-783-b3-empty-binders.dfy(19,39): Error: assertion might not hold
+git-issue-783-b3-empty-binders.dfy(9,24): Related location: this proposition could not be proved
+git-issue-783-b3-empty-binders.dfy(21,45): Error: assertion might not hold
+git-issue-783-b3-empty-binders.dfy(9,24): Related location: this proposition could not be proved
+git-issue-783-b3-empty-binders.dfy(23,47): Error: assertion might not hold
+git-issue-783-b3-empty-binders.dfy(25,53): Error: assertion might not hold
+git-issue-783-b3-empty-binders.dfy(39,2): Error: assertion might not hold
+git-issue-783-b3-empty-binders.dfy(43,20): Error: assertion might not hold
+git-issue-783-b3-empty-binders.dfy(29,16): Related location: this proposition could not be proved
+
+Dafny program verifier finished with 6 verified, 6 errors

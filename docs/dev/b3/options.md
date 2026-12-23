@@ -30,8 +30,9 @@ B3 starts the configured Z3 with the translator's arithmetic settings for the
 implementation, including module overrides in the documented range and the fork's
 injectivity setting.
 The existing `--b3-solver` override takes precedence over `--solver-path` and both
-the shared frontend and the worker use the resulting path. The fallback is Dafny's
-normal solver discovery. Arbitrary solver flags, native verification evidence and the native verification
+the shared frontend and the worker use the resulting path. Without either override,
+the [bundled worker uses bundled Z3](installation.md#worker-and-solver-lookup).
+An explicitly selected worker uses Dafny's normal solver discovery. Arbitrary solver flags, native verification evidence and the native verification
 cache are unsupported. The [B3 log formats](backend.md#structured-logs)
 report implementation results through `--log-format`. The language server writes no
 verification log, so `dafny server` rejects `--log-format` with B3.
@@ -63,8 +64,11 @@ as on the command line of `dafny verify`, and an explicit `boogie` leaves the pr
 worker settings dormant; an explicit `--b3-worker` or `--b3-solver` overrides theirs. Each
 project is checked by the gate of `dafny verify`, with the options of `dafny server`: a
 project whose selection is rejected reports the reason as an error on its project file and
-verifies nothing, natively or otherwise. The server's native-only options,
-`--cache-verification` and `--reuse-solvers`, are rejected with B3. Under B3 the IDE shows
+verifies nothing, natively or otherwise. The server rejects `--cache-verification` with B3.
+`--reuse-solvers` is an internal experiment that keeps the Boogie engine across document
+versions to reduce latency at a potential cost to reliability. `dafny server` leaves it
+out of its CLI and project-file options. The IDE gate rejects it if enabled programmatically
+for a B3 project. Under B3 the IDE shows
 B3's diagnostics and verification status. Line verification status
 (`--notify-line-verification-status`) and the verification details on hover describe native
 assertion batches, so a B3 project names them in a warning on its project file and shows
@@ -106,9 +110,9 @@ the program of `dafny build`, and its library is written only when every selecte
 implementation is proved. A failure, an unsupported construct or an inconclusive result
 fails the build with an error that names the dependency, writes no library, and never falls
 back to native verification. B3 still refuses to build a library that would carry a modular
-termination record. The logs that `--log-format` requests cover the whole run, so the
-dependencies' builds write none of their own; the [B3 logs](backend.md#structured-logs) list
-the implementations of the dependencies verified with B3.
+termination record. In a B3 invocation, `--log-format` includes implementations verified by
+either backend during dependency builds. Those builds share the invocation's
+[B3 logs](backend.md#structured-logs).
 
 The library is the one native verification writes, byte for byte in its manifest, which
 records the solver as natively and records no backend. Library admission is unaffected: it
@@ -136,6 +140,8 @@ Project keys use the registered option names.
 | --- | --- | --- | --- |
 | verify, build, run, test | CLI information | CLI information | `--help` (aliases `-h`, `-?`), `--help-internal` |
 | verify, build, run, test | Explicit mapping | Explicit mapping | `--b3-worker`, `--verification-backend` |
+| verify, build, run, test | Not in PR 729 | Explicit mapping | `--legacy-b3-axiom-selection` |
+| verify, build, run, test | Not in PR 729 | Explicit mapping | `--legacy-b3-check-visibility` |
 | verify, build, run, test | Partially mapped | Explicit mapping | `--b3-solver`, `--resource-limit`, `--solver-path`, `--verification-time-limit` |
 | verify, build, run, test | Silently ignored by the B3 prover | Explicit mapping | `--arithmetic-solver`, `--cores`, `--disable-nonlinear-arithmetic` |
 | verify | Accepted without matching B3 behavior | Rejected with B3 | `--optimize-translation-copy`, `--performance-stats`, `--persistent-translation-audit`, `--ready-module-verification`, `--release-cache-recordings`, `--translation-cache`, `--translation-global-inputs`, `--translation-workers-stress` |

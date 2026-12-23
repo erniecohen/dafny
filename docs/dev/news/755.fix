@@ -1,0 +1,1 @@
+Give each B3 solver goal its own time limit and keep the worker alive while it finishes goals. A solver timeout is inconclusive, and a worker that stops making progress reports a tool error.

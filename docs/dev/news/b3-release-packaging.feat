@@ -1,0 +1,2 @@
+The fork's macOS ARM64 and Linux x64 release zips include the experimental B3
+worker and its pinned Z3. Select it with `dafny verify --verification-backend b3`.
