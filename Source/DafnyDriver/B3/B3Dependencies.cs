@@ -1,6 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
 using System.CommandLine;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using Microsoft.Dafny;
 
 namespace DafnyB3.Backend;
@@ -51,6 +53,39 @@ public static class B3Dependencies {
              option => fromCli.Contains(option) || invocation.ProjectOptionNames.Contains(option.Name) ||
                        dependencyProject.Options.ContainsKey(option.Name)) ??
            B3Options.ConfigureSolver(dependencyOptions);
+  }
+
+  // The logs of a B3 invocation cover its whole run (docs/dev/b3/backend.md, structured logs). The results of the
+  // dependencies its run builds join them, and no dependency build writes a log of its own, which would collide with
+  // the invocation's: a log file is created exactly once. Each dependency build of such a run, at any depth and with
+  // either backend, shares the invocation's list.
+  private static readonly ConditionalWeakTable<DafnyOptions, List<VerificationWorkItemResult>> InvocationLogs = new();
+  private static readonly ConditionalWeakTable<DafnyOptions, List<VerificationWorkItemResult>> DependencyLogs = new();
+
+  /// <summary>Makes a dependency's build part of the logs of the invocation that builds it, if those are B3 logs.</summary>
+  public static void ShareLogs(DafnyOptions options, DafnyOptions dependencyOptions) {
+    var log = DependencyLogs.TryGetValue(options, out var shared) ? shared
+      : B3Options.Selected(options) ? InvocationLogs.GetValue(options, _ => []) : null;
+    if (log != null) {
+      DependencyLogs.AddOrUpdate(dependencyOptions, log);
+    }
+  }
+
+  /// <summary>
+  /// For the build of a dependency whose results join the invocation's B3 logs: the list to add its B3 results to.
+  /// Such a build writes no log. Null for an invocation, or a dependency of a native invocation, which write their own.
+  /// </summary>
+  public static List<VerificationWorkItemResult>? SharedLog(DafnyOptions options) =>
+    DependencyLogs.TryGetValue(options, out var log) ? log : null;
+
+  /// <summary>The B3 results of the dependencies that an invocation's run built, for its logs.</summary>
+  public static IReadOnlyList<VerificationWorkItemResult> DependencyResults(DafnyOptions options) {
+    if (!InvocationLogs.TryGetValue(options, out var log)) {
+      return [];
+    }
+    lock (log) {
+      return log.ToList();
+    }
   }
 
   /// <summary>The project's value of an option; a value that does not parse is an error on the project.</summary>

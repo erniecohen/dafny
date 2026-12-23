@@ -1350,6 +1350,11 @@ supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
 `LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+The whole run includes the project dependencies it builds: a dependency's build writes no
+log of its own, which would collide with the run's, and the implementations of a dependency
+verified with B3 are rows of the run's logs. A dependency verified natively under a B3 run is
+not logged. A native run is unchanged, and a dependency that it builds with B3 writes its
+own B3 logs.
 
 Each selected implementation has one row. Its name is the same qualified
 implementation name as in the native log, including its correctness or

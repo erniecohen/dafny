@@ -62,7 +62,12 @@ namespace Microsoft.Dafny {
       using var driver = new SynchronousCliCompilation(options);
       ProofDependencyManager depManager = new();
       var exitValue = await driver.ProcessFilesAsync(dafnyFiles, otherFiles.AsReadOnly(), options, depManager);
-      if (DafnyB3.Backend.B3Options.Selected(options)) {
+      if (DafnyB3.Backend.B3Dependencies.SharedLog(options) is { } sharedLog) {
+        // A dependency built by a B3 invocation: its B3 results join the invocation's logs, and it writes none.
+        lock (sharedLog) {
+          sharedLog.AddRange(driver.B3Results);
+        }
+      } else if (DafnyB3.Backend.B3Options.Selected(options)) {
         // The B3 log, never a native one, of what B3 verified.
         if (options.Get(CommonOptionBag.VerificationLogFormat)?.Any() == true &&
             !await DafnyB3.Backend.B3VerificationLogger.TryWrite(options, driver.B3Results)) {
