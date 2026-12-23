@@ -1,0 +1,3 @@
+git-issue-741-b3-resource-limit.dfy(10,2): Error: The B3 backend did not prove this assertion (ResourceLimit: B3 unit Obligation: ResourceLimit: Solver exhausted its resource limit)
+
+Dafny program verifier finished with 0 verified, 0 errors, 1 out of resource

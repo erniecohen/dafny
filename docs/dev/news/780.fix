@@ -1,0 +1,1 @@
+Closing a B3 solver session waits, for a bounded time, for the solver's last diagnostics instead of sometimes discarding them and reporting them as truncated. Verification results were not affected.

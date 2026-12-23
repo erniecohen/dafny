@@ -25,7 +25,7 @@
     },
     {
       "path": "src/Verifier/Verifier.dfy",
-      "change": "Check automatic invariants and procedure headers; sequence the now-method-based type translations. Return a structured report from each procedure (its solver goals and its unreached reach statements), mark reach goals as refutations, and add VerifyUnit, which verifies exactly one named procedure; printed diagnostics are unchanged."
+      "change": "Check automatic invariants and procedure headers; sequence the now-method-based type translations. Return a structured report from each procedure (its solver goals and its unreached reach statements), mark reach goals as refutations, and add VerifyUnit, which verifies exactly one named procedure; printed diagnostics are unchanged. Record the implicit-return label at each marked check without modifying its solver context."
     },
     {
       "path": "src/Solver/ExternalSolvers.dfy",
@@ -323,7 +323,7 @@
       "path": "src/Verifier/Verifier.dfy",
       "upstream_path": "src/Verifier/Verifier.dfy",
       "upstream_sha256": "35e8a45c26e3d72d5536d6834b02e2929987e479619c845bcae0e6fcc84bab96",
-      "sha256": "ba0200ceb9dadb31d02b138997cd564543cb3a6d738639baf4ed7c148977d4cb"
+      "sha256": "5fb32094c9dfc21612accadbf2b8251e1ee065b81da1234caf55ad25d274649f"
     },
     {
       "path": "src/dfyconfig.toml",
