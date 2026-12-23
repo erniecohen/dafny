@@ -1529,6 +1529,31 @@ public class B3LoweringTests {
   }
 
   /// <summary>
+  /// Paths that fall off at different tokens share one postcondition site. The worker's return path decides where a
+  /// failure is reported. The site itself, which is the location without one, is at the first path to fall off.
+  /// </summary>
+  [Theory]
+  [InlineData("while (*) invariant x >= x; {\n    if (*) {\n      break;\n    }\n  }", 5)]
+  [InlineData("if (*) {\n    while (*) invariant x >= x; { x := x + 1; }\n  } else { x := 1; }", 4)]
+  [InlineData("if (*) {\n    if (x > 0) { return; }\n  } else { x := 1; }", 4)]
+  [InlineData("if (x < 7) {\n  }", 4)]
+  [InlineData("if (*) {\n    x := 1;\n  } else { x := 2; }", 5)]
+  [InlineData("while (*) invariant x >= x; { x := x + 1; }\n  if (*) {\n    x := 1;\n  } else { x := 2; }", 6)]
+  public void AFallOffSiteSharedByPathsIsAtTheFirst(string body, int line) {
+    var text = "procedure Q() returns (x: int); ensures x == 5;\nimplementation Q() returns (x: int) {\n  " +
+               body + "\n}";
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
+    Assert.Equal(0, program.Resolve(options));
+    Assert.Equal(0, program.Typecheck(options));
+    var lowering = new B3Lowering(program, Assert.Single(program.Implementations));
+    Assert.Null(lowering.Unsupported);
+    var site = lowering.Obligations.Last(obligation => obligation.Kind == B3ObligationKind.Postcondition).Site;
+    Assert.Equal(line, site.tok.line);
+    Assert.True(lowering.Lower(lowering.Obligations.Count - 1).ReturnPaths.Count > 1);
+  }
+
+  /// <summary>
   /// An earlier failure stays in the aggregate when a later site learns its condition: the second assertion is
   /// proved from the first, and the implementation still fails.
   /// </summary>

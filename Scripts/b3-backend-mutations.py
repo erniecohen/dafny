@@ -38,7 +38,7 @@ M = [
   ('early-return-skips-ensures', L, '          Return(returnCmd);\n          Line("return");', '          Line("return");'),
   ('fall-off-skips-ensures', L, '        Return(owner.fallOffReturn);', ''),
   ('return-path-opening-brace', L, 'implicitReturns.Length == 1 ? implicitReturns[0] : null',
-   'null'),
+   'new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok)'),
   ('return-path-markers-dropped', L, '        Line($"{Protocol.ReturnPathLabelPrefix}{index}: {{}}");', ''),
   ('return-path-first-token', B, 'Site = lowered.ReturnPaths[path]', 'Site = lowered.ReturnPaths[0]'),
   ('return-path-explicit-token-lost', L, '          Return(returnCmd);', '          Return(owner.fallOffReturn!);'),
@@ -858,7 +858,7 @@ RECOVERY_TESTS = [('Source/DafnyB3.Test', test) for test in
 # native return token where control falls off the end. Each mutant has its narrowest control.
 SS = 'Source/DafnyB3.Solver/SolverSession.cs'
 BINDINGS = ('Source/DafnyDriver.Test', 'B3LoweringTests.ABindingHoldsNoBinderInItsRightHandSide')
-FALL_OFF = ('Source/DafnyDriver.Test', 'B3LoweringTests.AFallOffPostconditionIsReportedAtTheNativeReturn')
+FALL_OFF = ('Source/DafnyDriver.Test', 'B3LoweringTests.AFallOff')
 LIMIT_SESSION = ('Source/DafnyB3.Test', 'SolverSessionTests.AnExhaustedLimit')
 LIMIT_WORKER = ('Source/DafnyB3.Test', 'B3WorkerTests.AnExhaustedLimitIsOutOfResourceThroughTheWorker')
 ISSUE741_MUTATIONS = [
