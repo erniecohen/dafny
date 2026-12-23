@@ -74,7 +74,7 @@ public static class B3Runner {
     var value = outcome.dtor_value;
     var goals = value.dtor_goals.CloneAsArray().Select(g => new B3Goal(g.dtor_refute, g.dtor_result.is_Proved)).ToList();
     var report = new B3Report(goals, (int)value.dtor_unreachedReach);
-    return UnitVerdict.Decide(report, brokers[0].Goals, brokers[0].Failure);
+    return UnitVerdict.Decide(report, brokers[0].Goals, brokers[0].Failure, brokers[0].FailedAtResourceLimit);
   }
 
   private static string Bound(string text) => text.Length <= 512 ? text : text[..512];

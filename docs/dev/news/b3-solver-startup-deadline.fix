@@ -1,0 +1,2 @@
+The experimental B3 solver session can bound its startup handshake, which also waits for the solver
+process to load, separately from the per-exchange command deadline. By default it keeps the command deadline.
