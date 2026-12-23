@@ -1,0 +1,3 @@
+includes = ["lib.dfy"]
+[options]
+standard-libraries = false

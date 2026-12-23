@@ -11,8 +11,10 @@ public static class FakeSolver {
     var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     StreamWriter? record = mode is "record" or "slow-record" ? new StreamWriter(rest[0]) { AutoFlush = true } : null;
     var echoes = 0;
+    var checks = 0;
     string? lastNonce = null;
     string? firstNonce = null;
+    var timeoutConfigured = false;
 
     async Task Write(string text) {
       var bytes = Encoding.UTF8.GetBytes(text);
@@ -22,12 +24,22 @@ public static class FakeSolver {
     Task Line(string text) => Write(text + "\n");
 
     if (mode == "stale-startup") { await Line("unsat"); }
+    // A solver that takes a while to load before it reads its first command, as on a loaded host.
+    if (mode is "slow-startup" or "slow-hang-check") { await Task.Delay(1500); }
     if (mode == "stderr-flood") { await Console.OpenStandardError().WriteAsync(new byte[1024 * 1024]); }
     if (mode == "tree") {
       using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
         ArgumentList = { typeof(FakeSolver).Assembly.Location, "hang-child" }, UseShellExecute = false
       })!;
       File.WriteAllText(rest[0], $"{Environment.ProcessId},{child.Id}");
+    }
+
+    if (mode is "late-stderr" or "held-stderr") {
+      var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
+        ArgumentList = { typeof(FakeSolver).Assembly.Location, mode + "-child" }, UseShellExecute = false,
+        RedirectStandardInput = true, RedirectStandardOutput = true
+      })!;
+      if (await child.StandardOutput.ReadLineAsync() != "ready") { return 2; }
     }
 
     while (await stdin.ReadLineAsync() is { } command) {
@@ -44,8 +56,16 @@ public static class FakeSolver {
         continue;
       }
       if (command == "(check-sat)") {
+        checks++;
         switch (mode) {
-          case "hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
+          // A check that takes the given time; paced-timeout then reports a timeout, paced-incomplete an incomplete
+          // search, which leaves the session usable.
+          case "paced-timeout": case "paced-incomplete":
+            if (!timeoutConfigured) { return 2; }
+            await Task.Delay(int.Parse(rest[0]));
+            await File.AppendAllTextAsync(rest[1], "timeout\n");
+            break;
+          case "hang-check": case "slow-hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
           case "eof-check": return 0;
           case "truncated": await Write("(error \"abc"); return 0;
           case "truncated-atom": await Write("uns"); return 0;
@@ -59,7 +79,9 @@ public static class FakeSolver {
         }
         var answer = mode switch {
           "sat" => "sat",
-          "unknown-incomplete" => "unknown", "unknown-timeout" => "unknown", "unknown-canceled" => "unknown",
+          "limit-then-canceled-push" or "limit-then-canceled-pop" or "incomplete-then-unsat" when checks == 1 => "unknown",
+          "unknown-incomplete" or "unknown-timeout" or "paced-timeout" or "paced-incomplete" or "unknown-canceled" or
+            "cancel-every-check" => "unknown",
           "unknown-memout" => "unknown", "malformed-reason" => "unknown", "unknown-error" => "unknown",
           "unsat-string" => "\"unsat\"", "unsat-quoted" => "|unsat|", "unsat-upper" => "UNSAT", "unsat-list" => "(unsat)",
           "unsat-paren" => "unsat)", "unsat-adjacent" => "unsat|x|", "control" => "\u0001",
@@ -76,9 +98,12 @@ public static class FakeSolver {
       }
       if (command == "(get-info :reason-unknown)") {
         await Line(mode switch {
-          "unknown-incomplete" => "(:reason-unknown \"(incomplete quantifiers)\")",
-          "unknown-timeout" => "(:reason-unknown \"timeout\")",
+          "unknown-incomplete" or "paced-incomplete" => "(:reason-unknown \"(incomplete quantifiers)\")",
+          "unknown-timeout" or "paced-timeout" => "(:reason-unknown \"timeout\")",
           "unknown-canceled" => "(:reason-unknown |canceled|)",
+          "limit-then-canceled-push" or "cancel-every-check" => "(:reason-unknown \"canceled\")",
+          "limit-then-canceled-pop" => "(:reason-unknown \"timeout\")",
+          "incomplete-then-unsat" => "(:reason-unknown \"(incomplete quantifiers)\")",
           "unknown-memout" => "(:reason-unknown memout)",
           "unknown-error" => "(error \"no reason\")",
           _ => "(:reason-unknown)"
@@ -99,11 +124,22 @@ public static class FakeSolver {
       if (command.StartsWith("(assert (not ")) {
         if (mode == "omit-goal-ack") { continue; }
         if (mode == "error-goal") { response = "(error \"goal rejected\")"; }
+        if (mode == "rlimit-goal") { response = "(error \"line 4 column 0: max. resource limit exceeded\")"; }
       } else if (command == "(push 1)") {
+        if (mode == "canceled-push" || mode == "limit-then-canceled-push" && checks != 0) {
+          response = "(error \"line 1330 column 7: push canceled\")";
+        }
         if (mode == "error-push") { response = "(error \"push\")"; }
+        if (mode == "rlimit-push") { response = "(error \"line 3 column 7: max. resource limit exceeded\")"; }
+        if (mode == "rlimit-push-extra") { response = "(error \"line 3 column 7: max. resource limit exceeded\" x)"; }
+        if (mode == "rlimit-push-symbol") { response = "(error |line 3 column 7: max. resource limit exceeded|)"; }
+        if (mode == "rlimit-push-truncated") { await Write("(error \"line 3 column 7: max. resource limit exc"); return 0; }
         if (mode == "stale-push") { response = "success\nunsat"; }
         if (mode == "omit-push-ack") { continue; }
       } else if (command == "(pop 1)") {
+        if (mode == "limit-then-canceled-pop" && checks != 0) {
+          response = "(error \"line 1330 column 7: pop canceled\")";
+        }
         if (mode == "error-pop") { response = "(error \"pop\")"; }
         if (mode == "omit-pop-ack") { continue; }
       } else if (command.StartsWith("(declare-")) {
@@ -117,6 +153,8 @@ public static class FakeSolver {
         if (mode == "silent-startup") { continue; }
       } else if (command.StartsWith("(set-option :rlimit")) {
         if (mode == "error-rlimit") { response = "(error \"rlimit\")"; }
+      } else if (command == "(set-option :timeout 1000)") {
+        timeoutConfigured = true;
       } else if (command == "(exit)") {
         if (mode == "trailing-exit") { await Line("success\nunsat"); return 0; }
         await Line("success");
