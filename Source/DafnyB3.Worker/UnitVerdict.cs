@@ -16,8 +16,11 @@ public sealed record UnitResult(Outcome Outcome, string Reason, long? ResourceCo
 /// proves the unit.
 /// </summary>
 public static class UnitVerdict {
-  public static UnitResult Decide(B3Report report, IReadOnlyList<GoalResult> session, string? brokerFailure) {
+  public static UnitResult Decide(B3Report report, IReadOnlyList<GoalResult> session, string? brokerFailure,
+    bool brokerFailedAtResourceLimit = false) {
     if (brokerFailure != null) {
+      // The solver reported its resource limit exhausted, which ended the session: out of resource, never proved.
+      if (brokerFailedAtResourceLimit) { return new(Outcome.ResourceLimit, brokerFailure); }
       // A goal whose deadline expired ends its session, so B3's next command fails: report the timeout.
       return session.Count != 0 && session[^1].Outcome == Outcome.Timeout
         ? new(Outcome.Timeout, $"Goal {session[^1].GoalId} exceeded its deadline and ended the session")

@@ -18,46 +18,51 @@ namespace DafnyB3.Backend;
 
 /// <summary>The opt-in selection of the experimental B3 backend for the commands that verify.</summary>
 public static class B3Options {
-  public static readonly Option<string> VerificationBackend = new("--verification-backend", () => "boogie",
-    "Experimental. Select boogie (the default), or b3 on dafny verify, build, run, test and translate. " +
-    "Commands that compile verify with the selected backend first. B3 lowers the supported fragment of " +
-    "the shared translation and proves it with the bundled or explicitly selected worker. B3 applies --verification-time-limit (1 to 600 " +
-    "seconds) and --resource-limit to each obligation. Unsupported options and constructs are errors.") {
-    ArgumentHelpName = "backend"
-  };
+  // The options are defined in DafnyCore, so that the language server reads them from its options and project files.
+  public static readonly Option<string> VerificationBackend = VerificationBackendOptions.VerificationBackend;
+  public static readonly Option<FileInfo?> Worker = VerificationBackendOptions.Worker;
+  public static readonly Option<FileInfo?> Solver = VerificationBackendOptions.Solver;
 
-  public static readonly Option<FileInfo?> Worker = new("--b3-worker",
-    "Experimental. With --verification-backend b3, override the bundled worker with DafnyB3.Worker.dll or a worker executable.") {
-    ArgumentHelpName = "path"
-  };
-
-  public static readonly Option<FileInfo?> Solver = new("--b3-solver",
-    "Experimental. With --verification-backend b3, override the solver used by the worker and shared frontend. " +
-    "Default: --solver-path, then the bundled B3 solver. With an explicit worker, use ordinary Z3 discovery instead.") {
-    ArgumentHelpName = "path"
-  };
-
-  static B3Options() {
-    VerificationBackend.FromAmong("boogie", "b3");
-    OptionRegistry.RegisterOption(VerificationBackend, OptionScope.Cli);
-    OptionRegistry.RegisterOption(Worker, OptionScope.Cli);
-    OptionRegistry.RegisterOption(Solver, OptionScope.Cli);
-  }
-
-  public static IEnumerable<Option> All => [VerificationBackend, Worker, Solver];
+  public static IEnumerable<Option> All => VerificationBackendOptions.All;
 
   public static bool Selected(DafnyOptions options) => options.Get(VerificationBackend) == "b3";
 
-  /// <summary>The commands whose verification runs on the selected backend: verify, and the commands that verify
-  /// before they compile (build, run, test and each translate target).</summary>
+  /// <summary>The commands whose verification runs on the selected backend: verify, the commands that verify
+  /// before they compile (build, run, test and each translate target), and the language server.</summary>
   internal static bool VerifiesWithSelectedBackend(Command command) =>
-    command.Name is "verify" or "build" or "run" or "test" || IsTranslateTarget(command);
+    command.Name is "verify" or "build" or "run" or "test" or "server" || IsTranslateTarget(command);
 
   internal static bool IsTranslateTarget(Command command) =>
     command.Parents.OfType<Command>().Any(parent => parent.Name == "translate");
 
   private static string CommandName(Command command) =>
     IsTranslateTarget(command) ? $"translate {command.Name}" : command.Name;
+
+  /// <summary>
+  /// The options rejected with B3 on every command that selects a backend, when requested with a value other than off or
+  /// empty: they configure or report native verification only. docs/dev/b3/options.md lists them as "Rejected with B3".
+  /// </summary>
+  public static IReadOnlyList<Option> NativeOnly => [
+    BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,
+    BoogieOptionBag.SolverOptionHelp, BoogieOptionBag.LegacyAllowUnsoundBvSolver,
+    BoogieOptionBag.IsolateAssertions, BoogieOptionBag.VerificationErrorLimit, BoogieOptionBag.SolverLog,
+    BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
+    DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
+    CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
+    CommonOptionBag.NoTimeStampForCoverageReport,
+    CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
+    CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
+    CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
+    CommonOptionBag.CachePartition, CommonOptionBag.CachePartitionBudget, CommonOptionBag.CacheSizeCap,
+    CommonOptionBag.CacheOrphanDays, CommonOptionBag.ResolutionCache, CommonOptionBag.ResolutionCacheCheck,
+    CommonOptionBag.EmitUncompilableCode, CommonOptionBag.PersistentTranslation, CommonOptionBag.PersistentIdeReports,
+    CommonOptionBag.PersistentCounterexamples, CommonOptionBag.PersistentTranslationAudit,
+    CommonOptionBag.ReleaseCacheRecordings, CommonOptionBag.TranslationCache,
+    CommonOptionBag.TranslationGlobalInputs, CommonOptionBag.OptimizeTranslationCopy,
+    CommonOptionBag.TranslationWorkers, CommonOptionBag.TranslationWorkersStress,
+    CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,
+    VerifyCommand.PerformanceStatisticsOption
+  ];
 
   // Check effective options before binding them. Some native bindings parse flags, open files or load plugins.
   internal static string? CapabilityConflict(DafnyOptions options, Command command, Func<Option, bool> requested) {
@@ -77,28 +82,7 @@ public static class B3Options {
       }
     }
 
-    var nativeOnly = new Option[] {
-      BoogieOptionBag.BoogieArguments, BoogieOptionBag.SolverOption, BoogieOptionBag.SolverPlugin,
-      BoogieOptionBag.SolverOptionHelp, BoogieOptionBag.LegacyAllowUnsoundBvSolver,
-      BoogieOptionBag.IsolateAssertions, BoogieOptionBag.VerificationErrorLimit, BoogieOptionBag.SolverLog,
-      BoogieOptionBag.LegacyBoogieLibraryCheck, DeveloperOptionBag.BoogiePrint,
-      DeveloperOptionBag.SplitPrint, DeveloperOptionBag.PassivePrint,
-      CommonOptionBag.ExtractCounterexample, CommonOptionBag.VerificationCoverageReport,
-      CommonOptionBag.NoTimeStampForCoverageReport,
-      CommonOptionBag.WarnContradictoryAssumptions, CommonOptionBag.WarnRedundantAssumptions,
-      CommonOptionBag.SuggestProofRefactoring, CommonOptionBag.AnalyzeProofs,
-      CommonOptionBag.VerificationCache, CommonOptionBag.VerificationCacheSolverDigest,
-      CommonOptionBag.CachePartition, CommonOptionBag.CachePartitionBudget, CommonOptionBag.CacheSizeCap,
-      CommonOptionBag.CacheOrphanDays, CommonOptionBag.ResolutionCache, CommonOptionBag.ResolutionCacheCheck,
-      CommonOptionBag.EmitUncompilableCode, CommonOptionBag.PersistentTranslation, CommonOptionBag.PersistentIdeReports,
-      CommonOptionBag.PersistentCounterexamples, CommonOptionBag.PersistentTranslationAudit,
-      CommonOptionBag.ReleaseCacheRecordings, CommonOptionBag.TranslationCache,
-      CommonOptionBag.TranslationGlobalInputs, CommonOptionBag.OptimizeTranslationCopy,
-      CommonOptionBag.TranslationWorkers, CommonOptionBag.TranslationWorkersStress,
-      CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,
-      VerifyCommand.PerformanceStatisticsOption
-    };
-    var unsupported = nativeOnly.Where(option => requested(option) && options.Get(option) switch {
+    var unsupported = NativeOnly.Where(option => requested(option) && options.Get(option) switch {
       null or false => false,
       System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
       _ => true
@@ -112,6 +96,11 @@ public static class B3Options {
     if (command.Name != "verify" && requested(CommonOptionBag.ProgressOption) &&
         options.Get(CommonOptionBag.ProgressOption) != CommonOptionBag.ProgressLevel.None) {
       return $"--verification-backend b3 cannot be combined with --progress on dafny {commandName}, which reports no verification progress";
+    }
+    if (command.Name == "server" && requested(CommonOptionBag.VerificationLogFormat) &&
+        options.Get(CommonOptionBag.VerificationLogFormat).Count != 0) {
+      // The language server accepts the option of dafny verify, but writes no verification log.
+      return "--verification-backend b3 cannot be combined with --log-format on dafny server, which writes no verification logs";
     }
     if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > 600) {
       return "--verification-backend b3 requires --verification-time-limit between 1 and 600 seconds";
@@ -210,7 +199,8 @@ public sealed class B3VerificationBackend(DafnyOptions options, B3Configuration 
 
   public static VerificationPreparationRequest CreateRequest(DafnyOptions options) {
     var configuration = B3Configuration.For(options);
-    return new VerificationPreparationRequest(false, () => new B3VerificationBackend(options, configuration));
+    return new VerificationPreparationRequest(false, () => new B3VerificationBackend(options, configuration),
+      Backend: VerificationBackendOptions.B3);
   }
 
   public Task<VerificationPreparation> PrepareAsync(Bpl.Program input, CancellationToken cancellationToken) {
@@ -391,6 +381,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
           new VerificationMetrics(result.ResourceCount, Stopwatch.GetElapsedTime(started)), result)));
         statuses.OnCompleted();
       } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+        // As a cancelled native run, a cancelled run leaves its work stale, with no result.
+        statuses.OnNext(new VerificationWorkStale());
         statuses.OnError(new VerificationWorkCancelledException());
       } catch (Exception error) {
         statuses.OnError(error);
@@ -408,7 +400,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
     var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
-      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);
+      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges,
+      options.Get(VerificationBackendOptions.LegacyB3AxiomSelection));
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);

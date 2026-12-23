@@ -62,7 +62,12 @@ namespace Microsoft.Dafny {
       using var driver = new SynchronousCliCompilation(options);
       ProofDependencyManager depManager = new();
       var exitValue = await driver.ProcessFilesAsync(dafnyFiles, otherFiles.AsReadOnly(), options, depManager);
-      if (DafnyB3.Backend.B3Options.Selected(options)) {
+      if (DafnyB3.Backend.B3Dependencies.SharedLog(options) is { } sharedLog) {
+        // A dependency built by a B3 invocation: its B3 results join the invocation's logs, and it writes none.
+        lock (sharedLog) {
+          sharedLog.AddRange(driver.B3Results);
+        }
+      } else if (DafnyB3.Backend.B3Options.Selected(options)) {
         // The B3 log, never a native one, of what B3 verified.
         if (options.Get(CommonOptionBag.VerificationLogFormat)?.Any() == true &&
             !await DafnyB3.Backend.B3VerificationLogger.TryWrite(options, driver.B3Results)) {
@@ -333,6 +338,14 @@ namespace Microsoft.Dafny {
             await DafnyMain.LargeStackFactory.StartNew(() => Translate(engine.Options, dafnyProgram).ToList());
 
           string baseName = Cce.NonNull(Path.GetFileName(dafnyFileNames[^1]));
+          if (b3 && options.Backend is LibraryBackend) {
+            // A library records the solver that verified it, as natively: the one B3 shares with the frontend.
+            var before = dafnyProgram.Reporter.ErrorCount;
+            options.ProcessSolverOptions(dafnyProgram.Reporter, Token.Cli);
+            if (before != dafnyProgram.Reporter.ErrorCount) {
+              return ExitValue.PREPROCESSING_ERROR;
+            }
+          }
           if (b3) {
             // The selected backend verifies the translation of the program that is compiled; nothing native runs.
             var b3Result = await DafnyB3.Backend.B3ProgramVerification.VerifyAsync(options, dafnyProgram.Reporter, boogiePrograms);

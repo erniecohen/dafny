@@ -2058,8 +2058,9 @@ by agreement in observable states.
 
 Selection is deliberately conservative. Reads clauses support references,
 finite sets and the reference sequences and multisets described below. Infinite
-reference sets and function-valued frames can need a finite allocation universe, which arbitrary
-non-good heaps do not supply.
+reference sets and pure function-valued frames are admitted under a
+heap-independent finiteness witness (issue 703, below); arbitrary non-good heaps
+do not themselves supply a finite allocation universe.
 The sequence-frame extension below preserves their finite collection-to-footprint
 meaning while strengthening their source checks. Plain `int`, `real` and `bool` mutable
 fields have total native unboxings even in a non-good heap; refined or
@@ -2397,8 +2398,9 @@ guards, including where the precondition is false. Capture type facts, exact
 domains and the complete all-heaps precondition/reads/results premise remain
 unchanged. Both `--additional-axioms` and `--heap-free-lambda-facts` are required.
 
-Infinite sets and function-valued frames still need a separate argument; a
-heap's allocation universe is not assumed finite here. Refined/generic or
+Infinite sets and function-valued frames need a separate argument, given in
+the issue 703 section below; a heap's allocation universe is not assumed finite
+here. Refined/generic or
 reference-bearing mutable fields, allocation observations and unsupported calls
 are not admitted by accepting a sequence frame. Substitution must not turn an
 unsupported frame expression into a newly checked source expression. This
@@ -2673,3 +2675,103 @@ The translation oracle checks the unrestricted heap and absence of reference,
 generic or collection allocation premises. Source-shape tests distinguish
 built-in dimensions from unrelated fields and retain exclusions through generic
 substitution.
+
+### Infinite and pure function-valued reads frames in all-heaps source introduction (issue 703)
+
+A lambda's footprint `f.reads(x)` is a finite `Set`: `Set#FromBoogieMap` of the
+characteristic map of its reads clause. When the frame is an `iset`, or the
+union `set x, obj | obj in e(x) :: obj` that a function-valued frame `reads e`
+desugars to, the frame itself may be infinite. Its finite footprint is then
+defined only where finiteness has a witness.
+
+**Semantics.** In the finite-collection model
+([finite-comprehension-encoding.md](finite-comprehension-encoding.md)),
+`Set#FromBoogieMap(m)` is the support of `m` when that support is finite.
+`f.reads(x)` at heap `H` is the finite set of references in the frame at
+`(H, x)` whenever that set is finite. Otherwise it is a fixed finite set
+determined by the characteristic map alone, which no fact observes. The verifier
+states the footprint's membership exactly when finiteness has one of two
+witnesses:
+- a finite collection type: a reference, `set`, `seq` or `multiset`;
+- for a reference `iset` or a reference image, allocation in **some** good heap.
+  A good heap's allocation universe is finite. `DefineSourceFiniteImage` relies
+  on the same premise, and so does the finiteness of `set o: object | true` in
+  a method.
+
+The ordinary rule witnesses an `iset` frame `S` by `$IsAlloc(S, T, H)` in the
+selector heap `H`, which its guard requires to be good. The all-heaps rule has no
+good heap. Admitting `iset` frames under that premise would define membership
+under allocation in a heap that is not good, which is unjustified. Instead the
+rule now states
+`(exists h :: $IsGoodHeap(h) && $IsAlloc(S, T, h)) ==> footprint definition`.
+The witness heap is shared with `DefineSourceFiniteImage` through
+`AllocatedInSomeGoodHeap`. The premise does not mention `H`, so where it holds,
+the definition holds in every translated heap, good or not. Where it fails, for
+example at an unallocated and possibly infinite `iset` argument, nothing is
+stated.
+
+A function-valued frame `reads e` is admitted when `e` has an arrow type without
+read effects (`->` or `-->`) and its argument domains are allocation-independent.
+The resolver already rejects reference-containing domains
+(dafny-lang/dafny#3606). The desugared comprehension then applies `e` at
+`$OneHeap`, and its reference binder has a collection bound, so its
+characteristic map does not depend on the heap. Its finite image is defined by
+the unchanged `DefineSourceFiniteImage` premise, which was already
+heap-independent. Only the comprehension that `FrameArrowToObjectSet` builds is
+recognized: it is marked `{:_reads}`, its range is `obj in e(x...)`, and its term
+is `obj`. The stronger check of that comprehension assumes the reference binder
+allocated in the checked heap, as every comprehension check does. No obligation
+of the comprehension mentions that binder, so the assumption cannot discharge a
+check. Other applications and other reference binders keep their exclusion.
+
+**What is not admitted.**
+- A heap-reading function frame (`reads g` or `reads g.reads` with `g: X ~> Y`).
+  Its footprint at a heap that is not good is the unconstrained selector value
+  of `g` there. Inside any lambda, `reads g.reads` is also rejected by
+  well-formedness, as upstream rejects it: the frame is checked before the range,
+  in a havocked heap where `g.requires` is unknown. A program can instead capture
+  the union as a `set` before it forms the lambda.
+- An `iset` frame read through a reference-bearing field.
+- Two `iset` frames over an unallocated formal written differently (`S` and
+  `S * S`). Their `Pointwise` agreement stays unprovable: at an infinite argument
+  the two footprints are unrelated finite views. Proving it would need an
+  unbounded `Reads` representation, which this rule does not introduce. A
+  derived bridge axiom (`ISet#Equal(a, b)` implies equal converted sets) would
+  not help either, because handles project `Reads` by membership rather than by
+  term equality.
+
+**Classification.** This adds no prelude axiom. The one new fact is the
+existing lambda footprint definition under a weaker, heap-independent premise.
+It is emitted only for lambdas the all-heaps rule selects, so it requires both
+`--additional-axioms` and `--heap-free-lambda-facts`. With either option off,
+the translation is unchanged.
+
+**Controls.** `git-issues/git-issue-703-infinite-reads.dfy` runs under both
+resolvers, with C# and JavaScript runs of the same closures before and after a
+field update. Its positive cases need the stronger rule:
+- captured `iset` frames with a range or a partial call;
+- `iset` frames against equivalent `set` frames;
+- `iset` unions;
+- a captured frame under a reference domain;
+- a binary arity and a generic domain;
+- pure `set`- and `seq`-valued function frames.
+
+Its negative input rejects:
+- invalid bodies and frames;
+- different `iset` frames, preconditions and function frames;
+- the unallocated-formal boundary;
+- the heap-reading `reads g.reads` frame.
+
+Three live `assert false` controls follow successful extensionality over an
+`iset` frame, a `Pointwise` over a function frame, and footprint membership used
+in a labeled earlier heap. The gating translation shows `--heap-free-lambda-facts`
+alone leaves the Boogie unchanged. The excluded inputs keep their
+off/on identity. The oracle checks three things:
+- the unrestricted checked heap;
+- the heap-independent `iset` witness;
+- that the function-frame characteristic maps have no allocation conjunct and
+  apply the callee at `$OneHeap`.
+
+Source-shape unit tests cover selection and its exclusions, including that
+generic substitution does not broaden it and that removing the `{:_reads}` mark
+removes the selection.

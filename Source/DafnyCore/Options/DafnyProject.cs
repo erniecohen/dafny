@@ -345,6 +345,14 @@ public class DafnyProject : IEquatable<DafnyProject> {
     return new DafnyProject(this);
   }
 
+  /// <summary>This project with other errors, such as these errors and more. This project's errors are unchanged.</summary>
+  public DafnyProject WithErrors(BatchErrorReporter errors) {
+    return new DafnyProject(Version, Uri, Base, Includes, Excludes, Options) {
+      Errors = errors,
+      ImplicitFromCli = ImplicitFromCli
+    };
+  }
+
   public override bool Equals(object? obj) {
     if (ReferenceEquals(null, obj)) {
       return false;

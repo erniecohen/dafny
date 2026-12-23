@@ -34,7 +34,8 @@ namespace Microsoft.Dafny.LanguageServer.Workspace {
           provider.GetRequiredService<CreateIdeStateObserver>(),
           scheduler,
           cache,
-          documentIdentifier))
+          documentIdentifier,
+          provider.GetRequiredService<IIdeVerificationBackends>()))
         .AddSingleton<IFileSystem, LanguageServerFilesystem>()
         .AddSingleton<IDafnyParser>(serviceProvider => {
           var options = serviceProvider.GetRequiredService<DafnyOptions>();
