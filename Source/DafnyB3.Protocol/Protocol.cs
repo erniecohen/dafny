@@ -136,7 +136,10 @@ public sealed class ResponseLedger {
 
   public void Accept(Response response) {
     try {
-      if (poisoned || complete || response.Version != request.Version ||
+      if (response.Version != request.Version) {
+        throw new ProtocolException($"Worker protocol version mismatch: expected {request.Version}, received {response.Version}");
+      }
+      if (poisoned || complete ||
           response.RequestId != request.RequestId || response.UnitId != request.UnitId ||
           response.Sequence != sequence || !Enum.IsDefined(response.Outcome)) {
         throw new ProtocolException("Uncorrelated, out-of-order or trailing response");
