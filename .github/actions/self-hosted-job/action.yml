@@ -41,6 +41,14 @@ inputs:
     description: Maximum age in seconds for yielding to a waiting local admission client
     default: '14400'
     required: false
+  aged-wait-s:
+    description: Seconds after its first memory or budget refusal at which a waiting job may claim priority
+    default: '1800'
+    required: false
+  aged-priority-max-s:
+    description: Maximum seconds other jobs yield to one priority claim
+    default: '3600'
+    required: false
 runs:
   using: node24
   main: index.cjs

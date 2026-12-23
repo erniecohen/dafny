@@ -172,6 +172,20 @@ public class SolverSessionTests {
     }
   }
 
+  // Here standard error always ends after the solver exits, which a loaded host makes happen by chance.
+  // Closing waits for it, but not without bound, and it never changes the results.
+  [Theory]
+  [InlineData("late-stderr", "late diagnostic", false)]
+  [InlineData("held-stderr", "", true)]
+  public async Task ClosingWaitsBoundedlyForTheLastDiagnostics(string mode, string expected, bool expectedTruncated) {
+    var (result, session) = await CheckOne(Fake(mode));
+    await using (session) {
+      Assert.Equal(Outcome.Proved, result.Outcome);
+      Assert.Equal([result], await session.CloseAsync());
+      Assert.Equal((expected, expectedTruncated), await session.StandardErrorAsync());
+    }
+  }
+
   [Theory]
   [InlineData("sat", Outcome.Failed)]
   [InlineData("unknown-incomplete", Outcome.Unknown)]
@@ -236,6 +250,38 @@ public class SolverSessionTests {
       await Assert.ThrowsAsync<SolverException>(() => session.DeclareAsync("(declare-const y Int)"));
       await Assert.ThrowsAsync<SolverException>(() => session.CloseAsync());
     }
+  }
+
+  /// <summary>
+  /// Z3 answers a command other than a check that exhausts the configured :rlimit, such as a push, with an error that
+  /// names the limit. That is out of resource, never a proof, and the session stays ended. Any other shape of the
+  /// reply, and the same reply without a configured limit, is a tool error (negative controls).
+  /// </summary>
+  [Theory]
+  [InlineData("rlimit-push", 1000L, Outcome.ResourceLimit)]
+  [InlineData("rlimit-goal", 1000L, Outcome.ResourceLimit)]
+  [InlineData("rlimit-push", null, Outcome.ToolError)]
+  [InlineData("rlimit-push-extra", 1000L, Outcome.ToolError)]
+  [InlineData("rlimit-push-symbol", 1000L, Outcome.ToolError)]
+  [InlineData("rlimit-push-truncated", 1000L, Outcome.ToolError)]
+  [InlineData("error-push", 1000L, Outcome.ToolError)]
+  public async Task AnExhaustedLimitBeforeTheCheckIsOutOfResource(string mode, long? rlimit, Outcome expected) {
+    var (result, session) = await CheckOne(Fake(mode), Options with { CommandDeadline = TimeSpan.FromSeconds(2), ResourceLimit = rlimit });
+    await using (session) {
+      Assert.Equal(expected, result.Outcome);
+      Assert.True(session.Poisoned);
+      var later = await Assert.ThrowsAsync<SolverException>(() => session.CheckGoalAsync("goal:1", "true"));
+      Assert.Equal(expected == Outcome.ResourceLimit, later.ResourceLimit);
+      await Assert.ThrowsAsync<SolverException>(() => session.CloseAsync());
+    }
+  }
+
+  [Fact]
+  public async Task AnExhaustedLimitAtAClientPushEndsTheSession() {
+    await using var session = await SolverSession.StartAsync(Fake("rlimit-push"), Options with { ResourceLimit = 1000 });
+    Assert.True((await Assert.ThrowsAsync<SolverException>(() => session.PushAsync())).ResourceLimit);
+    Assert.True(session.Poisoned);
+    Assert.True((await Assert.ThrowsAsync<SolverException>(() => session.DeclareAsync("(declare-const y Int)"))).ResourceLimit);
   }
 
   [Fact]

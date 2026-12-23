@@ -12,10 +12,11 @@
     <ProjectReference Include="../DafnyB3.Solver/DafnyB3.Solver.csproj" />
     <ProjectReference Include="../DafnyRuntime/DafnyRuntime.csproj" />
     <!-- Built only to translate the checked B3 snapshot; the worker does not load it. -->
-    <ProjectReference Include="../DafnyDriver/DafnyDriver.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../DafnyDriver/DafnyDriver.csproj" ReferenceOutputAssembly="false" Private="false"
+                      Condition="'$(B3ReleaseTranslator)' == ''" />
     <InternalsVisibleTo Include="DafnyB3.Test" />
     <B3Source Include="$(MSBuildThisFileDirectory)../../ThirdParty/B3/src/**/*.dfy" />
-    <B3Source Include="$(MSBuildThisFileDirectory)B3/*.dfy;$(B3Project)" />
+    <B3Source Include="$(MSBuildThisFileDirectory)B3/*.dfy;$(B3Project);$(MSBuildProjectFullPath)" />
   </ItemGroup>
 
   <!--
@@ -27,17 +28,31 @@
     <PropertyGroup>
       <B3Translation>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)B3/B3.cs</B3Translation>
     </PropertyGroup>
-    <MSBuild Projects="../DafnyDriver/DafnyDriver.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
-      <Output TaskParameter="TargetOutputs" PropertyName="DafnyDriverPath" />
+    <MSBuild Projects="../DafnyDriver/DafnyDriver.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)"
+             Condition="'$(B3ReleaseTranslator)' == ''">
+      <Output TaskParameter="TargetOutputs" PropertyName="B3TranslatorPath" />
     </MSBuild>
+    <PropertyGroup>
+      <B3TranslatorCommand>dotnet &quot;$(B3TranslatorPath)&quot;</B3TranslatorCommand>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(B3ReleaseTranslator)' != ''">
+      <B3TranslatorPath>$(B3ReleaseTranslator)</B3TranslatorPath>
+      <B3TranslatorCommand>&quot;$(B3TranslatorPath)&quot;</B3TranslatorCommand>
+    </PropertyGroup>
     <ItemGroup>
       <!-- The translator is an input too: a rebuilt Dafny retranslates, so no stale B3.cs survives it. -->
-      <B3Translator Include="$([System.IO.Path]::GetDirectoryName($(DafnyDriverPath)))/*.dll" />
+      <B3Translator Include="$(B3TranslatorPath);$([System.IO.Path]::GetDirectoryName($(B3TranslatorPath)))/*.dll" />
     </ItemGroup>
   </Target>
   <Target Name="TranslateB3" BeforeTargets="CoreCompile" DependsOnTargets="B3TranslationPath" Inputs="@(B3Source);@(B3Translator)" Outputs="$(B3Translation)">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName($(B3Translation)))" />
-    <Exec Command="dotnet &quot;$(DafnyDriverPath)&quot; translate cs &quot;$(B3Project)&quot; --no-verify --output &quot;$(B3Translation)&quot;" />
+    <!-- The translator embeds its arguments and halt locations in the assembly as strings.
+         Roslyn's PathMap does not reach those strings. -->
+    <PropertyGroup>
+      <B3TranslationRelativePath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '$(B3Translation)'))</B3TranslationRelativePath>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="$(B3TranslatorCommand) translate cs B3/dfyconfig.toml --no-verify --use-basename-for-filename --output &quot;$(B3TranslationRelativePath)&quot;" />
   </Target>
   <Target Name="CompileB3Translation" BeforeTargets="CoreCompile" DependsOnTargets="TranslateB3">
     <ItemGroup>

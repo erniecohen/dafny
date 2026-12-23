@@ -1,0 +1,13 @@
+git-issue-744.dfy(13,16): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(15,4): Error: assertion might not hold
+git-issue-744.dfy(30,28): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(32,16): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(43,16): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(50,17): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(55,17): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(61,25): Error: result of operation might violate newtype constraint for 'Positive'
+git-issue-744.dfy(63,23): Error: result of operation might violate newtype constraint for 'Positive'
+git-issue-744.dfy(71,16): Error: value does not satisfy the subset constraints of 'L'
+git-issue-744.dfy(73,15): Error: value does not satisfy the subset constraints of 'L'
+
+Dafny program verifier finished with 10 verified, 11 errors
