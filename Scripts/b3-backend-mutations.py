@@ -313,8 +313,8 @@ M = [
   ('lambda-globals-not-captured', L, 'case IdentifierExpr { Decl: Variable variable and not Constant }:',
    'case IdentifierExpr { Decl: Variable variable and not Constant and not GlobalVariable }:'),
   ('lambda-old-not-entered', L, '          Walk(old.Expr, bound, true, result);', '          Walk(old.Expr, bound, inOld, result);'),
-  ('lambda-old-capture-is-current', L, 'var value = inOld ? old?.GetValueOrDefault(capture) ?? environment.GetValueOrDefault(capture)',
-   'var value = inOld ? environment.GetValueOrDefault(capture)'),
+  ('lambda-old-capture-is-current', L, 'var value = inOld ? old?.GetValueOrDefault(capture) ?? Read(capture)',
+   'var value = inOld ? Read(capture)'),
   ('lambda-body-old-is-current', L, '(captures[i].Old ? innerOld : inner)[captures[i].Variable] = bound;', 'inner[captures[i].Variable] = bound;'),
   # P5: global state, old, calls by their contracts, where clauses, map assignments.
   ('globals-unmodeled', L, 'if (Symbols.Sort(global.TypedIdent.Type) is { } type && B3Attributes.Rejection(global.Attributes) == null) {',
