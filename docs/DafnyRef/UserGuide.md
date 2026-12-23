@@ -1238,8 +1238,10 @@ Users are encouraged to migrate to the command-based style of command-lines and 
 
 #### Experimental B3 verification
 
-`dafny verify --verification-backend b3 --b3-worker <path>` selects the
-experimental B3 backend. `dafny build`, `run`, `test` and `translate` accept the
+`dafny verify --verification-backend b3` selects the experimental B3 backend
+and uses the worker in a [B3-enabled release zip](../dev/b3/installation.md).
+Use `--b3-worker <path>` to select a worker explicitly, for example in a source
+build. `dafny build`, `run`, `test` and `translate` accept the
 same selection: they verify with B3, and compile only a program that B3 verified.
 A project file can select it with `verification-backend = "b3"` and
 `b3-worker = "<path>"` under `[options]`.
@@ -2581,8 +2583,9 @@ in the neighborhood of the error; the error location (file, line, column) is alw
   `LogFileName` option.
 
   The experimental B3 backend logs each selected implementation with
-  its source location, outcome and elapsed time. Its log files must be
-  new files. See [B3 structured logs](../dev/b3/backend.md#structured-logs)
+  its backend, source location, outcome and elapsed time, including implementations
+  verified while building project dependencies. B3 log files must be new files.
+  See [B3 structured logs](../dev/b3/backend.md#structured-logs)
   for the resource-count definition and format details.
 
   The `text` logger also includes a more detailed breakdown of what

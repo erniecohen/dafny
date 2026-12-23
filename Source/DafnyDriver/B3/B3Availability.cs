@@ -16,6 +16,9 @@ namespace DafnyB3.Backend;
 internal sealed record B3Availability(bool RevealByDefault, ImmutableHashSet<Function> Exceptions) {
   public static readonly B3Availability AllRevealed = new(true, []);
 
+  /// <summary>The start of the pinned pruner's fold over a split's assertions (<c>Pruner.GetRevealedState</c>).</summary>
+  public static readonly B3Availability AllHidden = new(false, []);
+
   public B3Availability Apply(HideRevealCmd command) {
     var reveal = command.Mode == HideRevealCmd.Modes.Reveal;
     return command.Function is { } function
@@ -42,6 +45,19 @@ internal sealed record B3Availability(bool RevealByDefault, ImmutableHashSet<Fun
   };
 
   /// <summary>
+  /// The pinned merge of two states (<c>RevealedAnalysis.MergeStates</c>), at a join and over the assertions of a
+  /// split. With equal defaults it takes the union of what is revealed. With different defaults it keeps the state
+  /// that reveals by default and drops what the other one reveals, so it is not monotone: a state that reveals more
+  /// can make the result reveal less. It reveals at least <see cref="Meet"/> of its arguments.
+  /// </summary>
+  public B3Availability Merge(B3Availability other) => (RevealByDefault, other.RevealByDefault) switch {
+    (true, true) => new B3Availability(true, Exceptions.Intersect(other.Exceptions)),
+    (false, false) => new B3Availability(false, Exceptions.Union(other.Exceptions)),
+    (true, false) => this,
+    (false, true) => other
+  };
+
+  /// <summary>
   /// The scope stacks at a join, element by element, or null when their heights differ: the pinned analysis then
   /// reads the top of an empty stack. Equal stacks give themselves. Otherwise each element is what every incoming
   /// path reveals. The pinned analysis (RevealedAnalysis, run on the blocks of a split after the back edges are cut)
@@ -51,6 +67,13 @@ internal sealed record B3Availability(bool RevealByDefault, ImmutableHashSet<Fun
   /// reveals at least what both of its arguments reveal. So a check never gains a definition the pinned Boogie hides
   /// there, in whatever order it runs.
   /// </summary>
+  /// <summary>Whether two scope stacks have the same height and the same state at each level.</summary>
+  public static bool SameScopes(ImmutableStack<B3Availability> first, ImmutableStack<B3Availability> second) {
+    var left = first.ToList();
+    var right = second.ToList();
+    return left.Count == right.Count && left.Zip(right).All(pair => pair.First.SameAs(pair.Second));
+  }
+
   public static ImmutableStack<B3Availability>? MeetScopes(ImmutableStack<B3Availability> first,
     ImmutableStack<B3Availability> second) {
     var left = first.Reverse().ToList();
@@ -66,13 +89,13 @@ internal sealed record B3Availability(bool RevealByDefault, ImmutableHashSet<Fun
 /// The pinned pruner's dependencies. For a hideable axiom every function on an incoming edge must be
 /// revealed, including every function in a joint trigger. Constants and keep roots need no reveal.
 /// </summary>
-internal sealed class B3HideableDependencies {
-  private static readonly ConditionalWeakTable<Program, Lazy<B3HideableDependencies>> Cache = new();
+internal sealed class B3AxiomDependencies {
+  private static readonly ConditionalWeakTable<Program, Lazy<B3AxiomDependencies>> Cache = new();
   private readonly Dictionary<object, List<object>> edges;
   private readonly ILookup<Axiom, object> incoming;
   private readonly IReadOnlyList<Declaration> keepRoots;
 
-  private B3HideableDependencies(Program program) {
+  private B3AxiomDependencies(Program program) {
     var options = new CommandLineOptions(TextWriter.Null, new ConsolePrinter()) { Prune = true };
     edges = Pruner.ComputeDeclarationDependencies(options, program)!;
     incoming = edges.SelectMany(edge => edge.Value.OfType<Axiom>().Where(axiom => axiom.CanHide)
@@ -81,10 +104,10 @@ internal sealed class B3HideableDependencies {
     keepRoots = program.TopLevelDeclarations.Where(declaration => declaration.Attributes.FindBoolAttribute("keep")).ToList();
   }
 
-  public static B3HideableDependencies For(Program program) {
+  public static B3AxiomDependencies For(Program program) {
     // The pruner annotates expression positions during this read. Build the index once after resolution and
     // typechecking, even when implementations of the same translated program are being lowered concurrently.
-    return Cache.GetValue(program, source => new Lazy<B3HideableDependencies>(() => new B3HideableDependencies(source))).Value;
+    return Cache.GetValue(program, source => new Lazy<B3AxiomDependencies>(() => new B3AxiomDependencies(source))).Value;
   }
 
   public HashSet<Axiom> Reachable(IReadOnlySet<Declaration> roots, B3Availability mask) =>

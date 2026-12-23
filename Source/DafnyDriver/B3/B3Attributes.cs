@@ -103,6 +103,18 @@ public static class B3Attributes {
   public static B3Disposition Disposition(string name) =>
     Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Rejected;
 
+  /// <summary>Whether the attributes split, select or focus Boogie's checks (the rows whose effect is splitting).</summary>
+  public static bool Splits(QKeyValue? attributes) {
+    for (var attribute = attributes; attribute != null; attribute = attribute.Next) {
+      // Boogie's structured translation puts {:partition} on the assumptions of every branch and loop guard, for its
+      // variable dependence analysis. It splits nothing.
+      if (attribute.Key != "partition" && Table.TryGetValue(attribute.Key, out var rule) && rule.Effect == Splitting) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// <summary>Why the attributes make what carries them unsupported, or null when every one is honored or ignored.</summary>
   public static string? Rejection(QKeyValue? attributes, QKeyValue? interpretedBuiltin = null) {
     for (var attribute = attributes; attribute != null; attribute = attribute.Next) {
