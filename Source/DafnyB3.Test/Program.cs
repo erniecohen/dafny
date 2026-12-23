@@ -51,6 +51,14 @@ if (Environment.GetEnvironmentVariable(B3BackendTests.ProverMarkerVariable) is {
 if (args.Length == 0) { return 2; }
 var mode = args[0];
 if (mode == "hang-child") { await Task.Delay(Timeout.Infinite); return 2; }
+if (mode is "late-stderr-child" or "held-stderr-child") {
+  // Outlives the solver that started it, holding the solver's standard error; its own input ends with the solver.
+  Console.WriteLine("ready");
+  await Console.In.ReadToEndAsync();
+  await Task.Delay(mode == "held-stderr-child" ? TimeSpan.FromSeconds(30) : TimeSpan.FromMilliseconds(300));
+  Console.Error.Write("late diagnostic");
+  return 0;
+}
 if (mode.StartsWith("smt-")) { return await FakeSolver.RunAsync(mode[4..], args[1..]); }
 if (mode == "no-read") { await Task.Delay(Timeout.Infinite); return 2; }
 if (mode == "close") { return 0; }

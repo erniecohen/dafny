@@ -240,6 +240,9 @@ public sealed class SolverSession : IAsyncDisposable {
       return 0;
     }, cancellationToken);
     closed = true;
+    // The solver has exited, but its last diagnostics may still be on their way from the pipe. Disposal cancels
+    // the drain, so wait (bounded, as a surviving descendant can hold the pipe open) for it to end first.
+    await StandardErrorAsync();
     await DisposeAsync();
     lock (results) { return results.ToArray(); }
   }
