@@ -30,8 +30,9 @@ B3 starts the configured Z3 with the translator's arithmetic settings for the
 implementation, including module overrides in the documented range and the fork's
 injectivity setting.
 The existing `--b3-solver` override takes precedence over `--solver-path` and both
-the shared frontend and the worker use the resulting path. The fallback is Dafny's
-normal solver discovery. Arbitrary solver flags, native verification evidence and the native verification
+the shared frontend and the worker use the resulting path. Without either override,
+the [bundled worker uses bundled Z3](installation.md#worker-and-solver-lookup).
+An explicitly selected worker uses Dafny's normal solver discovery. Arbitrary solver flags, native verification evidence and the native verification
 cache are unsupported. The [B3 log formats](backend.md#structured-logs)
 report implementation results through `--log-format`. The language server writes no
 verification log, so `dafny server` rejects `--log-format` with B3.
@@ -136,6 +137,7 @@ Project keys use the registered option names.
 | --- | --- | --- | --- |
 | verify, build, run, test | CLI information | CLI information | `--help` (aliases `-h`, `-?`), `--help-internal` |
 | verify, build, run, test | Explicit mapping | Explicit mapping | `--b3-worker`, `--verification-backend` |
+| verify, build, run, test | Not in PR 729 | Explicit mapping | `--legacy-b3-axiom-selection` |
 | verify, build, run, test | Partially mapped | Explicit mapping | `--b3-solver`, `--resource-limit`, `--solver-path`, `--verification-time-limit` |
 | verify, build, run, test | Silently ignored by the B3 prover | Explicit mapping | `--arithmetic-solver`, `--cores`, `--disable-nonlinear-arithmetic` |
 | verify | Accepted without matching B3 behavior | Rejected with B3 | `--optimize-translation-copy`, `--performance-stats`, `--persistent-translation-audit`, `--ready-module-verification`, `--release-cache-recordings`, `--translation-cache`, `--translation-global-inputs`, `--translation-workers-stress` |
