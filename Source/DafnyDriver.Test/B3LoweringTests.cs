@@ -590,6 +590,7 @@ public class B3LoweringTests {
     function {:bvbuiltin "ext_rotate_left"} L(x: bv8, n: bv8): bv8;
     function {:bvbuiltin "ext_rotate_right"} R(x: bv8, n: bv8): bv8;
     function F(i: int): int;
+    function P(b: bool, i: int): bool;
     var g: int;
     procedure Q(x: bv8); modifies g;
     implementation Q(x: bv8) { assert {0}; }
@@ -609,6 +610,13 @@ public class B3LoweringTests {
   [InlineData("(var a := old((var b := g; b + 1)); a == old(g) + 1)")]
   [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p ==> F(0) > 0)")]
   [InlineData("(var p := (var q := (forall i: int :: {F(i)} F(i) > i); q); p ==> F(0) > 0)")]
+  // A variable that stands for a quantifier, read in a later right-hand side: directly, twice, in a lambda, under
+  // old and as a rotation's operand (https://github.com/erniecohen/dafny/issues/747).
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); (var q := p; q ==> F(0) > 0))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); (var q := p && p; (var r := q || q; r ==> F(0) > 0)))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); (var m := (lambda j: int :: p && j > 0); m[1] ==> F(0) > 0))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); (var q := old(p && g == g); q ==> F(0) > 0))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); R(L(x, (if p then 1bv8 else 2bv8)), (if p then 1bv8 else 2bv8)) == x)")]
   public async Task ABindingHoldsNoBinderInItsRightHandSide(string condition) {
     var program = Bindings.Replace("{0}", condition);
     var lowered = Lowered(program);
@@ -623,13 +631,65 @@ public class B3LoweringTests {
   [InlineData("(var a := (var b := x; L(b, 4bv8)); a) == x")]
   [InlineData("(var a := old((var b := g; b + 1)); a == old(g))")]
   [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p)")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); (var q := p; q))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); (var q := p && p; (var r := q || q; r ==> F(0) > 1)))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); (var q := p; q || !q)); assert false")]
   [InlineData("L(R(x, 3bv8), 3bv8) == x; assert false")]
   public async Task ABindingWithoutABinderInItsRightHandSideStillFails(string condition) {
     var program = Bindings.Replace("{0}", condition);
     await Agree(program, VerificationOutcome.Failed);
     if (condition.EndsWith("assert false")) {
-      Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(program)).Obligations.Select(o => o.Outcome));
+      // With a quantifier in the context, B3's solver may answer unknown.
+      var outcomes = (await Verify(program)).Obligations.Select(o => o.Outcome).ToList();
+      Assert.Equal(Outcome.Proved, outcomes[0]);
+      Assert.Contains(outcomes[1], condition.Contains("forall") ? [Outcome.Failed, Outcome.Unknown] : [Outcome.Failed]);
     }
+  }
+
+  /// <summary>
+  /// A trigger that reads a variable bound to a quantifier is dropped, since a pattern cannot contain a quantifier:
+  /// the solver would reject it, which was a tool error. With a false control.
+  /// </summary>
+  [Fact]
+  public async Task ATriggerThatReadsASubstitutedQuantifierIsDropped() {
+    const string condition = "(var p := (forall i: int :: {F(i)} F(i) > i); P(p, 1) ==> (exists j: int :: {P(p, j)} P(p, j)))";
+    Assert.DoesNotContain("pattern F.P(", Lowered(Bindings.Replace("{0}", condition)));
+    await Agree(Bindings.Replace("{0}", condition), VerificationOutcome.Verified);
+    await Agree(Bindings.Replace("{0}", condition.Replace("P(p, j)))", "P(p, j) && j > 1))")), VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// A conservative loss of the substitution: each use of a variable bound to a quantifier is a copy, whose bound
+  /// variables B3 names afresh, so Z3 relates two uses only by instantiating the quantifier. One without a usable
+  /// trigger is not known to equal itself. Natively this verifies; under B3 it fails, never the reverse. Two
+  /// quantifiers written out fail natively too.
+  /// </summary>
+  [Fact]
+  public async Task TwoUsesOfASubstitutedQuantifierWithoutATriggerAreNotRelated() {
+    const string quantifier = "(forall i: int :: g div 7 == i)";
+    var program = Bindings.Replace("{0}", $"(var p := {quantifier}; p || !p)");
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    Assert.Equal(VerificationOutcome.Failed, (await Verify(program)).Outcome);
+    await Agree(Bindings.Replace("{0}", $"{quantifier} || !{quantifier}"), VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// Substituting a right-hand side copies it at every use. A chain of lets that each read the previous one twice
+  /// is unsupported, with its reason, once a value gets too large; a short chain verifies. Without a quantifier
+  /// nothing is substituted, so the same long chain verifies.
+  /// </summary>
+  [Fact]
+  public async Task ASubstitutedRightHandSideIsBounded() {
+    static string Chain(int length, string start) {
+      var lets = string.Concat(Enumerable.Range(1, length).Select(i => $"(var p{i} := p{i - 1} && p{i - 1}; "));
+      return $"(var p0 := {start}; {lets}p{length} ==> F(0) > 0{new string(')', length)})";
+    }
+    const string quantifier = "(forall i: int :: {F(i)} F(i) > i)";
+    await Agree(Bindings.Replace("{0}", Chain(4, quantifier)), VerificationOutcome.Verified);
+    await Agree(Bindings.Replace("{0}", Chain(40, "F(0) > 0")), VerificationOutcome.Verified);
+    var obligation = Assert.Single((await Verify(Bindings.Replace("{0}", Chain(40, quantifier)))).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("too large to substitute for its variable", obligation.Reason);
   }
 
   [Theory]

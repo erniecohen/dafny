@@ -2,5 +2,17 @@ git-issue-747.dfy(13,2): Error: assertion might not hold
 git-issue-747.dfy(20,2): Error: assertion might not hold
 git-issue-747.dfy(41,21): Error: assertion might not hold
 git-issue-747.dfy(46,2): Error: assertion might not hold
+git-issue-747.dfy(67,2): Error: assertion might not hold
+git-issue-747.dfy(81,2): Error: assertion might not hold
+git-issue-747.dfy(89,2): Error: assertion might not hold
+git-issue-747.dfy(105,21): Error: a postcondition could not be proved on this return path
+git-issue-747.dfy(103,33): Related location: this is the postcondition that could not be proved
+git-issue-747.dfy(116,0): Error: a postcondition could not be proved on this return path
+git-issue-747.dfy(115,12): Related location: this is the postcondition that could not be proved
+git-issue-747.dfy(123,2): Error: assertion might not hold
+git-issue-747.dfy(137,41): Error: possible division by zero
+git-issue-747.dfy(163,29): Error: assertion might not hold
+git-issue-747.dfy(149,2): Related location: this proposition could not be proved
+git-issue-747.dfy(170,2): Error: assertion might not hold
 
-Dafny program verifier finished with 3 verified, 4 errors
+Dafny program verifier finished with 13 verified, 13 errors

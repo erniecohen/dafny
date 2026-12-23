@@ -61,10 +61,7 @@ public static class B3Runner {
       return new UnitResult(Outcome.ToolError, $"B3 runtime failed in {error.TargetSite?.Name ?? "VerifyUnit"} ({error.GetType().Name})");
     }
     if (outcome.is_Failure) {
-      var reason = outcome.dtor_error.ToVerbatimString(false);
-      return new UnitResult(Outcome.ToolError, string.IsNullOrWhiteSpace(reason)
-        ? "B3 rejected the unit without a diagnostic"
-        : Bound(reason));
+      return new UnitResult(Outcome.ToolError, Rejection(outcome.dtor_error.ToVerbatimString(false)));
     }
     SolverBroker[] brokers;
     lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
@@ -78,6 +75,41 @@ public static class B3Runner {
   }
 
   private static string Bound(string text) => text.Length <= 512 ? text : text[..512];
+
+  /// <summary>
+  /// Why the checked snapshot rejected the program, as one line that says what failed. The client reports only
+  /// the first line of the worker's diagnostics, and a parse failure of the B3 parser spans several: a header
+  /// (<c>Error:</c>), the offending source line with its number, a caret under the position, and then the
+  /// messages. The source line can be long enough to push the messages past any bound, so it is replaced by
+  /// its line and column, and the messages follow. Any other rejection (resolution, type checking, static
+  /// consistency) is B3's own message, with its lines joined. The result is never empty.
+  /// </summary>
+  internal static string Rejection(string failure) {
+    var lines = failure.Replace("\r\n", "\n").Split('\n');
+    var parse = false;
+    var parts = new List<string>();
+    for (var i = 0; i < lines.Length; i++) {
+      var line = lines[i].Trim();
+      if (line.Length == 0) { continue; }
+      if (line is "Error:" or "Fatal error:") {
+        parse = true;
+        continue;
+      }
+      // "N: <source line>" followed by a line that is only a caret, under column C of the source line.
+      var colon = lines[i].IndexOf(": ", StringComparison.Ordinal);
+      if (colon > 0 && lines[i][..colon].All(char.IsAsciiDigit) && i + 1 < lines.Length &&
+          lines[i + 1].TrimEnd() is { Length: > 0 } caret && caret.Trim() == "^") {
+        var column = caret.Length - 1 - (colon + 2);
+        parts.Add($"at line {lines[i][..colon]}, column {column + 1}:");
+        i++;
+        continue;
+      }
+      parts.Add(line);
+    }
+    var reason = parts.Count == 0 ? "no reason given" : string.Join(" ", parts);
+    var what = parse ? "B3 could not parse the program" : "B3 rejected the program";
+    return Bound(what + (reason.StartsWith("at line ") ? " " : ": ") + reason);
+  }
 
   private sealed class BoundedWriter(int limit) : TextWriter {
     private readonly StringBuilder text = new();

@@ -1060,11 +1060,17 @@ public sealed class B3Lowering {
   /// incarnations from before the right-hand side), so its substitution halts on them. No right-hand side here
   /// binds a variable: a let inside one floats out ahead of it, which only reorders definitions, since every
   /// bound name is fresh and every term is total; and a right-hand side that contains a quantifier is not bound
-  /// but substituted for its variable.
+  /// but substituted for its variable. A later right-hand side that reads such a variable then contains the
+  /// quantifier too, and is substituted in its turn (https://github.com/erniecohen/dafny/issues/747).
   /// </summary>
   internal sealed class LetSink {
+    /// <summary>
+    /// The longest right-hand side that is substituted. Each use copies it, so a chain of lets that each read the
+    /// previous one twice would grow exponentially; past this length the expression is outside the fragment.
+    /// </summary>
+    public const int MaxSubstitutedChars = 1024 * 1024;
     public readonly List<(string Name, string Sort, string Rhs)> Bindings = [];
-    /// <summary>Whether the right-hand side being lowered contains a quantifier.</summary>
+    /// <summary>Whether the right-hand side being lowered contains a quantifier, its own or a substituted one.</summary>
     public bool Binder;
   }
 
@@ -1126,12 +1132,12 @@ public sealed class B3Lowering {
           return symbols.Constant(constant) is { } c ? $"{c}()" : Fail(symbols.WhyUnmodeled(constant));
         case IdentifierExpr { Decl: GlobalVariable global }:
           // A global variable is in the environment only where a state is in scope, and only if it is modeled.
-          return environment.GetValueOrDefault(global) ?? Fail(
+          return Read(global) ?? Fail(
             symbols.Sort(global.TypedIdent.Type, out var globalWhy) == null ? $"the global variable {global.Name}: {globalWhy}"
             : B3Attributes.Rejection(global.Attributes) is { } globalRejected ? $"the global variable {global.Name}: it carries {globalRejected}"
             : $"the global variable {global.Name}, which is not in scope here");
         case IdentifierExpr { Decl: { } variable }:
-          return environment.GetValueOrDefault(variable) ?? Fail(
+          return Read(variable) ?? Fail(
             SortOf(variable.TypedIdent.Type, out var why) == null ? $"the variable {variable.Name}: {why}"
             : B3Attributes.Rejection(variable.Attributes) is { } rejected ? $"the variable {variable.Name}: it carries {rejected}"
             : $"the variable {variable.Name}, which is not modeled here");
@@ -1158,6 +1164,17 @@ public sealed class B3Lowering {
         default:
           return Fail($"an expression of the unsupported kind {expr.GetType().Name}");
       }
+    }
+
+    /// <summary>
+    /// The term for a variable in scope, or null. It is a name, except for a let variable whose right-hand side
+    /// contains a quantifier: that one stands for its parenthesized value (<see cref="Bind"/>), so a right-hand side
+    /// that reads it contains the quantifier too.
+    /// </summary>
+    private string? Read(Variable variable) {
+      var value = environment.GetValueOrDefault(variable);
+      if (sink != null && value != null && value.StartsWith('(')) { sink.Binder = true; }
+      return value;
     }
 
     /// <summary>
@@ -1351,9 +1368,14 @@ public sealed class B3Lowering {
         // A negative trigger only forbids patterns, and is dropped.
         if (!trigger.Pos) { continue; }
         // Each trigger is one multi-term pattern, kept whole or dropped whole: a pattern only steers
-        // instantiation, so one the fragment cannot express is dropped, and that is no failure.
+        // instantiation, so one the fragment cannot express is dropped, and that is no failure. A pattern cannot
+        // contain a quantifier, so one that reads a variable that stands for one is dropped too.
         var patternLowering = new ExprLowering(symbols, inner, types, old: old);
-        var terms = trigger.Tr.Select(patternLowering.Lower).ToList();
+        var terms = trigger.Tr.Select(term => {
+          var target = new LetSink();
+          var value = patternLowering.LowerRhs(target, term, out var quantified);
+          return value == null || quantified ? null : patternLowering.Close(target, value);
+        }).ToList();
         if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
       }
       var kind = quantifier is ForallExpr ? "forall" : "exists";
@@ -1397,8 +1419,7 @@ public sealed class B3Lowering {
       foreach (var (capture, inOld) in captures) {
         // A capture of an old value is the global's value in the old state, as LowerOld reads it: the old state's
         // value where one is given for it, and otherwise its current one.
-        var value = inOld ? old?.GetValueOrDefault(capture) ?? environment.GetValueOrDefault(capture)
-          : environment.GetValueOrDefault(capture);
+        var value = inOld ? old?.GetValueOrDefault(capture) ?? Read(capture) : Read(capture);
         if (value == null) {
           return Fail(capture is GlobalVariable
             ? $"the global variable {capture.Name}, which is not in scope here"
@@ -1499,7 +1520,9 @@ public sealed class B3Lowering {
       var value = lowering.Lower(expr);
       binder = target.Binder;
       target.Binder = enclosing || binder;
-      return value;
+      return binder && value?.Length > LetSink.MaxSubstitutedChars
+        ? Fail("a let right-hand side with a quantifier, too large to substitute for its variable")
+        : value;
     }
 
     /// <summary>The term for a bound value: a fresh name bound in <paramref name="target"/>, or the value itself.</summary>

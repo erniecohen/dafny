@@ -429,6 +429,17 @@ public class B3WorkerTests {
     Assert.Equal(expected, await Verify("P", source));
   }
 
+  // A runtime guard of the snapshot halts on a variable bound inside a let's right-hand side. The lowering never
+  // produces one, so this input exercises the guard directly: its diagnostic names what failed, without a path.
+  [Fact]
+  public async Task AHaltOfTheSnapshotNamesTheMethodThatFailed() {
+    const string source = "procedure P() { check (val x: int := ((val y: int := (1) y)) x) == 1 }";
+    var report = await WorkerClient.VerifyAsync(Worker(), Request("P", source), TimeSpan.FromMinutes(5));
+    Assert.Equal(Outcome.ToolError, report.Outcomes["P"]);
+    Assert.Equal("B3 unit P: ToolError: B3 runtime failed in Substitute (HaltException)",
+      report.Receipt.StandardError.Split('\n')[0].TrimEnd());
+  }
+
   // Vacuity: false is not provable in an empty context, but an assumed false context proves it, so the
   // positive control above does not pass merely because everything passes.
   [Fact]
@@ -460,20 +471,42 @@ public class B3WorkerTests {
   }
 
   [Theory]
-  [InlineData("Q", "procedure P() { check true }", "expected exactly one procedure named Q")]
-  [InlineData("P", "procedure P( { check true }", "B3 could not parse the unit: expected")]
-  [InlineData("P", "procedure P() { check 1 }", "bool")]
-  [InlineData("P", "procedure P() { check x }", "undeclared variable: x")]
-  // Exercise the snapshot's runtime guard directly. Dafny's lowering avoids producing this form.
-  [InlineData("P", "procedure P() { check (val x: int := ((val y: int := (1) y)) x) == 1 }",
-    "B3 runtime failed in Substitute (HaltException)")]
-  public async Task InputThatDoesNotSelectAVerifiableUnitExplainsTheToolError(string unit, string source, string reason) {
+  [InlineData("Q", "procedure P() { check true }")]   // no such unit
+  [InlineData("P", "procedure P( { check true }")]    // parse error
+  [InlineData("P", "procedure P() { check 1 }")]      // type error
+  [InlineData("P", "procedure P() { check x }")]      // resolution error
+  public async Task InputThatDoesNotSelectAWellFormedUnitIsAToolError(string unit, string source) {
+    Assert.Equal(Outcome.ToolError, await Verify(unit, source));
+  }
+
+  // A rejected program is a tool error whose first diagnostic line, the only one the client reports, says what B3
+  // rejected and why (https://github.com/erniecohen/dafny/issues/771): never B3's bare parse header "Error:".
+  [Theory]
+  [InlineData("P", "procedure P( { check true }", "B3 unit P: ToolError: B3 could not parse the program at line 1, column ")]
+  [InlineData("P", "procedure P(c: bool, x: int) { check (if c (x + 1) else x) >= x }",
+    "B3 unit P: ToolError: B3 could not parse the program at line 1, column ", "expected 'else'")]
+  [InlineData("P", "procedure P() { check 1 }", "B3 unit P: ToolError: B3 rejected the program: ")]
+  [InlineData("P", "procedure P() { check x }", "B3 unit P: ToolError: B3 rejected the program: undeclared variable: x")]
+  public async Task ARejectedProgramSaysWhyOnItsFirstDiagnosticLine(string unit, string source, string expected,
+    string? message = null) {
     var report = await WorkerClient.VerifyAsync(Worker(), Request(unit, source), TimeSpan.FromMinutes(5));
-    Assert.Equal(Outcome.ToolError, Assert.Single(report.Outcomes, o => o.Key == unit).Value);
-    var prefix = $"B3 unit {unit}: ToolError: ";
-    var diagnostic = report.Receipt.StandardError.Split('\n')[0];
-    Assert.StartsWith(prefix, diagnostic);
-    Assert.Contains(reason, diagnostic[prefix.Length..]);
+    Assert.Equal(Outcome.ToolError, report.Outcomes[unit]);
+    var first = report.Receipt.StandardError.Split('\n')[0].TrimEnd();
+    Assert.StartsWith(expected, first);
+    Assert.DoesNotMatch(@":$", first);
+    if (message != null) { Assert.Contains(message, first); }
+  }
+
+  [Fact]
+  public void AParseFailureIsOneLineWithItsPositionAndMessages() {
+    var source = "  check ((if V.c (V.x + 1) else V.x) >= V.x)" + new string(' ', 600);
+    var failure = "Error:\n63: " + source + "\n" + new string(' ', 4 + 26) + "^\nexpected 'else', or\nexpected ')'\n";
+    Assert.Equal("B3 could not parse the program at line 63, column 27: expected 'else', or expected ')'",
+      B3Runner.Rejection(failure));
+    Assert.Equal("B3 rejected the program: undeclared function: F.f", B3Runner.Rejection("undeclared function: F.f"));
+    Assert.Equal("B3 rejected the program: no reason given", B3Runner.Rejection(""));
+    Assert.Equal("B3 could not parse the program: no reason given", B3Runner.Rejection("Error:\n"));
+    Assert.True(B3Runner.Rejection(new string('a', 2000)).Length <= 512);
   }
 
   // The solver is trusted for its answers, but nothing else about it is: through the worker, a solver that

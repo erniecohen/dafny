@@ -14,7 +14,7 @@ module B3Unit {
     var parsed := SB.Apply(Parser.TopLevel, source);
     var raw :- match parsed {
       case ParseSuccess(value, _) => Success(value)
-      case ParseFailure(_, data) => Failure("B3 could not parse the unit: " + data.message)
+      case ParseFailure(_, _) => Failure(SB.FailureToString(source, parsed))
     };
     var b3 :- Resolver.Resolve(raw);
     var outcome := TypeChecker.TypeCheck(b3);

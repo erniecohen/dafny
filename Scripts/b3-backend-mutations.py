@@ -783,6 +783,28 @@ ISSUE741_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE741_MUTATIONS]
 ISSUE741_CONTROLS = {name: control for name, _, _, _, control in ISSUE741_MUTATIONS}
 
+# Issue 747: a variable that stands for a quantifier keeps every right-hand side that reads it unbound, what is
+# substituted is bounded, and a halt of the snapshot is named. Each mutant has its narrowest control.
+SUBSTITUTION = ('Source/DafnyDriver.Test', 'B3LoweringTests.ASubstitutedRightHandSideIsBounded')
+ISSUE747_MUTATIONS = [
+  ('binding-substituted-quantifier-unflagged', L,
+   "if (sink != null && value != null && value.StartsWith('(')) { sink.Binder = true; }", '', BINDINGS),
+  ('binding-captured-quantifier-unflagged', L, '?? Read(capture) : Read(capture);',
+   '?? environment.GetValueOrDefault(capture) : environment.GetValueOrDefault(capture);', BINDINGS),
+  ('binding-quantifier-in-pattern', L, 'return value == null || quantified ? null : patternLowering.Close(target, value);',
+   'return value == null ? null : patternLowering.Close(target, value);',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.ATriggerThatReadsASubstitutedQuantifierIsDropped')),
+  ('binding-substitution-unbounded', L, 'return binder && value?.Length > LetSink.MaxSubstitutedChars', 'return false',
+   SUBSTITUTION),
+  ('halt-unnamed', 'Source/DafnyB3.Worker/B3Runner.cs',
+   '$"B3 runtime failed in {error.TargetSite?.Name ?? "VerifyUnit"} ({error.GetType().Name})"', '"B3 halted"',
+   ('Source/DafnyB3.Test', 'B3WorkerTests.AHaltOfTheSnapshotNamesTheMethodThatFailed')),
+  ('silent-tool-error-unexplained', B, 'if (outcome == Outcome.ToolError && reason == null) {', 'if (false) {',
+   ('Source/DafnyB3.Test', 'B3BackendTests.CompilingCommandsReportEveryNonProof')),
+]
+M += [mutation[:4] for mutation in ISSUE747_MUTATIONS]
+ISSUE747_CONTROLS = {name: control for name, _, _, _, control in ISSUE747_MUTATIONS}
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -912,6 +934,8 @@ def main():
       suites = [PROPAGATION_CONTROLS[name]]
     if name in ISSUE741_CONTROLS:
       suites = [ISSUE741_CONTROLS[name]]
+    if name in ISSUE747_CONTROLS:
+      suites = [ISSUE747_CONTROLS[name]]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -931,6 +955,7 @@ def main():
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
       driver_only |= name in ISSUE741_CONTROLS and relative == L
+      driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:

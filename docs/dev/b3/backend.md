@@ -108,7 +108,13 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   halts on them. A `let` inside a right-hand side, also under `old` or as an operand of
   a rotation (which binds its operands), floats out ahead of the binding. Every bound
   name is fresh and every term total, so this only reorders definitions. A right-hand
-  side that contains a quantifier is not bound but substituted for its variable.
+  side that contains a quantifier is not bound but substituted for its variable. A
+  later right-hand side that reads that variable then contains the quantifier too, so
+  it is substituted as well ([issue 747](https://github.com/erniecohen/dafny/issues/747)).
+  Each use copies the value, so a chain of such bindings can grow exponentially: a
+  right-hand side of more than 1 Mi characters that would be substituted puts the
+  expression outside the fragment. A trigger that reads such a variable is dropped,
+  since a pattern cannot contain a quantifier.
 - **Variables:** parameters, outputs, locals and global variables of the modeled sorts
   (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
@@ -1310,6 +1316,7 @@ natively verifies, never the reverse.
 | Distinctness of `unique` constants | Datatype constructors, type tags and field names are not known to differ: `A(n) != B` fails. |
 | Instances of an axiom over types at types no call in use determines | What such an instance says about the program's other symbols is not used. An axiom with no instance at all is recorded. |
 | Specialization past its bounds | The obligation is unsupported, never truncated. |
+| The identity of a quantifier bound by a `let` | Each use of the variable is a copy of the quantifier, and two copies are related only by instantiating them. So `var b := forall c :: 5 / z == c; b \|\| !b`, whose quantifier has no trigger, fails. Two quantifiers written out fail natively too. |
 | Global variables of sorts not modeled | A check that reads one is unsupported; an assumption that reads one is dropped. (Dafny's heap is modeled since P5.) |
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
