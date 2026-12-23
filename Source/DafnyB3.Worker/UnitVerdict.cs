@@ -8,7 +8,7 @@ public sealed record B3Goal(bool Refute, bool Proved);
 /// <summary>B3's structured report for one procedure (Verifier.UnitReport).</summary>
 public sealed record B3Report(IReadOnlyList<B3Goal> Goals, int UnreachedReach);
 
-public sealed record UnitResult(Outcome Outcome, string Reason, long? ResourceCount = null);
+public sealed record UnitResult(Outcome Outcome, string Reason, long? ResourceCount = null, int? ReturnPath = null);
 
 /// <summary>
 /// Decides one unit's outcome from B3's report and the broker's record of what the solver session
@@ -16,12 +16,14 @@ public sealed record UnitResult(Outcome Outcome, string Reason, long? ResourceCo
 /// proves the unit.
 /// </summary>
 public static class UnitVerdict {
-  public static UnitResult Decide(B3Report report, IReadOnlyList<GoalResult> session, string? brokerFailure) {
+  public static UnitResult Decide(B3Report report, IReadOnlyList<GoalResult> session, string? brokerFailure,
+    bool brokerFailedAtResourceLimit = false, Outcome? interruption = null) {
     if (brokerFailure != null) {
-      // A goal whose deadline expired ends its session, so B3's next command fails: report the timeout.
-      return session.Count != 0 && session[^1].Outcome == Outcome.Timeout
-        ? new(Outcome.Timeout, $"Goal {session[^1].GoalId} exceeded its deadline and ended the session")
-        : new(Outcome.ToolError, "The solver broker failed: " + brokerFailure);
+      // The solver reported its resource limit exhausted, which ended the session: out of resource, never proved.
+      if (brokerFailedAtResourceLimit) { return new(Outcome.ResourceLimit, brokerFailure); }
+      // A goal that reached a limit or its deadline retires its session (see Interruption) without failing the
+      // broker, so a broker failure is a tool error.
+      return new(Outcome.ToolError, "The solver broker failed: " + brokerFailure);
     }
     if (session.FirstOrDefault(g => g.Outcome is Outcome.ToolError or Outcome.Cancelled) is { } broken) {
       return new(broken.Outcome, $"Goal {broken.GoalId}: {broken.Reason}");
@@ -36,7 +38,7 @@ public static class UnitVerdict {
         return new(Outcome.ToolError, $"Goal {i}: B3 and the solver session disagree");
       }
     }
-    if (session.Count == 0) {
+    if (session.Count == 0 && interruption == null) {
       // Nothing was submitted, so nothing was proved; but a reach statement B3 never reached has failed.
       return report.UnreachedReach != 0
         ? new(Outcome.Failed, $"{report.UnreachedReach} reach statements were not reached")
@@ -62,7 +64,7 @@ public static class UnitVerdict {
     if (failed.Count != 0 || report.UnreachedReach != 0) {
       return new(Outcome.Failed, $"{failed.Count} goals failed; {report.UnreachedReach} reach statements were not reached");
     }
-    if (inconclusive is { } other) {
+    if ((interruption ?? inconclusive) is { } other) {
       return new(other, "A goal was not decided");
     }
     return new(Outcome.Proved, $"{session.Count} goals proved");

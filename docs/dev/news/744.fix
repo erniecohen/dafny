@@ -1,0 +1,1 @@
+The experimental B3 verifier now respects Boogie's declaration dependencies when selecting axioms. A constant's type and definition can no longer justify its own invalid initializer through an unrelated symbol, and a function's result type cannot be assumed through an unavailable call-permission axiom.
