@@ -6,7 +6,7 @@ function FieldReference(c: Cell): () ~> bool { () requires c.next != null reads 
 function Binder(c: Cell, cs: seq<Cell>): () ~> bool {
   () requires (forall d: Cell | d in cs :: d == c) reads c => true
 }
-function InfiniteFootprint(): iset<Cell> ~> int { (cs: iset<Cell>) reads cs => 0 }
+function HeapFunctionFrame(g: int ~> set<Cell>): () ~> int { () reads g => 0 }
 // Refined fields remain excluded even when the frame is a finite sequence.
 function SequenceFootprint(): seq<Cell> ~> int {
   (cs: seq<Cell>) reads cs => if |cs| == 0 then 0 else cs[0].n

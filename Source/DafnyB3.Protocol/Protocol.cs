@@ -13,7 +13,8 @@ public enum Outcome { ToolError, Proved, Failed, Unknown, Unsupported, Cancelled
 /// for that procedure's solver goals itself.
 /// </summary>
 public sealed record Request(int Version, string RequestId, string UnitId, string[] Obligations,
-  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null);
+  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null,
+  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ReportProgress = false);
 public sealed record Response(int Version, string RequestId, string UnitId, int Sequence,
   string Kind, string? ObligationId, Outcome Outcome, int Completed,
   [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ResourceCount = null,
@@ -63,7 +64,7 @@ public static class Protocol {
       throw new ProtocolException("Invalid verification request or empty manifest");
     }
     var sourced = request.Version == SourceVersion;
-    if (sourced != (request.Source != null) ||
+    if (sourced != (request.Source != null) || (!sourced && request.ReportProgress) ||
         (sourced && (request.Source!.Length == 0 || request.Obligations is not [var only] || only != request.UnitId))) {
       throw new ProtocolException("Invalid request source or unit manifest");
     }
@@ -139,13 +140,21 @@ public sealed class ResponseLedger {
 
   public void Accept(Response response) {
     try {
-      if (poisoned || complete || response.Version != request.Version ||
+      if (response.Version != request.Version) {
+        throw new ProtocolException($"Worker protocol version mismatch: expected {request.Version}, received {response.Version}");
+      }
+      if (poisoned || complete ||
           response.RequestId != request.RequestId || response.UnitId != request.UnitId ||
-          response.Sequence != sequence || !Enum.IsDefined(response.Outcome)) {
+          response.Sequence != sequence || response.Sequence == int.MaxValue || !Enum.IsDefined(response.Outcome)) {
         throw new ProtocolException("Uncorrelated, out-of-order or trailing response");
       }
       sequence++;
-      if (response.Kind == "result") {
+      if (response.Kind == "goal-completed") {
+        if (!request.ReportProgress || outcomes.Count != 0 || response.ObligationId != null ||
+            response.Outcome != Outcome.Unknown || response.Completed != 0 || response.ResourceCount != null) {
+          throw new ProtocolException("Unexpected or malformed goal progress");
+        }
+      } else if (response.Kind == "result") {
         if (response.ObligationId == null || !remaining.Remove(response.ObligationId) || response.Completed != 0 ||
             response.ResourceCount is <= 0 ||
             (request.Version != Protocol.SourceVersion && response.ResourceCount != null)) {

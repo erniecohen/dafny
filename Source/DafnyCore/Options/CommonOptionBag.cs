@@ -257,7 +257,7 @@ Logs verification results in `trx`, `csv`, `json`, or `text` format. Use --log-f
 
 The `trx` and `csv` formats choose an output file name by default and print it to the console. The `text` and `json` formats print to the console by default and accept the `LogFileName` option.
 
-With Boogie, `text` includes an assertion-batch breakdown. Combine it with --{BoogieOptionBag.IsolateAssertions.Name} to see approximate time and resource costs for individual assertions. With B3, each format reports one result per implementation and requires new files.".TrimStart()) {
+With Boogie, `text` includes an assertion-batch breakdown. Combine it with --{BoogieOptionBag.IsolateAssertions.Name} to see approximate time and resource costs for individual assertions. A B3 invocation reports each implementation and its backend, including implementations verified while building project dependencies. B3 log files must be new files.".TrimStart()) {
     ArgumentHelpName = "configuration"
   };
 

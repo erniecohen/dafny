@@ -18,6 +18,9 @@ public sealed record WorkerReport(IReadOnlyDictionary<string, Outcome> Outcomes,
 public static class WorkerClient {
   public const int MaxStandardErrorBytes = 8192;
 
+  // Allow time for startup, translation between checks, and solver/transport cleanup.
+  public static TimeSpan GoalProgressDeadline(TimeSpan goalLimit) => goalLimit + TimeSpan.FromSeconds(30);
+
   public static Task<TransportReceipt> CheckAsync(WorkerCommand command, Request request,
     TimeSpan deadline, CancellationToken cancellationToken = default) =>
     CheckAsync(command, request, deadline, cancellationToken, (process, token) => process.WaitForExitAsync(token));
@@ -29,7 +32,8 @@ public static class WorkerClient {
   /// <summary>
   /// Like <see cref="CheckAsync"/>, but an obligation that was not proved is a result, not an error: the
   /// worker must still complete the whole manifest, and exit 0 if and only if it proved all of it, or 1
-  /// otherwise. Every transport, framing or correlation failure still throws.
+  /// otherwise. Every transport, framing or correlation failure still throws. For a request that
+  /// asks for goal progress, the deadline is an inactivity limit renewed by each valid progress frame.
   /// </summary>
   public static Task<WorkerReport> VerifyAsync(WorkerCommand command, Request request,
     TimeSpan deadline, CancellationToken cancellationToken = default) =>
@@ -65,10 +69,14 @@ public static class WorkerClient {
       var ledger = new ResponseLedger(request);
       while (await Protocol.ReadAsync<Response>(process.StandardOutput.BaseStream, timeout.Token) is { } response) {
         ledger.Accept(response);
+        if (response.Kind == "goal-completed") {
+          timeout.CancelAfter(deadline);
+        }
       }
       await send;
       await process.WaitForExitAsync(timeout.Token);
       var receipt = await drain;
+      timeout.Token.ThrowIfCancellationRequested();
       if (requireProof) {
         if (process.ExitCode != 0) { throw new ProtocolException("Worker exited unsuccessfully"); }
         ledger.RequireProved();
@@ -79,6 +87,10 @@ public static class WorkerClient {
         throw new ProtocolException("Worker exit status does not match its results");
       }
       return new WorkerReport(outcomes, receipt, ledger.ResourceCount, ledger.ReturnPath);
+    } catch (OperationCanceledException) when (request.ReportProgress && timeout.IsCancellationRequested &&
+                                               !cancellationToken.IsCancellationRequested) {
+      primaryError = new ProtocolException("Worker deadline expired without goal progress or clean exit");
+      throw primaryError;
     } catch (Exception error) {
       primaryError = error;
       throw;

@@ -19,6 +19,9 @@ STOPPED = 0
 POLICY_KEYS = ('reserve_mb', 'default_peak_mb', 'peak_min_samples', 'peak_history_days',
                'probe_timeout_s', 'slot_poll_s', 'memory_backoff_s')
 DEFAULT_HEAVY_WAIT_MAX_S = 14400
+DEFAULT_AGED_WAIT_S = 1800  # A CI job refused this long for memory or budget may claim priority.
+DEFAULT_AGED_PRIORITY_MAX_S = 3600  # One claim lasts at most this long.
+PEAK_REFRESH_SECONDS = 60  # A waiting job re-reads the peak history at most this often.
 
 
 def identity(pid):
@@ -31,6 +34,14 @@ def positive_number(value, name):
     if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
         raise ValueError(f'{name} must be positive and finite')
     return value
+
+
+def aged_wait_s(policy):
+    return policy.get('aged_wait_s', DEFAULT_AGED_WAIT_S)
+
+
+def aged_priority_max_s(policy):
+    return policy.get('aged_priority_max_s', DEFAULT_AGED_PRIORITY_MAX_S)
 
 
 def validate_policy(policy):
@@ -48,6 +59,8 @@ def validate_policy(policy):
         else:
             positive_number(value, name)
     positive_number(policy.get('heavy_wait_max_s', DEFAULT_HEAVY_WAIT_MAX_S), 'heavy_wait_max_s')
+    positive_number(aged_wait_s(policy), 'aged_wait_s')
+    positive_number(aged_priority_max_s(policy), 'aged_priority_max_s')
     if ('night_reserve_mb' in policy) != ('night_hours' in policy):
         raise ValueError('night_reserve_mb and night_hours must be given together')
     if 'night_reserve_mb' in policy:
@@ -110,7 +123,7 @@ def memory_healthy(policy, expected_mb, outstanding_mb, now=None):
 
 
 def history_records(path):
-    """The runner supplies a file path; daily rotations sit alongside that file."""
+    """The completed-job records. The runner supplies a file path; daily rotations sit alongside that file."""
     if not path:
         return []
     path = Path(path)
@@ -125,6 +138,8 @@ def history_records(path):
         try:
             with file.open() as stream:
                 for line in stream:
+                    if '"end"' not in line:
+                        continue  # Not a completed job. Most of the history is running samples, costly to parse.
                     try:
                         record = json.loads(line)
                         if isinstance(record, dict):
@@ -162,6 +177,26 @@ def expected_peak(project, kind, policy, caller=None, now=None):
             values.sort()
             return {'mb': values[round(0.95 * (len(values) - 1))], 'source': source, 'n': len(values)}
     return {'mb': policy['default_peak_mb'], 'source': 'default', 'n': 0}
+
+
+class RefreshedPeak:
+    """expected_peak, recomputed at most once per PEAK_REFRESH_SECONDS while its inputs stay the same.
+
+    A waiting job polls every slot_poll_s, while the estimate is a percentile over days of completed
+    jobs. Only the estimate is reused: every lock, slot, budget and memory check stays live.
+    """
+    clock = staticmethod(time.monotonic)
+
+    def __init__(self):
+        self.key, self.computed, self.peak = None, None, None
+
+    def __call__(self, project, kind, policy, caller=None):
+        key = (project, kind, caller, os.environ.get('ADMISSION_RSS_HISTORY'))
+        now = self.clock()
+        if self.computed is None or key != self.key or now - self.computed >= PEAK_REFRESH_SECONDS:
+            self.peak = expected_peak(project, kind, policy, caller)
+            self.key, self.computed = key, now
+        return self.peak
 
 
 def process_tree_mb(pid, timeout):
@@ -202,7 +237,7 @@ class Backoff:
         self.policy, self.index = policy, 0
 
     def delay(self, reason):
-        if reason.split(':', 1)[0] in ('slots', 'mutex', 'unaccounted', 'local-client'):
+        if reason.split(':', 1)[0] in ('slots', 'mutex', 'unaccounted', 'local-client', 'aged-waiter'):
             self.index = 0
             return self.policy['slot_poll_s']
         delays = self.policy['memory_backoff_s']
@@ -279,16 +314,19 @@ def sidecar_path(stream):
     return Path(str(stream.name) + '.json')
 
 
-def publish(stream, project, kind, amount, expected_mb, owner_pid):
-    data = {'pid': os.getpid(), 'owner_pid': owner_pid, 'project': project, 'kind': kind or 'unknown',
-            'declared_mb': amount, 'expected_mb': expected_mb, 'started': time.time()}
-    path = sidecar_path(stream)
+def write_json(path, data):
     temporary = path.with_name(f'{path.name}.{os.getpid()}.tmp')
     try:
         temporary.write_text(json.dumps(data, sort_keys=True) + '\n')
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def publish(stream, project, kind, amount, expected_mb, owner_pid):
+    data = {'pid': os.getpid(), 'owner_pid': owner_pid, 'project': project, 'kind': kind or 'unknown',
+            'declared_mb': amount, 'expected_mb': expected_mb, 'started': time.time()}
+    write_json(sidecar_path(stream), data)
 
 
 def release(stream):
@@ -335,6 +373,148 @@ def waiting_local_clients(directory, maximum, now=None):
         elif reason is None:
             reason = f'local-client: pid={pid} declared_mb={amount} waited_s={waited:.1f}'
     return reason, expired
+
+
+def started(pid, timeout):
+    """When a process started, in a form every reader computes alike: it tells a reused PID apart."""
+    return probe(['env', 'LC_ALL=C', 'TZ=UTC0', 'ps', '-p', str(pid), '-o', 'lstart='], timeout) or None
+
+
+def waiting_ci_jobs(directory, own_pid, now, sweep=False):
+    """Valid ci-waiting.<pid>.json records of other live PIDs; sweep only under the budget mutex."""
+    records = []
+    for path in sorted(directory.glob('ci-waiting.*.json')):
+        match = re.fullmatch(r'ci-waiting\.([0-9]+)\.json', path.name)
+        if not match or int(match[1]) == own_pid:
+            continue
+        try:
+            pid = positive_integer(int(match[1]), 'pid')
+            if not pid_alive(pid):
+                if sweep:
+                    path.unlink(missing_ok=True)
+                continue
+            data = json.loads(path.read_text())
+            if not isinstance(data, dict) or positive_integer(data.get('pid'), 'pid') != pid:
+                continue
+            positive_number(data.get('expected_mb'), 'expected_mb')
+            waiting = positive_number(data.get('waiting_since'), 'waiting_since')
+            priority = data.get('priority_since')
+            if ((priority is not None and not waiting <= priority <= now)
+                    or type(data.get('fits')) is not bool or not isinstance(data.get('process_started'), str)):
+                continue
+        except (OSError, ValueError, TypeError, OverflowError):
+            continue
+        records.append(data)
+    return records
+
+
+def ages_from(record, policy):
+    """A job ages from its first refusal, and afresh from the end of its last priority window."""
+    if record['priority_since'] is None:
+        return record['waiting_since']
+    return record['priority_since'] + aged_priority_max_s(policy)
+
+
+def phase(record, policy, now):
+    since = ages_from(record, policy)
+    if record['priority_since'] is not None and now < since:
+        return 'priority'
+    if now - since >= aged_wait_s(policy):
+        return 'aged'
+    return 'waiting' if record['priority_since'] is None else 'cooling'
+
+
+class Waiter:
+    """This job's place among the CI jobs that were refused for memory or budget.
+
+    The oldest aged job claims priority for a bounded window; the others yield to it, so that the
+    memory they would take drains to it. At most one job has priority, and after a window that ends
+    without admission nobody claims for another aged_wait_s. Priority never relaxes a check, and a
+    record that cannot be written, read or matched to its process gives none.
+    """
+
+    def __init__(self, pid=None):
+        self.pid = os.getpid() if pid is None else pid
+        self.path = self.record = self.saved = self.process_started = self.total_mb = None
+
+    def save(self, directory):
+        if self.record == self.saved:
+            return
+        self.path = directory / f'ci-waiting.{self.pid}.json'
+        try:
+            write_json(self.path, self.record)
+            self.saved = self.record
+        except OSError:
+            pass  # Advisory: without a record this job only waits as before. Retried on the next refusal.
+
+    def clear(self):
+        if self.path is not None:
+            try:
+                self.path.unlink(missing_ok=True)
+            except OSError:
+                pass  # Ignored by the others as soon as this process exits.
+        self.path = self.record = self.saved = None
+
+    def refused(self, directory, policy, project, kind, amount, expected_mb):
+        """Record a memory or budget refusal, keeping the time of the first."""
+        now, timeout = time.time(), policy['probe_timeout_s']
+        self.process_started = self.process_started or started(self.pid, timeout)
+        self.total_mb = self.total_mb or physical_mb(timeout)
+        # Even an idle host cannot offer more than its physical memory.
+        fits = self.total_mb is not None and self.total_mb - expected_mb >= reserve_mb(policy, now)
+        self.record = dict(self.record or {'waiting_since': now, 'priority_since': None},
+                           pid=self.pid, process_started=self.process_started, project=project,
+                           kind=kind or 'unknown', declared_mb=amount, expected_mb=expected_mb, fits=fits)
+        self.save(directory)
+
+    def same_process(self, record, policy):
+        return started(record['pid'], policy['probe_timeout_s']) == record['process_started']
+
+    def yield_reason(self, directory, policy):
+        """Why this job must let another go first, or None. Reads only the few waiting records."""
+        now = time.time()
+        order = lambda record: (record['priority_since'], record['pid'])
+        holders = [record for record in waiting_ci_jobs(directory, self.pid, now)
+                   if record['fits'] and phase(record, policy, now) == 'priority']
+        for record in sorted(holders, key=order):
+            # Two holders are possible only if one could not be identified for a moment, or under
+            # differing policies. The first one goes on, so that they never yield to each other.
+            if (self.record and self.record['fits'] and phase(self.record, policy, now) == 'priority'
+                    and order(self.record) < order(record)):
+                return None
+            if self.same_process(record, policy):
+                return (f'aged-waiter: pid={record["pid"]} expected_mb={record["expected_mb"]} '
+                        f'waiting_since={record["waiting_since"]:.0f}')
+        return None
+
+    def claim(self, directory, policy):
+        """Under the budget mutex: claim priority if this is the oldest aged job and nobody has it."""
+        now = time.time()
+        others = waiting_ci_jobs(directory, self.pid, now, sweep=True)
+        if not self.record or not self.record['fits'] or phase(self.record, policy, now) != 'aged':
+            return
+        order = lambda record: (ages_from(record, policy), record['pid'])
+        for record in others:
+            state = phase(record, policy, now)
+            if ((state in ('priority', 'cooling')
+                 or (state == 'aged' and record['fits'] and order(record) < order(self.record)))
+                    and self.same_process(record, policy)):
+                return
+        self.record = dict(self.record, priority_since=now)
+        self.save(directory)
+        print(f'Admission priority claimed: waited_s={now - self.record["waiting_since"]:.0f} '
+              f'max_s={aged_priority_max_s(policy)}', flush=True)
+
+    def next_delay(self, delay, policy):
+        """Poll at the slot rate with priority or when aged, and wake in time to claim."""
+        if not self.record or not self.record['fits']:
+            return delay
+        now = time.time()
+        if phase(self.record, policy, now) == 'priority':
+            return policy['slot_poll_s']
+        # Zero or less once aged, which gives the slot rate too.
+        until_aged = ages_from(self.record, policy) + aged_wait_s(policy) - now
+        return min(delay, max(policy['slot_poll_s'], until_aged))
 
 
 def pool_usage(directory, candidate, timeout):
@@ -393,7 +573,7 @@ def pool_usage(directory, candidate, timeout):
 
 
 def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=print, *, owner_pid,
-              report_ignored=print):
+              report_ignored=print, estimate=None, waiter=None):
     validate_policy(policy)
     positive_integer(slots, 'Admission slots')
     positive_integer(owner_pid, 'Owner PID')
@@ -403,8 +583,14 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         raise ValueError('ADMISSION_LOCK_DIR must not be empty')
     base = Path(os.environ['ADMISSION_LOCK_DIR']) / 'active.lock' if 'ADMISSION_LOCK_DIR' in os.environ else Path(lock)
     base.parent.mkdir(parents=True, exist_ok=True)
+    # Before the estimate and the mutex: a yielding job must neither parse history nor keep the
+    # mutex busy for the job it yields to.
+    place = waiter or Waiter()
+    yielding = place.yield_reason(base.parent, policy)
+    if yielding:
+        return None, yielding
     project = os.environ.get('ADMISSION_PROJECT') or (settings[2] if settings else repository)
-    peak = expected_peak(project, kind, policy, caller)
+    peak = (estimate or expected_peak)(project, kind, policy, caller)
     report_peak(f'Admission peak: project={project} kind={kind} expected_mb={peak["mb"]} '
           f'source={peak["source"]} n={peak["n"]}', flush=True)
     amount = math.ceil(peak['mb'])
@@ -416,6 +602,12 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         return None, 'mutex'
     stream = None
     admitted = False
+
+    def refuse(reason):
+        if waiter is not None:
+            waiter.refused(base.parent, policy, project, kind, amount, peak['mb'])
+        return None, reason
+
     try:
         waiting, expired = waiting_local_clients(base.parent,
             policy.get('heavy_wait_max_s', DEFAULT_HEAVY_WAIT_MAX_S))
@@ -423,6 +615,10 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
             report_ignored(message, flush=True)
         if waiting:
             return None, waiting
+        yielding = place.yield_reason(base.parent, policy)  # Another job may have claimed meanwhile.
+        if yielding:
+            return None, yielding
+        place.claim(base.parent, policy)
         for index in range(slots):
             stream = try_lock(f'{base}.{index}')
             if stream is not None:
@@ -433,10 +629,11 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         if unaccounted:
             return None, 'unaccounted: ' + ', '.join(Path(path).name for path in unaccounted)
         if settings is not None and total + amount > budget:
-            return None, 'budget'
+            return refuse('budget')
         healthy, detail = memory_healthy(policy, peak['mb'], outstanding)
         if not healthy:
-            return None, 'memory: ' + detail
+            return refuse('memory: ' + detail)
+        place.clear()
         publish(stream, project, kind, amount, peak['mb'], owner_pid)
         admitted = True
         return stream, None
@@ -471,31 +668,36 @@ def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', call
             previous_peak = message
 
     backoff = Backoff(policy)
-    while not STOPPED and identity(pid) == expected:
-        stream, reason = try_admit(lock, slots, repository, kind, policy, caller, report_peak,
-                                   owner_pid=pid, report_ignored=report_ignored)
-        if stream is not None:
-            try:
+    estimate = RefreshedPeak()
+    waiter = Waiter()
+    try:
+        while not STOPPED and identity(pid) == expected:
+            stream, reason = try_admit(lock, slots, repository, kind, policy, caller, report_peak,
+                                       owner_pid=pid, report_ignored=report_ignored, estimate=estimate, waiter=waiter)
+            if stream is not None:
+                try:
+                    if STOPPED or identity(pid) != expected:
+                        return
+                    Path(ready).touch()
+                    while not STOPPED and identity(pid) == expected:
+                        time.sleep(1)
+                finally:
+                    release(stream)
+                return
+            if reason != previous:
+                print(f'Waiting for admission: {reason}', flush=True)
+                previous = reason
+            deadline = time.monotonic() + waiter.next_delay(backoff.delay(reason), policy)
+            # No lock is retained; cancellation stays active even during long backoffs.
+            while True:
                 if STOPPED or identity(pid) != expected:
                     return
-                Path(ready).touch()
-                while not STOPPED and identity(pid) == expected:
-                    time.sleep(1)
-            finally:
-                release(stream)
-            return
-        if reason != previous:
-            print(f'Waiting for admission: {reason}', flush=True)
-            previous = reason
-        deadline = time.monotonic() + backoff.delay(reason)
-        # No lock is retained; cancellation stays active even during long backoffs.
-        while True:
-            if STOPPED or identity(pid) != expected:
-                return
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            time.sleep(min(1, remaining))
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(min(1, remaining))
+    finally:
+        waiter.clear()
 
 
 def stop(signum, frame):
