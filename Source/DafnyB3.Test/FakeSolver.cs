@@ -32,6 +32,14 @@ public static class FakeSolver {
       File.WriteAllText(rest[0], $"{Environment.ProcessId},{child.Id}");
     }
 
+    if (mode is "late-stderr" or "held-stderr") {
+      var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
+        ArgumentList = { typeof(FakeSolver).Assembly.Location, mode + "-child" }, UseShellExecute = false,
+        RedirectStandardInput = true, RedirectStandardOutput = true
+      })!;
+      if (await child.StandardOutput.ReadLineAsync() != "ready") { return 2; }
+    }
+
     while (await stdin.ReadLineAsync() is { } command) {
       record?.WriteLine(command);
       if (command.StartsWith("(echo \"")) {
@@ -101,8 +109,13 @@ public static class FakeSolver {
       if (command.StartsWith("(assert (not ")) {
         if (mode == "omit-goal-ack") { continue; }
         if (mode == "error-goal") { response = "(error \"goal rejected\")"; }
+        if (mode == "rlimit-goal") { response = "(error \"line 4 column 0: max. resource limit exceeded\")"; }
       } else if (command == "(push 1)") {
         if (mode == "error-push") { response = "(error \"push\")"; }
+        if (mode == "rlimit-push") { response = "(error \"line 3 column 7: max. resource limit exceeded\")"; }
+        if (mode == "rlimit-push-extra") { response = "(error \"line 3 column 7: max. resource limit exceeded\" x)"; }
+        if (mode == "rlimit-push-symbol") { response = "(error |line 3 column 7: max. resource limit exceeded|)"; }
+        if (mode == "rlimit-push-truncated") { await Write("(error \"line 3 column 7: max. resource limit exc"); return 0; }
         if (mode == "stale-push") { response = "success\nunsat"; }
         if (mode == "omit-push-ack") { continue; }
       } else if (command == "(pop 1)") {

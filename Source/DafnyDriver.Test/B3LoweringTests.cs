@@ -586,6 +586,52 @@ public class B3LoweringTests {
     await Agree(program, VerificationOutcome.Verified);
   }
 
+  private const string Bindings = """
+    function {:bvbuiltin "ext_rotate_left"} L(x: bv8, n: bv8): bv8;
+    function {:bvbuiltin "ext_rotate_right"} R(x: bv8, n: bv8): bv8;
+    function F(i: int): int;
+    var g: int;
+    procedure Q(x: bv8); modifies g;
+    implementation Q(x: bv8) { assert {0}; }
+    """;
+
+  /// <summary>
+  /// A rotation binds its operands, and the vendored B3 halts on a variable bound inside the right-hand side of a
+  /// binding (Incarnations.CreateForBoundVariables drops it). So nested rotations, a let in a let's right-hand side,
+  /// also under old, and a quantifier there lower with no binder in any right-hand side, and prove as natively
+  /// (positive controls).
+  /// </summary>
+  [Theory]
+  [InlineData("L(R(x, 3bv8), 3bv8) == x")]
+  [InlineData("L(L(L(x, 3bv8), 2bv8), 3bv8) == x")]
+  [InlineData("R(L(x, (var n := 3bv8; n)), (var m := (var k := 3bv8; k); m)) == x")]
+  [InlineData("(var a := (var b := x; L(b, 4bv8)); L(a, 4bv8)) == x")]
+  [InlineData("(var a := old((var b := g; b + 1)); a == old(g) + 1)")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p ==> F(0) > 0)")]
+  [InlineData("(var p := (var q := (forall i: int :: {F(i)} F(i) > i); q); p ==> F(0) > 0)")]
+  public async Task ABindingHoldsNoBinderInItsRightHandSide(string condition) {
+    var program = Bindings.Replace("{0}", condition);
+    var lowered = Lowered(program);
+    Assert.DoesNotContain(":= ((val ", lowered);
+    Assert.DoesNotContain(":= ((forall ", lowered);
+    await Agree(program, VerificationOutcome.Verified);
+  }
+
+  /// <summary>Negative controls for the bindings above, and a vacuity control after the nested rotations.</summary>
+  [Theory]
+  [InlineData("L(L(x, 3bv8), 3bv8) == x")]
+  [InlineData("(var a := (var b := x; L(b, 4bv8)); a) == x")]
+  [InlineData("(var a := old((var b := g; b + 1)); a == old(g))")]
+  [InlineData("(var p := (forall i: int :: {F(i)} F(i) > i); p)")]
+  [InlineData("L(R(x, 3bv8), 3bv8) == x; assert false")]
+  public async Task ABindingWithoutABinderInItsRightHandSideStillFails(string condition) {
+    var program = Bindings.Replace("{0}", condition);
+    await Agree(program, VerificationOutcome.Failed);
+    if (condition.EndsWith("assert false")) {
+      Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(program)).Obligations.Select(o => o.Outcome));
+    }
+  }
+
   [Theory]
   [InlineData("x[4:0] ++ y", "167bv8")]
   [InlineData("y ++ x[4:0]", "122bv8")]
@@ -1454,6 +1500,32 @@ public class B3LoweringTests {
     await Agree(late, VerificationOutcome.Failed);
     Assert.Equal([Outcome.Failed, Outcome.Proved], (await Verify(late)).Obligations.Select(o => o.Outcome));
     await Agree(StateProgram("call P(); if (*) { call P(); return; } call P();", twice), VerificationOutcome.Verified);
+  }
+
+  /// <summary>
+  /// A postcondition that fails where control falls off the end is reported at the return that Boogie's structured
+  /// translation synthesizes for that path, as natively: after a last loop, the loop; after a break out of a last
+  /// loop, the break; after a last if without an else, the if; after an empty last if whose else is infeasible, the
+  /// then branch's closing brace; and after a last simple block, the closing brace, also after a loop that is not last.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0;\n  while (x < 3) invariant x <= 3; { x := x + 1; }", 4)]
+  [InlineData("x := 0;\n  while (true) {\n    if (x >= 3) {\n      break;\n    }\n    x := x + 1;\n  }", 6)]
+  [InlineData("x := 0;\n  if (x > 7) { x := 5; return; }", 4)]
+  [InlineData("x := 0;\n  if (x > 7) { x := 5; return; } else { x := 1; }", 4)]
+  [InlineData("x := 0;\n  if (x < 7) { }", 4)]
+  [InlineData("x := 0;\n  while (x < 3) invariant x <= 3; { x := x + 1; }\n  x := x + 1;", 6)]
+  [InlineData("x := 0;", 4)]
+  public async Task AFallOffPostconditionIsReportedAtTheNativeReturn(string body, int line) {
+    var program = "procedure Q() returns (x: int); ensures x == 5;\nimplementation Q() returns (x: int) {\n  " +
+                  body + "\n}";
+    var native = new ConcurrentBag<(int Line, int Column)>();
+    Assert.Equal(VerificationOutcome.Failed, await Native(program, error => native.Add((error.Tok.line, error.Tok.col))));
+    var failure = Assert.Single((await Verify(program)).Obligations, o => o.Outcome != Outcome.Proved);
+    Assert.Equal(Outcome.Failed, failure.Outcome);
+    Assert.Equal(B3ObligationKind.Postcondition, failure.Obligation.Kind);
+    Assert.Equal(line, failure.Obligation.Token.line);
+    Assert.Equal([(failure.Obligation.Token.line, failure.Obligation.Token.col)], native.ToArray());
   }
 
   /// <summary>

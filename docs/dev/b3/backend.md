@@ -102,7 +102,13 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
-  dropped.
+  dropped. No right-hand side of a B3 `val` binding holds a binder: the vendored B3
+  drops the incarnations of variables bound there (`Incarnations.CreateForBoundVariables`
+  extends the incarnations from before the right-hand side), and its substitution then
+  halts on them. A `let` inside a right-hand side, also under `old` or as an operand of
+  a rotation (which binds its operands), floats out ahead of the binding. Every bound
+  name is fresh and every term total, so this only reorders definitions. A right-hand
+  side that contains a quantifier is not bound but substituted for its variable.
 - **Variables:** parameters, outputs, locals and global variables of the modeled sorts
   (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
@@ -1293,7 +1299,7 @@ natively verifies, never the reverse.
 | Polymorphic map types (`<a>[Field a]a`) | A check over one is unsupported; an assumption over one is dropped. |
 | A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
-| Equality of alpha-equivalent lambdas outside the unary predicate fragment | Native Boogie merges them, and B3 gives each occurrence its own function. |
+| Equality of alpha-equivalent lambdas where B3 does not share Boogie's templates: under `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few bodies whose template B3 does not reproduce | Native Boogie merges them, and there B3 gives each occurrence its own function. Elsewhere they share one function, as natively (see "Lambdas"). |
 | A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
@@ -1314,13 +1320,27 @@ obligation. A failed obligation is reported in Boogie's native form: an assertio
 including `--show-proof-obligation-expressions`. Inside the fragment, a run's report
 is the native report, byte for byte; the tests compare the two.
 
+A postcondition is reported at its return. Where control falls off the end, that is the
+return Boogie's structured translation synthesizes for the path
+([GotoSuccessor](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs#L594)):
+after a last loop, the loop; after a `break` out of a last loop, the `break`; after a
+last `if` without an `else`, the `if`; after a last simple block, the closing token of
+its statement list. One remaining difference: when paths that fall off at different
+tokens all reach the end, the slice checks the postcondition once, at the first of
+them, while native Boogie reports the return of the path in its counterexample.
+
 B3 runs Z3 with model-based quantifier instantiation off. A counterexample whose goal
 mentions a quantified axiom therefore comes back `unknown`, not `sat`. Boogie reports
 an undetermined result that is not a timeout or a resource limit as a failure that
 "might not hold". The slice does the same.
 
 A timeout, a resource limit, a worker failure, an unsupported construct or a
-cancellation is reported at its site, and is never success. The CLI counts it the way
+cancellation is reported at its site, and is never success. Z3 can exhaust the
+resource limit before the check, at a `push` or an assertion of the setup. It then
+answers that command with exactly `(error "<position>: max. resource limit exceeded")`.
+Under a limit the run configured, the worker reports that answer as out of resource, and
+the session stays ended. Any other error, a truncated or malformed reply, or that reply
+without a configured limit is a tool error. The CLI counts it the way
 it counts a native non-success outcome.
 
 ## Structured logs
@@ -1330,6 +1350,11 @@ supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
 `LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+The whole run includes the project dependencies it builds: a dependency's build writes no
+log of its own, which would collide with the run's, and the implementations of a dependency
+verified with B3 are rows of the run's logs. A dependency verified natively under a B3 run is
+not logged. A native run is unchanged, and a dependency that it builds with B3 writes its
+own B3 logs.
 
 Each selected implementation has one row. Its name is the same qualified
 implementation name as in the native log, including its correctness or
