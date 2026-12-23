@@ -32,6 +32,14 @@ public static class FakeSolver {
       File.WriteAllText(rest[0], $"{Environment.ProcessId},{child.Id}");
     }
 
+    if (mode is "late-stderr" or "held-stderr") {
+      var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
+        ArgumentList = { typeof(FakeSolver).Assembly.Location, mode + "-child" }, UseShellExecute = false,
+        RedirectStandardInput = true, RedirectStandardOutput = true
+      })!;
+      if (await child.StandardOutput.ReadLineAsync() != "ready") { return 2; }
+    }
+
     while (await stdin.ReadLineAsync() is { } command) {
       record?.WriteLine(command);
       if (command.StartsWith("(echo \"")) {

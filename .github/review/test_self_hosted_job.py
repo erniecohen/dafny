@@ -114,6 +114,12 @@ class CapacityInputTests(unittest.TestCase):
         self.assertRegex((ACTION / 'action.yml').read_text(),
                          r"heavy-wait-max-s:\n(?:    [^\n]*\n)*?    default: '14400'\n")
 
+    def test_ageing_input_metadata_matches_the_keeper_defaults(self):
+        text = (ACTION / 'action.yml').read_text()
+        for name, value in (('aged-wait-s', 1800), ('aged-priority-max-s', 3600)):
+            self.assertRegex(text, name + r":\n(?:    [^\n]*\n)*?    default: '" + str(value) + r"'\n")
+            self.assertIn(f'DEFAULT_{name.upper().replace("-", "_")} = {value} ', (ACTION / 'admit.py').read_text())
+
     def test_required_and_configured_capacity_and_invalid_inputs(self):
         import shutil
         node = shutil.which('node')
@@ -154,6 +160,13 @@ assert.equal(JSON.parse(admissionArgs('/cache', '/ready', {pid: 1, identity: 'w'
   {...env, 'INPUT_HEAVY-WAIT-MAX-S': '60'})[6]).heavy_wait_max_s, 60);
 for (const bad of ['0', '-1', 'true', 'null', '"2"', '1e999', '[]', 'oops']) {
   assert.throws(() => memoryPolicy({...env, 'INPUT_HEAVY-WAIT-MAX-S': bad}));
+}
+for (const [name, value] of [['aged_wait_s', 1800], ['aged_priority_max_s', 3600]]) {
+  const input = 'INPUT_' + name.toUpperCase().replaceAll('_', '-');
+  assert.equal(JSON.parse(args[6])[name], value);
+  assert.equal(memoryPolicy({...env, [input]: ' '})[name], value);
+  assert.equal(memoryPolicy({...env, [input]: '60'})[name], 60);
+  for (const bad of ['0', '-1', 'true', '"2"', 'oops']) assert.throws(() => memoryPolicy({...env, [input]: bad}));
 }
 assert.deepEqual(args.slice(7), ['ci:Exact key', 'example/repo', '']);
 assert.equal(callerPeak({}), '');

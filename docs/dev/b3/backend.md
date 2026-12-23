@@ -4,7 +4,8 @@ This is [P3](https://github.com/erniecohen/dafny/issues/120), the first vertical
 of the [B3 campaign](https://github.com/erniecohen/dafny/issues/116). Real Dafny methods
 go through Dafny's own translation, prelude included, are lowered to B3, and are proved
 by the [B3 worker](worker.md) with the pinned Z3. The backend is experimental and
-opt-in. Boogie stays the default, and nothing changes unless the option below is given.
+opt-in. Boogie stays the default. A [release zip](installation.md) includes the
+worker and solver, so selecting B3 is sufficient there. In a source build use:
 
 ```sh
 dafny verify program.dfy --verification-backend b3 \
@@ -13,9 +14,9 @@ dafny verify program.dfy --verification-backend b3 \
 
 - `--verification-backend boogie|b3`: the backend. The default is `boogie`.
 - `--b3-worker <path>`: the worker, as `DafnyB3.Worker.dll` (run with `dotnet`) or as
-  its executable. It is required with `b3`.
-- `--b3-solver <path>`: the solver for the worker and shared frontend. The default is the solver Dafny
-  would use: `--solver-path`, else the `z3` beside Dafny, else the one on the `PATH`.
+  its executable. Supply it to override the bundled worker or to run from a source build.
+- `--b3-solver <path>`: the solver for the worker and shared frontend. See the
+  [solver lookup order](installation.md#worker-and-solver-lookup).
 
 `dafny verify`, `build`, `run`, `test` and `translate` accept the backend on the CLI and in a
 project file. The compiling commands verify with B3 before they compile. The
