@@ -1,0 +1,112 @@
+
+Dafny program verifier finished with 15 verified, 0 errors
+
+Dafny program verifier finished with 10 verified, 0 errors
+git-issue-703-infinite-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(48,2): Error: assertion might not hold
+git-issue-703-infinite-reads.dfy(53,2): Error: assertion might not hold
+git-issue-703-infinite-reads.dfy(58,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 10 errors
+git-issue-703-infinite-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(28,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(33,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(38,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(43,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(48,2): Error: assertion might not hold
+git-issue-703-infinite-reads.dfy(53,2): Error: assertion might not hold
+git-issue-703-infinite-reads.dfy(58,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(58,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(37,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(58,33): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(38,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(63,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(68,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,23): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(20,38): Related location: this is the precondition that could not be proved
+git-issue-703-infinite-reads.dfy(78,25): Error: a precondition for this call could not be proved
+git-issue-374-heap-decls.dfy(21,24): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 26 errors
+git-issue-703-infinite-reads-negative.dfy(5,29): Error: function precondition could not be proved
+git-issue-703-infinite-reads-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-703-infinite-reads-negative.dfy(5,32): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-703-infinite-reads-negative.dfy(8,27): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-703-infinite-reads-negative.dfy(13,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(18,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(23,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(28,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(35,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(39,22): Error: function precondition could not be proved
+git-issue-703-infinite-reads-negative.dfy(47,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(56,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(65,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 12 errors
+git-issue-703-infinite-reads-negative.dfy(5,29): Error: function precondition could not be proved
+git-issue-703-infinite-reads-negative.dfy(3,38): Related location: this proposition could not be proved
+git-issue-703-infinite-reads-negative.dfy(5,32): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-703-infinite-reads-negative.dfy(8,27): Error: insufficient reads clause to read field; Consider adding 'reads c' in the enclosing lambda specification for resolution
+git-issue-703-infinite-reads-negative.dfy(13,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(18,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(23,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(28,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(35,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(39,22): Error: function precondition could not be proved
+git-issue-703-infinite-reads-negative.dfy(47,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(56,2): Error: assertion might not hold
+git-issue-703-infinite-reads-negative.dfy(65,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 12 errors
+
+Dafny program verifier did not attempt verification
+9 9
+
+Dafny program verifier did not attempt verification
+9 9

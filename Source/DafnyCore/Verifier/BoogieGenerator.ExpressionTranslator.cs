@@ -856,6 +856,18 @@ namespace Microsoft.Dafny {
         return lambda;
       }
 
+      // The finiteness witness of a reference collection: one good heap whose finite
+      // allocation universe contains it. The premise does not mention the heap at
+      // hand, so the definition it guards holds in every heap, good or not.
+      private Expr AllocatedInSomeGoodHeap(IOrigin tok, Func<Expr, Expr> allocatedIn) {
+        var heapVar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
+          BoogieGenerator.CurrentIdGenerator.FreshId("$finiteHeap#"), Predef.HeapType));
+        var heap = new Boogie.IdentifierExpr(tok, heapVar);
+        var allocated = allocatedIn(heap);
+        return new Boogie.ExistsExpr(tok, [heapVar], BplAnd(
+          BoogieGenerator.FunctionCall(tok, BuiltinFunction.IsGoodHeap, null, heap), allocated));
+      }
+
       private Expr DefineSourceFiniteImage(ComprehensionExpr e, FiniteSetView view, Type imageType) {
         var tok = GetToken(e);
         return WithFiniteViewAlias(tok, view, aliased => {
@@ -872,18 +884,15 @@ namespace Microsoft.Dafny {
             // allocation universe. Source call permissions alone do not establish
             // this for arbitrary unallocated captures. Keep the actual predicate
             // unchanged and require a uniform allocated image as a premise.
-            var heapVar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
-              BoogieGenerator.CurrentIdGenerator.FreshId("$finiteHeap#"), Predef.HeapType));
-            var heap = new Boogie.IdentifierExpr(tok, heapVar);
-            var elementVar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
-              BoogieGenerator.CurrentIdGenerator.FreshId("$finiteImage#"), Predef.BoxType));
-            var element = new Boogie.IdentifierExpr(tok, elementVar);
-            var selected = Boogie.Expr.SelectTok(tok, aliased.CharacteristicMap, element);
-            var allocated = BoogieGenerator.MkIsAllocBox(element, imageType, heap);
-            var uniformImage = BplForall([elementVar], new Boogie.Trigger(tok, true, [selected]),
-              BplImp(selected, allocated));
-            support = new Boogie.ExistsExpr(tok, [heapVar], BplAnd(
-              BoogieGenerator.FunctionCall(tok, BuiltinFunction.IsGoodHeap, null, heap), uniformImage));
+            support = AllocatedInSomeGoodHeap(tok, heap => {
+              var elementVar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
+                BoogieGenerator.CurrentIdGenerator.FreshId("$finiteImage#"), Predef.BoxType));
+              var element = new Boogie.IdentifierExpr(tok, elementVar);
+              var selected = Boogie.Expr.SelectTok(tok, aliased.CharacteristicMap, element);
+              var allocated = BoogieGenerator.MkIsAllocBox(element, imageType, heap);
+              return BplForall([elementVar], new Boogie.Trigger(tok, true, [selected]),
+                BplImp(selected, allocated));
+            });
           }
           return BplImp(support, DefineFiniteSetViewBound(tok, aliased));
         });
@@ -1561,14 +1570,20 @@ namespace Microsoft.Dafny {
         return FiniteView(tok, new Boogie.LambdaExpr(tok, [], [bvar], null, body));
       }
 
-      public Expr FiniteReadsSupport(IEnumerable<FrameExpression> reads) {
+      public Expr FiniteReadsSupport(IEnumerable<FrameExpression> reads, bool anyGoodHeap = false) {
         Expr support = Boogie.Expr.True;
         foreach (var frame in reads) {
           if (frame.E is not WildcardExpr && frame.E is not SetDisplayExpr &&
               frame.E.Type.NormalizeToAncestorType() is SetType { Finite: false }) {
             // An infinite reference iset has a finite footprint only when all
-            // selected references belong to this heap's finite allocation universe.
-            support = BplAnd(support, BoogieGenerator.MkIsAlloc(TrExpr(frame.E), frame.E.Type, HeapExpr));
+            // selected references belong to a good heap's finite allocation universe.
+            // The ordinary rule uses this good heap. The all-heaps rule (issue 703) may
+            // be in a heap that is not good, so it asks for the iset value at hand to be
+            // allocated in some good heap instead.
+            var value = TrExpr(frame.E);
+            support = BplAnd(support, anyGoodHeap
+              ? AllocatedInSomeGoodHeap(GetToken(frame.E), heap => BoogieGenerator.MkIsAlloc(value, frame.E.Type, heap))
+              : BoogieGenerator.MkIsAlloc(value, frame.E.Type, HeapExpr));
           }
         }
         return support;
@@ -1682,7 +1697,7 @@ namespace Microsoft.Dafny {
         }
         var footprintFact = et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(e, reads));
         if (reads.Count != 0) {
-          readsFacts = BplAnd(readsFacts, BplImp(et.FiniteReadsSupport(reads), footprintFact));
+          readsFacts = BplAnd(readsFacts, BplImp(et.FiniteReadsSupport(reads, arbitraryHeap), footprintFact));
         }
         var range = e.Range == null ? null : Substitute(e.Range, null, environment.Substitution);
         var rangeFacts = range == null ? Boogie.Expr.True : et.CanCallAssumption(range, lambdaOptions);
