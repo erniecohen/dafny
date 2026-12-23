@@ -1390,6 +1390,8 @@ git-issues/git-issue-705.dfy	0	0 verified, 0 errors
 git-issues/git-issue-716.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-731.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-731b.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-741-b3-minor.dfy	4	4 verified, 4 errors	16,21,26,34
+git-issues/git-issue-741-b3-resource-limit.dfy	4	0 verified, 0 errors, 1 out of resource; 2 out of resource	9
 git-issues/git-issue-748.dfy	2		17,18,19
 git-issues/git-issue-748a.dfy	2		17,18,19
 git-issues/git-issue-750.dfy	2		8,9,10
