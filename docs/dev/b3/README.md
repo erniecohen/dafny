@@ -1,4 +1,7 @@
-# B3 P0: baseline and translation census
+# B3 baseline and translation census
+
+For the experimental backend in a release zip, see [Install and run B3](installation.md).
+The baseline below records P0, before the backend was integrated.
 
 This is the preparatory evidence for [P0](https://github.com/erniecohen/dafny/issues/117)
 of the [B3 campaign](https://github.com/erniecohen/dafny/issues/116). It adds developer
