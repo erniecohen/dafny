@@ -63,3 +63,13 @@ module Newtype {
     var n: Positive := 0;
   }
 }
+
+// The type and definition of KK made its ill-typed value available, so the method proved false.
+module ProvesFalse {
+  type L = x: seq<int> | 1 <= |x| witness [1]
+  datatype D = D(xl: L)
+  const KK := D([])
+  method M() ensures false {
+    var k := D([]);
+  }
+}

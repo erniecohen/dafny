@@ -23,12 +23,14 @@ function slots(value = process.env.INPUT_SLOTS) {
   }
   return Number(value);
 }
+// Optional policy inputs: an omitted or blank input takes its default.
+const POLICY_DEFAULTS = {heavy_wait_max_s: '14400', aged_wait_s: '1800', aged_priority_max_s: '3600'};
 function memoryPolicy(env = process.env) {
   const policy = {};
   for (const name of ['reserve_mb', 'default_peak_mb', 'peak_min_samples', 'peak_history_days',
-    'probe_timeout_s', 'slot_poll_s', 'memory_backoff_s', 'heavy_wait_max_s']) {
+    'probe_timeout_s', 'slot_poll_s', 'memory_backoff_s', ...Object.keys(POLICY_DEFAULTS)]) {
     const raw = env[`INPUT_${name.toUpperCase().replaceAll('_', '-')}`];
-    const input = name === 'heavy_wait_max_s' && (raw === undefined || raw.trim() === '') ? '14400' : raw;
+    const input = name in POLICY_DEFAULTS && (raw === undefined || raw.trim() === '') ? POLICY_DEFAULTS[name] : raw;
     let value;
     try { value = JSON.parse(input); } catch { throw new Error(`${name} is required and must be valid JSON`); }
     const positive = v => typeof v === 'number' && Number.isFinite(v) && v > 0;
