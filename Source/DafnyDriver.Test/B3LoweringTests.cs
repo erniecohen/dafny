@@ -2231,7 +2231,7 @@ public class B3LoweringTests {
   [InlineData("hide f; if (*) { goto L; } assume g() > 0; L: assert f() == 42; assert false;", "+-")]
   public async Task VisibilityJoinRoots(string body, string proved) {
     const string declarations = "function f(): int; function g(): int uses { hideable axiom f() == 42; }";
-    await CheckVisibility(declarations + "\nprocedure P() { " + body + " }", proved.Select(c => c == '+').ToArray());
+    await CheckVisibilityUnderBothSelections(declarations + "\nprocedure P() { " + body + " }", Signs(proved));
   }
 
   [Theory]
@@ -2266,7 +2266,7 @@ public class B3LoweringTests {
   [InlineData("function g(): bool uses { hideable axiom g(); } function gate(): bool uses { axiom g() == gate(); }",
     "hide gate; assert gate(); assert false;", true, false)]
   public async Task VisibilityEdges(string declarations, string body, params bool[] proved) {
-    await CheckVisibility(declarations + "\nprocedure P() { " + body + " }", proved);
+    await CheckVisibilityUnderBothSelections(declarations + "\nprocedure P() { " + body + " }", proved);
   }
 
   [Theory]
@@ -2531,6 +2531,16 @@ public class B3LoweringTests {
       (await Verify(text, prune: true, legacyCheckVisibility: true)).Obligations.Select(o => o.Outcome == Outcome.Proved));
   }
 
+  /// <summary>
+  /// As <see cref="CheckVisibility"/>, and the same with the legacy axiom selection. There, only the visibility rules
+  /// themselves keep out an axiom that no surviving path reaches; by default the reachability of declarations does too.
+  /// </summary>
+  private static async Task CheckVisibilityUnderBothSelections(string text, bool[] proved) {
+    await CheckVisibility(text, proved);
+    Assert.Equal(proved, (await Verify(text, prune: true, legacyAxiomSelection: true)).Obligations
+      .Select(o => o.Outcome == Outcome.Proved));
+  }
+
   private static bool[] Signs(string signs) => signs.Select(c => c == '+').ToArray();
 
   /// <summary>
@@ -2610,7 +2620,7 @@ public class B3LoweringTests {
   private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false,
     bool freeVarLambdaLifting = false, bool prune = false, bool pruneInfeasibleEdges = true,
     bool splitOnEveryAssert = false, bool legacyCheckVisibility = false, bool removeEmptyBlocks = true,
-    int maxSplits = 1, int maxKeepGoingSplits = 1) {
+    int maxSplits = 1, int maxKeepGoingSplits = 1, bool legacyAxiomSelection = false) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) {
       FreeVarLambdaLifting = freeVarLambdaLifting,
       Prune = prune,
@@ -2621,6 +2631,7 @@ public class B3LoweringTests {
       VcsMaxKeepGoingSplits = maxKeepGoingSplits
     };
     options.Set(VerificationBackendOptions.LegacyB3CheckVisibility, legacyCheckVisibility);
+    options.Set(VerificationBackendOptions.LegacyB3AxiomSelection, legacyAxiomSelection);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Wildcard(program);
     Assert.Equal(0, program.Resolve(options));
