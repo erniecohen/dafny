@@ -1,11 +1,12 @@
 #!/bin/sh
-# Install a checksum-pinned solver for the current CI platform, and print its path.
+# Install a checksum-pinned solver and print its path. An explicit release RID
+# selects the archive without executing its binary.
 set -eu
 version=${1:-5.1.0}
 dest=${2:-ci-z3}
-case "$(uname -s)-$(uname -m)" in
-  Darwin-arm64) platform=macos ;;
-  Linux-x86_64) platform=linux ;;
+case "${3:-$(uname -s)-$(uname -m)}" in
+  Darwin-arm64|osx-arm64) platform=macos ;;
+  Linux-x86_64|linux-x64) platform=linux ;;
   *) echo "unsupported solver platform" >&2; exit 1 ;;
 esac
 case "$version-$platform" in
@@ -30,5 +31,5 @@ curl -fsSL --retry 3 -o "$dest/archive.zip" "$release/$archive.zip"
 echo "$sha  $dest/archive.zip" | shasum -a 256 -c - >&2
 unzip -oq "$dest/archive.zip" -d "$dest"
 chmod +x "$dest/$binary"
-"$dest/$binary" --version >&2
+if [ "$#" -lt 3 ]; then "$dest/$binary" --version >&2; fi
 printf '%s\n' "$dest/$binary"

@@ -1867,7 +1867,12 @@ not establish inequality. Supported source lambdas can additionally use
 under the unrestricted heap domain before exporting the corresponding facts.
 Supported constructs include universal and existential quantifiers and set/map
 comprehensions over allocation-independent domains, sequence and multiset reads
-frames, and formation of multisets from finite sets or sequences. Source-bound
+frames, `iset` reads frames, function-valued reads frames whose function reads no
+heap (`reads h` with `h: X -> set<C>` or `X --> set<C>`), and formation of
+multisets from finite sets or sequences. An `iset` frame's footprint is known
+only when the `iset` is allocated in some heap. So two lambdas whose frames are
+written differently over an `iset` *parameter*, such as `reads S` and
+`reads S * S`, cannot be shown to agree. Source-bound
 provenance keeps reference-containing generic binders excluded even after
 instantiation.
 See [the checked introduction rule](../dev/additional-axioms.md#checked-all-heaps-source-introduction-issue-374)

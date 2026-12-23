@@ -7,6 +7,9 @@ one B3 procedure through the hardened solver session of
 [solver-shim.md](solver-shim.md), and returns a structured, fail-closed result
 over the transport of [transport.md](transport.md).
 
+The fork's release zips include a self-contained worker. See the
+[installation instructions](installation.md) for the bundled layout and solver.
+
 Nothing in ordinary Dafny calls the worker. Only the experimental backend of
 [backend.md](backend.md) does, and only when it is selected explicitly
 (`dafny verify --verification-backend b3`). That backend lowers a small fragment of
@@ -48,6 +51,29 @@ verifies exactly the procedure named by the request, and fails if no procedure o
 more than one procedure has that name. The rest of the program is the procedure's
 context.
 
+## Stack depth
+
+B3's parser, resolver, type checker and verifier all recurse on the nesting of a
+program, and two kinds of nesting grow with ordinary Dafny programs.
+
+B3's syntax makes each `var` or `val` declaration enclose the rest of its block.
+Dafny's lowering declares a B3 local for each Dafny local and for each call's
+temporaries, so the recursion depth grows with the number of declarations in a
+procedure, even in straight-line code. On a thread-pool thread's stack, a method
+of 40 declarations and calls overflowed it ([issue 766](https://github.com/erniecohen/dafny/issues/766)).
+
+A string literal of n characters is a chain of n sequence constructions, a term
+nested n levels deep. B3's parser needs so much stack for each level that on a
+thread-pool thread a literal of fewer than 100 characters overflowed it
+([issue 767](https://github.com/erniecohen/dafny/issues/767)).
+
+So the worker runs B3 on its own thread (`DeepStack.RunAsync`), with a 256 MB
+stack (`B3Runner.StackBytes`), of which only the pages in use are committed. That
+holds literals of thousands of characters. Making only the resolver iterative is
+not enough: with that change alone, a method of 150 declarations still
+overflowed, in the parser. A program deeper than the larger stack still ends the
+worker process, which the client reports as a tool error, never as a proof.
+
 ## The patch to B3
 
 The pinned B3 reports results only by printing. Its `reach` statements also invert
@@ -78,7 +104,7 @@ back until it sees the check. It then submits E through
 `SolverSession.CheckGoalAsync`, which alone can answer `unsat`, and only for an
 exact `unsat` to that goal in its own scope.
 
-Every other command must be acknowledged:
+While the solver session is active, every other command must be acknowledged:
 
 - options: `set-logic`, plus an allowlist of `set-option` keys that steer the
   search but not the transcript or the limits;
@@ -88,15 +114,24 @@ Every other command must be acknowledged:
 
 Anything else poisons the broker, and from then on B3 gets no answer to anything.
 That covers a check in any other shape, a command B3 never sends, a read without a
-pending reply, and any session failure. A model is never reported: the goal's scope
-is already closed, and B3 only appends a model to its failure message.
+pending reply, and session failures other than solver interruptions. A check
+that reaches a limit, or a reply that reports solver cancellation, retires the
+session and preserves the interrupted goal's outcome. Before submitting the
+next goal, the broker starts a new process, replays the original preamble and
+client context, and requires byte-for-byte equality and acknowledgements.
+Commands B3 issued during retirement are applied in order before the next
+check. The broker allows two restarts per unit. After an interruption with no
+restarts left, later goals receive `unknown` without being submitted. A canceled
+replay consumes an attempt and leaves the goal inconclusive. A mismatch or
+protocol failure during replay is a tool error. B3 only uses models in failure
+messages, so the broker returns an empty model.
 
 ## The outcome
 
 A unit is `Proved` only if all of these hold:
 
-- the front end succeeded and B3 opened exactly one solver session;
-- B3's goals and the session's goals agree one for one, in order, with B3's
+- the front end succeeded and B3 opened exactly one broker;
+- B3's goals and the broker's goals agree one for one, in order, with B3's
   reading of each answer;
 - there is at least one goal;
 - every check got an exact `unsat`, and every goal got an exact answer;
@@ -112,8 +147,8 @@ Any other result is one of the following:
 - `Failed`: a check got `sat`, or a reach statement was not reached on any path. A
   definite failure outranks an undecided goal.
 - `Unknown`, `Timeout` or `ResourceLimit`: a goal was not decided, whatever its
-  polarity. A goal that exceeds its deadline ends its session, and the unit
-  reports that timeout.
+  polarity. A solver interruption also makes the unit inconclusive if it
+  occurs between goals.
 - `Unsupported`: the unit produced no goals, so nothing was proved.
 - `ToolError`: the front end failed, the two accounts disagree, the broker was
   poisoned, the session failed or did not close cleanly, or B3 halted at a
@@ -136,12 +171,20 @@ a tool error or a timeout.
 
 [`protocol-v2.schema.json`](protocol-v2.schema.json) describes version 2. A version 2
 request adds `Source`, the text of a B3 program, within the same frame (16 MiB, see `transport.md`).
-Its manifest must be exactly `[UnitId]`.
+Its manifest must be exactly `[UnitId]`. With `ReportProgress: true`, the
+worker sends a correlated `goal-completed` frame after each solver goal exchange
+returns. The frame has a null obligation, `Unknown` outcome, zero completed
+obligations and no resource count. It only renews the client's inactivity
+watchdog. Use a worker that supports this request field with drivers that
+request progress. A request without the field gets only the two final frames.
 
 The worker answers with one `result` and one `complete`, both with the unit's
 outcome. The `result` may also carry a positive 64-bit `ResourceCount`.
 The worker samples Z3's cumulative `rlimit-count` after the unit's solver
 goals. It omits the field when the session cannot provide the counter.
+For a failed or unknown goal with a marked implicit return, the `result` can also
+carry `ReturnPath`, the zero-based index of the original return in the backend's
+table. This is diagnostic metadata. The outcome comes from the same goal ledger.
 It exits 0 if and only if the unit was proved, and 1 otherwise. A request
 the worker cannot serve exits 2 with a fixed diagnostic. A request whose version
 does not match the worker's mode is one such request.
@@ -185,13 +228,11 @@ It fails without it.
   and every form of `{:extern}`. Their own controls include lines the scan must and
   must not match.
 
-## Not established here
+## Assurance and limits
 
 - B3's encoding is not shown to be sound. A `Proved` result is as good as B3's
   verifier, the solver, and the B3 program submitted.
-- Dafny programs are not lowered to B3, and nothing connects this worker to P1's
-  request ledger.
-- Per-goal identities are reported only as counts in the diagnostics. Source and
-  obligation identity for goals waits for the lowering.
+- The worker reports the result of the requested B3 unit. The [Dafny backend](backend.md)
+  tracks the source obligation associated with that request.
 - The broker parses submitted terms with the shim's depth bound of 64. A deeper
   goal is a tool error, not a proof.

@@ -1,0 +1,5 @@
+git-issue-765.dfy(17,7): Error: invariant might not hold
+git-issue-765.dfy(12,2): Related location: this is the invariant that might not hold
+git-issue-765.dfy(25,2): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 2 errors
