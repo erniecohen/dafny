@@ -15,7 +15,7 @@ failure; admission failure also removes it. Existing job-temp cleanup is separat
 Workflow pins follow the implementation-commit-then-caller-update procedure used
 by https://github.com/erniecohen/dafny/pull/596 and
 https://github.com/erniecohen/dafny/pull/652. Keep the
-`issue-777/admission-peak-cache` branch as a retained reference after squash merge:
+`issue-782/admission-ageing` branch as a retained reference after squash merge:
 its history contains the pinned implementation commit. Do not delete this branch
 while either fork references that commit. Repository automatic branch deletion is
 disabled, and scheduled scratch cleanup applies only to `scratch/**` branches.
@@ -58,6 +58,9 @@ All memory quantities are MiB (1024 squared bytes).
 | `memory-backoff-s` | `SELF_HOSTED_JOB_MEMORY_BACKOFF_S` |
 | `night-reserve-mb` (optional) | `SELF_HOSTED_JOB_NIGHT_RESERVE_MB` |
 | `night-hours` (optional) | `SELF_HOSTED_JOB_NIGHT_HOURS` |
+| `heavy-wait-max-s` (optional, 14400) | `SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S` |
+| `aged-wait-s` (optional, 1800) | `SELF_HOSTED_JOB_AGED_WAIT_S` |
+| `aged-priority-max-s` (optional, 3600) | `SELF_HOSTED_JOB_AGED_PRIORITY_MAX_S` |
 
 Sizes and times must be positive finite numbers. Slots and the minimum sample
 count must be positive integers. Backoff is a nonempty JSON array of positive
@@ -89,6 +92,41 @@ priority for a live but stuck client. Dead PIDs, malformed announcements,
 non-positive declared memory and invalid or future waiting timestamps are ignored.
 No announcement is deleted by CI. Holder-sidecar accounting is unchanged, and
 without waiting announcements the admission decisions and logs are unchanged.
+
+## Priority of aged CI jobs
+
+Waiting jobs poll independently, so without an order a job with a large expected
+peak can be refused indefinitely while later, smaller jobs take the memory it
+needs. A job refused for memory or budget therefore records its wait, and once it
+has waited long enough the other CI jobs yield to it until it fits.
+
+- **Record.** At its first memory or budget refusal the keeper atomically writes
+  `ci-waiting.<pid>.json` in the lock directory: `pid`, `process_started` (its
+  start time as `ps` prints it in the C locale and UTC), `project`, `kind`,
+  `declared_mb`, `expected_mb`, `waiting_since` (the first refusal),
+  `priority_since` (its latest claim, or null) and `fits`. It is removed on
+  admission, exit, SIGTERM and SIGINT; the next job to attempt admission removes
+  the record of a keeper that was killed.
+- **Claim.** A job is aged `aged-wait-s` after `waiting_since`. Under the budget
+  mutex, the oldest aged job claims priority, ties going to the lowest PID.
+- **Yield.** While a claim is in force every other CI job is refused with the
+  reason `aged-waiter`, before it estimates its peak or takes a lock. It retries
+  at `slot-poll-s`. Running jobs are not affected.
+- **Bound.** A claim ends on admission, on exit, or after `aged-priority-max-s`.
+  In the last case the job ages afresh from that moment, behind other aged jobs,
+  and while it remains nobody claims for `aged-wait-s`, so other jobs run between
+  windows. A job that ends during its claim leaves no such interval.
+- **No claim that cannot succeed.** `fits` says whether physical memory less the
+  job's expected peak leaves the reserve. A job that does not fit never claims,
+  and others do not yield to it.
+
+An aged job polls at `slot-poll-s` instead of backing off. Priority changes only
+who yields: the aged job itself passes the same local-client, slot, budget,
+memory and pressure checks as any other. Records that are malformed, dated in the
+future, or whose PID is dead or belongs to another process are ignored. Jobs
+pinned to an older action and local admission clients neither write nor honor
+these records. Use the same two values in all repositories that share a lock
+directory.
 
 ## Peak selection and headroom
 
@@ -196,11 +234,12 @@ held until job completion; metadata is unlinked before unlocking. Lock files
 are never removed, and neither lock descriptor survives exec.
 
 Refused attempts release both locks before waiting. Slot/mutex waits use
-`slot-poll-s` and reset memory backoff. Unaccounted-holder waits use the same
+`slot-poll-s` and reset memory backoff, as do yields to an aged job. Unaccounted-holder waits use the same
 slot interval, including the transient unlink-before-unlock release gap. Cleanup
 keeps that order so an old holder cannot delete a successor's sidecar. Budget
 and memory refusals use `memory-backoff-s`, capped at its last element. Waits check cancellation
 and owner identity at least each second and remain within the job timeout.
+Aged jobs poll at `slot-poll-s` whatever the reason.
 Reasons are logged when they change; memory diagnostics include available,
 expected, outstanding, reserve and pressure. Admitted jobs are never stopped
 because a later sample or configuration changes.
