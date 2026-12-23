@@ -202,7 +202,7 @@ public class B3LoweringTests {
   }
 
   private static B3LoweredObligation Lowering(Bpl.Program program, bool shareLambdaTemplates = true) {
-    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates);
+    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates, prune: false);
     Assert.Null(lowering.Unsupported);
     var lowered = lowering.Lower(0);
     Assert.Null(lowered.Unsupported);
@@ -2125,7 +2125,7 @@ public class B3LoweringTests {
     if (native.HasValue) {
       Assert.Equal(native.Value, await Native(text, "/prune:1", "/vcsSplitOnEveryAssert"));
     }
-    var result = await Verify(text, true);
+    var result = await Verify(text, true, prune: true);
     Assert.Contains(reason, result.Unsupported);
   }
 
@@ -2150,14 +2150,14 @@ public class B3LoweringTests {
     Assert.Equal(VerificationOutcome.Verified,
       await Native(text, "/prune:1", "/noPruneInfeasibleEdges", "/vcsSplitOnEveryAssert"));
     Assert.Contains("infeasible-edge pruning disabled",
-      (await Verify(text, true, pruneInfeasibleEdges: false)).Unsupported);
+      (await Verify(text, true, prune: true, pruneInfeasibleEdges: false)).Unsupported);
   }
 
   [Fact]
   public async Task VisibilityUnknownHiddenAttributeIsExplicit() {
     const string text = "function {:hidden} f(x: int): int { x }\nprocedure P() { assert f(0) == 0; }";
     Assert.Equal(VerificationOutcome.Verified, await Native(text));
-    var obstacle = Assert.Single((await Verify(text)).Obligations);
+    var obstacle = Assert.Single((await Verify(text, prune: true)).Obligations);
     Assert.Equal(Outcome.Unsupported, obstacle.Outcome);
     Assert.Contains("{:hidden}", obstacle.Reason);
   }
@@ -2171,7 +2171,7 @@ public class B3LoweringTests {
       procedure P() { assert f(0) == 0; }
       """;
     Assert.Equal(VerificationOutcome.Verified, await Native(text));
-    Assert.Equal(Outcome.Failed, Assert.Single((await Verify(text)).Obligations).Outcome);
+    Assert.Equal(Outcome.Failed, Assert.Single((await Verify(text, prune: true)).Obligations).Outcome);
   }
 
   [Fact]
@@ -2180,7 +2180,7 @@ public class B3LoweringTests {
     var restricted = declaration + "\nprocedure P() { if (*) { assert f() == 42; return; } hide *; assert f() == 42; }";
     var permissive = declaration + "\nprocedure P() { hide *; reveal f; assert f() == 42; }";
     await Task.WhenAll(CheckVisibility(restricted, [true, false]), CheckVisibility(permissive, [true]));
-    Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(restricted)).Obligations.Select(o => o.Outcome));
+    Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(restricted, prune: true)).Obligations.Select(o => o.Outcome));
   }
 
   /// <summary>
@@ -2195,7 +2195,7 @@ public class B3LoweringTests {
     var nativeFailures = new ConcurrentBag<(int Line, int Column)>();
     Assert.Equal(expected, await Native(text, error => nativeFailures.Add((error.Tok.line, error.Tok.col)),
       "/prune:1", "/vcsSplitOnEveryAssert"));
-    var result = await Verify(text);
+    var result = await Verify(text, prune: true);
     Assert.Equal(proved, result.Obligations.Select(obligation => obligation.Outcome == Outcome.Proved));
     Assert.All(result.Obligations, obligation =>
       Assert.Contains(obligation.Outcome, new[] { Outcome.Proved, Outcome.Failed, Outcome.Unknown }));
@@ -2243,8 +2243,9 @@ public class B3LoweringTests {
     };
   }
 
+  // Match Native's raw Boogie default. Tests of declaration visibility enable pruning explicitly.
   private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false,
-    bool freeVarLambdaLifting = false, bool prune = true, bool pruneInfeasibleEdges = true) {
+    bool freeVarLambdaLifting = false, bool prune = false, bool pruneInfeasibleEdges = true) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) {
       FreeVarLambdaLifting = freeVarLambdaLifting,
       Prune = prune,

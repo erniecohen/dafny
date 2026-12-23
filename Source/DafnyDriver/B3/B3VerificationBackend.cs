@@ -23,7 +23,7 @@ public static class B3Options {
   public static readonly Option<FileInfo?> Worker = VerificationBackendOptions.Worker;
   public static readonly Option<FileInfo?> Solver = VerificationBackendOptions.Solver;
 
-  public static IEnumerable<Option> All => [VerificationBackend, Worker, Solver];
+  public static IEnumerable<Option> All => VerificationBackendOptions.All;
 
   public static bool Selected(DafnyOptions options) => options.Get(VerificationBackend) == "b3";
 
@@ -388,7 +388,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
     var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
-      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges);
+      NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges,
+      options.Get(VerificationBackendOptions.LegacyB3AxiomSelection));
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
