@@ -7,6 +7,9 @@ one B3 procedure through the hardened solver session of
 [solver-shim.md](solver-shim.md), and returns a structured, fail-closed result
 over the transport of [transport.md](transport.md).
 
+The fork's release zips include a self-contained worker. See the
+[installation instructions](installation.md) for the bundled layout and solver.
+
 Nothing in ordinary Dafny calls the worker. Only the experimental backend of
 [backend.md](backend.md) does, and only when it is selected explicitly
 (`dafny verify --verification-backend b3`). That backend lowers a small fragment of
@@ -183,13 +186,11 @@ It fails without it.
   and every form of `{:extern}`. Their own controls include lines the scan must and
   must not match.
 
-## Not established here
+## Assurance and limits
 
 - B3's encoding is not shown to be sound. A `Proved` result is as good as B3's
   verifier, the solver, and the B3 program submitted.
-- Dafny programs are not lowered to B3, and nothing connects this worker to P1's
-  request ledger.
-- Per-goal identities are reported only as counts in the diagnostics. Source and
-  obligation identity for goals waits for the lowering.
+- The worker reports the result of the requested B3 unit. The [Dafny backend](backend.md)
+  tracks the source obligation associated with that request.
 - The broker parses submitted terms with the shim's depth bound of 64. A deeper
   goal is a tool error, not a proof.

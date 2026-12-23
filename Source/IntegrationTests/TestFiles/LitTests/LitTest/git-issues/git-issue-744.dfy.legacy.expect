@@ -3,4 +3,4 @@ git-issue-744.dfy(43,16): Error: value does not satisfy the subset constraints o
 git-issue-744.dfy(61,25): Error: result of operation might violate newtype constraint for 'Positive'
 git-issue-744.dfy(63,23): Error: result of operation might violate newtype constraint for 'Positive'
 
-Dafny program verifier finished with 14 verified, 4 errors
+Dafny program verifier finished with 17 verified, 4 errors

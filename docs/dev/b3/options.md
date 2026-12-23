@@ -30,8 +30,9 @@ B3 starts the configured Z3 with the translator's arithmetic settings for the
 implementation, including module overrides in the documented range and the fork's
 injectivity setting.
 The existing `--b3-solver` override takes precedence over `--solver-path` and both
-the shared frontend and the worker use the resulting path. The fallback is Dafny's
-normal solver discovery. Arbitrary solver flags, native verification evidence and the native verification
+the shared frontend and the worker use the resulting path. Without either override,
+the [bundled worker uses bundled Z3](installation.md#worker-and-solver-lookup).
+An explicitly selected worker uses Dafny's normal solver discovery. Arbitrary solver flags, native verification evidence and the native verification
 cache are unsupported. The [B3 log formats](backend.md#structured-logs)
 report implementation results through `--log-format`. The language server writes no
 verification log, so `dafny server` rejects `--log-format` with B3.

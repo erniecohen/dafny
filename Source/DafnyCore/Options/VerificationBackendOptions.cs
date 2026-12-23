@@ -17,19 +17,19 @@ public static class VerificationBackendOptions {
   public static readonly Option<string> VerificationBackend = new("--verification-backend", () => Native,
     "Experimental. Select boogie (the default), or b3 on dafny verify, build, run, test, translate and server. " +
     "Commands that compile verify with the selected backend first. B3 lowers the supported fragment of " +
-    "the shared translation and proves it with --b3-worker. B3 applies --verification-time-limit (1 to 600 " +
+    "the shared translation and proves it with the bundled or explicitly selected worker. B3 applies --verification-time-limit (1 to 600 " +
     "seconds) and --resource-limit to each obligation. Unsupported options and constructs are errors.") {
     ArgumentHelpName = "backend"
   };
 
   public static readonly Option<FileInfo?> Worker = new("--b3-worker",
-    "Experimental. With --verification-backend b3, the B3 worker to run: DafnyB3.Worker.dll, or its executable.") {
+    "Experimental. With --verification-backend b3, override the bundled worker with DafnyB3.Worker.dll or a worker executable.") {
     ArgumentHelpName = "path"
   };
 
   public static readonly Option<FileInfo?> Solver = new("--b3-solver",
     "Experimental. With --verification-backend b3, override the solver used by the worker and shared frontend. " +
-    "Default: --solver-path, the Z3 next to Dafny, then the PATH.") {
+    "Default: --solver-path, then the bundled B3 solver. With an explicit worker, use ordinary Z3 discovery instead.") {
     ArgumentHelpName = "path"
   };
 
