@@ -296,7 +296,8 @@ class PeakTests(AdmissionFixture):
             self.assertEqual(self.select()['mb'], 1000)
 
     def test_completed_positive_finite_recent_sampled_peaks_only(self):
-        bad = [self.row('running', event='tick'), self.row('old', t=self.now-31*86400),
+        bad = [self.row('running', event='tick'), self.row('unfinished', event='tick', end=None),
+               self.row('old', t=self.now-31*86400),
                self.row('future', t=self.now+1), self.row('unsampled', samples=0),
                self.row('negative', peak=-1), self.row('zero', peak=0), self.row('nan', peak=math.nan),
                self.row('inf', peak=math.inf), self.row('bool', peak=True), self.row('str', peak='2'),
@@ -327,6 +328,63 @@ class PeakTests(AdmissionFixture):
         # Non-daily siblings must never enter the distribution.
         self.write_rows([self.row('stray', 9999)], self.history.with_name(self.history.name+'.tmp'))
         self.assertEqual(self.select()['n'], 31)
+
+    def test_only_completed_records_are_parsed(self):
+        sample = dict(event='tick', trees=[self.row('running')], t=self.now)
+        del sample['trees'][0]['event']
+        self.write_rows([sample] * 5 + [self.row(str(i), 100) for i in range(3)])
+        with patch.object(admission.json, 'loads', side_effect=json.loads) as loads:
+            self.assertEqual(self.select()['n'], 3)
+        self.assertEqual(loads.call_count, 3)
+
+    def test_waiting_estimate_is_reused_then_refreshed(self):
+        estimate = admission.RefreshedPeak()
+        first, second = dict(mb=1), dict(mb=2)
+        limit = admission.PEAK_REFRESH_SECONDS
+        with (patch.object(admission, 'expected_peak', side_effect=[first, second] + [dict(mb=3)] * 3) as compute,
+              patch.object(admission.RefreshedPeak, 'clock', side_effect=[10, 11, 10+limit-0.5, 10+limit, 11+limit])):
+            results = [estimate('project', 'kind', POLICY) for _ in range(5)]
+        self.assertEqual(results, [first] * 3 + [second] * 2)
+        self.assertEqual(compute.call_count, 2)
+
+    def test_waiting_estimate_follows_changed_inputs(self):
+        estimate = admission.RefreshedPeak()
+        calls = [('p', 'k', None, 'a'), ('q', 'k', None, 'a'), ('q', 'l', None, 'a'), ('q', 'l', 5, 'a'),
+                 ('q', 'l', 5, 'b')]
+        with (patch.object(admission, 'expected_peak', side_effect=[dict(mb=i) for i in range(5)]) as compute,
+              patch.object(admission.RefreshedPeak, 'clock', return_value=10)):
+            for i, (project, kind, caller, history) in enumerate(calls):
+                with patch.dict(os.environ, ADMISSION_RSS_HISTORY=history):
+                    self.assertEqual(estimate(project, kind, POLICY, caller), dict(mb=i))
+        self.assertEqual(compute.call_count, 5)
+
+    def test_hold_shares_one_estimate_across_attempts(self):
+        attempts, estimates = 4, []
+
+        def refuse(*args, estimate, **kwargs):
+            estimates.append(estimate)
+            if len(estimates) == attempts:
+                admission.STOPPED = 15
+            return None, 'slots'
+
+        with (patch.object(admission, 'STOPPED', 0), patch.object(admission, 'identity', return_value='owner'),
+              patch.object(admission.time, 'sleep'), patch.object(admission, 'try_admit', side_effect=refuse),
+              patch.object(admission.Backoff, 'delay', return_value=0), patch('sys.stdout', StringIO())):
+            admission.hold('lock', 'ready', 1, 'owner', 1, POLICY)
+        self.assertEqual(len(estimates), attempts)
+        self.assertIsInstance(estimates[0], admission.RefreshedPeak)
+        self.assertTrue(all(e is estimates[0] for e in estimates))
+
+    def test_try_admit_uses_the_given_estimate(self):
+        given = dict(mb=7, source='given', n=0)
+        lines = []
+        with patch.object(admission, 'expected_peak', side_effect=AssertionError('recomputed')):
+            stream, _ = admission.try_admit(str(self.root / 'active.lock'), 1, 'example/repo', 'kind', POLICY,
+                                            None, lambda text, **kwargs: lines.append(text), owner_pid=os.getpid(),
+                                            estimate=lambda *args: given)
+        if stream is not None:
+            admission.release(stream)
+        self.assertIn('source=given', lines[0])
 
 
 class ProbeTests(unittest.TestCase):
