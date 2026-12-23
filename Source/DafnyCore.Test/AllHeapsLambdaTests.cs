@@ -166,7 +166,9 @@ public class AllHeapsLambdaTests {
       .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
     foreach (var function in functions) {
       var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
-      Assert.Equal(function.Name is "Plain" or "FiniteReads" or "SequenceReads" or "Binder", BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      // Issue 703: an iset frame is selected, under its heap-independent finiteness witness.
+      Assert.Equal(function.Name is "Plain" or "FiniteReads" or "InfiniteReads" or "SequenceReads" or "Binder",
+        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
       if (function.TypeArgs.Count == 0) {
         continue;
       }
@@ -305,7 +307,7 @@ public class AllHeapsLambdaTests {
     Assert.Equal(9, functions.Count);
     foreach (var function in functions) {
       var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
-      Assert.Equal(function.Name is "Sequence" or "Display" or "Slice" or "Conditional",
+      Assert.Equal(function.Name is "Sequence" or "Display" or "Slice" or "Conditional" or "Infinite",
         BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
       if (function.TypeArgs.Count != 0) {
         var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
@@ -347,7 +349,7 @@ public class AllHeapsLambdaTests {
     Assert.Equal(10, functions.Count);
     foreach (var function in functions) {
       var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
-      Assert.Equal(function.Name is "Formal" or "Display" or "Sequence" or "Set",
+      Assert.Equal(function.Name is "Formal" or "Display" or "Sequence" or "Set" or "Infinite",
         BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
       if (function.TypeArgs.Count != 0) {
         var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
@@ -405,7 +407,9 @@ public class AllHeapsLambdaTests {
       // Keys in NotMap; its spelling does not make it a map projection. ArrayLength
       // independently qualifies through the built-in dimension rule.
       var expected = function.Name is "Keys" or "Values" or "Items" or "IKeys" or "IValues" or "IItems" or
-        "Generic" or "Reference" or "Nested" or "Range" or "Frame" or "NotMap" or "ArrayLength";
+        "Generic" or "Reference" or "Nested" or "Range" or "Frame" or "NotMap" or "ArrayLength" or
+        // Issue 703: an iset frame is selected.
+        "InfiniteFrame";
       var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
       Assert.Equal(expected, BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
       if (function.TypeArgs.Count == 0) {
@@ -600,5 +604,57 @@ public class AllHeapsLambdaTests {
     var refined = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "RefinedRhs").Body!.Resolved);
     binding.Attributes = new Attributes("probe", [Assert.IsType<LetExpr>(refined.Body.Resolved).RHSs.Single()], null);
     Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(plain));
+  }
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task InfiniteAndFunctionFramesRetainChildRestrictions(bool refresh) {
+    // Issue 703: iset frames and pure function-valued frames are selected; heap-reading
+    // function frames, reference-bearing field frames and unsupported children are not.
+    var (program, reporter) = await CardinalitySourceTests.ResolveAsync("""
+      class Cell<T> { var x: int
+        var n: nat
+        var value: T
+        constructor(v: T) { value := v; } }
+      class Holder { var objects: iset<Holder> }
+      function Identity<T>(t: T): T { t }
+      function Captured(s: iset<Cell<int>>, c: Cell<int>): () ~> int { () requires c.x > 0 reads s => c.x }
+      function Union(s: iset<Cell<int>>, t: iset<Cell<int>>): () ~> int { () reads s + t => 0 }
+      function Display(c: Cell<int>): () ~> int { () reads iset{c} => c.x }
+      function Pure(h: bool -> set<Cell<int>>, c: Cell<int>): () ~> int { () reads h, c => c.x }
+      function PureSequence(h: int -> seq<Cell<int>>): () ~> int { () reads h => 0 }
+      function Partial(h: int --> set<Cell<int>>): () ~> int { () reads h => 0 }
+      function HeapReading(h: int ~> set<Cell<int>>): () ~> int { () reads h => 0 }
+      function FieldFrame(c: Holder): () ~> int { () reads c.objects => 0 }
+      function Refined(s: iset<Cell<int>>, c: Cell<int>): () ~> int { () reads s, c => c.n }
+      function GenericField<T>(s: iset<Cell<T>>, c: Cell<T>): () ~> T { () reads s, c => c.value }
+      function GenericCall<T>(h: bool -> set<Cell<T>>, t: T): () ~> T { () reads h => Identity(t) }
+      """, refresh);
+    Assert.True(reporter.ErrorCount == 0, string.Join(Environment.NewLine,
+      reporter.AllMessages.Select(diagnostic => diagnostic.Message)));
+    var functions = program.DefaultModuleDef.TopLevelDecls.OfType<DefaultClassDecl>()
+      .SelectMany(declaration => declaration.Members).OfType<Function>()
+      .Where(function => function.Body!.Resolved is LambdaExpr).ToList();
+    Assert.Equal(11, functions.Count);
+    foreach (var function in functions) {
+      var lambda = Assert.IsType<LambdaExpr>(function.Body!.Resolved);
+      Assert.Equal(function.Name is "Captured" or "Union" or "Display" or "Pure" or "PureSequence" or "Partial",
+        BoogieGenerator.HasArbitraryHeapLambdaShape(lambda));
+      if (function.TypeArgs.Count != 0) {
+        var substituter = new Substituter(null, new Dictionary<IVariable, Expression>(),
+          new Dictionary<TypeParameter, DafnyType> { [function.TypeArgs.Single()] = DafnyType.Int });
+        Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(
+          Assert.IsType<LambdaExpr>(substituter.Substitute(lambda))));
+      }
+    }
+    // Only the desugared frame comprehension is recognized: removing its "_reads" attribute
+    // leaves an ordinary comprehension with a reference binder, which stays excluded.
+    var pure = Assert.IsType<LambdaExpr>(functions.Single(f => f.Name == "PureSequence").Body!.Resolved);
+    var frame = Assert.IsType<SetComprehension>(pure.Reads.Expressions.Single().E);
+    var attributes = frame.Attributes;
+    frame.Attributes = null;
+    Assert.False(BoogieGenerator.HasArbitraryHeapLambdaShape(pure));
+    frame.Attributes = attributes;
+    Assert.True(BoogieGenerator.HasArbitraryHeapLambdaShape(pure));
   }
 }

@@ -7,6 +7,9 @@ one B3 procedure through the hardened solver session of
 [solver-shim.md](solver-shim.md), and returns a structured, fail-closed result
 over the transport of [transport.md](transport.md).
 
+The fork's release zips include a self-contained worker. See the
+[installation instructions](installation.md) for the bundled layout and solver.
+
 Nothing in ordinary Dafny calls the worker. Only the experimental backend of
 [backend.md](backend.md) does, and only when it is selected explicitly
 (`dafny verify --verification-backend b3`). That backend lowers a small fragment of
@@ -138,7 +141,12 @@ a tool error or a timeout.
 
 [`protocol-v2.schema.json`](protocol-v2.schema.json) describes version 2. A version 2
 request adds `Source`, the text of a B3 program, within the same frame (16 MiB, see `transport.md`).
-Its manifest must be exactly `[UnitId]`.
+Its manifest must be exactly `[UnitId]`. With `ReportProgress: true`, the
+worker sends a correlated `goal-completed` frame after each solver goal exchange
+returns. The frame has a null obligation, `Unknown` outcome, zero completed
+obligations and no resource count. It only renews the client's inactivity
+watchdog. Use a worker that supports this request field with drivers that
+request progress. A request without the field gets only the two final frames.
 
 The worker answers with one `result` and one `complete`, both with the unit's
 outcome. The `result` may also carry a positive 64-bit `ResourceCount`.
@@ -187,13 +195,11 @@ It fails without it.
   and every form of `{:extern}`. Their own controls include lines the scan must and
   must not match.
 
-## Not established here
+## Assurance and limits
 
 - B3's encoding is not shown to be sound. A `Proved` result is as good as B3's
   verifier, the solver, and the B3 program submitted.
-- Dafny programs are not lowered to B3, and nothing connects this worker to P1's
-  request ledger.
-- Per-goal identities are reported only as counts in the diagnostics. Source and
-  obligation identity for goals waits for the lowering.
+- The worker reports the result of the requested B3 unit. The [Dafny backend](backend.md)
+  tracks the source obligation associated with that request.
 - The broker parses submitted terms with the shim's depth bound of 64. A deeper
   goal is a tool error, not a proof.

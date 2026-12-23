@@ -10,9 +10,12 @@ public sealed record SolverCommand(string Executable, IReadOnlyList<string> Argu
 /// Limits for one session. <see cref="CommandDeadline"/> is a wall-clock safety cap on each exchange,
 /// including a check; <see cref="ResourceLimit"/> and <see cref="TimeoutMilliseconds"/> are passed to the
 /// solver as options, so that the solver itself reports a limit as <c>unknown</c>.
+/// <see cref="StartupDeadline"/> caps the startup handshake instead, which also waits for the solver process
+/// to load and begin reading; when it is null, the startup handshake has the <see cref="CommandDeadline"/>.
 /// </summary>
 public sealed record SolverOptions(TimeSpan CommandDeadline, long? ResourceLimit = null, int? TimeoutMilliseconds = null,
-  int MaxResponseBytes = SmtReader.DefaultMaxBytes, int MaxDepth = SmtReader.DefaultMaxDepth);
+  int MaxResponseBytes = SmtReader.DefaultMaxBytes, int MaxDepth = SmtReader.DefaultMaxDepth,
+  TimeSpan? StartupDeadline = null);
 
 /// <summary>
 /// The verdict for one goal. <see cref="Outcome.Proved"/> means: the session was aligned, the push and the
@@ -24,7 +27,11 @@ public sealed record GoalResult(string GoalId, Outcome Outcome, string? Submitte
     Outcome == Outcome.Unknown && Reason?.Contains("canceled", StringComparison.OrdinalIgnoreCase) == true;
 }
 
-public class SolverException(string message) : IOException(message);
+/// <summary>A session failure. <see cref="ResourceLimit"/> marks one where the solver reported the resource limit the
+/// session configured as exhausted, which also ends the session.</summary>
+public class SolverException(string message, bool resourceLimit = false) : IOException(message) {
+  public bool ResourceLimit => resourceLimit;
+}
 
 /// <summary>Z3 explicitly rejected a command because it was in a canceled state.</summary>
 public sealed class SolverInterruptedException(Outcome outcome) : SolverException("Solver canceled") {
@@ -72,6 +79,7 @@ public sealed class SolverSession : IAsyncDisposable {
   private int syncCounter;
   private int depth;
   private volatile bool poisoned;
+  private volatile bool exhausted;
   private volatile bool closed;
   private int disposed;
 
@@ -90,6 +98,7 @@ public sealed class SolverSession : IAsyncDisposable {
   public static async Task<SolverSession> StartAsync(SolverCommand command, SolverOptions options,
     CancellationToken cancellationToken = default) {
     if (options.CommandDeadline <= TimeSpan.Zero || options.CommandDeadline > TimeSpan.FromHours(1) ||
+        options.StartupDeadline is { } startup && (startup <= TimeSpan.Zero || startup > TimeSpan.FromHours(1)) ||
         options.ResourceLimit is <= 0 || options.TimeoutMilliseconds is <= 0 ||
         options.MaxResponseBytes <= 0 || options.MaxDepth <= 0) {
       throw new ArgumentOutOfRangeException(nameof(options));
@@ -115,7 +124,7 @@ public sealed class SolverSession : IAsyncDisposable {
         if (options.TimeoutMilliseconds is { } ms) { await session.PreambleCommandAsync($"(set-option :timeout {ms})", token); }
         await session.SyncAsync(token);
         return 0;
-      }, cancellationToken);
+      }, cancellationToken, options.StartupDeadline ?? options.CommandDeadline);
       session.startupCommands = session.preamble.Count;
     } catch {
       await session.DisposeAsync();
@@ -192,7 +201,7 @@ public sealed class SolverSession : IAsyncDisposable {
       throw new ArgumentException("Invalid goal identity", nameof(goalId));
     }
     var negated = $"(assert (not {Parse(goalTerm)}))";
-    if (poisoned || closed) { throw new SolverException("Solver session is not usable"); }
+    if (poisoned || closed) { throw Unusable(); }
     GoalResult result;
     GoalResult? interrupted = null;
     try {
@@ -222,6 +231,8 @@ public sealed class SolverSession : IAsyncDisposable {
       result = interrupted ?? new GoalResult(goalId, Outcome.Timeout, negated, "Solver exchange exceeded its deadline");
     } catch (SolverInterruptedException error) {
       result = interrupted ?? new GoalResult(goalId, error.Outcome, negated, "canceled");
+    } catch (SolverException exhaustion) when (exhaustion.ResourceLimit) {
+      result = interrupted ?? new GoalResult(goalId, Outcome.ResourceLimit, negated, exhaustion.Message);
     } catch (Exception) {
       result = new GoalResult(goalId, Outcome.ToolError, negated, "Solver session failed");
     }
@@ -243,6 +254,9 @@ public sealed class SolverSession : IAsyncDisposable {
       return 0;
     }, cancellationToken);
     closed = true;
+    // The solver has exited, but its last diagnostics may still be on their way from the pipe. Disposal cancels
+    // the drain, so wait (bounded, as a surviving descendant can hold the pipe open) for it to end first.
+    await StandardErrorAsync();
     await DisposeAsync();
     lock (results) { return results.ToArray(); }
   }
@@ -296,17 +310,19 @@ public sealed class SolverSession : IAsyncDisposable {
     catch (SmtSyntaxException) { throw new ArgumentException("Expected exactly one well-formed S-expression"); }
   }
 
-  // Runs one exchange under the per-exchange deadline. Any exception poisons and kills the session.
-  // An overlapping call sends nothing: it poisons the session, which fails the exchange in flight too.
-  private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> exchange, CancellationToken cancellationToken) {
-    if (poisoned || closed) { throw new SolverException("Solver session is not usable"); }
+  // Runs one exchange under the per-exchange deadline (or the given one, for the startup handshake). Any
+  // exception poisons and kills the session. An overlapping call sends nothing: it poisons the session, which
+  // fails the exchange in flight too.
+  private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> exchange, CancellationToken cancellationToken,
+    TimeSpan? deadlineOverride = null) {
+    if (poisoned || closed) { throw Unusable(); }
     if (!exchangeGate.Wait(0)) {
       Poison();
       throw new SolverException("Overlapping solver exchanges");
     }
     try {
       using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
-      deadline.CancelAfter(options.CommandDeadline);
+      deadline.CancelAfter(deadlineOverride ?? options.CommandDeadline);
       return await exchange(deadline.Token);
     } catch {
       Poison();
@@ -389,7 +405,17 @@ public sealed class SolverSession : IAsyncDisposable {
     options.ResourceLimit != null ? Outcome.ResourceLimit :
     options.TimeoutMilliseconds != null ? Outcome.Timeout : Outcome.Unknown;
 
+  // Z3 answers a command that exhausts the :rlimit, a check-sat aside, with exactly
+  // (error "<position>: max. resource limit exceeded"). A push can do so: it internalizes the pending assertions.
+  private const string ResourceLimitError = ": max. resource limit exceeded";
+
   private SolverException Error(SExpr response, string message) {
+    if (options.ResourceLimit != null &&
+        response is SList { Items: [SAtom { Text: "error" }, SString { Text: var text }] } &&
+        text.EndsWith(ResourceLimitError, StringComparison.Ordinal)) {
+      exhausted = true;
+      return new SolverException("Solver exhausted its resource limit", resourceLimit: true);
+    }
     if (response is SList { Items: [SAtom { Text: "error" }, SString { Text: var diagnostic }] }) {
       // Z3 prefixes command errors with a source location (for example, "line 1330 column 7: ").
       var separator = diagnostic.IndexOf(": ", StringComparison.Ordinal);
@@ -402,6 +428,11 @@ public sealed class SolverSession : IAsyncDisposable {
     return new SolverException(response is SList { Items: [SAtom { Text: "error" }, ..] }
       ? "Solver reported an error" : message);
   }
+
+  // A session that ended at its resource limit still fails every later call, and says why.
+  private SolverException Unusable() => exhausted
+    ? new SolverException("Solver session ended at its resource limit", resourceLimit: true)
+    : new SolverException("Solver session is not usable");
 
   private static async Task<(string, bool)> DrainAsync(Stream stream, CancellationToken token) {
     var retained = new MemoryStream();

@@ -29,6 +29,7 @@ public sealed class SolverBroker : IAsyncDisposable {
   private int restarts;
   private bool needsRestart;
   private readonly CancellationToken cancellation;
+  private readonly Action? goalCompleted;
   private readonly List<GoalResult> goals = new();
   private readonly Queue<string> replies = new();
   private Phase phase = Phase.Ready;
@@ -36,15 +37,18 @@ public sealed class SolverBroker : IAsyncDisposable {
   private SExpr? pendingGoal;
   private string? failure;
 
-  public SolverBroker(Func<Task<SolverSession>> startSession, CancellationToken cancellation) {
+  public SolverBroker(Func<Task<SolverSession>> startSession, CancellationToken cancellation, Action? goalCompleted = null) {
     this.startSession = startSession;
     session = Wait(startSession());
     this.cancellation = cancellation;
+    this.goalCompleted = goalCompleted;
   }
 
   /// <summary>Every goal requested so far, in order, including those left inconclusive by an interruption.</summary>
   public IReadOnlyList<GoalResult> Goals => goals;
   public string? Failure => failure;
+  /// <summary>Whether the broker failed because the session ended at its resource limit.</summary>
+  public bool FailedAtResourceLimit { get; private set; }
   public Outcome? Interruption { get; private set; }
   public SolverSession Session => session;
 
@@ -55,6 +59,7 @@ public sealed class SolverBroker : IAsyncDisposable {
     try {
       SendChecked(command);
     } catch (Exception error) {
+      if (failure == null) { FailedAtResourceLimit = error is SolverException { ResourceLimit: true }; }
       failure ??= error is BrokerException or SolverException or ArgumentException ? error.Message : "Solver session failed";
       throw new BrokerException("Solver broker is poisoned: " + failure);
     }
@@ -130,6 +135,7 @@ public sealed class SolverBroker : IAsyncDisposable {
           : new GoalResult(goalId, Outcome.Unknown, null, "The solver session was interrupted before this goal");
         if (result.Interrupted) { Interrupt(result.Outcome); }
         goals.Add(result);
+        goalCompleted?.Invoke();
         phase = Phase.Answered;
         replies.Enqueue(result.Outcome switch {
           Outcome.Proved => "unsat",

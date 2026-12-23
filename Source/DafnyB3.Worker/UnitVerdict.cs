@@ -17,8 +17,12 @@ public sealed record UnitResult(Outcome Outcome, string Reason, long? ResourceCo
 /// </summary>
 public static class UnitVerdict {
   public static UnitResult Decide(B3Report report, IReadOnlyList<GoalResult> session, string? brokerFailure,
-    Outcome? interruption = null) {
+    bool brokerFailedAtResourceLimit = false, Outcome? interruption = null) {
     if (brokerFailure != null) {
+      // The solver reported its resource limit exhausted, which ended the session: out of resource, never proved.
+      if (brokerFailedAtResourceLimit) { return new(Outcome.ResourceLimit, brokerFailure); }
+      // A goal that reached a limit or its deadline retires its session (see Interruption) without failing the
+      // broker, so a broker failure is a tool error.
       return new(Outcome.ToolError, "The solver broker failed: " + brokerFailure);
     }
     if (session.FirstOrDefault(g => g.Outcome is Outcome.ToolError or Outcome.Cancelled) is { } broken) {
