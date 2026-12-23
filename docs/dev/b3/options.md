@@ -136,6 +136,7 @@ Project keys use the registered option names.
 | --- | --- | --- | --- |
 | verify, build, run, test | CLI information | CLI information | `--help` (aliases `-h`, `-?`), `--help-internal` |
 | verify, build, run, test | Explicit mapping | Explicit mapping | `--b3-worker`, `--verification-backend` |
+| verify, build, run, test | Not in PR 729 | Explicit mapping | `--legacy-b3-axiom-selection` |
 | verify, build, run, test | Partially mapped | Explicit mapping | `--b3-solver`, `--resource-limit`, `--solver-path`, `--verification-time-limit` |
 | verify, build, run, test | Silently ignored by the B3 prover | Explicit mapping | `--arithmetic-solver`, `--cores`, `--disable-nonlinear-arithmetic` |
 | verify | Accepted without matching B3 behavior | Rejected with B3 | `--optimize-translation-copy`, `--performance-stats`, `--persistent-translation-audit`, `--ready-module-verification`, `--release-cache-recordings`, `--translation-cache`, `--translation-global-inputs`, `--translation-workers-stress` |
