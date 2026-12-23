@@ -1586,7 +1586,7 @@ jobs:
         timeout-minutes: 60
         run: |
           dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyLanguageServer.Test -c Release --filter 'FullyQualifiedName~B3LanguageServerTest|FullyQualifiedName~NativeOnlyLanguageServerTest' --logger "console;verbosity=normal"
-          dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyDriver.Test -c Release --filter FullyQualifiedName~B3IdeVerificationBackendsTests --logger "console;verbosity=normal"
+          dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyDriver.Test -c Release --filter 'FullyQualifiedName~B3IdeVerificationBackendsTests|FullyQualifiedName~B3VerificationWorkTests' --logger "console;verbosity=normal"
           dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyCore.Test -c Release --filter FullyQualifiedName~PersistentCacheBackendTests --logger "console;verbosity=normal"
       - name: The checked B3 snapshot that the worker runs verifies
         timeout-minutes: 60

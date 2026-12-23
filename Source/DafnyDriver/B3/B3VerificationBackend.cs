@@ -340,50 +340,75 @@ public sealed record B3VerificationResult(string Name, Bpl.IToken Token, string?
 
 /// <summary>
 /// One selected implementation. A run lowers it and asks the worker about each obligation in turn; the
-/// run's one terminal result is published after the last answer. Every run starts afresh.
+/// run's one terminal result is published after the last answer. Every run starts afresh. At most one run
+/// is under way: one requested while a cancelled run is still ending is queued behind it.
 /// </summary>
 public sealed class B3VerificationWork(DafnyOptions options, B3Configuration configuration,
   Bpl.Program program, Bpl.Implementation implementation) : IVerificationWork {
-  private CancellationTokenSource? running;
+  private sealed class Run {
+    public readonly CancellationTokenSource Cancellation = new();
+    // Completed once this run, and every run it was queued behind, has published its last status.
+    public readonly TaskCompletionSource Ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+  }
+
+  private readonly object gate = new();
+  // The last run requested, until it has ended; guarded by the gate.
+  private Run? latest;
 
   public VerificationSource Source =>
     BoogieVerificationWork.SourceOf(implementation.VerboseName, 0, implementation.tok, implementation.tok);
   public VerificationWorkStatus CacheStatus => new VerificationWorkStale();
-  public bool IsIdle => Volatile.Read(ref running) == null;
+  public bool IsIdle { get { lock (gate) { return latest == null; } } }
   public IVerificationWork FromSeed(int seed) => new B3VerificationWork(options, configuration, program, implementation);
 
   public IObservable<VerificationWorkStatus>? TryRun() {
-    var cancellation = new CancellationTokenSource();
-    if (Interlocked.CompareExchange(ref running, cancellation, null) != null) {
-      cancellation.Dispose();
-      return null;
+    var run = new Run();
+    Run? cancelled;
+    lock (gate) {
+      if (latest is { Cancellation.IsCancellationRequested: false }) {
+        run.Cancellation.Dispose();
+        return null;
+      }
+      cancelled = latest;
+      latest = run;
     }
     var statuses = new ReplaySubject<VerificationWorkStatus>();
-    statuses.OnNext(new VerificationWorkRunning());
+    statuses.OnNext(cancelled == null ? new VerificationWorkRunning() : new VerificationWorkQueued());
     _ = Task.Run(async () => {
       try {
+        if (cancelled != null) {
+          await cancelled.Ended.Task.WaitAsync(run.Cancellation.Token);
+          statuses.OnNext(new VerificationWorkRunning());
+        }
         var startTime = DateTimeOffset.UtcNow;
         var started = Stopwatch.GetTimestamp();
-        var result = (await RunAsync(cancellation.Token)) with { StartTime = startTime };
+        var result = (await RunAsync(run.Cancellation.Token)) with { StartTime = startTime };
         statuses.OnNext(new VerificationWorkCompleted(new VerificationWorkResult(result.Outcome, null,
           new VerificationMetrics(result.ResourceCount, Stopwatch.GetElapsedTime(started)), result)));
         statuses.OnCompleted();
-      } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+      } catch (OperationCanceledException) when (run.Cancellation.IsCancellationRequested) {
         // As a cancelled native run, a cancelled run leaves its work stale, with no result.
         statuses.OnNext(new VerificationWorkStale());
         statuses.OnError(new VerificationWorkCancelledException());
       } catch (Exception error) {
         statuses.OnError(error);
       } finally {
-        Interlocked.Exchange(ref running, null);
-        cancellation.Dispose();
+        // A run cancelled while it was queued reports that at once, but ends only after the run before it.
+        if (cancelled != null) { await cancelled.Ended.Task; }
+        lock (gate) {
+          if (latest == run) { latest = null; }
+        }
+        run.Ended.SetResult();
+        run.Cancellation.Dispose();
       }
     });
     return statuses;
   }
 
   public void Cancel() {
-    try { Volatile.Read(ref running)?.Cancel(); } catch (ObjectDisposedException) { }
+    Run? run;
+    lock (gate) { run = latest; }
+    try { run?.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
   }
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {

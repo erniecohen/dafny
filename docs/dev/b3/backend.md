@@ -1423,9 +1423,11 @@ backend-neutral path and their status through the usual verification status. The
 evidence the IDE also shows, the line status, the verification details on hover,
 counterexamples and proof-dependency warnings, needs native assertion batches, so a B3
 project disables them or refuses the request, and says which. A cancelled B3 run leaves its
-symbol stale, as a native one does, and a change to the project file starts a new project
-whose first compilation is fresh: the previous project and its running verification are
-retired, so a verdict of the other backend never arrives afterwards.
+symbol stale, as a native one does. A verification requested before the cancelled run has
+ended is queued and starts after it, so a symbol has at most one worker at a time. A change
+to the project file starts a new project whose first compilation is fresh: the previous
+project and its running verification are retired, so a verdict of the other backend never
+arrives afterwards.
 
 No verification result cache can answer a request of the other backend. B3 work is never
 cached; the native caches that the language server keeps (`--cache-verification`) and the
@@ -1509,8 +1511,9 @@ process with the B3 worker and the pinned Z3 (P9 M4):
 - **Disabled features:** the project warning names them, hover shows no verification
   details, and a counterexample request is refused.
 - **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
-  an error, and a project change retires a running B3 verification, which then publishes no
-  verdict.
+  an error, a verification requested while the cancelled one is still ending runs after it
+  and can itself be cancelled or retired while queued, and a project change retires a
+  running B3 verification, which then publishes no verdict.
 
 `Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
 and the gate on project options, and
@@ -1533,8 +1536,9 @@ process with the B3 worker and the pinned Z3 (P9 M4):
 - **Disabled features:** the project warning names them, hover shows no verification
   details, and a counterexample request is refused.
 - **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
-  an error, and a project change retires a running B3 verification, which then publishes no
-  verdict.
+  an error, a verification requested while the cancelled one is still ending runs after it
+  and can itself be cancelled or retired while queued, and a project change retires a
+  running B3 verification, which then publishes no verdict.
 
 `Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
 and the gate on project options, and
@@ -1645,7 +1649,10 @@ or the disabled features' warning dropped, a native-only server that verifies a 
 natively, the native compilation used for B3, the B3 diagnostics dropped, the native gutter
 and hover kept, counterexamples answered, a cancellation not stale, a superseded run kept,
 the persistent cache's backend guard dropped, the request's backend not passed on, and the
-B3 request named native. It moves the command-gate mutation to its new site. Those twenty-two were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
+B3 request named native. It moves the command-gate mutation to its new site. Those twenty-two were run: all are killed.
+[Issue 785](https://github.com/erniecohen/dafny/issues/785) adds three: a run requested while the
+cancelled one is ending lost, started before that one has ended, and counted as ended before
+it. Those three were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
 commands rejected, translate left without the options, a failure compiled, diagnostics dropped,
 capacity per module, a non-proof and a timeout counted as verified, a preparation failure verified
 and left silent, a failed or incomplete work item verified, the native logger used, the log dropped, a

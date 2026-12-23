@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using DafnyB3.Backend;
 using Microsoft.Dafny.LanguageServer.IntegrationTest.Extensions;
@@ -186,6 +188,72 @@ b3-solver = {Toml(Solver)}
     await AssertNoDiagnosticsAreComing(CancellationToken, document, DiagnosticSeverity.Error);
     Assert.DoesNotContain(verificationStatusReceiver.History, status => status.Uri == document.Uri &&
       status.NamedVerifiables.Any(v => v.Status == PublishedVerificationStatus.Error));
+  }
+
+  /// <summary>
+  /// Issue 785: a verification requested while the cancelled one is still ending runs after it, and is not lost.
+  /// The cancelled run is held inside the publication of its stale status, so that it cannot end before the test
+  /// says so. The statuses are those of the compilation, in order, from the cancellation on.
+  /// </summary>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task AVerificationRequestedRightAfterACancellationIsNotLost(bool retireWhileQueued) {
+    await SetUp(options => options.Set(ProjectManager.Verification, VerifyOnMode.Never));
+    var (_, document) = await Open(B3Project(), SlowToVerifyNoLimit);
+    var identifier = new TextDocumentIdentifier(document.Uri);
+    var methodHeader = new Position(0, 10);
+    var range = new Range(0, 6, 0, 28);
+    Assert.True(await client.RunSymbolVerification(identifier, methodHeader, CancellationToken));
+    await WaitForStatus(range, PublishedVerificationStatus.Running, CancellationToken);
+
+    var statuses = Channel.CreateUnbounded<VerificationUpdate>();
+    using var release = new ManualResetEventSlim();
+    var held = 0;
+    var compilation = (await Projects.GetProjectManager(identifier))!.Compilation;
+    using var subscription = compilation.Updates.Subscribe(update => {
+      if (update is not VerificationUpdate status) { return; }
+      statuses.Writer.TryWrite(status);
+      if (status.Status is VerificationWorkStale && Interlocked.Exchange(ref held, 1) == 0) {
+        release.Wait(CancellationToken);
+      }
+    });
+    async Task<VerificationUpdate> Next<TStatus>() where TStatus : VerificationWorkStatus {
+      var next = await statuses.Reader.ReadAsync(CancellationToken);
+      Assert.IsType<TStatus>(next.Status);
+      return next;
+    }
+
+    try {
+      await client.CancelSymbolVerification(identifier, methodHeader, CancellationToken);
+      var work = (await Next<VerificationWorkStale>()).VerificationTask;
+      Assert.True(await client.RunSymbolVerification(identifier, methodHeader, CancellationToken));
+      await Next<VerificationWorkQueued>();
+      if (retireWhileQueued) {
+        // The edit retires the compilation: its queued run is cancelled and never starts.
+        ApplyChange(ref document, new Range(0, 0, 0, 0), "// edited\n");
+        await Next<VerificationWorkStale>();
+        Assert.False(work.IsIdle);
+        release.Set();
+        while (!work.IsIdle) { await Task.Delay(10, CancellationToken); }
+        Assert.False(statuses.Reader.TryRead(out _));
+        return;
+      }
+      // Cancelling the queued verification leaves the symbol stale at once, and the next one is queued in turn.
+      await client.CancelSymbolVerification(identifier, methodHeader, CancellationToken);
+      await Next<VerificationWorkStale>();
+      Assert.True(await client.RunSymbolVerification(identifier, methodHeader, CancellationToken));
+      await Next<VerificationWorkQueued>();
+      Assert.False(work.IsIdle);
+      release.Set();
+      await Next<VerificationWorkRunning>();
+      await WaitForStatus(range, PublishedVerificationStatus.Running, CancellationToken);
+      await client.CancelSymbolVerification(identifier, methodHeader, CancellationToken);
+      await Next<VerificationWorkStale>();
+      await WaitForStatus(range, PublishedVerificationStatus.Stale, CancellationToken);
+    } finally {
+      release.Set();
+    }
   }
 
   [Fact]
