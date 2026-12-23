@@ -133,7 +133,7 @@ M = [
   ('worker-failure-proved', B, 'return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");',
    'return new B3ObligationResult(obligation, Outcome.Proved, null);'),
   ('selection-ignores-filter', B, '((Bpl.ExecutionEngineOptions)options).UserWantsToCheckRoutine(implementation.VerboseName) &&', ''),
-  ('missing-worker-accepted', B, 'if (options.Get(Worker) is not { Exists: true }) {', 'if (options.Get(Worker) is null) {'),
+  ('missing-worker-accepted', B, 'if (!worker.Exists) {', 'if (false) {'),
   ('filter-position-accepted', B, 'CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPosition, VerifyCommand.FilterPositionBatch,',
    'CommonOptionBag.ReadyModuleVerification, VerifyCommand.FilterPositionBatch,'),
   ('b3-never-selected', CL, 'if (DafnyB3.Backend.B3Options.Selected(options)) {', 'if (false) {'),
