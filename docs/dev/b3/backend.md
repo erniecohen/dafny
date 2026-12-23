@@ -142,7 +142,8 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
 - **Variables:** parameters, outputs, locals and global variables of the modeled sorts
   (globals since P5).
 - **Symbols:** functions and constants of the modeled sorts. A function's body is lowered
-  when it can be, and otherwise the function is uninterpreted.
+  when it can be, and otherwise the function is uninterpreted. A call of an `{:inline}`
+  function is replaced by the function's body, as natively. See "Inline functions" below.
 - **Axioms:** with declaration pruning enabled, the pinned Boogie's declaration
   dependency graph bounds the candidate set before axiom lowering. Within that
   set, B3 lowers relevant axioms and repeats as new symbols and type instances
@@ -295,6 +296,39 @@ proves holds in every model of the Boogie program.
 - *Structure:* five signatures give five sorts and exactly the eleven axioms R0 and R1
   call for; a polymorphic map is unsupported, with its reason, as is a map type without
   indexes (`[]int`), which Dafny never emits.
+
+### Inline functions
+
+Boogie gives a function a body exactly when it is `{:inline}`, and expands each call of it,
+in a trigger too, when it translates to the solver's language. The prelude's `read` and
+`update` of the heap are such functions, so natively a trigger on `read` is a trigger on map
+selects, and matches a read of a later heap once its updates are resolved. The lowering
+expands the calls in the same way
+([issue 789](https://github.com/erniecohen/dafny/issues/789)); with a call left in the
+trigger, the facts about the elements of `new int[3](i => i)` matched nothing.
+
+- **The expansion** lowers the body with only the formals in scope, each standing for its
+  lowered argument, at the types of the instance, with the casts a call would have. Binders
+  in the body get fresh names, so nothing is captured. Calls inside the body are expanded in
+  turn. The body is the function's definition, so this adds no assumption.
+- **Patterns.** At the top of a trigger's term, a comparison `e == literal` or
+  `e != literal` that comes from a body becomes `e`, as Boogie prints it. Other arithmetic,
+  orderings and equalities stay in the pattern, as natively. A trigger is dropped whole if its
+  expansion has a quantifier, another Boolean operator or a conditional, is a variable or
+  constant alone, or misses a bound variable. Z3 ignores such a pattern natively, with a
+  warning (it reports an error for a variable alone or a quantifier), and B3 would reject a
+  program whose pattern misses a bound variable. A quantifier left without patterns gets the
+  ones that Z3 infers.
+- **Bounds.** A function whose fully expanded body has more than 1000 nodes is not expanded,
+  nor is a call whose copied arguments would take more than 64 Ki characters. Such a call
+  stays a call of a declared function with its definition as an axiom, which loses only
+  matching. The size is computed before anything is expanded, so nested calls cannot make the
+  lowering exponential. A function that can reach itself through inline bodies is not
+  expanded either; Boogie rejects such a program before it gets here. The same holds for a
+  body outside the fragment.
+- **Choice of axioms.** Boogie prunes the program before it expands it. So an expanded
+  function still counts as mentioned, with its type instance, for the relevance of axioms, for
+  reachability and for the visibility rules, as if the call were still there.
 
 ### Polymorphism
 
@@ -909,7 +943,7 @@ marked `{:ignore}`, so the lowering never sees one.
 | Attribute | Disposition | Effect |
 | --- | --- | --- |
 | `{:identity}` | honored | a call of a one-argument function is its argument, only where the program defines the function as the identity |
-| `{:inline}` | honored | a function's body is its definition, as natively; a call to an inlined procedure makes the implementation unsupported |
+| `{:inline}` | honored | a call of a function is expanded to its body, in a trigger too, as natively; a call to an inlined procedure makes the implementation unsupported |
 | `{:always_assume}` | honored | a free requires or ensures is assumed only with it, as natively |
 | `{:verify}` | honored | selects implementations exactly as natively |
 | `{:include_dep}` | honored | an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning |
@@ -1772,6 +1806,9 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
 - every operator over `int`, `bool` and a nominal sort, with a true and a false check;
 - a multi-term trigger stays one pattern: with one of its terms present, neither
   native Boogie nor B3 proves the instance, and the axiom is not even relevant;
+- a call of an inline function is expanded in terms and triggers, nested, at each type and without
+  capture; a trigger whose expansion is no pattern is dropped; axioms are chosen as before the
+  expansion, under each legacy setting; and the expansion is bounded and leaves cycles alone;
 - relevance follows Boogie's pruning: a `uses` axiom of a function in use is included,
   a triggered axiom whose trigger is not in use is not, nested triggers included;
 - visibility masks cover named and wildcard updates, scopes, equal branch joins, and return paths;
@@ -1885,6 +1922,12 @@ natively, the native compilation used for B3, the B3 diagnostics dropped, the na
 and hover kept, counterexamples answered, a cancellation not stale, a superseded run kept,
 the persistent cache's backend guard dropped, the request's backend not passed on, and the
 B3 request named native. It moves the command-gate mutation to its new site. Those twenty-two were run: all are killed.
+[Issue 789](https://github.com/erniecohen/dafny/issues/789) adds thirteen, each with its
+narrowest control: calls of inline functions never expanded, or kept at the top of a trigger; the
+formals swapped; a comparison with a literal kept at the top of a pattern, or stripped in every
+term; a pattern with a Boolean operator, a lone variable or a missing bound variable emitted; the
+expanded function or its type instance not recorded for the choice of axioms; the body or the
+arguments of an expansion unbounded; and a cycle expanded.
 [Issue 785](https://github.com/erniecohen/dafny/issues/785) adds three: a run requested while the
 cancelled one is ending lost, started before that one has ended, and counted as ended before
 it. Those three were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
