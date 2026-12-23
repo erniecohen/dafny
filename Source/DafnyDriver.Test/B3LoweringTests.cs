@@ -647,6 +647,20 @@ public class B3LoweringTests {
   }
 
   /// <summary>
+  /// Under free-variable lifting a lambda takes its captures as arguments, so one that captures a variable bound to
+  /// a quantifier contains the quantifier too. With a false and a vacuity control.
+  /// </summary>
+  [Theory]
+  [InlineData("m[1] ==> F(0) > 0))", VerificationOutcome.Verified)]
+  [InlineData("m[1]))", VerificationOutcome.Failed)]
+  [InlineData("m[1] ==> F(0) > 0)); assert false", VerificationOutcome.Failed)]
+  public async Task ACapturedQuantifierIsNotBoundUnderFreeVariableLifting(string body, VerificationOutcome expected) {
+    var program = Bindings.Replace("{0}",
+      "(var p := (forall i: int :: {F(i)} F(i) > i); (var m := (lambda j: int :: p && j > 0); " + body);
+    Assert.Equal(expected, (await Verify(program, freeVarLambdaLifting: true)).Outcome);
+  }
+
+  /// <summary>
   /// A trigger that reads a variable bound to a quantifier is dropped, since a pattern cannot contain a quantifier:
   /// the solver would reject it, which was a tool error. With a false control.
   /// </summary>
