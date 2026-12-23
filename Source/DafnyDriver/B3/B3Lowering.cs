@@ -487,6 +487,11 @@ public sealed class B3Lowering {
         why = $"the polymorphic map type {type}, which is not modeled";
         return null;
       }
+      if (map.Arguments.Count == 0) {
+        // Its laws would have an empty list of indexes. Boogie's syntax allows it; Dafny never emits it.
+        why = $"the map type without indexes {type}, which is not modeled";
+        return null;
+      }
       var indexes = new List<string>();
       foreach (var argument in map.Arguments) {
         if (Sort(argument, out var argumentWhy) is not { } sort) {
@@ -1326,6 +1331,10 @@ public sealed class B3Lowering {
         return Fail("a quantifier over types outside a top-level axiom");
       }
       if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected) { return Fail($"a quantifier with {rejected}"); }
+      // A quantifier over no variables is its body, as natively, and B3's syntax has no empty binder. Dafny's axioms
+      // for an extreme predicate without parameters have this form, as does an instance of an axiom over types only.
+      // The triggers have nothing to instantiate; they still decide the relevance of an axiom (Symbols.Relevant).
+      if (quantifier.Dummies.Count == 0) { return Lower(quantifier.Body); }
       var inner = new Dictionary<Variable, string>(environment);
       var bindings = new List<string>();
       foreach (var dummy in quantifier.Dummies) {

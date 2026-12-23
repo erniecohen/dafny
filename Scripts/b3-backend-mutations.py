@@ -783,6 +783,24 @@ ISSUE741_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE741_MUTATIONS]
 ISSUE741_CONTROLS = {name: control for name, _, _, _, control in ISSUE741_MUTATIONS}
 
+# Issue 783: a quantifier over no variables is its body, and a map type without indexes is not modeled.
+EMPTY_BINDER = ('Source/DafnyDriver.Test', 'B3LoweringTests.AQuantifierOverNoVariables')
+EMPTY_BINDER_SITE = 'if (quantifier.Dummies.Count == 0) { return Lower(quantifier.Body); }'
+ISSUE783_MUTATIONS = [
+  ('empty-binder-emitted', L, EMPTY_BINDER_SITE, '', EMPTY_BINDER),
+  ('empty-binder-forall-only', L, EMPTY_BINDER_SITE,
+   'if (quantifier.Dummies.Count == 0 && quantifier is ForallExpr) { return Lower(quantifier.Body); }', EMPTY_BINDER),
+  ('empty-binder-vacuous', L, EMPTY_BINDER_SITE,
+   'if (quantifier.Dummies.Count == 0) { return quantifier is ForallExpr ? "true" : "false"; }', EMPTY_BINDER),
+  ('empty-binder-body-not-floated', L, EMPTY_BINDER_SITE,
+   'if (quantifier.Dummies.Count == 0) { return new ExprLowering(symbols, environment, types, Root, old: old).Lower(quantifier.Body); }',
+   EMPTY_BINDER),
+  ('map-without-indexes-modeled', L, 'if (map.Arguments.Count == 0) {', 'if (false) {',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.AMapWithoutIndexesIsNotModeled')),
+]
+M += [mutation[:4] for mutation in ISSUE783_MUTATIONS]
+ISSUE783_CONTROLS = {name: control for name, _, _, _, control in ISSUE783_MUTATIONS}
+
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
@@ -912,6 +930,8 @@ def main():
       suites = [PROPAGATION_CONTROLS[name]]
     if name in ISSUE741_CONTROLS:
       suites = [ISSUE741_CONTROLS[name]]
+    if name in ISSUE783_CONTROLS:
+      suites = [ISSUE783_CONTROLS[name]]
     if name.startswith('bv-'):
       suites = BITVECTOR_WORKER_TESTS if relative.startswith(D) else BITVECTOR_LOWERING_TESTS
       control = BITVECTOR_CONTROLS.get(name) or next(
@@ -931,6 +951,7 @@ def main():
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
       driver_only |= name in ISSUE741_CONTROLS and relative == L
+      driver_only |= name in ISSUE783_CONTROLS
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:

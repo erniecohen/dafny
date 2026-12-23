@@ -195,7 +195,7 @@ public class B3LoweringTests {
   private static B3LoweredObligation Lowering(string text, bool shareLambdaTemplates = true) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
-    Wildcard(program);
+    BeyondTheParser(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
     return Lowering(program, shareLambdaTemplates);
@@ -630,6 +630,70 @@ public class B3LoweringTests {
     if (condition.EndsWith("assert false")) {
       Assert.Equal([Outcome.Proved, Outcome.Failed], (await Verify(program)).Obligations.Select(o => o.Outcome));
     }
+  }
+
+  // Issue 783: quantifiers over no variables. EmptyBinders empties each binder of the variable "none".
+  private const string EmptyBinderDeclarations =
+    """
+    function P(): bool; function L(n: int): bool; function F(n: int): int;
+    axiom (forall none: int :: {P()} P() ==> (exists k: int :: {L(k)} L(k) && k > 0));
+    axiom (forall none: int :: {P()} (exists k: int :: {L(k)} L(k) && k > 0) ==> P());
+    type A; function Nil<T>(): T; function G<T>(x: T): int;
+    axiom (forall<T> :: {Nil(): T} G(Nil(): T) == 3);
+    procedure Q(x: int, p: bool);
+    implementation Q(x: int, p: bool) { {0} }
+    """;
+
+  /// <summary>
+  /// A quantifier over no variables is its body, as natively: in an axiom (the form of Dafny's axioms for an extreme
+  /// predicate without parameters), in an axiom over types only, in a check, and in a binding's right-hand side,
+  /// where what the body binds is treated as anywhere else.
+  /// </summary>
+  [Theory]
+  [InlineData("assume L(3); assert P();")]
+  [InlineData("assume P(); assert (exists k: int :: {L(k)} L(k));")]
+  [InlineData("assert G(Nil(): A) == 3;")]
+  [InlineData("assert (forall none: int :: p || !p);")]
+  [InlineData("assert (exists none: int :: p || !p);")]
+  [InlineData("assume (forall none: int :: x > 1); assert (exists none: int :: {F(x)} x > 0);")]
+  [InlineData("assert (var a := (forall none: int :: (forall i: int :: {F(i)} F(i) > i)); a ==> F(0) > 0);")]
+  [InlineData("assert (var a := (exists none: int :: (var b := x; b == x)); a);")]
+  public async Task AQuantifierOverNoVariablesIsItsBody(string body) {
+    var program = EmptyBinderDeclarations.Replace("{0}", body);
+    Assert.DoesNotMatch(@"\((forall|exists) +(pattern|\()", Lowered(program));
+    await Agree(program, VerificationOutcome.Verified);
+  }
+
+  /// <summary>Negative controls for the quantifiers above, and a vacuity control after the axioms are used.</summary>
+  [Theory]
+  [InlineData("assert P();")]
+  [InlineData("assume L(0); assert P();")]
+  [InlineData("assume P(); assert L(3);")]
+  [InlineData("assert G(Nil(): A) == 4;")]
+  [InlineData("assert (forall none: int :: p);")]
+  [InlineData("assert (exists none: int :: p);")]
+  [InlineData("assert !(forall none: int :: p);")]
+  [InlineData("assert !(exists none: int :: p);")]
+  [InlineData("assume L(3); assert P(); assert G(Nil(): A) == 3; assert false;")]
+  public async Task AQuantifierOverNoVariablesSaysNothingMore(string body) {
+    var program = EmptyBinderDeclarations.Replace("{0}", body);
+    await Agree(program, VerificationOutcome.Failed);
+    if (body.EndsWith("assert false;")) {
+      var outcomes = (await Verify(program)).Obligations.Select(o => o.Outcome).ToList();
+      Assert.Equal([Outcome.Proved, Outcome.Proved], outcomes.Take(2));
+      // Not proved: with a quantified axiom in the goal, the solver may answer unknown.
+      Assert.Contains(Assert.Single(outcomes.Skip(2)), new[] { Outcome.Failed, Outcome.Unknown });
+    }
+  }
+
+  /// <summary>A map type without indexes, which Boogie's syntax allows, is not modeled, and says so.</summary>
+  [Fact]
+  public async Task AMapWithoutIndexesIsNotModeled() {
+    const string program = "function H(): []int;\nprocedure Q(); implementation Q() { assert H()[:= 1][] == 1; }";
+    Assert.Equal(VerificationOutcome.Verified, await Native(program));
+    var obligation = Assert.Single((await Verify(program)).Obligations);
+    Assert.Equal(Outcome.Unsupported, obligation.Outcome);
+    Assert.Contains("the map type without indexes", obligation.Reason);
   }
 
   [Theory]
@@ -2224,7 +2288,7 @@ public class B3LoweringTests {
     // extensional arrays.
     Assert.True(options.Parse([$"/proverOpt:PROVER_PATH={Z3}", "/typeEncoding:a", .. arguments]));
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
-    Wildcard(program);
+    BeyondTheParser(program);
     using var engine = Bpl.ExecutionEngine.CreateWithoutSharedCache(options);
     Assert.Equal(Bpl.PipelineOutcome.ResolvedAndTypeChecked, engine.ResolveAndTypecheck(program, "input.bpl", out _));
     // As Dafny's native route prepares the program (BoogieProgramVerificationBackend), dead locals removed first.
@@ -2251,7 +2315,7 @@ public class B3LoweringTests {
       PruneInfeasibleEdges = pruneInfeasibleEdges
     };
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
-    Wildcard(program);
+    BeyondTheParser(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
     var configuration = new B3Configuration(new WorkerCommand(Dotnet,
@@ -2262,6 +2326,29 @@ public class B3LoweringTests {
       .RunAsync(CancellationToken.None);
     if (!wholeImplementationMayBeUnsupported) { Assert.Null(result.Unsupported); }
     return result;
+  }
+
+  /// <summary>What Dafny builds and the pinned Boogie's parser does not accept, made before resolution.</summary>
+  private static void BeyondTheParser(Bpl.Program program) {
+    Wildcard(program);
+    // Only axioms and the commands: the visitor cannot visit an implementation that is not resolved.
+    var emptyBinders = new EmptyBinders();
+    foreach (var axiom in program.Axioms) { emptyBinders.Visit(axiom); }
+    foreach (var command in program.Implementations.SelectMany(i => i.StructuredStmts.BigBlocks).SelectMany(b => b.simpleCmds)
+               .Where(command => command is Bpl.PredicateCmd)) {
+      emptyBinders.Visit(command);
+    }
+  }
+
+  /// <summary>
+  /// Makes each quantifier over the one variable <c>none</c> a quantifier over no variables, as Dafny builds it for an
+  /// extreme predicate without parameters. The parser requires a bound variable, or a type variable.
+  /// </summary>
+  private sealed class EmptyBinders : Bpl.StandardVisitor {
+    public override Bpl.QuantifierExpr VisitQuantifierExpr(Bpl.QuantifierExpr node) {
+      if (node.Dummies is [{ Name: "none" }]) { node.Dummies.Clear(); }
+      return base.VisitQuantifierExpr(node);
+    }
   }
 
   /// <summary>
