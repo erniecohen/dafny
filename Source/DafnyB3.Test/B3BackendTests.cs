@@ -15,6 +15,86 @@ public class B3BackendTests {
   public const string ProverMarkerVariable = "DAFNYB3_TEST_NATIVE_PROVER_MARKER";
   public const string WorkerProbeVariable = "DAFNYB3_TEST_WORKER_PROBE";
 
+  /// <summary>
+  /// The imported and opaque definition matrix (issue 125): a definition from an imported module, declared with
+  /// `opaque`, with `{:opaque}`, or transparent, used from a lemma and from a method, through a direct or an
+  /// inherited import that is opened or not and abstract or not. Each member has a positive control (a reveal
+  /// proves the definition), a vacuity control (a reachable `assert false` after it), a negative control (a hide,
+  /// or a wrong value) and a context-leakage control (a reveal in an inner block does not reach a check after a
+  /// hide). Native and B3 fail exactly the same assertions.
+  /// </summary>
+  [Theory]
+  [InlineData(false, false, false)]
+  [InlineData(false, false, true)]
+  [InlineData(false, true, false)]
+  [InlineData(false, true, true)]
+  [InlineData(true, false, false)]
+  [InlineData(true, false, true)]
+  [InlineData(true, true, false)]
+  [InlineData(true, true, true)]
+  public async Task ImportedDefinitionVisibility(bool refines, bool abstractImport, bool opened) {
+    var opening = opened ? "opened " : "";
+    var qualifier = opened ? "" : "I.";
+    var kind = abstractImport ? "abstract module" : "module";
+    var import = $"import {opening}I {(abstractImport ? ":" : "=")} Definitions";
+    // In a concrete refinement, bind an inherited abstract import. In an abstract refinement,
+    // inherit it unchanged. A direct client declares the import itself.
+    var parent = refines ? $"abstract module Parent {{ import {opening}I : Definitions }}" : "";
+    var inheritance = refines ? " refines Parent" : "";
+    var clientImport = refines && abstractImport ? "" : import;
+    var members = from caller in new[] { "lemma", "method" }
+      from spelling in new[] { "Keyword", "Attribute", "Transparent" }
+      let function = qualifier + spelling
+      select $$"""
+        {{caller}} {:isolate_assertions} {{caller}}_{{spelling}}(mode: int, i: int, j: int) {
+          if mode == 0 {
+            reveal {{function}}();
+            assert {{function}}(i) == i + 5;
+            assert false; // fails
+          } else if mode == 1 {
+            hide {{function}};
+            assert {{function}}(i) == i + 5; // fails
+          } else if mode == 2 {
+            reveal {{function}}();
+            assert {{function}}(i) == i + 6; // fails
+          } else {
+            {
+              reveal {{function}}();
+              assert {{function}}(i) == i + 5;
+            }
+            hide {{function}};
+            assert {{function}}(j) == j + 5; // fails
+          }
+        }
+        """;
+    var source = $$"""
+      module Definitions {
+        export reveals Keyword, Attribute, Transparent
+        opaque function Keyword(x: int): int { x + 5 }
+        function {:opaque} Attribute(x: int): int { x + 5 }
+        function Transparent(x: int): int { x + 5 }
+      }
+      {{parent}}
+      {{kind}} Client{{inheritance}} {
+        {{clientImport}}
+        {{string.Join("\n", members)}}
+      }
+      """;
+    var expectedLines = source.Split('\n').Select((line, index) => (line, index))
+      .Where(item => item.line.EndsWith("// fails", StringComparison.Ordinal))
+      .Select(item => item.index + 1).ToArray();
+    Assert.Equal(24, expectedLines.Length);
+    foreach (var backend in new[] { null, "b3" }) {
+      var (exit, output) = await Verify(source, backend, ["--standard-libraries:false", "--show-snippets:false"]);
+      Assert.True(exit == 4, output);
+      // Native counts each isolated assertion batch; B3 counts a member verified only when all its checks are.
+      Assert.EndsWith(backend == null ? " 12 verified, 24 errors" : " 0 verified, 24 errors", output.Trim());
+      var actualLines = Regex.Matches(output, @"input\.dfy\((\d+),\d+\): Error: assertion might not hold")
+        .Select(match => int.Parse(match.Groups[1].Value)).Order().ToArray();
+      Assert.Equal(expectedLines, actualLines);
+    }
+  }
+
   private const string Provable = """
     method Inc(x: int) returns (y: int)
       requires x >= 0
@@ -239,19 +319,20 @@ public class B3BackendTests {
     """;
 
   /// <summary>
-  /// A conservative loss: distinctness of <c>unique</c> constants is not modeled, so the constructors of a
-  /// datatype are not known to differ. Natively this verifies; under B3 it fails, never the reverse.
+  /// Distinctness of <c>unique</c> constants is modeled (https://github.com/erniecohen/dafny/issues/771), so the
+  /// constructors of a datatype are known to differ, as natively. Control: two values of the datatype may be equal.
   /// </summary>
   [Fact]
-  public async Task UniqueConstantsAreNotKnownDistinct() {
+  public async Task UniqueConstantsAreKnownDistinct() {
     const string source = """
       datatype D = A(x: int) | B
       method Distinct(n: int) ensures A(n) != B {}
+      method MayBeEqual(d: D, e: D) ensures d != e {}
       """;
-    Assert.EndsWith("1 verified, 0 errors", (await Verify(source, null)).Output.Trim());
-    var run = await Verify(source, "b3");
-    Assert.Contains("input.dfy(2,42): Error: a postcondition could not be proved on this return path", run.Output);
-    Assert.EndsWith("0 verified, 1 error", run.Output.Trim());
+    var native = await Verify(source, null);
+    Assert.Matches(@"input\.dfy\(3,\d+\): Error: a postcondition could not be proved on this return path", native.Output);
+    Assert.EndsWith("1 verified, 1 error", native.Output.Trim());
+    Assert.Equal(native.Output, (await Verify(source, "b3")).Output);
   }
 
   /// <summary>
@@ -300,6 +381,26 @@ public class B3BackendTests {
     Assert.Contains("input.dfy(3,0): Error: a postcondition could not be proved on this return path", run.Output);
     Assert.Contains("input.dfy(2,12): Related location: this is the postcondition that could not be proved", run.Output);
     Assert.EndsWith("0 verified, 1 error", run.Output.Trim());
+  }
+
+  [Theory]
+  [InlineData("if c { z := 1; } else { z := 0; }")]
+  [InlineData("if c { z := 0; } else { z := 1; }")]
+  [InlineData("if c { return 0; } else { z := 1; }")]
+  [InlineData("if c { return 1; } else { z := 0; }")]
+  public async Task APostconditionFailureUsesTheFailingReturnToken(string body) {
+    var source = $$"""
+      method M(c: bool) returns (z: int)
+        ensures z == 0
+      {
+        {{body}}
+      }
+      """;
+    string[] options = ["--relax-definite-assignment", "--standard-libraries:false", "--show-snippets:false", "--cores:1"];
+    var native = await Verify(source, null, options);
+    Assert.Equal(4, native.ExitCode);
+    Assert.Contains("a postcondition could not be proved on this return path", native.Output);
+    Assert.Equal(native, await Verify(source, "b3", options));
   }
 
   [Fact]
@@ -463,9 +564,11 @@ public class B3BackendTests {
   public async Task TheBackendIsOptInAndRejectsWhatItCannotHonor() {
     var noWorker = await Run(["verify", "x.dfy", "--verification-backend", "b3"], null);
     Assert.Contains("--verification-backend b3 requires --b3-worker", noWorker.Output);
+    Assert.NotEqual(0, noWorker.ExitCode);
     var missing = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker",
       Path.Combine(Path.GetTempPath(), $"b3-missing-{Guid.NewGuid():N}.dll")], null);
     Assert.Contains("--verification-backend b3 requires --b3-worker, the path of an existing B3 worker", missing.Output);
+    Assert.NotEqual(0, missing.ExitCode);
     var stray = await Run(["verify", "x.dfy", "--b3-worker", B3Fixtures.WorkerDll], null);
     Assert.Contains("--b3-worker and --b3-solver require --verification-backend b3", stray.Output);
     var position = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker", B3Fixtures.WorkerDll,
@@ -661,6 +764,9 @@ public class B3BackendTests {
       .. B3Selection(B3Fixtures.TestDll), "--log-format", "json;LogFileName=status.json"], files.Path, workerProbe: reply);
     Assert.Equal(4, run.ExitCode);
     Assert.Contains(summary, run.Output);
+    if (reply == "ToolError") {
+      Assert.Contains("the worker reported a tool error without a diagnostic", run.Output);
+    }
     Assert.False(Compiled("build", files.Path, run.Output));
     // Inc has obligations; Main has none, so the worker is never asked about it.
     var row = Assert.Single(ReadLog(files.Path, "status.json"), candidate => candidate.GetProperty("name").GetString() == "Inc (correctness)");
@@ -968,30 +1074,93 @@ public class B3BackendTests {
 
   /// <summary>
   /// The logs of a B3 invocation cover its whole run (issue 126): a project dependency's build writes none of its own,
-  /// which would collide with the invocation's (B3 creates each log file once), and the implementations of a
-  /// dependency verified with B3 join the invocation's log. A dependency verified natively under a B3 invocation is
-  /// not logged. Before, the dependency's build created the named file and the invocation then failed on it.
+  /// which would collide with the invocation's. Both backends contribute implementation rows to each run log.
   /// </summary>
   [Theory]
   [InlineData("b3", "verify")]
   [InlineData(null, "verify")]
   [InlineData("b3", "build")]
-  [InlineData(null, "build")]
+  [InlineData("boogie", "build")]
   public async Task ADependencyBuildJoinsTheInvocationsLogs(string? dependencyBackend, string command) {
     using var root = new ProjectFixture(UsesLibrary);
     using var dependency = new ProjectFixture(ProvableLibrary);
-    dependency.WriteProject(dependencyBackend);
+    dependency.WriteProject(dependencyBackend, worker: dependencyBackend == "b3");
     var library = Path.Combine(dependency.Path, "dfyconfig.toml");
     var run = await Run([command, "dfyconfig.toml", "--library", library,
-      "--log-format", "json;LogFileName=run.json", "--log-format", "csv"], root.Path);
+      "--log-format", "json;LogFileName=run.json", "--log-format", "csv",
+      "--log-format", "text;LogFileName=run.txt", "--log-format", "trx"], root.Path);
     Assert.Equal(0, run.ExitCode);
-    var names = ReadLog(root.Path, "run.json").Select(row => row.GetProperty("name").GetString()).ToList();
-    Assert.Contains("Root.M (correctness)", names);
-    Assert.Equal(dependencyBackend == "b3", names.Contains("Lib.L (correctness)"));
-    Assert.All(ReadLog(root.Path, "run.json"), row => Assert.Equal("b3", row.GetProperty("backend").GetString()));
-    var csv = Assert.Single(Directory.GetFiles(Path.Combine(root.Path, "TestResults"), "*.csv"));
-    Assert.Equal(names.Count + 1, File.ReadAllLines(csv).Length);
-    Assert.Equal(2, run.Output.Split('\n').Count(line => line.StartsWith("Results File:")));
+    var rows = ReadLog(root.Path, "run.json");
+    Assert.Equal(2, rows.Length);
+    var directory = Path.Combine(root.Path, "TestResults");
+    var csv = File.ReadAllLines(Assert.Single(Directory.GetFiles(directory, "*.csv")));
+    Assert.Equal(3, csv.Length);
+    var trx = XDocument.Load(Assert.Single(Directory.GetFiles(directory, "*.trx")));
+    var trxRows = trx.Descendants().Where(element => element.Name.LocalName == "UnitTestResult").ToList();
+    Assert.Equal(2, trxRows.Count);
+    var human = File.ReadAllText(Path.Combine(root.Path, "run.txt"));
+    var libraryBackend = dependencyBackend == "b3" ? "b3" : "boogie";
+    foreach (var (name, backend, project) in new[] {
+               ("Root.M (correctness)", "b3", root), ("Lib.L (correctness)", libraryBackend, dependency)
+             }) {
+      var row = Assert.Single(rows, row => row.GetProperty("name").GetString() == name);
+      var outcome = backend == "b3" ? "Verified" : "Correct";
+      Assert.Equal(backend, row.GetProperty("backend").GetString());
+      Assert.Equal(outcome, row.GetProperty("outcome").GetString());
+      Assert.Equal(Path.Combine(project.Path, "input.dfy"), row.GetProperty("source").GetString());
+      Assert.True(row.GetProperty("line").GetInt32() > 0);
+      var duration = row.GetProperty("runTime").GetString()!;
+      Assert.True(TimeSpan.Parse(duration) > TimeSpan.Zero);
+      var resourceCount = row.GetProperty("resourceCount");
+      Assert.Equal(JsonValueKind.Number, resourceCount.ValueKind);
+      Assert.True(resourceCount.GetInt64() > 0);
+      Assert.Equal(JsonValueKind.Null, row.GetProperty("randomSeed").ValueKind);
+      Assert.Equal(JsonValueKind.Null, row.GetProperty("vcResults").ValueKind);
+      var csvRow = Assert.Single(csv, line => line.StartsWith($"\"{name}\","));
+      Assert.StartsWith($"\"{name}\",{outcome},{duration},{resourceCount.GetInt64()},unavailable,{backend},", csvRow);
+      var trxRow = Assert.Single(trxRows, element => element.Attribute("testName")?.Value == name);
+      Assert.Equal("Passed", trxRow.Attribute("outcome")?.Value);
+      Assert.Contains($"Backend: {backend}", trxRow.Value);
+      Assert.Contains($"ResourceCount: {resourceCount.GetInt64()}", trxRow.Value);
+      Assert.Contains("RandomSeed: unavailable", trxRow.Value);
+      var definition = Assert.Single(trx.Descendants(),
+        element => element.Name.LocalName == "UnitTest" && element.Attribute("name")?.Value == name);
+      Assert.Contains(definition.Elements(), element => element.Name.LocalName == "TestMethod" &&
+        element.Attribute("adapterTypeName")?.Value == $"executor://dafnyverifier/{backend}");
+      Assert.Contains($"{name} [{backend}, ", human);
+    }
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task NestedNativeDependenciesJoinOnlyB3Invocations(bool b3Invocation) {
+    using var root = new ProjectFixture(UsesLibrary);
+    using var middle = new ProjectFixture(ProvableLibrary);
+    using var leaf = new ProjectFixture("module Leaf { lemma L(x: int) ensures x + 1 > x {} }");
+    var leafProject = JsonSerializer.Serialize(Path.Combine(leaf.Path, "dfyconfig.toml").Replace('\\', '/'));
+    root.WriteProject(b3Invocation ? "b3" : null);
+    middle.WriteProject(b3Invocation ? null : "b3", $"library = [{leafProject}]");
+    leaf.WriteProject("boogie", worker: false);
+
+    // JSON diagnostics install a printer on the root. Dependency options copy that printer by reference.
+    var run = await Run(["verify", "dfyconfig.toml", "--json-diagnostics",
+      "--library", Path.Combine(middle.Path, "dfyconfig.toml"), "--log-format", "json;LogFileName=run.json",
+      "--log-format", "text"], root.Path);
+    Assert.Equal(0, run.ExitCode);
+    var rows = ReadLog(root.Path, "run.json").ToDictionary(row => row.GetProperty("name").GetString()!);
+    if (b3Invocation) {
+      Assert.Equal(3, rows.Count);
+      Assert.Equal("boogie", rows["Leaf.L (correctness)"].GetProperty("backend").GetString());
+      Assert.Equal("boogie", rows["Lib.L (correctness)"].GetProperty("backend").GetString());
+      Assert.Equal("b3", rows["Root.M (correctness)"].GetProperty("backend").GetString());
+    } else {
+      var rootRow = Assert.Single(rows);
+      Assert.Equal("Root.M (correctness)", rootRow.Key);
+      Assert.False(rootRow.Value.TryGetProperty("backend", out _));
+      Assert.DoesNotContain("Leaf.L (correctness)", run.Output);
+      Assert.Contains($"Lib.L (correctness) [{Path.Combine(middle.Path, "input.dfy")}(", run.Output);
+    }
   }
 
   /// <summary>
@@ -1084,7 +1253,7 @@ public class B3BackendTests {
   [Theory]
   [InlineData("", "4")]
   [InlineData("{:z3ArithmeticSolver 6}", "6")]
-  public async Task WorkerDeadlineAndArgumentsAreApplied(string moduleOptions, string solverMode) {
+  public async Task WorkerLimitsAndArgumentsAreApplied(string moduleOptions, string solverMode) {
     using var files = new ProjectFixture($$"""
       module {{moduleOptions}} A {
         method M(x: int) requires x > 1 { assert x > 0; }
@@ -1099,7 +1268,7 @@ public class B3BackendTests {
       "--solver-path", Path.Combine(files.Path, "unused-solver"),
       "--b3-worker", B3Fixtures.TestDll, "--b3-solver", versionPeer], files.Path, proverMarker, probe);
     Assert.Equal(4, run.ExitCode);
-    Assert.Contains("Timeout: the obligation deadline expired", run.Output);
+    Assert.Contains("ToolError: the worker failed: Worker did not complete the manifest", run.Output);
     Assert.False(File.Exists(proverMarker));
     var arguments = File.ReadAllLines(probe);
     Assert.Contains($"smt.arith.solver={solverMode}", arguments);
@@ -1107,6 +1276,7 @@ public class B3BackendTests {
     Assert.Contains("smt.refine_inj_axioms=false", arguments);
     Assert.Contains("89", arguments);
     Assert.Contains("2", arguments);
+    Assert.Contains("report-progress=True", arguments);
   }
 
   [Theory]

@@ -149,9 +149,35 @@ class RoutingTests(unittest.TestCase):
 
     def test_without_reuse_the_verifier_jobs_run_as_before(self):
         jobs = dict(mac_jobs())
-        for name in ['review.yml/suite', 'review.yml/regressions', 'obligation-proofs.yml/shard']:
+        for name in ['review.yml/suite', 'review.yml/regression-shards', 'review.yml/regressions',
+                     'obligation-proofs.yml/shard']:
             with self.subTest(job=name):
                 self.assertTrue(enabled(jobs[name], 'push', 'erniecohen/dafny', 'erniecohen/dafny', False))
+
+    def test_regression_aggregate_keeps_the_required_check(self):
+        # The shards report under their own names; the unsharded check name stays required and
+        # fails unless every shard succeeded.  It must not be skipped (which counts as passing)
+        # when a shard fails, but it skips with the shards on a reused verification.
+        text = (ROOT / 'review.yml').read_text()
+        body = re.search(r'^  regressions:\n(.*?)(?=^  [\w-]+:\n)', text, re.M | re.S)[1]
+        self.assertIn('    name: Regression tests (upstream harness)\n', body)
+        self.assertIn('    needs: [tree, regression-shards]\n', body)
+        self.assertIn('SHARDS: ${{ needs.regression-shards.result }}', body)
+        self.assertIn('test "$SHARDS" = success', body)
+        guard = dict(mac_jobs())['review.yml/regressions']
+        self.assertTrue(guard.removeprefix('${{').strip().startswith('!cancelled() && '))
+        shards = dict(mac_jobs())['review.yml/regression-shards']
+        self.assertEqual(guard.removeprefix('${{').strip().removeprefix('!cancelled() && '),
+                         shards.removeprefix('${{').strip())
+        shard_body = re.search(r'^  regression-shards:\n(.*?)(?=^  [\w-]+:\n)', text, re.M | re.S)[1]
+        self.assertIn('name: Regression tests (upstream harness, shard ${{ matrix.shard }} of 4)', shard_body)
+        self.assertIn('        shard: [0, 1, 2, 3]\n', shard_body)
+        self.assertIn('regression-filter.py check-shards 4', shard_body)
+        required = re.search(r'tree-reuse.py gate --jobs ([^ \n]+)', text)[1].split(',')
+        self.assertIn('regression-shards', required)
+        verdict_needs = re.search(r'^  verdict:\n.*?^    needs: \[([^\]]*)\]', text, re.M | re.S)[1].split(', ')
+        self.assertIn('regression-shards', verdict_needs)
+        self.assertIn('regressions', verdict_needs)
 
     def test_fork_pull_requests_never_reach_mac_pool(self):
         for name, guard in mac_jobs():
