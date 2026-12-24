@@ -505,7 +505,7 @@ module RawAst {
     | FunctionCallExpr(name: string, args: seq<Expr>)
     | LabeledExpr(name: string, expr: Expr)
     | LetExpr(name: string, optionalType: Option<TypeName>, rhs: Expr, body: Expr)
-    | QuantifierExpr(univ: bool, bindings: seq<Binding>, patterns: seq<Pattern>, body: Expr)
+    | QuantifierExpr(univ: bool, bindings: seq<Binding>, patterns: seq<Pattern>, body: Expr, weight: nat := 1)
     | ClosureExpr(closureBindings: seq<ClosureBinding>, resultVar: string, resultType: TypeName, properties: seq<ClosureProperty>)
   {
     predicate WellFormed(b3: Program, scope: Scope) {
@@ -527,7 +527,7 @@ module RawAst {
       case LetExpr(name, typ, rhs, body) =>
         && rhs.WellFormed(b3, scope)
         && body.WellFormed(b3, scope + {name})
-      case QuantifierExpr(_, bindings, patterns, body) =>
+      case QuantifierExpr(_, bindings, patterns, body, _) =>
         var scope' := scope + set binding <- bindings :: binding.name;
         && (forall tr <- patterns :: tr.WellFormed(b3, scope'))
         && body.WellFormed(b3, scope')

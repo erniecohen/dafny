@@ -1,0 +1,1 @@
+The experimental B3 backend (`--verification-backend b3`) now uses the facts about the initial elements of an array, as in `new int[3](i => i)`. It expands calls of Boogie's `{:inline}` functions, such as the prelude's `read` and `update` of the heap, in triggers too, as native verification does.

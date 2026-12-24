@@ -1,0 +1,14 @@
+git-issue-764.dfy(12,21): Error: invariant might not hold
+git-issue-764.dfy(11,16): Related location: this is the invariant that might not hold
+git-issue-764.dfy(14,30): Error: a postcondition could not be proved on this return path
+git-issue-764.dfy(14,24): Related location: this is the postcondition that could not be proved
+git-issue-764.dfy(24,4): Error: assertion might not hold
+git-issue-764.dfy(31,15): Error: invariant might not hold
+git-issue-764.dfy(30,16): Related location: this is the invariant that might not hold
+git-issue-764.dfy(33,30): Error: a postcondition could not be proved on this return path
+git-issue-764.dfy(33,24): Related location: this is the postcondition that could not be proved
+git-issue-764.dfy(43,21): Error: invariant might not hold
+git-issue-764.dfy(38,14): Related location: this is the invariant that might not hold
+git-issue-764.dfy(41,7): Related location: refining module
+
+Dafny program verifier finished with 3 verified, 6 errors

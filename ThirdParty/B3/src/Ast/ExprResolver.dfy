@@ -98,7 +98,7 @@ module ExprResolver {
         assert varMap'.Keys == varMap.Keys + {name};
         var rBody :- ResolveExpr(body, ers, varMap');
         r := LetExpr(letVariable, rRhs, rBody);
-      case QuantifierExpr(univ, bindings, patterns, body) =>
+      case QuantifierExpr(univ, bindings, patterns, body, weight) =>
         var boundVars, varMap' := [], varMap;
         var namesIntroduced := {};
         for n := 0 to |bindings|
@@ -120,7 +120,7 @@ module ExprResolver {
         var b :- ResolveExpr(body, ers, varMap');
         var trs :- ResolvePatterns(patterns, ers, varMap');
         var _ :- CheckPatterns(trs, boundVars);
-        r := QuantifierExpr(univ, boundVars, trs, b);
+        r := QuantifierExpr(univ, boundVars, trs, b, weight);
       case ClosureExpr(closureBindings, resultVar, resultType, properties) =>
         r :- ElaborateClosure(expr, ers, varMap);
     }
@@ -191,7 +191,7 @@ module ExprResolver {
       ContainsQuantifiers(body)
     case LetExpr(v, rhs, body) =>
       ContainsQuantifiers(rhs) || ContainsQuantifiers(body)
-    case QuantifierExpr(_, _, _, _) => true
+    case QuantifierExpr(_, _, _, _, _) => true
     case ClosureExpr(_, _, _, _) => false  // Closures are elaborated away before this check
   }
 
