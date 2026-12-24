@@ -65,12 +65,24 @@ public class B3OptionInventoryTest {
   public void TheOptionsRejectedOutrightAreTheGatesNativeOnlyOptions() {
     var rejected = Inventory().Where(row => row.Current == "Rejected with B3").SelectMany(row => row.Options)
       .Order().ToList();
-    // The language server's own native-only options (IdeVerificationBackend.NativeOnlyServerOptions), where exposed.
-    var server = SelectingCommands().Single(command => command.Name == "server").Options;
-    var serverNativeOnly = new Option[] { LanguageServer.VerifySnapshots, ProjectManager.ReuseSolvers }
-      .Where(server.Contains).ToList();
-    Assert.Contains(LanguageServer.VerifySnapshots, serverNativeOnly);
-    var gate = B3Options.NativeOnly.Concat(serverNativeOnly).Select(option => $"--{option.Name}").Order().ToList();
+    var server = SelectingCommands().Single(command => command.Name == "server");
+    Assert.Contains(LanguageServer.VerifySnapshots, server.Options);
+    var gate = B3Options.NativeOnly.Append(LanguageServer.VerifySnapshots)
+      .Select(option => $"--{option.Name}").Order().ToList();
     Assert.Equal(string.Join(" ", gate), string.Join(" ", rejected));
+  }
+
+  [Fact]
+  public void SolverReuseIsInternalToTheLanguageServer() {
+    // Reusing Boogie's engine across document versions is an internal experiment. The IDE gate
+    // still rejects it if enabled programmatically, but neither the CLI nor project files expose it.
+    var server = SelectingCommands().Single(command => command.Name == "server");
+    var reuseSolvers = ProjectManager.ReuseSolvers;
+    Assert.DoesNotContain(server.Options, option => option.Name == reuseSolvers.Name);
+    Assert.DoesNotContain(LanguageServer.Options, option => option.Name == reuseSolvers.Name);
+
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    options.Set(reuseSolvers, true);
+    Assert.Contains($"--{reuseSolvers.Name}", IdeVerificationBackend.NativeOnlyServerOptions(options));
   }
 }

@@ -80,7 +80,7 @@ public class UnitVerdictTests {
   [Fact]
   public void ABrokenSessionIsNeverAProof() {
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, true)), [Goal(0, Outcome.Proved)], "poisoned").Outcome);
-    Assert.Equal(Outcome.Timeout, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Timeout)], "poisoned").Outcome);
+    Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Timeout)], "poisoned").Outcome);
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Timeout), Goal(1, Outcome.Proved)], "poisoned").Outcome);
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.ToolError)], null).Outcome);
     Assert.Equal(Outcome.Cancelled, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Cancelled)], null).Outcome);
@@ -88,11 +88,24 @@ public class UnitVerdictTests {
     Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report((false, true)), [Goal(0, Outcome.Proved)], "limit", true).Outcome);
     Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report(), [], "limit", true).Outcome);
   }
+
+  [Fact]
+  public void AnInterruptionAlsoBlocksProofWhenNoFurtherGoalsWereRequested() {
+    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report((false, true)),
+      [Goal(0, Outcome.Proved)], null, interruption: Outcome.ResourceLimit).Outcome);
+    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report(), [], null, interruption: Outcome.ResourceLimit).Outcome);
+  }
 }
 
+// The broker blocks on asynchronous solver exchanges. Isolate its test collection so other
+// collections do not compete for xUnit's limited continuation threads.
+[CollectionDefinition(nameof(SolverBrokerTests), DisableParallelization = true)]
+public class SolverBrokerCollection { }
+
 /// <summary>The broker between B3's command stream and the hardened session, against the pinned Z3.</summary>
+[Collection(nameof(SolverBrokerTests))]
 public class SolverBrokerTests {
-  private static async Task<SolverBroker> Open() => new(await SolverSession.StartAsync(
+  private static SolverBroker Open() => new(() => SolverSession.StartAsync(
     new SolverCommand(B3Fixtures.Z3, ["-in"]), new SolverOptions(TimeSpan.FromSeconds(60))), CancellationToken.None);
 
   // B3's start-up and goal shape (ExternalSolvers.StartSmtSolverProcess, REngine.Prove, SolverState.Prove).
@@ -120,8 +133,8 @@ public class SolverBrokerTests {
 
   [Fact]
   public async Task GoalsAreDecidedByTheSessionInTheirOwnScope() {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     Startup(broker);
     broker.Send("(declare-fun x () Int)");
     broker.Send("(push)");
@@ -138,6 +151,124 @@ public class SolverBrokerTests {
   }
 
   [Theory]
+  [InlineData("limit-then-canceled-push", 1000L, Outcome.ResourceLimit, Outcome.ResourceLimit)]
+  [InlineData("limit-then-canceled-push", null, Outcome.Unknown, Outcome.Unknown)]
+  [InlineData("limit-then-canceled-pop", 1000L, Outcome.Timeout, Outcome.Timeout)]
+  public async Task AnInterruptionRestartsBeforeTheNextGoal(string mode, long? limit, Outcome first, Outcome interruption) {
+    var log = Path.GetTempFileName();
+    try {
+      var starts = 0;
+      var options = new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: limit);
+      await using var broker = new SolverBroker(() => SolverSession.StartAsync(
+        starts++ == 0 ? Fake(mode) : Fake("record", log), options), CancellationToken.None);
+      Startup(broker);
+      broker.Send("(declare-fun  x () Int)");
+      broker.Send("(push)");
+      broker.Send("(assert (> x 0))");
+
+      Assert.Equal("unknown", Prove(broker, "(> x 1)"));
+      Assert.Equal(first, Assert.Single(broker.Goals).Outcome);
+      Assert.Equal(interruption, broker.Interruption);
+      Assert.Equal(1, starts);
+
+      // Context commands after retirement must also be applied, in order, before the next check.
+      broker.Send("(pop)");
+      broker.Send("(assert (= x 0))");
+      Assert.Equal("unsat", Prove(broker, "(= x 0)"));
+      Assert.Equal([first, Outcome.Proved], broker.Goals.Select(g => g.Outcome));
+      Assert.Equal("(assert (not (= x 0)))", broker.Goals[1].SubmittedAssertion);
+      Assert.Equal(2, starts);
+      Assert.Null(broker.Failure);
+      await broker.Session.CloseAsync();
+
+      var commands = File.ReadLines(log).Where(line => !line.StartsWith("(echo ")).ToArray();
+      var expected = new List<string> { "(set-option :print-success true)" };
+      if (limit != null) { expected.Add($"(set-option :rlimit {limit})"); }
+      expected.AddRange([
+        "(set-logic ALL)", "(set-option :produce-models true)", "(set-option :auto_config false)",
+        "(set-option :smt.mbqi false)", "(declare-fun x () Int)", "(push 1)", "(assert (> x 0))",
+        "(push 1)", "(pop 1)", // The first goal's outer client scope.
+        "(pop 1)", "(assert (= x 0))", "(push 1)", "(push 1)", "(assert (not (= x 0)))", "(check-sat)",
+        "(pop 1)", "(pop 1)", "(exit)"
+      ]);
+      Assert.Equal(expected, commands);
+    } finally {
+      File.Delete(log);
+    }
+  }
+
+  [Fact]
+  public async Task ACommandCanceledBeforeTheFirstGoalIsReplayed() {
+    var starts = 0;
+    await using var broker = new SolverBroker(() => SolverSession.StartAsync(
+      Fake(starts++ == 0 ? "canceled-push" : "unsat"), new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000)),
+      CancellationToken.None);
+    Startup(broker);
+
+    Assert.Equal("unsat", Prove(broker, "true"));
+    Assert.Equal(2, starts);
+    Assert.Equal(Outcome.ResourceLimit, broker.Interruption);
+    Assert.Equal(Outcome.Proved, Assert.Single(broker.Goals).Outcome);
+    await broker.Session.CloseAsync();
+  }
+
+  [Theory]
+  [InlineData("cancel-every-check", Outcome.ResourceLimit)]
+  [InlineData("canceled-push", Outcome.Unknown)]
+  public async Task RepeatedCancellationExhaustsTheRestartBudget(string mode, Outcome attempted) {
+    var starts = 0;
+    await using var broker = new SolverBroker(() => {
+      starts++;
+      return SolverSession.StartAsync(Fake(mode),
+        new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000));
+    }, CancellationToken.None);
+    Startup(broker);
+
+    for (var i = 0; i < 5; i++) {
+      Assert.Equal("unknown", Prove(broker, "true"));
+    }
+    Assert.Equal(3, starts);
+    Assert.Equal([attempted, attempted, attempted, Outcome.Unknown, Outcome.Unknown], broker.Goals.Select(g => g.Outcome));
+    Assert.All(broker.Goals.Take(3), goal => Assert.Equal(attempted == Outcome.ResourceLimit, goal.SubmittedAssertion != null));
+    Assert.All(broker.Goals.Skip(3), goal => Assert.Null(goal.SubmittedAssertion));
+    Assert.Null(broker.Failure);
+  }
+
+  [Fact]
+  public async Task AChangedPreambleCannotProveAfterRestart() {
+    var starts = 0;
+    await using var broker = new SolverBroker(() => SolverSession.StartAsync(
+      Fake(starts == 0 ? "limit-then-canceled-pop" : "unsat"),
+      new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000 + starts++)), CancellationToken.None);
+    Startup(broker);
+
+    Assert.Equal("unknown", Prove(broker, "false"));
+    var error = Assert.Throws<BrokerException>(() => Prove(broker, "true"));
+    Assert.Contains("Replayed solver preamble differs", error.Message);
+    Assert.Equal(Outcome.Timeout, Assert.Single(broker.Goals).Outcome);
+  }
+
+  [Fact]
+  public async Task AnIncompleteCheckCanBeFollowedByAProof() {
+    var starts = 0;
+    await using var broker = new SolverBroker(() => {
+      starts++;
+      return SolverSession.StartAsync(Fake("incomplete-then-unsat"),
+        new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000));
+    }, CancellationToken.None);
+    Startup(broker);
+
+    Assert.Equal("unknown", Prove(broker, "false"));
+    Assert.Equal("unsat", Prove(broker, "true"));
+    Assert.Equal([Outcome.Unknown, Outcome.Proved], broker.Goals.Select(g => g.Outcome));
+    Assert.Equal(1, starts);
+    await broker.Session.CloseAsync();
+  }
+
+  private static SolverCommand Fake(string mode, params string[] arguments) =>
+    new(B3Fixtures.Dotnet, [B3Fixtures.TestDll, "smt-" + mode, ..arguments]);
+
+  [Theory]
   [InlineData("(check-sat)")]                 // a check outside a goal scope
   [InlineData("(push)", "(check-sat)")]       // a scope without a goal
   [InlineData("(push)", "(assert (> 1 0))", "(check-sat)")] // an assertion that is not a negated goal
@@ -149,8 +280,8 @@ public class SolverBrokerTests {
   [InlineData("(pop)")]                       // no open scope
   [InlineData("(assert (> 1 0)) (assert true)")] // not one command
   public async Task AnyOtherShapePoisonsTheBroker(params string[] commands) {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     Assert.ThrowsAny<Exception>(() => { foreach (var command in commands) { broker.Send(command); } });
     Assert.NotNull(broker.Failure);
     Assert.Throws<BrokerException>(() => broker.Send("(push)"));
@@ -160,11 +291,11 @@ public class SolverBrokerTests {
 
   [Fact]
   public async Task AReplyMustBeReadBeforeTheNextCommandAndOnlyOnce() {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     Assert.Throws<BrokerException>(() => broker.ReadLine());
-    broker = await Open();
-    await using var __ = broker.Session;
+    broker = Open();
+    await using var __ = broker;
     broker.Send("(push)");
     broker.Send("(assert (not true))");
     broker.Send("(check-sat)");
@@ -177,9 +308,8 @@ public class SolverBrokerTests {
   /// </summary>
   [Fact]
   public async Task AnExhaustedLimitAtAPushIsOutOfResource() {
-    var broker = new SolverBroker(await SolverSession.StartAsync(new SolverCommand(B3Fixtures.Z3, ["-in"]),
+    await using var broker = new SolverBroker(() => SolverSession.StartAsync(new SolverCommand(B3Fixtures.Z3, ["-in"]),
       new SolverOptions(TimeSpan.FromSeconds(60), ResourceLimit: 1000)), CancellationToken.None);
-    await using var _ = broker.Session;
     Startup(broker);
     broker.Send("(declare-sort M 0)");
     broker.Send("(declare-fun s (M Int) Int)");
@@ -199,8 +329,8 @@ public class SolverBrokerTests {
 
   [Fact]
   public async Task AfterAnAnswerOnlyTheGoalsPopMayFollow() {
-    var broker = await Open();
-    await using var _ = broker.Session;
+    var broker = Open();
+    await using var _ = broker;
     broker.Send("(push)");
     broker.Send("(assert (not true))");
     broker.Send("(check-sat)");
@@ -491,6 +621,12 @@ public class B3WorkerTests {
     Assert.Equal(expected, outcome);
   }
 
+  [Fact]
+  public async Task ASolverLimitDoesNotBecomeAWorkerError() {
+    var command = Worker(["--rlimit", "1000"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-limit-then-canceled-push");
+    Assert.Equal(Outcome.ResourceLimit, await Verify("P", "procedure P() { check true check false }", command));
+  }
+
   // A limit exhausted at a push ends the session: before a check, at a push of the axioms, and at the goal's own
   // push. Through the worker that is out of resource, with the limit configured; without it, or with a truncated
   // reply, a tool error.
@@ -503,6 +639,39 @@ public class B3WorkerTests {
     string[] options = limited ? ["--goal-deadline-seconds", "5", "--rlimit", "1000"] : ["--goal-deadline-seconds", "5"];
     var command = Worker(options, B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-" + mode);
     Assert.Equal(expected, await Verify("P", source, command));
+  }
+
+  // Goals that each take most of the goal deadline, or a little more to return the answer and finish the exchange,
+  // can together exceed the original request budget. A goal the solver reports as timed out retires the session
+  // (issue 756). Later goals go to at most two replacement sessions (issue 759), each of which times out too, so
+  // three goals are submitted, the rest are not, and the unit is a timeout.
+  [Theory]
+  [InlineData("paced-incomplete", "650", Outcome.Unknown, 5)]
+  [InlineData("paced-incomplete", "1250", Outcome.Unknown, 5)] // Includes time to return the answer and finish the exchange.
+  [InlineData("paced-timeout", "1250", Outcome.Timeout, 3)]
+  public async Task SlowGoalsCanExceedTheOriginalRequestBudget(string mode, string delay, Outcome expected, int submitted) {
+    var checks = Path.GetTempFileName();
+    try {
+      var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
+        "smt-" + mode, delay, checks);
+      var request = Request("P", "procedure P() { check true check true check true check true check true }")
+        with { ReportProgress = true };
+      // Five exchanges exceed one watchdog interval, even at the shorter delay.
+      var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(2800));
+      Assert.Equal(expected, report.Outcomes["P"]);
+      Assert.False(report.AllProved);
+      Assert.Equal(submitted, File.ReadAllLines(checks).Length);
+    } finally {
+      File.Delete(checks);
+    }
+  }
+
+  [Fact]
+  public async Task UnresponsiveSolverIsACompletedGoalTimeout() {
+    var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-hang-check");
+    var request = Request("P", "procedure P() { check true }") with { ReportProgress = true };
+    var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromSeconds(12));
+    Assert.Equal(Outcome.Timeout, report.Outcomes["P"]);
   }
 
   [Theory]
