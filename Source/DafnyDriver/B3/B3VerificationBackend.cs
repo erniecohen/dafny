@@ -112,12 +112,24 @@ public static class B3Options {
   }
 
   internal static string? ConfigureSolver(DafnyOptions options) {
-    if (options.Get(Worker) is not { Exists: true }) {
-      return "--verification-backend b3 requires --b3-worker, the path of an existing B3 worker";
+    var requestedWorker = options.Get(Worker);
+    var bundledDirectory = Path.Combine(AppContext.BaseDirectory, "b3");
+    var worker = requestedWorker ?? new FileInfo(Path.Combine(bundledDirectory, "DafnyB3.Worker"));
+    if (!worker.Exists) {
+      return "--verification-backend b3 requires --b3-worker, the path of an existing B3 worker " +
+             $"(worker not found at '{worker.FullName}')";
     }
-    if (B3Configuration.SolverPath(options) is not { } path) {
+    var path = B3Configuration.SolverPath(options);
+    if (requestedWorker == null && options.Get(Solver) == null && options.Get(BoogieOptionBag.SolverPath) == null) {
+      path = Path.Combine(bundledDirectory, "z3");
+      if (!File.Exists(path)) {
+        return $"--verification-backend b3 found no bundled solver at '{path}': give --b3-solver or --solver-path";
+      }
+    }
+    if (path == null) {
       return "--verification-backend b3 found no solver: give --b3-solver or --solver-path";
     }
+    options.Set(Worker, worker);
     // The worker and shared frontend (including library admission) must refer to the same solver.
     options.ProverOptions.RemoveAll(option => option.StartsWith("PROVER_PATH=", StringComparison.Ordinal));
     options.ProverOptions.Add($"PROVER_PATH={path}");

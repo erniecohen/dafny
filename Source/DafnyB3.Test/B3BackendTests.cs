@@ -463,9 +463,11 @@ public class B3BackendTests {
   public async Task TheBackendIsOptInAndRejectsWhatItCannotHonor() {
     var noWorker = await Run(["verify", "x.dfy", "--verification-backend", "b3"], null);
     Assert.Contains("--verification-backend b3 requires --b3-worker", noWorker.Output);
+    Assert.NotEqual(0, noWorker.ExitCode);
     var missing = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker",
       Path.Combine(Path.GetTempPath(), $"b3-missing-{Guid.NewGuid():N}.dll")], null);
     Assert.Contains("--verification-backend b3 requires --b3-worker, the path of an existing B3 worker", missing.Output);
+    Assert.NotEqual(0, missing.ExitCode);
     var stray = await Run(["verify", "x.dfy", "--b3-worker", B3Fixtures.WorkerDll], null);
     Assert.Contains("--b3-worker and --b3-solver require --verification-backend b3", stray.Output);
     var position = await Run(["verify", "x.dfy", "--verification-backend", "b3", "--b3-worker", B3Fixtures.WorkerDll,

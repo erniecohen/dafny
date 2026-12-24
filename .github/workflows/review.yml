@@ -2327,6 +2327,11 @@ jobs:
           # no host/fxr (https://github.com/erniecohen/dafny/issues/387).
           python3 .github/review/verification-cache-self-contained.py out/dafny/dafny "$solver" \
             Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/github-issue-387.dfy "$RUNNER_TEMP/cache-387"
+      - name: Package the B3 worker for macOS
+        timeout-minutes: 240
+        run: |
+          sh .github/review/package-b3-worker.sh "${{ matrix.rid }}" out/dafny \
+            "${{ needs.build.outputs.revision }}" "${{ steps.release-z3.outputs.path }}" out/dafny/dafny
       - name: Zip
         timeout-minutes: 240
         run: |
@@ -2339,6 +2344,11 @@ jobs:
           python3 .github/review/check-release-catalog.py "$name" \
             --reader out/resource-reader/CheckedCatalogResources.dll --solver '${{ steps.release-z3.outputs.path }}'
           shasum -a 256 "$name"
+      - name: Verify the macOS B3 installation offline
+        timeout-minutes: 3
+        run: |
+          B3_RELEASE_ZIP="dafny-${{ needs.build.outputs.version }}-${{ matrix.rid }}.zip" \
+            python3 .github/review/test_b3_install.py
       - name: Cross-publish and inspect the Linux x64 archive
         env:
           RUNTIME_IDENTIFIER: linux-x64
@@ -2353,6 +2363,9 @@ jobs:
           rm -f out/linux/dafny/*.pdb
           mv out/linux/dafny/Dafny out/linux/dafny/dafny
           for f in LICENSE.txt NOTICES.txt REVIEW.md; do if [ -f "$f" ]; then cp "$f" out/linux/dafny/; fi; done
+          solver=$(sh .github/review/setup-z3.sh 5.1.0 ci-linux-z3 linux-x64)
+          sh .github/review/package-b3-worker.sh linux-x64 out/linux/dafny \
+            "${{ needs.build.outputs.revision }}" "$solver" out/dafny/dafny
           name=dafny-${{ needs.build.outputs.version }}-linux-x64.zip
           (cd out/linux && zip -Xqr "../../$name" dafny)
           python3 .github/review/check-distribution.py out/linux/dafny --archive "$name"
