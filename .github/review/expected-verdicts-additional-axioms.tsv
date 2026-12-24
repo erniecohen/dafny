@@ -1412,6 +1412,7 @@ git-issues/git-issue-762.dfy	4	0 verified, 8 errors	11,21,28,39,48,55,73,81
 git-issues/git-issue-779.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-783-b3-empty-binders.dfy	4	6 verified, 6 errors	19,21,23,25,39,43
 git-issues/git-issue-784.dfy	0	4 verified, 0 errors	
+git-issues/git-issue-788.dfy	4	10 verified, 10 errors	21,25,30,40,47,58,79,83,95,103
 git-issues/git-issue-816.dfy	4	1 verified, 3 errors	7,20,26
 git-issues/git-issue-817.dfy	0	7 verified, 0 errors	
 git-issues/git-issue-817a.dfy	0	5 verified, 0 errors	

@@ -2777,6 +2777,95 @@ public class B3LoweringTests {
       .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray();
   }
 
+  // Issue 788: a proven identity stays a function where a trigger needs it.
+
+  /// <summary>
+  /// As Dafny defines a recursive function <c>f(n) = if n == 0 then 0 else f(n - 1) + 1</c>: unrolled once per layer at
+  /// any argument, and without spending a layer at a literal one.
+  /// </summary>
+  private const string LiteralAxioms =
+    "type Layer; const Z: Layer; function S(ly: Layer): Layer;\n" +
+    "function {:identity} Lit(x: int): int { x }\n" +
+    "function f(ly: Layer, n: int): int;\n" +
+    "axiom (forall ly: Layer, n: int :: { f(S(ly), n) } n >= 0 ==> f(S(ly), n) == (if n == 0 then 0 else f(ly, n - 1) + 1));\n" +
+    "axiom (forall ly: Layer, n: int :: { f(S(ly), Lit(n)) } n >= 0 ==>\n" +
+    "  f(S(ly), Lit(n)) == (if n == 0 then 0 else f(S(ly), Lit(n - 1)) + 1));\n";
+
+  /// <summary>
+  /// A call at a literal is computed. A wrong value is not proved, nor false once the literal axiom is instantiated.
+  /// </summary>
+  [Theory]
+  [InlineData("assert f(S(Z), Lit(3)) == 3;", VerificationOutcome.Verified)]
+  [InlineData("assert f(S(Z), Lit(6)) == 6;", VerificationOutcome.Verified)]
+  [InlineData("assert f(S(Z), Lit(3)) == 2;", VerificationOutcome.Failed)]
+  [InlineData("assume f(S(Z), Lit(3)) == 3; assert false;", VerificationOutcome.Failed)]
+  public async Task ACallAtALiteralIsUnrolled(string body, VerificationOutcome expected) {
+    var program = $"{LiteralAxioms}procedure Q(); implementation Q() {{ {body} }}";
+    await Agree(program, expected);
+    Assert.Equal(expected, (await Verify(program, prune: true)).Outcome);
+    Assert.Equal(expected, (await Verify(program, prune: true, legacyAxiomSelection: true)).Outcome);
+  }
+
+  /// <summary>
+  /// The literal axiom's trigger does not match a call at another argument, though the program applies the identity
+  /// elsewhere. With the identity erased from the trigger it would, at every depth: the second assertion would hold.
+  /// </summary>
+  [Theory]
+  [InlineData("assert f(S(Z), x) >= 1 || f(Z, x - 1) < 0;", VerificationOutcome.Verified)]
+  [InlineData("assert f(S(Z), x) == f(S(Z), x - 3) + 3;", VerificationOutcome.Failed)]
+  public async Task ACallAtAnotherArgumentIsUnrolledOncePerLayer(string body, VerificationOutcome expected) {
+    var program = $"{LiteralAxioms}procedure Q(x: int); implementation Q(x: int) " +
+                  $"{{ assume x >= 20 && f(S(Z), Lit(2)) == 2; {body} }}";
+    await Agree(program, expected);
+    Assert.Equal(expected, (await Verify(program, prune: true)).Outcome);
+    Assert.Equal(expected, (await Verify(program, prune: true, legacyAxiomSelection: true)).Outcome);
+  }
+
+  /// <summary>
+  /// The literal occurs only in the definition of another function. The identity is generic, and at bool its instance
+  /// crosses the carrier. An axiom that moves one identity through another function needs both.
+  /// </summary>
+  [Theory]
+  [InlineData("function g(x: int): int; axiom (forall x: int :: { g(x) } g(x) == f(S(Z), Lit(4)));", "g(x) == 4", "g(x) == 5")]
+  [InlineData("function {:identity} Same<T>(x: T): T { x }\nfunction h(b: bool, n: int): int;\n" +
+              "axiom (forall b: bool, n: int :: { h(Same(b), Lit(n)) } h(Same(b), Lit(n)) == (if n <= 0 then 7 else h(Same(!b), Lit(n - 1))));",
+    "h(Same(true), Lit(3)) == 7", "h(Same(true), Lit(3)) == 8")]
+  [InlineData("type Box; function Bx(x: int): Box; function {:identity} Same(b: Box): Box { b }\nfunction k(b: Box): int;\n" +
+              "axiom (forall x: int :: { Bx(Lit(x)) } Bx(Lit(x)) == Same(Bx(x)));\naxiom (forall b: Box :: { k(Same(b)) } k(Same(b)) == 9);",
+    "k(Bx(Lit(1))) + k(Same(Bx(2))) == 18", "k(Bx(Lit(1))) + k(Same(Bx(2))) == 17")]
+  public async Task AnIdentityIsKeptWhereverATriggerNeedsIt(string declarations, string holds, string fails) {
+    var program = $"{LiteralAxioms}{declarations}\nprocedure Q(x: int); implementation Q(x: int) {{ ";
+    await Agree(program + $"assert {holds}; }}", VerificationOutcome.Verified);
+    await Agree(program + $"assert {fails}; }}", VerificationOutcome.Failed);
+    await Agree(program + $"assume {holds}; assert false; }}", VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// The identity is erased where no trigger in use needs it, and where the only one that does belongs to an axiom that
+  /// erasure makes a reflexive equation.
+  /// </summary>
+  [Fact]
+  public void AnIdentityNoTriggerNeedsIsErased() {
+    const string check = "procedure Q(x: int); implementation Q(x: int) {{ assert {0}; }}";
+    Assert.DoesNotContain("F.Lit", Lowered(LiteralAxioms + string.Format(check, "Lit(x) == x")));
+    Assert.DoesNotContain("F.Lit", Lowered("function {:identity} Lit(x: int): int { x }\nfunction b(x: int): int;\n" +
+      "axiom (forall x: int :: { b(Lit(x)) } b(Lit(x)) == Lit(b(x)));\n" + string.Format(check, "b(Lit(x)) == b(x)")));
+    var kept = Lowered(LiteralAxioms + string.Format(check, "f(S(Z), Lit(x)) == 0"));
+    Assert.Contains("check (F.f(F.S(C.Z()), F.Lit(V.x)) == 0)", kept);
+    Assert.Contains("pattern F.f(F.S(G.q0), F.Lit(G.q1))", kept);
+  }
+
+  /// <summary>Where an instance of the identity exceeds the bounds of specialization, it is erased, as before.</summary>
+  [Fact]
+  public async Task AnIdentityBeyondTheSpecializationBoundsIsErased() {
+    // One deeper than Symbols.MaxTypeDepth.
+    var deep = string.Concat(Enumerable.Repeat("[int]", 8)) + "int";
+    var program = "function {:identity} Lit<T>(x: T): T { x }\n" + $"function h(m: {deep}): int;\n" +
+                  $"axiom (forall m: {deep} :: {{ h(Lit(m)) }} h(Lit(m)) == 1);\n" +
+                  $"procedure Q(m: {deep}); implementation Q(m: {deep}) {{ assert h(Lit(m)) == h(m); }}";
+    await Agree(program, VerificationOutcome.Verified);
+  }
+
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {
     Assert.Equal(expected, await Native(text));

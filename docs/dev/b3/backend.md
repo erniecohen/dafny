@@ -156,6 +156,22 @@ its body is its argument, or an axiom states exactly `forall x :: f(x) == x`, as
 Dafny's prelude does for each of the three. That axiom is an assumption of the
 Boogie program anyway.
 
+An identity stays a function, with its definition, in an obligation where a trigger
+needs it ([issue 788](https://github.com/erniecohen/dafny/issues/788)). Dafny unrolls
+a call at literal arguments without spending fuel, by an axiom triggered on
+`f($LS(ly), Lit(n))`. With `Lit` erased, that axiom was out of use, so `Fib(3)` could
+not be computed. Kept with the trigger `f($LS(ly), n)`, it would match every call and
+unroll without bound. So B3 lowers the obligation with the identities erased and looks at
+each axiom that the declaration graph admits. If one of its triggers
+mentions an erased identity, and every other symbol of that trigger is in use, B3 lowers the
+obligation again with the trigger's identities kept as functions, everywhere in the program,
+as natively. It repeats this until no trigger needs another. An axiom that erasure makes a
+reflexive equation, as Dafny's that move `Lit` through `$Box`, needs nothing by itself. Where
+keeping an identity exceeds the bounds of specialization, the program of the previous
+round is used. An erased identity still counts as a root of the declaration graph, as
+natively. No axiom is added that the Boogie program does not have. An obligation whose
+identities no trigger needs gets the same program as before.
+
 `old(e)` reads each global variable in `e` in the old state: its value on entry to the
 implementation, or, in a callee's `ensures` at a call, its value before the call. Every
 other variable keeps its meaning inside `old`, as in Boogie ("State, old and calls").
@@ -1866,6 +1882,11 @@ selection or the option checks at a time. Each change must be killed by a failin
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. The pattern of each mutation must occur exactly once in its source file, which
 `.github/review/test_b3_backend_mutations.py` checks without a build.
+[Issue 788](https://github.com/erniecohen/dafny/issues/788) adds seven, each with its
+narrowest control: an identity never kept where a trigger needs it; the trigger of the literal
+axiom without `Lit`, which matches every call; the second round dropped; the previous round's
+program not used beyond the bounds of specialization; an erased identity not a root of the declaration
+graph; and an identity kept for a reflexive axiom, or for a trigger with other symbols out of use.
 [Issue 783](https://github.com/erniecohen/dafny/issues/783) adds five, each with its
 narrowest control: a quantifier over no variables emitted as a binder, for either kind and for
 `exists` alone, replaced by a constant, or its body lowered apart from the binding around it;

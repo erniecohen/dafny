@@ -276,10 +276,30 @@ public sealed class B3Lowering {
   /// </summary>
   public B3LoweredObligation Lower(int index, bool includeReturnPaths = true) {
     if (Unsupported != null) { return new B3LoweredObligation(null, Unsupported, []); }
-    var emitter = new Emitter(this, index, includeReturnPaths);
+    var (lowered, needed) = Lower(index, includeReturnPaths, identities);
+    // A proven identity whose application some trigger needs stays a function (issue 788). Keeping one can bring
+    // axioms into use that need another, so this repeats; each round keeps at least one more.
+    var erased = identities;
+    while (needed.Count != 0) {
+      erased = erased.Except(needed).ToHashSet();
+      (var next, needed) = Lower(index, includeReturnPaths, erased);
+      // An instance of the identity can exceed the bounds of specialization. The erased program is sound too.
+      if (next.Program == null) { break; }
+      lowered = next;
+    }
+    return lowered;
+  }
+
+  /// <summary>
+  /// The program with the calls of <paramref name="erased"/>, all proven identities, replaced by their arguments,
+  /// and which of them a trigger needs as functions (<see cref="Symbols.NeededIdentities"/>).
+  /// </summary>
+  private (B3LoweredObligation Lowered, IReadOnlySet<Function> Needed) Lower(int index, bool includeReturnPaths,
+    HashSet<Function> erased) {
+    var emitter = new Emitter(this, index, includeReturnPaths, erased);
     emitter.Procedure();
     if (emitter.TargetUnsupported != null) {
-      return new B3LoweredObligation(null, emitter.TargetUnsupported, emitter.Symbols.Losses);
+      return (new B3LoweredObligation(null, emitter.TargetUnsupported, emitter.Symbols.Losses), new HashSet<Function>());
     }
     if (!emitter.TargetEmitted) {
       throw new InvalidOperationException($"Obligation {index} was not emitted");
@@ -292,22 +312,23 @@ public sealed class B3Lowering {
     // Compute the ceiling before lowering any axioms. B3's own relevance fixpoint must not
     // introduce symbols that open paths the native pruner did not have.
     var reachable = restrictAxioms
-      ? available ?? axiomDependencies!.Reachable(emitter.Symbols.Used, B3Availability.AllRevealed)
+      ? available ?? axiomDependencies!.Reachable(emitter.Symbols.Mentioned, B3Availability.AllRevealed)
       : null;
     var included = emitter.Symbols.IncludeAxioms(axioms, axiomDependencies, available, reachable);
     // Specialization that does not reach a fixpoint within the bounds is never truncated.
     if (emitter.Symbols.Overflow is { } overflow) {
-      return new B3LoweredObligation(null, overflow, emitter.Symbols.Losses);
+      return (new B3LoweredObligation(null, overflow, emitter.Symbols.Losses), new HashSet<Function>());
     }
+    var needed = emitter.Symbols.NeededIdentities(axioms.Where(axiom => reachable?.Contains(axiom) != false));
     foreach (var declaration in emitter.Symbols.TypeDeclarations) { text.AppendLine(declaration); }
     foreach (var declaration in emitter.Symbols.Declarations) { text.AppendLine(declaration); }
     foreach (var axiom in included) { text.AppendLine(axiom); }
     text.AppendLine($"procedure {UnitName}() {{");
     text.Append(emitter.Body);
     text.AppendLine("}");
-    return new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses) {
+    return (new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses) {
       ReturnPaths = emitter.TracksReturnPaths ? implicitReturns : []
-    };
+    }, needed);
   }
 
   private sealed class UnsupportedException(string reason) : Exception(reason);
@@ -350,7 +371,50 @@ public sealed class B3Lowering {
   /// and the axioms that are relevant to them.
   /// </summary>
   internal sealed class Symbols(IReadOnlySet<Function> identities, B3LambdaTemplates? lambdaTemplates) {
+    /// <summary>The proven identities whose calls are lowered to their arguments.</summary>
     public IReadOnlySet<Function> Identities => identities;
+
+    /// <summary>Those of them that the program lowered so far applies.</summary>
+    private readonly HashSet<Declaration> erased = [];
+    public void Erase(Function identity) => erased.Add(identity);
+
+    /// <summary>The symbols in use, and the identities whose calls were erased: the native pruner's roots.</summary>
+    public IReadOnlySet<Declaration> Mentioned => used.Concat(erased).ToHashSet();
+
+    /// <summary>
+    /// The erased identities that the triggers of <paramref name="candidates"/> need: those of each trigger whose
+    /// other symbols are in use. Such a trigger matches only where the program applies the identity, as Dafny's axiom
+    /// that unrolls a function at literal arguments, <c>{ f($LS(ly), Lit(n)) }</c>, does only at a literal
+    /// (issue 788). Erased, the axiom is out of use, or its trigger matches every application of <c>f</c>. An axiom
+    /// that erasure makes a reflexive equation, as Dafny's that move <c>Lit</c> through <c>$Box</c>, needs nothing.
+    /// </summary>
+    public IReadOnlySet<Function> NeededIdentities(IEnumerable<Axiom> candidates) {
+      if (erased.Count == 0) { return new HashSet<Function>(); }
+      return candidates.Where(axiom => B3Attributes.Rejection(axiom.Attributes) == null && !ErasesToReflexivity(axiom.Expr))
+        .SelectMany(axiom => SymbolCollector.Triggers(axiom.Expr))
+        .Where(trigger => trigger.Overlaps(erased) && trigger.All(symbol => used.Contains(symbol) || erased.Contains(symbol)))
+        .SelectMany(trigger => trigger.Where(erased.Contains)).OfType<Function>()
+        .Where(identities.Contains).ToHashSet(); // so each round of Lower erases fewer identities, and the last ends
+    }
+
+    private bool ErasesToReflexivity(Expr expr) => expr switch {
+      ForallExpr forall => ErasesToReflexivity(forall.Body),
+      NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.Eq } } equality =>
+        SameErased(equality.Args[0], equality.Args[1]),
+      _ => false
+    };
+
+    private bool SameErased(Expr left, Expr right) => (Erased(left), Erased(right)) switch {
+      (IdentifierExpr first, IdentifierExpr second) => first.Decl == second.Decl,
+      (NAryExpr { Fun: FunctionCall first } a, NAryExpr { Fun: FunctionCall second } b) =>
+        first.Func == second.Func && a.Args.Zip(b.Args).All(pair => SameErased(pair.First, pair.Second)),
+      _ => false
+    };
+
+    private Expr Erased(Expr expr) =>
+      Bare(expr) is NAryExpr { Fun: FunctionCall { Func: { } function } } call && identities.Contains(function)
+        ? Erased(call.Args[0]) : Bare(expr)!;
+
     public B3LambdaTemplates? LambdaTemplates => lambdaTemplates;
     private readonly Dictionary<LambdaExpr, Dictionary<string, string>> lifted = new(ReferenceEqualityComparer.Instance);
     private int lambdas;
@@ -1374,6 +1438,7 @@ public sealed class B3Lowering {
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
           // The program defines the function as the identity (see ProvenIdentities), so a call is its
           // argument; the defining axiom is an assumption of the Boogie program in any case.
+          symbols.Erase(function);
           return args[0];
         case FunctionCall { Func: { } function }:
           var typeArguments = function.TypeParameters
@@ -1674,8 +1739,9 @@ public sealed class B3Lowering {
   /// One traversal of the implementation. With a negative target it only collects the obligations; with
   /// target k it emits the body of the program that checks obligation k. Both use the same order.
   /// </summary>
-  private sealed class Emitter(B3Lowering owner, int target, bool includeReturnPaths = true) {
-    public readonly Symbols Symbols = new(owner.identities, owner.lambdaTemplates);
+  private sealed class Emitter(B3Lowering owner, int target, bool includeReturnPaths = true,
+    IReadOnlySet<Function>? erased = null) {
+    public readonly Symbols Symbols = new(erased ?? owner.identities, owner.lambdaTemplates);
     public readonly List<B3Obligation> Collected = [];
     public readonly List<B3Availability> Masks = [];
 

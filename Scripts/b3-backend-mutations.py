@@ -1006,6 +1006,29 @@ ISSUE747_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE747_MUTATIONS]
 ISSUE747_CONTROLS = {name: control for name, _, _, _, control in ISSUE747_MUTATIONS}
 
+# Issue 788: a proven identity stays a function where a trigger needs it. Each mutant has its narrowest control.
+ISSUE788_MUTATIONS = [
+  ('literal-never-kept', L, 'while (needed.Count != 0) {', 'while (false) {', 'ACallAtALiteralIsUnrolled'),
+  # The smaller design: the literal axiom is used, and its trigger matches every call.
+  ('literal-erased-from-trigger', L, '      lowered = next;\n',
+   '      lowered = next with { Program = next.Program.Replace("F.Lit(G.q1)", "G.q1") };\n',
+   'ACallAtAnotherArgumentIsUnrolledOncePerLayer'),
+  ('literal-one-round', L, '(var next, needed) = Lower(index, includeReturnPaths, erased);',
+   '(var next, _) = Lower(index, includeReturnPaths, erased);\n      needed = new HashSet<Function>();',
+   'AnIdentityIsKeptWhereverATriggerNeedsIt'),
+  ('literal-overflow-not-erased', L, '      if (next.Program == null) { break; }\n', '',
+   'AnIdentityBeyondTheSpecializationBoundsIsErased'),
+  ('literal-not-a-root', L, 'Reachable(emitter.Symbols.Mentioned, B3Availability.AllRevealed)',
+   'Reachable(emitter.Symbols.Used, B3Availability.AllRevealed)', 'ACallAtALiteralIsUnrolled'),
+  ('literal-reflexive-axiom-needs-it', L, ' && !ErasesToReflexivity(axiom.Expr))', ')', 'AnIdentityNoTriggerNeedsIsErased'),
+  ('literal-needed-by-any-trigger', L,
+   'trigger.Overlaps(erased) && trigger.All(symbol => used.Contains(symbol) || erased.Contains(symbol))',
+   'trigger.Overlaps(erased)', 'AnIdentityNoTriggerNeedsIsErased'),
+]
+M += [mutation[:4] for mutation in ISSUE788_MUTATIONS]
+ISSUE788_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
+                     for name, _, _, _, control in ISSUE788_MUTATIONS}
+
 # Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
 # worker's B3 rejects says why on one line. Each mutant has its narrowest control.
 RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
@@ -1196,6 +1219,8 @@ def main():
       suites = [ISSUE783_CONTROLS[name]]
     if name in ISSUE747_CONTROLS:
       suites = [ISSUE747_CONTROLS[name]]
+    if name in ISSUE788_CONTROLS:
+      suites = [ISSUE788_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1219,6 +1244,7 @@ def main():
       driver_only |= name in DEADLINE_CONTROLS and relative == B
       driver_only |= name in ISSUE741_CONTROLS and relative == L
       driver_only |= name in ISSUE783_CONTROLS
+      driver_only |= name in ISSUE788_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L
