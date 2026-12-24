@@ -59,8 +59,8 @@ public static class B3Dependencies {
   // dependencies its run builds join them, and no dependency build writes a log of its own, which would collide with
   // the invocation's: a log file is created exactly once. Each dependency build of such a run, at any depth and with
   // either backend, shares the invocation's list.
-  private static readonly ConditionalWeakTable<DafnyOptions, List<VerificationWorkItemResult>> InvocationLogs = new();
-  private static readonly ConditionalWeakTable<DafnyOptions, List<VerificationWorkItemResult>> DependencyLogs = new();
+  private static readonly ConditionalWeakTable<DafnyOptions, List<B3VerificationLogger.Row>> InvocationLogs = new();
+  private static readonly ConditionalWeakTable<DafnyOptions, List<B3VerificationLogger.Row>> DependencyLogs = new();
 
   /// <summary>Makes a dependency's build part of the logs of the invocation that builds it, if those are B3 logs.</summary>
   public static void ShareLogs(DafnyOptions options, DafnyOptions dependencyOptions) {
@@ -72,14 +72,14 @@ public static class B3Dependencies {
   }
 
   /// <summary>
-  /// For the build of a dependency whose results join the invocation's B3 logs: the list to add its B3 results to.
+  /// For the build of a dependency whose results join the invocation's B3 logs: the list to add its rows to.
   /// Such a build writes no log. Null for an invocation, or a dependency of a native invocation, which write their own.
   /// </summary>
-  public static List<VerificationWorkItemResult>? SharedLog(DafnyOptions options) =>
+  internal static List<B3VerificationLogger.Row>? SharedLog(DafnyOptions options) =>
     DependencyLogs.TryGetValue(options, out var log) ? log : null;
 
-  /// <summary>The B3 results of the dependencies that an invocation's run built, for its logs.</summary>
-  public static IReadOnlyList<VerificationWorkItemResult> DependencyResults(DafnyOptions options) {
+  /// <summary>The log rows of the dependencies that an invocation's run built.</summary>
+  internal static IReadOnlyList<B3VerificationLogger.Row> DependencyResults(DafnyOptions options) {
     if (!InvocationLogs.TryGetValue(options, out var log)) {
       return [];
     }
