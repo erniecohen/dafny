@@ -1,6 +1,6 @@
-// RUN: %exits-with 4 %verify --cores 2 --standard-libraries:false --solver-path "%review-z3" "%s" > "%t"
+// RUN: %exits-with 4 %verify --solver-path "%review-z3" "%s" > "%t"
 // RUN: %diff "%s.expect" "%t"
-// RUN: %exits-with 4 %verify --cores 2 --standard-libraries:false --solver-path "%review-z3" --verification-backend b3 --b3-worker "%binaryDir/DafnyB3.Worker.dll" "%s" > "%t"
+// RUN: %exits-with 4 %verify --solver-path "%review-z3" --verification-backend b3 --b3-worker "%binaryDir/DafnyB3.Worker.dll" "%s" > "%t"
 // RUN: %diff "%s.expect" "%t"
 
 // https://github.com/erniecohen/dafny/issues/796: an attribute with a literal argument, such as {:weight 3}, on a
