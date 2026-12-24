@@ -79,9 +79,25 @@ in the shared admission lock directory. Its JSON object contains `pid`,
 when admitted or when it gives up.
 
 Before taking a CI slot, admission checks these announcements under the budget
-mutex. Any live, unexpired client pauses new CI admission; existing jobs keep
-running. The wait reason logs its PID, declared MiB and elapsed waiting seconds.
-Waiting releases the mutex, takes no slot, and retries at `slot-poll-s`.
+mutex. A live, unexpired client that could start once the running jobs end
+pauses new CI admission; existing jobs keep running. The wait reason logs its
+PID, declared MiB and elapsed waiting seconds. Waiting releases the mutex, takes
+no slot, and retries at `slot-poll-s`.
+
+A client could start once the running jobs end if its `expected_mb` (or, without
+one, its `declared_mb`) is at most
+
+```
+min(physical_mb, available_mb + sum(current_tree_rss_mb_j)) - reserve_mb
+```
+
+over the jobs that hold a slot or the agent reserve, with the terms of "Peak
+selection and headroom". A job whose memory cannot be measured counts with its
+expected peak. A client above that limit cannot start however long CI waits, so
+it does not hold CI back, and each keeper logs that once. Admitting a CI job
+leaves the limit about the same, since the job gives back what it takes. The
+limit is computed anew at every attempt. If free or physical memory is unknown,
+or a holder is unaccounted, every live client pauses CI.
 
 The optional `heavy-wait-max-s` input reads repository variable
 `SELF_HOSTED_JOB_HEAVY_WAIT_MAX_S`. An omitted or blank input defaults to 14400
@@ -110,7 +126,8 @@ it is admitted.
   `ci-waiting.<pid>.json` in the lock directory: `pid`, `process_started` (its
   start time as `ps` prints it in the C locale and UTC), `project`, `kind`,
   `declared_mb`, `expected_mb`, `waiting_since` (the first refusal),
-  `priority_since` (its latest claim, or null) and `fits`. It is removed on
+  `priority_since` (its latest claim, or null), `priority_until` (when that claim
+  ends, or null) and `fits`. It is removed on
   admission, exit, SIGTERM and SIGINT; the next job to attempt admission removes
   the record of a keeper that was killed.
 - **Claim.** A job is aged `aged-wait-s` after `waiting_since`. Under the budget
@@ -120,7 +137,9 @@ it is admitted.
 - **Yield.** While a claim is in force every other CI job is refused with the
   reason `aged-waiter`, before it estimates its peak or takes a lock. It retries
   at `slot-poll-s`. Running jobs are not affected.
-- **Bound.** A claim ends on admission, on exit, or after `aged-priority-max-s`.
+- **Bound.** A claim ends on admission, on exit, or after the claimant's
+  `aged-priority-max-s`, at the `priority_until` of its record. Readers go by that
+  time, and by their own setting only for a record without it.
   In the last case the job ages afresh from that moment, behind other aged jobs,
   and while it remains nobody claims for `aged-wait-s`, so other jobs run between
   windows. A job that ends during its claim leaves no such interval.

@@ -348,10 +348,14 @@ def pid_alive(pid):
         return True
 
 
-def waiting_local_clients(directory, maximum, now=None):
-    """Read waiting announcements without modifying files owned by another client."""
+def waiting_local_clients(directory, maximum, attainable, now=None):
+    """Read waiting announcements without modifying files owned by another client.
+
+    attainable() is the largest expected peak that could start once the running jobs end, or None
+    if that is unknown. Only a client within it holds CI back: waiting for another frees nothing.
+    """
     now = time.time() if now is None else now
-    reason, expired = None, []
+    reason, ignored, limit = None, [], None
     for path in sorted(directory.glob('heavy-waiting.*.json')):
         if not re.fullmatch(r'heavy-waiting\.[0-9]+\.json', path.name):
             continue
@@ -361,6 +365,7 @@ def waiting_local_clients(directory, maximum, now=None):
                 continue
             pid = positive_integer(data.get('pid'), 'pid')
             amount = positive_integer(data.get('declared_mb'), 'declared_mb')
+            expected = positive_number(data.get('expected_mb', amount), 'expected_mb')
             since = positive_number(data.get('waiting_since'), 'waiting_since')
             if since > now or not pid_alive(pid):
                 continue
@@ -368,11 +373,16 @@ def waiting_local_clients(directory, maximum, now=None):
             continue
         waited = now - since
         if waited >= maximum:
-            expired.append(f'Ignoring expired local admission client: pid={pid} declared_mb={amount} '
+            ignored.append(f'Ignoring expired local admission client: pid={pid} declared_mb={amount} '
                            f'waiting_since={since} max_wait_s={maximum}')
         elif reason is None:
-            reason = f'local-client: pid={pid} declared_mb={amount} waited_s={waited:.1f}'
-    return reason, expired
+            limit = limit or (attainable(),)  # Probed once, and only for a live client.
+            if limit[0] is None or expected <= limit[0]:
+                reason = f'local-client: pid={pid} declared_mb={amount} waited_s={waited:.1f}'
+            else:
+                ignored.append(f'Not waiting for local admission client: pid={pid} expected_mb={expected} '
+                               f'waiting_since={since} cannot start even after the running jobs end')
+    return reason, ignored
 
 
 def started(pid, timeout):
@@ -399,6 +409,9 @@ def waiting_ci_jobs(directory, own_pid, now, sweep=False):
             positive_number(data.get('expected_mb'), 'expected_mb')
             waiting = positive_number(data.get('waiting_since'), 'waiting_since')
             priority = data.get('priority_since')
+            until = data.get('priority_until')  # Absent from records of older versions.
+            if until is not None and (priority is None or positive_number(until, 'priority_until') <= priority):
+                continue
             if ((priority is not None and not waiting <= priority <= now)
                     or type(data.get('fits')) is not bool or not isinstance(data.get('process_started'), str)):
                 continue
@@ -412,7 +425,8 @@ def ages_from(record, policy):
     """A job ages from its first refusal, and afresh from the end of its last priority window."""
     if record['priority_since'] is None:
         return record['waiting_since']
-    return record['priority_since'] + aged_priority_max_s(policy)
+    # The claimant's own bound, so that every reader ends the window at the same moment.
+    return record.get('priority_until') or record['priority_since'] + aged_priority_max_s(policy)
 
 
 def phase(record, policy, now):
@@ -467,7 +481,7 @@ class Waiter:
         self.total_mb = self.total_mb or physical_mb(timeout)
         # Even an idle host cannot offer more than its physical memory.
         fits = self.total_mb is not None and self.total_mb - expected_mb >= reserve_mb(policy, now)
-        self.record = dict(self.record or {'waiting_since': self.since, 'priority_since': None},
+        self.record = dict(self.record or {'waiting_since': self.since, 'priority_since': None, 'priority_until': None},
                            pid=self.pid, process_started=self.process_started, project=project,
                            kind=kind or 'unknown', declared_mb=amount, expected_mb=expected_mb, fits=fits)
         self.save(directory)
@@ -505,7 +519,7 @@ class Waiter:
                  or (state == 'aged' and record['fits'] and order(record) < order(self.record)))
                     and self.same_process(record, policy)):
                 return
-        self.record = dict(self.record, priority_since=now)
+        self.record = dict(self.record, priority_since=now, priority_until=now + aged_priority_max_s(policy))
         self.save(directory)
         print(f'Admission priority claimed: waited_s={now - self.record["waiting_since"]:.0f} '
               f'max_s={aged_priority_max_s(policy)}', flush=True)
@@ -522,10 +536,11 @@ class Waiter:
         return min(delay, max(policy['slot_poll_s'], until_aged))
 
 
-def pool_usage(directory, candidate, timeout):
-    total, outstanding, unaccounted = 0, 0, []
+def pool_holders(directory, candidate, timeout):
+    """Per running job its declared and expected MB and its RSS (None if unknown), then unaccounted holders."""
+    holders, unaccounted = [], []
     for path in sorted(directory.iterdir()):
-        if path == Path(candidate) or not (re.fullmatch(r'active\.lock\.[0-9]+', path.name)
+        if (candidate and path == Path(candidate)) or not (re.fullmatch(r'active\.lock\.[0-9]+', path.name)
                                           or path.name == 'agent-reserve.lock'):
             continue
         reserve = path.name == 'agent-reserve.lock'
@@ -561,20 +576,40 @@ def pool_usage(directory, candidate, timeout):
         except (OSError, ValueError, TypeError, OverflowError):
             unaccounted.append(str(path))
             continue
-        total += amount
         expected = positive_number(data.get('expected_mb', amount), 'expected_mb')
-        # Growth uses exactly the expected peak checked for this job at admission.
-        # Registered declarations continue to count separately against the budget;
-        # older sidecars without expected_mb use their declaration consistently.
-        peak = expected
         # pid remains the flock holder for shared protocol readers. Only a live,
         # explicit owner_pid may earn RSS credit. Missing, invalid or dead owners
         # reserve the full expected peak rather than measuring the keeper tree.
         owner = data.get('owner_pid')
         actual = (process_tree_mb(owner, timeout)
                   if type(owner) is int and owner > 0 and pid_alive(owner) else None)
-        outstanding += peak if actual is None else max(0, peak - actual)
+        holders.append((amount, expected, actual))
+    return holders, unaccounted
+
+
+def pool_usage(directory, candidate, timeout):
+    holders, unaccounted = pool_holders(directory, candidate, timeout)
+    total = sum(amount for amount, _, _ in holders)
+    # Growth uses exactly the expected peak checked for this job at admission.
+    # Registered declarations continue to count separately against the budget;
+    # older sidecars without expected_mb use their declaration consistently.
+    outstanding = sum(peak if actual is None else max(0, peak - actual) for _, peak, actual in holders)
     return total, outstanding, unaccounted
+
+
+def attainable_mb(directory, policy):
+    """The largest expected peak that could start once the running jobs end, or None if unknown.
+
+    Admitting a CI job does not change it: what the job takes, it gives back when it ends.
+    """
+    timeout = policy['probe_timeout_s']
+    free, total = free_percent(timeout), physical_mb(timeout)
+    holders, unaccounted = pool_holders(directory, None, timeout)
+    if free is None or total is None or unaccounted:
+        return None
+    # A job that cannot be measured may hold as much as its expected peak.
+    freed = sum(peak if actual is None else actual for _, peak, actual in holders)
+    return min(total, free * total / 100 + freed) - reserve_mb(policy)
 
 
 def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=print, *, owner_pid,
@@ -622,9 +657,9 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         # Before the local clients: they withdraw their announcements while a claim is in force, so
         # an aged job that waited for a moment without any could wait for ever.
         place.claim(base.parent, policy)
-        waiting, expired = waiting_local_clients(base.parent,
-            policy.get('heavy_wait_max_s', DEFAULT_HEAVY_WAIT_MAX_S))
-        for message in expired:
+        waiting, passed_over = waiting_local_clients(base.parent,
+            policy.get('heavy_wait_max_s', DEFAULT_HEAVY_WAIT_MAX_S), lambda: attainable_mb(base.parent, policy))
+        for message in passed_over:
             report_ignored(message, flush=True)
         if waiting:
             return refuse(waiting)
