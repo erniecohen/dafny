@@ -894,7 +894,7 @@ jobs:
           esac
           test "$(cat default-comparison/candidate-source.txt)" = "$expected_candidate"
           echo "$COMPARISON_MODE" > default-comparison/comparison-mode.txt
-          git fetch --no-tags --refmap= --depth=1 origin b85e4b6f3af7eedd39bf355394a3f50c1b348646
+          sh .github/review/shallow-fetch.sh b85e4b6f3af7eedd39bf355394a3f50c1b348646
           for variant in baseline candidate; do
             source="$PWD/comparison-$variant"
             output="$PWD/default-comparison/build-$variant"
@@ -1359,7 +1359,7 @@ jobs:
         if: matrix.node == '22'
         timeout-minutes: 360
         run: |
-          git fetch --no-tags --refmap= --depth=1 origin 428e348b0b125cb67505f03a0026b3f497f98e48
+          sh .github/review/shallow-fetch.sh 428e348b0b125cb67505f03a0026b3f497f98e48
           git show 428e348b0b125cb67505f03a0026b3f497f98e48:Source/DafnyRuntime/DafnyRuntimeJs/DafnyRuntime.js > before.js
           if node .github/review/246-js-bitwise.cjs before.js > before-control.txt 2>&1; then
             echo "The original runtime unexpectedly passed the regression"
@@ -2154,7 +2154,7 @@ jobs:
         if: needs.milestone-scope.outputs.integer_bitwise == 'true'
         timeout-minutes: 30
         run: |
-          git fetch --no-tags --refmap= --depth=2 origin 25203d9115f8f104b325c8a058bf41051bdbbe69
+          sh .github/review/shallow-fetch.sh 25203d9115f8f104b325c8a058bf41051bdbbe69 2
           python3 .github/review/issue193-identity.py reference-results/identity
       - name: Pinned solver
         timeout-minutes: 30
