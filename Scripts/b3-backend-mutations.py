@@ -254,8 +254,8 @@ M = [
   ('rejected-implementation-kept', L, '        is { } rejected) {\n      Unsupported = $"the implementation carries {rejected}";', '        is { } rejected && false) {\n      Unsupported = $"the implementation carries {rejected}";'),
   ('rejected-quantifier-lowered', L, 'if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(quantifier.Attributes) is { } rejected && false) {'),
   ('rejected-variable-modeled', L, '&& B3Attributes.Rejection(variable.Attributes) == null) {', ') {'),
-  ('multi-trigger-split', L, 'if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }',
-   'if (terms.All(t => t != null)) { patterns.Append(string.Concat(terms.Select(t => $" pattern {t}"))); }'),
+  ('multi-trigger-split', L, '{ patterns.Append($" pattern {string.Join(", ", terms)}"); }',
+   '{ patterns.Append(string.Concat(terms.Select(t => $" pattern {t}"))); }'),
   ('let-right-side-bare', L, '$"(val {b.Name}: {b.Sort} := ({b.Rhs}) {acc})"', '$"(val {b.Name}: {b.Sort} := {b.Rhs} {acc})"'),
   ('lost-assumption-unrecorded', L, '          Symbols.Lose("an assumption", conjunct.tok, why ?? "an expression outside the fragment");\n', ''),
   # M3: raw maps with only the read-over-write axioms.
@@ -983,19 +983,56 @@ ISSUE783_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE783_MUTATIONS]
 ISSUE783_CONTROLS = {name: control for name, _, _, _, control in ISSUE783_MUTATIONS}
 
+# Issue 789: calls of inline functions are expanded, in triggers too, within bounds.
+INLINE = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + name) for name in [
+  'InlineFunctionsAreExpandedInTriggers', 'InlineFunctionsAreExpandedWithoutCapture', 'IllegalExpandedPatternsAreDropped',
+  'ExpandedPatternsAreThoseOfBoogie', 'ExpandedCallsSelectAxioms', 'ExpandedCallsSelectTypeInstances',
+  'InlineExpansionIsBounded', 'InlineCyclesStayCalls']}
+ISSUE789_MUTATIONS = [
+  ('inline-never', L, 'if (function.Body == null) { return null; }', 'if (function != null) { return null; }',
+   INLINE['InlineFunctionsAreExpandedInTriggers']),
+  ('inline-kept-in-triggers', L, '!IsIdentity(inlined, nary) ? symbols.Inline(inlined) : null',
+   '!IsIdentity(inlined, nary) && PatternTerm == null ? symbols.Inline(inlined) : null',
+   INLINE['InlineFunctionsAreExpandedInTriggers']),
+  ('inline-formals-swapped', L, 'formals[function.InParams[i]] = cast;',
+   'formals[function.InParams[args.Count - 1 - i]] = cast;', INLINE['InlineFunctionsAreExpandedWithoutCapture']),
+  ('inline-comparison-kept', L, 'if (op is "==" or "<==>" or "!=" && ReferenceEquals(nary, PatternTerm)) {', 'if (false) {',
+   INLINE['ExpandedPatternsAreThoseOfBoogie']),
+  ('inline-comparison-stripped-everywhere', L, 'if (op is "==" or "<==>" or "!=" && ReferenceEquals(nary, PatternTerm)) {',
+   'if (op is "==" or "<==>" or "!=") {', INLINE['InlineFunctionsAreExpandedWithoutCapture']),
+  ('inline-pattern-operators-unchecked', L, 'NotInPatterns.Any(part => term.Contains(part, StringComparison.Ordinal))',
+   'false', INLINE['IllegalExpandedPatternsAreDropped']),
+  ('inline-pattern-lone-variable', L, "terms.All(term => term.Contains('(') &&", 'terms.All(term =>',
+   INLINE['IllegalExpandedPatternsAreDropped']),
+  ('inline-pattern-misses-variable', L, 'bound.All(name => terms.Any(term => Mentions(term, name)));', 'true;',
+   INLINE['IllegalExpandedPatternsAreDropped']),
+  ('inline-use-unrecorded', L, 'used.Add(function);\n      RegisterInstance(instance, typeArguments);',
+   'RegisterInstance(instance, typeArguments);', INLINE['ExpandedCallsSelectAxioms']),
+  ('inline-instance-unrecorded', L, '      RegisterInstance(instance, typeArguments);\n', '',
+   INLINE['ExpandedCallsSelectTypeInstances']),
+  ('inline-body-unbounded', L, 'if (nodes > MaxInlinedNodes || ', 'if (', INLINE['InlineExpansionIsBounded']),
+  ('inline-arguments-unbounded', L,
+   'if (args.Select((arg, i) => inline.Uses[i] * arg!.Length).Sum() > MaxInlinedChars) { return null; }', '',
+   INLINE['InlineExpansionIsBounded']),
+  ('inline-cycle-expanded', L, ' && !ReachesItself(function) ? Measure(function) : null;', ' ? Measure(function) : null;',
+   INLINE['InlineCyclesStayCalls']),
+]
+M += [mutation[:4] for mutation in ISSUE789_MUTATIONS]
+ISSUE789_CONTROLS = {name: control for name, _, _, _, control in ISSUE789_MUTATIONS}
+
 # Issue 747: a variable that stands for a quantifier keeps every right-hand side that reads it unbound, what is
 # substituted is bounded, and a halt of the snapshot is named. Each mutant has its narrowest control.
 SUBSTITUTION = ('Source/DafnyDriver.Test', 'B3LoweringTests.ASubstitutedRightHandSideIsBounded')
 ISSUE747_MUTATIONS = [
   ('binding-substituted-quantifier-unflagged', L,
-   "if (sink != null && value != null && value.StartsWith('(')) { sink.Binder = true; }", '', BINDINGS),
+   "if (sink != null && value != null && ContainsQuantifier(value)) { sink.Binder = true; }", '', BINDINGS),
   ('binding-captured-quantifier-unflagged', L, '?? Read(capture) : Read(capture);',
    '?? environment.GetValueOrDefault(capture) : environment.GetValueOrDefault(capture);',
    ('Source/DafnyDriver.Test', 'B3LoweringTests.ACapturedQuantifierIsNotBoundUnderFreeVariableLifting')),
-  ('binding-quantifier-in-pattern', L, 'return value == null || quantified ? null : patternLowering.Close(target, value);',
-   'return value == null ? null : patternLowering.Close(target, value);',
+  ('binding-quantifier-in-pattern', L, 'return value == null || target.Binder ? null : Close(target, value);',
+   'return value == null ? null : Close(target, value);',
    ('Source/DafnyDriver.Test', 'B3LoweringTests.ATriggerThatReadsASubstitutedQuantifierIsDropped')),
-  ('binding-substitution-unbounded', L, 'return binder && value?.Length > LetSink.MaxSubstitutedChars', 'return false',
+  ('binding-substitution-unbounded', L, 'return substituted && binder && value?.Length > LetSink.MaxSubstitutedChars', 'return false',
    SUBSTITUTION),
   ('halt-unnamed', 'Source/DafnyB3.Worker/B3Runner.cs',
    '$"B3 runtime failed in {error.TargetSite?.Name ?? "VerifyUnit"} ({error.GetType().Name})"', '"B3 halted"',
@@ -1217,6 +1254,8 @@ def main():
       suites = [ISSUE741_CONTROLS[name]]
     if name in ISSUE783_CONTROLS:
       suites = [ISSUE783_CONTROLS[name]]
+    if name in ISSUE789_CONTROLS:
+      suites = [ISSUE789_CONTROLS[name]]
     if name in ISSUE747_CONTROLS:
       suites = [ISSUE747_CONTROLS[name]]
     if name in ISSUE788_CONTROLS:
@@ -1245,6 +1284,7 @@ def main():
       driver_only |= name in ISSUE741_CONTROLS and relative == L
       driver_only |= name in ISSUE783_CONTROLS
       driver_only |= name in ISSUE788_CONTROLS
+      driver_only |= name in ISSUE789_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L

@@ -2866,6 +2866,193 @@ public class B3LoweringTests {
     await Agree(program, VerificationOutcome.Verified);
   }
 
+  // Issue 789 (https://github.com/erniecohen/dafny/issues/789): calls of inline functions are expanded, as natively.
+
+  /// <summary>A fact triggered by an inline read of one map, used at a read of a map stored to since.</summary>
+  private static string InlineRead(string goal) => """
+    type Heap = [int]int;
+    function {:inline} read(h: Heap, i: int): int { h[i] }
+    function {:inline} write(h: Heap, i: int, v: int): Heap { h[i := v] }
+    procedure Q(); implementation Q() {
+      var h: Heap;
+      havoc h;
+      assume (forall i: int :: { read(h, i) } read(h, i) == i + 10);
+      h := write(h, 7, 1);
+      assert GOAL;
+    }
+    """.Replace("GOAL", goal);
+
+  [Theory]
+  [InlineData("read(h, 3) == 13", VerificationOutcome.Verified)]
+  [InlineData("read(h, 7) == 1", VerificationOutcome.Verified)]
+  [InlineData("read(h, 3) == 14", VerificationOutcome.Failed)]
+  [InlineData("read(h, 3) == 13 && false", VerificationOutcome.Failed)]
+  public Task InlineFunctionsAreExpandedInTriggers(string goal, VerificationOutcome expected) =>
+    Agree(InlineRead(goal), expected);
+
+  private const string InlineDeclarations = """
+    function f(int): int;
+    function g(int): bool;
+    function {:inline} above(y: int): bool { (forall x: int :: { f(x) } f(x) > y) }
+    function {:inline} first(x: int, y: int): int { f(x) }
+    function {:inline} swapped(y: int, x: int): int { first(x, y) - first(y, x) }
+    function {:inline} both(x: int): bool { f(x) > 0 && g(x) }
+    function {:inline} choice(x: int): int { if g(x) then f(x) else 0 }
+    function {:inline} zero(x: int): bool { f(x) == 0 }
+    function {:inline} nonzero(x: int): bool { 0 != f(x) }
+    function {:inline} holds(x: int): bool { g(x) <==> true }
+    function {:inline} positive(x: int): bool { f(x) > 0 }
+    function {:inline} self(x: int): int { x }
+    function {:inline} pick<T>(m: [int]T, i: int): T { m[i] }
+    function {:inline} let2(x: int): int { (var y := x + 1; f(y) + y) }
+
+    """;
+
+  private static string InlineProgram(string assumption, string goal) => InlineDeclarations +
+    $"procedure Q(m: [int]bool, n: [int]int); implementation Q(m: [int]bool, n: [int]int) {{ assume {assumption}; assert {goal}; }}";
+
+  /// <summary>
+  /// The body's own binders do not capture the arguments, nor the formals each other; expanded calls nest, at the
+  /// types of each instance; and a body whose top is a comparison is a pattern, as natively.
+  /// </summary>
+  [Theory]
+  [InlineData("(forall x: int :: { g(x) } g(x) ==> above(x))", "g(5) ==> f(1) > 5", "g(5) ==> f(1) > 6")]
+  [InlineData("(forall x: int :: { f(x) } f(x) == x)", "(forall y: int, x: int :: swapped(x, y) == y - x)",
+    "(forall y: int, x: int :: swapped(x, y) == x - y)")]
+  [InlineData("(forall i: int :: { pick(m, i) } pick(m, i) == (pick(n, i) == i))", "m[3] ==> pick(n, 3) == 3",
+    "m[3] ==> pick(n, 3) == 4")]
+  [InlineData("(forall x: int :: { zero(x) } zero(x))", "f(4) == 0", "f(4) == 1")]
+  [InlineData("(forall x: int :: { nonzero(x) } nonzero(x))", "f(4) != 0", "f(4) != 1")]
+  [InlineData("(forall x: int :: { holds(x) } holds(x))", "g(4)", "!g(4)")]
+  [InlineData("(forall x: int :: { first(x, x) } first(x, x) == x)", "f(4) == 4", "f(4) == 5")]
+  [InlineData("(forall x: int :: { f(x) } let2(x) == f(x))", "f(3) == f(4) + 4", "f(3) == f(4) + 5")]
+  public async Task InlineFunctionsAreExpandedWithoutCapture(string assumption, string goal, string wrong) {
+    await Agree(InlineProgram(assumption, goal), VerificationOutcome.Verified);
+    await Agree(InlineProgram(assumption, wrong), VerificationOutcome.Failed);
+    await Agree(InlineProgram(assumption, $"({goal}) && false"), VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// A pattern whose expansion the solver cannot match is dropped, and the solver infers one, as it does natively
+  /// after a warning. (Native Boogie is not run where the pattern is a lone variable, which the solver rejects.)
+  /// </summary>
+  [Theory]
+  [InlineData("(forall x: int :: { both(x) } both(x))", "f(4) > 0", "f(4) > 1", true)]
+  [InlineData("(forall x: int :: { choice(x) } g(x) && choice(x) == x)", "f(4) == 4 || !g(4)", "f(4) == 5", true)]
+  [InlineData("(forall x: int :: { self(x) } f(x) == x)", "f(4) == 4", "f(4) == 5", false)]
+  [InlineData("(forall x: int, y: int :: { first(x, y) } f(x) == x && y == y)", "f(4) == 4", "f(4) == 5", false)]
+  [InlineData("(forall x: int :: { above(x) } f(x) == x)", "f(4) == 4", "f(4) == 5", false)]
+  public async Task IllegalExpandedPatternsAreDropped(string assumption, string goal, string wrong, bool native) {
+    var outcomes = new[] { (goal, VerificationOutcome.Verified), (wrong, VerificationOutcome.Failed) };
+    foreach (var (assertion, expected) in outcomes) {
+      var text = InlineProgram(assumption, assertion);
+      Assert.DoesNotContain(" pattern ", Lowered(text).Split('\n').Single(line => line.Contains("forall") && line.Contains("f(")));
+      Assert.Equal(expected, (await Verify(text)).Outcome);
+      if (native) { Assert.Equal(expected, await Native(text)); }
+    }
+  }
+
+  /// <summary>The expansion leaves no trace of the function in the B3 program, and the comparison is stripped.</summary>
+  [Fact]
+  public void ExpandedPatternsAreThoseOfBoogie() {
+    var zero = Lowered(InlineProgram("(forall x: int :: { zero(x) } zero(x))", "f(4) == 0"));
+    Assert.Matches(@"pattern [^ (]*f[^ (]*\([^ ()]+\) \(", zero);
+    Assert.DoesNotContain("zero", zero);
+    var positive = Lowered(InlineProgram("(forall x: int :: { positive(x) } positive(x))", "f(4) > 0"));
+    Assert.Matches(@"pattern \([^ (]*f[^ (]*\([^ ()]+\) > 0\) \(", positive);
+  }
+
+  /// <summary>
+  /// An axiom that only mentions an inline function is still selected by the calls of it, and by nothing else: the
+  /// native pruner sees the program before the expansion.
+  /// </summary>
+  [Theory]
+  [InlineData("r(3) == 4", true)]
+  [InlineData("r(3) == 5", false)]
+  [InlineData("g(3) == 4", false)]
+  [InlineData("r(3) == 4 && false", false)]
+  public async Task ExpandedCallsSelectAxioms(string goal, bool proved) {
+    var text = $$"""
+      function g(int): int;
+      function {:inline} r(x: int): int { g(x) }
+      axiom (forall x: int :: { r(x) } r(x) == x + 1);
+      procedure Q(); implementation Q() { assert {{goal}}; }
+      """;
+    var expected = proved ? VerificationOutcome.Verified : VerificationOutcome.Failed;
+    Assert.Equal(expected, await Native(text, "/prune:1"));
+    Assert.Equal(expected, (await Verify(text, prune: true)).Outcome);
+    Assert.Equal(expected, (await Verify(text, prune: true, legacyAxiomSelection: true)).Outcome);
+    Assert.Equal(expected, (await Verify(text, prune: true, legacyCheckVisibility: true)).Outcome);
+  }
+
+  /// <summary>
+  /// So are the axioms over types, at the instances of the expanded calls: nothing else here is an instance at int.
+  /// </summary>
+  [Theory]
+  [InlineData("r(3) && h(3)", true)]
+  [InlineData("h(4)", false)]
+  [InlineData("r(3) && false", false)]
+  public async Task ExpandedCallsSelectTypeInstances(string goal, bool proved) {
+    var text = $$"""
+      function h(int): bool;
+      function {:inline} r<T>(x: T): bool { h(3) }
+      axiom (forall<T> x: T :: { r(x) } r(x));
+      procedure Q(); implementation Q() { assert {{goal}}; }
+      """;
+    var expected = proved ? VerificationOutcome.Verified : VerificationOutcome.Failed;
+    Assert.Equal(expected, await Native(text, "/prune:1"));
+    Assert.Equal(expected, (await Verify(text, prune: true)).Outcome);
+    Assert.Equal(expected, (await Verify(text, prune: true, legacyAxiomSelection: true)).Outcome);
+  }
+
+  /// <summary>
+  /// A function whose expansion is too large, and a call whose arguments are, stay calls of a function with its
+  /// definition as an axiom, so the program stays small. Boogie expands them, to about 2^17 nodes here.
+  /// </summary>
+  [Theory]
+  [InlineData("x", "x", 16)] // the last function applied once
+  [InlineData("7", "", 16)] // the same without parameters, so no argument is copied
+  [InlineData("x", "d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(x))))))))))))))))))", 0)]
+  public async Task InlineExpansionIsBounded(string leaf, string argument, int depth) {
+    var (formal, x) = argument == "" ? ("", "") : ("x: int", "x");
+    var chain = $"function {{:inline}} d0({formal}): int {{ {leaf} + {leaf} }}\n" + string.Concat(Enumerable.Range(1, depth)
+      .Select(i => $"function {{:inline}} d{i}({formal}): int {{ d{i - 1}({x}) + d{i - 1}({x}) }}\n"));
+    var definition = depth == 0 ? "2 * E" : $"d{depth - 1}(E) + d{depth - 1}(E)";
+    foreach (var (goal, expected) in new[] { ("true", VerificationOutcome.Verified), ("false", VerificationOutcome.Failed) }) {
+      var text = chain + "procedure Q(x: int); implementation Q(x: int) { assert " +
+        $"d{depth}({argument}) == {definition.Replace("E", argument)} && {goal}; }}";
+      Assert.InRange(Lowered(text).Length, 0, 800_000);
+      Assert.Equal(expected, (await Verify(text)).Outcome);
+    }
+  }
+
+  /// <summary>
+  /// Boogie rejects a cycle of inline functions, so the program is changed after that check. The functions on the
+  /// cycle stay calls with defining axioms; one that only reaches the cycle is expanded.
+  /// </summary>
+  [Fact]
+  public void InlineCyclesStayCalls() {
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    Assert.Equal(0, Bpl.Parser.Parse("""
+      function {:inline} left(x: int): int { right(x) }
+      function {:inline} right(x: int): int { x }
+      function {:inline} outside(x: int): int { left(x) + 1 }
+      procedure Q(x: int); implementation Q(x: int) { assert outside(x) == right(x) + 1; }
+      """, "input.bpl", out var program));
+    Assert.Equal(0, program.Resolve(options));
+    Assert.Equal(0, program.Typecheck(options));
+    var functions = program.Functions.ToDictionary(function => function.Name);
+    var (left, right) = (functions["left"], functions["right"]);
+    right.Body = new Bpl.NAryExpr(Bpl.Token.NoToken, new Bpl.FunctionCall(left),
+      [new Bpl.IdentifierExpr(Bpl.Token.NoToken, right.InParams[0]) { Type = Bpl.Type.Int }]) {
+      Type = Bpl.Type.Int, TypeParameters = ((Bpl.NAryExpr)left.Body).TypeParameters
+    };
+    var lowered = Lowering(program).Program!;
+    Assert.Contains("left", lowered);
+    Assert.Contains("right", lowered);
+    Assert.DoesNotContain("outside", lowered);
+  }
+
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
   private static async Task Agree(string text, VerificationOutcome expected) {
     Assert.Equal(expected, await Native(text));

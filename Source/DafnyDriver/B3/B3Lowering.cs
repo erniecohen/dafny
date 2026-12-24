@@ -843,12 +843,7 @@ public sealed class B3Lowering {
         return known.Name;
       }
       if (typeArguments.Count != 0) {
-        if (typeArguments.Max(Depth) > MaxTypeDepth) {
-          Overflow ??= $"specializing {function.Name} needs a type argument nested deeper than {MaxTypeDepth}";
-        }
-        if (instances.Values.Sum(list => list.Count) >= MaxInstances) {
-          Overflow ??= $"specialization needs more than {MaxInstances} instances of polymorphic functions";
-        }
+        if (!registered.Contains(key)) { CheckInstanceBounds(function, typeArguments); }
         if (Overflow != null) {
           why = Overflow;
           return null;
@@ -870,10 +865,7 @@ public sealed class B3Lowering {
       var name = typeArguments.Count == 0 ? B3Names.Function(function.Name) : B3Names.Instance(function.Name, typeSorts);
       instanceNames[key] = (name, null);
       used.Add(function);
-      if (typeArguments.Count != 0) {
-        if (!instances.TryGetValue(function, out var list)) { instances[function] = list = []; }
-        list.Add(typeArguments);
-      }
+      RegisterInstance(key, typeArguments);
       var environment = new Dictionary<Variable, string>();
       var formals = new List<string>();
       for (var i = 0; i < function.InParams.Count; i++) {
@@ -896,6 +888,116 @@ public sealed class B3Lowering {
       string? Fail(string? reason) {
         failure ??= reason;
         return null;
+      }
+    }
+
+    private void CheckInstanceBounds(Function function, IReadOnlyList<Microsoft.Boogie.Type> typeArguments) {
+      if (typeArguments.Max(Depth) > MaxTypeDepth) {
+        Overflow ??= $"specializing {function.Name} needs a type argument nested deeper than {MaxTypeDepth}";
+      }
+      if (instances.Values.Sum(list => list.Count) >= MaxInstances) {
+        Overflow ??= $"specialization needs more than {MaxInstances} instances of polymorphic functions";
+      }
+    }
+
+    /// <summary>Records an instance of a polymorphic function, declared or expanded, for the axioms over types.</summary>
+    private void RegisterInstance((Function Function, string) key, IReadOnlyList<Microsoft.Boogie.Type> typeArguments) {
+      if (typeArguments.Count == 0 || !registered.Add(key)) { return; }
+      if (!instances.TryGetValue(key.Function, out var list)) { instances[key.Function] = list = []; }
+      list.Add(typeArguments);
+    }
+
+    private readonly HashSet<(Function, string)> registered = [];
+
+    /// <summary>
+    /// Records the use of a function whose call is expanded, exactly as <see cref="Function"/> records a call: the
+    /// native pruner sees the program before Boogie expands it, so the axioms reached through the function, and those
+    /// over the types of its instance, stay relevant. False if the instance is outside the bounds or not modeled.
+    /// </summary>
+    public bool UseInline(Function function, IReadOnlyList<Microsoft.Boogie.Type> typeArguments) {
+      var typeSorts = typeArguments.Select(argument => Sort(argument)).ToList();
+      if (typeSorts.Any(sort => sort == null)) { return false; }
+      var instance = (function, string.Join(",", typeSorts));
+      if (typeArguments.Count != 0 && !registered.Contains(instance)) {
+        CheckInstanceBounds(function, typeArguments);
+        if (Overflow != null) { return false; }
+      }
+      used.Add(function);
+      RegisterInstance(instance, typeArguments);
+      return true;
+    }
+
+    /// <summary>The most nodes the fully expanded body of an inline function may have for its calls to be expanded.</summary>
+    public const int MaxInlinedNodes = 1000;
+
+    private readonly Dictionary<Function, InlineBody?> inlineBodies = new();
+
+    /// <summary>
+    /// The measured body of a function whose calls are expanded, or null. Boogie gives a function a body exactly when
+    /// it is <c>{:inline}</c>, and expands every call of it, in a trigger too, when it translates to the solver's
+    /// language. A function that can reach itself through such bodies (which Boogie rejects), or whose expansion is too
+    /// large, keeps its calls and its definition as an axiom.
+    /// </summary>
+    public InlineBody? Inline(Function function) {
+      if (function.Body == null) { return null; }
+      if (!inlineBodies.TryGetValue(function, out var known)) {
+        inlineBodies[function] = known =
+          B3Attributes.Rejection(function.Attributes) == null && !ReachesItself(function) ? Measure(function) : null;
+      }
+      return known;
+    }
+
+    private static bool ReachesItself(Function function) {
+      var seen = new HashSet<Function>();
+      var pending = new Stack<Function>([function]);
+      while (pending.TryPop(out var next)) {
+        foreach (var callee in SymbolCollector.Collect(next.Body).OfType<Function>().Where(callee => callee.Body != null)) {
+          if (callee == function) { return true; }
+          if (seen.Add(callee)) { pending.Push(callee); }
+        }
+      }
+      return false;
+    }
+
+    /// <summary>
+    /// The size of a body with the calls inside it expanded, and how often each formal then occurs. Both are
+    /// computed without expanding, so a chain of functions that each call the previous one twice is measured in
+    /// linear time. Null past <see cref="MaxInlinedNodes"/>.
+    /// </summary>
+    private InlineBody? Measure(Function function) {
+      long nodes = 0;
+      var uses = new long[function.InParams.Count];
+      return Walk(function.Body, 1) ? new InlineBody(uses) { Nodes = nodes } : null;
+
+      bool Walk(Expr expr, long times) {
+        nodes += times;
+        if (nodes > MaxInlinedNodes || !RuntimeHelpers.TryEnsureSufficientExecutionStack()) { return false; }
+        switch (expr) {
+          case IdentifierExpr identifier:
+            var formal = function.InParams.IndexOf(identifier.Decl);
+            if (formal >= 0) { uses[formal] += times; }
+            return true;
+          case NAryExpr nary:
+            var callee = nary.Fun is FunctionCall { Func: { } called } ? Inline(called) : null;
+            nodes += times * (callee?.Nodes ?? 0);
+            // An argument the callee does not use is lowered all the same.
+            return nary.Args.Select((arg, i) => Walk(arg, times * Math.Max(1, callee?.Uses[i] ?? 1))).All(small => small);
+          case BvExtractExpr extract:
+            return Walk(extract.Bitvector, times);
+          case BvConcatExpr concat:
+            return Walk(concat.E0, times) && Walk(concat.E1, times);
+          case OldExpr old:
+            return Walk(old.Expr, times);
+          case BinderExpr binder:
+            for (var trigger = (binder as QuantifierExpr)?.Triggers; trigger != null; trigger = trigger.Next) {
+              if (!trigger.Tr.All(term => Walk(term, times))) { return false; }
+            }
+            return Walk(binder.Body, times);
+          case LetExpr let:
+            return let.Rhss.All(rhs => Walk(rhs, times)) && Walk(let.Body, times);
+          default:
+            return true;
+        }
       }
     }
 
@@ -1153,6 +1255,11 @@ public sealed class B3Lowering {
   /// <summary>The B3 sort of a map type, and its select and store functions.</summary>
   internal sealed record MapSort(string Sort, string Select, string Store, IReadOnlyList<string> Indexes, string Result);
 
+  /// <summary>An inline function's fully expanded body: its nodes, and how often each formal occurs in it.</summary>
+  internal sealed record InlineBody(long[] Uses) {
+    public long Nodes { get; init; }
+  }
+
   /// <summary>The functions and constants an expression mentions, in the expression forms the fragment lowers.</summary>
   private static class SymbolCollector {
     public static HashSet<Declaration> Collect(Expr expr) {
@@ -1354,14 +1461,88 @@ public sealed class B3Lowering {
 
     /// <summary>
     /// The term for a variable in scope, or null. It is a name, except for a let variable whose right-hand side
-    /// contains a quantifier: that one stands for its parenthesized value (<see cref="Bind"/>), so a right-hand side
-    /// that reads it contains the quantifier too.
+    /// contains a quantifier (<see cref="Bind"/>), and for a formal of an expanded inline function
+    /// (<see cref="Expand"/>): each stands for its value, so a right-hand side that reads one whose value contains a
+    /// quantifier contains the quantifier too.
     /// </summary>
     private string? Read(Variable variable) {
       var value = environment.GetValueOrDefault(variable);
-      if (sink != null && value != null && value.StartsWith('(')) { sink.Binder = true; }
+      if (sink != null && value != null && ContainsQuantifier(value)) { sink.Binder = true; }
       return value;
     }
+
+    private static bool ContainsQuantifier(string term) =>
+      term.Contains("(forall ", StringComparison.Ordinal) || term.Contains("(exists ", StringComparison.Ordinal);
+
+    /// <summary>The top of the pattern term being lowered, or null.</summary>
+    private Expr? PatternTerm { get; init; }
+
+    /// <summary>
+    /// The most characters the arguments of one call may take in its expansion. A formal that occurs twice copies its
+    /// argument twice, so nested calls would grow exponentially; past this length a call stays a call.
+    /// </summary>
+    public const int MaxInlinedChars = 64 * 1024;
+
+    /// <summary>
+    /// A call of an inline function as the function's body, with each formal replaced by its lowered argument, as
+    /// Boogie expands it, in a term and in a trigger alike. The body is lowered with the formals alone in scope, at the
+    /// types of the instance, and its binders get fresh names, so no variable is captured. Null if the call has to
+    /// stay a call of the declared function: the expansion is too large, or the body is outside the fragment.
+    /// </summary>
+    private string? Expand(NAryExpr call, Function function, InlineBody inline,
+      IReadOnlyList<Microsoft.Boogie.Type> typeArguments, IReadOnlyList<string?> args, LetSink target) {
+      if (args.Select((arg, i) => inline.Uses[i] * arg!.Length).Sum() > MaxInlinedChars) { return null; }
+      var instanceTypes = new Dictionary<TypeVariable, Microsoft.Boogie.Type>();
+      for (var i = 0; i < typeArguments.Count; i++) { instanceTypes[function.TypeParameters[i]] = typeArguments[i]; }
+      var formals = new Dictionary<Variable, string>();
+      for (var i = 0; i < args.Count; i++) {
+        if (symbols.CarriedSort(function.InParams[i].TypedIdent.Type, instanceTypes, out _) is not { } formal ||
+            SortOf(call.Args[i].Type) is not { } actual || symbols.Cast(args[i]!, actual, formal) is not { } cast) {
+          return null;
+        }
+        formals[function.InParams[i]] = cast;
+      }
+      if (symbols.CarriedSort(function.OutParams[0].TypedIdent.Type, instanceTypes, out _) is not { } returned ||
+          SortOf(call.Type) is not { } expected || !symbols.UseInline(function, typeArguments)) {
+        return null;
+      }
+      var bindings = target.Bindings.Count;
+      var binder = target.Binder;
+      var lowering = new ExprLowering(symbols, formals, instanceTypes, sink: target) {
+        PatternTerm = ReferenceEquals(call, PatternTerm) ? Bare(function.Body) : null
+      };
+      if (lowering.Lower(function.Body) is { } body && symbols.Cast(body, returned, expected) is { } value) { return value; }
+      target.Bindings.RemoveRange(bindings, target.Bindings.Count - bindings);
+      target.Binder = binder;
+      return null;
+    }
+
+    /// <summary>
+    /// Whether the terms can be one pattern. Expanding an inline function can leave a term that cannot: a variable or a
+    /// literal alone, a Boolean operator other than equality, a conditional, or no occurrence of some bound variable.
+    /// The pinned Z3 ignores a native pattern with such a term, with a warning (a lone variable is an error there),
+    /// and B3 rejects a program whose pattern misses a bound variable, so the pattern is dropped.
+    /// </summary>
+    private static bool IsPattern(IReadOnlyList<string> terms, IEnumerable<string> bound) =>
+      terms.All(term => term.Contains('(') &&
+                        !NotInPatterns.Any(part => term.Contains(part, StringComparison.Ordinal))) &&
+      bound.All(name => terms.Any(term => Mentions(term, name)));
+
+    private static readonly string[] NotInPatterns = [" && ", " || ", " ==> ", " != ", "(! ", "(if ("];
+
+    /// <summary>Whether a term contains a generated name, and not only a longer one that starts with it.</summary>
+    private static bool Mentions(string term, string name) {
+      for (var at = term.IndexOf(name, StringComparison.Ordinal); at >= 0;
+           at = term.IndexOf(name, at + 1, StringComparison.Ordinal)) {
+        var end = at + name.Length;
+        if (end == term.Length || !char.IsAsciiDigit(term[end])) { return true; }
+      }
+      return false;
+    }
+
+    /// <summary>Whether a term is a Boolean, integer or real literal.</summary>
+    private static bool IsLiteral(string term) =>
+      term is "true" or "false" || (term.StartsWith("(- ") ? term[3..^1] : term).All(c => char.IsAsciiDigit(c) || c == '.');
 
     /// <summary>
     /// <c>old(e)</c> is <c>e</c> with each global variable read in the old state (<paramref name="old"/>), as
@@ -1382,11 +1563,14 @@ public sealed class B3Lowering {
         return Fail($"the operator {nary.Fun.FunctionName}");
       }
       // A bitvector builtin may bind its operands (B3BitVectors.Rotate), so they are lowered as right-hand sides.
-      var target = nary.Fun is FunctionCall { Func: { } bound } && BitVectorAttribute(bound) != null ? sink ?? new LetSink() : null;
+      // So are the arguments of an inline function, which its body may read in a right-hand side.
+      var inline = nary.Fun is FunctionCall { Func: { } inlined } && !IsIdentity(inlined, nary) ? symbols.Inline(inlined) : null;
+      var target = inline != null || nary.Fun is FunctionCall { Func: { } bound } && BitVectorAttribute(bound) != null
+        ? sink ?? new LetSink() : null;
       var binder = false;
       var args = nary.Args.Select(arg => {
         if (target == null) { return Lower(arg); }
-        var value = LowerRhs(target, arg, out var argBinder);
+        var value = LowerRhs(target, arg, out var argBinder, inline == null);
         binder |= argBinder;
         return value;
       }).ToList();
@@ -1416,6 +1600,12 @@ public sealed class B3Lowering {
               return Fail($"the operator {binary.FunctionName} over {nary.Args[0].Type} and {nary.Args[1].Type}");
             }
           }
+          if (op is "==" or "<==>" or "!=" && ReferenceEquals(nary, PatternTerm)) {
+            // Only an expanded body puts an equality at the top of a pattern. Boogie prints one with a literal as its
+            // other side (SMTLibExprLineariser.WriteTriggers).
+            if (IsLiteral(args[0]!)) { return args[1]; }
+            if (IsLiteral(args[1]!)) { return args[0]; }
+          }
           return $"({args[0]} {op} {args[1]})";
         case UnaryOperator unary:
           return unary.Op switch {
@@ -1443,6 +1633,9 @@ public sealed class B3Lowering {
         case FunctionCall { Func: { } function }:
           var typeArguments = function.TypeParameters
             .Select(parameter => Symbols.Ground(nary.TypeParameters[parameter], types)).ToList();
+          if (inline != null && Expand(nary, function, inline, typeArguments, args, target!) is { } expansion) {
+            return Close(target!, expansion);
+          }
           if (symbols.Function(function, typeArguments, out var functionWhy) is not { } name) {
             return Fail(functionWhy ?? $"the function {function.Name}");
           }
@@ -1461,7 +1654,8 @@ public sealed class B3Lowering {
           var call = $"{name}({string.Join(", ", passed)})";
           return symbols.CarriedSort(function.OutParams[0].TypedIdent.Type, instanceTypes, out _) is { } returned &&
                  SortOf(nary.Type) is { } expected && symbols.Cast(call, returned, expected) is { } value
-            ? value : Fail($"the result of {function.Name} at the types {string.Join(", ", typeArguments)}");
+            ? target == null ? value : Close(target, value)
+            : Fail($"the result of {function.Name} at the types {string.Join(", ", typeArguments)}");
         case MapSelect or MapStore:
           if (nary.Args[0].Type is { } carried && SortOf(carried, out var carriedWhy) == null) { return Fail(carriedWhy!); }
           if (symbols.Map(nary.Args[0].Type is { } mapType ? Symbols.Ground(mapType, types) : null, out var mapWhy) is not { } map) {
@@ -1561,13 +1755,13 @@ public sealed class B3Lowering {
         // Each trigger is one multi-term pattern, kept whole or dropped whole: a pattern only steers
         // instantiation, so one the fragment cannot express is dropped, and that is no failure. A pattern cannot
         // contain a quantifier, so one that reads a variable that stands for one is dropped too.
-        var patternLowering = new ExprLowering(symbols, inner, types, old: old);
         var terms = trigger.Tr.Select(term => {
           var target = new LetSink();
-          var value = patternLowering.LowerRhs(target, term, out var quantified);
-          return value == null || quantified ? null : patternLowering.Close(target, value);
+          var value = new ExprLowering(symbols, inner, types, old: old, sink: target) { PatternTerm = Bare(term) }.Lower(term);
+          return value == null || target.Binder ? null : Close(target, value);
         }).ToList();
-        if (terms.All(t => t != null)) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
+        if (terms.All(t => t != null) &&
+            IsPattern(terms!, quantifier.Dummies.Select(dummy => inner[dummy]))) { patterns.Append($" pattern {string.Join(", ", terms)}"); }
       }
       var kind = quantifier is ForallExpr ? "forall" : "exists";
       if (sink != null) { sink.Binder = true; }
@@ -1704,14 +1898,14 @@ public sealed class B3Lowering {
     }
 
     /// <summary>Lowers <paramref name="expr"/> as a right-hand side whose lets float into <paramref name="target"/>.</summary>
-    private string? LowerRhs(LetSink target, Expr expr, out bool binder) {
+    private string? LowerRhs(LetSink target, Expr expr, out bool binder, bool substituted = true) {
       var enclosing = target.Binder;
       target.Binder = false;
       var lowering = ReferenceEquals(target, sink) ? this : new ExprLowering(symbols, environment, types, Root, typeBinder, old, target);
       var value = lowering.Lower(expr);
       binder = target.Binder;
       target.Binder = enclosing || binder;
-      return binder && value?.Length > LetSink.MaxSubstitutedChars
+      return substituted && binder && value?.Length > LetSink.MaxSubstitutedChars
         ? Fail("a let right-hand side with a quantifier, too large to substitute for its variable")
         : value;
     }
