@@ -1410,7 +1410,7 @@ description as a related message. Dafny's termination and frame checks are asser
 the body, and the loop's frame and termination facts are free invariants, so they are
 checked and assumed as Boogie checks and assumes them.
 
-Two rules keep B3 from exploring paths Boogie never builds, since B3 verifies each branch
+Four rules keep B3 from exploring paths Boogie never builds, or that decide nothing, since B3 verifies each branch
 of a choice with the rest of the program as its continuation, with no join. A block
 holding a literal `assume false` or `assert false` ends its path with `return`, as
 Boogie's pruning ends it: what follows it is not checked natively either. And an `if`
@@ -1418,6 +1418,24 @@ whose branches hold nothing but comments, which Dafny's well-formedness checks l
 numbers, is left out: it means only `assume guard` or its negation. Before these rules a
 loop with well-formedness checks in its invariants, such as `MMM` in the corpus case
 `git-issue-6158`, did not finish within the harness's limits.
+
+The other two rules ([issue 793](https://github.com/erniecohen/dafny/issues/793))
+apply to the emitted program of each obligation (`B3DeadCode`):
+
+- Where no check can be reached any more, the path ends. Each program has one
+  obligation's check, and B3 would otherwise take every path through the code after it,
+  asking the solver nothing. A resource limit did not stop that, and a method with seven
+  assertions of the shape `forall x :: true || Q(x)` did not finish.
+- A path ends where it enters the arm of an `if` or loop whose guard is a constant that
+  excludes it, by its literals and Boolean connectives alone, as in `if (!true)`. The
+  goals after such an arm have contradictory assumptions, so they hold. The arm is kept
+  where the check has no other path to it, since an obligation without goals is not
+  proved.
+
+The first rule sends the solver exactly what it was sent before. The second drops whole
+goals and leaves the others unchanged. Neither helps with paths *before* a check that
+the program can take: `n` branches on conditions that are not constant still give up to
+`2^n` goals (see "Path expansion at labels").
 
 Options that change how Boogie treats loops are not modeled: under `/loopUnroll`,
 `/kInductionDepth` (also the `{:kInductionDepth}` attribute, which is rejected as unknown),
@@ -1546,6 +1564,7 @@ natively verifies, never the reverse.
 | A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas where B3 does not share Boogie's templates: under `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few bodies whose template B3 does not reproduce | Native Boogie merges them, and there B3 gives each occurrence its own function. Elsewhere they share one function, as natively (see "Lambdas"). |
+| The bounds Boogie infers at a loop head | Native Dafny runs Boogie's interval analysis, which adds, for instance, `0 <= j` for an `int` that starts at 0 and only grows. B3 knows about a loop only what its invariants, free or checked, and the where clauses of its variables say. So a loop without that invariant can lose a proof that needs the bound. The loop's own index often keeps it: with `decreases n - i`, Dafny's free termination invariant implies `0 <= i`. Writing the bound as an invariant restores it. |
 | A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
 | A definition revealed by a hiding state at one assertion of a split | Used only at checks whose own state reveals it, where native Boogie's fold of hiding states makes it available to the whole split; not used at all where B3 bounds the fold instead of replaying it (see "Splits (issue 760)"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |

@@ -234,23 +234,26 @@ public class B3LoweringTests {
   }
 
   /// <summary>The B3 program of the first obligation of the program's one implementation.</summary>
-  private static string Lowered(string text, bool shareLambdaTemplates = true) =>
-    Lowering(text, shareLambdaTemplates).Program!.ReplaceLineEndings("\n");
+  private static string Lowered(string text, bool shareLambdaTemplates = true, int obligation = 0) =>
+    Lowering(text, shareLambdaTemplates, obligation).Program!.ReplaceLineEndings("\n");
 
-  /// <summary>The lowering of the first obligation of the program's one implementation.</summary>
-  private static B3LoweredObligation Lowering(string text, bool shareLambdaTemplates = true) {
+  /// <summary>
+  /// The lowering of one obligation, by default the first, of the program's one implementation. It holds nothing that
+  /// leads to no check, so what follows a check is seen in the lowering of a later obligation.
+  /// </summary>
+  private static B3LoweredObligation Lowering(string text, bool shareLambdaTemplates = true, int obligation = 0) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     BeyondTheParser(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
-    return Lowering(program, shareLambdaTemplates);
+    return Lowering(program, shareLambdaTemplates, obligation);
   }
 
-  private static B3LoweredObligation Lowering(Bpl.Program program, bool shareLambdaTemplates = true) {
+  private static B3LoweredObligation Lowering(Bpl.Program program, bool shareLambdaTemplates = true, int obligation = 0) {
     var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates, prune: false);
     Assert.Null(lowering.Unsupported);
-    var lowered = lowering.Lower(0);
+    var lowered = lowering.Lower(obligation);
     Assert.Null(lowered.Unsupported);
     return lowered;
   }
@@ -2027,7 +2030,11 @@ public class B3LoweringTests {
     Assert.Contains("var G.t0: int\n", lowered);
     Assert.Contains("val G.t1: int := 5\n", lowered);
     Assert.Matches(@"check \(exists (G\.q\d+): int .*\(\1 < G\.t1\)", lowered);
-    Assert.Contains("assume (G.t0 < G.t1)\n", lowered);
+    // The next obligation is after the call, and knows the requires of the wildcard's value.
+    var after = Lowered(Wildcards.Replace("{0}", "call P(wildcard, 5); assert g > 6;"), obligation: 1);
+    Assert.Contains("var G.t0: int\n", after);
+    Assert.Contains("val G.t1: int := 5\n", after);
+    Assert.Contains("assume (G.t0 < G.t1)\n", after);
   }
 
   /// <summary>
@@ -2134,14 +2141,23 @@ public class B3LoweringTests {
   /// </summary>
   [Fact]
   public void TheCutHavocsTheNaturalLoopOnly() {
-    var lowered = Lowered(LoopProgram("x := 0; y := 0; while (x < 10) invariant x <= 10; { if (*) { y := 1; break; } x := x + 1; }"));
-    var entry = lowered.IndexOf("check (V.x <= 10)", StringComparison.Ordinal);
-    var havoc = lowered.IndexOf("reinit V.x", StringComparison.Ordinal);
-    var head = lowered.IndexOf("assume (V.x <= 10)", StringComparison.Ordinal);
-    var cut = lowered.IndexOf("return\n", StringComparison.Ordinal);
-    Assert.True(0 <= entry && entry < havoc && havoc < head && head < cut, lowered);
-    Assert.DoesNotContain("reinit V.y", lowered);
-    Assert.Contains("exit G.loop0", lowered);
+    var program = LoopProgram("x := 0; y := 0; while (x < 10) invariant x <= 10; { if (*) { y := 1; break; } x := x + 1; }");
+    const string invariant = "(V.x <= 10)";
+    // The entry check is before the havoc, and nothing follows it.
+    var first = Lowered(program);
+    Assert.Contains($"check {invariant}", first);
+    Assert.DoesNotContain("reinit", first);
+    // The maintenance check and the postcondition come after the entry condition, the havoc and the head's assumption.
+    foreach (var (obligation, last) in new[] { (1, $"check {invariant}"), (2, "return\n"), (2, "check (V.r >= 0)") }) {
+      var lowered = Lowered(program, obligation: obligation);
+      var entry = lowered.IndexOf($"assume {invariant}", StringComparison.Ordinal);
+      var havoc = lowered.IndexOf("reinit V.x", StringComparison.Ordinal);
+      var head = lowered.LastIndexOf($"assume {invariant}", StringComparison.Ordinal);
+      var end = lowered.IndexOf(last, StringComparison.Ordinal);
+      Assert.True(0 <= entry && entry < havoc && havoc < head && head < end, lowered);
+      Assert.DoesNotContain("reinit V.y", lowered);
+    }
+    Assert.Contains("exit G.loop0", Lowered(program, obligation: 2));
   }
 
   /// <summary>
@@ -2283,7 +2299,7 @@ public class B3LoweringTests {
   /// </summary>
   [Fact]
   public void AGotoExitsTheBlockBeforeItsLabel() {
-    var lowered = Lowered(LoopProgram("x := 0; while (*) { y := 0; while (*) { if (*) { x := 1; goto C; } y := y + 1; } C: assume true; }"));
+    var lowered = Lowered(LoopProgram("x := 0; while (*) { y := 0; while (*) { if (*) { x := 1; goto C; } y := y + 1; } C: assert w >= 0; }"));
     Assert.Contains("exit G.label0", lowered);
     var outer = lowered.IndexOf("G.loop0: {", StringComparison.Ordinal);
     var inner = lowered.IndexOf("G.loop1: {", StringComparison.Ordinal);
@@ -3259,6 +3275,311 @@ public class B3LoweringTests {
                           "procedure Q(); implementation Q() { assert f(S(Z), Lit(3)) == 3; }");
     Assert.Matches(@"\(forall G\.q\d+: \S+, G\.q\d+: int weight 3 pattern F\.f\(F\.S\(G\.q\d+\), F\.Lit\(", lowered);
     Assert.Single(System.Text.RegularExpressions.Regex.Matches(lowered, " weight "));
+  }
+
+  // Issue 793 (https://github.com/erniecohen/dafny/issues/793): B3 explores every path through a program, also after
+  // its last check, so the lowering leaves out what no check follows.
+
+  /// <summary>Emitted bodies, and what is left of them. A line's block structure is all that matters, so none is indented.</summary>
+  public static TheoryData<string, string, string> DeadCode => new() {
+    { "after the check", "a; check c; b; if g {; d; } else {; }", "a; check c" },
+    { "no check", "a; if g {; b; } else {; }", "" },
+    { "after the check in an arm", "if g {; check c; b; } else {; d; }; e", "if g {; check c; } else {; }" },
+    { "the arm before the check's", "if g {; d; } else {; b; check c; }; e", "if g {; } else {; b; check c; }" },
+    { "an arm that returns", "if g {; d; return; } else {; b; }; check c", "if g {; return; } else {; b; }; check c" },
+    { "arms that fall through", "choose {; a; } or {; b; } or {; d; }; check c", "choose {; a; } or {; b; } or {; d; }; check c" },
+    { "a middle arm", "choose {; a; } or {; b; return; } or {; d; }; check c", "choose {; a; } or {; return; } or {; d; }; check c" },
+    { "a nested arm that returns", "if g {; if h {; d; } else {; }; return; } else {; }; check c", "if g {; return; } else {; }; check c" },
+    { "an exit to the check", "L: {; a; exit L; b; }; check c", "L: {; a; exit L; }; check c" },
+    { "an exit past the check", "L: {; if g {; a; exit L; } else {; }; check c; }; b", "L: {; if g {; return; } else {; }; check c; }" },
+    { "an exit from two blocks", "L: {; M: {; if g {; a; exit L; } else {; exit M; }; }; b; check c; }; d",
+      "L: {; M: {; if g {; return; } else {; exit M; }; }; b; check c; }" },
+    { "a block that only returns", "if g {; L: {; a; return; }; b; } else {; }; check c", "if g {; return; } else {; }; check c" },
+    { "a check that is not reached", "a; return; check c", "" },
+    { "two checks", "a; check c; b; check d; e", "a; check c; b; check d" },
+    { "a return path marker", "G.returnpath0: {}; check c; G.returnpath1: {}", "G.returnpath0: {}; check c" },
+  };
+
+  [Theory]
+  [MemberData(nameof(DeadCode))]
+  public void WhatNoCheckFollowsIsLeftOut(string row, string body, string expected) {
+    Assert.NotNull(row);
+    Assert.Equal(expected, string.Join("; ", B3DeadCode.Remove(body.Split("; "), new HashSet<int>())));
+  }
+
+  /// <summary>As above, with the lines that open an arm no path can enter.</summary>
+  [Theory]
+  [InlineData("if t {; a; } else {; b; }; check c", new[] { 2 }, "if t {; a; } else {; return; }; check c")]
+  [InlineData("if f {; a; } else {; b; }; check c", new[] { 0 }, "if f {; return; } else {; b; }; check c")]
+  [InlineData("if t {; check c; } else {; b; }; d", new[] { 2 }, "if t {; check c; } else {; }")]
+  [InlineData("if t {; a; } else {; check c; }", new[] { 2 }, "if t {; } else {; check c; }")]
+  [InlineData("if t {; a; return; } else {; }; b; check c", new[] { 3 }, "if t {; return; } else {; }; b; check c")]
+  [InlineData("if t {; if f {; a; } else {; b; }; } else {; }; check c", new[] { 1, 6 },
+    "if t {; if f {; return; } else {; b; }; } else {; return; }; check c")]
+  public void AnArmThatNoPathEntersIsLeftOut(string body, int[] infeasible, string expected) {
+    Assert.Equal(expected, string.Join("; ", B3DeadCode.Remove(body.Split("; "), infeasible.ToHashSet())));
+  }
+
+  /// <summary>
+  /// The paths through an emitted body, as B3 explores them (<c>Process</c> in ThirdParty/B3/src/Verifier/Verifier.dfy):
+  /// how many there are, and what leads to each check, in order. That is all the solver is sent.
+  /// </summary>
+  private static (int Count, List<string> Goals) Paths(IReadOnlyList<string> body) {
+    var lines = body.Select(line => line.Trim()).ToList();
+    var end = new Dictionary<int, int>(); // each line that opens or divides a block, to the line that closes it
+    var arms = new Dictionary<int, List<int>>(); // each line that opens a block, with those that divide it
+    var labels = new Dictionary<string, int>();
+    var open = new Stack<int>();
+    for (var i = 0; i < lines.Count; i++) {
+      if (lines[i] == "}") {
+        foreach (var arm in arms[open.Pop()]) { end[arm] = i; }
+      } else if (lines[i].StartsWith('}')) {
+        arms[open.Peek()].Add(i);
+      } else if (lines[i].EndsWith('{')) {
+        open.Push(i);
+        arms[i] = [i];
+        if (lines[i].EndsWith(": {")) { labels[lines[i][..^3]] = i; }
+      }
+    }
+    Assert.Empty(open);
+    var goals = new List<string>();
+    var count = 0;
+
+    void Walk(int i, string trace) {
+      for (; i < lines.Count && lines[i] != "return"; i++) {
+        var line = lines[i];
+        if (line.StartsWith("exit ")) {
+          i = end[labels[line[5..]]];
+        } else if (line.StartsWith("} ")) {
+          i = end[i];
+        } else if (line.EndsWith('{') && !line.EndsWith(": {")) {
+          foreach (var arm in arms[i]) { Walk(arm + 1, $"{trace}; {lines[i]} {arms[i].IndexOf(arm)}"); }
+          return;
+        } else if (line != "}" && !line.EndsWith(": {")) {
+          trace += "; " + line;
+          if (line.StartsWith("check ")) { goals.Add(trace); }
+        }
+      }
+      count++;
+    }
+
+    Walk(0, "");
+    return (count, goals);
+  }
+
+  /// <summary>
+  /// Over generated bodies: the same goals, in the same order, but for those through an arm no path can enter where
+  /// there are others, and never more paths.
+  /// </summary>
+  [Fact]
+  public void LeavingOutDeadCodeKeepsEveryGoal() {
+    var random = new Random(793);
+    var next = 0;
+    var (withGoals, shorter, pruned, allKept) = (0, 0, 0, 0);
+
+    void List(List<string> body, List<string> labels, int depth) {
+      for (var n = random.Next(4); n > 0; n--) {
+        switch (random.Next(depth == 0 ? 4 : 7)) {
+          case 0 or 1:
+            body.Add($"s{next++}");
+            break;
+          case 2:
+            body.Add($"check c{next++}");
+            break;
+          case 3:
+            body.Add(labels.Count == 0 || random.Next(3) == 0 ? "return" : "exit " + labels[random.Next(labels.Count)]);
+            break;
+          case 4:
+            var label = $"L{next++}";
+            body.Add(label + ": {");
+            List(body, [.. labels, label], depth - 1);
+            body.Add("}");
+            break;
+          case 5:
+            body.Add($"if g{next++} {{");
+            List(body, labels, depth - 1);
+            body.Add("} else {");
+            List(body, labels, depth - 1);
+            body.Add("}");
+            break;
+          default:
+            body.Add("choose {");
+            for (var more = random.Next(3); more > 0; more--) {
+              List(body, labels, depth - 1);
+              body.Add("} or {");
+            }
+            List(body, labels, depth - 1);
+            body.Add("}");
+            break;
+        }
+      }
+    }
+
+    for (var i = 0; i < 5000; i++) {
+      var body = new List<string>();
+      List(body, [], 3);
+      var infeasible = new HashSet<int>();
+      var excluded = new List<string>(); // as a trace shows the arm
+      if (i % 2 == 0) {
+        var open = new Stack<(int Line, bool Then)>();
+        for (var line = 0; line < body.Count; line++) {
+          if (body[line] == "}") {
+            open.Pop();
+          } else if (body[line].StartsWith("} else")) {
+            if (open.Peek() is (var opener, false)) {
+              infeasible.Add(line);
+              excluded.Add($"{body[opener]} 1;");
+            }
+          } else if (!body[line].StartsWith('}') && body[line].EndsWith('{')) {
+            var then = random.Next(2) == 0;
+            open.Push((line, then));
+            if (then && body[line].StartsWith("if ")) {
+              infeasible.Add(line);
+              excluded.Add($"{body[line]} 0;");
+            }
+          }
+        }
+      }
+      var left = B3DeadCode.Remove(body, infeasible);
+      var (before, after) = (Paths(body), Paths(left));
+      var goals = before.Goals.Where(goal => !excluded.Any(goal.Contains)).ToList();
+      if (goals.Count != before.Goals.Count) { (goals.Count != 0 ? ref pruned : ref allKept)++; }
+      Assert.Equal(goals.Count != 0 ? goals : before.Goals, after.Goals);
+      Assert.True(after.Count <= before.Count, string.Join("; ", body));
+      if (infeasible.Count == 0) { Assert.Equal(left, B3DeadCode.Remove(left, infeasible)); }
+      if (before.Goals.Count != 0) { withGoals++; }
+      if (after.Count < before.Count) { shorter++; }
+    }
+    // The bodies are not trivial.
+    Assert.True(withGoals > 1000 && shorter > 500 && pruned > 100 && allKept > 100,
+      $"{withGoals} with goals, {shorter} with fewer paths, {pruned} with fewer goals, {allKept} with only infeasible ones");
+  }
+
+  private static string Branches(int n) =>
+    string.Concat(Enumerable.Repeat("havoc b; if (b) { y := y + 1; } else { y := y + 2; }\n", n));
+
+  private static (int Count, List<string> Goals) PathsOf(string program) {
+    var lines = Lowered(program).TrimEnd('\n').Split('\n').ToList();
+    return Paths(lines[(lines.IndexOf("procedure Obligation() {") + 1)..^1]);
+  }
+
+  /// <summary>The number of paths does not grow with the code after the check. With what precedes it, it still does.</summary>
+  [Fact]
+  public async Task CodeAfterTheCheckAddsNoPaths() {
+    static string Program(int before, string condition, int after) =>
+      "procedure P(x: int); implementation P(x: int) { var b: bool; var y: int;\n" +
+      $"assume x > 0; {Branches(before)}assert {condition};\n{Branches(after)}}}";
+    foreach (var after in new[] { 0, 1, 10, 40 }) {
+      Assert.Equal(1, PathsOf(Program(0, Positive, after)).Count);
+      var (count, goals) = PathsOf(Program(3, Positive, after));
+      Assert.Equal(8, count);
+      Assert.Equal(8, goals.Count);
+    }
+    // B3 would not finish 2^40 paths.
+    await Agree(Program(1, Positive, 40), VerificationOutcome.Verified);
+    await Agree(Program(1, Negative, 40), VerificationOutcome.Failed);
+    await Agree(Program(1, "false", 40), VerificationOutcome.Failed);
+  }
+
+  /// <summary>
+  /// Dafny's well-formedness checks leave conditionals on constants before a check. The arm the constant excludes adds a
+  /// path that ends there, not a goal for each path through the rest.
+  /// </summary>
+  [Theory]
+  [InlineData("true", 0)]
+  [InlineData("!true", 1)]
+  [InlineData("false || true", 0)]
+  [InlineData("!(true || b)", 1)]
+  [InlineData("b || true", 0)]
+  [InlineData("false && b", 1)]
+  [InlineData("b && !true", 1)]
+  [InlineData("false ==> b", 0)]
+  [InlineData("b ==> true", 0)]
+  [InlineData("true ==> false", 1)]
+  [InlineData("Same(false)", 1)]
+  [InlineData("b", null)]
+  [InlineData("b || false", null)]
+  [InlineData("b && true", null)]
+  [InlineData("true ==> b", null)]
+  [InlineData("Other(false)", null)]
+  public async Task AnArmExcludedByAConstantAddsNoGoals(string guard, int? taken) {
+    string Program(string condition, int repeat) =>
+      "function {:identity} Same<T>(x: T): T { x } function {:identity} Other(b: bool): bool;\n" +
+      "procedure P(x: int, b: bool); implementation P(x: int, b: bool) { var y: int;\nassume x > 0; y := x;\n" +
+      string.Concat(Enumerable.Repeat($"if ({guard}) {{ y := y + 1; }} else {{ y := y + 2; }}\n", repeat)) +
+      $"assert {condition}; }}";
+    var (count, goals) = PathsOf(Program("y > 0", 5));
+    Assert.Equal(taken == null ? 32 : 1, goals.Count);
+    Assert.Equal(taken == null ? 32 : 6, count);
+    if (taken is { } arm) { Assert.Contains($"{{ {arm};", goals[0]); Assert.DoesNotContain($"{{ {1 - arm};", goals[0]); }
+    await Agree(Program("y > x", 3), VerificationOutcome.Verified);
+    await Agree(Program("y > x + 6", 3), VerificationOutcome.Failed);
+    await Agree(Program("false", 3), VerificationOutcome.Failed);
+    if (taken is { } only) {
+      // An open condition among the constants still takes both of its arms, and only those.
+      Assert.Equal(2, PathsOf(Program("y > 0", 5).Replace("y := x;\n", "y := x; if (b) { y := y + 0; }\n")).Goals.Count);
+      await Agree(Program($"y == x + {3 * (only + 1)}", 3), VerificationOutcome.Verified);
+      await Agree(Program($"y == x + {3 * (2 - only)}", 3), VerificationOutcome.Failed);
+      // Twenty of these gave 2^20 goals.
+      await Agree(Program("y > x", 20), VerificationOutcome.Verified);
+    }
+  }
+
+  /// <summary>A constant excludes the body of a loop or the exit under its guard, and the other one stays.</summary>
+  [Theory]
+  [InlineData("b", 2, true)]
+  [InlineData("!true || false", 1, true)]
+  [InlineData("b || true", 1, false)]
+  public async Task ALoopArmExcludedByAConstantAddsNoGoals(string guard, int goals, bool exits) {
+    string Program(string condition) =>
+      "procedure P(b: bool, c: bool); implementation P(b: bool, c: bool) { var y: int;\ny := 1;\n" +
+      $"while ({guard}) {{ if (c) {{ y := 2; break; }} }}\nassert {condition}; }}";
+    Assert.Equal(goals, PathsOf(Program("y > 0")).Goals.Count);
+    await Agree(Program("y > 0"), VerificationOutcome.Verified);
+    await Agree(Program("y > 2"), VerificationOutcome.Failed);
+    await Agree(Program("false"), VerificationOutcome.Failed);
+    if (goals == 1) {
+      await Agree(Program(exits ? "y == 1" : "y == 2"), VerificationOutcome.Verified);
+      await Agree(Program(exits ? "y == 2" : "y == 1"), VerificationOutcome.Failed);
+    }
+  }
+
+  /// <summary>Where every path to a check is excluded, the check holds, as natively. It keeps its goals: no goal is no proof.</summary>
+  [Theory]
+  [InlineData("if (!true) { assert false; }", VerificationOutcome.Verified)]
+  [InlineData("if (true || b) { return; } assert false;", VerificationOutcome.Verified)]
+  [InlineData("if (true || b) { } else { assert false; }", VerificationOutcome.Verified)]
+  [InlineData("while (!true) { assert false; }", VerificationOutcome.Verified)]
+  [InlineData("while (true || b) { } assert false;", VerificationOutcome.Verified)]
+  [InlineData("if (!true) { return; } assert false;", VerificationOutcome.Failed)]
+  [InlineData("while (!true) { } assert false;", VerificationOutcome.Failed)]
+  [InlineData("while (true || b) { assert false; }", VerificationOutcome.Failed)]
+  public async Task ACheckThatNoPathReachesKeepsItsGoals(string body, VerificationOutcome expected) {
+    var program = $"procedure P(b: bool); implementation P(b: bool) {{ {body} }}";
+    Assert.NotEmpty(PathsOf(program).Goals);
+    await Agree(program, expected);
+  }
+
+  /// <summary>
+  /// The code left out surrounds a check in each kind of block. Each program checks <c>{C}</c> where <c>x &gt; 0</c>, and
+  /// what is left out would make it hold, or fail, if B3 ran it into the check.
+  /// </summary>
+  [Theory]
+  [InlineData("in the then branch", "if (c) { assert {C}; {N} } else { y := -5; {N} } {N}")]
+  [InlineData("in the else branch", "if (c) { y := -5; {N} } else { assert {C}; {N} } {N}")]
+  [InlineData("after a branch that returns", "if (c) { y := -5; {N} return; } assert {C}; {N}")]
+  [InlineData("after a branch that goes past it", "if (c) { y := -5; {N} goto Done; } assert {C}; {N} Done: {N}")]
+  [InlineData("in a loop", "while (y < 9) invariant y > 0; { assert {C}; y := 1; } {N}")]
+  [InlineData("after a loop that is left", "while (x < 9) invariant y > 0; { if (c) { y := -5; {N} return; } y := y + 1; } assert {C}; {N}")]
+  [InlineData("after a loop with a break", "while (true) invariant y > 0; { if (c) { break; } y := y + 1; } assert {C}; {N}")]
+  public async Task ACheckAmongDeadCodeKeepsItsMeaning(string row, string template) {
+    Assert.NotNull(row);
+    string Program(string condition) =>
+      "procedure P(x: int, c: bool); implementation P(x: int, c: bool) { var b: bool; var y: int;\n" +
+      $"y := x; assume y > 0; {template.Replace("{C}", condition).Replace("{N}", Branches(12))} }}";
+    await Agree(Program("y > -1"), VerificationOutcome.Verified);
+    await Agree(Program("y > 1"), VerificationOutcome.Failed);
+    await Agree(Program("false"), VerificationOutcome.Failed);
   }
 
   /// <summary>
