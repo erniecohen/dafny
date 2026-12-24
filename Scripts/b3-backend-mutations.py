@@ -35,8 +35,8 @@ D = 'ThirdParty/B3/src/'
 WC = 'Source/DafnyB3.Protocol/WorkerClient.cs'
 WP = 'Source/DafnyB3.Worker/Program.cs'
 M = [
-  ('worker-stack-thread-pool', R, 'await DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);',
-   'await Task.Run(() => Run(source, unit), cancellationToken);'),
+  ('worker-stack-thread-pool', R, 'run = DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);',
+   'run = Task.Run(() => Run(source, unit), cancellationToken);'),
   ('worker-stack-small', R, 'StackBytes = 256 * 1024 * 1024;', 'StackBytes = 1024 * 1024;'),
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
@@ -220,7 +220,7 @@ M = [
   ('worker-watchdog-misreported', WC, 'primaryError = new ProtocolException("Worker deadline expired without goal progress or clean exit");',
    'primaryError = new OperationCanceledException();'),
   # Restore a fixed worker-wide timer, scaled to the regression's injected watchdog interval.
-  ('worker-fixed-request-cap', WP, 'v2.Value.Options, CancellationToken.None, request.ReportProgress',
+  ('worker-fixed-request-cap', WP, 'v2.Value.Options, abandoned.Token, request.ReportProgress',
    'v2.Value.Options, new CancellationTokenSource(TimeSpan.FromMilliseconds(2800)).Token, request.ReportProgress'),
   ('worker-no-solver-timeout', WP, ', TimeoutMilliseconds: (int)goalLimit.TotalMilliseconds', ''),
   ('worker-no-exchange-grace', WP, 'goalLimit.TotalSeconds + 5', 'goalLimit.TotalSeconds'),
@@ -1155,6 +1155,27 @@ M += [mutation[:4] for mutation in ISSUE793_MUTATIONS]
 ISSUE793_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
                      for name, _, _, _, control in ISSUE793_MUTATIONS}
 
+# Issue 794: the worker runs only as long as its client holds its input open. Each mutant has its narrowest control.
+KILLED_CLIENT = 'B3WorkerTests.NothingOutlivesAKilledClient'
+CUT_SHORT = 'B3WorkerTests.ARunCutShortReportsNoResult'
+ISSUE794_MUTATIONS = [
+  ('input-closed-after-the-request', WC, 'if (request.Version == Protocol.Version) { stream.Close(); }', 'stream.Close();',
+   'B3WorkerTests.SlowGoalsCanExceedTheOriginalRequestBudget'),
+  ('input-never-closed', WC, 'if (request.Version == Protocol.Version) { stream.Close(); }', '', 'TransportTests'),
+  ('input-end-ignored', WP, 'finally { await abandoned.CancelAsync(); }', 'finally { }', KILLED_CLIENT),
+  ('input-end-not-passed-on', WP, 'v2.Value.Options, abandoned.Token, request.ReportProgress',
+   'v2.Value.Options, CancellationToken.None, request.ReportProgress', KILLED_CLIENT),
+  ('input-second-request-ignored', WP, 'try { await input.ReadAsync(new byte[1]); } finally { await abandoned.CancelAsync(); }',
+   'if (await input.ReadAsync(new byte[1]) == 0) { await abandoned.CancelAsync(); }', CUT_SHORT),
+  ('cut-short-result-sent', WP, '  abandoned.Token.ThrowIfCancellationRequested();\n', '', CUT_SHORT),
+  ('cut-short-goal-is-progress', WP, 'if (abandoned.IsCancellationRequested) { return; }', '', CUT_SHORT),
+  ('cut-short-waits-for-b3', R, 'await run.WaitAsync(cancellationToken);', 'await run;', KILLED_CLIENT),
+  ('cut-short-waits-without-limit', R, 'await Task.WhenAny(run, Task.Delay(StopGrace));',
+   'await Task.WhenAny(run);', KILLED_CLIENT),
+]
+M += [mutation[:4] for mutation in ISSUE794_MUTATIONS]
+ISSUE794_CONTROLS = {name: ('Source/DafnyB3.Test', control) for name, _, _, _, control in ISSUE794_MUTATIONS}
+
 # Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
 # worker's B3 rejects says why on one line. Each mutant has its narrowest control.
 RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
@@ -1349,6 +1370,8 @@ def main():
       suites = [ISSUE747_CONTROLS[name]]
     if name in ISSUE788_CONTROLS:
       suites = [ISSUE788_CONTROLS[name]]
+    if name in ISSUE794_CONTROLS:
+      suites = [ISSUE794_CONTROLS[name]]
     if name in ISSUE792_CONTROLS:
       suites = [ISSUE792_CONTROLS[name]]
     if name in ISSUE793_CONTROLS:

@@ -70,7 +70,8 @@ bounded wait; pipe-task cleanup is also bounded. Process handles are disposed.
 If both the operation and process cleanup fail, an aggregate exception retains
 the original operation error first and the cleanup error second.
 This relies on ordinary OS process-tree ownership: a future worker must itself
-own and dispose its solver. It is not containment for a malicious executable that
+own and dispose its solver, and stop both when its client is gone (see the
+[worker document](worker.md#when-the-client-goes-away)). It is not containment for a malicious executable that
 detaches children or exits before its descendants can be enumerated.
 
 ## Acceptance boundary and remaining P2 work
@@ -102,7 +103,9 @@ in this state:
   session in [solver-shim.md](solver-shim.md).
 
 No semantic lowering, source/model correspondence or release acceptance is claimed.
-Version 1 and its scaffold below are unchanged.
+Version 1 and its scaffold are unchanged. `WorkerClient` closes the worker's stdin
+right after a version 1 request, which the scaffold reads to EOF. After a version 2
+request it keeps stdin open until the worker has answered.
 
 Run the transport controls with:
 

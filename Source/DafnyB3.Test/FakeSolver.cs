@@ -44,6 +44,10 @@ public static class FakeSolver {
 
     while (await stdin.ReadLineAsync() is { } command) {
       record?.WriteLine(command);
+      // Says who it is once it has answered a check: from then on, B3 may compute without it.
+      if (mode == "pid-after-check" && checks == 1 && command == "(pop 1)") {
+        File.WriteAllText(rest[0], $"{Environment.ProcessId}");
+      }
       if (command.StartsWith("(echo \"")) {
         var nonce = command["(echo \"".Length..^2];
         echoes++;

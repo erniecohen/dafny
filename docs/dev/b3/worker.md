@@ -74,6 +74,24 @@ not enough: with that change alone, a method of 150 declarations still
 overflowed, in the parser. A program deeper than the larger stack still ends the
 worker process, which the client reports as a tool error, never as a proof.
 
+## When the client goes away
+
+`WorkerClient` kills the worker's process tree when a request is cancelled, times out or
+fails. A client that is itself killed cannot do that, and the worker and its solver used
+to run on until the unit ended
+([issue 794](https://github.com/erniecohen/dafny/issues/794)). So the client keeps the
+worker's stdin open until it has the complete answer, and the operating system closes it
+if the client dies.
+
+After its request, the worker keeps reading stdin while it verifies. The end of input
+means that the client is gone. Any further input is a protocol error. Either cancels the
+run: the worker stops its solver, writes no result, and exits 2. That holds also while B3
+computes and the solver is idle. B3 cannot be interrupted there, so the worker waits two
+seconds for it and then exits.
+
+A request piped in from a file ends at once, so the worker does not verify it: run by hand,
+it needs an input that stays open until it has answered.
+
 ## The patch to B3
 
 The pinned B3 reports results only by printing. Its `reach` statements also invert
