@@ -1,0 +1,67 @@
+[
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/VSComp2010/Problem5-DoubleEndedQueue.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/VSComp2010/Problem5-DoubleEndedQueue.dfy",
+    "variant": 2,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/cloudmake/CloudMake-ParallelBuilds.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/concurrency/10-SequenceInvariant.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/concurrency/10-SequenceInvariant.dfy",
+    "variant": 2,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny0/Iterators.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/dafny4/GHC-MergeSort.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-245-summary.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-3855.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-466-js-refinement.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/lambdas/MatrixAssoc.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/triggers/some-terms-do-not-look-like-the-triggers-they-match.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  },
+  {
+    "program": "Source/IntegrationTests/TestFiles/LitTests/LitTest/vacid0/SparseArray.dfy",
+    "variant": 1,
+    "reason": "B3 exceeds 900 s"
+  }
+]
