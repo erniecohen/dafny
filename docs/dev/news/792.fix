@@ -1,0 +1,2 @@
+The experimental B3 backend now honors a quantifier's `{:weight}`, as native verification does. It used to drop it, so
+a function with several recursive calls could exhaust the resource limit.
