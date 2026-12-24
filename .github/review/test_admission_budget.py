@@ -188,6 +188,81 @@ class WaitingClientTests(AdmissionFixture):
             self.waiting()
             self.denied('local-client')
 
+    def attainable(self, free=40, total=20000, rss=0, holders=(), clients=(), **kwargs):
+        """One attempt by a job of 1000 MB: 8000 MB free and a reserve of 100 unless stated."""
+        for number, metadata in enumerate(holders):
+            name = metadata.get('name', f'active.lock.{number + 1}')
+            self.occupy(name, 1, **{k: v for k, v in metadata.items() if k != 'name'})
+        for path in self.locks.glob('heavy-waiting.*'):
+            path.unlink()
+        for number, expected in enumerate(clients):
+            self.waiting(f'heavy-waiting.{number + 1}.json', expected_mb=expected)
+        output = io.StringIO()
+        with patch.object(admission.time, 'time', return_value=self.NOW), \
+                patch.object(admission, 'free_percent', return_value=free), \
+                patch.object(admission, 'physical_mb', return_value=total), \
+                patch.object(admission, 'process_tree_mb', return_value=rss), redirect_stdout(output):
+            stream, reason = self.attempt(caller=1000, **kwargs)
+        if stream:
+            admission.release(stream)
+        self.assert_free('budget.lock')
+        return 'admitted' if stream else reason.split(':')[0], output.getvalue()
+
+    def test_client_that_cannot_start_does_not_hold_ci_back(self):
+        # Alone: 8000 available - 100 reserve = 7900.
+        self.assertEqual(self.attainable(clients=[7900])[0], 'local-client')
+        outcome, output = self.attainable(clients=[7901])
+        self.assertEqual(outcome, 'admitted')
+        self.assertIn(f'Not waiting for local admission client: pid={os.getpid()} expected_mb=7901', output)
+        self.assertEqual(self.attainable(clients=[7901, 7900])[0], 'local-client')
+        self.assertEqual(self.attainable(clients=[7901, 7902])[0], 'admitted')
+        self.assertEqual(self.attainable(free=100, total=9000, clients=[8901])[0], 'admitted')
+        self.assertTrue((self.locks / 'heavy-waiting.1.json').exists())
+
+    def test_memory_of_running_jobs_counts_as_attainable(self):
+        # Two holders with 500 MB each now: 8000 + 1000 - 100 = 8900.
+        self.attainable(holders=[dict(expected_mb=600), dict(expected_mb=700, name='agent-reserve.lock')])
+        self.assertEqual(self.attainable(rss=500, clients=[8900])[0], 'local-client')
+        self.assertEqual(self.attainable(rss=500, clients=[8901])[0], 'admitted')
+        # Unmeasured, they may hold their expected peaks: 8000 + 1300 - 100 = 9200.
+        self.assertEqual(self.attainable(rss=None, clients=[9200])[0], 'local-client')
+        self.assertEqual(self.attainable(rss=None, clients=[9201])[0], 'admitted')
+        # Never more than the physical memory.
+        self.assertEqual(self.attainable(free=95, total=10000, rss=600, clients=[9900])[0], 'local-client')
+        self.assertEqual(self.attainable(free=95, total=10000, rss=600, clients=[9901])[0], 'admitted')
+
+    def test_unknown_attainable_memory_holds_ci_back(self):
+        for unknown in (dict(free=None), dict(total=None)):
+            with self.subTest(unknown):
+                self.assertEqual(self.attainable(clients=[10**6], **unknown)[0], 'local-client')
+        stream = self.occupy('active.lock.1')
+        Path(str(stream.name) + '.json').unlink()
+        self.assertEqual(self.attainable(clients=[10**6])[0], 'local-client')
+
+    def test_client_without_expected_peak_is_judged_by_its_declaration(self):
+        path = self.waiting(declared_mb=7901)
+        data = json.loads(path.read_text())
+        del data['expected_mb']
+        for declared, outcome in ((7900, 'local-client'), (7901, 'memory')):
+            path.write_text(json.dumps(dict(data, declared_mb=declared)))
+            with patch.object(admission.time, 'time', return_value=self.NOW), \
+                    patch.object(admission, 'free_percent', return_value=40), \
+                    patch.object(admission, 'physical_mb', return_value=20000):
+                self.denied(outcome, caller=7950)  # The job itself still passes every check.
+
+    def test_attainable_memory_uses_the_reserve_of_the_hour(self):
+        night = dict(POLICY, night_reserve_mb=50, night_hours=[0, 23])
+        with patch.object(admission.time, 'localtime', return_value=time.struct_time((2020, 1, 1, 5, 0, 0, 2, 1, 0))):
+            self.assertEqual(self.attainable(clients=[7950], policy=night)[0], 'local-client')
+            self.assertEqual(self.attainable(clients=[7951], policy=night)[0], 'admitted')
+
+    def test_memory_is_probed_once_and_only_for_a_live_client(self):
+        with patch.object(admission, 'attainable_mb', return_value=1) as probe:
+            admission.release(self.take())
+            probe.assert_not_called()
+            self.attainable(clients=[7000, 8000])
+            probe.assert_called_once()
+
     def test_no_sidecars_preserves_admission_and_exact_peak_log(self):
         actual, bypass = io.StringIO(), io.StringIO()
         with redirect_stdout(actual):

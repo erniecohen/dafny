@@ -61,6 +61,7 @@ class AgeingFixture(AdmissionFixture):
         return self.locks / f'ci-waiting.{pid}.json'
 
     def record(self, pid):
+        self.assertTrue(self.path(pid).exists(), 'the wait was not recorded')
         return json.loads(self.path(pid).read_text())
 
     def write(self, pid=501, **changes):
@@ -249,27 +250,143 @@ class AgedPriorityTests(AgeingFixture):
         self.refused('memory', jobs[502], LARGE)
         self.refused('aged-waiter', jobs[501], LARGE)
 
-    def test_only_memory_and_budget_refusals_are_recorded(self):
-        job = self.job(501)
-        self.write_config(budget=3500)
+    def client(self, pid=601):
+        """A live local client that announces that it is waiting."""
+        self.live.add(pid)
+        path = self.locks / f'heavy-waiting.{pid}.json'
+        path.write_text(json.dumps(dict(pid=pid, declared_mb=1, waiting_since=self.now)))
+        return path
+
+    def test_every_refusal_starts_the_clock_and_none_restarts_it(self):
         running = self.admitted(None, SMALL)
-        self.refused('budget', job, SMALL)
-        self.assertTrue(self.path(501).exists())
+
+        def budget(job):
+            self.write_config(budget=3500)
+            self.refused('budget', job, SMALL)
+
+        def memory(job):
+            self.refused('memory', job, 9500)
+
+        def slots(job):
+            self.write_config(budget=10**6, slots=1)
+            self.assertEqual(self.poll(job, SMALL)[1], 'slots')
+
+        def local_client(job):
+            path = self.client()
+            self.refused('local-client', job, SMALL)
+            path.unlink()
+
+        def unaccounted(job):
+            sidecar = self.locks / 'active.lock.0.json'
+            content = sidecar.read_bytes()
+            sidecar.unlink()
+            self.refused('unaccounted', job, SMALL)
+            sidecar.write_bytes(content)
+
+        def yielding(job):
+            self.write(599)
+            self.refused('aged-waiter', job, SMALL)
+            self.path(599).unlink()
+
+        def yielding_under_mutex(job):
+            with patch.object(job, 'yield_reason', side_effect=[None, 'aged-waiter: pid=1']):
+                self.refused('aged-waiter', job, SMALL)
+
+        def mutex(job):
+            held = admission.try_lock(self.locks / 'budget.lock')
+            self.assertEqual(self.poll(job, SMALL)[1], 'mutex')
+            held.close()
+
+        published = budget, memory, slots, local_client, unaccounted, yielding_under_mutex
+        kinds = published + (yielding, mutex)
+        for number, first in enumerate(kinds):
+            with self.subTest(first=first.__name__):
+                pid, start = 510 + number, self.now
+                job = self.job(pid)
+                first(job)
+                self.write_config(budget=10**6)
+                self.assertEqual(self.path(pid).exists(), first in published)
+                for later in kinds:
+                    self.now += 60
+                    later(job)
+                    self.write_config(budget=10**6)
+                self.assertEqual(self.record(pid)['waiting_since'], start)
+                self.assertIsNone(self.record(pid)['priority_since'])
+                job.clear()
+                self.now += 60
+                memory(job)  # A cleared wait starts a new clock.
+                self.assertEqual(self.record(pid)['waiting_since'], self.now)
+                job.clear()
+        admission.release(running)
+
+    def test_record_contents(self):
+        self.admitted(None, SMALL)
+        self.write_config(budget=3500)
+        self.refused('budget', self.job(501), SMALL)
         self.assertEqual(self.record(501), dict(
             pid=501, process_started='start 501', project='example', kind='ci:small', declared_mb=3400,
-            expected_mb=SMALL, waiting_since=START, priority_since=None, fits=True))
-        job.clear()
+            expected_mb=SMALL, waiting_since=START, priority_since=None, priority_until=None, fits=True))
+
+    def test_claim_carries_the_end_of_its_own_window(self):
+        policy = dict(POLICY, aged_priority_max_s=600)
+        job, other = self.job(501), self.job(502)
+        client = self.client()
+        self.refused('local-client', job, SMALL, policy=policy)
+        self.now += AGED
+        self.refused('local-client', job, SMALL, policy=policy)
+        self.assertEqual(self.record(501)['priority_until'], self.now + 600)
+        client.unlink()
+        self.now += 599  # The reader's own bound is longer, and does not count.
+        self.refused('aged-waiter', other, SMALL)
+        self.now += 1
+        self.admitted(other, SMALL)
+
+    def test_record_without_or_with_an_invalid_end(self):
+        self.write()  # As an older version writes it: the reader's bound applies.
+        self.refused('aged-waiter', self.job(502), SMALL)
+        self.now += WINDOW
+        admission.release(self.admitted(self.job(502), SMALL))
+        for changes in (dict(priority_until=self.now - 5), dict(priority_until='later'), dict(priority_until=True),
+                        dict(priority_until=float('inf'))):
+            with self.subTest(changes):
+                self.write(**changes)
+                self.assertEqual(admission.waiting_ci_jobs(self.locks, 502, self.now), [])
+                admission.release(self.admitted(self.job(502), SMALL))
+        self.write(priority_until=self.now + 1)
+        self.refused('aged-waiter', self.job(502), SMALL)
+        self.write(priority_since=None, priority_until=self.now + 1)
+        self.assertEqual(admission.waiting_ci_jobs(self.locks, 502, self.now), [])
+
+    def test_job_refused_only_for_slots_ages_and_goes_first(self):
         self.write_config(budget=10**6, slots=1)
+        job, later = self.job(501), self.job(502)
+        running = self.admitted(None, SMALL)
         self.assertEqual(self.poll(job, SMALL)[1], 'slots')
-        self.assertFalse(self.path(501).exists())
-        # A later refusal of another kind keeps the time of the first.
-        self.write_config(budget=10**6)
-        self.refused('memory', job, 9500)
-        self.now += 60
-        self.write_config(budget=10**6, slots=1)
-        self.assertEqual(self.poll(job, 9500)[1], 'slots')
-        self.assertEqual(self.record(501)['waiting_since'], START)
+        self.now += AGED - 1
+        self.assertEqual(self.poll(job, SMALL)[1], 'slots')
+        self.assertIsNone(self.record(501)['priority_since'])
+        self.now += 1
+        self.assertEqual(self.poll(job, SMALL)[1], 'slots')
+        self.assertEqual(self.record(501)['priority_since'], self.now)
         admission.release(running)
+        self.assertEqual(self.poll(later, SMALL)[1].split(':')[0], 'aged-waiter')
+        self.admitted(job, SMALL)
+
+    def test_job_behind_an_unbroken_stream_of_local_clients_claims(self):
+        job = self.job(501)
+        for step in range(AGED // 60):  # At every poll another client is waiting.
+            client = self.client(601 + step)
+            self.refused('local-client', job, SMALL)
+            self.assertIsNone(self.record(501)['priority_since'])
+            client.unlink()
+            self.now += 60
+        client = self.client(700)
+        self.refused('local-client', job, SMALL)  # The claim relaxes no check, and is published.
+        self.assertEqual(self.record(501)['priority_since'], self.now)
+        self.assertEqual(self.record(501)['waiting_since'], START)
+        self.refused('aged-waiter', self.job(502), SMALL)
+        client.unlink()  # A client that honors the claim withdraws its announcement.
+        self.admitted(job, SMALL)
 
     def test_priority_relaxes_no_check(self):
         job = self.job(501)
