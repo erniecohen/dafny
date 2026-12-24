@@ -1,0 +1,57 @@
+git-issue-796.dfy(18,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+   |
+18 |   var s := iset x: int | (forall w {:weight 3} {:trigger f(w)} :: f(w) > x) && a <= x && x <= b;
+   |            ^^^^
+
+git-issue-796.dfy(31,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+   |
+31 |   var s := iset x: int | (forall w {:trigger f(w)} :: f(w) > x) && a <= x && x <= b;
+   |            ^^^^
+
+git-issue-796.dfy(43,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+   |
+43 |   var s := iset x: int | (exists w {:weight 3} {:trigger p(w)} :: p(w) && w > x) && a <= x && x <= b;
+   |            ^^^^
+
+git-issue-796.dfy(55,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+   |
+55 |   var m := imap x: int | 0 <= x :: (forall w {:weight 3} {:trigger f(w)} :: f(w) > x) && a <= x && x <= b;
+   |            ^^^^
+
+git-issue-796.dfy(71,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+   |
+71 |   var s := iset x: int |
+   |            ^^^^
+
+git-issue-796.dfy(23,4): Error: assertion might not hold
+   |
+23 |     assert 0 !in s; // error
+   |     ^^^^^^
+
+git-issue-796.dfy(36,4): Error: assertion might not hold
+   |
+36 |     assert 0 !in s; // error
+   |     ^^^^^^
+
+git-issue-796.dfy(48,4): Error: assertion might not hold
+   |
+48 |     assert 0 !in s; // error
+   |     ^^^^^^
+
+git-issue-796.dfy(57,2): Error: assertion might not hold
+   |
+57 |   assert !m[0]; // error
+   |   ^^^^^^
+
+git-issue-796.dfy(65,2): Error: assertion might not hold
+   |
+65 |   assert !g(0); // error
+   |   ^^^^^^
+
+git-issue-796.dfy(78,4): Error: assertion might not hold
+   |
+78 |     assert 0 !in s; // error
+   |     ^^^^^^
+
+
+Dafny program verifier finished with 0 verified, 6 errors

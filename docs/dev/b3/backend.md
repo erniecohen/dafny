@@ -611,8 +611,12 @@ in the body and in the implementation's `ensures`, before the call in a callee's
 `ensures`. A global read both in and out of `old` is two captures. Inside `old` every
 other variable keeps its current value, so it is an ordinary capture; and inside the
 lifted body `old(g)` reads the old-state capture. A lambda under an `old` reads its globals
-in the old state, as any expression there does. This is how the pinned Boogie reads a
-lambda, from its source (release `v3.5.5+review.cd626498`, commit `9687b100`):
+in the old state, as any expression there does. This is how Boogie reads a lambda, from
+its source (release `v3.5.5+review.cd626498`, commit `9687b100`; the pinned
+`v3.5.5+review.f252aed0` differs only in two fixes of the same lifting,
+[796](https://github.com/erniecohen/dafny/issues/796) and
+[797](https://github.com/erniecohen/dafny/issues/797), which make it follow these rules
+where it did not):
 
 - Boogie lifts every lambda before it verifies anything
   ([PreProcessProgramVerification](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/ExecutionEngine/ExecutionEngine.cs#L682)
@@ -764,7 +768,7 @@ subset check can now use the membership fact before comparing the sequence ranks
 the calls' frames. Each rule below is the pinned Boogie's (release
 `v3.5.5+review.1f559969` of erniecohen/boogie, commit `11a0df7b`, which this line built
 against when P5 began), read from its source, not presumed; the links are to that commit.
-The line now builds against `v3.5.5+review.cd626498` (commit `9687b100`); none of the
+The line now builds against `v3.5.5+review.f252aed0` (commit `8765f036`); none of the
 files cited here differs between the two commits.
 
 - **Globals.** Each global variable of a modeled sort is a variable of the B3 program,

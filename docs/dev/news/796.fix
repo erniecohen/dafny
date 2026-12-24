@@ -1,0 +1,1 @@
+Dafny no longer proves false assertions about a comprehension or lambda that contains a quantifier whose attribute has a literal argument, such as `{:weight 3}`. Boogie exchanged the values of the variables that the comprehension captures (https://github.com/erniecohen/dafny/issues/796).

@@ -322,9 +322,7 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch targets that fork's package revision `3.5.5-review.cd626498`.
-Its companion wide per-VC change must be published before this revision can be
-merged; the package digests must then be checked against the release. The fork's
+This branch targets that fork's package revision `3.5.5-review.f252aed0`. The fork's
 `REVIEW.md` says what it changes and how its version is computed.  Besides that fix, it brings:
 
 - **Printer fixes, on by default**, so that a printed program (`--bprint`, which is
@@ -384,10 +382,10 @@ merged; the package digests must then be checked against the release. The fork's
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.cd626498`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.f252aed0`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.cd626498`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.f252aed0`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -1675,6 +1673,20 @@ CI only), after the preceding release.
 The dependency changes no command-line or prover option input. The provenance
 comment in `docs/dev/design/241-option-audit.tsv` records the adopted version;
 the complete option-inventory test checks that all classifications still match.
+
+The move from `cd626498` to `f252aed0` fixes two soundness bugs of Boogie's lambda
+lifting, [#796](https://github.com/erniecohen/dafny/issues/796)
+([erniecohen/boogie#23](https://github.com/erniecohen/boogie/pull/23)) and
+[#797](https://github.com/erniecohen/dafny/issues/797)
+([erniecohen/boogie#24](https://github.com/erniecohen/boogie/pull/24)). In the first, an
+attribute with a literal argument, such as `{:weight 3}`, on a quantifier inside a
+comprehension or lambda shifted the values of the captured variables, and Dafny proved
+false assertions. The second needs a lambda that binds a type variable, which we have
+not seen Dafny produce. Neither fix adds an axiom or an option: each changes which
+expression a parameter of a lifted lambda stands for, and only for the lambdas that
+were lifted wrongly. `--boogie /freeVarLambdaLifting`, which never had the faults,
+selects the other lifting. The test is `git-issues/git-issue-796.dfy`, and the release
+note is `docs/dev/news/796.fix`.
 
 ## Wide per-batch resource reporting (issue 118)
 
