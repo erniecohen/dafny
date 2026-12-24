@@ -2583,8 +2583,9 @@ in the neighborhood of the error; the error location (file, line, column) is alw
   `LogFileName` option.
 
   The experimental B3 backend logs each selected implementation with
-  its source location, outcome and elapsed time. Its log files must be
-  new files. See [B3 structured logs](../dev/b3/backend.md#structured-logs)
+  its backend, source location, outcome and elapsed time, including implementations
+  verified while building project dependencies. B3 log files must be new files.
+  See [B3 structured logs](../dev/b3/backend.md#structured-logs)
   for the resource-count definition and format details.
 
   The `text` logger also includes a more detailed breakdown of what
