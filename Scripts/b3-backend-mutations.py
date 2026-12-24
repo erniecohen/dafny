@@ -283,8 +283,8 @@ M = [
    '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
   # M5: lambdas lifted to functions of their captures.
   ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
-  ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({value} == {body}))"',
-   '$"axiom (forall {string.Join(", ", bindings)} ({value} == {body}))"'),
+  ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)}{weight} pattern {read} ({value} == {body}))"',
+   '$"axiom (forall {string.Join(", ", bindings)}{weight} ({value} == {body}))"'),
   ('lambda-merged-by-body-text', L, 'var key = typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")";',
    'lambda = lifted.Keys.FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda; var key = "";'),
   ('lambda-key-ignores-types', L, 'var key = typeKey + "|" + map.Sort', 'var key = map.Sort'),
@@ -1066,6 +1066,52 @@ M += [mutation[:4] for mutation in ISSUE788_MUTATIONS]
 ISSUE788_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
                      for name, _, _, _, control in ISSUE788_MUTATIONS}
 
+# Issue 792: a quantifier's weight, at each place that passes it on: dropped, constant, or another quantifier's.
+OWN_WEIGHT = 'B3LoweringTests.EachQuantifierHasItsOwnWeight'
+LAMBDA_WEIGHT = 'B3LoweringTests.ALambdasWeightIsReadAsNatively'
+READ_WEIGHT = 'B3LoweringTests.AWeightIsReadAsNatively'
+WEIGHT_TO_SOLVER = 'B3WorkerTests.AQuantifiersWeightReachesTheSolver'
+NESTED_WEIGHTS = 'B3WorkerTests.NestedQuantifiersKeepTheirOwnWeights'
+ISSUE792_MUTATIONS = [
+  ('weight-not-lowered', L, '{Weight(quantifier.Attributes)}', '', OWN_WEIGHT),
+  ('weight-lowered-constant', L, ' ? "" : $" weight {weight}";', ' ? "" : " weight 3";', OWN_WEIGHT),
+  ('weight-lowered-from-the-inner', L, '{Weight(quantifier.Attributes)}',
+   '{Weight((quantifier.Body as QuantifierExpr ?? quantifier).Attributes)}', OWN_WEIGHT),
+  ('weight-default-lowered', L, 'return weight == 1 ? "" : ', 'return ', OWN_WEIGHT),
+  ('weight-of-a-lambda-dropped', L, 'symbols.LambdaTemplates == null ? Weight(origin.Attributes) : ""', '""', LAMBDA_WEIGHT),
+  ('weight-of-a-lambda-kept', L, 'symbols.LambdaTemplates == null ? Weight(origin.Attributes) : ""',
+   'Weight(origin.Attributes)', LAMBDA_WEIGHT),
+  ('weight-out-of-range', L, 'literal.asBigNum is { InInt32: true, IsNegative: false } number ? number.ToInt : 1;',
+   'literal.asBigNum is { IsNegative: false } number ? unchecked((int)(uint)(number.ToBigInteger & uint.MaxValue)) : 1;', READ_WEIGHT),
+  ('weight-not-parsed', D + 'Parser/Parser.dfy', 'maybeWeight.GetOr(1)', '1', WEIGHT_TO_SOLVER),
+  ('weight-parsed-constant', D + 'Parser/Parser.dfy', 'maybeWeight.GetOr(1)', 'if maybeWeight.Some? then 5 else 1', WEIGHT_TO_SOLVER),
+  ('weight-parsed-from-the-inner', D + 'Parser/Parser.dfy',
+   'c("expr").M(body => QuantifierExpr(universal, bindings, patterns, body, maybeWeight.GetOr(1)))',
+   'c("expr").M((body: Expr) => QuantifierExpr(universal, bindings, patterns, body, if body.QuantifierExpr? then body.weight else maybeWeight.GetOr(1)))', WEIGHT_TO_SOLVER),
+]
+for site, path, before, now in [
+    ('resolved', D + 'Ast/ExprResolver.dfy', 'QuantifierExpr(univ, boundVars, trs, b, weight)', 'QuantifierExpr(univ, boundVars, trs, b, {})'),
+    ('substituted', D + 'Verifier/Incarnations.dfy', 'QuantifierExpr(univ, sVars, trs, b, weight)', 'QuantifierExpr(univ, sVars, trs, b, {})'),
+    ('emitted', D + 'Solver/RSolver.dfy', 'SNumericAnnotation("weight", weight)', 'SNumericAnnotation("weight", {})')]:
+  ISSUE792_MUTATIONS += [
+    (f'weight-not-{site}', path, before, now.format('1'), WEIGHT_TO_SOLVER),
+    (f'weight-{site}-constant', path, before, now.format('if weight == 1 then 1 else 5'), WEIGHT_TO_SOLVER),
+    (f'weight-{site}-from-the-inner', path, before, now.format('if body.QuantifierExpr? then body.weight else weight'), WEIGHT_TO_SOLVER)]
+ISSUE792_MUTATIONS += [
+  ('weight-default-emitted', D + 'Solver/RSolver.dfy', '(if weight == 1 then [] else [SNumericAnnotation("weight", weight)])',
+   '[SNumericAnnotation("weight", weight)]', WEIGHT_TO_SOLVER),
+  ('weight-zero-not-emitted', D + 'Solver/RSolver.dfy', '(if weight == 1 then [] else [SNumericAnnotation("weight", weight)])',
+   '(if weight <= 1 then [] else [SNumericAnnotation("weight", weight)])', WEIGHT_TO_SOLVER),
+  ('weight-parenthesized', D + 'Solver/RSolver.dfy', '[SExpr.S(":" + name), SExpr.S(Int2String(value))]',
+   '[SExpr.S(":" + name), SExpr.PP([SExpr.S(Int2String(value))])]', NESTED_WEIGHTS),
+  ('weight-is-a-keyword', D + 'Parser/Parser.dfy', 'Try(T("weight").e_I<nat>(Nat.I_e(W)))',
+   'Try(T("weight")).Then((keyword: Option<string>) => if keyword.Some? then Nat.I_e(W).M(n => Some(n)) else W.M(_ => None))',
+   'B3WorkerTests.WeightRemainsAnIdentifier'),
+]
+M += [mutation[:4] for mutation in ISSUE792_MUTATIONS]
+ISSUE792_CONTROLS = {name: ('Source/DafnyDriver.Test' if relative == L else 'Source/DafnyB3.Test', control)
+                     for name, relative, _, _, control in ISSUE792_MUTATIONS}
+
 # Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
 # worker's B3 rejects says why on one line. Each mutant has its narrowest control.
 RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
@@ -1260,6 +1306,8 @@ def main():
       suites = [ISSUE747_CONTROLS[name]]
     if name in ISSUE788_CONTROLS:
       suites = [ISSUE788_CONTROLS[name]]
+    if name in ISSUE792_CONTROLS:
+      suites = [ISSUE792_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1285,6 +1333,7 @@ def main():
       driver_only |= name in ISSUE783_CONTROLS
       driver_only |= name in ISSUE788_CONTROLS
       driver_only |= name in ISSUE789_CONTROLS
+      driver_only |= name in ISSUE792_CONTROLS and relative == L
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L

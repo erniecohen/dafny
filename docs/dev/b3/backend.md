@@ -173,11 +173,26 @@ round is used. An erased identity still counts as a root of the declaration grap
 natively. No axiom is added that the Boogie program does not have. An obligation whose
 identities no trigger needs gets the same program as before.
 
-Dafny gives its literal axiom `{:weight 3}`, which limits how deep the solver unrolls it. B3 has no
-weights, so it can unroll the axiom much deeper than native verification does. A function
-with several recursive calls can then exhaust the resource limit on a goal that native verification
-proves, as `pow2` in `dafny1/pow2.dfy` does: where the program equates its argument with a literal,
-the literal axiom applies.
+**Weights.** Dafny gives its literal axiom `{:weight 3}`, which limits how deep the solver unrolls it:
+each instance costs its weight on top of the cost of the terms that led to it, and the solver puts an
+instance off above a threshold. The lowering passes on a quantifier's weight as Boogie does. It reads the
+first `{:weight}` with one argument, if that is an integer literal, and writes it unless it is 1, the
+default; 0 is written. A quantifier inside another has its own weight. Boogie cannot read a weight above
+31 bits, and there B3 uses the default. The vendored B3 carries the weight as an optional part of a
+quantifier, `forall x: int weight 3 pattern f(x) ...`, from its parser to the solver's `:weight`
+([README](../../../ThirdParty/B3/README.md)). A quantifier without a weight gives the same text as before,
+and so do the axioms that B3 generates itself. A weight changes no meaning, only which instances the
+solver tries.
+
+A lambda's own weight counts only under `/freeVarLambdaLifting`, as natively: Boogie's default lifting makes the
+weight's literal a parameter of the lifted function, like any other literal.
+
+The threshold itself differs. Dafny raises Z3's `smt.qi.eager_threshold` from 10 to 44 for native
+verification. B3 passes no such option (see [the solver shim](solver-shim.md)), so it unrolls a call at a
+literal argument less deeply than native verification. It proves `Fib(10) == 55`, but neither `Fib(12) == 144` nor the
+assertion `G(10) == 5` in `dafny4/Bug120.dfy`; native verification proves all three, and B3 without weights did too.
+B3 with 44 proves them, but then exhausts a limit of 2,000,000 on `pow2` in `dafny1/pow2.dfy` and on
+`InsertBalanced_A` and `InsertBalanced_B` in `dafny4/Regression16.dfy`, which it proves with 10.
 
 `old(e)` reads each global variable in `e` in the old state: its value on entry to the
 implementation, or, in a callee's `ensures` at a call, its value before the call. Every
@@ -969,6 +984,7 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:always_assume}` | honored | a free requires or ensures is assumed only with it, as natively |
 | `{:verify}` | honored | selects implementations exactly as natively |
 | `{:include_dep}` | honored | an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning |
+| `{:weight}` | honored | the solver gets a quantifier's weight, as natively; it only steers instantiation |
 | `{:keep}` | ignored | forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens |
 | `{:id}` | ignored | names or reports a site; no fact depends on it |
 | `{:verboseName}` | ignored | names or reports a site; no fact depends on it |
@@ -979,7 +995,6 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:error}` | ignored | names or reports a site; no fact depends on it |
 | `{:msg}` | ignored | names or reports a site; no fact depends on it |
 | `{:extern}` | ignored | marks a symbol as implemented elsewhere; no verification meaning |
-| `{:weight}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:never_pattern}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:nopats}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:trigger}` | ignored | Boogie itself ignores this attribute; the patterns are the quantifier's triggers |
@@ -1925,6 +1940,10 @@ selection or the option checks at a time. Each change must be killed by a failin
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. The pattern of each mutation must occur exactly once in its source file, which
 `.github/review/test_b3_backend_mutations.py` checks without a build.
+[Issue 792](https://github.com/erniecohen/dafny/issues/792) adds one or more at each place that passes on a
+quantifier's weight, from the lowering through B3's parser, resolver, substitution and printer: the weight
+dropped, constant, or taken from the quantifier inside. Others write the default, drop a zero, accept a weight out of
+range, make `weight` a reserved word, or drop or keep a lambda's weight against the lifting in use.
 [Issue 788](https://github.com/erniecohen/dafny/issues/788) adds seven, each with its
 narrowest control: an identity never kept where a trigger needs it; the trigger of the literal
 axiom without `Lit`, which matches every call; the second round dropped; the previous round's

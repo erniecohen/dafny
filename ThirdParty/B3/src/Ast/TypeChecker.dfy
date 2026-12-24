@@ -177,7 +177,7 @@ module TypeChecker {
       TypeCorrectExpr(body)
     case LetExpr(v, rhs, body) =>
       rhs.HasType(v.typ) && TypeCorrectExpr(body)
-    case QuantifierExpr(_, _, patterns, body) =>
+    case QuantifierExpr(_, _, patterns, body, _) =>
       (forall tr <- patterns, e <- tr.exprs :: assert tr.WellFormed(); TypeCorrectExpr(e)) &&
       TypeCorrectExpr(body) && body.HasType(BoolType)
     case ClosureExpr(_, _, _, _) =>
@@ -424,7 +424,7 @@ module TypeChecker {
         return Failure("types of bound variable and the RHS must agree; got " + v.typ.ToString() + " and " + rhsType.ToString());
       }
       r := CheckExpr(body);
-    case QuantifierExpr(_, v, patterns, body) =>
+    case QuantifierExpr(_, v, patterns, body, _) =>
       for m := 0 to |patterns|
         invariant forall tr <- patterns[..m], e <- tr.exprs :: assert tr.WellFormed(); TypeCorrectExpr(e)
       {

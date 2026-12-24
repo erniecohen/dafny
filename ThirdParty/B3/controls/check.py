@@ -50,7 +50,7 @@ def compile_program(dafny, project, destination, native, env, allow_warnings=Fal
 
 
 def controls(program, work, env):
-    positive = ['type-check-parameter', 'type-check-local', 'positive-substitution']
+    positive = ['type-check-parameter', 'type-check-local', 'positive-substitution', 'positive-weight']
     rejected = ['missing-type', 'missing-get', 'missing-variable', 'missing-function',
                 'missing-let', 'missing-quantifier', 'closure', 'verifier-parameter',
                 'verifier-local', 'verifier-loop', 'verifier-call']

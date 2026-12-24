@@ -384,10 +384,13 @@ module ResolvedPrinter {
       format.Space();
       Expression(body, opStrength.SubexpressionPower(Side.Right, context), format := format);
       Parenthesis(Side.Right, opStrength, context);
-    case QuantifierExpr(univ, vv, patterns, body) =>
+    case QuantifierExpr(univ, vv, patterns, body, weight) =>
       var opStrength := BindingPower.EndlessOperator;
       Parenthesis(Side.Left, opStrength, context);
       Bindings(if univ then "forall " else "exists ", vv);
+      if weight != 1 {
+        print " weight ", weight;
+      }
       var ind := format.More();
       for i := 0 to |patterns| {
         ind.Space();

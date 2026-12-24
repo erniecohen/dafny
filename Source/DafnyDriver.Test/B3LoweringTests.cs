@@ -3138,6 +3138,129 @@ public class B3LoweringTests {
     }
   }
 
+  // Issue 792 (https://github.com/erniecohen/dafny/issues/792): a quantifier's weight.
+
+  private const string WeightedDeclarations = "function f(x: int): int;\nfunction g(x: int): int;\n" +
+                                              "function p(x: int): bool;\nfunction q(x: int, y: int): int;\n";
+
+  /// <summary>
+  /// At weight 100 the solver never instantiates a quantifier, and at the default weight it does. So the verdict shows
+  /// whether each quantifier has its own weight: <c>{W}</c> is the attribute, on the quantifier that the assertion
+  /// needs or on another one. An instance that contradicts the goal by itself is made at any weight, so the assertions
+  /// follow from an instance only by arithmetic. <c>assert false</c> fails.
+  /// </summary>
+  public static TheoryData<string, bool, string> Weighted => new() {
+    { "axiom", true, "axiom (forall x: int :: {W} {f(x)} f(x) > x);\nprocedure Q(); implementation Q() { assert f(1) >= 1; }" },
+    { "another axiom", false, "axiom (forall x: int :: {f(x)} f(x) > x);\naxiom (forall x: int :: {W} {g(x)} g(x) > x);\n" +
+      "procedure Q(); implementation Q() { assert f(1) >= 1 || g(1) < 0; }" },
+    { "function body", true, "function {W} h(x: int): int { x + 1 }\nprocedure Q(); implementation Q() { assert h(1) >= 1; }" },
+    { "axiom over types", true, "function u<T>(x: T): int; axiom (forall<T> x: T :: {W} {u(x)} u(x) > 3);\nprocedure Q(); implementation Q() { assert u(1) >= 3; }" },
+    { "inner", true, "axiom (forall x: int :: {p(x)} p(x) ==> (forall y: int :: {W} {q(x, y)} q(x, y) > y));\n" +
+      "procedure Q(); implementation Q() { assume p(1); assert q(1, 2) >= 2; }" },
+    { "outer", true, "axiom (forall x: int :: {W} {p(x)} p(x) ==> (forall y: int :: {q(x, y)} q(x, y) > y));\n" +
+      "procedure Q(); implementation Q() { assume p(1); assert q(1, 2) >= 2; }" },
+    { "directly inside", true, "axiom (forall x: int :: {p(x)} (forall y: int :: {W} {q(x, y)} q(x, y) > y));\n" +
+      "procedure Q(); implementation Q() { assume p(1); assert q(1, 2) >= 2; }" },
+    { "directly outside", true, "axiom (forall x: int :: {W} {p(x)} (forall y: int :: {q(x, y)} q(x, y) > y));\n" +
+      "procedure Q(); implementation Q() { assume p(1); assert q(1, 2) >= 2; }" },
+    { "inner of another", false, "axiom (forall x: int :: {p(x)} p(x) ==> f(x) > x && (forall y: int :: {W} {q(x, y)} q(x, y) > y));\n" +
+      "procedure Q(); implementation Q() { assume p(1); assert f(1) >= 1; }" },
+    { "assumption", true, "procedure Q(); implementation Q() { assume (forall x: int :: {W} {f(x)} f(x) > x); assert f(1) >= 1; }" },
+    { "exists", true, "procedure Q(); implementation Q() { assume f(1) > 2; assert (exists x: int :: {W} {f(x)} f(x) > x); }" },
+    { "quantifier in a lambda", false, "procedure Q(x: int); implementation Q(x: int) { var b: [int]bool; " +
+      "b := (lambda y: int :: y > x || (forall w: int :: {W} {f(w)} f(w) > y)); assert b[x + 1]; }" },
+  };
+
+  private static string Weigh(string template, string attribute) =>
+    WeightedDeclarations + template.Replace("{W} ", attribute);
+
+  [Theory]
+  [MemberData(nameof(Weighted))]
+  public async Task EachQuantifierHasItsOwnWeight(string row, bool needed, string template) {
+    Assert.NotNull(row);
+    var expected = needed ? VerificationOutcome.Failed : VerificationOutcome.Verified;
+    await Agree(Weigh(template, "{:weight 100} "), expected);
+    foreach (var attribute in new[] { "", "{:weight 1} ", "{:weight 0} ", "{:weight 3} " }) {
+      await Agree(Weigh(template, attribute), VerificationOutcome.Verified);
+    }
+    var vacuity = System.Text.RegularExpressions.Regex.Replace(template, "assert .*;", "$0 assert false;");
+    Assert.NotEqual(template, vacuity);
+    await Agree(Weigh(vacuity, "{:weight 3} "), VerificationOutcome.Failed);
+    // The text differs from the unweighted program's in the weight alone, and only where it is not the default.
+    var plain = Lowered(Weigh(template, ""));
+    Assert.DoesNotContain(" weight ", plain);
+    Assert.Equal(plain, Lowered(Weigh(template, "{:weight 1} ")));
+    foreach (var weight in new[] { 0, 3, 100 }) {
+      var weighted = Lowered(Weigh(template, $"{{:weight {weight}}} "));
+      Assert.Contains($" weight {weight} ", weighted);
+      Assert.Equal(plain, weighted.Replace($" weight {weight} ", " "));
+    }
+  }
+
+  /// <summary>
+  /// Boogie reads the first <c>{:weight}</c> with one argument, and only a literal. A negative number is no literal.
+  /// The solver accepts no weight above 32 bits; Boogie cannot read one above 31, so it has no native verdict.
+  /// </summary>
+  [Theory]
+  [InlineData("{:weight 5} {:weight 100}", " weight 5")]
+  [InlineData("{:weight 5, 6} {:weight 7}", " weight 7")]
+  [InlineData("{:weight \"5\"} {:weight 7}", " weight 7")]
+  [InlineData("{:weight}", "")]
+  [InlineData("{:weight 2 + 3}", "")]
+  [InlineData("{:weight -5}", "")]
+  [InlineData("{:weight 2147483647}", " weight 2147483647")]
+  [InlineData("{:weight 2147483648}", "", false)]
+  [InlineData("{:weight 18446744073709551616}", "", false)]
+  public async Task AWeightIsReadAsNatively(string attributes, string expected, bool native = true) {
+    var program = $"{WeightedDeclarations}axiom (forall x: int :: {attributes} {{f(x)}} f(x) > x);\n" +
+                  "procedure Q(); implementation Q() { assert f(1) >= 1; }";
+    Assert.Contains($"(forall G.q0: int{expected} pattern F.f(G.q0) ", Lowered(program));
+    var verdict = expected.Contains("2147483647") ? VerificationOutcome.Failed : VerificationOutcome.Verified;
+    if (native) {
+      await Agree(program, verdict);
+    } else {
+      Assert.Equal(verdict, (await Verify(program)).Outcome);
+    }
+  }
+
+  /// <summary>
+  /// Boogie's default lambda lifting makes the literal of a lambda's weight a parameter of the lifted function, like any
+  /// other literal, so the weight is lost. Lifting over the free variables keeps it. A quantifier inside keeps its own.
+  /// </summary>
+  [Fact]
+  public async Task ALambdasWeightIsReadAsNatively() {
+    static string Program(string first, string second, string more = "") =>
+      "procedure Q(x: int); implementation Q(x: int) { var b, c: [int]int; " +
+      $"b := (lambda y: int :: {first} y + x); c := (lambda y: int :: {second} y - x); assert b[2] >= x + 1; {more} }}";
+    const string heavy = "{:weight 100}";
+    var plain = Program("", "");
+    foreach (var (text, freeVariables) in new[] {
+               (plain, VerificationOutcome.Verified), (Program(heavy, ""), VerificationOutcome.Failed),
+               (Program("", heavy), VerificationOutcome.Verified), (Program("{:weight 3}", ""), VerificationOutcome.Verified),
+               (Program("{:weight 3}", "", "assert false;"), VerificationOutcome.Failed)
+             }) {
+      await Agree(text, text.Contains("false") ? VerificationOutcome.Failed : VerificationOutcome.Verified);
+      Assert.DoesNotContain(" weight ", Lowered(text));
+      Assert.Equal(freeVariables, await Native(text, "/freeVarLambdaLifting"));
+      Assert.Equal(freeVariables, (await Verify(text, freeVarLambdaLifting: true)).Outcome);
+    }
+    var lowered = Lowered(Program(heavy, ""), shareLambdaTemplates: false);
+    Assert.Single(System.Text.RegularExpressions.Regex.Matches(lowered, " weight 100 "));
+    Assert.Equal(Lowered(plain, shareLambdaTemplates: false), lowered.Replace(" weight 100 ", " "));
+  }
+
+  /// <summary>
+  /// Dafny's axiom for a function at a literal has weight 3. Without it, a function with two recursive calls is unrolled
+  /// at every subset of depths where the program equates its argument with a literal, and the search does not end.
+  /// </summary>
+  [Fact]
+  public void DafnysLiteralWeightIsKept() {
+    var lowered = Lowered($"{LiteralAxioms.Replace("{ f(S(ly), Lit(n)) }", "{:weight 3} { f(S(ly), Lit(n)) }")}" +
+                          "procedure Q(); implementation Q() { assert f(S(Z), Lit(3)) == 3; }");
+    Assert.Matches(@"\(forall G\.q\d+: \S+, G\.q\d+: int weight 3 pattern F\.f\(F\.S\(G\.q\d+\), F\.Lit\(", lowered);
+    Assert.Single(System.Text.RegularExpressions.Regex.Matches(lowered, " weight "));
+  }
+
   /// <summary>
   /// Makes each quantifier over the one variable <c>none</c> a quantifier over no variables, as Dafny builds it for an
   /// extreme predicate without parameters. The parser requires a bound variable, or a type variable.
