@@ -2922,11 +2922,12 @@ public class B3LoweringTests {
   /// </summary>
   [Theory]
   [InlineData("x", "x", 16)] // the last function applied once
-  [InlineData("7", "x", 16)] // the same, where no argument is copied
+  [InlineData("7", "", 16)] // the same without parameters, so no argument is copied
   [InlineData("x", "d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(d0(x))))))))))))))))))", 0)]
   public async Task InlineExpansionIsBounded(string leaf, string argument, int depth) {
-    var chain = $"function {{:inline}} d0(x: int): int {{ {leaf} + {leaf} }}\n" + string.Concat(Enumerable.Range(1, depth)
-      .Select(i => $"function {{:inline}} d{i}(x: int): int {{ d{i - 1}(x) + d{i - 1}(x) }}\n"));
+    var (formal, x) = argument == "" ? ("", "") : ("x: int", "x");
+    var chain = $"function {{:inline}} d0({formal}): int {{ {leaf} + {leaf} }}\n" + string.Concat(Enumerable.Range(1, depth)
+      .Select(i => $"function {{:inline}} d{i}({formal}): int {{ d{i - 1}({x}) + d{i - 1}({x}) }}\n"));
     var definition = depth == 0 ? "2 * E" : $"d{depth - 1}(E) + d{depth - 1}(E)";
     foreach (var (goal, expected) in new[] { ("true", VerificationOutcome.Verified), ("false", VerificationOutcome.Failed) }) {
       var text = chain + "procedure Q(x: int); implementation Q(x: int) { assert " +

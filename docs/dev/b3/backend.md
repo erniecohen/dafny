@@ -1927,7 +1927,7 @@ narrowest control: calls of inline functions never expanded, or kept at the top 
 formals swapped; a comparison with a literal kept at the top of a pattern, or stripped in every
 term; a pattern with a Boolean operator, a lone variable or a missing bound variable emitted; the
 expanded function or its type instance not recorded for the choice of axioms; the body or the
-arguments of an expansion unbounded; and a cycle expanded.
+arguments of an expansion unbounded; and a cycle expanded. Those thirteen were run: all are killed.
 [Issue 785](https://github.com/erniecohen/dafny/issues/785) adds three: a run requested while the
 cancelled one is ending lost, started before that one has ended, and counted as ended before
 it. Those three were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
