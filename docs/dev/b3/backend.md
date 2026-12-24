@@ -51,6 +51,21 @@ For each site it emits one B3 program. That program checks the site and assumes 
 other site, in the same position, as Boogie assumes an assertion after checking it.
 The worker proves each program separately.
 
+A B3 program may generate several solver goals as the verifier explores its
+paths. The worker passes `--verification-time-limit` to Z3 for each check and
+allows up to five extra seconds for the solver exchange. The driver starts a
+watchdog for the goal limit plus 30 seconds and renews it on each correlated
+`goal-completed` frame. The extra time covers startup, processing between
+goals, and final reporting and cleanup. A unit can keep running while it
+finishes goals, even when their total time exceeds a single watchdog interval.
+
+A goal timeout is inconclusive. If the solver stalls beyond its exchange cap,
+the worker kills the solver session and reports the timeout. If the worker
+stops making progress or fails to exit within the watchdog interval, the driver
+kills it and reports a tool error. Only the complete manifest and a matching
+exit status can establish a result. These deadlines run only in B3 and leave
+native verification output and resource counts byte-identical.
+
 Boogie does not always assume an assertion after checking it: Dafny emits
 `assert {:subsumption 0}` for some checks, and after those Boogie assumes nothing
 ([Wlp](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCGeneration/Wlp.cs#L265)).
@@ -1071,7 +1086,7 @@ B3 follows that graph:
   after it uses, element by element on the scope stack, what every incoming path
   reveals. Its roots are the union of the incoming paths' roots, as before.
 - **Stacks of different heights** at a join stay unsupported. The pinned merge
-  then reads the top of an empty stack and fails.
+  then reads the top of an empty stack and fails (see "Unbalanced scopes" below).
 
 The pinned merge (`RevealedAnalysis.MergeStates`) takes a union: a function
 revealed on one incoming path is revealed after the join. B3 does not use it,
@@ -1098,18 +1113,119 @@ over the analysis's steps, for four reasons:
   such a bound.
 
 A split of an isolated assertion keeps the paths to its assertion. Its meet can
-only reveal more. So a definition B3 uses at a check is available there natively
-too, and B3 adds no axiom and no assumption. B3 is weaker where the union
+only reveal more. So the state B3 records at a check is a lower bound of the
+state the pinned analysis stores at that command. B3 is weaker where the union
 matters. In `hide *; if (*) { reveal f; } assert P(f)`, native Boogie proves
 `P(f)` and B3 does not. The controls record each such case.
 
-A root pop, and visibility with native declaration pruning or infeasible-edge
-pruning disabled, remain explicit unsupported results. Native Boogie also shares
-availability across several assertions in a split. The correspondence here is to
-its per-assertion availability rule, with B3's existing lowering of assumptions,
-terms and control flow. Native split-specific declaration relevance after
-passification, the union at joins wherever it is order-independent, and the full
-imported/opaque definition matrix remain follow-up work.
+**Splits (issue 760).** The pinned pruner does not use the state at a command.
+`Pruner.GetRevealedState` folds the states of every assertion of a split with
+the same merge, starting from a state that hides everything, and the definitions
+the fold hides are pruned from the whole split. When the defaults differ, the
+merge keeps the state that reveals by default and drops what the other one
+reveals. So it is not monotone: an argument that reveals more can make the result
+reveal less. In
+
+```dafny
+hide *; reveal f; assert f(1) == 2; reveal *; hide f; assert y == y;
+```
+
+the fold of the two states hides `f`, and native Boogie fails the first
+assertion, which its own state would prove. The checked ensures are one more
+assertion of the split: Boogie asserts them once, in the exit block that every
+return goes on to, in the state merged over the returns. A path that a literal
+false ends, including a cut back edge, is made a return before the exit block is
+made, but with `/removeEmptyBlocks` (the default, which Dafny keeps) Boogie
+prunes the infeasible edges again after passification, and the path no longer
+reaches the exit block.
+
+Which assertions share a split depends on the options (`ManualSplitFinder`,
+`Split.DoSplit`). By default one split holds the whole implementation.
+`/vcsSplitOnEveryAssert` (`--isolate-assertions`, or `{:isolate_assertions}`,
+which Dafny emits as `{:vcs_split_on_every_assert}`) gives each assertion a split
+of its own with only the paths to it, and gives the jump from each source
+`return`, or one marked `{:isolate}`, its own split for the ensures. The implicit
+return at the end of the body is not from the source, so its ensures share a
+split with every return that is not isolated. `{:isolate}`, `{:split_here}`,
+`{:focus}`, `{:start_checking_here}` and the cost-based splits of
+`/vcsMaxSplits` and `/vcsMaxKeepGoingSplits` give splits that each hold a subset
+of the assertions, on a subset of the paths.
+
+B3 checks one obligation at a time, and makes a definition available at a check
+only if its own state reveals it and native Boogie reveals it in every split that
+can hold the check:
+
+- Under split-on-every-assert, each check uses its own state. The ensures after a
+  return that Boogie does not isolate use their own state met with the meet over
+  every return.
+- With one split for the whole implementation, and every recorded state exactly
+  the one the pinned analysis stores (no join of differing states, no arm that
+  the infeasible-edge pass cuts, so no check that Boogie does not have), B3
+  replays the fold over the states of the checks other than the ensures and the
+  states at the returns. Merges of the same set are independent of order.
+- Otherwise B3 uses the meet over all of those states. Every split folds the
+  states of a subset of the assertions, each at least B3's state there, and a
+  merge reveals at least the meet of its arguments, so the fold reveals at least
+  the meet of B3's states, whatever the split. This is the bound for any
+  combination of the options above.
+
+The result is always met with the check's own state, so the rule only removes
+availability: a definition B3 uses at a check is available there natively, for
+every split that holds the check, and B3 adds no axiom and no assumption. B3 is
+weaker than native Boogie where the fold is a union of hiding states (after
+`hide *; reveal f; assert A; hide f;`, native Boogie proves `f`'s definition at a
+later assertion, and B3 does not), wherever it bounds instead of replaying, and
+where the ensures after the end of the body share a split with a return that
+Boogie isolates. Without `/removeEmptyBlocks` (not reachable from Dafny under
+B3, which rejects `--boogie`), B3 also folds the state at the end of each path
+that a literal false ends. The hidden option `--legacy-b3-check-visibility`
+restores the state at the check alone, for comparison and migration only.
+
+**Unbalanced scopes (P8 M3).** Two shapes have no native result to match. At a
+join of stacks of different heights, the pinned merge (`RevealedAnalysis.Merge`)
+recurses down both stacks and calls `Peek` on the shorter one once it is empty,
+which throws. The analysis reaches that merge in every visit order, because each
+predecessor's first out state is stored and schedules the join again. After a
+`pop` of the root scope, the stack is empty and the next command's update throws
+"Unbalanced use of push and pop commands"; a block's transfer command always
+follows, so this also happens in every order. Native Boogie therefore stops with
+an exception instead of a verdict, and B3 reports both shapes as explicit
+unsupported results.
+
+`Pruner.GetLiveDeclarations` runs the analysis on every split whenever pruning is
+on, not only in bodies with a `hide` or `reveal`. So B3 tracks scope depths
+whenever pruning is on and the implementation has a `push` or a `pop`, and the
+two shapes are unsupported there too. Dafny emits balanced scopes (a `pop` for
+each enclosing scope at a `return` or `break`), so its programs do not meet
+either shape. In a body without a named or wildcard command, every state reveals
+everything, so tracking the depths changes no mask and no obligation. With
+infeasible-edge pruning off, the edges out of a literal false arm stay in the
+native graph, and B3 keeps them in its joins too.
+
+**Imported and opaque definitions (P8 M3).** Dafny translates a definition from
+another module, an `opaque` function and a `{:opaque}` function into the same
+Boogie forms: a function, its definition axioms with their reveal and fuel
+guards, and, in a body with hiding, named `hide` and `reveal` commands on the
+function. Module refinement, an opened or qualified import, and an abstract
+import change only how the source names the function, not the Boogie program's
+shape. A `reveal` in a lemma and one in a method are the same command. So the
+availability rule above covers every cell of the matrix, and no cell needs a
+separate case. A control
+(`B3BackendTests.ImportedDefinitionVisibility`) checks the cells: an imported
+function declared `opaque`, `{:opaque}` or transparent; used from a lemma and from
+a method; imported directly or through a refined module; opened or qualified;
+abstract or concrete. Each member has a positive control (a reveal proves the
+definition), a reachable `assert false` after it, negative controls (a hide, and
+a wrong value), and a context-leakage control (a reveal in an inner block does not
+reach a check after a hide). Native Boogie and B3 fail the same assertions in
+all 48 members.
+
+Visibility with native declaration pruning or infeasible-edge pruning disabled
+remains an explicit unsupported result. The correspondence here is to native
+availability per split (see "Splits (issue 760)" above), with B3's existing
+lowering of assumptions, terms and control flow. Native split-specific declaration
+relevance after passification, and the union at joins wherever it is
+order-independent, remain follow-up work.
 
 ### Reasons and losses
 
@@ -1317,6 +1433,7 @@ natively verifies, never the reverse.
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas where B3 does not share Boogie's templates: under `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few bodies whose template B3 does not reproduce | Native Boogie merges them, and there B3 gives each occurrence its own function. Elsewhere they share one function, as natively (see "Lambdas"). |
 | A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
+| A definition revealed by a hiding state at one assertion of a split | Used only at checks whose own state reveals it, where native Boogie's fold of hiding states makes it available to the whole split; not used at all where B3 bounds the fold instead of replaying it (see "Splits (issue 760)"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
 
 Two things make the slice say *unsupported*, never verified:
@@ -1341,9 +1458,10 @@ return Boogie's structured translation synthesizes for the path
 ([GotoSuccessor](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs#L594)):
 after a last loop, the loop; after a `break` out of a last loop, the `break`; after a
 last `if` without an `else`, the `if`; after a last simple block, the closing token of
-its statement list. One remaining difference: when paths that fall off at different
-tokens all reach the end, the slice checks the postcondition once, at the first of
-them, while native Boogie reports the return of the path in its counterexample.
+its statement list. When paths that fall off at different tokens all reach the end, the
+slice checks the postcondition once, and a failure is reported at the return of a path
+that failed it (see "Postcondition diagnostics" below). Without that information, as
+when the labels do not fit in the request, it is reported at the first of them.
 
 B3 runs Z3 with model-based quantifier instantiation off. A counterexample whose goal
 mentions a quantified axiom therefore comes back `unknown`, not `sat`. Boogie reports
@@ -1359,6 +1477,19 @@ the session stays ended. Any other error, a truncated or malformed reply, or tha
 without a configured limit is a tool error. The CLI counts it the way
 it counts a native non-success outcome.
 
+The B3 broker retires an obligation's solver session after a check reaches a
+limit or the solver reports cancellation. It preserves the interrupted goal's
+outcome and restarts in a fresh process before the next goal. The replacement
+must acknowledge the byte-identical preamble and context. After two restarts per
+obligation, any goals following another interruption are recorded as
+inconclusive. Other obligations use their own sessions. An incomplete-quantifier
+result can leave the session usable, and the broker continues submitting goals in
+that case. A limit exhausted at the goal's own `push` or assertion is that goal's
+resource limit, and also retires the session; one exhausted at a command of the
+setup, or while the context is replayed, ends the broker, and the obligation is out
+of resource. Neither yields a proof. The native backend uses Boogie's prover and
+never goes through this broker.
+
 ## Structured logs
 
 `dafny verify --verification-backend b3 --log-format <configuration>`
@@ -1366,16 +1497,15 @@ supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
 `LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
-The whole run includes the project dependencies it builds: a dependency's build writes no
-log of its own, which would collide with the run's, and the implementations of a dependency
-verified with B3 are rows of the run's logs. A dependency verified natively under a B3 run is
-not logged. A native run is unchanged, and a dependency that it builds with B3 writes its
-own B3 logs.
+For a B3 invocation, the log includes implementations verified while building project dependencies, at any depth.
+These builds share the invocation's log files. Each row names its backend (`b3` or `boogie`).
+The top-level JSON `backend` remains `b3`.
+A B3 dependency of a native invocation keeps its own existing B3 log behavior.
 
 Each selected implementation has one row. Its name is the same qualified
 implementation name as in the native log, including its correctness or
 well-formedness suffix. It includes the source path, line and column.
-Elapsed time covers lowering, waiting for worker capacity and running the
+For B3, elapsed time covers lowering, waiting for worker capacity and running the
 obligations. A definite failed obligation makes the implementation `Failed`.
 Otherwise the first non-proof obligation determines its status. An implementation
 rejected during lowering is `Unsupported`. `Inconclusive` denotes a solver
@@ -1389,8 +1519,11 @@ assertion-batch count, this measures solver work in Z3 resource units. The
 B3 count includes setup and repeated work in separate sessions. Native
 Boogie attributes solver work to its own assertion batches, and can reuse
 solver setup. The counts can therefore differ even for the same source.
-The implementation total is unavailable if it has no solver sessions or
-if any of its obligation counts is unavailable.
+The B3 implementation total is unavailable if it has no solver sessions or
+if any of its obligation counts is unavailable. A Boogie row uses the native
+implementation outcome (such as `Correct`), elapsed time and reported resource total
+when available. The shared log contains implementation summaries. Per-batch details
+and random seeds are unavailable for its rows.
 
 - CSV carries the usual display name, outcome, duration, resource count and
   random seed columns, followed by backend, source, line and column. Missing
@@ -1399,11 +1532,11 @@ if any of its obligation counts is unavailable.
   `name`, `source`, `line`, `column`, `outcome`, `runTime`, `resourceCount`,
   `backend`, `randomSeed` and `vcResults`. Missing values are `null`.
 - TRX uses the standard pass/fail result for test tools and records the measured
-  implementation interval. Its output records
-  the precise B3 outcome, source location and resource count, with
+  duration and any available start and end timestamps. Its output records the
+  backend, verification outcome, source location and resource count, with
   `unavailable` for missing metrics.
-- Text prints the implementation name, location, outcome, duration and
-  resource count. B3 has no native assertion batches or per-batch seed.
+- Text prints the implementation name, backend, location, outcome, duration and
+  resource count.
 
 ## Command and project options
 
@@ -1462,6 +1595,13 @@ cache stores translations, not verdicts, and is shared.
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
 
+**Postcondition diagnostics** use the original Boogie return transfer. When several
+implicit returns share a B3 check, empty labeled blocks identify the corresponding
+paths. The worker associates the label with the existing solver goal and returns
+the ID of a failed path. This leaves the postcondition checks and their solver
+contexts intact. When several paths fail the same check, the backends can select
+different failing paths. An elided no-op conditional shares one goal across its arms.
+
 ## Tests
 
 `Source/DafnyB3.Test/B3BackendTests.cs` runs the built driver out of process:
@@ -1474,7 +1614,7 @@ cache stores translations, not verdicts, and is shared.
   its related location. A reachable false assertion fails. Failures through an early
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
-- **Agreement:** inside the fragment, the report is the native report, byte for byte.
+- **Agreement:** native and B3 share a golden diagnostic for tests with the same failing return path.
 - **Unsupported:** a loop that ends a branch of an `if` that ends a loop body with no
   termination checks (see "Gotos") is explicit non-success, and a break out of a labeled
   block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
@@ -1595,6 +1735,17 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   constant edges, keep roots, joint triggers, and polymorphic instances, and interleave an
   unrestricted proof with a restricted counterexample. The Dafny lit regression checks
   opaque reveal, pop restoration, learned facts, and a reachable false assertion.
+  Splits (issue 760): every visibility control also checks that B3 proves no
+  obligation that native Boogie fails with its default split. Further controls
+  compare each obligation with native Boogie's default split and with isolated
+  assertions: a later state that reveals by default hides a definition from the
+  whole split, at an assertion and at the ensures after a return; folds of hiding
+  and of revealing states; a join, a split attribute and the split options, where B3
+  bounds the fold; paths a literal false or a cut back edge ends, with and without
+  `/removeEmptyBlocks`; split-on-every-assert by option and by attribute; and the
+  opt-out. `git-issues/git-issue-760.dfy` has the reviewed reproductions as negative
+  controls (they verify under `--legacy-b3-check-visibility`), vacuity controls and
+  positive controls, with the same failures natively and under B3.
 - the map controls listed under "Maps", and the controls listed under "Polymorphism"
   and "Lambdas";
 - lost assumptions and axioms are recorded with their place and reason;
@@ -1621,8 +1772,25 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   a break whose successor is an enclosing loop's statement are unsupported; for the last,
   native Boogie both proves an invariant the structured reading breaks and fails one it
   proves.
+- the acceptance of P5 and P6 ([issue 122](https://github.com/erniecohen/dafny/issues/122),
+  [issue 123](https://github.com/erniecohen/dafny/issues/123)), each a good and a bad program:
+  a free `{:always_assume}` ensures or requires written after a checked one is not a
+  hypothesis of that check, and the implementation's free requires is assumed on entry and
+  gives no more; a simultaneous assignment reads every value before it assigns; an earlier
+  failing call requires, or invariant on entry, stays in the verdict when a later check is
+  proved from it; no branch drops a failing path (the then arm, the else arm, each arm of an
+  else-if chain, a nested arm, a guarded arm, one label of a goto); a rarely reached assertion
+  (one iteration of a thousand, three nested arms) is checked; a free invariant is assumed at
+  the head only, not before the loop, at the entry check or at the back edge; a global the body
+  assigns is havocked at the head; and the postcondition is checked at an end reached by a goto
+  (also one only the goto reaches) or a break (also out of a `while (true)`).
 
-Each of these runs on native Boogie too, with its default options but Dafny's type
+`git-issue-123-b3-branches.dfy` is the Dafny counterpart, run natively and under B3 against
+one expected report: `if *` and `if case` failing in one arm, a rarely reached assertion, a
+labeled-block break that breaks the postcondition, and termination of a loop, of a method, of
+a function and of mutual recursion, each with its good counterpart.
+
+Each of the `B3LoweringTests` controls above runs on native Boogie too, with its default options but Dafny's type
 encoding (`/typeEncoding:a`), and the same Z3,
 and the two verdicts must agree, except where the lowering is expected to be weaker
 (the dropped axiom) or unsupported, or where the pinned native Boogie cannot run the
@@ -1646,7 +1814,9 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+tree. The pattern of each mutation must occur exactly once in its source file, which
+`.github/review/test_b3_backend_mutations.py` checks without a build.
+P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
 control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
 dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
 replaced by native verification, the dependency's worker ignored or overriding the command line's,
@@ -1719,7 +1889,16 @@ met; a loop left with the body's final state; breaks, a goto's jumps, or the fal
 into its label left out of the join; and the roots of a join taken from one path. Those
 sixteen and four earlier mutations at the sites it touches (the else inheriting the
 then-branch's state or roots, the then-branch's roots lost, and an empty `if` skipping
-scopes) were run: all 20 are killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
+scopes) were run: all 20 are killed. Issue 760 adds twenty-four mutations
+(`visibility-split-*`): the split rule ignored, the check's own state dropped, each
+case of the merge changed, the ensures left out of the fold or folded without a checked
+ensures, a return, a literal false or a cut back edge left unrecorded, the cut ends
+always or never folded, `/removeEmptyBlocks`, the split options, the isolation option
+or attribute, or the split attributes ignored, every return or the end of the body
+treated as isolated, a source return treated as shared, and a fold replayed over
+inexact states or after a join of differing states. With the two earlier mutations at
+the call site it changes (pruning and infeasible-edge pruning bypassed), all 26 are
+killed. The rest were last run in full at M5. M5 adds four: a lifted function without its captures as
 parameters, the lambda axiom's trigger dropped, occurrences merged by body text, and
 `old` allowed in a lambda in a program with globals; its review adds a fifth, a lifted
 lambda keyed without the types it was lowered at. The review of M4 adds three: the
@@ -1767,3 +1946,13 @@ at a native type variable reported unsupported again; and a lambda's axiom not r
 through the view. Their controls are the M4 controls under "Polymorphism", semantic ones
 first, and the cast controls now run them too. All seven are killed, and the restored
 tree passes.
+
+The acceptance audit of P5 and P6 adds twelve mutations (prefix `accept-`), each run with its
+narrowest new control: a free always-assumed ensures, and requires, assumed before the checked
+ones; the implementation's free requires not assumed; a simultaneous assignment made one target
+at a time; the verdict read from the last obligation only; a nondeterministic `if`'s else arm
+dropped; the last arm of an else-if chain dropped; a guarded `if`'s then arm made vacuous; a free
+invariant assumed on entry, and at the back edge; a global the loop assigns not havocked; and a
+jump to a label at the end of the body dropped. All twelve are killed (the last only after its
+control gained a program whose end only the jump reaches), and the restored tree passes. The
+nondeterministic-else mutation also changes the report of `git-issue-123-b3-branches.dfy`.
