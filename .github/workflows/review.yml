@@ -133,7 +133,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -207,7 +207,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -293,7 +293,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -446,7 +446,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -623,7 +623,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -726,7 +726,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -808,7 +808,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -985,7 +985,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1101,7 +1101,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1246,7 +1246,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1323,7 +1323,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1416,7 +1416,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1732,7 +1732,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1827,7 +1827,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -1945,7 +1945,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2028,7 +2028,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2119,7 +2119,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2237,7 +2237,7 @@ jobs:
           # a package, Boogie's above all, from a cache that other builds share.
           mkdir "$job_tmp/nuget-packages"
           echo "NUGET_PACKAGES=$job_tmp/nuget-packages" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2424,7 +2424,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2513,7 +2513,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -2622,7 +2622,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@fbce7f8ce517cd73767a75e8d367b5ee2b6e5297
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
