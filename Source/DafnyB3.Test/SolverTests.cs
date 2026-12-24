@@ -88,6 +88,28 @@ public class SmtReaderTests {
   public void ParseSingleRejectsAnythingButOneExpression(string text) {
     Assert.Throws<SmtSyntaxException>(() => SmtReader.ParseSingle(text));
   }
+
+  // Outgoing commands have no nesting bound (issue 767): a string literal of n characters nests n levels.
+  // Parsing and printing use explicit stacks, so this depth cannot overflow the call stack. Solver responses
+  // keep the bound.
+  [Fact]
+  public void DeepCommandsRoundTrip() {
+    const int depth = 100000;
+    var command = string.Concat(Enumerable.Repeat("(f ", depth)) + "|a ) ; b|" + new string(')', depth);
+
+    Assert.Equal(command, SmtReader.ParseCommand(command).ToString());
+    Assert.Throws<SmtSyntaxException>(() => SmtReader.ParseCommand(command + " (assert false)"));
+    Assert.Throws<SmtSyntaxException>(() => SmtReader.ParseCommand(command[..^1]));
+    Assert.Throws<SmtSyntaxException>(() => SmtReader.ParseSingle(command));
+  }
+
+  [Fact]
+  public void LargeCommandsRoundTrip() {
+    var command = $"(assert (= |{new string('a', SmtReader.DefaultMaxBytes)}| x))";
+
+    Assert.Equal(command, SmtReader.ParseCommand(command).ToString());
+    Assert.Throws<SmtSyntaxException>(() => SmtReader.ParseSingle(command));
+  }
 }
 
 public class SolverSessionTests {

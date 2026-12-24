@@ -1,0 +1,1 @@
+The opt-in B3 verification backend no longer drops, in the language server, a request to verify a symbol that arrives while the symbol's cancelled verification is still ending: the new verification is queued and starts when the cancelled one has ended.
