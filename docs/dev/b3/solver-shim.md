@@ -36,11 +36,14 @@ the following happened, in this order, on a session that was not poisoned:
 answer must have the form `(:reason-unknown R)`: a reason naming a timeout is
 `Timeout`; one naming memory or a resource is `ResourceLimit`; Z3's `canceled` is
 attributed to a resource limit or timeout only when the session configured one;
-anything else is `Unknown`. A wall-clock deadline is `Timeout`, caller cancellation
-is `Cancelled`, and every other failure is `ToolError`. No answer other than step 5
-can produce `Proved`, and a failure at any later step replaces it with `ToolError`.
+anything else is `Unknown`. A Z3 command error such as `push canceled` also
+poisons the session and uses the same attribution to a configured limit. If
+cleanup encounters cancellation after an explicit limit result, the goal keeps
+that result. A wall-clock deadline is `Timeout`, caller cancellation is
+`Cancelled`, and other exchange failures are `ToolError`. A proof requires all
+seven steps.
 
-The caller must also require `CloseAsync` to succeed before it reports any result
+The caller must also require `CloseAsync` to succeed before it reports a proof
 from a session: `(exit)` must be acknowledged, followed by end of output and exit
 status zero. `CloseAsync` returns the session's results in order, and throws for a
 poisoned session or an unclean exit.
@@ -65,10 +68,28 @@ head is the symbol `declare-sort`, `define-sort`, `declare-const`, `declare-fun`
 `declare-datatypes`. Background assertions go through `AssertAsync`. Goals,
 assertions and declarations must each parse as exactly one S-expression and are
 re-serialized from the parse, so text such as `true)) (assert false` is rejected
-before anything is sent. Commands that would change the stack, the options or the
+before anything is sent. A command is parsed with `SmtReader.ParseCommand`, which
+has neither the byte bound nor the nesting bound of a solver response: a command
+is text the caller already holds, and a string literal of n characters is a term
+nested n levels deep. Under the response bound of 64 levels, a 61-character
+literal failed the session ([issue 767](https://github.com/erniecohen/dafny/issues/767)).
+Parsing and printing use explicit stacks, so no nesting can overflow the call stack.
+Responses keep both bounds. Commands that would change the stack, the options or the
 output (`push`, `pop`, `check-sat`, `echo`, `set-option`, `reset`, `exit`) are not
 accepted from the caller. Background assertions are premises: the shim does not
 check that they are consistent, and a caller that asserts `false` proves every goal.
+
+## Replay after an interruption
+
+The B3 broker uses a fresh process after an interruption so a canceled solver
+cannot contribute state or unread responses to a later check. The shim records
+the bytes it sends for startup options and persistent commands, including
+client pushes and pops. The replacement acknowledges a replay in the original
+order and must match those bytes, including the startup limits. Goal scopes,
+queries and nonce echoes are local to each process. If a persistent command was
+rejected as canceled, the replacement must acknowledge it too. The same
+lock-step proof checks apply to every new goal. See [worker.md](worker.md) for
+the restart budget and unit verdict.
 
 ## Response parsing
 
