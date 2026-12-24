@@ -172,6 +172,12 @@ round is used. An erased identity still counts as a root of the declaration grap
 natively. No axiom is added that the Boogie program does not have. An obligation whose
 identities no trigger needs gets the same program as before.
 
+Dafny gives its literal axiom `{:weight 3}`, which limits how deep the solver unrolls it. B3 has no
+weights, so it can unroll the axiom much deeper than native verification does. A function
+with several recursive calls can then exhaust the resource limit on a goal that native verification
+proves, as `pow2` in `dafny1/pow2.dfy` does: where the program equates its argument with a literal,
+the literal axiom applies.
+
 `old(e)` reads each global variable in `e` in the old state: its value on entry to the
 implementation, or, in a callee's `ensures` at a call, its value before the call. Every
 other variable keeps its meaning inside `old`, as in Boogie ("State, old and calls").
