@@ -3638,6 +3638,13 @@ public class B3LoweringTests {
   [InlineData("if (b) { havoc y; assume y > x; } else { y := x; }", "y >= x", "y > x")]
   [InlineData("z := x; if (b) { if (c) { y := 1; } else { y := 2; z := y; } } else { y := 3; } if (c) { assert z == x; }", "y != 3 || !b", "z == x")]
   [InlineData("call C(); if (b) { call C(); }", "g > 0", "g > 1")]
+  // Jumps, returns and the ends of loops.
+  [InlineData("y := 0; while (*) { while (*) { if (*) { y := 1; break; } if (*) { y := 2; goto Out; } } y := 3; } y := 4; Out: assume true;",
+    "y == 2 || y == 4", "y == 4")]
+  [InlineData("y := 0; if (b) { y := 1; if (c) { return; } } y := y + 1;", "y == 1 || !c", "y == 1")]
+  [InlineData("y := 1; if (b) { y := 2; goto Out; } if (c) { y := 3; goto Out; } y := 4; Out: assume true;", "y == 3 ==> c", "y != 3")]
+  [InlineData("y := 1; if (b) { y := 2; goto Out; } return; Out: assume true;", "y == 2 && b", "y == 1")]
+  [InlineData("while (*) invariant g == old(g); { if (b) { g := g + 1; if (c) { break; } g := g - 1; } }", "g == old(g) || (b && c)", "g == old(g)")]
   public async Task AJoinKnowsWhatEachPathKnows(string body, string holds, string fails) {
     string Program(string condition) =>
       "var g: int; procedure C(); modifies g; ensures g > 0;\n" +
@@ -3647,6 +3654,14 @@ public class B3LoweringTests {
     await Agree(Program(fails), VerificationOutcome.Failed);
     await Agree(Program("false"), VerificationOutcome.Failed);
   }
+
+  /// <summary>Where no path gets to the assertion, it holds, joined or not.</summary>
+  [Theory]
+  [InlineData("if (b) { return; } else { return; }")]
+  [InlineData("while (true) { if (b) { return; } }")]
+  [InlineData("if (b) { goto Out; } return; Out: assume !b;")]
+  public async Task AnUnreachableAssertionStaysProved(string body) =>
+    await Agree($"procedure P(b: bool); implementation P(b: bool) {{ {body} assert false; }}", VerificationOutcome.Verified);
 
   /// <summary>By default, and up to the threshold, the program is the one without joins, to the last character.</summary>
   [Fact]

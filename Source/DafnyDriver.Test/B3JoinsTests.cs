@@ -27,8 +27,8 @@ public class B3JoinsTests {
 
   /// <summary>
   /// Runs every path of a body as B3 explores it (<c>Process</c> in ThirdParty/B3/src/Verifier/Verifier.dfy), from every
-  /// state. Each path reaches a check once, which is one goal. A failure is named by the check's number and the return path
-  /// marker B3 would report with it. A body in joined form is run in the same way, and has one path.
+  /// state. Each path to the check is one goal. A failure is named by the return path marker B3 would report with it, or by
+  /// nothing. A body in joined form is run in the same way, and has one path.
   /// </summary>
   private static Run Execute(IReadOnlyList<string> body) {
     var lines = body.Select(line => line.Trim()).ToList();
@@ -58,7 +58,7 @@ public class B3JoinsTests {
     Assert.Empty(open);
     // The variables that no later line mentions are forgotten, to keep the sets of states small.
     var forgotten = index.ToLookup(entry => lastMention[entry.Key], entry => entry.Value);
-    var checks = Enumerable.Range(0, lines.Count).Where(i => lines[i].StartsWith("check ")).ToList();
+    Assert.Contains(lines, line => line.StartsWith("check "));
     var goals = 0;
     var failures = new HashSet<string>();
 
@@ -109,7 +109,7 @@ public class B3JoinsTests {
           if (line.StartsWith("check ")) {
             goals++;
             var condition = Compile(line[6..], index);
-            if (states.Any(state => condition(state) == 0)) { failures.Add($"{checks.IndexOf(i)}{marker}"); }
+            if (states.Any(state => condition(state) == 0)) { failures.Add(marker); }
           }
           states = Step(i, states);
         }
@@ -170,10 +170,11 @@ public class B3JoinsTests {
 
   /// <summary>Asserts that both forms fail alike, and returns the run of <paramref name="body"/> itself.</summary>
   private static Run SameFailures(IReadOnlyList<string> body) {
+    Assert.Single(body, line => line.Trim().StartsWith("check ")); // as in every obligation's program
     var joined = B3Joins.Apply(body, 0);
     var (paths, join) = (Execute(body), Execute(joined));
     var text = $"{string.Join("; ", body)}\n{string.Join("; ", joined)}\n";
-    Assert.Equal(text + string.Join(", ", paths.Failures.Order()), text + string.Join(", ", join.Failures.Order()));
+    Assert.Equal(text + string.Join(", ", paths.Failures.Order().Select(marker => $"failed {marker}")), text + string.Join(", ", join.Failures.Order().Select(marker => $"failed {marker}")));
     Assert.Equal(new BigInteger(paths.Goals), B3Joins.Goals(body));
     Assert.Equal(paths.Goals != 0, join.Goals != 0);
     Assert.DoesNotContain(joined, line => line.TrimEnd().EndsWith('{'));
@@ -201,6 +202,22 @@ public class B3JoinsTests {
     { "a branch in a branch", "x := 0; if b {; if c {; x := 1; } else {; x := 2; }; y := x; } else {; y := 0; }; check y == 0 ==> !b", false },
     { "the inner guard in the outer arm only", "if b {; if c {; assume x == 0; } else {; assume x == 1; }; } else {; }; check x != 2", true },
     { "an arbitrary value", "x := 0; if b {; reinit x; } else {; }; check x == 0", true },
+    { "a jump past an assignment", "x := 0; L: {; if b {; exit L; } else {; }; x := 1; }; check b", true },
+    { "a jump past an assumption", "L: {; if b {; exit L; } else {; }; assume c; }; check c", true },
+    { "a jump that keeps what it knows", "L: {; if b {; assume c; exit L; } else {; }; assume c; }; check c", false },
+    { "only the jump fails", "x := 0; L: {; if b {; x := 1; exit L; } else {; }; if c {; exit L; } else {; }; x := 0; }; check x == 0", true },
+    { "the values of each jump", "L: {; if b {; x := 1; y := 1; exit L; } else {; }; x := 2; y := 2; }; check x == y", false },
+    { "a jump out of two blocks", "x := 0; M: {; L: {; if b {; exit M; } else {; }; if c {; exit L; } else {; }; x := 1; }; assume x == 0; }; check x == 0", false },
+    { "a jump to the outer block, not the inner", "x := 0; M: {; L: {; if b {; exit M; } else {; }; }; x := 1; }; check x == 1", true },
+    { "a return is no way to the check", "if b {; x := 1; return; } else {; x := 0; }; check x == 0", false },
+    { "after a return, only the other arm", "if b {; return; } else {; }; check b", true },
+    { "a return keeps its guard", "if b {; return; } else {; }; check !b", false },
+    { "a return in a branch in a branch", "x := 0; if b {; x := 1; if c {; return; } else {; }; } else {; }; check x == 1 ==> !c", false },
+    { "one way to a block's end", "L: {; if b {; assume x == 0; exit L; } else {; return; }; }; check false", true },
+    { "one way to a block's end, and its value", "x := 0; L: {; if b {; x := 1; exit L; } else {; x := 2; return; }; }; check x == 1", false },
+    { "no way to a block's end", "x := 0; if c {; L: {; if b {; return; } else {; return; }; }; x := 1; } else {; }; check x == 0 && !c", false },
+    { "a variable that one way uses", "x := 0; L: {; if b {; x := 1; exit L; } else {; }; y := x; assume y != 0; }; check b && x == 1", false },
+    { "all paths jump", "L: {; x := 1; exit L; }; check x == 1", false },
     { "a variable of one arm", "if b {; var z: int; z := x; x := z + 1; z := 0; } else {; }; check x == 0", true },
   };
 
@@ -219,7 +236,8 @@ public class B3JoinsTests {
   public void TheJoinedFormFailsWhereAPathDoes() {
     var random = new Random(806);
     var next = 0;
-    var (failing, holding, branching) = (0, 0, 0);
+    var (failing, holding, branching, jumping) = (0, 0, 0, 0);
+    var labels = new List<string>(); // of the enclosing blocks
 
     string Pick(IReadOnlyList<string> from) => from[random.Next(from.Count)];
     string Int(IReadOnlyList<string> scope) => random.Next(3) switch {
@@ -235,10 +253,20 @@ public class B3JoinsTests {
       _ => $"{Int(scope)} == {Int(scope)}"
     };
 
+    // An arm, or the body of a block. It can end in a jump out of an enclosing block, or in a return.
+    void Block(List<string> body, List<string> scope, int depth) {
+      List(body, scope, depth, 3);
+      if (labels.Count != 0 && random.Next(3) == 0) {
+        body.Add("exit " + Pick(labels));
+      } else if (random.Next(8) == 0) {
+        body.Add("return");
+      }
+    }
+
     void List(List<string> body, List<string> scope, int depth, int most) {
       scope = [.. scope];
       for (var n = random.Next(most + 1); n > 0; n--) {
-        switch (random.Next(depth == 0 ? 8 : 13)) {
+        switch (random.Next(depth == 0 ? 8 : 16)) {
           case 0 or 1:
             body.Add($"{Pick(["x", "y"])} := {Int(scope)}");
             break;
@@ -265,27 +293,34 @@ public class B3JoinsTests {
             break;
           case 8 or 9 or 10:
             body.Add($"if {Condition(scope)} {{");
-            List(body, scope, depth - 1, 3);
+            Block(body, scope, depth - 1);
             body.Add("} else {");
-            List(body, scope, depth - 1, 3);
+            Block(body, scope, depth - 1);
+            body.Add("}");
+            break;
+          case 11 or 12 or 13:
+            labels.Add($"L{next++}");
+            body.Add(labels[^1] + ": {");
+            Block(body, scope, depth - 1);
+            labels.RemoveAt(labels.Count - 1);
             body.Add("}");
             break;
           default:
             body.Add("choose {");
             for (var more = random.Next(3); more > 0; more--) {
-              List(body, scope, depth - 1, 3);
+              Block(body, scope, depth - 1);
               body.Add("} or {");
             }
-            List(body, scope, depth - 1, 3);
+            Block(body, scope, depth - 1);
             body.Add("}");
             break;
         }
       }
     }
 
-    for (var i = 0; i < 3000; i++) {
+    for (var i = 0; i < 2000; i++) {
       var body = Lines(Declarations.TrimEnd(' ', ';'));
-      List(body, ["x", "y"], 2, 6);
+      List(body, ["x", "y"], 3, 5);
       body.Add("check " + Condition(["x", "y"]));
       foreach (var target in Enumerable.Range(0, body.Count).Where(line => body[line].StartsWith("check ")).TakeLast(2)) {
         var one = body.Select((line, k) => k != target && line.StartsWith("check ") ? "assume " + line[6..] : line).ToList();
@@ -294,10 +329,12 @@ public class B3JoinsTests {
         var run = SameFailures(one);
         (run.Failures.Count != 0 ? ref failing : ref holding)++;
         if (run.Goals > 1) { branching++; }
+        if (run.Goals > 1 && one.Any(line => line.Contains("exit "))) { jumping++; }
       }
     }
     // The bodies are not trivial.
-    Assert.True(failing > 500 && holding > 500 && branching > 1000, $"{failing} failing, {holding} holding, {branching} with several paths");
+    Assert.True(failing > 500 && holding > 500 && branching > 700 && jumping > 200,
+      $"{failing} failing, {holding} holding, {branching} with several paths, {jumping} of them with jumps");
   }
 
   private static string Branches(int n) =>

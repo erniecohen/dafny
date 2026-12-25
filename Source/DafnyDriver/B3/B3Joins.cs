@@ -27,6 +27,9 @@ namespace DafnyB3.Backend;
 /// was assumed on the way there and the values that arrive from there. By induction, the assumptions contain those of one
 /// whole path. That is why each edge equates all the variables, and why no variable is merged by itself.
 ///
+/// A labeled block ends in such a join too, with an edge for every <c>exit</c> to its label and one for its end. A path that
+/// returns, as one cut at a loop's back edge does, has no edge anywhere, and where no edge leads the program ends.
+///
 /// The body only moves forward and each of its lines is run at most once, so a variable that no later line mentions needs
 /// neither a copy nor a value.
 /// </summary>
@@ -36,10 +39,14 @@ public static class B3Joins {
   private const string Reinit = "reinit ";
   private const string Becomes = " := ";
 
-  private enum Kind { Statement, Branch }
+  private const string Exit = "exit ";
+  private const string Return = "return";
+  private const string Opens = ": {";
+
+  private enum Kind { Statement, Exit, Return, Branch, Label }
 
   /// <summary>
-  /// A statement, or a branch with its arms. <paramref name="Start"/> and <paramref name="End"/> are its first and last
+  /// A statement, a branch with its arms, or a labeled block, which has one. <paramref name="Start"/> and <paramref name="End"/> are its first and last
   /// lines. <paramref name="Assigned"/> has the variables it may change.
   /// </summary>
   private sealed record Node(Kind Kind, string Text, int Start, int End, IReadOnlyList<Arm> Arms, IReadOnlySet<string> Assigned);
@@ -53,27 +60,41 @@ public static class B3Joins {
   /// The body in joined form, if B3 would ask the solver more than <paramref name="threshold"/> questions about
   /// <paramref name="body"/>; otherwise, or with a negative threshold, <paramref name="body"/> itself. The body's names
   /// are unique, as those of the emitter of <see cref="B3Lowering"/> are: the result declares all of them in one block.
+  /// A body that marks its implicit returns is left alone, as joining them would lose which one failed.
   /// </summary>
   public static IReadOnlyList<string> Apply(IReadOnlyList<string> body, int threshold) {
-    if (threshold < 0) { return body; }
-    if (Parse(body) is not { } nodes || Goals(nodes) <= threshold) { return body; }
-    return new Joiner(body).Join(nodes);
+    if (threshold < 0 || body.Any(line => line.EndsWith(": {}"))) { return body; }
+    var nodes = Parse(body);
+    return Goals(nodes) <= threshold ? body : new Joiner(body).Join(nodes);
   }
 
   /// <summary>The number of goals B3 makes of <paramref name="body"/>: how many paths there are to each check, in all.</summary>
-  public static BigInteger Goals(IReadOnlyList<string> body) =>
-    Goals(Parse(body) ?? throw new NotSupportedException("this B3 body has jumps"));
+  public static BigInteger Goals(IReadOnlyList<string> body) => Goals(Parse(body));
 
   private static BigInteger Goals(IReadOnlyList<Node> body) {
     var goals = BigInteger.Zero;
+    var exits = new Dictionary<string, BigInteger>();
 
     // How many paths reach the end of the list, given how many reach its start.
     BigInteger Count(IReadOnlyList<Node> nodes, BigInteger paths) {
       foreach (var node in nodes) {
-        if (node.Kind == Kind.Branch) {
-          paths = node.Arms.Aggregate(BigInteger.Zero, (sum, arm) => sum + Count(arm.Nodes, paths));
-        } else if (node.Text.StartsWith(Check)) {
-          goals += paths;
+        switch (node.Kind) {
+          case Kind.Branch:
+            paths = node.Arms.Aggregate(BigInteger.Zero, (sum, arm) => sum + Count(arm.Nodes, paths));
+            break;
+          case Kind.Label:
+            exits.Add(node.Text, BigInteger.Zero);
+            paths = Count(node.Arms[0].Nodes, paths) + exits[node.Text];
+            exits.Remove(node.Text);
+            break;
+          case Kind.Exit:
+            exits[node.Text] += paths;
+            return BigInteger.Zero;
+          case Kind.Return:
+            return BigInteger.Zero;
+          default:
+            if (node.Text.StartsWith(Check)) { goals += paths; }
+            break;
         }
       }
       return paths;
@@ -88,10 +109,9 @@ public static class B3Joins {
     line.StartsWith(Reinit) ? line[Reinit.Length..]
     : Regex.Match(line, @"^([^\s:]+) := ") is { Success: true } match ? match.Groups[1].Value : null;
 
-  /// <summary>The body's statements and branches, or null if it has a jump.</summary>
-  private static IReadOnlyList<Node>? Parse(IReadOnlyList<string> body) {
+  /// <summary>The body's statements. The text of an <c>exit</c> and of a labeled block is the label.</summary>
+  private static IReadOnlyList<Node> Parse(IReadOnlyList<string> body) {
     var next = 0;
-    var jumps = false;
 
     Arm List() {
       var start = next - 1;
@@ -99,18 +119,19 @@ public static class B3Joins {
       while (next < body.Count && body[next].Trim() is var line && !line.StartsWith('}')) {
         var first = next++;
         if (!line.EndsWith('{')) {
-          jumps |= line == "return" || line.StartsWith("exit ") || line.EndsWith(": {}");
-          nodes.Add(new Node(Kind.Statement, line, first, first, [], Target(line) is { } target ? new HashSet<string> { target } : []));
+          var kind = line == Return ? Kind.Return : line.StartsWith(Exit) ? Kind.Exit : Kind.Statement;
+          nodes.Add(new Node(kind, kind == Kind.Exit ? line[Exit.Length..] : line, first, first, [],
+            Target(line) is { } target ? new HashSet<string> { target } : []));
           continue;
         }
-        jumps |= line.EndsWith(": {");
         var arms = new List<Arm> { List() };
         while (next < body.Count && body[next].Trim() is "} else {" or "} or {") {
           next++;
           arms.Add(List());
         }
         if (next == body.Count) { throw new InvalidOperationException($"unclosed B3 block: {line}"); }
-        nodes.Add(new Node(Kind.Branch, line, first, next++, arms,
+        var isLabel = line.EndsWith(Opens);
+        nodes.Add(new Node(isLabel ? Kind.Label : Kind.Branch, isLabel ? line[..^Opens.Length] : line, first, next++, arms,
           arms.SelectMany(arm => arm.Assigned).ToHashSet()));
       }
       return new Arm(start, nodes);
@@ -118,14 +139,19 @@ public static class B3Joins {
 
     var result = List().Nodes;
     if (next != body.Count) { throw new InvalidOperationException("unbalanced B3 block"); }
-    return jumps ? null : result;
+    return result;
   }
 
   private sealed class Joiner(IReadOnlyList<string> body) {
     private static readonly Regex Identifier = new(@"[A-Za-z%][A-Za-z0-9_$.%]*");
 
-    /// <summary>The end of an arm: its predicate, and the version and a copy of each variable that is joined.</summary>
-    private sealed record Edge(string Path, IReadOnlyDictionary<string, (int Version, string Copy)> Values);
+    /// <summary>A point that some path reaches, with its predicate, or null where every path so far is at this point.</summary>
+    private sealed record Point(string? Path);
+
+    /// <summary>
+    /// The end of an arm, or a jump to the end of a block, with the version and a copy of each variable that is joined.
+    /// </summary>
+    private sealed record Edge(Point From, IReadOnlyDictionary<string, (int Version, string Copy)> Values);
 
     private readonly List<string> output = [];
     private readonly Dictionary<string, int> lastMention = Mentions(body);
@@ -133,11 +159,13 @@ public static class B3Joins {
     // Which of the values it has had each variable has now. Equal versions are equal values.
     private readonly Dictionary<string, int> versions = [];
     private readonly Dictionary<int, string> copies = [];
+    // The labels of the enclosing blocks, with the variables their ends join and the edges found so far.
+    private readonly Dictionary<string, (IReadOnlyList<string> Joined, List<Edge> Edges)> labels = [];
     private int nextVersion;
     private int nextPath;
 
     public List<string> Join(IReadOnlyList<Node> nodes) {
-      List(nodes, null);
+      List(nodes, new Point(null));
       return output;
     }
 
@@ -187,18 +215,40 @@ public static class B3Joins {
     }
 
     /// <summary>
-    /// Emits the statements, of which <paramref name="path"/> says whether they are run (null: they are). Returns the
-    /// predicate for the point after them.
+    /// Emits the statements that start at <paramref name="point"/>. Returns the point after them, or null if no path gets
+    /// there.
     /// </summary>
-    private string? List(IReadOnlyList<Node> nodes, string? path) {
+    private Point? List(IReadOnlyList<Node> nodes, Point point) {
       foreach (var node in nodes) {
-        if (node.Kind == Kind.Branch) {
-          path = Branch(node, path);
-        } else {
-          Statement(node, path);
+        switch (node.Kind) {
+          case Kind.Return:
+            return null;
+          case Kind.Exit:
+            var (joined, edges) = labels[node.Text];
+            edges.Add(EdgeFrom(point, joined));
+            return null;
+          case Kind.Statement:
+            Statement(node, point.Path);
+            break;
+          default:
+            if ((node.Kind == Kind.Label ? Label(node, point) : Branch(node, point.Path)) is not { } next) { return null; }
+            point = next;
+            break;
         }
       }
-      return path;
+      return point;
+    }
+
+    private Edge EdgeFrom(Point point, IReadOnlyList<string> joined) =>
+      new(point, joined.ToDictionary(name => name, Save));
+
+    private Point? Label(Node node, Point point) {
+      var joined = LiveAfter(node.Assigned, node.End).ToList();
+      var edges = new List<Edge>();
+      labels.Add(node.Text, (joined, edges));
+      if (List(node.Arms[0].Nodes, point) is { } end) { edges.Add(EdgeFrom(end, joined)); }
+      labels.Remove(node.Text);
+      return Meet(edges, joined);
     }
 
     private void Statement(Node node, string? path) {
@@ -223,7 +273,7 @@ public static class B3Joins {
       }
     }
 
-    private string? Branch(Node node, string? path) {
+    private Point? Branch(Node node, string? path) {
       // What an arm changes and a later line can see. The next arm starts with the values from before the branch.
       var before = new Dictionary<string, (int Version, string Copy)>();
       for (var i = 1; i < node.Arms.Count; i++) {
@@ -231,28 +281,31 @@ public static class B3Joins {
       }
       var joined = LiveAfter(node.Assigned, node.End).ToList();
       var guard = node.Text.StartsWith("if ") ? node.Text["if ".Length..^" {".Length] : null;
-      var paths = node.Arms.Select(_ => NewPath()).ToList();
+      // An arm that only returns matters to nothing, so it has no predicate.
+      var paths = node.Arms.Select(arm => arm.Nodes is [{ Kind: Kind.Return }, ..] ? null : NewPath()).ToList();
       for (var i = 0; i < paths.Count; i++) {
+        if (paths[i] == null) { continue; }
         if (path != null) { Line($"{Assume}({paths[i]} ==> {path})"); }
         if (guard != null) { Assumption(paths[i], i == 0 ? guard : $"!({guard})"); }
       }
       var edges = new List<Edge>();
       for (var i = 0; i < paths.Count; i++) {
+        if (paths[i] == null) { continue; }
         foreach (var name in LiveAfter(before.Keys, node.Arms[i].Start)) { Restore(name, before[name]); }
-        var end = List(node.Arms[i].Nodes, paths[i])!;
-        edges.Add(new Edge(end, joined.ToDictionary(name => name, Save)));
+        if (List(node.Arms[i].Nodes, new Point(paths[i])) is { } end) { edges.Add(EdgeFrom(end, joined)); }
       }
       return Meet(edges, joined);
     }
 
-    /// <summary>The point where all of the edges lead, and nothing else does.</summary>
-    private string Meet(List<Edge> edges, List<string> joined) {
+    /// <summary>The point where all of the edges lead, and nothing else does; null without an edge.</summary>
+    private Point? Meet(List<Edge> edges, IReadOnlyList<string> joined) {
+      if (edges.Count == 0) { return null; }
       if (edges is [var only]) {
         foreach (var name in joined) { Restore(name, only.Values[name]); }
-        return only.Path;
+        return only.From;
       }
       var path = NewPath();
-      Line($"{Assume}({path} ==> ({string.Join(" || ", edges.Select(edge => edge.Path))}))");
+      Line($"{Assume}({path} ==> ({string.Join(" || ", edges.Select(edge => edge.From.Path))}))");
       foreach (var name in joined) {
         if (edges.Select(edge => edge.Values[name].Version).Distinct().Count() == 1) {
           Restore(name, edges[0].Values[name]);
@@ -260,9 +313,9 @@ public static class B3Joins {
         }
         Line($"{Reinit}{name}");
         Changed(name);
-        foreach (var edge in edges) { Line($"{Assume}({edge.Path} ==> ({name} == {edge.Values[name].Copy}))"); }
+        foreach (var edge in edges) { Line($"{Assume}({edge.From.Path} ==> ({name} == {edge.Values[name].Copy}))"); }
       }
-      return path;
+      return new Point(path);
     }
   }
 }
