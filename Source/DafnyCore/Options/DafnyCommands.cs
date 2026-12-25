@@ -182,6 +182,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyMemberInvariantDependence,
     CommonOptionBag.LegacyUncheckedMemberInvariantProofs,
     CommonOptionBag.LegacyLambdaReadsSubstitution,
+    CommonOptionBag.LegacyUncheckedMultisetIndex,
     CommonOptionBag.LegacyUncheckedNewtypeMultiplicity,
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,

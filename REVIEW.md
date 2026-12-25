@@ -2213,3 +2213,22 @@ statements and `opaque` blocks are the ones that were checked; there are no new 
 hidden `--legacy-old-in-new-heap` option restores the old rules. `github-issue-877.dfy` has the
 programs and controls, `github-issue-877-frames.dfy` those in which a frame mentions `old`,
 which only the legacy resolver allows, and `github-issue-877-legacy.dfy` tests the option.
+
+## The index of a multiset selection (issue 895)
+
+The verifier checked the index of `s[e]` for a sequence and of `m[e]` for a map, but not for a
+multiset, since every element has a multiplicity. The index was not checked for well-formedness
+either, so `e` could call the enclosing function without a termination check:
+
+```dafny
+function F(x: int): (r: nat) ensures false { multiset{1}[F(x)] }
+```
+
+Preconditions, division by zero, `reads` clauses and assertions in `e` were not checked either.
+The index is now checked like any other subexpression. This only adds assertions; there are no
+new axioms, and the value of `m[e]` is unchanged. Both operands of an update `m[e := n]` were
+checked before. The hidden `--legacy-unchecked-multiset-index` option restores the old rule.
+
+`github-issue-895.dfy` has a program for each kind of check and for each place where
+a selection can occur, `Inputs/github-issue-895-positive.dfy` has accepted uses, and
+`Inputs/github-issue-895-legacy.dfy` tests the option.
