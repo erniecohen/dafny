@@ -703,6 +703,57 @@ IDE_MUTATIONS = [
    'request.Capture, request.RequiresNativeTasks, request.AcceptsCachedIdeReports);', (IDE_CACHE, 'PersistentCacheBackendTests')),
   ('cache-b3-request-native', B, '(options, configuration),\n      Backend: VerificationBackendOptions.B3);', '(options, configuration));', (IDE_UNIT, 'B3IdeVerificationBackendsTests')),
 ]
+# The acceptance audit of P5 and P6 (issues 122 and 123): each mutation at a site that the audit's new controls
+# guard, with the narrowest of those controls.
+ACCEPT = ('Source/DafnyDriver.Test', 'B3LoweringTests.')
+ACCEPTANCE_MUTATIONS = [
+  ('accept-return-free-ensures-hoisted', L,
+   '    private void Return(ReturnCmd returnCmd) {\n      foreach (var ensures in Implementation.Proc.Ensures) {',
+   '    private void Return(ReturnCmd returnCmd) {\n'
+   '      foreach (var free in Implementation.Proc.Ensures.Where(e => e.Free && e.CanAlwaysAssume())) { Assume(free.Condition, procedureEnvironment, free.Attributes); }\n'
+   '      foreach (var ensures in Implementation.Proc.Ensures) {',
+   (ACCEPT[0], ACCEPT[1] + 'FreeAndCheckedClausesKeepTheirOrder')),
+  ('accept-call-free-requires-hoisted', L, '      var checkedTogether = new List<Expr>();\n',
+   '      var checkedTogether = new List<Expr>();\n'
+   '      foreach (var free in callee.Requires.Where(r => r.Free && r.CanAlwaysAssume())) { Assume(free.Condition, environment, free.Attributes); }\n',
+   (ACCEPT[0], ACCEPT[1] + 'FreeAndCheckedClausesKeepTheirOrder')),
+  ('accept-entry-free-requires-dropped', L,
+   'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }',
+   'foreach (var requires in procedure.Requires.Where(r => !r.Free)) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }',
+   (ACCEPT[0], ACCEPT[1] + 'FreeAndCheckedClausesKeepTheirOrder')),
+  ('accept-assignment-sequential', L, 'if (value != null && assign.Lhss.Count > 1) {', 'if (false) {',
+   (ACCEPT[0], ACCEPT[1] + 'ASimultaneousAssignmentReadsEveryValueFirst')),
+  ('accept-aggregate-last-only', B,
+   'public VerificationOutcome Outcome => Obligations.Any(o => IsFailure(o.Outcome))\n    ? VerificationOutcome.Failed : StructuredOutcome;',
+   'public VerificationOutcome Outcome => Obligations.TakeLast(1).Any(o => IsFailure(o.Outcome))\n    ? VerificationOutcome.Failed : VerificationOutcome.Verified;',
+   (ACCEPT[0], ACCEPT[1] + 'AnEarlierFailureOfAnySiteKindStaysInTheAggregate')),
+  ('accept-nondeterministic-else-dropped', L,
+   '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n',
+   '      if (guard == null) { Line("assume false"); }\n      var elseFalls = guard == null ? false : ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n',
+   (ACCEPT[0], ACCEPT[1] + 'NoBranchDropsAFailingPath')),
+  ('accept-else-if-chain-truncated', L, 'var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf)\n',
+   'var elseFalls = ifCmd.ElseIf != null ? If(new IfCmd(ifCmd.ElseIf.tok, ifCmd.ElseIf.Guard, ifCmd.ElseIf.Thn, null, null))\n',
+   (ACCEPT[0], ACCEPT[1] + 'NoBranchDropsAFailingPath')),
+  ('accept-guarded-then-vacuous', L, '      Line(guard == null ? "choose {" : $"if {guard} {{");\n',
+   '      Line(guard == null ? "choose {" : $"if {guard} {{");\n      if (guard != null) { Line("assume false"); }\n',
+   (ACCEPT[0], ACCEPT[1] + 'ARarelyReachedAssertionIsChecked')),
+  ('accept-free-invariant-on-entry', L, '        } else if (invariant is AssertCmd assert) {\n          Site(B3ObligationKind.InvariantEntry',
+   '        } else if (invariant is not AssertCmd) {\n          Assume(invariant.Expr, variables, invariant.Attributes);\n'
+   '        } else if (invariant is AssertCmd assert) {\n          Site(B3ObligationKind.InvariantEntry',
+   (ACCEPT[0], ACCEPT[1] + 'AFreeInvariantIsAssumedAtTheHeadOnly')),
+  ('accept-free-invariant-at-back-edge', L,
+   '          foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {\n            Site(B3ObligationKind.InvariantMaintained',
+   '          foreach (var free in loop.Invariants.OfType<AssumeCmd>()) { Assume(free.Expr, variables, free.Attributes); }\n'
+   '          foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {\n            Site(B3ObligationKind.InvariantMaintained',
+   (ACCEPT[0], ACCEPT[1] + 'AFreeInvariantIsAssumedAtTheHeadOnly')),
+  ('accept-loop-globals-kept', L, 'var havocked = cut.Targets.Where(variables.ContainsKey).ToList();',
+   'var havocked = cut.Targets.Where(t => variables.ContainsKey(t) && !globals.ContainsKey(t)).ToList();',
+   (ACCEPT[0], ACCEPT[1] + 'AFreeInvariantIsAssumedAtTheHeadOnly')),
+  ('accept-jump-to-end-dropped', L, 'falls = falls || regions[next].Region.Exited;',
+   'falls = falls || regions[next].Region.Exited && i < blocks.Count - 1;',
+   (ACCEPT[0], ACCEPT[1] + 'APostconditionIsCheckedAtTheEndReachedByAJump')),
+]
+PROPAGATION_MUTATIONS += ACCEPTANCE_MUTATIONS
 PROPAGATION_MUTATIONS += IDE_MUTATIONS
 # P9 M5: a project dependency is verified with its own effective backend, through the gate of the invoked command.
 DEP = 'Source/DafnyDriver/B3/B3Dependencies.cs'

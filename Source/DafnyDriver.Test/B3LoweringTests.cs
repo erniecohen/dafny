@@ -1660,6 +1660,57 @@ public class B3LoweringTests {
   }
 
   /// <summary>
+  /// Acceptance of P5 (the audit of https://github.com/erniecohen/dafny/issues/122): free and checked clauses keep
+  /// their source order. At a return and at a call Boogie walks the clauses in order, checking each checked one and
+  /// assuming each always-assumed free one (DesugarReturns.InjectPostConditions, CallCmd.ComputeDesugaring), so a
+  /// free clause written after a checked one is not a hypothesis of that check. The implementation's own free
+  /// requires is assumed on entry, and gives no more than it says. Each pair is a good and a bad program.
+  /// </summary>
+  [Theory]
+  [InlineData("procedure Q(); ensures g > 0; free ensures {:always_assume} g > 0; implementation Q() { }",
+    VerificationOutcome.Failed)]
+  [InlineData("procedure Q(); free ensures {:always_assume} g > 0; ensures g > 0; implementation Q() { }",
+    VerificationOutcome.Verified)]
+  [InlineData("procedure P(); requires g > 0; free requires {:always_assume} g > 0;\n" +
+              "procedure Q(); implementation Q() { call P(); }", VerificationOutcome.Failed)]
+  [InlineData("procedure P(); free requires {:always_assume} g > 0; requires g > 0;\n" +
+              "procedure Q(); implementation Q() { call P(); }", VerificationOutcome.Verified)]
+  [InlineData("procedure Q(); free requires g > 0; implementation Q() { assert g > 0; }", VerificationOutcome.Verified)]
+  [InlineData("procedure Q(); free requires g > 0; implementation Q() { assert g > 1; }", VerificationOutcome.Failed)]
+  public async Task FreeAndCheckedClausesKeepTheirOrder(string program, VerificationOutcome expected) =>
+    await Agree("var g: int;\n" + program, expected);
+
+  /// <summary>
+  /// Acceptance of P5: a simultaneous assignment evaluates every right-hand side before it assigns any target, for
+  /// globals and locals alike. The bad programs verify under a lowering that assigns one target at a time.
+  /// </summary>
+  [Theory]
+  [InlineData("g := 1; h := 2; g, h := h, g; assert g == 2 && h == 1;", VerificationOutcome.Verified)]
+  [InlineData("g := 1; h := 2; g, h := h, g; assert g == h;", VerificationOutcome.Failed)]
+  [InlineData("x := 1; g := 2; x, g := g, x; assert x == 2 && g == 1;", VerificationOutcome.Verified)]
+  [InlineData("x := 1; g := 2; x, g := g, x; assert x == g;", VerificationOutcome.Failed)]
+  public async Task ASimultaneousAssignmentReadsEveryValueFirst(string body, VerificationOutcome expected) =>
+    await Agree(StateProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P5: an earlier failure stays in the aggregate when a later site learns its condition, also when
+  /// the earlier site is a call's requires or a loop invariant on entry. In each, the last obligation listed is a
+  /// check of the failing condition, proved only because the earlier site is assumed after it.
+  /// </summary>
+  [Fact]
+  public async Task AnEarlierFailureOfAnySiteKindStaysInTheAggregate() {
+    var precondition = "var g: int; procedure P(); requires g > 0;\n" +
+                       "procedure Q(); modifies g; implementation Q() { call P(); assert g > 0; }";
+    await Agree(precondition, VerificationOutcome.Failed);
+    Assert.Equal([Outcome.Failed, Outcome.Proved], (await Verify(precondition)).Obligations.Select(o => o.Outcome));
+    var invariant = LoopProgram("x := 1; while (*) invariant x == 0; { } assert x == 0;");
+    await Agree(invariant, VerificationOutcome.Failed);
+    var outcomes = (await Verify(invariant)).Obligations.Select(o => o.Outcome).ToList();
+    Assert.Equal(Outcome.Failed, outcomes[0]);
+    Assert.All(outcomes.Skip(1), outcome => Assert.Equal(Outcome.Proved, outcome));
+  }
+
+  /// <summary>
   /// An assignment to a map location assigns the whole updated map (Boogie's AsSimpleAssignCmd). Before P5 such a
   /// target was skipped, so the map kept its value: the first row verified under B3, an unsoundness witness.
   /// </summary>
@@ -1881,6 +1932,85 @@ public class B3LoweringTests {
     var empty = Lowered(LoopProgram("x := 0; if (x > 7) { } else { } assert x == 0;"));
     Assert.DoesNotContain("7", empty);
   }
+
+  /// <summary>
+  /// Acceptance of P6 (the audit of https://github.com/erniecohen/dafny/issues/123): nondeterministic and guarded
+  /// branches never drop a failing path. Each bad program fails on one arm only: the then arm, the else arm, the last
+  /// arm of an else-if chain, a nested arm, the arm of a guarded if the guard selects, one label of a two-label goto,
+  /// and a postcondition at the end that only one arm breaks. The good programs hold on every arm.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0; if (*) { x := 1; } else { } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { } else { x := 1; } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { } else { assert x == 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { x := 1; } else if (*) { x := 2; } else { x := 3; } assert x != 3;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { x := 1; } else if (*) { x := 2; } else { x := 3; } assert x != 2;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { if (*) { } else { x := 1; } } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (x == 0) { x := 1; } else { } assert x == 0;", VerificationOutcome.Failed)]
+  [InlineData("x := 0; goto A, B; A: x := 1; goto C; B: x := 2; C: assert x == 2;", VerificationOutcome.Failed)]
+  [InlineData("if (*) { r := 0 - 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; if (*) { x := 1; } else if (*) { x := 2; } else { x := 3; } assert 1 <= x && x <= 3;",
+    VerificationOutcome.Verified)]
+  [InlineData("x := 0; if (*) { if (*) { x := 1; } else { x := 1; } } else { x := 1; } assert x == 1;", VerificationOutcome.Verified)]
+  [InlineData("x := 0; if (x == 0) { x := 1; } else { assert false; } assert x == 1;", VerificationOutcome.Verified)]
+  [InlineData("if (*) { r := 1; } else { r := 2; }", VerificationOutcome.Verified)]
+  public async Task NoBranchDropsAFailingPath(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P6: rarely reached assertions. Each bad program fails only on a path that a single guard value
+  /// selects: one iteration of a loop of a thousand, the end of a loop of a thousand, three nested arms, and one label
+  /// of a goto followed by a guard. The good programs hold there.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 0; while (x < 1000) invariant 0 <= x && x <= 1000; { if (x == 999) { assert x != 999; } x := x + 1; }",
+    VerificationOutcome.Failed)]
+  [InlineData("x := 0; while (x < 1000) invariant 0 <= x && x <= 1000; { x := x + 1; } if (x == 1000) { assert x == 999; }",
+    VerificationOutcome.Failed)]
+  [InlineData("x := 0; y := 0; if (*) { x := 1; if (*) { y := 1; if (x == y) { assert x == 2; } } }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; goto A, B; A: x := 1; goto C; B: x := 2; C: if (x == 2) { assert x == 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; while (x < 1000) invariant 0 <= x && x <= 1000; { if (x == 999) { assert x + 1 == 1000; } x := x + 1; }",
+    VerificationOutcome.Verified)]
+  [InlineData("x := 0; y := 0; if (*) { x := 1; if (*) { y := 1; if (x == y) { assert x == 1; } } }", VerificationOutcome.Verified)]
+  public async Task ARarelyReachedAssertionIsChecked(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P6: a free invariant follows the documented source schedule. It is assumed at the head only: not
+  /// before the loop, so neither an earlier assertion nor the entry check of a checked invariant learns it; not at the
+  /// back edge, so the maintenance check of a checked invariant does not learn it there; and not inside the body after
+  /// an assignment. At the head it is a hypothesis of the maintenance check and of what follows the loop. And a loop
+  /// that assigns a global directly havocs it at the head, where the global's where clause is assumed.
+  /// </summary>
+  [Theory]
+  [InlineData("x := 1; while (*) free invariant x == 0; invariant x == 0; { }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; while (*) free invariant x == 0; invariant x == 0; { x := x + 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 5; assert x == 0; while (*) free invariant x == 0; { x := 1; }", VerificationOutcome.Failed)]
+  [InlineData("x := 5; while (*) free invariant x >= 0; { x := 0 - 1; assert x >= 0; }", VerificationOutcome.Failed)]
+  [InlineData("x := 0; y := 0; while (*) free invariant y == 0; invariant x == 0; { x := y; y := y; }", VerificationOutcome.Verified)]
+  [InlineData("x := 5; while (*) free invariant x >= 0; { x := 0 - 1; } assert x >= 0;", VerificationOutcome.Verified)]
+  [InlineData("w := 0; while (*) { assert w == 0; w := 1; }", VerificationOutcome.Failed)]
+  [InlineData("w := 0; while (*) { w := w + 1; } assert w >= 1;", VerificationOutcome.Failed)]
+  [InlineData("w := 0; while (*) { w := w + 1; } assert w >= 0;", VerificationOutcome.Verified)]
+  public async Task AFreeInvariantIsAssumedAtTheHeadOnly(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
+
+  /// <summary>
+  /// Acceptance of P5 and P6: the postcondition is checked on every normal return, also at the end of the body when
+  /// control reaches it through a goto to a label there (also when only the jump reaches it), or by leaving a loop
+  /// through a break (also a loop whose guard is the literal true, which only a break leaves).
+  /// </summary>
+  [Theory]
+  [InlineData("if (*) { r := 0 - 1; goto A; } r := 1; A: assume true;", VerificationOutcome.Failed)]
+  [InlineData("if (*) { r := 2; goto A; } r := 1; A: assume true;", VerificationOutcome.Verified)]
+  [InlineData("if (*) { r := 0 - 1; goto A; } return; A: assume true;", VerificationOutcome.Failed)]
+  [InlineData("if (*) { r := 2; goto A; } return; A: assume true;", VerificationOutcome.Verified)]
+  [InlineData("while (*) { if (*) { r := 0 - 1; break; } }", VerificationOutcome.Failed)]
+  [InlineData("while (*) { if (*) { r := 3; break; } }", VerificationOutcome.Verified)]
+  [InlineData("while (true) { if (*) { r := 0 - 1; break; } }", VerificationOutcome.Failed)]
+  [InlineData("while (true) { if (*) { r := 3; break; } }", VerificationOutcome.Verified)]
+  public async Task APostconditionIsCheckedAtTheEndReachedByAJump(string body, VerificationOutcome expected) =>
+    await Agree(LoopProgram(body), expected);
 
   // Gotos (P6 M2). Dafny translates break, continue and a break out of a labeled block to a goto forward to a label of
   // an enclosing statement list (after_N, continue_N). Boogie's blocks jump to the block of the label, and its loop

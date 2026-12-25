@@ -1660,8 +1660,25 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   a break whose successor is an enclosing loop's statement are unsupported; for the last,
   native Boogie both proves an invariant the structured reading breaks and fails one it
   proves.
+- the acceptance of P5 and P6 ([issue 122](https://github.com/erniecohen/dafny/issues/122),
+  [issue 123](https://github.com/erniecohen/dafny/issues/123)), each a good and a bad program:
+  a free `{:always_assume}` ensures or requires written after a checked one is not a
+  hypothesis of that check, and the implementation's free requires is assumed on entry and
+  gives no more; a simultaneous assignment reads every value before it assigns; an earlier
+  failing call requires, or invariant on entry, stays in the verdict when a later check is
+  proved from it; no branch drops a failing path (the then arm, the else arm, each arm of an
+  else-if chain, a nested arm, a guarded arm, one label of a goto); a rarely reached assertion
+  (one iteration of a thousand, three nested arms) is checked; a free invariant is assumed at
+  the head only, not before the loop, at the entry check or at the back edge; a global the body
+  assigns is havocked at the head; and the postcondition is checked at an end reached by a goto
+  (also one only the goto reaches) or a break (also out of a `while (true)`).
 
-Each of these runs on native Boogie too, with its default options but Dafny's type
+`git-issue-123-b3-branches.dfy` is the Dafny counterpart, run natively and under B3 against
+one expected report: `if *` and `if case` failing in one arm, a rarely reached assertion, a
+labeled-block break that breaks the postcondition, and termination of a loop, of a method, of
+a function and of mutual recursion, each with its good counterpart.
+
+Each of the `B3LoweringTests` controls above runs on native Boogie too, with its default options but Dafny's type
 encoding (`/typeEncoding:a`), and the same Z3,
 and the two verdicts must agree, except where the lowering is expected to be weaker
 (the dropped axiom) or unsupported, or where the pinned native Boogie cannot run the
@@ -1806,3 +1823,13 @@ at a native type variable reported unsupported again; and a lambda's axiom not r
 through the view. Their controls are the M4 controls under "Polymorphism", semantic ones
 first, and the cast controls now run them too. All seven are killed, and the restored
 tree passes.
+
+The acceptance audit of P5 and P6 adds twelve mutations (prefix `accept-`), each run with its
+narrowest new control: a free always-assumed ensures, and requires, assumed before the checked
+ones; the implementation's free requires not assumed; a simultaneous assignment made one target
+at a time; the verdict read from the last obligation only; a nondeterministic `if`'s else arm
+dropped; the last arm of an else-if chain dropped; a guarded `if`'s then arm made vacuous; a free
+invariant assumed on entry, and at the back edge; a global the loop assigns not havocked; and a
+jump to a label at the end of the body dropped. All twelve are killed (the last only after its
+control gained a program whose end only the jump reaches), and the restored tree passes. The
+nondeterministic-else mutation also changes the report of `git-issue-123-b3-branches.dfy`.
