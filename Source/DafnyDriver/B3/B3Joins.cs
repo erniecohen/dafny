@@ -294,6 +294,9 @@ public static class B3Joins {
           throw new InvalidOperationException($"{variable} is declared twice in one B3 body");
         }
         Changed(variable);
+      } else if (!line.StartsWith(Assume)) {
+        // Without its path predicate, a statement this pass does not know would hold on every path.
+        throw new InvalidOperationException($"unknown B3 statement: {line}");
       }
     }
 

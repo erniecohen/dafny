@@ -19,6 +19,13 @@ public class B3JoinsTests {
   private static string Joined(string body, int threshold = 0) =>
     string.Join("; ", B3Joins.Apply(Lines(body), threshold).Select(line => line.Trim()));
 
+  [Fact]
+  public void AnUnknownStatementIsRejected() {
+    const string body = "var x: int; var b: bool; if b {; STATEMENT; }; check x == 0";
+    Assert.Contains("x == 1", Joined(body.Replace("STATEMENT", "assume x == 1")));
+    Assert.Throws<InvalidOperationException>(() => Joined(body.Replace("STATEMENT", "assert x == 1")));
+  }
+
   // An int has the values 0, 1 and 2, and is added modulo 3. A bool is 0 or 1.
   private const int Ints = 3;
 
