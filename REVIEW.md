@@ -1686,3 +1686,26 @@ cache entries. Existing JSON cache integers keep their field names and schema;
 obligation or solver command changes. Counts in the former range keep their
 numeric text. Synthetic controls exercise counts above the signed 32-bit limit
 without requiring expensive proofs.
+
+## Constraints of type arguments (issue 811)
+
+Two rules lost the constraints of type arguments. The comparison of types took any two
+function types of the same arity as equal inside a non-variant type argument, so an
+assignment of a `Holder<int ~> int>` to a `Holder<int ~> nat>` needed no proof. And the
+check of a conversion or a witness looked at the constraint of the outer type only, so
+`[-1] as seq<nat>` verified. The comparison now looks at the argument and result types,
+the check of a conversion asserts membership in the instantiated type, and the base
+type of a generic newtype is instantiated before its constraint is checked. The
+membership predicates of a type like `Wrap<int>`, for `newtype Wrap<T> = x: T | ...`,
+are now stated on boxes, as their axioms are. This is a port of upstream pull request
+6827, by Fabio Madge.
+
+It differs in one rule: the check that a function stored in the heap cannot refer to
+its own container still compares function types by arity, since a finer comparison
+there would reject less. The box change asserts a fact that was unusable before, that
+a value of such a type satisfies its constraint; the axiom that gives it is not new.
+The hidden `--legacy-type-argument-checks` option restores the old checks. Type joins in
+the resolver and the choice of run-time type tests in compiled code use the finer
+comparison in both cases. `git-issue-6812.dfy` is the upstream test; `git-issue-811.dfy`
+adds the option, the legacy resolver, and controls, and `git-issue-811-destructors.dfy`
+covers shared destructors.

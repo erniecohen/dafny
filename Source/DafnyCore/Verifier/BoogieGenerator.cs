@@ -4555,7 +4555,22 @@ namespace Microsoft.Dafny {
 
     // Boxes, if necessary
     Bpl.Expr MkIs(Bpl.Expr x, Type t, Bpl.IToken tok = null) {
-      return MkIs(x, TypeToTy(t), ModeledAsBoxType(t), tok);
+      return !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && HasBoxedAxioms(t)
+        ? MkIs(BoxIfNecessary(tok ?? x.tok, x, t), TypeToTy(t), true, tok)
+        : MkIs(x, TypeToTy(t), ModeledAsBoxType(t), tok);
+    }
+
+    /// <summary>
+    /// The $Is and $IsAlloc axioms of a subset type or newtype whose base type is modeled as a box, like a type
+    /// parameter, are stated on boxes, even for an instantiation that is not modeled as a box, like Wrap&lt;int&gt;.
+    /// </summary>
+    static bool HasBoxedAxioms(Type t) {
+      var constraintCarrier = (t.NormalizeExpandKeepConstraints() as UserDefinedType)?.ResolvedClass switch {
+        NewtypeDecl newtypeDecl => newtypeDecl.BaseType,
+        SubsetTypeDecl subsetTypeDecl => subsetTypeDecl.Var?.Type,
+        _ => null
+      };
+      return constraintCarrier != null && ModeledAsBoxType(constraintCarrier);
     }
 
     Bpl.Expr MkIs(Bpl.Expr x, Bpl.Expr t, bool box = false, Bpl.IToken tok = null) {
@@ -4568,7 +4583,9 @@ namespace Microsoft.Dafny {
 
     // Boxes, if necessary
     Bpl.Expr MkIsAlloc(Bpl.Expr x, Type t, Bpl.Expr h) {
-      return MkIsAlloc(x, TypeToTy(t), h, ModeledAsBoxType(t));
+      return !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && HasBoxedAxioms(t)
+        ? MkIsAllocBox(BoxIfNecessary(x.tok, x, t), t, h)
+        : MkIsAlloc(x, TypeToTy(t), h, ModeledAsBoxType(t));
     }
 
     Bpl.Expr MkIsAllocBox(Bpl.Expr x, Type t, Bpl.Expr h) {
@@ -4770,7 +4787,7 @@ namespace Microsoft.Dafny {
       Contract.Requires(sourceType != null);
       Contract.Requires(targetType != null);
 
-      if (Type.IsSupertype(targetType, sourceType) && !(sourceType.IsRefType && !sourceType.IsNonNullRefType && !targetType.IsRefType)) {
+      if (Type.IsSupertype(targetType, sourceType, options.Get(CommonOptionBag.LegacyTypeArgumentChecks)) && !(sourceType.IsRefType && !sourceType.IsNonNullRefType && !targetType.IsRefType)) {
         // We should always be able to use Is, but this is an optimisation.
         desc = null;
         return null;
@@ -4790,13 +4807,7 @@ namespace Microsoft.Dafny {
       }
       var udt = targetType as UserDefinedType;
       Bpl.Expr cre;
-      var constraintCarrier = udt?.ResolvedClass switch {
-        NewtypeDecl newtypeDecl => newtypeDecl.BaseType,
-        SubsetTypeDecl subsetTypeDecl => subsetTypeDecl.Var?.Type,
-        _ => null
-      };
-      if (ModeledAsBoxType(targetType) ||
-          constraintCarrier != null && ModeledAsBoxType(constraintCarrier)) {
+      if (ModeledAsBoxType(targetType) || HasBoxedAxioms(targetType)) {
         cre = MkIs(BoxIfNecessary(bSource.tok, bSource, sourceType), TypeToTy(targetType), true, tok);
       } else if (ModeledAsBoxType(sourceType)) {
         cre = MkIs(bSource, TypeToTy(targetType), true, tok);
