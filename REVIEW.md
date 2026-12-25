@@ -1141,6 +1141,23 @@ resolution outside its regression in the test suite, the standard library (its s
 `--legacy-stored-function-callbacks` option restores the old check for comparison and migration.
 The regression is `git-issues/github-issue-453.dfy`; the release note is `docs/dev/news/453.fix`.
 
+## Declared characteristics of subset types ([issue 820](https://github.com/erniecohen/dafny/issues/820))
+
+`type S(0) = x: B | P(x) witness W` declares that `S` is auto-initializable, and `(00)` that it is
+nonempty.  A module that imports `S` opaquely has only the declaration.  It was compared with the
+base type `B`, but whether `S` has a value, and a compiled one, is up to its witness clause: with
+`witness *`, `(00)` let a client prove `false`, and `(0)` let compiled code use 0 as a value of
+`x: int | x > 5`.  The resolver now also rejects `(0)` and `(00)` with `witness *`, and `(0)` with
+`ghost witness` (`CheckDeclaredWitness`).  With any other clause the verifier checks a value of the
+right kind against the constraint.  The comparison with the base type is unchanged, as are type
+synonyms, whose right-hand side has the witness, and types with member invariants, whose
+characteristics are computed from the witness (issue 105).
+
+Its kind is **weakens only**: it rejects programs and adds no fact or axiom.
+The hidden `--legacy-unchecked-declared-witnesses` option restores the old rule for comparison and
+migration.  The regression is `git-issues/github-issue-820.dfy`; the release note is
+`docs/dev/news/820.fix`.
+
 ## Opt-in inherited trait axioms ([issue 89](https://github.com/erniecohen/dafny/issues/89))
 
 A bodiless trait lemma marked `{:axiom}` is already an assumption for every caller that holds a
