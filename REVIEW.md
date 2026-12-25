@@ -2213,3 +2213,46 @@ statements and `opaque` blocks are the ones that were checked; there are no new 
 hidden `--legacy-old-in-new-heap` option restores the old rules. `github-issue-877.dfy` has the
 programs and controls, `github-issue-877-frames.dfy` those in which a frame mentions `old`,
 which only the legacy resolver allows, and `github-issue-877-legacy.dfy` tests the option.
+
+## `old` in the postconditions of an iterator (issue 884)
+
+The caller of `MoveNext` assumes the `ensures` clauses of the iterator with `old` denoting the
+state before that call, and so do the `yield ensures` clauses and the check that the clauses are
+well-formed. The end of the iterator's body was checked with `old` denoting the state at the
+start of the iterator. An iterator that yields could thus prove `ensures old(c.f) == 0` and give
+its caller a false fact. The same went for `fresh`, `unchanged` and calls of two-state functions.
+
+The body is now checked with `$_OldIterHeap`, the state after the last `yield` or, before the
+first `yield`, after the havoc at the first call. This variable is now an out-parameter of
+the Boogie procedure, so that the `ensures` clauses of the procedure can mention it. With
+`--consistent-obligation-checks` the same state is used in the assertions at the end of the body.
+The caller is unchanged and there are no new assumptions: the fix changes what is checked. The
+other clauses of iterators (`requires`, `yield requires`, `reads`, `modifies`, `decreases`)
+cannot contain `old`.
+
+At the head of a loop that yields, nothing relates `$_OldIterHeap` to the current heap, except
+that allocated objects stay allocated. This was already so for `yield ensures`. A body that needs
+more must leave the loop with a `break`. The hidden `--legacy-iterator-ensures-state` option restores the
+old check. `github-issue-884.dfy` has the programs and controls, `github-issue-884-consistent.dfy`
+tests the other form of the check, and `github-issue-884-legacy.dfy` tests the option.
+
+## Statements in lambda expressions and quantifiers (issues 885, 890 and 891)
+
+`Substituter` replaces the bound variables of a lambda expression or a quantifier before the
+body is checked. In the statements of the body (in `by` proofs and `calc` hints):
+
+- An `opaque` block became an ordinary block, so its `ensures` and `modifies` clauses were not
+  checked, and its body was visible after it (885).
+- A `for` loop was replaced by an empty statement, so neither its body nor its invariants were
+  checked and its effects were lost (890). For a loop without a body, the variables that it may
+  change were lost.
+- `:-`, `break` and `continue` crashed (891).
+- The attributes of the cases of an alternative statement were lost, and those of the cases of a
+  `match` statement were not substituted.
+
+All these are now substituted. More is checked, and nothing new is assumed except the
+clauses of opaque blocks and loops, as elsewhere. The hidden `--legacy-statement-substitution`
+option restores the old rules for opaque blocks and loops; the resolver records it in the
+statement, since a substituter has no options. `github-issue-885.dfy` has the programs and
+controls, and `github-issue-885-legacy.dfy` tests the option. A new kind of statement needs a case
+in `Substituter.SubstStmt`: the case for `LabeledStatement` accepts every subclass.

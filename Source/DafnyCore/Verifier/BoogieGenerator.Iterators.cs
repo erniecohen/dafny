@@ -129,11 +129,20 @@ namespace Microsoft.Dafny {
           }
         }
         comment = "user-defined postconditions";
+        var ensuresEtran = etran;
+        if (!options.Get(CommonOptionBag.LegacyIteratorEnsuresState)) {
+          // Issue 884: MoveNext promises the "ensures" clauses, so in them "old" denotes the state in which it was
+          // called. That state is in $_OldIterHeap, which is an out-parameter for the postconditions to mention it.
+          var oldIterHeap = OldIterHeap(iter.Origin);
+          outParams.GetOrAdd(new Bpl.Formal(iter.Origin, new Bpl.TypedIdent(iter.Origin, oldIterHeap.Name, Predef.HeapType,
+            OldIterHeapWhereClause(iter.Origin, etran)), false));
+          ensuresEtran = YieldEtran(iter, iter.Origin, etran);
+        }
         foreach (var p in iter.Ensures) {
-          var canCalls = etran.CanCallAssumptionForVerification(p.E);
+          var canCalls = ensuresEtran.CanCallAssumptionForVerification(p.E);
           AddEnsures(ens, FreeEnsures(p.E.Origin, canCalls, comment, true));
 
-          foreach (var split in TrSplitExprForMethodSpec(new BodyTranslationContext(false), p.E, etran, kind)) {
+          foreach (var split in TrSplitExprForMethodSpec(new BodyTranslationContext(false), p.E, ensuresEtran, kind)) {
             if (kind == MethodTranslationKind.Implementation && split.Tok.IsInherited(currentModule)) {
               // this postcondition was inherited into this module, so just ignore it
             } else {
@@ -311,7 +320,7 @@ namespace Microsoft.Dafny {
 
       List<Variable> inParams = Bpl.Formal.StripWhereClauses(proc.InParams);
       Contract.Assert(1 <= inParams.Count);  // there should at least be a receiver parameter
-      Contract.Assert(proc.OutParams.Count == 0);
+      var outParams = Bpl.Formal.StripWhereClauses(proc.OutParams);
 
       var builder = new BoogieStmtListBuilder(this, options, new BodyTranslationContext(iter.ContainsHide));
       var etran = new ExpressionTranslator(this, Predef, iter.Origin, iter);
@@ -340,12 +349,11 @@ namespace Microsoft.Dafny {
         new Bpl.TypedIdent(iter.Origin, iter.YieldCountVariable.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(iter.YieldCountVariable.Type))));
       yieldCountVariable.TypedIdent.WhereExpr = YieldCountAssumption(iter, etran);  // by doing this after setting "yieldCountVariable", the variable can be used by YieldCountAssumption
       builder.Add(TrAssumeCmd(iter.Origin, Bpl.Expr.Eq(new Bpl.IdentifierExpr(iter.Origin, yieldCountVariable), Bpl.Expr.Literal(0))));
-      // add a variable $_OldIterHeap
-      var oih = new Bpl.IdentifierExpr(iter.Origin, "$_OldIterHeap", Predef.HeapType);
-      Bpl.Expr wh = BplAnd(
-        FunctionCall(iter.Origin, BuiltinFunction.IsGoodHeap, null, oih),
-        HeapSucc(oih, etran.HeapExpr));
-      localVariables.GetOrAdd(new Bpl.LocalVariable(iter.Origin, new Bpl.TypedIdent(iter.Origin, "$_OldIterHeap", Predef.HeapType, wh)));
+      if (outParams.Count == 0) {
+        // add a variable $_OldIterHeap
+        localVariables.GetOrAdd(new Bpl.LocalVariable(iter.Origin, new Bpl.TypedIdent(iter.Origin,
+          OldIterHeap(iter.Origin).Name, Predef.HeapType, OldIterHeapWhereClause(iter.Origin, etran))));
+      }
 
       // do an initial YieldHavoc
       YieldHavoc(iter.Origin, iter, builder, etran);
@@ -354,7 +362,7 @@ namespace Microsoft.Dafny {
       Bpl.StmtList stmts;
       if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
         TrStmtList([iter.Body], builder, localVariables, etran, null, processLabels: false);
-        CheckExitPostconditions(iter.Ensures, iter.Origin, builder, localVariables, etran, false);
+        CheckIteratorPostconditions(iter, iter.Origin, builder, localVariables, etran);
         stmts = builder.Collect(iter.Body.StartToken);
       } else {
         stmts = TrStmt2StmtList(builder, iter.Body, localVariables, etran);
@@ -365,11 +373,34 @@ namespace Microsoft.Dafny {
         QKeyValue kv = etran.TrAttributes(iter.Attributes, null);
 
         AddImplementationWithAttributes(IteratorBodyToken(iter), proc, inParams,
-          [], localVariables, stmts, kv);
+          outParams, localVariables, stmts, kv);
       }
 
       yieldCountVariable = null;
       Reset();
+    }
+
+    private Bpl.IdentifierExpr OldIterHeap(IOrigin tok) => new(tok, "$_OldIterHeap", Predef.HeapType);
+
+    private Bpl.Expr OldIterHeapWhereClause(IOrigin tok, ExpressionTranslator etran) {
+      return BplAnd(
+        FunctionCall(tok, BuiltinFunction.IsGoodHeap, null, OldIterHeap(tok)),
+        HeapSucc(OldIterHeap(tok), etran.HeapExpr));
+    }
+
+    /// <summary>
+    /// A translator for the postconditions of MoveNext in an iterator body: "old" denotes the state in which MoveNext was
+    /// called, which is the state after the last yield, or after the initial YieldHavoc.
+    /// </summary>
+    ExpressionTranslator YieldEtran(IteratorDecl iter, IOrigin tok, ExpressionTranslator etran) =>
+      new(this, Predef, etran.HeapExpr, OldIterHeap(tok), iter);
+
+    private void CheckIteratorPostconditions(IteratorDecl iter, IOrigin exitOrigin, BoogieStmtListBuilder builder,
+      Variables locals, ExpressionTranslator etran) {
+      if (!options.Get(CommonOptionBag.LegacyIteratorEnsuresState)) {
+        etran = etran.WithVerificationOldHeap(OldIterHeap(exitOrigin));
+      }
+      CheckExitPostconditions(iter.Ensures, exitOrigin, builder, locals, etran, false);
     }
 
     Bpl.Expr YieldCountAssumption(IteratorDecl iter, ExpressionTranslator etran) {

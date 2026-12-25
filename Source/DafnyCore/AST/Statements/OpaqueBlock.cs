@@ -38,6 +38,7 @@ public class OpaqueBlock : BlockStmt, ICanResolveNewAndOld, ICloneable<OpaqueBlo
   }
 
   public override void GenResolve(INewOrOldResolver resolver, ResolutionContext resolutionContext) {
+    LegacySubstitution = resolver.Options.Get(CommonOptionBag.LegacyStatementSubstitution);
 
     resolver.Scope.PushMarker();
     foreach (Statement ss in Body) {
