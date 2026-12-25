@@ -1939,6 +1939,10 @@ as a `ghost witness`. In this case, the Dafny verifier knows that the type
 is non-empty, but it will not be able to auto-initialize a variable of that
 type in compiled code.
 
+A subset type declared with the characteristic `(0)` or `(00)` needs a witness
+clause that supports it: `witness *` supports neither, and `ghost witness`
+supports only `(00)`.
+
 There is even room to do the following:
 <!-- %check-verify -->
 ```dafny
