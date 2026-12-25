@@ -1251,7 +1251,7 @@ namespace Microsoft.Dafny.Compilers {
         }
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           return td.EnclosingModuleDefinition.GetCompileName(Options) + "::" + clName(td) +
             (RecursiveCompilation ? InstantiateTemplate(udt.TypeArgs) + "::Witness(" + DefaultFactoryActuals(td, udt.TypeArgs, wr, tok) + ")" : "::Witness");
         } else {

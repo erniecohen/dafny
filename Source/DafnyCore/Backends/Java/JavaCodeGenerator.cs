@@ -1085,7 +1085,7 @@ namespace Microsoft.Dafny.Compilers {
           ? DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, enclosingTypeWithItsOwnTypeArguments)
           : DatatypeWrapperEraser.SimplifyType(Options, enclosingTypeWithItsOwnTypeArguments).GetRuntimeType();
         targetTypeName = BoxedTypeName(targetTypeIgnoringConstraints, wr, enclosingTypeDecl.Origin);
-        var w = (enclosingTypeDecl as RedirectingTypeDecl)?.Witness != null ? "Witness" : null;
+        var w = (enclosingTypeDecl as RedirectingTypeDecl)?.WitnessKind == SubsetTypeDecl.WKind.Compiled ? "Witness" : null;
         if (w != null && enclosingTypeDecl is NewtypeDecl &&
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && typeParams.Count != 0) {
           w += $"({typeParams.Where(NeedsTypeDescriptor).Comma(tp => FormatTypeDescriptorVariable(tp.GetCompileName(Options)))})";
@@ -3289,7 +3289,7 @@ namespace Microsoft.Dafny.Compilers {
         return FormatDefaultTypeParameterValueName(opaque.GetCompileName(Options));
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = FullTypeName(udt) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})"

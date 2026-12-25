@@ -1277,7 +1277,7 @@ namespace Microsoft.Dafny.Compilers {
                 }
 
               case NewtypeDecl td:
-                if (td.Witness != null) {
+                if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
                   var name = TypeName_UDT(FullName(cl), udt, wr, udt.Origin);
                   if (Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0) {
                     var arguments = TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs)

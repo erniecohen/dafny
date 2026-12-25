@@ -1978,3 +1978,29 @@ since that is what the verifier relies on. The verifier does not change. The hid
 defaults from its runtime library and is not changed. `git-issue-6789.dfy`,
 `git-issue-6789-cpp.dfy` and `git-issue-6710.dfy` are the upstream tests; `git-issue-812.dfy` adds the option and
 controls.
+
+## Compiled C# newtypes and multisets, and ghost witnesses (issue 842)
+
+Three corrections of compiled code, ported from upstream. The verifier does not change, and
+there is no option for the old behavior: a program whose behavior changes did not do what
+was proved, or did not compile.
+
+- **Newtypes based on collections** (upstream pull request 6837, by Adam Beneš). The C# backend
+  compared every newtype with `==`, which for one based on a collection compares references.
+  Two values that the verifier proves equal could compare as different when they are fields of a
+  datatype, elements of a set or keys of a map. With `--extended-newtype-bases` this line already
+  compared the underlying type and was right. The other backends compare such values by value.
+- **Multiplicity 0** (upstream pull request 5497, by Fabio Madge). In C#, `m[x := 0]` kept an entry
+  for `x`, which equality skipped but the hash code did not, so a map lookup could throw. The
+  entry is now removed. The other runtimes do not have the fault: Java and Rust remove the
+  entry, Python ignores it in its hash code, JavaScript and Go do not hash, and C++ has no
+  multisets.
+- **`ghost witness`** (upstream pull request 6828, by Fabio Madge). For a newtype with a ghost
+  witness, the code generators named a `Witness` member that they declare only for a compiled
+  witness, so the C#, Java, Go and C++ code did not compile; nor did that of a `bool`-based subset
+  type in Java. Such a type now has the default it would have without a `witness` clause, which
+  no verified program reads. It relies on the correction of issue 812.
+
+`git-issue-6711.dfy`, `git-issue-4011.dfy`, `comp/GhostWitness.dfy` and `comp/GhostWitness-cpp.dfy`
+are the upstream tests; the last uses a 16-bit newtype here, because this line's C++ backend prints an
+8-bit one as a character. The `git-issue-842-*.dfy` tests add controls.
