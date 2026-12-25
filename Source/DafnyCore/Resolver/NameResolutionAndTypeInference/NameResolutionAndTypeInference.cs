@@ -1018,6 +1018,7 @@ namespace Microsoft.Dafny {
 
       } else if (expr is LetExpr) {
         var e = (LetExpr)expr;
+        e.InOld = resolutionContext.InOld;
         if (e.Exact) {
           foreach (var rhs in e.RHSs) {
             ResolveExpression(rhs, resolutionContext);

@@ -312,6 +312,12 @@ inherited constructor's body, which reports the unassigned field at the inherite
 with the refining module as a related location. To initialize the new field, the refining
 module declares the constructor itself.
 
+An iterator declaration that refines an inherited iterator is verified in the refining module.
+If the refining declaration gives a body and the inherited iterator has none, the body must
+establish the inherited `ensures` and `yield ensures` clauses in addition to any that the refining
+declaration adds. If the inherited iterator has a body, the inherited clauses were verified with
+that body, and only the added statements and clauses are checked.
+
 With the option `--refinement-extends`, a class or trait declaration in a refining module may
 add parent traits to the declaration it refines, by writing an `extends` clause after the `...`.
 
@@ -535,6 +541,10 @@ module B refines A {  // needs --synonym-refines-abstract-type
 ## 10.10. Statements
 
 The refinement syntax (`...`) in statements is deprecated.
+
+Where it is still used, the merged body contains every inherited statement. A statement that refines an
+inherited one keeps the inherited labels, and a local variable declaration that refines an inherited one
+keeps the inherited type. If the refining declaration omits a type that the inherited one gives, it gets that type.
 
 
 ## 10.11. Renaming parameters and type parameters {#sec-refinement-renaming}

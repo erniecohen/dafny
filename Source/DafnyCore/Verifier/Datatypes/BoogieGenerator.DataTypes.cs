@@ -910,10 +910,16 @@ namespace Microsoft.Dafny {
       var etran = new ExpressionTranslator(this, Predef, ctor.Origin, null);
 
       // parameters of the procedure
+      Bpl.Expr TypeAssumption(Formal p) {
+        return GetWhereClause(p.Origin, new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(ctor.IdGenerator), TrType(p.Type)), p.Type, etran, NOALLOC);
+      }
+
       List<Variable> inParams = MkTyParamFormals(GetTypeParams(ctor.EnclosingDatatype), true);
       foreach (var p in ctor.Formals) {
         Bpl.Type varType = TrType(p.Type);
-        Bpl.Expr wh = GetWhereClause(p.Origin, new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(ctor.IdGenerator), varType), p.Type, etran, NOALLOC);
+        var wh = IsInhabitedByDefaultValue(p)
+          ? null // assumed after the check of the default value
+          : TypeAssumption(p);
         inParams.Add(new Bpl.Formal(p.Origin, new Bpl.TypedIdent(p.Origin, p.AssignUniqueName(ctor.IdGenerator), varType, wh), true));
       }
 
@@ -937,14 +943,14 @@ namespace Microsoft.Dafny {
       DefineFrame(ctor.Origin, etran.ReadsFrame(ctor.Origin), [], builder, locals, null);
 
       // check well-formedness of each default-value expression
-      foreach (var formal in ctor.Formals.Where(formal => formal.DefaultValue != null)) {
+      CheckDefaultValues(ctor.Formals, builder, TypeAssumption, formal => {
         var e = formal.DefaultValue;
         CheckWellformedWithResult(e, new WFOptions(null, true,
             false, true), locals, builder, etran, (returnBuilder, result) => {
               builder.Add(new Bpl.AssumeCmd(e.Origin, etran.CanCallAssumptionForVerification(e)));
               CheckSubrange(result.Origin, etran.TrExpr(result), e.Type, formal.Type, e, returnBuilder, etran: etran);
             });
-      }
+      });
 
       if (EmitImplementation(ctor.Attributes)) {
         // emit the impl only when there are proof obligations.

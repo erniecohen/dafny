@@ -3446,9 +3446,9 @@ namespace Microsoft.Dafny {
         foreach (Formal p in m.Ins) {
           Contract.Assert(VisibleInScope(p.Type));
           Bpl.Type varType = TrType(p.Type);
-          Bpl.Expr wh = GetExtendedWhereClause(p.Origin,
-            new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
-            p.Type, p.IsOld ? etran.Old : etran, IsAllocContext.Var(p));
+          var wh = kind == MethodTranslationKind.SpecWellformedness && IsInhabitedByDefaultValue(p)
+            ? null // assumed after the check of the default value
+            : InParameterTypeAssumption(p, etran);
           inParams.Add(new Bpl.Formal(p.Origin, new Bpl.TypedIdent(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), varType, wh), true));
         }
       }
@@ -3459,9 +3459,9 @@ namespace Microsoft.Dafny {
           Contract.Assert(VisibleInScope(p.Type));
           Contract.Assert(!p.IsOld);  // out-parameters are never old (perhaps we want to relax this condition in the future)
           Bpl.Type varType = TrType(p.Type);
-          Bpl.Expr wh = GetWhereClause(p.Origin,
-            new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
-            p.Type, etran, IsAllocContext.Var(p));
+          var wh = kind == MethodTranslationKind.SpecWellformedness && MayHaveNoValue(p.Type)
+            ? null // assumed for the post-state, in which the method has returned a value
+            : OutParameterTypeAssumption(p, etran);
           if (kind == MethodTranslationKind.Implementation) {
             var tracker = AddDefiniteAssignmentTracker(p, outParams, true, m.IsGhost);
             if (wh != null && tracker != null) {
@@ -3476,6 +3476,18 @@ namespace Microsoft.Dafny {
           outParams.GetOrAdd(new Bpl.Formal(tok, new Bpl.TypedIdent(tok, "$_reverifyPost", Bpl.Type.Bool), false));
         }
       }
+    }
+
+    private Bpl.Expr InParameterTypeAssumption(Formal p, ExpressionTranslator etran) {
+      return GetExtendedWhereClause(p.Origin,
+        new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(p.Type)),
+        p.Type, p.IsOld ? etran.Old : etran, IsAllocContext.Var(p));
+    }
+
+    private Bpl.Expr OutParameterTypeAssumption(Formal p, ExpressionTranslator etran) {
+      return GetWhereClause(p.Origin,
+        new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(p.Type)),
+        p.Type, etran, IsAllocContext.Var(p));
     }
 
     class BoilerplateTriple {  // a triple that is now a quintuple
@@ -4351,6 +4363,52 @@ namespace Microsoft.Dafny {
       return substMap;
     }
 
+    /// <summary>
+    /// Whether "type" may have no values.  That a variable has a value of such a type is a fact to be established, by
+    /// checking what the variable is given or by taking a branch; assuming it earlier makes the checks that follow vacuous.
+    /// The hidden --legacy-assumed-inhabitants assumes it as for any other type.
+    /// See https://github.com/erniecohen/dafny/issues/818.
+    /// </summary>
+    bool MayHaveNoValue(Type type) {
+      return !type.IsNonempty && !options.Get(CommonOptionBag.LegacyAssumedInhabitants);
+    }
+
+    /// <summary>
+    /// Whether the procedure that checks the specification declaring "formal" must not assume, on entry, that "formal" has
+    /// a value of its type: only the default value, which that procedure checks, shows that there is one.
+    /// </summary>
+    bool IsInhabitedByDefaultValue(Formal formal) {
+      return formal.DefaultValue != null && MayHaveNoValue(formal.Type);
+    }
+
+    /// <summary>
+    /// Apply "check" to each of "formals" that has a default value.  After the check of a formal for which
+    /// IsInhabitedByDefaultValue holds, assume its "typeAssumption".  A default value may mention other parameters, so
+    /// such a formal is checked before the default values that mention it.  Otherwise the order is that of "formals".
+    /// </summary>
+    void CheckDefaultValues(List<Formal> formals, BoogieStmtListBuilder builder, Func<Formal, Bpl.Expr> typeAssumption,
+      Action<Formal> check) {
+      var visited = new HashSet<Formal>();
+
+      void Visit(Formal formal) {
+        if (formal.DefaultValue == null || !visited.Add(formal)) {
+          return;
+        }
+        if (formals.Any(IsInhabitedByDefaultValue)) {
+          var mentioned = FreeVariablesUtil.ComputeFreeVariables(options, formal.DefaultValue);
+          foreach (var other in formals.Where(other => IsInhabitedByDefaultValue(other) && mentioned.Contains(other))) {
+            Visit(other);
+          }
+        }
+        check(formal);
+        if (IsInhabitedByDefaultValue(formal) && typeAssumption(formal) is { } assumption) {
+          builder.Add(TrAssumeCmd(formal.Origin, assumption));
+        }
+      }
+
+      formals.ForEach(Visit);
+    }
+
     Dictionary<IVariable, Expression> SetupBoundVarsAsLocals(List<BoundVar> boundVars, BoogieStmtListBuilder builder,
       Variables locals, ExpressionTranslator etran,
       string nameSuffix = null) {
@@ -4555,7 +4613,22 @@ namespace Microsoft.Dafny {
 
     // Boxes, if necessary
     Bpl.Expr MkIs(Bpl.Expr x, Type t, Bpl.IToken tok = null) {
-      return MkIs(x, TypeToTy(t), ModeledAsBoxType(t), tok);
+      return !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && HasBoxedAxioms(t)
+        ? MkIs(BoxIfNecessary(tok ?? x.tok, x, t), TypeToTy(t), true, tok)
+        : MkIs(x, TypeToTy(t), ModeledAsBoxType(t), tok);
+    }
+
+    /// <summary>
+    /// The $Is and $IsAlloc axioms of a subset type or newtype whose base type is modeled as a box, like a type
+    /// parameter, are stated on boxes, even for an instantiation that is not modeled as a box, like Wrap&lt;int&gt;.
+    /// </summary>
+    static bool HasBoxedAxioms(Type t) {
+      var constraintCarrier = (t.NormalizeExpandKeepConstraints() as UserDefinedType)?.ResolvedClass switch {
+        NewtypeDecl newtypeDecl => newtypeDecl.BaseType,
+        SubsetTypeDecl subsetTypeDecl => subsetTypeDecl.Var?.Type,
+        _ => null
+      };
+      return constraintCarrier != null && ModeledAsBoxType(constraintCarrier);
     }
 
     Bpl.Expr MkIs(Bpl.Expr x, Bpl.Expr t, bool box = false, Bpl.IToken tok = null) {
@@ -4568,7 +4641,9 @@ namespace Microsoft.Dafny {
 
     // Boxes, if necessary
     Bpl.Expr MkIsAlloc(Bpl.Expr x, Type t, Bpl.Expr h) {
-      return MkIsAlloc(x, TypeToTy(t), h, ModeledAsBoxType(t));
+      return !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && HasBoxedAxioms(t)
+        ? MkIsAllocBox(BoxIfNecessary(x.tok, x, t), t, h)
+        : MkIsAlloc(x, TypeToTy(t), h, ModeledAsBoxType(t));
     }
 
     Bpl.Expr MkIsAllocBox(Bpl.Expr x, Type t, Bpl.Expr h) {
@@ -4770,7 +4845,7 @@ namespace Microsoft.Dafny {
       Contract.Requires(sourceType != null);
       Contract.Requires(targetType != null);
 
-      if (Type.IsSupertype(targetType, sourceType) && !(sourceType.IsRefType && !sourceType.IsNonNullRefType && !targetType.IsRefType)) {
+      if (Type.IsSupertype(targetType, sourceType, options.Get(CommonOptionBag.LegacyTypeArgumentChecks)) && !(sourceType.IsRefType && !sourceType.IsNonNullRefType && !targetType.IsRefType)) {
         // We should always be able to use Is, but this is an optimisation.
         desc = null;
         return null;
@@ -4790,13 +4865,7 @@ namespace Microsoft.Dafny {
       }
       var udt = targetType as UserDefinedType;
       Bpl.Expr cre;
-      var constraintCarrier = udt?.ResolvedClass switch {
-        NewtypeDecl newtypeDecl => newtypeDecl.BaseType,
-        SubsetTypeDecl subsetTypeDecl => subsetTypeDecl.Var?.Type,
-        _ => null
-      };
-      if (ModeledAsBoxType(targetType) ||
-          constraintCarrier != null && ModeledAsBoxType(constraintCarrier)) {
+      if (ModeledAsBoxType(targetType) || HasBoxedAxioms(targetType)) {
         cre = MkIs(BoxIfNecessary(bSource.tok, bSource, sourceType), TypeToTy(targetType), true, tok);
       } else if (ModeledAsBoxType(sourceType)) {
         cre = MkIs(bSource, TypeToTy(targetType), true, tok);

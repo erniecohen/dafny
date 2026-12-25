@@ -222,12 +222,21 @@ namespace Microsoft.Dafny {
         //   WF[body(x')]; assume body(x');
         // If the quantifier is universal, then continue as:
         //   assume (\forall x :: body(x));
+        // Where the quantifier is universal and the type of x may have no values, the lines about x' are guarded instead:
+        //   havoc x'
+        //   if (x' has the type of x) { WF[body(x')]; assume body(x'); }
+        // (For an existential, that there is an x' is part of what is assumed.)
 
         // Create local variables corresponding to the bound variables:
-        var substMap = SetupBoundVarsAsLocals(e.BoundVars, builder, locals, etran);
+        var substMap = SetupBoundVarsAsLocals(e.BoundVars, out var typeAntecedent, builder, locals, etran);
+        var mayBeEmpty = e is ForallExpr && e.BoundVars.Exists(bv => MayHaveNoValue(bv.Type));
+        if (!mayBeEmpty) {
+          builder.Add(TrAssumeCmd(typeAntecedent.tok, typeAntecedent));
+        }
         // Get the body of the quantifier and suitably substitute for the type variables and bound variables
         var body = Substitute(e.LogicalBody(true), null, substMap);
-        CheckWellformedAndAssume(body, wfOptions, locals, builder, etran, comment);
+        BplIfIf(e.Origin, mayBeEmpty, typeAntecedent, builder,
+          bodyBuilder => CheckWellformedAndAssume(body, wfOptions, locals, bodyBuilder, etran, comment));
 
         if (e is ForallExpr) {
           // Although we do the WF check on the original quantifier, we assume the split one.
@@ -1912,10 +1921,14 @@ namespace Microsoft.Dafny {
           builder.Add(Assert(GetToken(e), etran.TrExpr(eq),
             new LetSuchThatUnique(e.RHSs[0], e.BoundVars.ToList()), builder.Context));
         }
-        // assume $let$canCall(g);
-        etran.LetDesugaring(e);  // call LetDesugaring to prepare the desugaring and populate letSuchThatExprInfo with something for e
-        var info = letSuchThatExprInfo[e];
-        builder.Add(new Bpl.AssumeCmd(e.Origin, info.CanCallFunctionCall(this, etran)));
+        if (options.Get(CommonOptionBag.LegacyPostconditionSelfCalls)) {
+          // assume $let$canCall(g);
+          etran.LetDesugaring(e);  // call LetDesugaring to prepare the desugaring and populate letSuchThatExprInfo with something for e
+          var info = letSuchThatExprInfo[e];
+          builder.Add(new Bpl.AssumeCmd(e.Origin, info.CanCallFunctionCall(this, etran)));
+        } else {
+          builder.Add(new Bpl.AssumeCmd(e.Origin, etran.CanCallAssumption(e)));
+        }
         // If we are supposed to assume "result" to equal this expression, then use the body of the let-such-that, not the generated $let#... function
         addResultCommands?.Invoke(builder, letBody);
       }

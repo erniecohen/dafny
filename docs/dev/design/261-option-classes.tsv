@@ -83,36 +83,52 @@ javadoclike-docstring-plugin	n/a	n/a	n/a	-	not an option of verify
 json-diagnostics	miss	miss	miss	false | true	
 json-output	miss	miss	miss	false | true	
 legacy-allocated-in-lambdas	miss	miss	miss	false | true	
+legacy-assumed-inhabitants	miss	miss	miss	false | true	
 legacy-allow-unsound-bv-solver	miss	miss	miss	false | true	
 legacy-auto-generated-attributes	miss	miss	miss	false | true	
+legacy-b3-axiom-selection	miss	miss	miss	false | true	
 legacy-boogie-library-check	miss	miss	miss	false | true	
 legacy-boxed-newtype-obligations	miss	miss	miss	false | true	
+legacy-calc-wellformedness	miss	miss	miss	false | true	
 legacy-cs-datatype-equality	n/a	n/a	n/a	-	not an option of verify
 legacy-data-constructors	n/a	n/a	n/a	-	not an option of verify
 legacy-decreases-order	miss	miss	miss	false | true	
+legacy-definite-assignment-after-new	miss	miss	miss	false | true	
+legacy-dropped-inherited-statements	miss	miss	miss	false | true	
+legacy-default-values	miss	miss	miss	false | true	
 legacy-early-yield-parameter-check	miss	miss	miss	false | true	
 legacy-elided-override-checks	miss	miss	miss	false | true	
 legacy-first-phase-const-reads	miss	miss	miss	false | true	
+legacy-forall-call-conclusions	miss	miss	miss	false | true	
 legacy-function-store-locations	miss	miss	miss	false | true	
 legacy-generic-function-stores	miss	miss	miss	false | true	
 legacy-inferred-newtype-base-conversions	miss	miss	miss	false | true	
 legacy-inherited-constructor-fields	miss	miss	miss	false | true	
 legacy-inherited-name-capture	miss	miss	miss	false | true	
 legacy-inherited-termination-checks	miss	miss	miss	false | true	
+legacy-lost-refined-labels	miss	miss	miss	false | true	
 legacy-member-invariant-dependence	miss	miss	miss	false | true	
 legacy-module-names	n/a	n/a	n/a	-	not an option of verify
 legacy-no-modular-termination	miss	miss	miss	false | true	
 legacy-no-unchecked-termination-warning	miss	miss	miss	false | true	
 legacy-noncanonical-map-payloads	miss	miss	miss	false | true	
+legacy-old-state-domains	miss	miss	miss	false | true	
+legacy-postcondition-self-calls	miss	miss	miss	false | true	
 legacy-reading-functions-in-datatypes	miss	miss	miss	false | true	
 legacy-recursive-module-invariants	miss	miss	miss	false | true	
+legacy-refined-local-types	miss	miss	miss	false | true	
 legacy-replacement-cycles	miss	miss	miss	false | true	
 legacy-skeleton-modifying-calls	miss	miss	miss	false | true	
 legacy-stored-function-callbacks	miss	miss	miss	false | true	
+legacy-type-argument-checks	miss	miss	miss	false | true	
+legacy-unchecked-declared-witnesses	miss	miss	miss	false | true	
 legacy-unchecked-import-binding	miss	miss	miss	false | true	
+legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	
 legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservatively distinguish the legacy proof rule at every stage.
 legacy-unchecked-type-variance	miss	miss	miss	false | true	
 legacy-unguarded-char	miss	miss	miss	false | true	
+legacy-unverified-refining-iterators	miss	miss	miss	false | true	
+legacy-unguarded-nullary-can-call	miss	miss	miss	false | true	
 lemma-bindings	miss	miss	miss	false | true	
 length-limit	n/a	n/a	n/a	-	not an option of verify
 library	hit	miss	miss	{dir}/a.dfy | {dir}/b.dfy	resolution: library files are program inputs, whose content each module's resolution identity covers
