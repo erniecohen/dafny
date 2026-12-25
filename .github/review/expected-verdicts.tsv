@@ -1570,6 +1570,7 @@ git-issues/github-issue-854.dfy	4	6 verified, 15 errors	20,24,29,35,39,60,68,69,
 git-issues/github-issue-858.dfy	4	6 verified, 4 errors	43,49,57,63
 git-issues/github-issue-859.dfy	4	4 verified, 7 errors	10,15,20,25,30,35,50
 git-issues/github-issue-860.dfy	4	3 verified, 2 errors	27,32
+git-issues/github-issue-861.dfy	4	5 verified, 4 errors	23,51,63,81
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

@@ -177,6 +177,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyInheritedTerminationChecks,
     CommonOptionBag.LegacyMemberInvariantDependence,
     CommonOptionBag.LegacyUncheckedMemberInvariantProofs,
+    CommonOptionBag.LegacyLambdaReadsSubstitution,
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,
     CommonOptionBag.LegacyUncheckedIteratorPostconditions,

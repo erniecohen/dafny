@@ -753,6 +753,7 @@ namespace Microsoft.Dafny {
           }
         case LambdaExpr lambdaExpr: {
             var e = lambdaExpr;
+            e.LegacyReadsSubstitution = resolver.Options.Get(CommonOptionBag.LegacyLambdaReadsSubstitution);
             scope.PushMarker();
             foreach (var v in e.BoundVars) {
               resolver.ResolveType(v.Origin, v.Type, resolutionContext, ResolveTypeOptionEnum.InferTypeProxies, null);

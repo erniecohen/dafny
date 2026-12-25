@@ -105,6 +105,7 @@ cli	legacy-unguarded-nullary-can-call	--legacy-unguarded-nullary-can-call	System
 cli	legacy-unchecked-declared-witnesses	--legacy-unchecked-declared-witnesses	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-inherited-name-capture	--legacy-inherited-name-capture	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-dropped-inherited-statements	--legacy-dropped-inherited-statements	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-lambda-reads-substitution	--legacy-lambda-reads-substitution	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-lost-refined-labels	--legacy-lost-refined-labels	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-refined-local-types	--legacy-refined-local-types	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unverified-refining-iterators	--legacy-unverified-refining-iterators	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map

@@ -1145,6 +1145,7 @@ namespace Microsoft.Dafny {
 
       } else if (expr is LambdaExpr) {
         var e = (LambdaExpr)expr;
+        e.LegacyReadsSubstitution = Options.Get(CommonOptionBag.LegacyLambdaReadsSubstitution);
         int prevErrorCount = reporter.Count(ErrorLevel.Error);
         scope.PushMarker();
         foreach (BoundVar v in e.BoundVars) {

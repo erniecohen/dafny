@@ -1978,3 +1978,22 @@ since that is what the verifier relies on. The verifier does not change. The hid
 defaults from its runtime library and is not changed. `git-issue-6789.dfy`,
 `git-issue-6789-cpp.dfy` and `git-issue-6710.dfy` are the upstream tests; `git-issue-812.dfy` adds the option and
 controls.
+
+
+## Substitution in the `reads` clause of a lambda (issue 861)
+
+`Substituter` returned a lambda unchanged if its variables, precondition, body and attributes
+did not change, and did not look at its `reads` clause. A variable that occurs only
+there, as `n` in `(x: int) reads K(n, o) => 0`, was then not replaced. After a
+`forall m { L(m, o); }` statement, where a postcondition of `L(n, o)` mentions this lambda,
+the verifier assumed that postcondition for one unspecified `n` and every `m`, which
+proved `false`. For the default value of a parameter, the variable was undeclared in the
+generated Boogie program. The substituter now also builds a new lambda if the
+`reads` clause changes.
+
+This corrects formulas that the verifier assumes or checks, so it is neither only a weakening nor only a
+new check. A lambda whose `reads` clause does not change under a substitution is translated
+as before. The hidden `--legacy-lambda-reads-substitution` option restores the old
+rule. The substituter has no options, so the resolver records the option in the
+`LambdaExpr`. `github-issue-861.dfy` covers `forall` statements, default values,
+receivers, both resolvers and the option.
