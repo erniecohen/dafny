@@ -1589,6 +1589,8 @@ git-issues/github-issue-836.dfy	4	3 verified, 1 error	57
 git-issues/github-issue-841.dfy	2		15,26,34,47
 git-issues/github-issue-841-legacy.dfy	4	1 verified, 2 errors	36,39
 git-issues/github-issue-847.dfy	4	17 verified, 6 errors	26,35,40,44,55,63
+git-issues/github-issue-851-recursive.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-851.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-854.dfy	4	6 verified, 15 errors	20,24,29,35,39,60,68,69,70,71,72,73,74,75
 git-issues/github-issue-858.dfy	4	6 verified, 4 errors	43,49,57,63
 git-issues/github-issue-859.dfy	4	4 verified, 7 errors	10,15,20,25,30,35,50

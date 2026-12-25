@@ -740,7 +740,39 @@ namespace Microsoft.Dafny.Compilers {
         }
       }
 
+      if (dt is IndDatatypeDecl) {
+        EmitDatatypePrintOperator(dt, wdef);
+      }
+
       return null;
+    }
+
+    private void EmitDatatypePrintOperator(DatatypeDecl dt, ConcreteSyntaxTree wr) {
+      var typeName = IdProtect(dt.GetCompileName(Options)) + InstantiateTemplate(dt.TypeArgs);
+      var signature = $"{DeclareTemplate(dt.TypeArgs)}\ninline std::ostream& operator<<(std::ostream& out, const {typeName}& d)";
+      // The runtime looks for this operator to find out whether it can print a value, so the declaration has to precede all uses
+      modDeclWr.WriteLine(signature + ";");
+
+      var w = wr.NewBlock(signature);
+      w.WriteLine("(void)d;");
+      var modulePrefix = dt.EnclosingModuleDefinition.TryToAvoidName ? "" : dt.EnclosingModuleDefinition.Name + ".";
+      foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
+        var fields = dt.IsRecordType ? "d" : $"std::get<{DatatypeSubStructName(ctor, true)}>(d.v)";
+        var body = dt.IsRecordType ? w : w.NewBlock($"if (d.is_{DatatypeSubStructName(ctor)}())");
+        body.WriteLine($"out << \"{modulePrefix}{dt.Name}.{ctor.Name}\";");
+        var i = 0;
+        foreach (var arg in ctor.Formals.Where(arg => !arg.IsGhost)) {
+          body.WriteLine($"out << \"{(i == 0 ? "(" : ", ")}\";");
+          // A field of the datatype itself is a pointer, except in a record
+          var isPointer = !dt.IsRecordType && arg.Type is UserDefinedType udt && udt.ResolvedClass == dt;
+          body.WriteLine($"dafny_print_to(out, {(isPointer ? "*" : "")}{fields}.{FormalName(arg, i)});");
+          i++;
+        }
+        if (i != 0) {
+          body.WriteLine("out << \")\";");
+        }
+      }
+      w.WriteLine("return out;");
     }
 
     protected override IClassWriter DeclareNewtype(NewtypeDecl nt, ConcreteSyntaxTree wr) {
