@@ -290,7 +290,7 @@ public partial class BoogieGenerator {
       var clone = CloneForObligation();
       var old = new ExpressionTranslator(BoogieGenerator, Predef, oldHeap, This,
         applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope,
-        readsFrame, modifiesFrame, stripLits);
+        readsFrame, modifiesFrame, stripLits, selfCallAllowance);
       old.oldEtran = old;
       clone.oldEtran = old;
       return clone;

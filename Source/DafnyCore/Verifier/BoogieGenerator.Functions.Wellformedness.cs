@@ -43,16 +43,17 @@ public partial class BoogieGenerator {
 
       var context = new BodyTranslationContext(f.ContainsHide);
       var ens = new List<Bpl.Ensures>();
+      var ensEtran = etran.WithSelfCallAllowance(f);
       foreach (AttributedExpression ensures in ConjunctsOf(f.Ens)) {
         var functionHeight = generator.currentModule.CallGraph.GetSCCRepresentativePredecessorCount(f);
         var splits = new List<SplitExprInfo>();
         if (generator.options.Get(CommonOptionBag.ConsistentObligationChecks)) {
-          splits.AddRange(generator.LowerProposition(context, ensures.E, etran, heightLimit: functionHeight).Pieces);
+          splits.AddRange(generator.LowerProposition(context, ensures.E, ensEtran, heightLimit: functionHeight).Pieces);
         } else {
-          generator.TrSplitExpr(context, ensures.E, splits, true, functionHeight, true, etran);
+          generator.TrSplitExpr(context, ensures.E, splits, true, functionHeight, true, ensEtran);
         }
         var (errorMessage, successMessage) = generator.CustomErrorMessage(ensures.Attributes);
-        var canCalls = etran.CanCallAssumptionForVerification(ensures.E, new CanCallOptions(true, f));
+        var canCalls = ensEtran.CanCallAssumptionForVerification(ensures.E, new CanCallOptions(true, f));
         generator.AddEnsures(ens, generator.FreeEnsures(ensures.E.Origin, canCalls, null, true));
         foreach (var s in splits) {
           if (s.IsChecked && !s.Tok.IsInherited(generator.currentModule)) {
@@ -346,9 +347,10 @@ public partial class BoogieGenerator {
         }
       }
       // Now for the ensures clauses
+      var ensEtran = etran.WithSelfCallAllowance(f);
       foreach (AttributedExpression p in f.Ens) {
         // assume the postcondition for the benefit of checking the remaining postconditions
-        generator.CheckWellformedAndAssume(p.E, new WFOptions(f, doReadsChecks), locals, postCheckBuilder, etran, "ensures clause");
+        generator.CheckWellformedAndAssume(p.E, new WFOptions(f, doReadsChecks), locals, postCheckBuilder, ensEtran, "ensures clause");
       }
 
       postCheckBuilder.Add(TrAssumeCmd(f.Origin, Expr.False));

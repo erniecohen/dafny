@@ -105,6 +105,7 @@ legacy-module-names	n/a	n/a	n/a	-	not an option of verify
 legacy-no-modular-termination	miss	miss	miss	false | true	
 legacy-no-unchecked-termination-warning	miss	miss	miss	false | true	
 legacy-noncanonical-map-payloads	miss	miss	miss	false | true	
+legacy-postcondition-self-calls	miss	miss	miss	false | true	
 legacy-reading-functions-in-datatypes	miss	miss	miss	false | true	
 legacy-recursive-module-invariants	miss	miss	miss	false | true	
 legacy-replacement-cycles	miss	miss	miss	false | true	
