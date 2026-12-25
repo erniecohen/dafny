@@ -462,7 +462,7 @@ namespace Microsoft.Dafny {
               if (e.E1 != null) {
                 CheckWellformed(e.E1, wfOptions, locals, builder, etran);
                 Bpl.Expr lowerBound;
-                if (e0 != null && e.E0.Type.IsBitVectorType) {
+                if (e0 != null && CachedAncestorType(e.E0.Type).IsBitVectorType) {
                   lowerBound = ConvertExpression(e.E0.Origin, e0, e.E0.Type, Type.Int);
                 } else {
                   lowerBound = e0;
@@ -484,9 +484,11 @@ namespace Microsoft.Dafny {
                 wfOptions.AssertSink(this, builder)(selectExpr.Origin, Bpl.Expr.SelectTok(selectExpr.Origin, etran.ReadsFrame(selectExpr.Origin), seq, fieldName),
                   desc, wfOptions.AssertKv);
               } else {
-                Bpl.Expr lowerBound = e.E0 == null ? Bpl.Expr.Literal(0) : etran.TrExpr(e.E0);
+                Bpl.Expr lowerBound = e.E0 == null ? Bpl.Expr.Literal(0) :
+                  ConvertExpression(e.E0.Origin, etran.TrExpr(e.E0), e.E0.Type, Type.Int);
                 Contract.Assert(eSeqType.AsArrayType.Dims == 1);
-                Bpl.Expr upperBound = e.E1 == null ? ArrayLength(e.Origin, seq, 1, 0) : etran.TrExpr(e.E1);
+                Bpl.Expr upperBound = e.E1 == null ? ArrayLength(e.Origin, seq, 1, 0) :
+                  ConvertExpression(e.E1.Origin, etran.TrExpr(e.E1), e.E1.Type, Type.Int);
                 // check that, for all i in lowerBound..upperBound, a[i] is in the frame
                 Bpl.BoundVariable iVar = new Bpl.BoundVariable(e.Origin, new Bpl.TypedIdent(e.Origin, "$i", Bpl.Type.Int));
                 Bpl.IdentifierExpr i = new Bpl.IdentifierExpr(e.Origin, iVar);

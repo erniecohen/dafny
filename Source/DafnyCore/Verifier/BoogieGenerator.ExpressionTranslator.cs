@@ -1315,12 +1315,13 @@ namespace Microsoft.Dafny {
         Boogie.Expr e0 = e.E0 == null ? null : TrExpr(e.E0);
         // Sequence and array positions are integers; map keys and multiset elements retain
         // their declared type, as in updates, displays and membership.
-        if (e0 != null && e.E0.Type.IsBitVectorType &&
-            (!options.Get(CommonOptionBag.BitvectorMapKeys) || seqType is not (MapType or MultiSetType))) {
+        if (e0 != null && (seqType is MapType or MultiSetType
+              ? e.E0.Type.IsBitVectorType && !options.Get(CommonOptionBag.BitvectorMapKeys)
+              : BoogieGenerator.CachedAncestorType(e.E0.Type).IsBitVectorType)) {
           e0 = BoogieGenerator.ConvertExpression(GetToken(e.E0), e0, e.E0.Type, Type.Int);
         }
         Boogie.Expr e1 = e.E1 == null ? null : TrExpr(e.E1);
-        if (e1 != null && e.E1.Type.IsBitVectorType) {
+        if (e1 != null && BoogieGenerator.CachedAncestorType(e.E1.Type).IsBitVectorType) {
           e1 = BoogieGenerator.ConvertExpression(GetToken(e.E1), e1, e.E1.Type, Type.Int);
         }
         if (e.SelectOne) {

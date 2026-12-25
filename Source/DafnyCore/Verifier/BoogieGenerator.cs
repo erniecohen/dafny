@@ -2208,11 +2208,12 @@ namespace Microsoft.Dafny {
       Contract.Requires(seq != null);
       Contract.Ensures(Contract.Result<Bpl.Expr>() != null);
 
-      if (indexType.IsBitVectorType) {
+      var isBitVector = CachedAncestorType(indexType).IsBitVectorType;
+      if (isBitVector) {
         index = ConvertExpression(tok, index, indexType, Type.Int);
       }
       Bpl.Expr lower;
-      if (indexType.IsBitVectorType && lowerBound == null) {
+      if (isBitVector && lowerBound == null) {
         lower = Bpl.Expr.True;  // bitvectors are always non-negative
       } else {
         lower = Bpl.Expr.Le(lowerBound ?? Bpl.Expr.Literal(0), index);
