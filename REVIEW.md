@@ -939,6 +939,31 @@ only**: it rejects programs and adds no fact or axiom.  The hidden `--legacy-all
 option restores the old rule for comparison and migration.  The regression is
 `git-issues/github-issue-457.dfy`; the release note is `docs/dev/news/457.fix`.
 
+## What a lemma call in a `forall` statement concludes ([issue 813](https://github.com/erniecohen/dafny/issues/813), [issue 814](https://github.com/erniecohen/dafny/issues/814), [issue 815](https://github.com/erniecohen/dafny/issues/815))
+
+`TrForallStmtCall` exports the postcondition of the lemma that a `forall` statement calls, and makes
+the induction hypothesis of a lemma.  It translated the whole fact in one pair of states, the state
+after the statement and the state before it.  Three things were wrong, and each proved `false`.
+
+- **813.** For a two-state lemma, `old` in the postcondition is the previous state of the call: the
+  state at the label of `L@A(..)`, or else the old state of the caller.  It was the state before the
+  statement.  `old` in an argument of the call was also read there, for every lemma.  Now the
+  postcondition is translated in the states of the call, and the arguments in those of the caller.
+  When the postcondition mentions its previous state, the fact is built from the declared
+  postcondition and the translated arguments, since the rewritten quantifier has the arguments
+  inside the postcondition's `old` and no longer tells the two apart.
+- **814.** The check of the call assumes that the bound variables are allocated, unless their bounds
+  make this needless.  The exported fact did not say so.  Now it does, under the same condition.
+- **815.** No check of the call precedes the induction hypothesis, so for a two-state lemma it now
+  requires what a call requires: the receiver and the parameters that are not `new` are allocated in
+  the old state, and the `new` ones in the current state.
+
+Its kind is **weakens** for 814 and 815, which add antecedents to an assumed fact, and **corrects** for
+813, which replaces an assumed fact by the one that the check of the call justifies.  No axiom is
+added.  The hidden `--legacy-forall-call-conclusions` option restores the old translation for
+comparison and migration.  The regression is `git-issues/github-issue-813.dfy`; the release notes are
+`docs/dev/news/813.fix`, `814.fix` and `815.fix`.
+
 ## Override checks in refining modules ([issue 404](https://github.com/erniecohen/dafny/issues/404))
 
 A refining module could strengthen the contract of a trait member, or refine an abstract type into
