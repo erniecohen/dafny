@@ -30,6 +30,8 @@ C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
 V = 'Source/DafnyDriver/B3/B3BitVectors.cs'
 H = 'Source/DafnyDriver/B3/B3Availability.cs'
 D = 'ThirdParty/B3/src/'
+WC = 'Source/DafnyB3.Protocol/WorkerClient.cs'
+WP = 'Source/DafnyB3.Worker/Program.cs'
 M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
@@ -166,10 +168,21 @@ M = [
   ('options-arithmetic-ignored', B, 'var worker = configuration.ForImplementation(implementation);',
    'var worker = configuration.Worker;'),
   ('options-resource-limit-ignored', B, 'if (rlimit is { } limit) { arguments.AddRange(["--rlimit", $"{limit}"]); }', ''),
-  ('options-worker-deadline-extended', B, 'TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds);',
-   'TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds * 4);'),
-  ('options-worker-timeout-misreported', B, 'Outcome.Timeout, "the obligation deadline expired"',
-   'Outcome.ToolError, "the obligation deadline expired"'),
+  ('worker-progress-not-requested', B, ', text, ReportProgress: true);', ', text);'),
+  ('worker-progress-no-overhead', WC, 'goalLimit + TimeSpan.FromSeconds(30)', 'goalLimit'),
+  ('worker-watchdog-not-armed', WC, '\n    timeout.CancelAfter(deadline);',
+   '\n    if (!request.ReportProgress) { timeout.CancelAfter(deadline); }'),
+  ('worker-watchdog-fixed', WC, '          timeout.CancelAfter(deadline);', ''),
+  ('worker-watchdog-disarmed', WC, '          timeout.CancelAfter(deadline);', '          timeout.CancelAfter(Timeout.InfiniteTimeSpan);'),
+  ('worker-watchdog-misreported', WC, 'primaryError = new ProtocolException("Worker deadline expired without goal progress or clean exit");',
+   'primaryError = new OperationCanceledException();'),
+  # Restore a fixed worker-wide timer, scaled to the regression's injected watchdog interval.
+  ('worker-fixed-request-cap', WP, 'v2.Value.Options, CancellationToken.None, request.ReportProgress',
+   'v2.Value.Options, new CancellationTokenSource(TimeSpan.FromMilliseconds(2800)).Token, request.ReportProgress'),
+  ('worker-no-solver-timeout', WP, ', TimeoutMilliseconds: (int)goalLimit.TotalMilliseconds', ''),
+  ('worker-no-exchange-grace', WP, 'goalLimit.TotalSeconds + 5', 'goalLimit.TotalSeconds'),
+  ('worker-no-exchange-cap', WP, 'new SolverOptions(exchangeDeadline, rlimit,',
+   'new SolverOptions(TimeSpan.FromHours(1), rlimit,'),
   ('options-capacity-ignored', B, 'Capacity = new SemaphoreSlim(options.VcsCores, options.VcsCores)', 'Capacity = null'),
   ('options-capacity-per-module', CL, '(_, _) => request.Value',
    '(_, _) => DafnyB3.Backend.B3VerificationBackend.CreateRequest(options)'),
@@ -891,13 +904,23 @@ OPTION_CONTROLS = {
   'options-time-limit-unchecked': 'UnsupportedLimitsFailBeforeVerification',
   'options-core-count-unchecked': 'UnsupportedLimitsFailBeforeVerification',
   'options-native-batch-progress-accepted': 'BatchProgressRequiresNativeVerification',
-  'options-solver-override-worker-only': 'WorkerDeadlineAndArgumentsAreApplied',
-  'options-arithmetic-ignored': 'WorkerDeadlineAndArgumentsAreApplied',
-  'options-resource-limit-ignored': 'WorkerDeadlineAndArgumentsAreApplied',
-  'options-worker-deadline-extended': 'WorkerDeadlineAndArgumentsAreApplied',
-  'options-worker-timeout-misreported': 'WorkerDeadlineAndArgumentsAreApplied',
+  'options-solver-override-worker-only': 'WorkerLimitsAndArgumentsAreApplied',
+  'options-arithmetic-ignored': 'WorkerLimitsAndArgumentsAreApplied',
+  'options-resource-limit-ignored': 'WorkerLimitsAndArgumentsAreApplied',
   'options-capacity-ignored': 'WorkerCapacityIsSharedAcrossModules',
   'options-capacity-per-module': 'WorkerCapacityIsSharedAcrossModules',
+}
+DEADLINE_CONTROLS = {
+  'worker-progress-not-requested': 'B3BackendTests.WorkerLimitsAndArgumentsAreApplied',
+  'worker-progress-no-overhead': 'TransportTests.WorkerProgressBudgetIncludesTheGoalAndOverhead',
+  'worker-watchdog-not-armed': 'TransportTests.WorkerThatStopsMakingGoalProgressIsKilledAsAToolError',
+  'worker-watchdog-fixed': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
+  'worker-watchdog-disarmed': 'TransportTests.WorkerThatStopsMakingGoalProgressIsKilledAsAToolError',
+  'worker-watchdog-misreported': 'TransportTests.WorkerThatStopsMakingGoalProgressIsKilledAsAToolError',
+  'worker-fixed-request-cap': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
+  'worker-no-solver-timeout': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
+  'worker-no-exchange-grace': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
+  'worker-no-exchange-cap': 'B3WorkerTests.UnresponsiveSolverIsACompletedGoalTimeout',
 }
 
 
@@ -946,7 +969,10 @@ def test(complete=False, suites=TESTS):
 
 def main():
   only = set(sys.argv[1:])
-  assert build(), 'the unmutated tree does not build'
+  restored_suites = TESTS
+  if only and only <= DEADLINE_CONTROLS.keys():
+    restored_suites = [('Source/DafnyB3.Test', name) for name in sorted({DEADLINE_CONTROLS[m] for m in only})]
+  assert build(restored_suites), 'the unmutated tree does not build'
   results = []
   for name, relative, original, mutated in M:
     if only and name not in only:
@@ -967,6 +993,8 @@ def main():
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
       suites = [('Source/DafnyB3.Test', 'B3BackendTests.' + OPTION_CONTROLS[name])]
+    if name in DEADLINE_CONTROLS:
+      suites = [('Source/DafnyB3.Test', DEADLINE_CONTROLS[name])]
     if name in LOG_CONTROLS:
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name in PROPAGATION_CONTROLS:
@@ -991,6 +1019,7 @@ def main():
       driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
+      driver_only |= name in DEADLINE_CONTROLS and relative == B
       driver_only |= name in ISSUE741_CONTROLS and relative == L
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
@@ -1005,8 +1034,8 @@ def main():
         file.write(saved)
     results.append((name, verdict))
     print(name, verdict, flush=True)
-  assert build(), 'the restored tree does not build'
-  failed, errors = test(complete=True)
+  assert build(restored_suites), 'the restored tree does not build'
+  failed, errors = test(complete=True, suites=restored_suites)
   print('restored tree:', 'PASS' if not failed and not errors else f'FAIL {failed + errors}')
   print('\nSUMMARY')
   for name, verdict in results:

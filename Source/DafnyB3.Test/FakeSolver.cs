@@ -13,6 +13,7 @@ public static class FakeSolver {
     var echoes = 0;
     string? lastNonce = null;
     string? firstNonce = null;
+    var timeoutConfigured = false;
 
     async Task Write(string text) {
       var bytes = Encoding.UTF8.GetBytes(text);
@@ -55,6 +56,11 @@ public static class FakeSolver {
       }
       if (command == "(check-sat)") {
         switch (mode) {
+          case "paced-timeout":
+            if (!timeoutConfigured) { return 2; }
+            await Task.Delay(int.Parse(rest[0]));
+            await File.AppendAllTextAsync(rest[1], "timeout\n");
+            break;
           case "hang-check": case "slow-hang-check": case "tree": await Task.Delay(Timeout.Infinite); break;
           case "eof-check": return 0;
           case "truncated": await Write("(error \"abc"); return 0;
@@ -69,7 +75,7 @@ public static class FakeSolver {
         }
         var answer = mode switch {
           "sat" => "sat",
-          "unknown-incomplete" => "unknown", "unknown-timeout" => "unknown", "unknown-canceled" => "unknown",
+          "unknown-incomplete" or "unknown-timeout" or "paced-timeout" or "unknown-canceled" => "unknown",
           "unknown-memout" => "unknown", "malformed-reason" => "unknown", "unknown-error" => "unknown",
           "unsat-string" => "\"unsat\"", "unsat-quoted" => "|unsat|", "unsat-upper" => "UNSAT", "unsat-list" => "(unsat)",
           "unsat-paren" => "unsat)", "unsat-adjacent" => "unsat|x|", "control" => "\u0001",
@@ -87,7 +93,7 @@ public static class FakeSolver {
       if (command == "(get-info :reason-unknown)") {
         await Line(mode switch {
           "unknown-incomplete" => "(:reason-unknown \"(incomplete quantifiers)\")",
-          "unknown-timeout" => "(:reason-unknown \"timeout\")",
+          "unknown-timeout" or "paced-timeout" => "(:reason-unknown \"timeout\")",
           "unknown-canceled" => "(:reason-unknown |canceled|)",
           "unknown-memout" => "(:reason-unknown memout)",
           "unknown-error" => "(error \"no reason\")",
@@ -132,6 +138,8 @@ public static class FakeSolver {
         if (mode == "silent-startup") { continue; }
       } else if (command.StartsWith("(set-option :rlimit")) {
         if (mode == "error-rlimit") { response = "(error \"rlimit\")"; }
+      } else if (command == "(set-option :timeout 1000)") {
+        timeoutConfigured = true;
       } else if (command == "(exit)") {
         if (mode == "trailing-exit") { await Line("success\nunsat"); return 0; }
         await Line("success");
