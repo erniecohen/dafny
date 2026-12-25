@@ -219,8 +219,15 @@ public partial class BoogieGenerator {
         }
         tr = TrTrigger(callEtran, expr.Attributes, expr.Origin, bvars, substMap, s0.MethodSelect.TypeArgumentSubstitutionsWithParents());
 
+        // The can-call facts are justified for the quantifier in the program, not for what trigger selection made of it.
+        var source = initEtran.SourceToUseForCanCalls(expr)?.Map(part => Substitute(part, null, substMap));
         var p = Substitute(expr.Range, null, substMap);
-        anteCanCalls = initEtran.CanCallAssumptionForVerification(p);
+        anteCanCalls = source == null ? initEtran.CanCallAssumptionForVerification(p)
+          : source.Range == null ? Bpl.Expr.True
+          : initEtran.CanCallAssumptionForVerification(source.Range);
+        if (source is { Definitions: not null }) {
+          anteCanCalls = BplImp(initEtran.TrExpr(source.Definitions), anteCanCalls);
+        }
         ante = initEtran.TrExpr(p);
         if (translateArgumentsFirst) {
           // expr.Term has the arguments of the call in place of the formals, also inside the "old" expressions of
@@ -231,7 +238,7 @@ public partial class BoogieGenerator {
           var termEtran = legacyConclusions ? callEtran
             : new ExpressionTranslator(this, Predef, etran.HeapExpr, etran.Old.HeapExpr, etran.scope);
           p = Substitute(expr.Term, null, substMap);
-          post = BplAnd(post, termEtran.CanCallAssumptionForVerification(p));
+          post = BplAnd(post, termEtran.CanCallAssumptionForVerification(source == null ? p : source.Term));
           post = BplAnd(post, termEtran.TrExpr(p));
         }
       } else {
