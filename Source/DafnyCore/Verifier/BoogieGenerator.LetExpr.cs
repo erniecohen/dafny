@@ -21,6 +21,7 @@ namespace Microsoft.Dafny {
         if (!expr.Exact) {
           // CanCall[[ var b0,b1 :| RHS(b0,b1,g); Body(b0,b1,g,h) ]] =
           //   $let$canCall(g) &&
+          //   CanCall[[ RHS($let$b0(g), $let$b1(g), g) ]] &&
           //   CanCall[[ Body($let$b0(g), $let$b1(g), h) ]]
           LetDesugaring(expr);  // call LetDesugaring to prepare the desugaring and populate letSuchThatExprInfo with something for e
           var info = BoogieGenerator.letSuchThatExprInfo[expr];
@@ -35,8 +36,13 @@ namespace Microsoft.Dafny {
             substMap.Add(bv, call);
           }
           var p = Substitute(expr.Body, null, substMap);
-          var cc = BplAnd(canCall, CanCallAssumption(p, cco));
-          return cc;
+          var bodyFacts = CanCallAssumption(p, cco);
+          if (options.Get(CommonOptionBag.LegacyPostconditionSelfCalls)) {
+            // The RHS's CanCall is in the axiom (AddLetSuchThenCanCallAxiom).
+            return BplAnd(canCall, bodyFacts);
+          }
+          // Without cco, the RHS's CanCall keeps its $IsA# facts; the self-call allowance comes from the translator.
+          return BplAnd(canCall, BplAnd(CanCallAssumption(Substitute(expr.RHSs[0], null, substMap)), bodyFacts));
         } else {
           // CanCall[[ var b := RHS(g); Body(b,g,h) ]] =
           //   CanCall[[ RHS(g) ]] &&
@@ -245,6 +251,14 @@ namespace Microsoft.Dafny {
         var heapCC = info.UsesHeap ? info.HeapExpr(BoogieGenerator, false) : BoogieGenerator.NewOneHeapExpr(e.Origin);
         var etranCC =
           new ExpressionTranslator(BoogieGenerator, Predef, heapCC, info.HeapExpr(BoogieGenerator, true), null);
+        var legacySelfCalls = options.Get(CommonOptionBag.LegacyPostconditionSelfCalls);
+        if (!legacySelfCalls && BoogieGenerator.CurrentDeclaration is Function f) {
+          // Unlike the function's own axioms, this one does not hold only under the function's CanCall, and the
+          // parameters are not in scope here, so a lambda in the constraint takes none of the function's CanCalls.
+          // The axiom is made once, when the :| is first desugared, so soundness relies on a :| in a function's
+          // specification being first desugared while that function, or an override of it, is being translated.
+          etranCC.SetSelfCallAllowance(new CanCallOptions(false, f, f.OverriddenFunction != null, anyArguments: true));
+        }
         Bpl.Expr typeAntecedents; // later ignored
         List<Variable> gg = info.GAsVars(BoogieGenerator, false, out typeAntecedents, etranCC);
         var gExprs = new List<Bpl.Expr>();
@@ -285,8 +299,12 @@ namespace Microsoft.Dafny {
 
         var canCall = FunctionCall(e.Origin, info.CanCallFunctionName(), Bpl.Type.Bool, gExprs);
         var p = Substitute(e.RHSs[0], receiverReplacement, substMap);
-        var canCallBody = etranCC.CanCallAssumption(p);
-        Bpl.Expr ax = BplImp(canCall, BplAnd(antecedent, BplAnd(canCallBody, etranCC.TrExpr(p))));
+        // This axiom cannot tell whose specification is being checked, so the constraint's CanCall is not part of it
+        // but of the CanCall of the :| expression (LetCanCallAssumption).
+        var constraint = legacySelfCalls
+          ? BplAnd(etranCC.CanCallAssumption(p), etranCC.TrExpr(p))
+          : etranCC.TrExpr(p);
+        Bpl.Expr ax = BplImp(canCall, BplAnd(antecedent, constraint));
         ax = BplForall(gg, tr, ax);
         BoogieGenerator.AddOtherDefinition(canCallFunction, new Bpl.Axiom(e.Origin, ax));
       }

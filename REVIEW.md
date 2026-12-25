@@ -1831,3 +1831,29 @@ request 6773, by Fabio Madge. It only adds proof obligations. The hidden
 `--legacy-definite-assignment-after-new` option restores the old rule.
 `git-issue-809.dfy` rejects the reads of unassigned locals; its positive input has
 locals that are assigned before or after `new;`, or never read.
+
+## A function's own calls in its postconditions (issue 810)
+
+While a function's postconditions are checked, a call to the function with its own
+arguments must not be assumed to be defined (`F#canCall`): that triggers the
+consequence axiom, which gives the postconditions being checked. The verifier
+guarded such calls with a self-call allowance that each caller of
+`CanCallAssumption` had to pass on, and some did not: the right-hand side of a
+constant, the constraint of a `:|`, the `requires` clause in a lambda's handle, an
+induction hypothesis, and the well-formedness check of a postcondition.
+
+The translator of a function's specification now carries the allowance, and
+`CanCallAssumption` uses it when it is given no options. The CanCall of a `:|`
+constraint moves from the global axiom of the `:|`, which cannot tell whose
+specification is being checked, to the CanCall and the well-formedness check of the
+`:|` expression. This is a port of upstream pull requests 6442 and 6798, by Fabio
+Madge. It differs in that this line already passed the allowance to `let` bodies and
+`seq` initializers, builds a lambda's handle and its facts from one environment
+(`BuildLambdaEnvironment`), and has a second splitter
+(`--consistent-obligation-checks`), which takes the same translator.
+
+The change weakens assumptions, except that the CanCall of a `:|` expression now
+states its constraint's CanCall itself, which the axiom gave before. The hidden
+`--legacy-postcondition-self-calls` option restores the old encoding.
+`git-issue-6405.dfy` and `git-issue-6783.dfy` are the upstream tests;
+`git-issue-810.dfy` adds the option, both splitters, and controls.
