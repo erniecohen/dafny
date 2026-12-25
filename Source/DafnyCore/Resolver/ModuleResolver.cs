@@ -289,6 +289,7 @@ namespace Microsoft.Dafny {
           c.Visit(body);
         }
       }
+      FillInDefaultLoopDecreasesVisitor.FillInRemainingLoops(this, module);
     }
 
     public void ComputeIsRecursiveBit(CompilationData compilation, ModuleDefinition module, IEnumerable<IRewriter> rewriters) {
