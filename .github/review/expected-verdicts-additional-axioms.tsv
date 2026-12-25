@@ -1350,6 +1350,7 @@ git-issues/git-issue-6317a.dfy	2		9,10
 git-issues/git-issue-6317b.dfy	2		9,10
 git-issues/git-issue-6329.dfy	2		5
 git-issues/git-issue-6366.dfy	4	4 verified, 2 errors	26
+git-issues/git-issue-6368.dfy	2		4,6,8,12,15,16,18,20,22,24,26,28,30,34,36
 git-issues/git-issue-6405.dfy	4	4 verified, 11 errors	11,15,24,29,34,40,47,53,56,65,97
 git-issues/git-issue-643.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-643a.dfy	0	0 verified, 0 errors	
@@ -1425,6 +1426,7 @@ git-issues/git-issue-833.dfy	0	2 verified, 0 errors
 git-issues/git-issue-842-ghost-witness.dfy	0	8 verified, 0 errors	
 git-issues/git-issue-842-multisets.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-842-newtypes.dfy	0	12 verified, 0 errors	
+git-issues/git-issue-839.dfy	4	6 verified, 10 errors	16,18,22,26,30,37,43,45,50
 git-issues/git-issue-845-comments.dfy	2		11
 git-issues/git-issue-845-comments2.dfy	2		9
 git-issues/git-issue-847.dfy	2		48
