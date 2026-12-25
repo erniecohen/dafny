@@ -367,7 +367,7 @@ public partial class BoogieGenerator {
           break;
         }
       case OpaqueBlock opaqueBlock:
-        OpaqueBlockVerifier.EmitBoogie(this, opaqueBlock, builder, locals, etran, (IMethodCodeContext)codeContext);
+        OpaqueBlockVerifier.EmitBoogie(this, opaqueBlock, builder, locals, etran, codeContext);
         break;
       case BlockByProofStmt blockByProof:
         BlockByProofStmtVerifier.EmitBoogie(this, blockByProof, builder, locals, etran, codeContext);

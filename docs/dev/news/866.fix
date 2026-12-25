@@ -1,0 +1,1 @@
+An opaque block in a proof outside of a method, such as the `by` proof of an assertion in a function, no longer crashes the verifier (https://github.com/erniecohen/dafny/issues/866). Such a block cannot have a `modifies` clause, because a proof there cannot change the heap.

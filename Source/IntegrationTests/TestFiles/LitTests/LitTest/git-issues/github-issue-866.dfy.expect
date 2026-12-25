@@ -1,0 +1,11 @@
+github-issue-866.dfy(91,21): Error: ensures might not hold
+github-issue-866.dfy(99,4): Error: assertion might not hold
+github-issue-866.dfy(109,4): Error: assertion might not hold
+github-issue-866.dfy(119,4): Error: assertion might not hold
+github-issue-866.dfy(128,4): Error: assertion might not hold
+github-issue-866.dfy(135,13): Error: assertion might not hold
+github-issue-866.dfy(142,21): Error: possible division by zero
+github-issue-866.dfy(149,21): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`a' in the enclosing function specification for resolution
+github-issue-866.dfy(154,56): Error: assertion might not hold
+
+Dafny program verifier finished with 14 verified, 9 errors
