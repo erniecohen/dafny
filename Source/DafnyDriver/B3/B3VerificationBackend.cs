@@ -398,10 +398,19 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     try { Volatile.Read(ref running)?.Cancel(); } catch (ObjectDisposedException) { }
   }
 
+  // The lowering recurses over the nesting of Boogie expressions, and gives up on an expression nested too
+  // deeply for the stack it has. On its own stack of this size, how deep it can go does not depend on the
+  // thread that runs the work: a long string literal is nested one level per character.
+  public const int LoweringStackBytes = 256 << 20;
+
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
-    var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
+    var lowering = await DeepStack.RunAsync(() => new B3Lowering(program, implementation,
+      options.ExpandLambdas && !options.FreeVarLambdaLifting,
       NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges,
-      options.Get(VerificationBackendOptions.LegacyB3AxiomSelection));
+      options.Get(VerificationBackendOptions.LegacyB3AxiomSelection),
+      new B3Splitting(options.VcsSplitOnEveryAssert, options.VcsMaxSplits, options.VcsMaxKeepGoingSplits,
+        options.RemoveEmptyBlocks),
+      options.Get(VerificationBackendOptions.LegacyB3CheckVisibility)), LoweringStackBytes, cancellationToken);
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
@@ -410,12 +419,13 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     var results = new List<B3ObligationResult>();
     foreach (var obligation in lowering.Obligations) {
       cancellationToken.ThrowIfCancellationRequested();
-      var (text, unsupported, _) = lowering.Lower(obligation.Index);
-      if (text == null) {
-        results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, unsupported));
+      var lowered = await DeepStack.RunAsync(() => lowering.Lower(obligation.Index), LoweringStackBytes,
+        cancellationToken);
+      if (lowered.Program == null) {
+        results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, lowered.Unsupported));
         continue;
       }
-      results.Add(await ProveAsync(worker, obligation, text, cancellationToken));
+      results.Add(await ProveAsync(worker, obligation, lowering, lowered, cancellationToken));
     }
     return new B3VerificationResult(name, implementation.tok, null, results);
   }
@@ -435,28 +445,38 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     return set.Count == 0 ? null : $"the B3 backend does not model {string.Join(", ", set)}";
   }
 
-  private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, B3Obligation obligation, string text, CancellationToken cancellationToken) {
+  private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, B3Obligation obligation, B3Lowering lowering,
+    B3LoweredObligation lowered, CancellationToken cancellationToken) {
     var request = new Request(Protocol.SourceVersion, Guid.NewGuid().ToString("N"), B3Lowering.UnitName,
-      [B3Lowering.UnitName], text);
+      [B3Lowering.UnitName], lowered.Program, ReportProgress: true);
+    var bytes = Protocol.FrameBytes(request);
+    if (bytes > Protocol.MaxFrameBytes && lowered.ReturnPaths.Count != 0) {
+      // Diagnostic labels must not turn a check that fits into an unsupported one.
+      lowered = await DeepStack.RunAsync(() => lowering.Lower(obligation.Index, includeReturnPaths: false),
+        LoweringStackBytes, cancellationToken);
+      request = request with { Source = lowered.Program };
+      bytes = Protocol.FrameBytes(request);
+    }
     // A program too large for one frame is never truncated or split: the obligation is not proved.
-    if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {
+    if (bytes > Protocol.MaxFrameBytes) {
       return new B3ObligationResult(obligation, Outcome.Unsupported,
         $"its B3 program needs a request of {bytes} bytes, over the worker's limit of {Protocol.MaxFrameBytes}");
     }
     if (configuration.Capacity is { } capacity) {
       await capacity.WaitAsync(cancellationToken);
     }
-    var deadline = TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds);
+    var deadline = WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds));
     try {
       var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];
+      if (report.ReturnPath is int path && path >= 0 && path < lowered.ReturnPaths.Count) {
+        obligation = obligation with { Site = lowered.ReturnPaths[path] };
+      }
       return new B3ObligationResult(obligation, outcome,
         outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError),
         report.ResourceCount);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       throw;
-    } catch (OperationCanceledException) {
-      return new B3ObligationResult(obligation, Outcome.Timeout, "the obligation deadline expired");
     } catch (Exception error) when (error is IOException or InvalidOperationException
                                       or System.ComponentModel.Win32Exception or AggregateException) {
       return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");

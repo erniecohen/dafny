@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using DafnyB3.Solver;
 using OSProcesses;
@@ -7,23 +8,34 @@ namespace DafnyB3;
 /// <summary>Runs the translated, checked B3 snapshot on one unit and decides its outcome.</summary>
 public static class B3Runner {
   public const int MaxDiagnosticChars = 4096;
+  /// <summary>
+  /// The stack of the thread that runs B3 (<see cref="DeepStack"/>). B3's parser, resolver, type checker
+  /// and verifier recurse on the nesting of a program, and two kinds of nesting grow with ordinary Dafny:
+  /// B3's AST nests the rest of a block inside each local declaration, so the depth grows with the number
+  /// of declarations in a procedure (issue 766); and a string literal of n characters is a term nested n
+  /// levels deep (issue 767), for which the parser uses about 18 KB of stack per level. A thread-pool
+  /// thread's stack overflowed on a method with 40 declarations and calls, and on a literal of fewer than
+  /// 100 characters; this one holds literals of thousands. Only the pages in use are committed. An
+  /// overflow still ends the process, which the client reports as a tool error.
+  /// </summary>
+  public const int StackBytes = 256 * 1024 * 1024;
 
   public static async Task<(UnitResult Result, string Diagnostics)> VerifyAsync(string source, string unit,
-    SolverCommand solver, SolverOptions options, CancellationToken cancellationToken) {
+    SolverCommand solver, SolverOptions options, CancellationToken cancellationToken, Action? goalCompleted = null) {
     // B3 prints its diagnostics. The worker's standard output is the protocol channel, which is a raw
     // stream unaffected by Console.Out; keep a bounded copy of what B3 prints, for diagnostics only.
     var printed = new BoundedWriter(MaxDiagnosticChars);
     var previous = Console.Out;
     Console.SetOut(printed);
     OSProcessHandle.OpenBroker = () => new SolverBroker(
-      SolverSession.StartAsync(solver, options, cancellationToken).GetAwaiter().GetResult(), cancellationToken);
+      () => SolverSession.StartAsync(solver, options, cancellationToken), cancellationToken, goalCompleted);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
     try {
-      var result = await Task.Run(() => Run(source, unit), cancellationToken);
+      var result = await DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
-      // There is exactly one session in a worker unit. A poisoned or missing session has no final count.
-      if (brokers is [{ Session.Poisoned: false } broker]) {
+      // A unit with an interruption cannot report the cumulative count from just its last process.
+      if (brokers is [{ Interruption: null, Session.Poisoned: false } broker]) {
         try {
           result = result with { ResourceCount = await broker.Session.GetResourceCountAsync(cancellationToken) };
         } catch (Exception) {
@@ -46,7 +58,7 @@ public static class B3Runner {
       OSProcessHandle.OpenBroker = null;
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); OSProcessHandle.Opened.Clear(); }
-      foreach (var broker in brokers) { await broker.Session.DisposeAsync(); }
+      foreach (var broker in brokers) { await broker.DisposeAsync(); }
     }
   }
 
@@ -60,7 +72,7 @@ public static class B3Runner {
       return new UnitResult(Outcome.ToolError, "B3 halted");
     }
     if (outcome.is_Failure) {
-      return new UnitResult(Outcome.ToolError, Bound(outcome.dtor_error.ToVerbatimString(false)));
+      return new UnitResult(Outcome.ToolError, Rejection(outcome.dtor_error.ToVerbatimString(false)));
     }
     SolverBroker[] brokers;
     lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
@@ -70,10 +82,61 @@ public static class B3Runner {
     var value = outcome.dtor_value;
     var goals = value.dtor_goals.CloneAsArray().Select(g => new B3Goal(g.dtor_refute, g.dtor_result.is_Proved)).ToList();
     var report = new B3Report(goals, (int)value.dtor_unreachedReach);
-    return UnitVerdict.Decide(report, brokers[0].Goals, brokers[0].Failure, brokers[0].FailedAtResourceLimit);
+    var broker = brokers[0];
+    var session = broker.Goals;
+    var result = UnitVerdict.Decide(report, session, broker.Failure, broker.FailedAtResourceLimit, broker.Interruption);
+    if (result.Outcome is Outcome.Failed or Outcome.Unknown) {
+      // If several paths fail the same check, report the first failed goal in traversal order.
+      var returnPaths = value.dtor_returnPaths;
+      for (var i = 0; i < session.Count; i++) {
+        var ordinal = new BigInteger(i);
+        if (goals[i].Refute || session[i].Outcome != result.Outcome || !returnPaths.Contains(ordinal)) { continue; }
+        var label = Dafny.Map<BigInteger, Dafny.ISequence<Dafny.Rune>>.Select(returnPaths, ordinal).ToVerbatimString(false);
+        if (label.StartsWith(Protocol.ReturnPathLabelPrefix, StringComparison.Ordinal) &&
+            int.TryParse(label.AsSpan(Protocol.ReturnPathLabelPrefix.Length), out var path) && path >= 0) {
+          return result with { ReturnPath = path };
+        }
+      }
+    }
+    return result;
   }
 
   private static string Bound(string text) => text.Length <= 512 ? text : text[..512];
+
+  /// <summary>
+  /// Why the checked snapshot rejected the program, as one line that says what failed. The client reports only
+  /// the first line of the worker's diagnostics, and a parse failure of the B3 parser spans several: a header
+  /// (<c>Error:</c>), the offending source line with its number, a caret under the position, and then the
+  /// messages. The source line can be long enough to push the messages past any bound, so it is replaced by
+  /// its line and column, and the messages follow. Any other rejection (resolution, type checking, static
+  /// consistency) is B3's own message, with its lines joined. The result is never empty.
+  /// </summary>
+  internal static string Rejection(string failure) {
+    var lines = failure.Replace("\r\n", "\n").Split('\n');
+    var parse = false;
+    var parts = new List<string>();
+    for (var i = 0; i < lines.Length; i++) {
+      var line = lines[i].Trim();
+      if (line.Length == 0) { continue; }
+      if (line is "Error:" or "Fatal error:") {
+        parse = true;
+        continue;
+      }
+      // "N: <source line>" followed by a line that is only a caret, under column C of the source line.
+      var colon = lines[i].IndexOf(": ", StringComparison.Ordinal);
+      if (colon > 0 && lines[i][..colon].All(char.IsAsciiDigit) && i + 1 < lines.Length &&
+          lines[i + 1].TrimEnd() is { Length: > 0 } caret && caret.Trim() == "^") {
+        var column = caret.Length - 1 - (colon + 2);
+        parts.Add($"at line {lines[i][..colon]}, column {column + 1}:");
+        i++;
+        continue;
+      }
+      parts.Add(line);
+    }
+    var reason = parts.Count == 0 ? "no reason given" : string.Join(" ", parts);
+    var what = parse ? "B3 could not parse the program" : "B3 rejected the program";
+    return Bound(what + (reason.StartsWith("at line ") ? " " : ": ") + reason);
+  }
 
   private sealed class BoundedWriter(int limit) : TextWriter {
     private readonly StringBuilder text = new();
