@@ -172,6 +172,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyUncheckedMemberInvariantProofs,
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,
+    CommonOptionBag.LegacyUncheckedIteratorPostconditions,
     CommonOptionBag.LegacyStoredFunctionCallbacks,
     CommonOptionBag.LegacyInheritedNameCapture,
     CommonOptionBag.LegacyRecursiveModuleInvariants,

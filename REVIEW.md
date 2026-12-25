@@ -980,6 +980,19 @@ the fix costs no proofs.  Still, as for every soundness fix, the hidden
 `--legacy-skeleton-modifying-calls` option restores the old rule for comparison and migration.  The regression is
 `git-issues/github-issue-412.dfy`; the release note is `docs/dev/news/412.fix`.
 
+## Postconditions of iterators with trivial bodies ([issue 826](https://github.com/erniecohen/dafny/issues/826))
+
+`AddIteratorImpl` emits the Boogie implementation of an iterator only if `assertionCount` is positive.
+`AddIteratorProc` added the checked postconditions to the procedure without counting them, so an
+iterator whose body has no other obligation, such as `iterator Empty() ensures false { }`, was not
+verified, while its clients assumed the postcondition of `MoveNext`.  The postconditions are now added
+with `AddEnsures`, which counts them, as `AddMethod` does.  `--consistent-obligation-checks` was not
+affected, since it asserts the postconditions at the end of the body.
+Its kind is **asserts more**: it emits an implementation that was omitted, and adds no fact or axiom.
+The hidden `--legacy-unchecked-iterator-postconditions` option restores the old rule for comparison and
+migration.  The regressions are `git-issues/github-issue-826.dfy` and its positive input; the release
+note is `docs/dev/news/826.fix`.
+
 ## Inherited constructors of classes with new fields ([issue 411](https://github.com/erniecohen/dafny/issues/411))
 
 A refining module may add a field to a class whose constructor it inherits unchanged.  The copied

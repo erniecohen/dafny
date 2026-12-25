@@ -139,7 +139,13 @@ namespace Microsoft.Dafny {
             } else {
               var nonchecking = options.Get(CommonOptionBag.ConsistentObligationChecks) &&
                 kind == MethodTranslationKind.Implementation && assertionOnlyFilter == null;
-              ens.Add(Ensures(split.Tok, split.IsOnlyFree || nonchecking, p.E, split.E, null, null, comment));
+              var ensures = Ensures(split.Tok, split.IsOnlyFree || nonchecking, p.E, split.E, null, null, comment);
+              if (options.Get(CommonOptionBag.LegacyUncheckedIteratorPostconditions)) {
+                ens.Add(ensures);
+              } else {
+                // Issue 826: count the obligation, or AddIteratorImpl omits an implementation that has no other one.
+                AddEnsures(ens, ensures);
+              }
               comment = null;
             }
           }
