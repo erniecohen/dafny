@@ -93,6 +93,7 @@ legacy-cs-datatype-equality	n/a	n/a	n/a	-	not an option of verify
 legacy-data-constructors	n/a	n/a	n/a	-	not an option of verify
 legacy-decreases-order	miss	miss	miss	false | true	
 legacy-definite-assignment-after-new	miss	miss	miss	false | true	
+legacy-dropped-inherited-statements	miss	miss	miss	false | true	
 legacy-early-yield-parameter-check	miss	miss	miss	false | true	
 legacy-elided-override-checks	miss	miss	miss	false | true	
 legacy-first-phase-const-reads	miss	miss	miss	false | true	
@@ -102,6 +103,7 @@ legacy-inferred-newtype-base-conversions	miss	miss	miss	false | true
 legacy-inherited-constructor-fields	miss	miss	miss	false | true	
 legacy-inherited-name-capture	miss	miss	miss	false | true	
 legacy-inherited-termination-checks	miss	miss	miss	false | true	
+legacy-lost-refined-labels	miss	miss	miss	false | true	
 legacy-member-invariant-dependence	miss	miss	miss	false | true	
 legacy-module-names	n/a	n/a	n/a	-	not an option of verify
 legacy-no-modular-termination	miss	miss	miss	false | true	
@@ -109,6 +111,7 @@ legacy-no-unchecked-termination-warning	miss	miss	miss	false | true
 legacy-noncanonical-map-payloads	miss	miss	miss	false | true	
 legacy-reading-functions-in-datatypes	miss	miss	miss	false | true	
 legacy-recursive-module-invariants	miss	miss	miss	false | true	
+legacy-refined-local-types	miss	miss	miss	false | true	
 legacy-replacement-cycles	miss	miss	miss	false | true	
 legacy-skeleton-modifying-calls	miss	miss	miss	false | true	
 legacy-stored-function-callbacks	miss	miss	miss	false | true	

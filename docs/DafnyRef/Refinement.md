@@ -542,6 +542,10 @@ module B refines A {  // needs --synonym-refines-abstract-type
 
 The refinement syntax (`...`) in statements is deprecated.
 
+Where it is still used, the merged body contains every inherited statement. A statement that refines an
+inherited one keeps the inherited labels, and a local variable declaration that refines an inherited one
+keeps the inherited type. If the refining declaration omits a type that the inherited one gives, it gets that type.
+
 
 ## 10.11. Renaming parameters and type parameters {#sec-refinement-renaming}
 

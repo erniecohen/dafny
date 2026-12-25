@@ -508,6 +508,12 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that lets a lambda expression depend on the set of allocated references through 'allocated', for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyInheritedNameCapture = new("--legacy-inherited-name-capture", () => false,
     "Use the legacy, unsound rule that lets a refining module change what a name in inherited code refers to, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyDroppedInheritedStatements = new("--legacy-dropped-inherited-statements", () => false,
+    "Use the legacy, unsound rule that drops an inherited statement when a statement skeleton adds a loop, an alternative statement or a label in its place, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyLostRefinedLabels = new("--legacy-lost-refined-labels", () => false,
+    "Use the legacy, unsound rule that drops the label of an inherited statement that a statement skeleton refines, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
+    "Use the legacy, unsound rule that lets a refining method change the type of an inherited local variable, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
     "Use the legacy, unsound rule that does not verify an iterator that refines an inherited one, or does not check it against the inherited postconditions, for migration and comparison only.") { IsHidden = true };
 
@@ -578,7 +584,7 @@ true - Use an updated type-inference engine.".TrimStart()) {
     @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart()) {
     IsHidden = true
   };
@@ -832,7 +838,7 @@ features like traits or co-inductive types.".TrimStart(), "cs");
     DafnyOptions.RegisterLegacyUi(GeneralTraits, DafnyOptions.ParseGeneralTraitsOption, "Language feature selection", "generalTraits", @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart(),
       defaultValue: GeneralTraitsOptions.Legacy);
     DafnyOptions.RegisterLegacyUi(GeneralNewtypes, DafnyOptions.ParseBoolean, "Language feature selection", "generalNewtypes", @"
@@ -1176,6 +1182,9 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedIteratorPostconditions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedNameCapture, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyDroppedInheritedStatements, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLostRefinedLabels, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);

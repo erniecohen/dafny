@@ -1,0 +1,17 @@
+github-issue-824.dfy(56,8): Error: the type of local variable 'x' (int) differs from its type in the inherited declaration that it refines (nat)
+github-issue-824.dfy(59,8): Error: the type of local variable 'x' (nat) differs from its type in the inherited declaration that it refines (int)
+github-issue-824.dfy(62,8): Error: the type of local variable 'x' (bv1) differs from its type in the inherited declaration that it refines (int)
+github-issue-824.dfy(65,8): Error: the type of local variable 'x' (bv2) differs from its type in the inherited declaration that it refines (int)
+github-issue-824.dfy(68,8): Error: the type of local variable 'x' (C?) differs from its type in the inherited declaration that it refines (C)
+github-issue-824.dfy(71,8): Error: the type of local variable 'x' (seq<int>) differs from its type in the inherited declaration that it refines (seq<nat>)
+6 resolution/type errors detected in github-issue-824.dfy
+github-issue-824-inherited-type.dfy(12,13): Error: value does not satisfy the subset constraints of 'nat'
+
+Dafny program verifier finished with 1 verified, 1 error
+
+Dafny program verifier finished with 10 verified, 0 errors
+5 1 2
+
+Dafny program verifier finished with 10 verified, 0 errors
+
+Dafny program verifier finished with 2 verified, 0 errors
