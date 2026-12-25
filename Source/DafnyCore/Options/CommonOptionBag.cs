@@ -508,6 +508,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that lets a refining module change what a name in inherited code refers to, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyDroppedInheritedStatements = new("--legacy-dropped-inherited-statements", () => false,
     "Use the legacy, unsound rule that drops an inherited statement when a statement skeleton adds a loop, an alternative statement or a label in its place, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyLostRefinedLabels = new("--legacy-lost-refined-labels", () => false,
+    "Use the legacy, unsound rule that drops the label of an inherited statement that a statement skeleton refines, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyUnguardedChar = new("--legacy-unguarded-char", () => false,
     "Use the legacy, inconsistent unguarded character axioms for migration and comparison only.") { IsHidden = true };
@@ -1167,6 +1169,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedNameCapture, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDroppedInheritedStatements, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLostRefinedLabels, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);
     OptionRegistry.RegisterOption(ModularTermination, OptionScope.Cli);

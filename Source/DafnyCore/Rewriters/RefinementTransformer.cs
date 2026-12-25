@@ -1348,7 +1348,7 @@ namespace Microsoft.Dafny {
         Reporter.Info(MessageSource.RefinementTransformer, sbsSkeleton.Origin, hoverText);
       }
 
-      return new DividedBlockStmt(sbsSkeleton.Origin, bodyInit, sbsSkeleton.SeparatorTok, bodyProper, sbsSkeleton.Labels);
+      return new DividedBlockStmt(sbsSkeleton.Origin, bodyInit, sbsSkeleton.SeparatorTok, bodyProper, MergeLabels(sbsSkeleton, sbsOldStmt, sbsSkeleton.Labels));
     }
 
     /// <summary>
@@ -1362,7 +1362,27 @@ namespace Microsoft.Dafny {
       if (hoverText.Length != 0) {
         Reporter.Info(MessageSource.RefinementTransformer, skeleton.Origin, hoverText);
       }
-      return new BlockStmt(skeleton.Origin, body);
+      return new BlockStmt(skeleton.Origin, body, MergeLabels(skeleton, oldStmt, []));
+    }
+
+    /// <summary>
+    /// The labels of the statement that merges "skeleton" and "old": those of the skeleton and those of the
+    /// inherited statement (issue 823). Inherited code may refer to a label of the inherited statement, as
+    /// "old@L(E)" does. If the merged statement lost the label, the refining module could declare another
+    /// label L that the reference would then find. As the merged statement keeps it, a second L where the
+    /// first is known is an error. "legacyLabels" are the labels before issue 823.
+    /// </summary>
+    private List<Label> MergeLabels(LabeledStatement skeleton, LabeledStatement old, List<Label> legacyLabels) {
+      if (Reporter.Options.Get(CommonOptionBag.LegacyLostRefinedLabels)) {
+        return legacyLabels;
+      }
+      var labels = new List<Label>(skeleton.Labels);
+      foreach (var label in old.Labels) {
+        if (label.Name != null && skeleton.Labels.All(l => l.Name != label.Name)) {
+          labels.Add(new Label(refinementCloner.Origin(label.Tok), label.Name));
+        }
+      }
+      return labels;
     }
 
     List<Statement> MergeStmtList(IReadOnlyList<Statement> skeleton, IReadOnlyList<Statement> oldStmt, out string hoverText) {
@@ -1462,7 +1482,7 @@ namespace Microsoft.Dafny {
                 // that the condition is inherited.
                 var e = refinementCloner.CloneExpr(oldPredicateStmt.Expr);
                 var attrs = refinementCloner.MergeAttributes(oldPredicateStmt.Attributes, skeletonAssert.Attributes);
-                body.Add(new AssertStmt(new NestedOrigin(skeletonAssert.Origin, oldPredicateStmt.Expr.Origin, "refined proposition"), e, skeletonAssert.Label, attrs));
+                body.Add(new AssertStmt(new NestedOrigin(skeletonAssert.Origin, oldPredicateStmt.Expr.Origin, "refined proposition"), e, MergeAssertLabel(skeletonAssert, oldPredicateStmt), attrs));
                 Reporter.Info(MessageSource.RefinementTransformer, c.ConditionEllipsis, "assume->assert: " + Printer.ExprToString(Reporter.Options, e));
                 i++; j++;
               }
@@ -1509,7 +1529,9 @@ namespace Microsoft.Dafny {
                 var resultingThen = MergeBlockStmt(skel.Thn, oldIf.Thn);
                 var resultingElse = MergeElse(skel.Els, oldIf.Els);
                 var e = refinementCloner.CloneExpr(oldIf.Guard);
-                var r = new IfStmt(skel.Origin, oldIf.IsBindingGuard, e, (BlockStmt)resultingThen, resultingElse);
+                var r = new IfStmt(skel.Origin, oldIf.IsBindingGuard, e, (BlockStmt)resultingThen, resultingElse) {
+                  Labels = MergeLabels(skel, oldIf, [])
+                };
                 body.Add(r);
                 Reporter.Info(MessageSource.RefinementTransformer, c.ConditionEllipsis, Printer.GuardToString(Reporter.Options, oldIf.IsBindingGuard, e));
                 i++; j++;
@@ -1684,7 +1706,9 @@ namespace Microsoft.Dafny {
             var cNew = (IfStmt)cur;
             var cOld = oldS as IfStmt;
             if (cOld != null && cOld.Guard == null) {
-              var r = new IfStmt(cNew.Origin, cNew.IsBindingGuard, cNew.Guard, MergeBlockStmt(cNew.Thn, cOld.Thn), MergeElse(cNew.Els, cOld.Els));
+              var r = new IfStmt(cNew.Origin, cNew.IsBindingGuard, cNew.Guard, MergeBlockStmt(cNew.Thn, cOld.Thn), MergeElse(cNew.Els, cOld.Els)) {
+                Labels = MergeLabels(cNew, cOld, [])
+              };
               body.Add(r);
               i++; j++;
             } else {
@@ -1720,6 +1744,9 @@ namespace Microsoft.Dafny {
             // own with the same name. The label's statement, which follows it in both lists, is merged separately.
             // The other labeled statements that get here, such as "for" and "if { case ... }", are new statements,
             // and an inherited statement must not be dropped for them.
+            if (IsSameBareLabel(cur, oldS)) {
+              ((LabeledStatement)cur).Labels = MergeLabels((LabeledStatement)cur, (LabeledStatement)oldS, ((LabeledStatement)cur).Labels);
+            }
             MergeAddStatement(cur, body);
             i++;
             if (Reporter.Options.Get(CommonOptionBag.LegacyDroppedInheritedStatements) || IsSameBareLabel(cur, oldS)) {
@@ -1749,6 +1776,19 @@ namespace Microsoft.Dafny {
     private static bool IsSameBareLabel(Statement cur, Statement old) {
       return cur.GetType() == typeof(LabeledStatement) && old.GetType() == typeof(LabeledStatement) &&
              ((LabeledStatement)cur).Labels.Any(l => ((LabeledStatement)old).Labels.Any(o => o.Name == l.Name));
+    }
+
+    /// <summary>
+    /// The label of the assertion that refines "old": like the labels of other statements (see MergeLabels),
+    /// the inherited label must not be lost, since inherited code may reveal it. The skeleton "assert ...;"
+    /// has no label of its own.
+    /// </summary>
+    private AssertLabel MergeAssertLabel(AssertStmt skeleton, PredicateStmt old) {
+      if (Reporter.Options.Get(CommonOptionBag.LegacyLostRefinedLabels) || old is not AssertStmt { Label: { Name: not null } inherited }) {
+        return skeleton.Label;
+      }
+      Contract.Assert(skeleton.Label == null);
+      return new AssertLabel(refinementCloner.Origin(inherited.Tok), inherited.Name);
     }
 
     private bool LeftHandSidesAgree(List<Expression> old, List<Expression> nw) {
@@ -1874,7 +1914,9 @@ namespace Microsoft.Dafny {
       } else {
         newBody = MergeBlockStmt(cNew.Body, cOld.Body);
       }
-      return new RefinedWhileStmt(cNew.Origin, guard, invs, decr, refinementCloner.CloneSpecFrameExpr(cOld.Mod), newBody);
+      return new RefinedWhileStmt(cNew.Origin, guard, invs, decr, refinementCloner.CloneSpecFrameExpr(cOld.Mod), newBody) {
+        Labels = MergeLabels(cNew, cOld, [])
+      };
     }
 
     Statement MergeElse(Statement skeleton, Statement oldStmt) {
