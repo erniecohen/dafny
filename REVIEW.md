@@ -2040,9 +2040,27 @@ application; the check for a sequence with such a function, which could not fail
 dropped. This is a port of upstream pull request 6446, by Fabio Madge.
 
 It differs in one rule: upstream checks `for` loop bounds in proofs of functions, constants
-and subset types, and the well-formedness of an opaque block's `modifies` clause, whatever
-the options are, and drops the redundant sequence check likewise. Here all of it needs
-`--reads-clauses-on-methods`, so that a program without the option is translated as before.
+and subset types whatever the options are, and drops the redundant sequence check likewise.
+Here both need `--reads-clauses-on-methods`, so that a program without the option is
+translated as before. The well-formedness of an opaque block's `modifies` clause is checked
+whatever the options are, as upstream does (see issue 849 below).
 The hidden `--legacy-method-reads-checks` option restores the old checks.
 `git-issue-6410.dfy` and `git-issue-6410a.dfy` are the upstream tests; `git-issue-840.dfy`
 adds the option, the legacy resolver, and controls.
+
+## Frames of opaque blocks (issues 849 and 864)
+
+An opaque block's `modifies` clause was compared with the enclosing frame after the body,
+while the frame condition assumed after the block evaluates it before the body. A body that
+changed the heap or a local variable that the clause mentions could so claim, and write, a
+frame outside the enclosing one, which proves `false` from the caller. The clause is now
+compared before the body, as loops and `modify` statements already did, and is first checked
+for well-formedness, which it was only with `--reads-clauses-on-methods`. Moving the check
+also accepts a block whose body moves its clause out of the enclosing frame. That is sound:
+the writes and the frame condition use the state before the body.
+
+Before `new;`, a constructor's fields are Boogie locals, and the variables havocked after an
+opaque block did not include them, so a field kept its value from before the block. The
+fields that the block assigns are now havocked. No part of the change assumes a new fact.
+The hidden `--legacy-opaque-block-frames` option restores all the old rules.
+`github-issue-849.dfy` has the controls and, under the option, two wrong proofs.
