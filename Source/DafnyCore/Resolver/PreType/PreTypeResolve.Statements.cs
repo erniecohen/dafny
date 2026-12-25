@@ -14,7 +14,7 @@ using RAST;
 
 namespace Microsoft.Dafny {
   public partial class PreTypeResolver : INewOrOldResolver {
-    public Scope<Label> DominatingStatementLabels { get; }
+    public DominatingLabels DominatingStatementLabels { get; }
 
     public Scope<LabeledStatement> EnclosingStatementLabels { get; set; }
 
@@ -74,7 +74,10 @@ namespace Microsoft.Dafny {
           }
         }
       }
+      DominatingStatementLabels.Enter(stmt);
       ResolveStatement(stmt, resolutionContext);
+      DominatingStatementLabels.Leave(stmt);
+      AssertStmt.PushLabel(this, stmt);
       EnclosingStatementLabels.PopMarker();
       EnclosingInputParameterFormals.PopMarker();
     }
@@ -124,6 +127,9 @@ namespace Microsoft.Dafny {
             ReportError(s.TargetLabel.Origin, $"continue label must designate a loop: {s.TargetLabel.Value}");
           } else {
             s.TargetStmt = target;
+            if (!s.IsContinue) {
+              DominatingStatementLabels.BreakOutOf(target);
+            }
           }
         } else {
           Contract.Assert(1 <= s.BreakAndContinueCount); // follows from BreakStmt class invariant and the guard for this "else" branch
@@ -316,7 +322,9 @@ namespace Microsoft.Dafny {
           EnclosingInputParameterFormals = new Scope<Formal>(resolver.Options);
           EnclosingMethodCall = null;
           loopStack = [];
+          DominatingStatementLabels.PushProofMarker();
           ResolveStatement(s.Body, resolutionContext);
+          DominatingStatementLabels.PopProofMarker();
           EnclosingStatementLabels = prevLblStmts;
           EnclosingInputParameterFormals = prevFormals;
           EnclosingMethodCall = prevMethodCall;

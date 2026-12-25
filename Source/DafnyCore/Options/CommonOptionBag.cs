@@ -516,6 +516,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that drops an inherited statement when a statement skeleton adds a loop, an alternative statement or a label in its place, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyLostRefinedLabels = new("--legacy-lost-refined-labels", () => false,
     "Use the legacy, unsound rule that drops the label of an inherited statement that a statement skeleton refines, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyLabelScope = new("--legacy-label-scope", () => false,
+    "Use the legacy, unsound rule that lets a label be used where its statement need not have been reached, such as after the body of a forall statement or a by block, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
     "Use the legacy, unsound rule that lets a refining method change the type of an inherited local variable, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
@@ -1212,6 +1214,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyInheritedNameCapture, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDroppedInheritedStatements, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyLostRefinedLabels, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLabelScope, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
