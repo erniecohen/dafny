@@ -10,8 +10,14 @@ public static class OpaqueBlockVerifier {
   public static void EmitBoogie(BoogieGenerator generator, OpaqueBlock block, BoogieStmtListBuilder builder,
     Variables locals, BoogieGenerator.ExpressionTranslator etran, IMethodCodeContext codeContext) {
 
-    if (generator.ChecksReadsInStatementParts) {
+    var legacyFrames = generator.Options.Get(CommonOptionBag.LegacyOpaqueBlockFrames);
+    if (!legacyFrames || generator.ChecksReadsInStatementParts) {
       generator.CheckFrameWellFormed(generator.StatementPartWFOptions(etran), block.Modifies.Expressions, locals, builder, etran);
+    }
+    if (!legacyFrames && block.Modifies.Expressions.Any()) {
+      // The modifies clause denotes locations in the state before the body, as in the frame condition assumed after the
+      // block, so check it there (https://github.com/erniecohen/dafny/issues/849).
+      CheckModifiesClause(builder);
     }
 
     var blockBuilder = new BoogieStmtListBuilder(generator, builder.Options, builder.Context);
@@ -47,15 +53,8 @@ public static class OpaqueBlockVerifier {
 
     BoogieGenerator.ExpressionTranslator beforeBlockExpressionTranslator;
     if (block.Modifies.Expressions.Any()) {
-      var context = new OpaqueBlockContext(codeContext, block);
-      if (context is IMethodCodeContext methodCodeContext) {
-        generator.CheckFrameSubset(
-          block.Origin, block.Modifies.Expressions,
-          null, null, etran, etran.ModifiesFrame(block.Origin), blockBuilder, new ModifyFrameSubset(
-            "opaque block",
-            block.Modifies.Expressions,
-            methodCodeContext.Modifies.Expressions
-          ), null);
+      if (legacyFrames) {
+        CheckModifiesClause(blockBuilder);
       }
 
       var uniqueId = generator.CurrentIdGenerator.FreshId("$Heap_before_opaque");
@@ -71,11 +70,23 @@ public static class OpaqueBlockVerifier {
     generator.PathAsideBlock(block.Origin, blockBuilder, builder);
 
     generator.ApplyModifiesEffect(block, beforeBlockExpressionTranslator, etran, builder, block.Modifies, true, block.IsGhost);
-    builder.Add(new HavocCmd(Token.NoToken, assignedVariables.Select(v => new BoogieIdentifierExpr(v.Origin, v.UniqueName)).ToList()));
+    var havocTargets = assignedVariables.Select(v => new BoogieIdentifierExpr(v.Origin, v.UniqueName)).ToList();
+    if (!legacyFrames) {
+      havocTargets.AddRange(generator.AssignedFieldSurrogates(block));
+    }
+    builder.Add(new HavocCmd(Token.NoToken, havocTargets));
 
     foreach (var ensure in totalEnsures) {
       generator.CheckWellformedAndAssume(ensure.E, new WFOptions(null, false),
         locals, builder, etran, null);
+    }
+
+    return;
+
+    void CheckModifiesClause(BoogieStmtListBuilder checkBuilder) {
+      generator.CheckFrameSubset(block.Origin, block.Modifies.Expressions, null, null, etran,
+        etran.ModifiesFrame(block.Origin), checkBuilder,
+        new ModifyFrameSubset("opaque block", block.Modifies.Expressions, codeContext.Modifies.Expressions), null);
     }
   }
 
@@ -100,20 +111,5 @@ public static class OpaqueBlockVerifier {
 
     public override string ShortDescription => "opaque block ensure clause";
     public override bool IsImplicit => false;
-  }
-
-  class OpaqueBlockContext : CallableWrapper, IMethodCodeContext {
-    private readonly IMethodCodeContext callable;
-    private readonly OpaqueBlock opaqueBlock;
-
-    public OpaqueBlockContext(IMethodCodeContext callable, OpaqueBlock opaqueBlock)
-      : base(callable, callable.IsGhost) {
-      this.callable = callable;
-      this.opaqueBlock = opaqueBlock;
-    }
-
-    public List<Formal> Outs => callable.Outs;
-
-    public Specification<FrameExpression> Modifies => opaqueBlock.Modifies;
   }
 }

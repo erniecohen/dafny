@@ -2,9 +2,9 @@
 // RUN: %exits-with 4 %verify --reads-clauses-on-methods --type-system-refresh=false --general-newtypes=false --general-traits=legacy "%s" >> "%t"
 // RUN: %exits-with 4 %verify --reads-clauses-on-methods --legacy-method-reads-checks "%s" >> "%t"
 // RUN: %verify --reads-clauses-on-methods --allow-warnings "%S/Inputs/git-issue-840-positive.dfy" >> "%t"
-// RUN: %verify "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
+// RUN: %verify --legacy-opaque-block-frames "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
 // RUN: %exits-with 4 %verify --reads-clauses-on-methods "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
-// RUN: %verify --reads-clauses-on-methods --legacy-method-reads-checks "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
+// RUN: %verify --reads-clauses-on-methods --legacy-method-reads-checks --legacy-opaque-block-frames "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 // Regression (https://github.com/erniecohen/dafny/issues/840): with --reads-clauses-on-methods, some
 // parts of statements were not checked against the reads clause.  Each line marked "error" must be
@@ -82,7 +82,7 @@ method ModifyWithBody(s: set<Cell>)
   modify set x | x in s && x.data == 0 {}  // error
 }
 
-// Without the check, this failed because the clause may not be within the method's
+// Since issue 849, --legacy-method-reads-checks does not turn this check off
 method OpaqueModifies(s: seq<Cell>, i: int)
   modifies set c | c in s
 {

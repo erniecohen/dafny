@@ -169,6 +169,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyDefiniteAssignmentAfterNew,
     CommonOptionBag.LegacyPostconditionSelfCalls,
     CommonOptionBag.LegacyMethodReadsChecks,
+    CommonOptionBag.LegacyOpaqueBlockFrames,
     CommonOptionBag.LegacyTypeArgumentChecks,
     CommonOptionBag.LegacyDefaultValues,
     CommonOptionBag.LegacyFunctionStoreLocations,

@@ -31,7 +31,7 @@ git-issue-840.dfy(121,2): Error: assertion might not hold
 
 Dafny program verifier finished with 2 verified, 13 errors
 git-issue-840.dfy(82,39): Warning: the modify statement with a block statement is deprecated
-git-issue-840.dfy(89,2): Error: opaque block might violate context's modifies clause
+git-issue-840.dfy(90,15): Error: index out of range
 git-issue-840.dfy(110,2): Error: assertion might not hold
 git-issue-840.dfy(121,2): Error: assertion might not hold
 
@@ -41,8 +41,8 @@ git-issue-840-positive.dfy(71,39): Warning: the modify statement with a block st
 Dafny program verifier finished with 11 verified, 0 errors
 
 Dafny program verifier finished with 2 verified, 0 errors
-git-issue-840-flag.dfy(8,20): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
-git-issue-840-flag.dfy(17,19): Error: possible division by zero
+git-issue-840-flag.dfy(9,20): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
+git-issue-840-flag.dfy(18,19): Error: possible division by zero
 
 Dafny program verifier finished with 0 verified, 2 errors
 

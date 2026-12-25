@@ -97,6 +97,7 @@ cli	legacy-calc-wellformedness	--legacy-calc-wellformedness	System.CommandLine.O
 cli	legacy-definite-assignment-after-new	--legacy-definite-assignment-after-new	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-postcondition-self-calls	--legacy-postcondition-self-calls	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-method-reads-checks	--legacy-method-reads-checks	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-opaque-block-frames	--legacy-opaque-block-frames	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-type-argument-checks	--legacy-type-argument-checks	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-default-values	--legacy-default-values	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-inherited-termination-checks	--legacy-inherited-termination-checks	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map

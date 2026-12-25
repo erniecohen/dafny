@@ -4831,6 +4831,22 @@ namespace Microsoft.Dafny {
       return "this." + field.Name;
     }
 
+    /// <summary>
+    /// Returns the stand-ins (see SurrogateName) of the fields that "statement" may assign. There are none after "new;",
+    /// where the fields are in the heap.
+    /// </summary>
+    public IEnumerable<Bpl.IdentifierExpr> AssignedFieldSurrogates(Statement statement) {
+      if (!inBodyInitContext) {
+        return [];
+      }
+      // CheckDividedConstructorInitVisitor allows no other statement to assign a field before "new;".
+      return statement.DescendantsAndSelf.OfType<SingleAssignStmt>().
+        Select(assign => assign.Lhs.Resolved).OfType<MemberSelectExpr>().
+        Where(lhs => lhs.Member is Field && Expression.AsThis(lhs.Obj) != null).
+        DistinctBy(lhs => SurrogateName((Field)lhs.Member)).
+        Select(lhs => new Bpl.IdentifierExpr(lhs.Origin, SurrogateName((Field)lhs.Member), TrType(((Field)lhs.Member).Type)));
+    }
+
     // Surrounds the given subrange-check expression with necessary context (e.g. quantifier bounds)
     public delegate Expression SubrangeCheckContext(Expression check);
 
