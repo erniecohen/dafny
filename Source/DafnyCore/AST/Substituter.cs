@@ -822,9 +822,9 @@ namespace Microsoft.Dafny {
           rr = new BreakOrContinueStmt(s.Origin, s.BreakAndContinueCount, s.IsContinue);
         }
         // r.TargetStmt will be filled in as later
-        if (!breaksToBeResolved.TryGetValue(s, out var breaks)) {
+        if (!breaksToBeResolved.TryGetValue(s.TargetStmt, out var breaks)) {
           breaks = [];
-          breaksToBeResolved.Add(s, breaks);
+          breaksToBeResolved.Add(s.TargetStmt, breaks);
         }
         breaks.Add(rr);
         r = rr;
@@ -848,7 +848,20 @@ namespace Microsoft.Dafny {
         r = new AlternativeStmt(s.Origin, s.Alternatives.ConvertAll(SubstGuardedAlternative), s.UsesOptionalBraces);
       } else if (stmt is WhileStmt) {
         var s = (WhileStmt)stmt;
-        r = new WhileStmt(s.Origin, Substitute(s.Guard), s.Invariants.ConvertAll(SubstMayBeFreeExpr), SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), SubstBlockStmt(s.Body));
+        r = new WhileStmt(s.Origin, Substitute(s.Guard), s.Invariants.ConvertAll(SubstMayBeFreeExpr), SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), SubstBlockStmt(s.Body)) {
+          BodySurrogate = s.LegacySubstitution ? null : SubstLoopBodySurrogate(s.BodySurrogate)
+        };
+      } else if (stmt is ForLoopStmt { LegacySubstitution: false }) {
+        var s = (ForLoopStmt)stmt;
+        var start = Substitute(s.Start);
+        var end = Substitute(s.End);
+        var newLoopIndex = CreateBoundVarSubstitutions([s.LoopIndex], false)[0];
+        // The specification, the body and the attributes are in the scope of the index variable.
+        r = new ForLoopStmt(s.Origin, newLoopIndex, start, end, s.GoingUp, s.Invariants.ConvertAll(SubstMayBeFreeExpr),
+          SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), SubstBlockStmt(s.Body), s.Labels, SubstAttributes(s.Attributes)) {
+          BodySurrogate = SubstLoopBodySurrogate(s.BodySurrogate)
+        };
+        substMap.Remove(s.LoopIndex);
       } else if (stmt is AlternativeLoopStmt) {
         var s = (AlternativeLoopStmt)stmt;
         r = new AlternativeLoopStmt(s.Origin, s.Invariants.ConvertAll(SubstMayBeFreeExpr), SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), s.Alternatives.ConvertAll(SubstGuardedAlternative), s.UsesOptionalBraces);
@@ -906,6 +919,12 @@ namespace Microsoft.Dafny {
           rr.ResolvedStatements = s.ResolvedStatements.ConvertAll(SubstStmt);
         }
         r = rr;
+      } else if (stmt is AssignOrReturnStmt) {
+        var s = (AssignOrReturnStmt)stmt;
+        // Only the resolved statements are used later.
+        r = new AssignOrReturnStmt(s.Origin, s.Lhss, s.Rhs, s.KeywordToken, s.Rhss) {
+          ResolvedStatements = s.ResolvedStatements.ConvertAll(SubstStmt)
+        };
       } else if (stmt is VarDeclStmt) {
         var s = (VarDeclStmt)stmt;
         var lhss = CreateLocalVarSubstitutions(s.Locals, false);
@@ -938,7 +957,12 @@ namespace Microsoft.Dafny {
         Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected statement
       }
 
-      r.Attributes = SubstAttributes(stmt.Attributes);
+      if (r is LoopStmt newLoop) {
+        newLoop.InferredDecreases = ((LoopStmt)stmt).InferredDecreases;
+      }
+      if (r is not ForLoopStmt) {
+        r.Attributes = SubstAttributes(stmt.Attributes);
+      }
       r.IsGhost = stmt.IsGhost;
       if (stmt is LabeledStatement labelledStatement2) {
         ((LabeledStatement)r).Labels = labelledStatement2.Labels.ToList();
@@ -965,7 +989,7 @@ namespace Microsoft.Dafny {
         return null;
       }
       var prevSubstMap = new Dictionary<IVariable, Expression>(substMap);
-      var b = new BlockStmt(stmt.Origin, stmt.Body.ConvertAll(SubstStmt));
+      var body = stmt.Body.ConvertAll(SubstStmt);
       if (substMap.Count != prevSubstMap.Count) {
         // reset substMap to what it was (note that substMap is a readonly field, so we can't just change it back to prevSubstMap)
         substMap.Clear();
@@ -973,13 +997,24 @@ namespace Microsoft.Dafny {
           substMap.Add(item.Key, item.Value);
         }
       }
-      return b;
+      if (stmt is OpaqueBlock { LegacySubstitution: false } opaqueBlock) {
+        // The variables that the body declares are not in the scope of the clauses.
+        return new OpaqueBlock(stmt.Origin, body, opaqueBlock.Ensures.ConvertAll(SubstMayBeFreeExpr),
+          SubstSpecFrameExpr(opaqueBlock.Modifies), stmt.Labels);
+      }
+      return new BlockStmt(stmt.Origin, body);
+    }
+
+    private WhileStmt.LoopBodySurrogate SubstLoopBodySurrogate(WhileStmt.LoopBodySurrogate surrogate) {
+      return surrogate == null ? null : new WhileStmt.LoopBodySurrogate(
+        surrogate.LocalLoopTargets.ConvertAll(v => substMap.TryGetValue(v, out var e) && e is IdentifierExpr ie ? ie.Var : v),
+        surrogate.UsesHeap);
     }
 
     protected GuardedAlternative SubstGuardedAlternative(GuardedAlternative alt) {
       Contract.Requires(alt != null);
       var guard = alt.IsBindingGuard ? SubstituteComprehensionExpr((ExistsExpr)alt.Guard, false) : Substitute(alt.Guard);
-      return new GuardedAlternative(alt.Origin, alt.IsBindingGuard, guard, alt.Body.ConvertAll(SubstStmt));
+      return new GuardedAlternative(alt.Origin, alt.IsBindingGuard, guard, alt.Body.ConvertAll(SubstStmt), SubstAttributes(alt.Attributes));
     }
 
     protected AttributedExpression SubstMayBeFreeExpr(AttributedExpression expr) {
@@ -1024,7 +1059,7 @@ namespace Microsoft.Dafny {
     protected MatchCaseStmt SubstMatchCaseStmt(MatchCaseStmt c) {
       Contract.Requires(c != null);
       var newBoundVars = CreateBoundVarSubstitutions(c.Arguments, false);
-      var r = new MatchCaseStmt(c.Origin, c.Ctor, c.FromBoundVar, newBoundVars, c.Body.ConvertAll(SubstStmt), c.Attributes);
+      var r = new MatchCaseStmt(c.Origin, c.Ctor, c.FromBoundVar, newBoundVars, c.Body.ConvertAll(SubstStmt), SubstAttributes(c.Attributes));
       r.Ctor = c.Ctor;
       // undo any changes to substMap (could be optimized to do this only if newBoundVars != e.Vars)
       foreach (var bv in c.Arguments) {

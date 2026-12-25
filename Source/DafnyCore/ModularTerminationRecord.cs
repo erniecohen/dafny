@@ -863,6 +863,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyLabelState,
     CommonOptionBag.LegacyOldInNewHeap,
     CommonOptionBag.LegacyIteratorEnsuresState,
+    CommonOptionBag.LegacyStatementSubstitution,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyUnverifiedRefiningIterators,
     CommonOptionBag.UncheckedInvariantExtension,

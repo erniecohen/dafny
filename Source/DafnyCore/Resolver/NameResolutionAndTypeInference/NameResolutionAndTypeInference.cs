@@ -3793,6 +3793,7 @@ namespace Microsoft.Dafny {
         s.Resolve(this, resolutionContext);
       } else if (stmt is OneBodyLoopStmt) {
         var s = (OneBodyLoopStmt)stmt;
+        s.LegacySubstitution = Options.Get(CommonOptionBag.LegacyStatementSubstitution);
         if (s is WhileStmt whileS) {
           if (whileS.Guard != null) {
             ResolveExpression(whileS.Guard, resolutionContext);

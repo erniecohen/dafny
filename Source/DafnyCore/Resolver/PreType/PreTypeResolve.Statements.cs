@@ -432,6 +432,7 @@ namespace Microsoft.Dafny {
       Contract.Requires(s != null);
       Contract.Requires(resolutionContext != null);
 
+      s.LegacySubstitution = resolver.Options.Get(CommonOptionBag.LegacyStatementSubstitution);
       if (s is WhileStmt whileS) {
         if (whileS.Guard != null) {
           ResolveExpression(whileS.Guard, resolutionContext);
