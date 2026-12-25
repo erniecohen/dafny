@@ -1071,7 +1071,7 @@ B3 follows that graph:
   after it uses, element by element on the scope stack, what every incoming path
   reveals. Its roots are the union of the incoming paths' roots, as before.
 - **Stacks of different heights** at a join stay unsupported. The pinned merge
-  then reads the top of an empty stack and fails.
+  then reads the top of an empty stack and fails (see "Unbalanced scopes" below).
 
 The pinned merge (`RevealedAnalysis.MergeStates`) takes a union: a function
 revealed on one incoming path is revealed after the join. B3 does not use it,
@@ -1103,13 +1103,52 @@ too, and B3 adds no axiom and no assumption. B3 is weaker where the union
 matters. In `hide *; if (*) { reveal f; } assert P(f)`, native Boogie proves
 `P(f)` and B3 does not. The controls record each such case.
 
-A root pop, and visibility with native declaration pruning or infeasible-edge
-pruning disabled, remain explicit unsupported results. Native Boogie also shares
-availability across several assertions in a split. The correspondence here is to
-its per-assertion availability rule, with B3's existing lowering of assumptions,
+**Unbalanced scopes (P8 M3).** Two shapes have no native result to match. At a
+join of stacks of different heights, the pinned merge (`RevealedAnalysis.Merge`)
+recurses down both stacks and calls `Peek` on the shorter one once it is empty,
+which throws. The analysis reaches that merge in every visit order, because each
+predecessor's first out state is stored and schedules the join again. After a
+`pop` of the root scope, the stack is empty and the next command's update throws
+"Unbalanced use of push and pop commands"; a block's transfer command always
+follows, so this also happens in every order. Native Boogie therefore stops with
+an exception instead of a verdict, and B3 reports both shapes as explicit
+unsupported results.
+
+`Pruner.GetLiveDeclarations` runs the analysis on every split whenever pruning is
+on, not only in bodies with a `hide` or `reveal`. So B3 tracks scope depths
+whenever pruning is on and the implementation has a `push` or a `pop`, and the
+two shapes are unsupported there too. Dafny emits balanced scopes (a `pop` for
+each enclosing scope at a `return` or `break`), so its programs do not meet
+either shape. In a body without a named or wildcard command, every state reveals
+everything, so tracking the depths changes no mask and no obligation. With
+infeasible-edge pruning off, the edges out of a literal false arm stay in the
+native graph, and B3 keeps them in its joins too.
+
+**Imported and opaque definitions (P8 M3).** Dafny translates a definition from
+another module, an `opaque` function and a `{:opaque}` function into the same
+Boogie forms: a function, its definition axioms with their reveal and fuel
+guards, and, in a body with hiding, named `hide` and `reveal` commands on the
+function. Module refinement, an opened or qualified import, and an abstract
+import change only how the source names the function, not the Boogie program's
+shape. A `reveal` in a lemma and one in a method are the same command. So the
+availability rule above covers every cell of the matrix, and no cell needs a
+separate case. A control
+(`B3BackendTests.ImportedDefinitionVisibility`) checks the cells: an imported
+function declared `opaque`, `{:opaque}` or transparent; used from a lemma and from
+a method; imported directly or through a refined module; opened or qualified;
+abstract or concrete. Each member has a positive control (a reveal proves the
+definition), a reachable `assert false` after it, negative controls (a hide, and
+a wrong value), and a context-leakage control (a reveal in an inner block does not
+reach a check after a hide). Native Boogie and B3 fail the same assertions in
+all 48 members.
+
+Visibility with native declaration pruning or infeasible-edge pruning disabled
+remains an explicit unsupported result. Native Boogie also shares availability
+across several assertions in a split. The correspondence here is to its
+per-assertion availability rule, with B3's existing lowering of assumptions,
 terms and control flow. Native split-specific declaration relevance after
-passification, the union at joins wherever it is order-independent, and the full
-imported/opaque definition matrix remain follow-up work.
+passification, and the union at joins wherever it is order-independent, remain
+follow-up work.
 
 ### Reasons and losses
 

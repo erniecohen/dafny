@@ -70,6 +70,8 @@ public sealed class B3Lowering {
   private readonly B3LoopCuts? loopCuts;
   private readonly B3AxiomDependencies? axiomDependencies;
   private readonly bool usesVisibilityCommands;
+  private readonly bool checksVisibilityScopes;
+  private readonly bool pruneInfeasibleEdges;
   private readonly bool restrictAxioms;
   private readonly IReadOnlyList<B3Availability> availability = [];
 
@@ -115,6 +117,11 @@ public sealed class B3Lowering {
     }
     jumpTargets = JumpTargets(implementation.StructuredStmts);
     usesVisibilityCommands = implementation.Blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));
+    // With pruning on, the pinned pruner runs its reveal-state analysis on every split, so it also fails on
+    // unbalanced push and pop commands when no named or wildcard visibility command occurs.
+    this.pruneInfeasibleEdges = pruneInfeasibleEdges;
+    checksVisibilityScopes = prune &&
+      implementation.Blocks.Any(block => block.Cmds.Any(command => command is ChangeScope));
     if (usesVisibilityCommands) {
       if (!prune) {
         Unsupported = "the implementation uses hide/reveal with Boogie's pruning disabled";
@@ -1543,7 +1550,7 @@ public sealed class B3Lowering {
     private ImmutableStack<B3Availability> revealScopes = ImmutableStack.Create(B3Availability.AllRevealed);
     private ImmutableHashSet<Declaration> visibilityRoots = [];
     public IReadOnlySet<Declaration> TargetRoots { get; private set; } = ImmutableHashSet<Declaration>.Empty;
-    private bool TracksVisibility => target < 0 && owner.usesVisibilityCommands;
+    private bool TracksVisibility => target < 0 && (owner.usesVisibilityCommands || owner.checksVisibilityScopes);
 
     /// <summary>The enclosing loops, innermost on top: each one's B3 label, and whether a break out of it was emitted.</summary>
     private readonly Stack<LoopFrame> loops = new();
@@ -1891,7 +1898,7 @@ public sealed class B3Lowering {
       if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) { fallOffs.Add(ifCmd.tok); }
       var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)
         : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock, ends);
-      if (owner.usesVisibilityCommands && ifCmd.Guard is { } sourceGuard) {
+      if ((owner.usesVisibilityCommands || TracksVisibility) && owner.pruneInfeasibleEdges && ifCmd.Guard is { } sourceGuard) {
         // Boogie's structured translation prefixes each arm with an assume. Its infeasible-edge pass
         // cuts the outgoing edges of a block with a literal false predicate.
         thenFalls = thenFalls && sourceGuard is not LiteralExpr { IsFalse: true };
