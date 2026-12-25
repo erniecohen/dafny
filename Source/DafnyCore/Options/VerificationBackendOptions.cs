@@ -38,9 +38,10 @@ public static class VerificationBackendOptions {
   public static readonly Option<bool> LegacyB3CheckVisibility = new("--legacy-b3-check-visibility", () => false,
     "Restore B3's definition visibility at each check alone, without native Boogie's sharing across a split, " +
     "for comparison and migration only.") { IsHidden = true };
-  public static readonly Option<int> B3JoinThreshold = new("--b3-join-threshold", () => -1,
+  public static readonly Option<int> B3JoinThreshold = new("--b3-join-threshold", () => 4,
     "With --verification-backend b3, join the paths of an obligation that would otherwise take more than this many " +
-    "goals, one for each path to its check. 0 always joins, and a negative number never does.") {
+    "goals, one for each path to its check. The default is 4. 0 always joins, and a " +
+    "negative number never does.") {
     IsHidden = true, ArgumentHelpName = "goals"
   };
 

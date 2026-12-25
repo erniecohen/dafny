@@ -1,0 +1,2 @@
+With `--verification-backend b3`, branches in a row no longer multiply the number of solver goals of an assertion.
+Where there would be too many, the paths to the assertion are joined, as in native verification.
