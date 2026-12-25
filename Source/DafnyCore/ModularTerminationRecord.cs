@@ -835,6 +835,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyCalcWellformedness,
     CommonOptionBag.LegacyDefiniteAssignmentAfterNew,
     CommonOptionBag.LegacyPostconditionSelfCalls,
+    CommonOptionBag.LegacyMethodReadsChecks,
     CommonOptionBag.LegacyTypeArgumentChecks,
     CommonOptionBag.LegacyUncheckedNewtypeResults,
     CommonOptionBag.LegacyDefaultValues,

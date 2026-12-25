@@ -2025,3 +2025,24 @@ asserted constraints. The hidden `--legacy-unchecked-newtype-results` option res
 the old rule. `git-issue-6368.dfy` is the upstream test; `git-issue-839.dfy` adds
 `nonincreases to`, `imap` updates, nested updates, constraints on the elements, newtypes
 over newtypes, the option, and controls.
+
+## Reads clauses on methods (issue 840)
+
+With `--reads-clauses-on-methods`, the parts of statements that build their own
+well-formedness options were not checked against a method's reads clause: the sizes,
+initialization function and display of an array allocation, the bounds of a `for` loop,
+and the frames of a `modify` statement and of a loop's `modifies` clause. The
+`modifies` clause of an opaque block was not checked for well-formedness at all. They are
+now checked, and so is applying an array's initialization function to each index, as was
+already done for a sequence's. The change adds checks and assumes nothing new. A function
+whose type rules out reads, such as `nat -> int`, needs no such check, as at an
+application; the check for a sequence with such a function, which could not fail, is
+dropped. This is a port of upstream pull request 6446, by Fabio Madge.
+
+It differs in one rule: upstream checks `for` loop bounds in proofs of functions, constants
+and subset types, and the well-formedness of an opaque block's `modifies` clause, whatever
+the options are, and drops the redundant sequence check likewise. Here all of it needs
+`--reads-clauses-on-methods`, so that a program without the option is translated as before.
+The hidden `--legacy-method-reads-checks` option restores the old checks.
+`git-issue-6410.dfy` and `git-issue-6410a.dfy` are the upstream tests; `git-issue-840.dfy`
+adds the option, the legacy resolver, and controls.
