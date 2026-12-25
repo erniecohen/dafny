@@ -1686,3 +1686,15 @@ cache entries. Existing JSON cache integers keep their field names and schema;
 obligation or solver command changes. Counts in the former range keep their
 numeric text. Synthetic controls exercise counts above the signed 32-bit limit
 without requiring expensive proofs.
+
+## Definite assignment after `new;` (issue 809)
+
+At `new;` a constructor's fields must have been assigned, and their
+definite-assignment trackers end there. The verifier restored the set of trackers
+from before the fields were added, which also dropped the trackers of the locals
+declared in the first part of the body; a later read of such a local was then not
+checked. Only the fields' trackers are removed now. This is a port of upstream pull
+request 6773, by Fabio Madge. It only adds proof obligations. The hidden
+`--legacy-definite-assignment-after-new` option restores the old rule.
+`git-issue-809.dfy` rejects the reads of unassigned locals; its positive input has
+locals that are assigned before or after `new;`, or never read.

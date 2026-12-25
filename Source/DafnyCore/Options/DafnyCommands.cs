@@ -163,6 +163,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyBoxedNewtypeObligations,
     CommonOptionBag.LegacySkeletonModifyingCalls,
     CommonOptionBag.LegacyInheritedConstructorFields,
+    CommonOptionBag.LegacyDefiniteAssignmentAfterNew,
     CommonOptionBag.LegacyFunctionStoreLocations,
     CommonOptionBag.LegacyEarlyYieldParameterCheck,
     CommonOptionBag.LegacyReplacementCycles,

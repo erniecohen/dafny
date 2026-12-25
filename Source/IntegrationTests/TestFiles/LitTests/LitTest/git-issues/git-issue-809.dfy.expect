@@ -1,0 +1,33 @@
+git-issue-809.dfy(32,6): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(39,13): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(47,13): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(53,4): Error: field 'f', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+git-issue-809.dfy(58,2): Error: a postcondition could not be proved on this return path
+git-issue-809.dfy(57,12): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 5 errors
+git-issue-809.dfy(32,6): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(39,13): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(47,13): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(53,4): Error: field 'f', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+git-issue-809.dfy(58,2): Error: a postcondition could not be proved on this return path
+git-issue-809.dfy(57,12): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 5 errors
+git-issue-809.dfy(32,6): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(39,13): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(47,13): Error: variable 'x', which is subject to definite-assignment rules, might be uninitialized here
+git-issue-809.dfy(53,4): Error: field 'f', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+git-issue-809.dfy(58,2): Error: a postcondition could not be proved on this return path
+git-issue-809.dfy(57,12): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 1 verified, 5 errors
+git-issue-809.dfy(53,4): Error: field 'f', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+git-issue-809.dfy(58,2): Error: a postcondition could not be proved on this return path
+git-issue-809.dfy(57,12): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 4 verified, 2 errors
+
+Dafny program verifier finished with 4 verified, 0 errors
+
+Dafny program verifier finished with 4 verified, 0 errors

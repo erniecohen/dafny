@@ -91,6 +91,7 @@ legacy-boxed-newtype-obligations	miss	miss	miss	false | true
 legacy-cs-datatype-equality	n/a	n/a	n/a	-	not an option of verify
 legacy-data-constructors	n/a	n/a	n/a	-	not an option of verify
 legacy-decreases-order	miss	miss	miss	false | true	
+legacy-definite-assignment-after-new	miss	miss	miss	false | true	
 legacy-early-yield-parameter-check	miss	miss	miss	false | true	
 legacy-elided-override-checks	miss	miss	miss	false | true	
 legacy-first-phase-const-reads	miss	miss	miss	false | true	

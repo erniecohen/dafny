@@ -1400,6 +1400,7 @@ git-issues/git-issue-750.dfy	2		8,9,10
 git-issues/git-issue-757.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-779.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-784.dfy	0	4 verified, 0 errors	
+git-issues/git-issue-809.dfy	4	1 verified, 5 errors	32,39,47,53,58
 git-issues/git-issue-816.dfy	4	1 verified, 3 errors	7,20,26
 git-issues/git-issue-817.dfy	0	7 verified, 0 errors	
 git-issues/git-issue-817a.dfy	0	5 verified, 0 errors	
