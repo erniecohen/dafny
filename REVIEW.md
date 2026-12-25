@@ -2274,3 +2274,40 @@ option restores the old rules for opaque blocks and loops; the resolver records 
 statement, since a substituter has no options. `github-issue-885.dfy` has the programs and
 controls, and `github-issue-885-legacy.dfy` tests the option. A new kind of statement needs a case
 in `Substituter.SubstStmt`: the case for `LabeledStatement` accepts every subclass.
+
+## Updates of an iterator's own objects (issue 889)
+
+`MoveNext` modifies the iterator, `_modifies`, and the value that `_new` has when `MoveNext` is
+called. The modifies frame of the iterator's body allows every object allocated since the start of
+the iterator, so a body could remove an object from `_new`, yield, and then update it. The caller
+would still know the old value.
+
+Let H be the heap when `MoveNext` was called (`$_OldIterHeap`: the heap after the havoc at the last
+`yield` or, before the first one, at the start of the body). There are two more checks in a body.
+
+- `CheckIteratorWrite(s)`: an object that is updated was allocated at the start of the iterator (so
+  the old check decides), or is in the current `_new`, or was not allocated in H.
+- `CheckIteratorNewSetGrowth`: no object that was allocated in H gets into `_new`. An assignment
+  could already only shrink `_new`; the same check is now made for `_new := *` in a `forall`
+  statement. The new check is for calls and for `modify` statements without a body.
+
+By the second check, an object that is in the current `_new` and was allocated in H was in `_new` in
+H, so the first check is enough. No fact about H is needed at the head of a loop that yields, where
+none is known. Between calls, the caller cannot change `_new`, since `Valid()` reads it. Every
+update is checked where it is made, so the `modifies` clauses of loops and blocks need no check of
+their own. Both checks are repeated in a refining module, since a refinement may add an assignment
+to `_new` before inherited code.
+
+Two facts are assumed so that most iterators still verify without new annotations:
+
+- `this !in _modifies`: the constructor evaluates the clause before it allocates the iterator, and
+  the resolver does not allow `this` in it.
+- `_new` only grows, by newly allocated objects, in a loop in which nothing may update `_new` in
+  another way (`MayUpdateNewSet`). An opaque block with `modifies this` hides whether it does so,
+  and needs an `ensures` clause such as `d in _new`. A new kind of statement that can change the
+  heap needs a case there. Without this, every loop without a `modifies` clause would need an
+  invariant such as `d in _new`.
+
+The hidden `--legacy-iterator-new-set` option restores the old rule and drops these facts.
+`github-issue-889.dfy` has the programs that must fail, `github-issue-889-positive.dfy` those that
+must verify, and `github-issue-889-legacy.dfy` tests the option.

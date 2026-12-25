@@ -747,8 +747,9 @@ namespace Microsoft.Dafny {
           builder.Add(TrAssumeCmd(node.Origin, tri.Expr));
         }
       }
-      if (uncheckedChanges != null) {
-        builder.Add(TrAssumeCmd(node.Origin, IteratorNewSetGrows(node.Origin, (IteratorDecl)codeContext,
+      if (iteratorStatement != null && codeContext is IteratorDecl iter &&
+          (uncheckedChanges != null || !options.Get(CommonOptionBag.LegacyIteratorNewSet))) {
+        builder.Add(TrAssumeCmd(node.Origin, IteratorNewSetGrows(iteratorStatement, iter,
           (o, f) => InRWClause(node.Origin, o, f, modifies.Expressions, beforeBlockExpressionTranslator, null, null),
           beforeBlockExpressionTranslator, etran)));
       }

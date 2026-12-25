@@ -442,6 +442,13 @@ public partial class BoogieGenerator {
     var desc = new Modifiable(description, GetContextModifiesFrames(), lhsObj, lhsField);
     definedness.Add(Assert(lhs.Origin, Bpl.Expr.SelectTok(lhs.Origin, etran.ModifiesFrame(lhs.Origin), obj, F),
       desc, definedness.Context));
+    CheckIteratorWrite(lhs.Origin, lhsObj, obj, definedness, etran);
+    if (s0.Rhs is HavocRhs && lhsField != null && ChecksIteratorNewSet(out _)) {
+      // the assigned value is arbitrary, like that of a fresh variable
+      var arbitrary = locals.GetOrAdd(new Bpl.LocalVariable(s0.Origin,
+        new Bpl.TypedIdent(s0.Origin, CurrentIdGenerator.FreshId("$rhs#"), TrType(lhsField.Type))));
+      Check_NewRestrictions(lhs.Origin, lhsObj, obj, lhsField, new Bpl.IdentifierExpr(s0.Origin, arbitrary), definedness, etran);
+    }
     if (s0.Rhs is ExprRhs) {
       var r = (ExprRhs)s0.Rhs;
       var rhs = Substitute(r.Expr, null, substMap);

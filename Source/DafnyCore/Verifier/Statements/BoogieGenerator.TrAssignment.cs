@@ -266,6 +266,7 @@ public partial class BoogieGenerator {
           // check that the enclosing modifies clause allows this object to be written:  assert $_ModifiesFrame[obj]);
           var desc = new Modifiable("an object", contextModFrames, fse.Obj, field);
           builder.Add(Assert(tok, Bpl.Expr.SelectTok(tok, etran.ModifiesFrame(tok), obj, GetField(fse)), desc, builder.Context));
+          CheckIteratorWrite(tok, fse.Obj, obj, builder, etran);
         }
 
         if (useSurrogateLocal) {
@@ -316,6 +317,7 @@ public partial class BoogieGenerator {
         // check that the enclosing modifies clause allows this object to be written:  assert $_Frame[obj,index]);
         var desc = new Modifiable("an array element", contextModFrames, sel.Seq, null);
         builder.Add(Assert(tok, Bpl.Expr.SelectTok(tok, etran.ModifiesFrame(tok), obj, fieldName), desc, builder.Context));
+        CheckIteratorWrite(tok, sel.Seq, obj, builder, etran);
 
         bLhss.Add(null);
         lhsBuilders.Add(delegate (Bpl.Expr rhs, bool origRhsIsHavoc, BoogieStmtListBuilder bldr, ExpressionTranslator et) {
@@ -341,6 +343,7 @@ public partial class BoogieGenerator {
         prevIndex[i] = fieldName;
         var desc = new Modifiable("an array element", contextModFrames, mse.Array, null);
         builder.Add(Assert(tok, Bpl.Expr.SelectTok(tok, etran.ModifiesFrame(tok), obj, fieldName), desc, builder.Context));
+        CheckIteratorWrite(tok, mse.Array, obj, builder, etran);
 
         bLhss.Add(null);
         lhsBuilders.Add(delegate (Bpl.Expr rhs, bool origRhsIsHavoc, BoogieStmtListBuilder bldr, ExpressionTranslator et) {

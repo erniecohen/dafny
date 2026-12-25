@@ -108,6 +108,7 @@ legacy-inherited-name-capture	miss	miss	miss	false | true
 legacy-inherited-termination-checks	miss	miss	miss	false | true	
 legacy-iterator-ensures-state	miss	miss	miss	false | true	
 legacy-iterator-body-checks	miss	miss	miss	false | true	
+legacy-iterator-new-set	miss	miss	miss	false | true	
 legacy-label-scope	miss	miss	miss	false | true	
 legacy-lambda-reads-substitution	miss	miss	miss	false | true	
 legacy-label-state	miss	miss	miss	false | true	

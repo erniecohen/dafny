@@ -24,7 +24,7 @@ github-issue-884.dfy(214,0): Error: a postcondition could not be proved on this 
 github-issue-884.dfy(213,14): Related location: this is the postcondition that could not be proved
 github-issue-884.dfy(11,49): Related location: this proposition could not be proved
 github-issue-884.dfy(222,12): Error: possible division by zero
-github-issue-884.dfy(253,2): Error: a postcondition could not be proved on this return path
+github-issue-884.dfy(253,10): Error: a postcondition could not be proved on this return path
 github-issue-884.dfy(248,14): Related location: this is the postcondition that could not be proved
 github-issue-884.dfy(275,6): Error: assertion might not hold
 github-issue-884.dfy(304,27): Error: a postcondition could not be proved on this return path
