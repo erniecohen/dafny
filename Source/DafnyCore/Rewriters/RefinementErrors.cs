@@ -91,6 +91,7 @@ public class RefinementErrors {
     ref_mismatched_while_body,
     ref_misplaced_skeleton,
     ref_misplaced_yield,
+    ref_mismatched_local_variable_type,
     ref_invalid_break_in_skeleton,
     ref_misplaced_assignment,
     ref_misplaced_call,

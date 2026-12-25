@@ -226,6 +226,7 @@ namespace Microsoft.Dafny {
       if (moduleUnderConstruction != null) {
         postTasks.Clear();
       }
+      localsToCompare.Clear();
       moduleUnderConstruction = module;
       refinementCloner = new RefinementCloner(moduleUnderConstruction);
       if (!Reporter.Options.Get(CommonOptionBag.LegacyInheritedNameCapture)) {
@@ -583,13 +584,16 @@ namespace Microsoft.Dafny {
 
     internal override void PostResolveIntermediate(ModuleDefinition m) {
       if (m == moduleUnderConstruction) {
-        if (refinementCloner.InheritedOccurrences is { } occurrences) {
-          if (Reporter.ErrorCount == preResolveStartErrorCount) {
-            new RefinementCaptureCheck(Reporter, m, refinementCloner.RefinedLocals,
-              refinementCloner.RenamedBinders, refinementCloner.RenamedOccurrences).Run(occurrences);
+        if (Reporter.ErrorCount == preResolveStartErrorCount) {
+          var check = new RefinementCaptureCheck(Reporter, m, refinementCloner.RefinedLocals,
+            refinementCloner.RenamedBinders, refinementCloner.RenamedOccurrences);
+          CheckLocalVariableTypes(check);
+          if (refinementCloner.InheritedOccurrences is { } occurrences) {
+            check.Run(occurrences);
           }
-          refinementCloner.InheritedOccurrences = null;
         }
+        localsToCompare.Clear();
+        refinementCloner.InheritedOccurrences = null;
         while (this.postTasks.Count != 0) {
           var a = postTasks.Dequeue();
           a();
@@ -1629,6 +1633,7 @@ namespace Microsoft.Dafny {
               body.Add(cNew);
               for (var k = 0; k < cNew.Locals.Count; k++) {
                 refinementCloner.RefinedLocals[cNew.Locals[k]] = ((VarDeclStmt)oldS).Locals[k];
+                MergeLocalVariableType(cNew.Locals[k], ((VarDeclStmt)oldS).Locals[k]);
               }
               i++; j++;
               if (addedAssert != null) {
@@ -1807,6 +1812,36 @@ namespace Microsoft.Dafny {
       }
       return true;
     }
+    // The locals of the refining module whose types await comparison with those of the inherited locals they refine.
+    private readonly List<(LocalVariable Local, LocalVariable Inherited)> localsToCompare = [];
+
+    /// <summary>
+    /// Issue 824: a local variable must keep its type when the refining module gives it a value, since what the
+    /// inherited code establishes about the variable, which is not proved again, may depend on the type. A
+    /// declaration without a type gets the type written in the inherited declaration. In the other cases the
+    /// types are compared once both are resolved (see CheckLocalVariableTypes).
+    /// </summary>
+    private void MergeLocalVariableType(LocalVariable local, LocalVariable inherited) {
+      if (Reporter.Options.Get(CommonOptionBag.LegacyRefinedLocalTypes)) {
+        return;
+      }
+      if (local.SyntacticType == null && inherited.SyntacticType != null) {
+        local.SyntacticType = refinementCloner.CloneType(inherited.SyntacticType);
+      } else {
+        localsToCompare.Add((local, inherited));
+      }
+    }
+
+    private void CheckLocalVariableTypes(RefinementCaptureCheck check) {
+      foreach (var (local, inherited) in localsToCompare) {
+        if (!check.SameType(local.Type, inherited.Type)) {
+          Error(ErrorId.ref_mismatched_local_variable_type, local.Origin,
+            "the type of local variable '{0}' ({1}) differs from its type in the inherited declaration that it refines ({2})",
+            local.Name, local.Type, inherited.Type);
+        }
+      }
+    }
+
     private bool LocalVarsAgree(List<LocalVariable> old, List<LocalVariable> nw) {
       if (old.Count != nw.Count) {
         return false;

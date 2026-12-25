@@ -980,6 +980,37 @@ the fix costs no proofs.  Still, as for every soundness fix, the hidden
 `--legacy-skeleton-modifying-calls` option restores the old rule for comparison and migration.  The regression is
 `git-issues/github-issue-412.dfy`; the release note is `docs/dev/news/412.fix`.
 
+## Statements, labels and local types kept by a statement skeleton ([issue 822](https://github.com/erniecohen/dafny/issues/822), [issue 823](https://github.com/erniecohen/dafny/issues/823), [issue 824](https://github.com/erniecohen/dafny/issues/824))
+
+The verifier assumes, rather than proves again, what an inherited body established when a statement
+skeleton refines it.  That is sound only if the merged body still contains the inherited statements, with
+their names and types unchanged.  Three faults in the merge broke this, each with a method whose verified
+postcondition was false at run time:
+
+* `MergeStmtList` dropped the inherited statement in the place of a new `for` loop, `if` or `while` with
+  cases, or label on its own (issue 822).  That rule was meant for a label on its own that repeats an inherited one.
+  Now only such a label replaces an inherited statement, and every other new statement is added.
+* A merged block, `if` or `while` lost the inherited label, and so did `assert ...;` (issue 823).  The refining module
+  could then declare the label again elsewhere, and `old@L` or `reveal L` in the inherited code
+  referred to the new label.  The merged statement now has the labels of both statements, so a second
+  declaration is the existing error "label shadows a dominating label".  `assert ...;` cannot declare a label.
+* A refined local variable could have another type than the inherited one, wider, narrower or unrelated
+  (issue 824).  A declaration without a type now gets the type written in the inherited declaration, so
+  the new value is checked against it.  Other types are compared after resolution
+  (`RefinementCaptureCheck.SameType`, which maps declarations to their counterparts in the refining
+  module), and a difference is the new error `ref_mismatched_local_variable_type`.
+
+The kind of all three is **asserts more**: they keep statements, labels and types, whose checks are then
+made, and reject programs.  They add no axiom.  Two existing tests are affected.
+In `dafny1/SchorrWaite-stages.dfy`, `label BeforePush:` had silently removed the inherited statement
+`stackNodes := stackNodes + [t];`, which is now there again, and the module still verifies.
+`dafny4/ClassRefinement.dfy` refined a variable of the inferred type `set<Counter?>` with one of type
+`set<object>`, which is now rejected, so the test declares the type in the base module.  The hidden options
+`--legacy-dropped-inherited-statements`, `--legacy-lost-refined-labels` and `--legacy-refined-local-types`
+restore the three old rules for comparison and migration.  The regressions are
+`git-issues/github-issue-822.dfy`, `-823.dfy` and `-824.dfy` with their inputs; the release notes are
+`docs/dev/news/822.fix`, `823.fix` and `824.fix`.
+
 ## Inherited constructors of classes with new fields ([issue 411](https://github.com/erniecohen/dafny/issues/411))
 
 A refining module may add a field to a class whose constructor it inherits unchanged.  The copied

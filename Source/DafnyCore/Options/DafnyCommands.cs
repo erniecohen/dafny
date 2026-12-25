@@ -176,6 +176,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyInheritedNameCapture,
     CommonOptionBag.LegacyDroppedInheritedStatements,
     CommonOptionBag.LegacyLostRefinedLabels,
+    CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyRecursiveModuleInvariants,
     CommonOptionBag.UncheckedInvariantExtension,
     CommonOptionBag.ModularTermination,

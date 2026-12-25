@@ -970,6 +970,22 @@ _Refining statements are no longer supported in Dafny._
 
 _Refining statements are no longer supported in Dafny._
 
+## **Error: the type of local variable '_name_' (_type_) differs from its type in the inherited declaration that it refines (_type_)** {#ref_mismatched_local_variable_type}
+
+```dafny
+module A {
+  method M() { var x: nat := *; assert x >= 0; }
+}
+module B refines A {
+  method M ... { var x: int := -1; }
+}
+```
+
+A refining method may give a value to an inherited local variable, but it may not change the type of the variable.
+What the inherited code establishes, which is not proved again in the refining module, may depend on that type.
+Omit the type to use the one in the inherited declaration. If the inherited declaration does not give a type
+either, and the types inferred for the two declarations differ, write the inherited type.
+
 ## **Error: yield statements are not allowed in skeletons** {#ref_misplaced_yield}
 
 _Refining statements are no longer supported in Dafny._

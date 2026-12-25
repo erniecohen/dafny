@@ -841,6 +841,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyInheritedNameCapture,
     CommonOptionBag.LegacyDroppedInheritedStatements,
     CommonOptionBag.LegacyLostRefinedLabels,
+    CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.UncheckedInvariantExtension,
     CommonOptionBag.TypeSystemRefresh,
     CommonOptionBag.GeneralTraits,
