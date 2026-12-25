@@ -1978,3 +1978,24 @@ since that is what the verifier relies on. The verifier does not change. The hid
 defaults from its runtime library and is not changed. `git-issue-6789.dfy`,
 `git-issue-6789-cpp.dfy` and `git-issue-6710.dfy` are the upstream tests; `git-issue-812.dfy` adds the option and
 controls.
+
+## Constraints of newtypes on constructed values (issue 839)
+
+The verifier checks the constraint of a newtype where a value of it is built, with a
+separate check for each kind of expression. `seq(n, f)`, updates of sequences, maps and
+multisets, `decreases to`, `nonincreases to` and `unchanged` had no check, so for
+`newtype NonEmpty = s: seq<int> | |s| > 0`, a function returning `seq(0, i => i)` as a
+`NonEmpty` verified, and with it `false`. Every kind of expression is now checked unless
+its case says that its result is checked elsewhere or is not constructed there. This is
+a port of upstream pull request 6443, by Fabio Madge.
+
+It differs only where this line has other cases. The early exits for conversions
+(`--consistent-obligation-checks`, `--extended-newtype-bases`), the lemma result
+expression and `decreases ... by` skip the check, as before, since their results are
+checked elsewhere.
+
+The change only adds proof obligations; it adds no axiom or assumption beyond the
+asserted constraints. The hidden `--legacy-unchecked-newtype-results` option restores
+the old rule. `git-issue-6368.dfy` is the upstream test; `git-issue-839.dfy` adds
+`nonincreases to`, `imap` updates, nested updates, constraints on the elements, newtypes
+over newtypes, the option, and controls.
