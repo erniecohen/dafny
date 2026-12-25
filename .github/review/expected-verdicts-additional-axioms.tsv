@@ -1566,6 +1566,7 @@ git-issues/github-issue-816.dfy	4	3 verified, 17 errors	30,38,45,51,58,65,73,82,
 git-issues/github-issue-818.dfy	4	20 verified, 31 errors	33,38,44,54,59,73,82,93,101,106,119,126,130,132,134,136,138,140,143,146,149,160,170,180,186,192,220,225,230,240
 git-issues/github-issue-819.dfy	4	5 verified, 9 errors	17,22,27,32,38,45,49,90,102
 git-issues/github-issue-820.dfy	2		11,14,17,18,19,20
+git-issues/github-issue-854.dfy	4	6 verified, 15 errors	20,24,29,35,39,60,68,69,70,71,72,73,74,75
 git-issues/github-issue-858.dfy	4	6 verified, 4 errors	43,49,57,63
 git-issues/github-issue-859.dfy	4	4 verified, 7 errors	10,15,20,25,30,35,50
 git-issues/github-issue-860.dfy	4	3 verified, 2 errors	27,32

@@ -244,9 +244,13 @@ abstract class Flow {
     b = towerB[0];
 
     if (a is BasicType) {
-      Contract.Assert(b is BasicType);
-      Contract.Assert(a.Equals(b, true));
+      // see the next case for when "b" is not the same type
       return a;
+
+    } else if (b is BasicType) {
+      // "a" is a newtype. The two can differ for a multiplicity "m[x]", whose type is "nat" even if its pre-type is a newtype
+      // (see PreTypeToTypeVisitor). The values of both have the base type, and the verifier checks the uses as "a".
+      return b;
 
     } else if (a is CollectionType) {
       var directions = a.TypeArgs.ConvertAll(_ => TypeParameter.TPVariance.Co);

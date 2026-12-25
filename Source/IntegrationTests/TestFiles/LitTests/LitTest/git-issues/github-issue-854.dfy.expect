@@ -1,0 +1,22 @@
+github-issue-854.dfy(20,2): Error: assertion might not hold
+github-issue-854.dfy(24,16): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(29,16): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(35,19): Error: value does not satisfy the subset constraints of 'Large'
+github-issue-854.dfy(39,3): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(60,2): Error: assertion might not hold
+github-issue-854.dfy(68,46): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(69,31): Error: function precondition could not be proved
+github-issue-854.dfy(43,27): Related location: this proposition could not be proved
+github-issue-854.dfy(69,45): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(70,24): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(71,34): Error: value does not satisfy the subset constraints of '() -> u8' (possible cause: it may be partial or have read effects)
+github-issue-854.dfy(72,33): Error: value of expression (of type 'seq<nat>') is not known to be an instance of type 'seq<u8>'
+github-issue-854.dfy(73,43): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(74,51): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-854.dfy(75,29): Error: result of operation might violate newtype constraint for 'u8'
+
+Dafny program verifier finished with 6 verified, 15 errors
+
+Dafny program verifier finished with 6 verified, 0 errors
+2 7 2
+1 0
