@@ -2106,3 +2106,27 @@ declares it. The change only rejects programs; it adds no assumption and changes
 condition of a program that is still accepted. The hidden `--legacy-label-scope` option restores
 the old scopes. This is a port of upstream pull request 6291, by Fabio Madge, with the legacy option
 added.
+
+## Frames across a yield (issue 865)
+
+The frame conditions assumed after a loop or an opaque block rely on every heap change having
+been checked against the frame. An iterator makes changes that are not: allocation adds to
+`_new`; a `yield` adds to the yield-history fields and lets the caller change every object but
+the iterator and those in `_reads` and `_new`. `UncheckedIteratorChanges` adds exactly these
+locations to what may have changed, in both frame conditions of a loop, with or without a
+`modifies` clause, and in that of an opaque block. A statement that contains neither a `yield`
+nor an allocation is translated as before, as is everything outside iterators. `modify` with a
+body assumes nothing afterwards, and so was not affected.
+
+The value of `_new` that counts is the one after the statement. Only objects that are being
+allocated are added to `_new`, so an object that was allocated before the statement and is in
+`_new` after it was there at every `yield` between. Using the earlier value would be unsound,
+since an iterator may shrink `_new`. Unless `_new` is in the frame, it is assumed that nothing
+was removed from it and that only newly allocated objects were added. That follows from the old
+assumption that it was unchanged, so the frame part of the change only weakens assumptions.
+
+A `yield` also updates two Boogie variables, the yield count and the heap at the last resumption.
+Boogie havocs them for a loop, but nothing did for an opaque block, so a second `yield` after
+the block used stale values. They are now havocked, which again only weakens.
+The hidden `--legacy-yield-frames` option restores all the old rules.
+`github-issue-865.dfy` has the controls, eight wrong proofs under the option, and a run.
