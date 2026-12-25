@@ -41,7 +41,7 @@ public static class B3Attributes {
     new("identity", B3Disposition.Honored,
       "a call of a one-argument function is its argument, only where the program defines the function as the identity"),
     new("inline", B3Disposition.Honored,
-      "a function's body is its definition, as natively; a call to an inlined procedure makes the implementation unsupported"),
+      "a call of a function is expanded to its body, in a trigger too, as natively; a call to an inlined procedure makes the implementation unsupported"),
     new("always_assume", B3Disposition.Honored, "a free requires or ensures is assumed only with it, as natively"),
     new("verify", B3Disposition.Honored, "selects implementations exactly as natively"),
     new("include_dep", B3Disposition.Honored,
@@ -102,6 +102,18 @@ public static class B3Attributes {
 
   public static B3Disposition Disposition(string name) =>
     Table.TryGetValue(name, out var rule) ? rule.Disposition : B3Disposition.Rejected;
+
+  /// <summary>Whether the attributes split, select or focus Boogie's checks (the rows whose effect is splitting).</summary>
+  public static bool Splits(QKeyValue? attributes) {
+    for (var attribute = attributes; attribute != null; attribute = attribute.Next) {
+      // Boogie's structured translation puts {:partition} on the assumptions of every branch and loop guard, for its
+      // variable dependence analysis. It splits nothing.
+      if (attribute.Key != "partition" && Table.TryGetValue(attribute.Key, out var rule) && rule.Effect == Splitting) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// <summary>Why the attributes make what carries them unsupported, or null when every one is honored or ignored.</summary>
   public static string? Rejection(QKeyValue? attributes, QKeyValue? interpretedBuiltin = null) {

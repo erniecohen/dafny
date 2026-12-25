@@ -36,8 +36,8 @@ if (args is ["--protocol-v2", ..] &&
     }
     File.Move(active, Path.ChangeExtension(active, ".done"));
   } else {
-    File.WriteAllLines(probe, args);
-    await Task.Delay(TimeSpan.FromSeconds(5));
+    var probeRequest = await Protocol.ReadAsync<Request>(Console.OpenStandardInput(), CancellationToken.None);
+    File.WriteAllLines(probe, [.. args, $"report-progress={probeRequest?.ReportProgress}"]);
   }
   return 2;
 }
@@ -65,7 +65,12 @@ if (mode == "close") { return 0; }
 var input = Console.OpenStandardInput();
 var request = await Protocol.ReadAsync<Request>(input, CancellationToken.None);
 if (request == null) { return 2; }
-if (mode == "tree") {
+if (mode is "tree" or "goal-progress-then-hang") {
+  if (mode == "goal-progress-then-hang") {
+    await Protocol.WriteAsync(Console.OpenStandardOutput(),
+      new Response(request.Version, request.RequestId, request.UnitId, 0, "goal-completed", null, Outcome.Unknown, 0),
+      CancellationToken.None);
+  }
   using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
     ArgumentList = { typeof(TransportTests).Assembly.Location, "hang-child" }, UseShellExecute = false
   })!;
