@@ -189,12 +189,12 @@ namespace Microsoft.Dafny {
       GenerateIteratorImplPrelude(iter, inParams, [], builder, localVariables, etran);
 
       // check well-formedness of any default-value expressions (before assuming preconditions)
-      foreach (var formal in iter.Ins.Where(formal => formal.DefaultValue != null)) {
+      CheckDefaultValues(iter.Ins, builder, formal => InParameterTypeAssumption(formal, etran), formal => {
         var e = formal.DefaultValue;
         CheckWellformed(e, new WFOptions(null, false, false, true), localVariables, builder, etran.WithReadsFrame(etran.readsFrame, null));
         builder.Add(new Bpl.AssumeCmd(e.Origin, etran.CanCallAssumptionForVerification(e)));
         CheckSubrange(e.Origin, etran.TrExpr(e), e.Type, formal.Type, e, builder, etran: etran);
-      }
+      });
       // check well-formedness of the preconditions, and then assume each one of them
       var wfOptions = new WFOptions();
       foreach (var p in iter.Requires) {

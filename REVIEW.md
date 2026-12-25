@@ -1258,6 +1258,40 @@ resolution outside its regression in the test suite, the standard library (its s
 `--legacy-stored-function-callbacks` option restores the old check for comparison and migration.
 The regression is `git-issues/github-issue-453.dfy`; the release note is `docs/dev/news/453.fix`.
 
+## Variables of possibly empty types ([issue 818](https://github.com/erniecohen/dafny/issues/818))
+
+A variable has a value of its type only if the type has values.  For a type that may have none, such
+as `type Empty = x: int | false witness *` or a type parameter without `(00)`, that is a fact to be
+established: by checking what the variable is given, or by taking a branch.  The translation assumed
+it earlier in five places, and the checks after each were vacuous, so `false` was provable:
+
+- The body of a `forall` expression in a specification is checked for local copies of the bound
+  variables, whose types were assumed in the straight-line code.  For a possibly empty type the
+  check and the assumption of the body are now guarded by the type antecedent
+  (`CheckWellformedAndAssume`).  The quantified expression is assumed after that, as before.  An
+  `exists` expression is unchanged, because what is assumed there implies a value.
+- A pattern declaration `var (a: T, b) := E;` assumed the types of its variables before checking `E`
+  against them.  For a possibly empty type the assumption now follows the checks (`TrStmt`).
+- The check of a parameter's default value assumed the type of that parameter, through the `where`
+  clause of the well-formedness procedure.  For a possibly empty type the clause is omitted and the
+  assumption follows the check of the default value (`CheckDefaultValues`).  A default value may
+  mention other parameters, so such a parameter is checked before the default values that mention
+  it; default values cannot be cyclic.  This covers methods, functions, iterators and datatype
+  constructors.
+- A binding guard `if x: T :| P(x)` gave `x` a `where` clause, which also holds outside the branch.
+  For a possibly empty type its type is now assumed in the branch
+  (`IntroduceAndAssignExistentialVars`).
+- The specification of a method was checked with the `where` clauses of its out-parameters.  For a
+  possibly empty type the clause is omitted and the assumption is made for the post-state.
+  Functions already did so for a named result.
+
+"Possibly empty" is `!Type.IsNonempty`, as in `BplForallTrim`; it includes class types, since no object need
+exist.  The translation of variables of any other type is unchanged.  Its kind is **weakens only**:
+each change removes an assumption or moves it behind a check or a guard, and adds no axiom.  The
+hidden `--legacy-assumed-inhabitants` option restores the old translation for comparison and
+migration.  The regression is `git-issues/github-issue-818.dfy`; the release note is
+`docs/dev/news/818.fix`.
+
 ## Opt-in inherited trait axioms ([issue 89](https://github.com/erniecohen/dafny/issues/89))
 
 A bodiless trait lemma marked `{:axiom}` is already an assumption for every caller that holds a

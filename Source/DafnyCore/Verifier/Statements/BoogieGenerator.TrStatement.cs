@@ -457,6 +457,9 @@ public partial class BoogieGenerator {
           break;
         }
       case VarDeclPattern varDeclPattern: {
+          // That a variable has a value of its type is assumed here, before the right-hand side is checked, only if the
+          // type is known to have values.
+          var typeAssumptionsAfterChecks = new List<Bpl.Cmd>();
           foreach (var dafnyLocal in varDeclPattern.LocalVars) {
             var boogieLocal = locals.GetOrAdd(new Bpl.LocalVariable(dafnyLocal.Origin,
               new Bpl.TypedIdent(dafnyLocal.Origin, dafnyLocal.AssignUniqueName(CurrentDeclaration.IdGenerator),
@@ -466,7 +469,12 @@ public partial class BoogieGenerator {
             var wh = GetWhereClause(dafnyLocal.Origin, variableReference, dafnyLocal.Type, etran,
               IsAllocContext.Var(varDeclPattern.IsGhost, dafnyLocal));
             if (wh != null) {
-              builder.Add(TrAssumeCmd(dafnyLocal.Origin, wh));
+              var assumption = TrAssumeCmd(dafnyLocal.Origin, wh);
+              if (MayHaveNoValue(dafnyLocal.Type)) {
+                typeAssumptionsAfterChecks.Add(assumption);
+              } else {
+                builder.Add(assumption);
+              }
             }
           }
 
@@ -494,6 +502,7 @@ public partial class BoogieGenerator {
           CheckCasePatternShape(pat, rhs, boogieTupleReference, rhs.Origin, pat.Expr.Type, builder, etran);
           builder.Add(TrAssumeCmdWithDependenciesAndExtend(etran, varDeclPattern.Origin, pat.Expr,
             e => Expr.Eq(e, boogieTupleReference), "variable declaration"));
+          typeAssumptionsAfterChecks.ForEach(assumption => builder.Add(assumption));
           break;
         }
       case TryRecoverStatement haltRecoveryStatement:
@@ -914,13 +923,19 @@ public partial class BoogieGenerator {
     Contract.Requires(builderOutsideIfConstruct != null);
     Contract.Requires(locals != null);
     Contract.Requires(etran != null);
-    // declare and havoc the bound variables of 'exists' as local variables
+    // Declare and havoc the bound variables of 'exists' as local variables.  A "where" clause holds outside the branch
+    // that the guard selects, so it is used only for a type known to have values.  For any other type, that the variable
+    // has a value is assumed in the branch.
     var iesForHavoc = new List<Bpl.IdentifierExpr>();
     foreach (var bv in exists.BoundVars) {
       Bpl.Type varType = TrType(bv.Type);
       Bpl.Expr wh = GetWhereClause(bv.Origin,
         new Bpl.IdentifierExpr(bv.Origin, bv.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
         bv.Type, etran, IsAllocContext.Var(isGhost, bv));
+      if (wh != null && MayHaveNoValue(bv.Type)) {
+        builder.Add(TrAssumeCmd(bv.Origin, wh));
+        wh = null;
+      }
       Bpl.Variable local = locals.GetOrAdd(new Bpl.LocalVariable(bv.Origin, new Bpl.TypedIdent(bv.Origin, bv.AssignUniqueName(CurrentDeclaration.IdGenerator), varType, wh)));
       iesForHavoc.Add(new Bpl.IdentifierExpr(local.tok, local));
     }
