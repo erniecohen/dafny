@@ -1716,9 +1716,15 @@ namespace Microsoft.Dafny {
               i++;
             }
           } else if (cur is LabeledStatement) {
+            // Issue 822: only a label on its own takes the place of an inherited statement, namely of a label on its
+            // own with the same name. The label's statement, which follows it in both lists, is merged separately.
+            // The other labeled statements that get here, such as "for" and "if { case ... }", are new statements,
+            // and an inherited statement must not be dropped for them.
             MergeAddStatement(cur, body);
             i++;
-            j++;
+            if (Reporter.Options.Get(CommonOptionBag.LegacyDroppedInheritedStatements) || IsSameBareLabel(cur, oldS)) {
+              j++;
+            }
           } else {
             MergeAddStatement(cur, body);
             i++;
@@ -1734,6 +1740,15 @@ namespace Microsoft.Dafny {
         sep = "\n";
       }
       return body;
+    }
+
+    /// <summary>
+    /// Whether each of the two statements is only a label, as "label L:" before a simple statement is, and
+    /// the two have a label name in common.
+    /// </summary>
+    private static bool IsSameBareLabel(Statement cur, Statement old) {
+      return cur.GetType() == typeof(LabeledStatement) && old.GetType() == typeof(LabeledStatement) &&
+             ((LabeledStatement)cur).Labels.Any(l => ((LabeledStatement)old).Labels.Any(o => o.Name == l.Name));
     }
 
     private bool LeftHandSidesAgree(List<Expression> old, List<Expression> nw) {
