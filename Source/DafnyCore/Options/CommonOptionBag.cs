@@ -502,10 +502,14 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that ignores subset-type and newtype constraints when checking declared variance, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedImportBinding = new("--legacy-unchecked-import-binding", () => false,
     "Use the legacy, unsound rule that lets a refining module bind an inherited abstract import to a module that does not refine the import's target, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedIteratorPostconditions = new("--legacy-unchecked-iterator-postconditions", () => false,
+    "Use the legacy, unsound rule that does not check the postconditions of an iterator whose body has no other proof obligation, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyAllocatedInLambdas = new("--legacy-allocated-in-lambdas", () => false,
     "Use the legacy, unsound rule that lets a lambda expression depend on the set of allocated references through 'allocated', for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyInheritedNameCapture = new("--legacy-inherited-name-capture", () => false,
     "Use the legacy, unsound rule that lets a refining module change what a name in inherited code refers to, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
+    "Use the legacy, unsound rule that does not verify an iterator that refines an inherited one, or does not check it against the inherited postconditions, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyCalcWellformedness = new("--legacy-calc-wellformedness", () => false,
     "Use the legacy, unsound rule that does not check that every line of a calc statement that concludes with '<==' is well-formed, for migration and comparison only.") { IsHidden = true };
@@ -1169,8 +1173,10 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedMemberInvariantProofs, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedTypeVariance, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedImportBinding, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedIteratorPostconditions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedNameCapture, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);
     OptionRegistry.RegisterOption(ModularTermination, OptionScope.Cli);

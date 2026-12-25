@@ -158,7 +158,9 @@ public partial class BoogieGenerator {
               } else if (split.IsChecked) {
                 var yieldToken = new NestedOrigin(s.Origin, split.Tok, "this is the yield ensures that could not be proved");
                 var desc = new YieldEnsures(fieldSub.Substitute(p.E));
-                builder.Add(AssertAndForget(builder.Context, yieldToken, split.E, desc, yieldStmt.Origin, null));
+                // Issue 821: a clause that this module adds has not been proved at an inherited yield statement.
+                var refinesToken = options.Get(CommonOptionBag.LegacyUnverifiedRefiningIterators) ? yieldStmt.Origin : split.Tok;
+                builder.Add(AssertAndForget(builder.Context, yieldToken, split.E, desc, refinesToken, null));
               }
             }
 
