@@ -2198,6 +2198,8 @@ namespace Microsoft.Dafny {
         atLabel = DominatingStatementLabels.Find(e.AtTok.val);
         if (atLabel == null) {
           ReportError(e.AtTok, "no label '{0}' in scope at this time", e.AtTok.val);
+        } else if (atLabel.WhyNoState is { } reason) {
+          ReportError(e.AtTok, reason);
         }
       }
       // The erased value is kept apart from the syntax: a refinement clones the syntax of a resolved module (issue 266)
