@@ -1,0 +1,2 @@
+# That the precondition of a function without parameters holds made its postcondition available in the checks of that function, so ensures false verified (https://github.com/erniecohen/dafny/issues/819).
+git-issues/github-issue-819.dfy

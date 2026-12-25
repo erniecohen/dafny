@@ -838,6 +838,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,
     CommonOptionBag.LegacyStoredFunctionCallbacks,
+    CommonOptionBag.LegacyUnguardedNullaryCanCall,
     CommonOptionBag.LegacyInheritedNameCapture,
     CommonOptionBag.UncheckedInvariantExtension,
     CommonOptionBag.TypeSystemRefresh,

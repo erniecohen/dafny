@@ -4,7 +4,7 @@
 // RUN: %diff "%s.expect" "%t"
 // RUN: %exits-with 4 %verify --cores 2 --standard-libraries:false --solver-path "%review-z3" --type-system-refresh:false --general-traits:legacy --general-newtypes:false --verification-backend b3 --b3-worker "%binaryDir/DafnyB3.Worker.dll" "%S/git-issue-922.dfy" > "%t"
 // RUN: %diff "%S/git-issue-922.dfy.expect" "%t"
-// RUN: %exits-with 4 %verify --cores 2 --standard-libraries:false --solver-path "%review-z3" --type-system-refresh:false --general-traits:legacy --general-newtypes:false --verification-backend b3 --b3-worker "%binaryDir/DafnyB3.Worker.dll" --legacy-b3-axiom-selection "%s" > "%t"
+// RUN: %exits-with 4 %verify --cores 2 --standard-libraries:false --solver-path "%review-z3" --type-system-refresh:false --general-traits:legacy --general-newtypes:false --verification-backend b3 --b3-worker "%binaryDir/DafnyB3.Worker.dll" --legacy-b3-axiom-selection --legacy-unguarded-nullary-can-call "%s" > "%t"
 // RUN: %diff "%s.legacy.expect" "%t"
 
 module FOO {
