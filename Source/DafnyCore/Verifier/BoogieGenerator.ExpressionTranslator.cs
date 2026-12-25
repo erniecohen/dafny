@@ -200,6 +200,36 @@ namespace Microsoft.Dafny {
         }
       }
 
+      /// <summary>
+      /// Whether this translator translates "old" expressions: its heap is a previous state, whose allocated
+      /// objects may be fewer than the ones that exist.
+      /// </summary>
+      private bool InPreviousState =>
+        UsesOldHeap ||
+        HeapExpr is Boogie.IdentifierExpr { Name: "previous$Heap" or "$_OldIterHeap" or "$heap$old" } ||
+        // As a local variable, $prevHeap is the heap before the updates of one statement, which allocate nothing
+        HeapExpr is Boogie.IdentifierExpr { Name: "$prevHeap", Decl: not Boogie.LocalVariable };
+
+      /// <summary>
+      /// For each bound variable, whether its domain needs no allocation antecedent.  In the state in which an
+      /// expression is evaluated, a bound such as "x in s" implies that x is allocated.  In a previous state it
+      /// does not, since s may hold objects that were allocated later.  The well-formedness check assumes there
+      /// that x is allocated, so the domain has to say so (https://github.com/erniecohen/dafny/issues/816).
+      /// Null if there are no bounds and nothing needs an antecedent.
+      /// </summary>
+      public List<bool> FreeOfAlloc(List<BoundVar> boundVars, List<BoundedPool> bounds) {
+        var freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        if (!RestrictsOldDomains || !boundVars.Any(bv => bv.Type.MayShowReferences)) {
+          return freeOfAlloc;
+        }
+        return boundVars.Select((bv, i) => (freeOfAlloc == null || freeOfAlloc[i]) && !bv.Type.MayShowReferences).ToList();
+      }
+
+      /// <summary>
+      /// Whether bound variables and witnesses have to be allocated in the state of this translator, whatever their bounds.
+      /// </summary>
+      public bool RestrictsOldDomains => InPreviousState && !options.Get(CommonOptionBag.LegacyOldStateDomains);
+
       public ExpressionTranslator WithLayer(Boogie.Expr layerArgument) {
         // different layer and 0 fuel amount.
         Contract.Requires(layerArgument != null);
@@ -536,8 +566,7 @@ namespace Microsoft.Dafny {
       private Boogie.LambdaExpr BuildMapWitnessRelation(MapComprehension e, Expr key) {
         BoogieGenerator.CreateBoundVariables(e.BoundVars, out var witnesses, out var args);
         var subst = new Dictionary<IVariable, Expression>();
-        var freeOfAlloc = BoundedPool.HasBounds(e.Bounds,
-          BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        var freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
         Boogie.Expr domain = Boogie.Expr.True;
         for (var i = 0; i < e.BoundVars.Count; i++) {
           var bv = e.BoundVars[i];
@@ -573,8 +602,7 @@ namespace Microsoft.Dafny {
         var wVar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
           BoogieGenerator.CurrentIdGenerator.FreshId("$w#"), Predef.BoxType));
         var w = new Boogie.IdentifierExpr(tok, wVar);
-        var freeOfAlloc = BoundedPool.HasBounds(e.Bounds,
-          BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        var freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
         Expr body;
         if (!e.IsGeneralMapComprehension) {
           var bv = e.BoundVars[0];
@@ -818,7 +846,7 @@ namespace Microsoft.Dafny {
 
       private Expr BuildSetComprehensionMap(SetComprehension comprehension) {
         var e = comprehension;
-        List<bool> freeOfAlloc = BoundedPool.HasBounds(e.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        List<bool> freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
 
         // Translate "set xs | R :: T" into:
         //     Set#FromBoogieMap(lambda y: BoxType :: (exists xs :: CorrectType(xs) && R && y==Box(T)))
@@ -930,7 +958,7 @@ namespace Microsoft.Dafny {
 
           Boogie.Expr antecedent = Boogie.Expr.True;
 
-          List<bool> freeOfAlloc = BoundedPool.HasBounds(e.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+          List<bool> freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
           antecedent = BplAnd(antecedent, bodyEtran.TrBoundVariables(e.BoundVars, bvars, false, freeOfAlloc)); // initHeapForAllStmt
 
           Boogie.QKeyValue kv = TrAttributes(e.Attributes, "trigger");
@@ -1536,7 +1564,9 @@ namespace Microsoft.Dafny {
       private LambdaEnvironment BuildLambdaEnvironment(LambdaExpr e) {
         var binders = new List<Variable>();
         var generator = BoogieGenerator.CurrentIdGenerator.NestedFreshIdGenerator("$l#");
-        var heap = BplBoundVar(generator.FreshId("#heap#"), Predef.HeapType, binders);
+        // A lambda expression in "old" is applied in a later state, whose heap is still not the one of the
+        // evaluation.  As in CheckWellformed, the name of the heap says so.
+        var heap = BplBoundVar((RestrictsOldDomains ? "$Heap_at_" : "") + generator.FreshId("#heap#"), Predef.HeapType, binders);
         var arguments = e.BoundVars.Select(bv =>
           BplBoundVar(generator.FreshId($"#{bv.Name}#"), Predef.BoxType, binders)).ToList();
         var substitution = e.BoundVars.Zip(arguments, (bv, argument) =>
@@ -2053,7 +2083,7 @@ namespace Microsoft.Dafny {
         return typeAntecedent;
       }
 
-      public List<Tuple<Boogie.Variable, Boogie.Expr>> TrBoundVariables_SeparateWhereClauses(List<BoundVar/*!*/> boundVars) {
+      public List<Tuple<Boogie.Variable, Boogie.Expr>> TrBoundVariables_SeparateWhereClauses(List<BoundVar/*!*/> boundVars, bool allocated = false) {
         Contract.Requires(boundVars != null);
         Contract.Ensures(Contract.Result<List<Tuple<Boogie.Variable, Boogie.Expr>>>() != null);
 
@@ -2061,7 +2091,8 @@ namespace Microsoft.Dafny {
         foreach (BoundVar bv in boundVars) {
           var tid = new Boogie.TypedIdent(bv.Origin, bv.AssignUniqueName(BoogieGenerator.CurrentDeclaration.IdGenerator), BoogieGenerator.TrType(bv.Type));
           var bvar = new Boogie.BoundVariable(bv.Origin, tid);
-          var wh = BoogieGenerator.GetWhereClause(bv.Origin, new Boogie.IdentifierExpr(bv.Origin, bvar), bv.Type, this, NOALLOC);
+          var wh = BoogieGenerator.GetWhereClause(bv.Origin, new Boogie.IdentifierExpr(bv.Origin, bvar), bv.Type, this,
+            allocated && bv.Type.MayShowReferences ? ISALLOC : NOALLOC);
           varsAndAntecedents.Add(Tuple.Create<Boogie.Variable, Boogie.Expr>(bvar, wh));
         }
         return varsAndAntecedents;
@@ -2653,7 +2684,7 @@ namespace Microsoft.Dafny {
             canCall = BplAnd(canCall, BplImp(TrExpr(e.Range), CanCallAssumption(mc.TermLeft, cco)));
           }
           // Create a list of all possible bound variables
-          var bvarsAndAntecedents = TrBoundVariables_SeparateWhereClauses(e.BoundVars);
+          var bvarsAndAntecedents = TrBoundVariables_SeparateWhereClauses(e.BoundVars, RestrictsOldDomains);
           var possiblyEmpty = new HashSet<Boogie.Variable>(e.BoundVars.Zip(bvarsAndAntecedents)
             .Where(pair => !pair.First.Type.IsNonempty).Select(pair => pair.Second.Item1));
           // Produce the quantified CanCall expression, with a suitably reduced set of bound variables

@@ -1544,6 +1544,7 @@ git-issues/github-issue-618-positive.dfy	0	5 verified, 0 errors
 git-issues/github-issue-618.dfy	4		
 git-issues/github-issue-709-reach.dfy	4	17 verified, 1 error	65
 git-issues/github-issue-813.dfy	4	24 verified, 12 errors	33,42,58,71,84,99,113,122,137,151,164,175
+git-issues/github-issue-816.dfy	4	3 verified, 17 errors	30,38,45,51,58,65,73,82,89,99,108,115,122,131,139,146,154
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

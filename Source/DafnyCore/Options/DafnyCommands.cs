@@ -159,6 +159,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyFirstPhaseConstReads,
     CommonOptionBag.LegacyAllocatedInLambdas,
     CommonOptionBag.LegacyForallCallConclusions,
+    CommonOptionBag.LegacyOldStateDomains,
     CommonOptionBag.LegacyElidedOverrideChecks,
     CommonOptionBag.LegacyInferredNewtypeBaseConversions,
     CommonOptionBag.LegacyBoxedNewtypeObligations,

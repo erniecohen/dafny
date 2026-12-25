@@ -964,6 +964,30 @@ added.  The hidden `--legacy-forall-call-conclusions` option restores the old tr
 comparison and migration.  The regression is `git-issues/github-issue-813.dfy`; the release notes are
 `docs/dev/news/813.fix`, `814.fix` and `815.fix`.
 
+## What bound variables range over inside `old` ([issue 816](https://github.com/erniecohen/dafny/issues/816), [issue 817](https://github.com/erniecohen/dafny/issues/817), [issue 815](https://github.com/erniecohen/dafny/issues/815))
+
+The well-formedness check of a quantifier or comprehension assumes that the bound variables are
+allocated in the state of evaluation.  The translation leaves that out when the bounds imply it, as
+`o in s` does.  In a previous state they do not, since `s` may hold objects that were allocated later.
+So inside `old`, the translation had objects that nothing was checked for, and proved `false`.  Now
+`ExpressionTranslator.FreeOfAlloc` keeps the antecedent there for every type that may show references.
+
+- **816.** This covers quantifiers, set and map comprehensions, direct membership in them, their call
+  facts (CanCall), the parts that a quantifier is split into, and lambda bodies inside `old`.
+- **817.** The existence check of a let-such-that expression has to find an allocated witness.  The
+  axiom for the chosen value translates the condition by the rule of the place of the expression, so
+  resolution records whether that is inside `old` (`LetExpr.InOld`), and the let functions take the
+  previous heap as an argument when a bound variable in the condition depends on it.
+- **815.** The induction hypothesis of a quantifier inside `old` has the same antecedent.  In the
+  current state it needs none, since the decrease of the bound variables implies it.
+
+Its kind is **corrects**: the value of `old(set o | o in s)` changes, to leave out the objects of `s`
+that are not allocated in the old state, and so does the condition of a let-such-that expression that
+has such a comprehension.  The other changes add antecedents to assumed facts, or a conjunct to a
+check.  No axiom is added.  The hidden `--legacy-old-state-domains` option restores the old
+translation for comparison and migration.  The regression is `git-issues/github-issue-816.dfy`; the
+release notes are `docs/dev/news/815.fix`, `816.fix` and `817.fix`.
+
 ## Override checks in refining modules ([issue 404](https://github.com/erniecohen/dafny/issues/404))
 
 A refining module could strengthen the contract of a trait member, or refine an abstract type into

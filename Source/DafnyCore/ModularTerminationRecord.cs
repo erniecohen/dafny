@@ -827,6 +827,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyFirstPhaseConstReads,
     CommonOptionBag.LegacyAllocatedInLambdas,
     CommonOptionBag.LegacyForallCallConclusions,
+    CommonOptionBag.LegacyOldStateDomains,
     CommonOptionBag.LegacyElidedOverrideChecks,
     CommonOptionBag.LegacyInferredNewtypeBaseConversions,
     CommonOptionBag.LegacySkeletonModifyingCalls,
