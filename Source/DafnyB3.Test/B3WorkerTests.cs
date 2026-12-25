@@ -506,6 +506,35 @@ public class B3WorkerTests {
   }
 
   [Theory]
+  [InlineData("650")]
+  [InlineData("1250")] // Includes time to return the timeout and finish the exchange.
+  public async Task GoalTimeoutsCanExceedTheOriginalRequestBudget(string delay) {
+    var checks = Path.GetTempFileName();
+    try {
+      var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
+        "smt-paced-timeout", delay, checks);
+      var request = Request("P", "procedure P() { check true check true check true check true check true }")
+        with { ReportProgress = true };
+      // Five exchanges exceed one watchdog interval, even at the shorter delay.
+      var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(2800));
+      Assert.Equal(Outcome.Timeout, report.Outcomes["P"]);
+      Assert.False(report.AllProved);
+      Assert.Equal(5, File.ReadAllLines(checks).Length);
+    } finally {
+      File.Delete(checks);
+    }
+  }
+
+  [Fact]
+  public async Task UnresponsiveSolverIsACompletedGoalTimeout() {
+    var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-hang-check");
+    var request = Request("P", "procedure P() { check true }") with { ReportProgress = true };
+    // The production limit. It includes a cold start of the worker and the solver on a loaded machine.
+    var report = await WorkerClient.VerifyAsync(command, request, WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(1)));
+    Assert.Equal(Outcome.Timeout, report.Outcomes["P"]);
+  }
+
+  [Theory]
   [InlineData("--protocol-v2")]
   [InlineData("--protocol-v2", "--solver", "z3")]                 // no PATH lookup
   [InlineData("--protocol-v2", "--solver", "/a", "--rlimit", "0")]

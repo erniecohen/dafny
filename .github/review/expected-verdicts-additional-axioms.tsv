@@ -1404,6 +1404,7 @@ git-issues/git-issue-741-b3-resource-limit.dfy	4	0 verified, 0 errors, 1 out of 
 git-issues/git-issue-748.dfy	2		17,18,19
 git-issues/git-issue-748a.dfy	2		17,18,19
 git-issues/git-issue-750.dfy	2		8,9,10
+git-issues/git-issue-755-b3-worker-deadline.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-757.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-779.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-784.dfy	0	4 verified, 0 errors	

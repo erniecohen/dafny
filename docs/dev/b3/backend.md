@@ -51,6 +51,21 @@ For each site it emits one B3 program. That program checks the site and assumes 
 other site, in the same position, as Boogie assumes an assertion after checking it.
 The worker proves each program separately.
 
+A B3 program may generate several solver goals as the verifier explores its
+paths. The worker passes `--verification-time-limit` to Z3 for each check and
+allows up to five extra seconds for the solver exchange. The driver starts a
+watchdog for the goal limit plus 30 seconds and renews it on each correlated
+`goal-completed` frame. The extra time covers startup, processing between
+goals, and final reporting and cleanup. A unit can keep running while it
+finishes goals, even when their total time exceeds a single watchdog interval.
+
+A goal timeout is inconclusive. If the solver stalls beyond its exchange cap,
+the worker kills the solver session and reports the timeout. If the worker
+stops making progress or fails to exit within the watchdog interval, the driver
+kills it and reports a tool error. Only the complete manifest and a matching
+exit status can establish a result. These deadlines run only in B3 and leave
+native verification output and resource counts byte-identical.
+
 Boogie does not always assume an assertion after checking it: Dafny emits
 `assert {:subsumption 0}` for some checks, and after those Boogie assumes nothing
 ([Wlp](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/VCGeneration/Wlp.cs#L265)).

@@ -132,7 +132,12 @@ a tool error or a timeout.
 
 [`protocol-v2.schema.json`](protocol-v2.schema.json) describes version 2. A version 2
 request adds `Source`, the text of a B3 program, within the same frame (16 MiB, see `transport.md`).
-Its manifest must be exactly `[UnitId]`.
+Its manifest must be exactly `[UnitId]`. With `ReportProgress: true`, the
+worker sends a correlated `goal-completed` frame after each solver goal exchange
+returns. The frame has a null obligation, `Unknown` outcome, zero completed
+obligations and no resource count. It only renews the client's inactivity
+watchdog. Use a worker that supports this request field with drivers that
+request progress. A request without the field gets only the two final frames.
 
 The worker answers with one `result` and one `complete`, both with the unit's
 outcome. The `result` may also carry a positive 64-bit `ResourceCount`.

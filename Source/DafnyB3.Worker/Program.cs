@@ -11,7 +11,7 @@ using DafnyB3.Solver;
 var v1 = args is ["--protocol-v1"];
 var v2 = ParseV2(args);
 if (!v1 && v2 == null) { return 2; }
-using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(v1 ? 30 : 600));
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 try {
   var input = Console.OpenStandardInput();
   var request = await Protocol.ReadAsync<Request>(input, deadline.Token)
@@ -34,15 +34,23 @@ try {
       sequence, "complete", null, Outcome.Unsupported, request.Obligations.Length), deadline.Token);
     return 1;
   }
+  // The client owns the process watchdog during verification. Keep request admission bounded,
+  // then let each solver exchange use its own cap without a competing whole-request timer.
+  var sequenceV2 = 0;
+  async Task SendV2(string kind, string? obligation, Outcome outcome, int completed, long? resources = null) {
+    using var outputDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
+      sequenceV2++, kind, obligation, outcome, completed, resources), outputDeadline.Token);
+  }
   var (result, diagnostics) = await B3Runner.VerifyAsync(request.Source!, request.UnitId, v2!.Value.Solver,
-    v2.Value.Options, deadline.Token);
+    v2.Value.Options, CancellationToken.None, request.ReportProgress
+      ? () => SendV2("goal-completed", null, Outcome.Unknown, 0).GetAwaiter().GetResult()
+      : null);
   // Diagnostics go to standard error, which the client bounds. They are never parsed for a result.
   Console.Error.WriteLine($"B3 unit {request.UnitId}: {result.Outcome}: {result.Reason}");
   if (diagnostics.Length != 0) { Console.Error.Write(diagnostics); }
-  await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
-    0, "result", request.UnitId, result.Outcome, 0, result.ResourceCount), deadline.Token);
-  await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
-    1, "complete", null, result.Outcome, 1), deadline.Token);
+  await SendV2("result", request.UnitId, result.Outcome, 0, result.ResourceCount);
+  await SendV2("complete", null, result.Outcome, 1);
   return result.Outcome == Outcome.Proved ? 0 : 1;
 } catch (Exception) {
   // Exception text can contain arbitrary peer data. Keep the executable diagnostic fixed and bounded.
@@ -77,6 +85,10 @@ static (SolverCommand Solver, SolverOptions Options)? ParseV2(string[] args) {
     }
   }
   if (solver == null) { return null; }
+  var goalLimit = deadline ?? TimeSpan.FromSeconds(120);
+  // Give Z3 time to return its timeout and finish the scope exchange. Keep the independent
+  // wall-clock cap for a solver that ignores its timeout or stalls during the exchange.
+  var exchangeDeadline = TimeSpan.FromSeconds(Math.Min(goalLimit.TotalSeconds + 5, 3600));
   return (new SolverCommand(solver, solverArguments.Count == 0 ? ["-in"] : solverArguments),
-    new SolverOptions(deadline ?? TimeSpan.FromSeconds(120), rlimit));
+    new SolverOptions(exchangeDeadline, rlimit, TimeoutMilliseconds: (int)goalLimit.TotalMilliseconds));
 }
