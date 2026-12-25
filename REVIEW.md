@@ -2150,6 +2150,21 @@ No verification condition is changed, and nothing new is assumed. `github-issue-
 controls.
 
 
+## Proofs in the value of a constant (issue 896)
+
+`ResolveClassMembers_Pass1` calls `CheckExpression` for the `SubExpressions` of each member. That
+rejects a proof that contains a compiled statement, `new`, a heap update or a call of a method that
+is not a lemma. `SubExpressions` leaves out the value of a constant, so such a proof was accepted there:
+`const k: nat := assert false by { expect false; } -1` verified, since the verifier assumes what
+`expect` tests while the compiler erases the proof. Other such proofs crashed the verifier. The value
+is now checked as a function body is. The change only rejects programs; it adds no assumption.
+The hidden `--legacy-unchecked-const-proofs` option restores the old rule.
+
+Default values, constraints, witnesses and specifications were already checked. The arguments of
+attributes of declarations are still not checked: they are neither verified nor compiled.
+`github-issue-896.dfy` has the controls.
+
+
 ## Substitution in the `reads` clause of a lambda (issue 861)
 
 `Substituter` returned a lambda unchanged if its variables, precondition, body and attributes

@@ -839,6 +839,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyOpaqueBlockFrames,
     CommonOptionBag.LegacyYieldFrames,
     CommonOptionBag.LegacyIteratorBodyChecks,
+    CommonOptionBag.LegacyUncheckedConstProofs,
     CommonOptionBag.LegacyTypeArgumentChecks,
     CommonOptionBag.LegacyUncheckedNewtypeResults,
     CommonOptionBag.LegacyDefaultValues,
