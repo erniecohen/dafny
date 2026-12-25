@@ -505,15 +505,6 @@
   },
   {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.ExpressionTranslator.cs",
-    "Member": "TrExpr/1",
-    "Producer": "GetSubrangeCheck",
-    "Family": "value-permission-translation",
-    "Count": 1,
-    "Hash": "8CF0F8D027C23CCCE14C87CA260EB4D842B51B3D57A1E1DA56596A287A2B23C2",
-    "FileHash": "4E97F1B843BD9BEABD0139772E8718EA0367E9820A8F4BB902131BB669727303"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.ExpressionTranslator.cs",
     "Member": "RangeAndTermCanCalls/3",
     "Producer": "CanCallAssumption",
     "Family": "value-permission-translation",
@@ -528,6 +519,15 @@
     "Family": "value-permission-translation",
     "Count": 1,
     "Hash": "B547C6672CB3B34AAA0414149C70BDD4ED0A38EF03F6AB2FC50C8709A1DB9DB9",
+    "FileHash": "4E97F1B843BD9BEABD0139772E8718EA0367E9820A8F4BB902131BB669727303"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.ExpressionTranslator.cs",
+    "Member": "TrExpr/1",
+    "Producer": "GetSubrangeCheck",
+    "Family": "value-permission-translation",
+    "Count": 1,
+    "Hash": "8CF0F8D027C23CCCE14C87CA260EB4D842B51B3D57A1E1DA56596A287A2B23C2",
     "FileHash": "4E97F1B843BD9BEABD0139772E8718EA0367E9820A8F4BB902131BB669727303"
   },
   {
