@@ -1978,7 +1978,7 @@ namespace Microsoft.Dafny.Compilers {
         return FormatDefaultTypeParameterValue(opaque);
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var arguments = Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok)) : "";
           return TypeName_Companion(cl, wr, tok) + $".Witness({arguments})";
