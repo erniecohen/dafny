@@ -651,7 +651,12 @@ public partial class BoogieGenerator {
           undetermined.Add(be.Item1);
         } else {
           substMap.Add(be.Item1, be.Item2);
-          typeConstraints = BplAnd(typeConstraints, MkIs(etran.TrExpr(be.Item2), be.Item1.Type));
+          var guess = etran.TrExpr(be.Item2);
+          typeConstraints = BplAnd(typeConstraints, MkIs(guess, be.Item1.Type));
+          if (etran.RestrictsOldDomains && be.Item1.Type.MayShowReferences) {
+            // The body of the expression is checked for a witness that is allocated in the previous state
+            typeConstraints = BplAnd(typeConstraints, MkIsAlloc(guess, be.Item1.Type, etran.HeapExpr));
+          }
         }
       }
       var canCalls = etran.CanCallAssumption(tup.Item2);
@@ -659,7 +664,9 @@ public partial class BoogieGenerator {
       body = BplAnd(typeConstraints, body);
 
       if (undetermined.Count != 0) {
-        List<bool> freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        List<bool> freeOfAlloc = etran.RestrictsOldDomains
+          ? undetermined.ConvertAll(bv => !bv.Type.MayShowReferences)
+          : BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
         var bvs = new List<Variable>();
         var typeAntecedent = etran.TrBoundVariables(undetermined, bvs, false, freeOfAlloc);
         var triggers = TrTrigger(etran, triggerAttributes, tok, substMap, undetermined);

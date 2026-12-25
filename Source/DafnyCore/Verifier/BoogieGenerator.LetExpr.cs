@@ -170,6 +170,8 @@ namespace Microsoft.Dafny {
               Type usesThis = null;
               FreeVariablesUtil.ComputeFreeVariables(options, e.RHSs[0], FVs, ref usesHeap, ref usesOldHeap, FVsHeapAt,
                 ref usesThis, false);
+              var inOld = e.InOld && !options.Get(CommonOptionBag.LegacyOldStateDomains);
+              usesHeap |= inOld && FreeVariablesUtil.RangesOverPreviouslyAllocatedValues(options, e.RHSs[0]);
               var FTVs = new HashSet<TypeParameter>();
               foreach (var bv in e.BoundVars) {
                 FVs.Remove(bv);
@@ -178,7 +180,7 @@ namespace Microsoft.Dafny {
 
               ComputeFreeTypeVariables(e.RHSs[0], FTVs);
               info = new LetSuchThatExprInfo(e.Origin, BoogieGenerator.letSuchThatExprInfo.Count, FVs.ToList(), FTVs.ToList(), usesHeap,
-                usesOldHeap, FVsHeapAt, usesThis, BoogieGenerator.CurrentDeclaration);
+                usesOldHeap, FVsHeapAt, usesThis, inOld, BoogieGenerator.CurrentDeclaration);
               BoogieGenerator.letSuchThatExprInfo.Add(e, info);
             }
 
@@ -306,10 +308,11 @@ namespace Microsoft.Dafny {
       public readonly bool UsesOldHeap;
       public readonly List<Label> UsesHeapAt;
       public readonly Type ThisType; // null if 'this' is not used
+      public readonly bool InOld; // the heap is that of a previous state
 
       public LetSuchThatExprInfo(IOrigin tok, int uniqueLetId,
         List<IVariable> freeVariables, List<TypeParameter> freeTypeVars,
-        bool usesHeap, bool usesOldHeap, ISet<Label> usesHeapAt, Type thisType, Declaration currentDeclaration) {
+        bool usesHeap, bool usesOldHeap, ISet<Label> usesHeapAt, Type thisType, bool inOld, Declaration currentDeclaration) {
         Tok = tok;
         LetId = uniqueLetId;
         FTVs = freeTypeVars;
@@ -328,6 +331,7 @@ namespace Microsoft.Dafny {
         // we convert the set of heap-at variables to a list here, once and for all; the order itself is not material, what matters is that we always use the same order
         UsesHeapAt = [.. usesHeapAt];
         ThisType = thisType;
+        InOld = inOld;
       }
 
       public LetSuchThatExprInfo(LetSuchThatExprInfo template, BoogieGenerator boogieGenerator,
@@ -346,6 +350,7 @@ namespace Microsoft.Dafny {
         UsesOldHeap = template.UsesOldHeap;
         UsesHeapAt = template.UsesHeapAt;
         ThisType = template.ThisType;
+        InOld = template.InOld;
       }
 
       public Tuple<List<Expression>, List<Type>> SkolemFunctionArgs(BoundVar bv, BoogieGenerator boogieGenerator,
@@ -405,9 +410,12 @@ namespace Microsoft.Dafny {
         return string.Format("$let#{0}$canCall", LetId);
       }
 
+      // The name tells the translator of the condition whether the heap is a previous one (see InPreviousState)
+      private string HeapName => InOld ? "previous$Heap" : "$heap";
+
       public Bpl.Expr HeapExpr(BoogieGenerator boogieGenerator, bool old) {
         Contract.Requires(boogieGenerator != null);
-        return new Bpl.IdentifierExpr(Tok, old ? "$heap$old" : "$heap", boogieGenerator.Predef.HeapType);
+        return new Bpl.IdentifierExpr(Tok, old ? "$heap$old" : HeapName, boogieGenerator.Predef.HeapType);
       }
 
       /// <summary>
@@ -425,7 +433,7 @@ namespace Microsoft.Dafny {
         vv.AddRange(Map(FTVs, tp => NewVar(NameTypeParam(tp), boogieGenerator.Predef.Ty, wantFormals)));
         typeAntecedents = Bpl.Expr.True;
         if (UsesHeap) {
-          var nv = NewVar("$heap", boogieGenerator.Predef.HeapType, wantFormals);
+          var nv = NewVar(HeapName, boogieGenerator.Predef.HeapType, wantFormals);
           vv.Add(nv);
           if (etran != null) {
             var isGoodHeap = boogieGenerator.FunctionCall(Tok, BuiltinFunction.IsGoodHeap, null,
