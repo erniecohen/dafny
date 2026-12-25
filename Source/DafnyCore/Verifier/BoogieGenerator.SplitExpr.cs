@@ -65,10 +65,7 @@ namespace Microsoft.Dafny {
       // Translating an exists in an assert statement adjusts the fuel once (TranslateQuantifierExpr); these
       // extra translations must leave that adjustment to the condition itself.
       var savedAdjustFuelForExists = adjustFuelForExists;
-      var canCall = etran.CanCallAssumption(forall.Term);
-      if (forall.Range != null) {
-        canCall = BplAnd(etran.CanCallAssumption(forall.Range), BplImp(etran.TrExpr(forall.Range), canCall));
-      }
+      var canCall = etran.ComprehensionBodyCanCalls(forall);
       adjustFuelForExists = savedAdjustFuelForExists;
       if (canCall is Bpl.LiteralExpr { IsTrue: true }) {
         return null;
@@ -418,7 +415,8 @@ namespace Microsoft.Dafny {
                 if (!position) {
                   ihBody = Bpl.Expr.Not(ihBody);
                 }
-                ihBody = BplAnd(etran.CanCallAssumption(bodyK), ihBody);
+                var sourceK = etran.SourceToUseForCanCalls(e)?.Map(part => Substitute(part, null, substMap));
+                ihBody = BplAnd(sourceK == null ? etran.CanCallAssumption(bodyK) : etran.SourceCanCalls(sourceK), ihBody);
                 ihBody = BplImp(less, ihBody);
                 List<Variable> bvars = [];
                 // In the state of evaluation, there is no need to use allocation antecedents here, because the well-founded

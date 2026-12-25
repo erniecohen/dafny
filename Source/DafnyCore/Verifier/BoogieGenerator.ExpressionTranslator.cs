@@ -2710,10 +2710,7 @@ namespace Microsoft.Dafny {
           }
 
           // Determine the CanCall's for the range and term
-          var canCall = CanCallAssumption(e.Term, cco);
-          if (e.Range != null) {
-            canCall = BplAnd(CanCallAssumption(e.Range, cco), BplImp(TrExpr(e.Range), canCall));
-          }
+          var canCall = ComprehensionBodyCanCalls(e, cco);
           if (e is MapComprehension { IsGeneralMapComprehension: true } mc) {
             canCall = BplAnd(canCall, BplImp(TrExpr(e.Range), CanCallAssumption(mc.TermLeft, cco)));
           }
@@ -2780,6 +2777,42 @@ namespace Microsoft.Dafny {
         } else {
           Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected expression
         }
+      }
+
+      /// <summary>
+      /// The can-call facts of the range and the term of "e", over its bound variables.  Such facts are justified by
+      /// the well-formedness check, which is made for the quantifier as the program has it.  If trigger selection
+      /// changed the quantifier so that some of its calls may have lost their guards, the facts come from the source,
+      /// for the values of the additional bound variables that their definitions give
+      /// (https://github.com/erniecohen/dafny/issues/847).
+      /// </summary>
+      internal Expr ComprehensionBodyCanCalls(ComprehensionExpr e, CanCallOptions cco = null) {
+        return SourceToUseForCanCalls(e, cco) is { } source
+          ? SourceCanCalls(source, cco)
+          : RangeAndTermCanCalls(e.Range, e.Term, cco);
+      }
+
+      /// <summary>
+      /// The source of "e" if the can-call facts of "e" must be taken from it, and otherwise null.  A definition that
+      /// calls nothing puts no fact in front of the guards, so then the rewritten quantifier will do.
+      /// </summary>
+      internal QuantifierSource SourceToUseForCanCalls(ComprehensionExpr e, CanCallOptions cco = null) {
+        if (options.Get(CommonOptionBag.LegacyRewrittenQuantifierCanCalls) || e is not QuantifierExpr { Source: { } source }) {
+          return null;
+        }
+        var definitionsHaveFacts = source.Definitions != null &&
+          CanCallAssumption(source.Definitions, cco) is not Bpl.LiteralExpr { IsTrue: true };
+        return source.Reordered || definitionsHaveFacts ? source : null;
+      }
+
+      internal Expr SourceCanCalls(QuantifierSource source, CanCallOptions cco = null) {
+        var facts = RangeAndTermCanCalls(source.Range, source.Term, cco);
+        return source.Definitions == null ? facts : BplImp(TrExpr(source.Definitions), facts);
+      }
+
+      private Expr RangeAndTermCanCalls(Expression range, Expression term, CanCallOptions cco) {
+        var canCall = CanCallAssumption(term, cco);
+        return range == null ? canCall : BplAnd(CanCallAssumption(range, cco), BplImp(TrExpr(range), canCall));
       }
 
       public Expr CanCallAssumption(IEnumerable<Expression> exprs, CanCallOptions cco, Expr init = null) {

@@ -1316,6 +1316,37 @@ One recorded result depended on the fault.  `git-issues/git-issue-744.dfy` shows
 It misses them because of this fact, and now reports them; that run therefore also uses
 `--legacy-unguarded-nullary-can-call`, and its expected output is unchanged.
 
+## Calls in a quantifier that trigger selection changed ([issue 847](https://github.com/erniecohen/dafny/issues/847))
+
+Assuming or asserting a formula also assumes `F#canCall(args)` for its calls, under the guards the
+calls have in the formula.  The well-formedness check justifies these facts, and it is made for the
+formula as written.  Trigger selection can change a quantifier afterwards.  To break a matching loop
+it names a term: `forall j :: 0 < j ==> F(j) <= F(j + F(j))` becomes
+`forall j, t :: t == j + F(j) ==> 0 < j ==> F(j) <= F(t)`, where `F(j)` has lost its guard.  It also
+merges the parts of a split quantifier that have the same triggers, which can move a part ahead of
+one that guards it.  The facts were computed from the result, so `F#canCall(j)` was assumed for every
+`j`, and with it the postcondition of `F` outside its precondition.
+
+A quantifier that trigger selection makes now records its source: the range and the term as written,
+and the equations that define the new variables (`QuantifierSource`).  The facts are computed from
+the source, under the equations, with the triggers and variables of the changed quantifier
+(`ComprehensionBodyCanCalls`).  This holds for assertions, specifications, function bodies, induction
+hypotheses and `forall` statements that call a lemma.  The quantifier itself is translated as before.
+Where the change cannot remove a guard (a named term without calls, such as `j + 1`, and no part
+moved), the output is the same as before.
+
+Its kind is **weakens only**: the same facts under more antecedents.  The hidden
+`--legacy-rewritten-quantifier-can-calls` option restores the old translation for comparison and
+migration.  The regressions are `git-issues/github-issue-847.dfy` and
+`RewrittenQuantifierCanCallTests`, which looks at the facts in the generated program, since whether a
+wrong fact proves `false` depends on the terms the solver happens to have; the release note is
+`docs/dev/news/847.fix`.
+
+`git-issue-6158.dfy`, where upstream found the fault with an older solver, was in the wishlist with an
+expected output that says it verifies.  With Z3 5.1.0 it does not, before or after this change: the two
+invariants that should fail do.  It cannot be proved through this fact any more, so it is now in
+`git-issues` and expects these errors.
+
 ## Declared characteristics of subset types ([issue 820](https://github.com/erniecohen/dafny/issues/820))
 
 `type S(0) = x: B | P(x) witness W` declares that `S` is auto-initializable, and `(00)` that it is

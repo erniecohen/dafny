@@ -1106,8 +1106,10 @@ namespace Microsoft.Dafny {
       var newTermLeft = originalTermLeft == null ? null : Substitute(originalTermLeft);
       var newAttrs = SubstAttributes(e.Attributes);
       var newBounds = SubstituteBoundedPoolList(e.Bounds);
+      var source = (e as QuantifierExpr)?.Source;
+      var newSource = source?.Map(Substitute);
       if (newBoundVars != e.BoundVars || newRange != e.Range || newTerm != e.Term || newTermLeft != originalTermLeft || newAttrs != e.Attributes ||
-          newBounds != e.Bounds || !forceSubstituteOfBoundVars) {
+          newBounds != e.Bounds || newSource != source || !forceSubstituteOfBoundVars) {
         if (e is SetComprehension) {
           newExpr = new SetComprehension(e.Origin, ((SetComprehension)e).Finite, newBoundVars,
             newRange, newTerm, newAttrs);
@@ -1134,6 +1136,9 @@ namespace Microsoft.Dafny {
         }
 
         ((ComprehensionExpr)newExpr).Bounds = newBounds;
+        if (newExpr is QuantifierExpr newQuantifier) {
+          newQuantifier.Source = newSource;
+        }
       }
 
       // undo any changes to substMap (could be optimized to do this only if newBoundVars != e.BoundVars)

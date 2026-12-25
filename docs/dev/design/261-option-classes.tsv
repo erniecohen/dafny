@@ -121,6 +121,7 @@ legacy-reading-functions-in-datatypes	miss	miss	miss	false | true
 legacy-recursive-module-invariants	miss	miss	miss	false | true	
 legacy-refined-local-types	miss	miss	miss	false | true	
 legacy-replacement-cycles	miss	miss	miss	false | true	
+legacy-rewritten-quantifier-can-calls	miss	miss	miss	false | true	
 legacy-skeleton-modifying-calls	miss	miss	miss	false | true	
 legacy-stored-function-callbacks	miss	miss	miss	false | true	
 legacy-type-argument-checks	miss	miss	miss	false | true	
