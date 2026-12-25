@@ -526,6 +526,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that lets a label be used where its statement need not have been reached, such as after the body of a forall statement or a by block, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyLabelState = new("--legacy-label-state", () => false,
     "Use the legacy, unsound rule that when 'reveal' names an assertion, an out-parameter in the assertion denotes its current value, and 'old' the state of the assertion, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyIteratorEnsuresState = new("--legacy-iterator-ensures-state", () => false,
+    "Use the legacy, unsound rule that checks the 'ensures' clauses of an iterator with 'old' denoting the state at the start of the iterator, though a caller of MoveNext takes it to be the state before that call, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
     "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
@@ -1248,6 +1250,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyLabelScope, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyLabelState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOldInNewHeap, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyIteratorEnsuresState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);

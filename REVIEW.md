@@ -2213,3 +2213,25 @@ statements and `opaque` blocks are the ones that were checked; there are no new 
 hidden `--legacy-old-in-new-heap` option restores the old rules. `github-issue-877.dfy` has the
 programs and controls, `github-issue-877-frames.dfy` those in which a frame mentions `old`,
 which only the legacy resolver allows, and `github-issue-877-legacy.dfy` tests the option.
+
+## `old` in the postconditions of an iterator (issue 884)
+
+The caller of `MoveNext` assumes the `ensures` clauses of the iterator with `old` denoting the
+state before that call, and so do the `yield ensures` clauses and the check that the clauses are
+well-formed. The end of the iterator's body was checked with `old` denoting the state at the
+start of the iterator. An iterator that yields could thus prove `ensures old(c.f) == 0` and give
+its caller a false fact. The same went for `fresh`, `unchanged` and calls of two-state functions.
+
+The body is now checked with `$_OldIterHeap`, the state after the last `yield` or, before the
+first `yield`, after the havoc at the first call. This variable is now an out-parameter of
+the Boogie procedure, so that the `ensures` clauses of the procedure can mention it. With
+`--consistent-obligation-checks` the same state is used in the assertions at the end of the body.
+The caller is unchanged and there are no new assumptions: the fix changes what is checked. The
+other clauses of iterators (`requires`, `yield requires`, `reads`, `modifies`, `decreases`)
+cannot contain `old`.
+
+At the head of a loop that yields, nothing relates `$_OldIterHeap` to the current heap, except
+that allocated objects stay allocated. This was already so for `yield ensures`. A body that needs
+more must leave the loop with a `break`. The hidden `--legacy-iterator-ensures-state` option restores the
+old check. `github-issue-884.dfy` has the programs and controls, `github-issue-884-consistent.dfy`
+tests the other form of the check, and `github-issue-884-legacy.dfy` tests the option.
