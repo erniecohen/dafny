@@ -4115,6 +4115,12 @@ namespace Microsoft.Dafny.Compilers {
       return wr;
     }
 
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      var w = wr.ForkInParens();
+      wr.Write($".{GetNativeTypeName(nativeType)}Value()");
+      return w;
+    }
+
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
       var w = new ConcreteSyntaxTree();
       if (from != null && to != null && from.IsTraitType && to.AsNewtype != null) {

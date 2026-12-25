@@ -1589,11 +1589,16 @@ git-issues/github-issue-836.dfy	4	3 verified, 1 error	57
 git-issues/github-issue-841.dfy	2		15,26,34,47
 git-issues/github-issue-841-legacy.dfy	4	1 verified, 2 errors	36,39
 git-issues/github-issue-847.dfy	4	17 verified, 6 errors	26,35,40,44,55,63
+git-issues/github-issue-851-recursive.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-851.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-854.dfy	4	6 verified, 15 errors	20,24,29,35,39,60,68,69,70,71,72,73,74,75
 git-issues/github-issue-858.dfy	4	6 verified, 4 errors	43,49,57,63
 git-issues/github-issue-859.dfy	4	4 verified, 7 errors	10,15,20,25,30,35,50
 git-issues/github-issue-860.dfy	4	3 verified, 2 errors	27,32
 git-issues/github-issue-861.dfy	4	5 verified, 4 errors	23,51,63,81
+git-issues/github-issue-866.dfy	4	14 verified, 9 errors	91,99,109,119,128,135,142,149,154
+git-issues/github-issue-866a.dfy	2		12,20,27,32,33,34
+git-issues/github-issue-866b.dfy	2		12,19,26,33,43
 git-issues/github-issue-871.dfy	4	11 verified, 6 errors	24,30,35,39,45,81
 git-issues/github-issue-850.dfy	4	17 verified, 23 errors	12,20,30,40,59,60,61,72,85,94,106,127,134,144,160,168,184,212,225,238,250,265,299
 git-issues/github-issue-850-legacy.dfy	0	3 verified, 0 errors	
@@ -1606,6 +1611,8 @@ git-issues/github-issue-884-consistent.dfy	4	6 verified, 1 error	7
 git-issues/github-issue-885.dfy	4	13 verified, 18 errors	19,23,27,31,35,45,67,89,94,101,107,116,137,155,176,187,196,209
 git-issues/github-issue-885-legacy.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-875.dfy	4	14 verified, 6 errors	163,168,173,178,181,191
+git-issues/github-issue-872-targets.dfy	0	17 verified, 0 errors	
+git-issues/github-issue-872.dfy	0	19 verified, 0 errors	
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

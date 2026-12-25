@@ -4222,6 +4222,11 @@ namespace Microsoft.Dafny.Compilers {
         wCall.Write(')');
         wBody.WriteLine();
         return ans;
+      } else if (from != null && from.IsNumericBased(Type.NumericPersuasion.Int) &&
+                 to.IsNumericBased(Type.NumericPersuasion.Int) && AsNativeType(from) == null) {
+        // The operand is a multiplicity m[x], whose type is nat although the context expects a newtype. If "to" is a native
+        // integer type, then EmitDowncastIfNecessary emits the conversion.
+        return wr;
       } else if (to.IsTypeParameter || (from != null && EqualsUpToParameters(from, to))) {
         // do nothing
         return wr;
@@ -4256,6 +4261,12 @@ namespace Microsoft.Dafny.Compilers {
         Error(GeneratorErrors.ErrorId.c_Go_infeasible_conversion, tok, wr, "Cannot convert from {0} to {1}", from, to);
         return wr;
       }
+    }
+
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      var w = wr.ForkInParens();
+      wr.Write($".{Capitalize(GetNativeTypeName(nativeType))}()");
+      return w;
     }
 
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {

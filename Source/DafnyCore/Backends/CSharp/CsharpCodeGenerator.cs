@@ -3103,6 +3103,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      wr.Write($"({GetNativeTypeName(nativeType)})");
+      return wr.ForkInParens();
+    }
+
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
       from = from.NormalizeExpand();
       to = to.NormalizeExpand();
@@ -3156,6 +3161,9 @@ namespace Microsoft.Dafny.Compilers {
         var wr = new ConcreteSyntaxTree();
         wr.Format($"({TypeName(@from, errorWr, tok)} x) => {{ return {Downcast(from, to, tok, (LineSegment)"x")}; }}");
         return wr.ToString();
+      }
+      if (NeedsNativeInteger(from, to)) {
+        return $"({TypeName(from, errorWr, tok)} x) => ({TypeName(to, errorWr, tok)})x";
       }
       // use a type
       return $"Dafny.Helpers.CastConverter<{TypeName(from, errorWr, tok)}, {TypeName(to, errorWr, tok)}>";

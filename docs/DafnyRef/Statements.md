@@ -2504,4 +2504,4 @@ method OpaqueBlockUser() returns (x: int)
 }
 ```
 
-By default, the modifies clause of an opaque block is the same as that of the enclosing context. Opaque blocks may be nested.
+By default, the modifies clause of an opaque block is the same as that of the enclosing context. Opaque blocks may be nested. An opaque block outside of a method, for example in the proof of an assertion in a function, cannot have a modifies clause, since a proof there cannot change the heap.

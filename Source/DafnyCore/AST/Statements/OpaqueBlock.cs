@@ -50,6 +50,15 @@ public class OpaqueBlock : BlockStmt, ICanResolveNewAndOld, ICloneable<OpaqueBlo
     foreach (var fe in Modifies.Expressions!) {
       resolver.ResolveFrameExpression(fe, FrameExpressionUse.Modifies, resolutionContext);
     }
+    if (Modifies.Expressions.Count != 0 && CodeContextWrapper.Unwrap(resolutionContext.CodeContext) is not IMethodCodeContext) {
+      // Outside of a method, a block can only be in a proof, and no statement in a proof may change the heap. In a method,
+      // the clause is allowed also in a proof, and checked against the frame of the method. Elsewhere there is no such
+      // frame (https://github.com/erniecohen/dafny/issues/866). This is not checked in ResolveGhostness, because that is
+      // not called for the proofs in the value of a constant.
+      resolver.Reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_opaque_block_outside_method_may_not_use_modifies,
+        Modifies.Expressions[0].Origin,
+        "an opaque block outside of a method is not allowed to use 'modifies' clauses");
+    }
 
     foreach (var ensure in Ensures) {
       resolver.ResolveAttributes(ensure, resolutionContext);
