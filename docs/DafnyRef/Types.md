@@ -3069,6 +3069,35 @@ to which any objects allocated on behalf of the iterator body are
 added.  The iterator body is allowed to remove elements from the
 `_new` set, but cannot by assignment to `_new` add any elements.
 
+The `modifies` clause of `MoveNext` consists of the iterator itself, the
+objects in `_modifies`, and the objects that are in `_new` when `MoveNext`
+is called.  Accordingly, the iterator body may update an object that it has
+allocated only if the object is still in `_new` or was allocated since the
+last `yield`.  For example, an iterator can give an object to its caller by
+removing it from `_new`; after the next `yield`, the iterator can no longer
+update the object:
+<!-- %check-verify Types.27.expect -->
+```dafny
+class Cell { var data: int }
+
+iterator Cells() yields (c: Cell?)
+{
+  var mine, yours := new Cell, new Cell;
+  _new := _new - {yours};
+  yours.data := 1;
+  yield yours;
+  mine.data := 2;
+  yours.data := 2; // error: yours is no longer in _new
+}
+```
+For the same reason, a call or a `modify` statement in the body must not add
+to `_new` an object that was allocated before the last `yield`.
+If something in a loop may remove objects from `_new` (an assignment to `_new`,
+or a call that may modify the iterator), then a loop invariant like
+`mine in _new` is needed to update the object `mine` in later iterations.
+Likewise, an `opaque` block with `modifies this` needs `ensures mine in _new` if
+the code after the block updates `mine`.
+
 [^fn-iterator-field-names]:  It would make sense to rename the special
     fields `_reads` and `_modifies` to have the same names as the
     corresponding keywords, `reads` and `modifies`, as is done for

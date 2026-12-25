@@ -406,6 +406,9 @@ public partial class BoogieGenerator {
           var desc = new ModifyFrameSubset("modify statement", s.Mod.Expressions, GetContextModifiesFrames());
           CheckFrameSubset(s.Origin, s.Mod.Expressions, null, null, etran, etran.ModifiesFrame(s.Origin), builder, desc,
             null);
+          if (s.Body == null) {
+            CheckIteratorWrites(s.Origin, "modify statement", s.Mod.Expressions, null, null, builder, etran);
+          }
           // cause the change of the heap according to the given frame
           var suffix = CurrentIdGenerator.FreshId("modify#");
           string modifyFrameName = FrameVariablePrefix + suffix;
@@ -427,6 +430,7 @@ public partial class BoogieGenerator {
             builder.Add(TrAssumeCmd(s.Origin,
               FrameConditionUsingDefinedFrame(s.Origin, etranPreLoop, etran, updatedFrameEtran,
                 updatedFrameEtran.ModifiesFrame(s.Origin))));
+            CheckIteratorNewSetGrowth(s.Origin, "modify statement", s.Mod.Expressions, preModifyHeap, builder, etran);
           } else {
             // do the body, but with preModifyHeapVar as the governing frame
             var updatedFrameEtran = etran.WithModifiesFrame(modifyFrameName);

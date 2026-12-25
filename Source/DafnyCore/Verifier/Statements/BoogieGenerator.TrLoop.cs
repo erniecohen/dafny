@@ -296,8 +296,8 @@ public partial class BoogieGenerator {
       invariants.Add(TrAssumeCmd(loop.Origin, FrameConditionUsingDefinedFrame(loop.Origin, etranPreLoop, etran, updatedFrameEtran, updatedFrameEtran.ModifiesFrame(loop.Origin), uncheckedChanges)));
       // for iterators, add "fresh(_new)" as an invariant
       if (codeContext is IteratorDecl iter) {
-        if (uncheckedChanges != null) {
-          invariants.Add(TrAssumeCmd(loop.Origin, IteratorNewSetGrows(loop.Origin, iter,
+        if (uncheckedChanges != null || !options.Get(CommonOptionBag.LegacyIteratorNewSet)) {
+          invariants.Add(TrAssumeCmd(loop.Origin, IteratorNewSetGrows(loop, iter,
             (o, f) => Bpl.Expr.SelectTok(loop.Origin, updatedFrameEtran.ModifiesFrame(loop.Origin), o, f), etranPreLoop, etran)));
         }
         var th = new ThisExpr(iter);

@@ -344,6 +344,15 @@ namespace Microsoft.Dafny {
         // these postconditions are two-state predicates, but that's okay, because we haven't changed anything yet
         builder.Add(TrAssumeCmdWithDependencies(etran, p.E.Origin, p.E, "iterator constructor ensures clause"));
       }
+      if (!options.Get(CommonOptionBag.LegacyIteratorNewSet)) {
+        // assume this !in this._modifies;
+        // The constructor evaluates the modifies clause before it allocates "this", and the clause cannot mention "this".
+        // Without this fact, a call that may modify a set of objects from the clause might change _new.
+        var thisExpr = new ThisExpr(iter);
+        builder.Add(TrAssumeCmd(iter.Origin, Bpl.Expr.Not(FunctionCall(iter.Origin, BuiltinFunction.SetIsMember, null,
+          etran.TrExpr(new MemberSelectExpr(iter.Origin, thisExpr, iter.Member_Modifies)),
+          ApplyBox(iter.Origin, etran.TrExpr(thisExpr))))));
+      }
       // add the _yieldCount variable, and assume its initial value to be 0
       yieldCountVariable = (Bpl.LocalVariable)localVariables.GetOrAdd(new Bpl.LocalVariable(iter.Origin,
         new Bpl.TypedIdent(iter.Origin, iter.YieldCountVariable.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(iter.YieldCountVariable.Type))));
@@ -513,9 +522,12 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// What is still known about this._new if "statement" makes changes described by UncheckedIteratorChanges:
     /// unless _new is in the frame, nothing was removed from it, and what was added is a newly allocated object.
+    /// For a loop, this holds even if _new is in the frame (as it is without a modifies clause) when no part of the loop
+    /// may do anything else to _new. An opaque block with _new in its frame must say in its ensures clause what is known.
     /// </summary>
-    Bpl.Expr IteratorNewSetGrows(IOrigin tok, IteratorDecl iter, Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> inFrame,
+    Bpl.Expr IteratorNewSetGrows(Statement statement, IteratorDecl iter, Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> inFrame,
       ExpressionTranslator etranPre, ExpressionTranslator etran) {
+      var tok = statement.Origin;
       var th = new ThisExpr(iter);
       var nw = new MemberSelectExpr(tok, th, iter.Member_New);
       var oVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$o", Predef.RefType));
@@ -525,8 +537,121 @@ namespace Microsoft.Dafny {
       var trigger = new Bpl.Trigger(tok, true, [after], new Bpl.Trigger(tok, true, [before]));
       var newlyAllocated = BplAnd(Bpl.Expr.Neq(o, Predef.Null), Bpl.Expr.Not(etranPre.IsAlloced(tok, o)));
       var body = BplAnd(BplImp(before, after), BplImp(after, BplOr(before, newlyAllocated)));
-      return BplOr(inFrame(etran.TrExpr(th), new Bpl.IdentifierExpr(tok, GetField(iter.Member_New))),
-        new Bpl.ForallExpr(tok, [], [oVar], null, trigger, body));
+      var grows = new Bpl.ForallExpr(tok, [], [oVar], null, trigger, body);
+      if (statement is LoopStmt && !options.Get(CommonOptionBag.LegacyIteratorNewSet) && !MayUpdateNewSet(statement)) {
+        return grows;
+      }
+      return BplOr(inFrame(etran.TrExpr(th), new Bpl.IdentifierExpr(tok, GetField(iter.Member_New))), grows);
+    }
+
+    /// <summary>
+    /// Whether "loop" may change this._new other than by allocating objects. To be on the safe side, an assignment
+    /// to the _new field of any iterator counts, and so does every modifies clause that might contain an iterator.
+    /// </summary>
+    static bool MayUpdateNewSet(Statement loop) {
+      bool IsNewSet(Expression lhs) => lhs.Resolved is MemberSelectExpr { Member: SpecialField { SpecialId: SpecialField.ID.New } };
+
+      bool MayContainIterator(Type type) {
+        type = type.NormalizeExpand();
+        if (type.AsCollectionType is { } collectionType) {
+          return collectionType.TypeArgs.Any(MayContainIterator);
+        }
+        // An iterator is a class, so an object whose type is an ordinary class cannot be an iterator.
+        return !(type is UserDefinedType { ResolvedClass: var decl } &&
+                 (decl is NonNullTypeDecl nonNull ? nonNull.Class : decl) is ClassLikeDecl and not (TraitDecl or IteratorDecl));
+      }
+
+      return loop.DescendantsAndSelf.Any(s => s switch {
+        SingleAssignStmt assign => IsNewSet(assign.Lhs),
+        AssignSuchThatStmt suchThat => suchThat.Lhss.Any(IsNewSet),
+        CallStmt call => call.Lhs.Any(IsNewSet) ||
+                         call.Method.Mod.Expressions.Any(fe => !(call.Method is Constructor && fe.E is ThisExpr) && MayContainIterator(fe.E.Type)),
+        ModifyStmt { Body: null } modify => modify.Mod.Expressions.Any(fe => MayContainIterator(fe.E.Type)),
+        OneBodyLoopStmt { Body: null } => true,
+        _ => false
+      });
+    }
+
+    /// <summary>
+    /// The two checks below make an iterator body respect the modifies clause of MoveNext, which includes the value that
+    /// _new has when MoveNext is called. That is the state in $_OldIterHeap. The modifies frame of the body does not do
+    /// this: it allows every object allocated since the iterator was created, among them an object that the body has
+    /// removed from _new in an earlier call of MoveNext (https://github.com/erniecohen/dafny/issues/889).
+    ///
+    /// CheckIteratorNewSetGrowth makes sure that an object that was allocated in $_OldIterHeap does not get into _new.
+    /// Then, such an object that is in _new now was there when MoveNext was called, so CheckIteratorWrite can use the
+    /// current value of _new. Nothing about $_OldIterHeap needs to be known at the head of a loop that yields.
+    ///
+    /// Since these checks concern the whole body, they are also made for code inherited from a refined module.
+    /// </summary>
+    bool ChecksIteratorNewSet(out IteratorDecl iter) {
+      iter = codeContext as IteratorDecl;
+      return iter != null && yieldCountVariable != null && !options.Get(CommonOptionBag.LegacyIteratorNewSet);
+    }
+
+    static Bpl.Expr InIteratorNewSet(BoogieGenerator generator, IOrigin tok, IteratorDecl iter, Bpl.Expr o, Bpl.Expr heap) {
+      var set = generator.ApplyUnbox(tok, generator.ReadHeap(tok, heap, new Bpl.IdentifierExpr(tok, "this", generator.Predef.RefType),
+        new Bpl.IdentifierExpr(tok, generator.GetField(iter.Member_New))), generator.Predef.SetType);
+      return generator.FunctionCall(tok, BuiltinFunction.SetIsMember, null, set, generator.ApplyBox(tok, o));
+    }
+
+    /// <summary>
+    /// "o" was allocated when the iterator was created, or is in _new, or has been allocated by this call of MoveNext.
+    /// </summary>
+    Bpl.Expr IteratorMayWrite(IOrigin tok, IteratorDecl iter, Bpl.Expr o, ExpressionTranslator etran) {
+      return BplOr(etran.Old.IsAlloced(tok, o),
+        BplOr(InIteratorNewSet(this, tok, iter, o, etran.HeapExpr),
+          Bpl.Expr.Not(new ExpressionTranslator(this, Predef, OldIterHeap(tok), iter).IsAlloced(tok, o))));
+    }
+
+    /// <summary>
+    /// Check an assignment to a field or an array element of "obj".
+    /// </summary>
+    void CheckIteratorWrite(IOrigin tok, Expression dafnyObj, Bpl.Expr obj, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
+      if (ChecksIteratorNewSet(out var iter) && dafnyObj is not ThisExpr) {
+        builder.Add(Assert(new ForceCheckOrigin(tok), IteratorMayWrite(tok, iter, obj, etran),
+          new IteratorWriteAllowed("assignment"), builder.Context));
+      }
+    }
+
+    /// <summary>
+    /// Check the modifies clause of a call or a "modify" statement without a body. No such check is needed for a loop or
+    /// a block with a modifies clause, because every change that its body makes is checked.
+    /// </summary>
+    void CheckIteratorWrites(IOrigin tok, string whatKind, List<FrameExpression> frame, Expression receiverReplacement,
+      Dictionary<IVariable, Expression> substMap, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
+      if (!ChecksIteratorNewSet(out var iter) || frame.Count == 0) {
+        return;
+      }
+      var oVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$o", Predef.RefType));
+      var o = new Bpl.IdentifierExpr(tok, oVar);
+      var fVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$f", Predef.FieldName(tok)));
+      var f = new Bpl.IdentifierExpr(tok, fVar);
+      var ante = BplAnd(BplAnd(Bpl.Expr.Neq(o, Predef.Null), etran.IsAlloced(tok, o)),
+        InRWClause(tok, o, f, frame, etran, receiverReplacement, substMap));
+      builder.Add(Assert(new ForceCheckOrigin(tok),
+        new Bpl.ForallExpr(tok, [], [oVar, fVar], BplImp(ante, IteratorMayWrite(tok, iter, o, etran))),
+        new IteratorWriteAllowed(whatKind), builder.Context));
+    }
+
+    /// <summary>
+    /// Check that every object that is in _new in the current heap, but not in "previousHeap", has been allocated by this
+    /// call of MoveNext. To be used after a change of the heap that is known only by its modifies clause, "frame"; an
+    /// assignment to _new is allowed only to shrink the set.
+    /// </summary>
+    void CheckIteratorNewSetGrowth(IOrigin tok, string whatKind, List<FrameExpression> frame, Bpl.Expr previousHeap,
+      BoogieStmtListBuilder builder, ExpressionTranslator etran) {
+      if (!ChecksIteratorNewSet(out var iter) || frame.Count == 0) {
+        return;
+      }
+      var oVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$o", Predef.RefType));
+      var o = new Bpl.IdentifierExpr(tok, oVar);
+      var after = InIteratorNewSet(this, tok, iter, o, etran.HeapExpr);
+      var body = BplImp(after, BplOr(InIteratorNewSet(this, tok, iter, o, previousHeap),
+        Bpl.Expr.Not(new ExpressionTranslator(this, Predef, OldIterHeap(tok), iter).IsAlloced(tok, o))));
+      builder.Add(Assert(new ForceCheckOrigin(tok),
+        new Bpl.ForallExpr(tok, [], [oVar], null, new Bpl.Trigger(tok, true, [after]), body),
+        new IteratorNewSetGrowth(whatKind), builder.Context));
     }
 
     /// <summary>

@@ -1,0 +1,56 @@
+github-issue-889.dfy(92,24): Warning: the modify statement with a block statement is deprecated
+github-issue-889.dfy(161,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-889.dfy(162,11): Warning: the ... refinement feature in statements is deprecated
+github-issue-889.dfy(164,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-889.dfy(139,36): Warning: this loop has no body (loop frame: $Heap)
+github-issue-889.dfy(23,4): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(48,2): Error: an assignment to _new is only allowed to shrink the set
+github-issue-889.dfy(58,6): Error: call might add an object to _new that was allocated before the last yield
+github-issue-889.dfy(66,2): Error: modify statement might add an object to _new that was allocated before the last yield
+github-issue-889.dfy(74,45): Error: an assignment to _new is only allowed to shrink the set
+github-issue-889.dfy(86,17): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(87,16): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(88,16): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(89,20): Error: call might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(90,15): Error: modify statement might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(91,40): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(92,28): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(93,42): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(94,37): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(95,17): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(96,17): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(105,8): Error: assignment might update an object not in the enclosing context's modifies clause
+github-issue-889.dfy(105,8): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(118,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(120,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(121,15): Error: this invariant could not be proved to be maintained by the loop
+github-issue-889.dfy(122,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(123,44): Error: an assignment to _new is only allowed to shrink the set
+github-issue-889.dfy(124,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(126,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(127,36): Error: this invariant could not be proved to be maintained by the loop
+github-issue-889.dfy(128,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(129,15): Error: this invariant could not be proved to be maintained by the loop
+github-issue-889.dfy(129,42): Error: call might add an object to _new that was allocated before the last yield
+github-issue-889.dfy(130,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(131,15): Error: this invariant could not be proved to be maintained by the loop
+github-issue-889.dfy(131,45): Error: call might add an object to _new that was allocated before the last yield
+github-issue-889.dfy(132,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(133,15): Error: this invariant could not be proved to be maintained by the loop
+github-issue-889.dfy(133,45): Error: call might add an object to _new that was allocated before the last yield
+github-issue-889.dfy(134,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(135,15): Error: this invariant could not be proved to be maintained by the loop
+github-issue-889.dfy(135,36): Error: modify statement might add an object to _new that was allocated before the last yield
+github-issue-889.dfy(136,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(137,36): Error: an assignment to _new is only allowed to shrink the set
+github-issue-889.dfy(138,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(139,36): Error: this invariant could not be proved to be maintained by the loop
+github-issue-889.dfy(140,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(142,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(145,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(174,6): Error: call might add an object to _new that was allocated before the last yield
+github-issue-889.dfy(175,2): Error: assertion might not hold
+github-issue-889.dfy(155,6): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-889.dfy(159,7): Related location: refining module
+
+Dafny program verifier finished with 16 verified, 48 errors
