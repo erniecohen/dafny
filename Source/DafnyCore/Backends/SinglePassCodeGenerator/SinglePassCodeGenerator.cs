@@ -941,7 +941,10 @@ namespace Microsoft.Dafny.Compilers {
       if (from != null && to != null) {
         from = DatatypeWrapperEraser.SimplifyType(Options, from);
         to = DatatypeWrapperEraser.SimplifyType(Options, to);
-        if (!IsTargetSupertype(to, from)) {
+        if (NeedsNativeInteger(from, to)) {
+          return EmitBigIntegerToNative(AsNativeType(to), wr);
+        }
+        if (!IsTargetSupertype(to, from) && !BothAreBigIntegers(from, to)) {
           // By the way, it is tempting to think that IsTargetSupertype(from, to)) would hold here, but that's not true.
           // For one, in a language with NeedsCastFromTypeParameter, "to" and "from" may contain uninstantiated formal type parameters.
           // Also, it is possible (subject to a check enforced by the verifier) to assign Datatype<X> to Datatype<Y>,
@@ -952,6 +955,33 @@ namespace Microsoft.Dafny.Compilers {
       }
       return wr;
     }
+
+    /// <summary>
+    /// Returns "true" if the values of "from" are represented as big integers and those of "to" as native integers.
+    /// A value of the former type is used where the latter is expected only if its type is nat although the context
+    /// expects a newtype, that is, for a multiplicity m[x]. The verifier has checked that the value fits.
+    /// </summary>
+    protected bool NeedsNativeInteger(Type/*?*/ from, Type/*?*/ to) {
+      return from != null && to != null && from.IsNumericBased(Type.NumericPersuasion.Int) &&
+             AsNativeType(from) == null && to.IsNumericBased(Type.NumericPersuasion.Int) && AsNativeType(to) != null;
+    }
+
+    private bool BothAreBigIntegers(Type from, Type to) {
+      return from.IsNumericBased(Type.NumericPersuasion.Int) && AsNativeType(from) == null &&
+             to.IsNumericBased(Type.NumericPersuasion.Int) && AsNativeType(to) == null;
+    }
+
+    /// <summary>
+    /// Emits the conversion of a big integer, to be written to the result, to the native type "nativeType".
+    /// </summary>
+    protected virtual ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      return wr;
+    }
+
+    /// <summary>
+    /// Whether the target gives |s| the type that the context expects, and not the type of a big integer.
+    /// </summary>
+    protected virtual bool CardinalityHasNativeType => false;
 
     protected virtual ConcreteSyntaxTree UnboxNewtypeValue(ConcreteSyntaxTree wr) {
       return wr;
@@ -3212,7 +3242,7 @@ namespace Microsoft.Dafny.Compilers {
           tailTerm = bin.E0;
         }
         var wRhs = EmitAssignment(VariableLvalue(accumulatorVar), enclosingFunction.ResultType, enclosingFunction.ResultType, wr, expr.Origin);
-        EmitExpr(rhs, false, wRhs, wStmts);
+        EmitExpr(WithIntegerRepresentation(rhs, enclosingFunction.ResultType), false, wRhs, wStmts);
         TrExprOpt(tailTerm, resultType, wr, wStmts, inLetExprBody, accumulatorVar, continuation);
 
       } else {
@@ -3256,7 +3286,7 @@ namespace Microsoft.Dafny.Compilers {
           Contract.Assert(accumulatorVar == null);
         }
 
-        continuation.Continuation(expr, resultType, inLetExprBody, wr);
+        continuation.Continuation(WithIntegerRepresentation(expr, resultType), resultType, inLetExprBody, wr);
       }
     }
 

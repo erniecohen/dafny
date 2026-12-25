@@ -782,7 +782,7 @@ namespace Dafny {
           var v = valueConverter(item.Value);
           d.Add(k, v);
         }
-        return new Map<UU, VV>(d, this.hasNullKey, (VV)(object)this.nullValue);
+        return new Map<UU, VV>(d, this.hasNullKey, this.hasNullKey ? valueConverter(this.nullValue) : default(VV));
       }
     }
     public int Count {

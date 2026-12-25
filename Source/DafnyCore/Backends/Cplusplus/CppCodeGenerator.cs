@@ -2521,6 +2521,8 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write("{0} == 0", varName);
     }
 
+    protected override bool CardinalityHasNativeType => true;
+
     protected override void EmitConversionExpr(Expression fromExpr, Type fromType, Type toType, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       // PopCount returns nat. Its proven <= 64 result may be explicitly
       // narrowed to native storage without constructing an unbounded integer.
