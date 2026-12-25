@@ -3650,6 +3650,8 @@ public class B3LoweringTests {
       "h := x; y := 0;\n" +
       string.Concat(Enumerable.Repeat("havoc b; if (b) { y := y + 1; h := h + 1; } else { y := y + 2; h := h + 2; }\n", branches)) +
       $"assert {condition}; }}";
+    // Without this, a program that kept its branches would hang the count of its paths, and B3, instead of failing.
+    Assert.DoesNotContain("\n  } ", Lowered(Program("y > 0"), joinThreshold: 0));
     Assert.Equal(1, PathsOf(Program("y > 0"), 0).Goals.Count);
     async Task Check(string condition, VerificationOutcome expected) =>
       Assert.Equal(expected, (await Verify(Program(condition), joinThreshold: 0)).Outcome);

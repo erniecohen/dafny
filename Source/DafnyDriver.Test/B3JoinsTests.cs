@@ -200,6 +200,7 @@ public class B3JoinsTests {
     { "three arms", "choose {; x := 0; } or {; x := 1; } or {; x := 2; }; check x != 2", true },
     { "a choice of facts", "choose {; assume x == 0; } or {; assume x == 1; }; check x != 2", false },
     { "a branch in a branch", "x := 0; if b {; if c {; x := 1; } else {; x := 2; }; y := x; } else {; y := 0; }; check y == 0 ==> !b", false },
+    { "the outer guard of an inner arm", "x := 0; if b {; if c {; x := 1; } else {; }; } else {; }; check x == 1 ==> b", false },
     { "the inner guard in the outer arm only", "if b {; if c {; assume x == 0; } else {; assume x == 1; }; } else {; }; check x != 2", true },
     { "an arbitrary value", "x := 0; if b {; reinit x; } else {; }; check x == 0", true },
     { "a jump past an assignment", "x := 0; L: {; if b {; exit L; } else {; }; x := 1; }; check b", true },

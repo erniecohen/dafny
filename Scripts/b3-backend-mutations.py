@@ -1178,7 +1178,7 @@ ISSUE806_MUTATIONS = [
    'List(node.Arms[0].Nodes, point);', JOINS),
   ('join-return-adds-an-edge', J, 'case Kind.Return:\n            return null;', 'case Kind.Return:\n            return point;', JOINS),
   ('join-single-edge-keeps-the-wrong-value', J, 'foreach (var name in joined) { Restore(name, only.Values[name]); }', '', JOINS),
-  ('join-single-edge-loses-its-path', J, 'return only.From;', 'return new Point(null);', JOINS),
+  ('join-single-edge-loses-its-path', J, 'return only.From;', 'return new Point(null, only.From.Sources);', JOINS),
   ('join-change-not-seen', J, 'if (Target(line) is { } target) {\n        Changed(target);', 'if (Target(line) is { } target) {', JOINS),
   ('join-live-variable-dead', J, 'lastMention[name] > line)', 'lastMention[name] > line + 1)', JOINS),
   ('join-return-path-dropped', J, 'point.Sources.OrderBy(source => source.Marker != null)',
