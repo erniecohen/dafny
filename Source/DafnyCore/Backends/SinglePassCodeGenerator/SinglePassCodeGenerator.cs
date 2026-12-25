@@ -1753,6 +1753,9 @@ namespace Microsoft.Dafny.Compilers {
           if (iter.Body == null) {
             Error(ErrorId.c_iterator_has_no_body, iter.Origin, wIter, "iterator {0} has no body", iter.FullName);
           } else {
+            if (!Options.Get(CommonOptionBag.LegacyIteratorBodyChecks)) {
+              v.Visit(iter.Body);
+            }
             TrStmtList(iter.Body.Body, wIter);
           }
         } else if (d is TraitDecl trait) {

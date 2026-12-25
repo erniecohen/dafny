@@ -926,8 +926,13 @@ namespace Microsoft.Dafny {
         firstPreType = s.Rhs.Expr.PreType;
       }
 
-      var enclosingMethod = (MethodOrConstructor)resolutionContext.CodeContext;
-      if (enclosingMethod.Outs.Count == 0 && s.KeywordToken == null) {
+      // null in, for example, an iterator, where only a :- statement with a keyword is allowed
+      var enclosingMethod = CodeContextWrapper.Unwrap(resolutionContext.CodeContext) as MethodOrConstructor;
+      if (enclosingMethod == null && s.KeywordToken == null) {
+        ReportError(s.Origin, AssignOrReturnStmt.FailureNeedsMethodMessage);
+        return;
+      }
+      if (enclosingMethod is { Outs.Count: 0 } && s.KeywordToken == null) {
         ReportError(s.Origin, $"A method containing a :- statement must have an out-parameter ({enclosingMethod.Name})");
         return;
       }
@@ -972,7 +977,7 @@ namespace Microsoft.Dafny {
 
       Expression lhsExtract = null;
       if (expectExtract) {
-        if (enclosingMethod.Outs.Count == 0 && s.KeywordToken == null) {
+        if (enclosingMethod is { Outs.Count: 0 } && s.KeywordToken == null) {
           ReportError(s.Rhs.Origin, $"Expected {enclosingMethod.Name} to have a Success/Failure output value");
           return;
         }
@@ -1054,7 +1059,7 @@ namespace Microsoft.Dafny {
         }
         s.ResolvedStatements.Add(ss);
       } else {
-        var enclosingOutParameter = ((MethodOrConstructor)resolutionContext.CodeContext).Outs[0];
+        var enclosingOutParameter = enclosingMethod!.Outs[0];
         var ident = new IdentifierExpr(s.Origin, enclosingOutParameter.Name) {
           // resolve it here to avoid capture into more closely declared local variables
           Var = enclosingOutParameter,

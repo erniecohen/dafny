@@ -2131,6 +2131,24 @@ the block used stale values. They are now havocked, which again only weakens.
 The hidden `--legacy-yield-frames` option restores all the old rules.
 `github-issue-865.dfy` has the controls, eight wrong proofs under the option, and a run.
 
+## Bodies of iterators (issues 875 and 886)
+
+`IteratorDecl.Children` left out the iterator's body, so every pass that walks the tree skipped it.
+`MatchFlattener` did, which crashed the verifier on a `match`. `Children` now includes the body.
+The specifications are still reached through the generated members, which share them, so nothing
+is visited twice. `PreResolveChildren` is unchanged. Passes that iterate over members still skip the
+body: the compiler's check for a loop or `forall` statement without a body, the redirection of calls
+for `--test-assumptions`, and the auditor now visit it explicitly. Issue 887 lists those that remain,
+which only lose precision or warnings.
+
+A program that is rejected as a result was accepted wrongly: one that compiles a loop or `forall`
+statement without a body in an iterator, or whose refining module inherits an iterator that passes
+a `bounded` callable to a method or function that has got a lower bound. The hidden
+`--legacy-iterator-body-checks` option restores the old rules for these and for `--test-assumptions`.
+`dafny audit` has no such option, since it only reports; a stored report can need an update.
+No verification condition is changed, and nothing new is assumed. `github-issue-875.dfy` has the
+controls.
+
 
 ## Substitution in the `reads` clause of a lambda (issue 861)
 
