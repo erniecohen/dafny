@@ -1978,3 +1978,26 @@ since that is what the verifier relies on. The verifier does not change. The hid
 defaults from its runtime library and is not changed. `git-issue-6789.dfy`,
 `git-issue-6789-cpp.dfy` and `git-issue-6710.dfy` are the upstream tests; `git-issue-812.dfy` adds the option and
 controls.
+
+## The state of a revealed assertion (issues 850 and 876)
+
+`reveal L` assumes the assertion that `L` names. The verifier translates that assertion
+a second time, with copies, made at the assertion, of the heap and of the variables in
+it. Three parts of the state were wrong:
+
+- Out-parameters were not copied. After `r := 0; assert L: r == 0; r := 1;`, `reveal L`
+  assumed `1 == 0`. Now every mutable variable is copied (850).
+- `old` denoted the copied heap, not the old state of the method, so
+  `c.f := 1; assert L: old(c.f) == 0; reveal L;` assumed `1 == 0`. The same went for
+  `fresh`, `unchanged` and calls of two-state functions, which use the old state (876).
+- `assigned(x)` depends on a Boolean that the verifier keeps for each variable and, before
+  `new;`, for each field. For a local variable the translation crashed, since the copy of
+  the variable had no such Boolean; for an out-parameter or a field, it used the current
+  value. The Booleans that the assertion mentions are now copied too.
+
+The assumed fact is now the one that the assertion proved; nothing new is assumed. The
+in-parameters of methods, functions and iterators, the state of iterators, `old@Q`, bound
+variables and the variables of patterns were already treated correctly, and fields cannot
+be read before `new;`. The hidden `--legacy-label-state` option restores the old rules,
+except that `assigned(x)` does not crash. `github-issue-850.dfy` has the programs and
+controls, and `github-issue-850-legacy.dfy` tests the option.

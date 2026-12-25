@@ -107,6 +107,7 @@ legacy-inherited-constructor-fields	miss	miss	miss	false | true
 legacy-inherited-name-capture	miss	miss	miss	false | true	
 legacy-inherited-termination-checks	miss	miss	miss	false | true	
 legacy-label-scope	miss	miss	miss	false | true	
+legacy-label-state	miss	miss	miss	false | true	
 legacy-lost-refined-labels	miss	miss	miss	false | true	
 legacy-member-invariant-dependence	miss	miss	miss	false | true	
 legacy-module-names	n/a	n/a	n/a	-	not an option of verify
