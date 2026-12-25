@@ -69,11 +69,12 @@ public static class OpaqueBlockVerifier {
 
     generator.PathAsideBlock(block.Origin, blockBuilder, builder);
 
-    generator.ApplyModifiesEffect(block, beforeBlockExpressionTranslator, etran, builder, block.Modifies, true, block.IsGhost);
+    generator.ApplyModifiesEffect(block, beforeBlockExpressionTranslator, etran, builder, block.Modifies, true, block.IsGhost, block);
     var havocTargets = assignedVariables.Select(v => new BoogieIdentifierExpr(v.Origin, v.UniqueName)).ToList();
     if (!legacyFrames) {
       havocTargets.AddRange(generator.AssignedFieldSurrogates(block));
     }
+    havocTargets.AddRange(generator.VariablesUpdatedByYield(block));
     builder.Add(new HavocCmd(Token.NoToken, havocTargets));
 
     foreach (var ensure in totalEnsures) {

@@ -131,6 +131,7 @@ legacy-unchecked-type-variance	miss	miss	miss	false | true
 legacy-unguarded-char	miss	miss	miss	false | true	
 legacy-unverified-refining-iterators	miss	miss	miss	false | true	
 legacy-unguarded-nullary-can-call	miss	miss	miss	false | true	
+legacy-yield-frames	miss	miss	miss	false | true	
 lemma-bindings	miss	miss	miss	false | true	
 length-limit	n/a	n/a	n/a	-	not an option of verify
 library	hit	miss	miss	{dir}/a.dfy | {dir}/b.dfy	resolution: library files are program inputs, whose content each module's resolution identity covers
