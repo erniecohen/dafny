@@ -1292,6 +1292,30 @@ hidden `--legacy-assumed-inhabitants` option restores the old translation for co
 migration.  The regression is `git-issues/github-issue-818.dfy`; the release note is
 `docs/dev/news/818.fix`.
 
+## Functions without parameters in their own checks ([issue 819](https://github.com/erniecohen/dafny/issues/819))
+
+`F#canCall(args)` says that the caller has established what is needed to use `F(args)`; the
+definition and the postcondition of `F` are available under it.  For a function value, it follows
+from the precondition: `F#requires(args) ==> F#canCall(args)`, a quantifier with the trigger
+`F#requires(args)`.  Only the axiom about the precondition of the function value `F` gives such a
+term.  For a function with no parameters (value, type, receiver or heap), there is nothing to
+quantify over, and the fact held everywhere.  In the checks of `F` itself, where the precondition is
+assumed, `F#canCall()` followed, so the postcondition was an assumption of its own proof, and
+`ensures false` verified.  Dependency pruning hid the fault unless the precondition contained a
+quantifier, whose trigger brings the axioms in.
+
+For these functions the fact is now an axiom of the function value, with the trigger
+`Requires0(.., $heap, F#Handle(..))`, as it is in effect for a function with parameters
+(`GuardsNullaryCanCall`).  Its kind is **weakens only**: the same implication, instantiated in fewer
+places.  The hidden `--legacy-unguarded-nullary-can-call` option restores the old translation for
+comparison and migration.  The regression is `git-issues/github-issue-819.dfy`; the release note is
+`docs/dev/news/819.fix`.
+
+One recorded result depended on the fault.  `git-issues/git-issue-744.dfy` shows that
+`--legacy-b3-axiom-selection` misses two of its errors, a wrong `BadResult(): L { [] }` among them.
+It misses them because of this fact, and now reports them; that run therefore also uses
+`--legacy-unguarded-nullary-can-call`, and its expected output is unchanged.
+
 ## Opt-in inherited trait axioms ([issue 89](https://github.com/erniecohen/dafny/issues/89))
 
 A bodiless trait lemma marked `{:axiom}` is already an assumption for every caller that holds a
