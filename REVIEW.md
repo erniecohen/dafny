@@ -1686,3 +1686,26 @@ cache entries. Existing JSON cache integers keep their field names and schema;
 obligation or solver command changes. Counts in the former range keep their
 numeric text. Synthetic controls exercise counts above the signed 32-bit limit
 without requiring expensive proofs.
+
+## The default value of a type without a `witness` clause (issue 812)
+
+For a subset type or newtype without a `witness` clause, the verifier checks that the
+zero of its ancestor type satisfies the constraint, but compiled code used the default
+value of the base type, which is the base type's witness if it has one. For
+`type S = x: int | x >= 0 witness 5` and `type T = s: S | s != 5`, a new `T` was 5. The
+C# backend also filled a new array of a newtype without a witness with the all-zero bit
+pattern, which is `'\0'` or `null` for a newtype based on `char` or a collection. The
+compilers now produce the value that the verifier checks. This is a port of upstream
+pull requests 6808 and 6809 (the C# arrays), by Fabio Madge, and of 6807, which 6808
+needs: the type that a value has at run time lost the type arguments of a generic newtype
+behind a synonym or subset type, so the generated Java named a type parameter that is not in
+scope. That correction applies whatever the option says.
+
+It differs where this line has more kinds of newtypes: a newtype that adds no
+constraint and inherits the default of its base type (`--extended-newtype-bases`), or
+whose header moved into its member invariants, still gets the default of its base type,
+since that is what the verifier relies on. The verifier does not change. The hidden
+`--legacy-default-values` option restores the old values. The Rust backend takes its
+defaults from its runtime library and is not changed. `git-issue-6789.dfy`,
+`git-issue-6789-cpp.dfy` and `git-issue-6710.dfy` are the upstream tests; `git-issue-812.dfy` adds the option and
+controls.

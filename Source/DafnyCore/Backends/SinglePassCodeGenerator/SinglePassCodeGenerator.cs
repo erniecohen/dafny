@@ -365,6 +365,38 @@ namespace Microsoft.Dafny.Compilers {
     /// </summary>
     protected abstract string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok, bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors);
 
+    /// <summary>
+    /// The initialization value of a newtype or subset type "udt" without a compiled witness. Without a witness clause, the
+    /// verifier checks that the zero of the ancestor type (Type.HasZero), rather than a base type's witness, is a value of
+    /// "udt". If the ancestor has no zero, "udt" doesn't verify, so it keeps its base type's value. So does a newtype
+    /// without a constraint of its own that the verifier gives the default of its base type. With a ghost witness or
+    /// witness *, "udt" doesn't support auto-initialization, so its value is never observed.
+    /// </summary>
+    protected string WitnessLessInitializationValue(UserDefinedType udt, ConcreteSyntaxTree wr, IOrigin tok, bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors) {
+      var newtype = udt.ResolvedClass as NewtypeDecl;
+      var type = newtype != null ? newtype.ConcreteBaseType(udt.TypeArgs)
+        : ((SubsetTypeDecl)udt.ResolvedClass).RhsWithArgument(udt.TypeArgs);
+      var legacy = Options.Get(CommonOptionBag.LegacyDefaultValues);
+      if (newtype is { NativeType: { } ownNativeType } && (legacy ||
+          newtype.HasDefaultOfBaseType && type.GetRuntimeType().AsNewtype?.NativeType != ownNativeType)) {
+        return NativeZero(ownNativeType);
+      }
+      if (!legacy && newtype is not { HasDefaultOfBaseType: true }) {
+        var runtimeType = udt.GetRuntimeType();
+        if (runtimeType.AsNewtype is { NativeType: { } nativeType }) {
+          return NativeZero(nativeType);
+        }
+        if (udt.HasZero) {
+          type = runtimeType;
+        }
+      }
+      return TypeInitializationValue(type, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+    }
+
+    protected virtual string NativeZero(NativeType nativeType) {
+      return "0";
+    }
+
     protected string TypeName_UDT(string fullCompileName, UserDefinedType udt, ConcreteSyntaxTree wr, IOrigin tok, bool omitTypeArguments = false) {
       Contract.Requires(fullCompileName != null);
       Contract.Requires(udt != null);
