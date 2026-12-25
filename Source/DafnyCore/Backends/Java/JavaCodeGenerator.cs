@@ -1273,7 +1273,7 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write($"{CastIfSmallNativeType(nt)}{intValue}{literalSuffix}");
     }
 
-    protected string GetNativeDefault(NativeType nt) {
+    protected override string NativeZero(NativeType nt) {
       switch (AsJavaNativeType(nt)) {
         case JavaNativeType.Byte: return "(byte) 0";
         case JavaNativeType.Short: return "(short) 0";
@@ -3294,10 +3294,8 @@ namespace Microsoft.Dafny.Compilers {
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})"
             : witness;
-        } else if (td.NativeType != null) {
-          return GetNativeDefault(td.NativeType);
         } else {
-          return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
@@ -3342,7 +3340,7 @@ namespace Microsoft.Dafny.Compilers {
             return "null";
           }
         } else {
-          return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is ClassLikeDecl or ArrowTypeDecl) {
         return $"({BoxedTypeName(xType, wr, udt.Origin)}) null";

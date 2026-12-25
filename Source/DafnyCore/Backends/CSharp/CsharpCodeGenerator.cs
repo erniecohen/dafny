@@ -1949,10 +1949,8 @@ namespace Microsoft.Dafny.Compilers {
           var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})" : witness;
-        } else if (td.NativeType != null) {
-          return "0";
         } else {
-          return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
@@ -1979,7 +1977,7 @@ namespace Microsoft.Dafny.Compilers {
             return $"default({TypeName(xType, wr, udt.Origin)})";
           }
         } else {
-          return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is ClassLikeDecl or ArrowTypeDecl) {
         return $"(({TypeName(xType, wr, udt.Origin)})null)";
@@ -2451,7 +2449,12 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Assert(cl != null);
       if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        return td.WitnessKind == SubsetTypeDecl.WKind.CompiledZero;
+        if (Options.Get(CommonOptionBag.LegacyDefaultValues)) {
+          return td.WitnessKind == SubsetTypeDecl.WKind.CompiledZero;
+        }
+        // Issue 812: the default value is not the all-zero bit pattern if the newtype is based on char or a collection
+        return td.WitnessKind == SubsetTypeDecl.WKind.CompiledZero && !td.HasDefaultOfBaseType &&
+               t.HasZero && HasSimpleZeroInitializer(t.NormalizeToAncestorType());
       } else if (cl is ClassLikeDecl { IsReferenceTypeDecl: true }) {
         return true; // null is a value of this type
       } else {
