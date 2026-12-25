@@ -529,7 +529,8 @@ public class B3WorkerTests {
   public async Task UnresponsiveSolverIsACompletedGoalTimeout() {
     var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-hang-check");
     var request = Request("P", "procedure P() { check true }") with { ReportProgress = true };
-    var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromSeconds(12));
+    // The production limit. It includes a cold start of the worker and the solver on a loaded machine.
+    var report = await WorkerClient.VerifyAsync(command, request, WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(1)));
     Assert.Equal(Outcome.Timeout, report.Outcomes["P"]);
   }
 
