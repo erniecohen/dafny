@@ -779,7 +779,9 @@ namespace Microsoft.Dafny {
         case StmtExpr stmtExpr: {
             var e = stmtExpr;
             int prevErrorCount = ErrorCount;
+            DominatingStatementLabels.PushProofMarker();
             ResolveStatement(e.S, resolutionContext);
+            AssertStmt.PushLabel(this, e.S);
             if (ErrorCount == prevErrorCount) {
               if (e.S is AssignStatement updateStmt && updateStmt.ResolvedStatements.Count == 1) {
                 var call = (CallStmt)updateStmt.ResolvedStatements[0];
@@ -789,6 +791,7 @@ namespace Microsoft.Dafny {
               }
             }
             ResolveExpression(e.E, resolutionContext);
+            DominatingStatementLabels.PopProofMarker();
             stmtExpr.PreType = e.E.PreType;
             break;
           }

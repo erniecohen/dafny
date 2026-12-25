@@ -120,6 +120,7 @@ dafny0/Iterators.dfy	4	35 verified, 30 errors	40,89,103,106,119,150,155,177,208,
 dafny0/JustWarnings.dfy	0	1 verified, 0 errors	
 dafny0/LabeledAsserts.dfy	4	11 verified, 26 errors	16,25,27,28,29,32,42,43,91,105,107,128,142,146,162,172,189,193,206,207,211,224,226,232,252,265
 dafny0/LabeledAssertsResolution.dfy	2		9,19,20,26,28,34,52,54,73,81,94,115,125,139,169,170,171,172,173,174,175,177,178,179,180,185,187,188,189,190,195,199,200,203,204,219,220,222,223,232,237,246,251,283,284,298,299,300,310,318,329,331,336,337,343,344,355,362,370,377,399,400,401,402
+dafny0/LabeledAssertsScope.dfy	2		14,15,16,27,39,57,58,59
 dafny0/LabelsOldAt.dfy	4	28 verified, 35 errors	34,56,78,110,112,116,118,140,142,164,166,175,177,195,197,207,236,244,246,266,267,268,274,275,276,281,286,291,358,367,376,385
 dafny0/LegacyConversions.dfy	4	10 verified, 24 errors	14,16,20,34,38,40,42,48,50,52,60,66,70,82,84,90,92,109,111
 dafny0/LetExpr.dfy	1		
@@ -1346,6 +1347,7 @@ git-issues/git-issue-621a.dfy	0	0 verified, 0 errors
 git-issues/git-issue-622$f.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-623.dfy	4	3 verified, 2 errors	92,95
 git-issues/git-issue-6250.dfy	2		3,6
+git-issues/git-issue-6268.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-6317a.dfy	2		9,10
 git-issues/git-issue-6317b.dfy	2		9,10
 git-issues/git-issue-6329.dfy	2		5
@@ -1364,6 +1366,8 @@ git-issues/git-issue-6534.dfy	4	2 verified, 1 error	63
 git-issues/git-issue-6535.dfy	4	1 verified, 1 error	11
 git-issues/git-issue-6536.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-6537.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-6538.dfy	2		5,6
+git-issues/git-issue-6608.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-659-resource-totals.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-659.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-659b.dfy	2		19,36
@@ -1577,6 +1581,9 @@ git-issues/github-issue-816.dfy	4	3 verified, 17 errors	30,38,45,51,58,65,73,82,
 git-issues/github-issue-818.dfy	4	20 verified, 31 errors	33,38,44,54,59,73,82,93,101,106,119,126,130,132,134,136,138,140,143,146,149,160,170,180,186,192,220,225,230,240
 git-issues/github-issue-819.dfy	4	5 verified, 9 errors	17,22,27,32,38,45,49,90,102
 git-issues/github-issue-820.dfy	2		11,14,17,18,19,20
+git-issues/github-issue-836.dfy	4	3 verified, 1 error	57
+git-issues/github-issue-841.dfy	2		15,26,34,47
+git-issues/github-issue-841-legacy.dfy	4	1 verified, 2 errors	36,39
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209
