@@ -113,6 +113,8 @@ cli	legacy-dropped-inherited-statements	--legacy-dropped-inherited-statements	Sy
 cli	legacy-lambda-reads-substitution	--legacy-lambda-reads-substitution	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-lost-refined-labels	--legacy-lost-refined-labels	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-label-scope	--legacy-label-scope	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-label-state	--legacy-label-state	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-old-in-new-heap	--legacy-old-in-new-heap	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-refined-local-types	--legacy-refined-local-types	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unverified-refining-iterators	--legacy-unverified-refining-iterators	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-recursive-module-invariants	--legacy-recursive-module-invariants	System.CommandLine.Option`1[System.Boolean]	input	per-module extension-analysis scope only; general dependence cache unchanged; parsed/resolved/rewritten/lowered before task lookup

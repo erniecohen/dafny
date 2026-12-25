@@ -1595,6 +1595,11 @@ git-issues/github-issue-859.dfy	4	4 verified, 7 errors	10,15,20,25,30,35,50
 git-issues/github-issue-860.dfy	4	3 verified, 2 errors	27,32
 git-issues/github-issue-861.dfy	4	5 verified, 4 errors	23,51,63,81
 git-issues/github-issue-871.dfy	4	11 verified, 6 errors	24,30,35,39,45,81
+git-issues/github-issue-850.dfy	4	17 verified, 23 errors	12,20,30,40,59,60,61,72,85,94,106,127,134,144,160,168,184,212,225,238,250,265,299
+git-issues/github-issue-850-legacy.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-877.dfy	4	24 verified, 26 errors	36,46,54,60,66,74,82,90,98,106,114,124,132,139,152,154,156,158,172,183,195,205,216,234,246,262
+git-issues/github-issue-877-frames.dfy	4	4 verified, 4 errors	18,30,39,56
+git-issues/github-issue-877-legacy.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

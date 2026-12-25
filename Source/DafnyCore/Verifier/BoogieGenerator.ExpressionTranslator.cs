@@ -144,14 +144,27 @@ namespace Microsoft.Dafny {
       }
 
       public ExpressionTranslator WithReadsFrame(string newReadsFrame, IFrameScope frameScope) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, frameScope, newReadsFrame, modifiesFrame, stripLits, selfCallAllowance);
+        return WithFrames(newReadsFrame, modifiesFrame, frameScope);
       }
       public ExpressionTranslator WithReadsFrame(string newReadsFrame) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, newReadsFrame, modifiesFrame, stripLits, selfCallAllowance);
+        return WithFrames(newReadsFrame, modifiesFrame, scope);
       }
 
       public ExpressionTranslator WithModifiesFrame(string newModifiesFrame) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, newModifiesFrame, stripLits, selfCallAllowance);
+        return WithFrames(readsFrame, newModifiesFrame, scope);
+      }
+
+      private ExpressionTranslator WithFrames(string newReadsFrame, string newModifiesFrame, IFrameScope newScope) {
+        ExpressionTranslator InHeap(Boogie.Expr heap) => new(BoogieGenerator, Predef, heap, This, applyLimited_CurrentFunction,
+          layerInterCluster, layerIntraCluster, newScope, newReadsFrame, newModifiesFrame, stripLits, selfCallAllowance);
+
+        var et = InHeap(HeapExpr);
+        if (oldEtran != null && KeepsOldState) {
+          var old = InHeap(oldEtran.HeapExpr);
+          old.oldEtran = old;
+          et.oldEtran = old;
+        }
+        return et;
       }
 
       // The options CanCallAssumption uses when its caller passes none. While translating a function's own
@@ -214,6 +227,19 @@ namespace Microsoft.Dafny {
         var et = new ExpressionTranslator(this, HeapExpr);
         et.oldEtran = old;
         return et;
+      }
+
+      private bool KeepsOldState => !options.Get(CommonOptionBag.LegacyOldInNewHeap);
+
+      /// <summary>
+      /// Returns a translator like this one for the state "heap", in which "old" still denotes the state that it
+      /// denotes here. Without the latter, it would denote old(heap), which is "heap" itself if that is a local or
+      /// bound variable (https://github.com/erniecohen/dafny/issues/877).
+      /// </summary>
+      public ExpressionTranslator InHeap(Boogie.Expr heap) {
+        Contract.Requires(heap != null);
+        var et = new ExpressionTranslator(this, heap);
+        return KeepsOldState && _the_heap_expr != null ? et.WithOld(Old) : et;
       }
 
       public ExpressionTranslator WithHeapVariable(string heapVariableName) {

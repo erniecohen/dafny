@@ -524,6 +524,10 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that drops the label of an inherited statement that a statement skeleton refines, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyLabelScope = new("--legacy-label-scope", () => false,
     "Use the legacy, unsound rule that lets a label be used where its statement need not have been reached, such as after the body of a forall statement or a by block, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyLabelState = new("--legacy-label-state", () => false,
+    "Use the legacy, unsound rule that when 'reveal' names an assertion, an out-parameter in the assertion denotes its current value, and 'old' the state of the assertion, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
+    "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
     "Use the legacy, unsound rule that lets a refining method change the type of an inherited local variable, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
@@ -1242,6 +1246,8 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyDroppedInheritedStatements, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyLostRefinedLabels, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyLabelScope, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLabelState, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyOldInNewHeap, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);

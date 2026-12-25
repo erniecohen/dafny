@@ -860,6 +860,8 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyDroppedInheritedStatements,
     CommonOptionBag.LegacyLostRefinedLabels,
     CommonOptionBag.LegacyLabelScope,
+    CommonOptionBag.LegacyLabelState,
+    CommonOptionBag.LegacyOldInNewHeap,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyUnverifiedRefiningIterators,
     CommonOptionBag.UncheckedInvariantExtension,
