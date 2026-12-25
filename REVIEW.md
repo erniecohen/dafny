@@ -2064,3 +2064,14 @@ opaque block did not include them, so a field kept its value from before the blo
 fields that the block assigns are now havocked. No part of the change assumes a new fact.
 The hidden `--legacy-opaque-block-frames` option restores all the old rules.
 `github-issue-849.dfy` has the controls and, under the option, two wrong proofs.
+
+## Scope of labels (issue 841)
+
+`reveal L` assumes the labelled assertion `L`. It was accepted in places that control can reach
+without having proved `L`: after a `forall` statement whose body declares it, after a `break` that
+skips it, and, with `--type-system-refresh`, after an expression that declares it, even in another
+declaration. This proved `false`. The label is now out of scope there, and after a `by` block that
+declares it. The change only rejects programs; it adds no assumption and changes no verification
+condition of a program that is still accepted. The hidden `--legacy-label-scope` option restores
+the old scopes. This is a port of upstream pull request 6291, by Fabio Madge, with the legacy option
+added.
