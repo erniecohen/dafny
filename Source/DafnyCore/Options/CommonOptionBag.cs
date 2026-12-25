@@ -509,6 +509,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
 
   public static readonly Option<bool> LegacyCalcWellformedness = new("--legacy-calc-wellformedness", () => false,
     "Use the legacy, unsound rule that does not check that every line of a calc statement that concludes with '<==' is well-formed, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyDefiniteAssignmentAfterNew = new("--legacy-definite-assignment-after-new", () => false,
+    "Use the legacy, unsound rule that lets a constructor read a local variable declared before 'new;' after it without assigning the variable, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyUnguardedChar = new("--legacy-unguarded-char", () => false,
     "Use the legacy, inconsistent unguarded character axioms for migration and comparison only.") { IsHidden = true };
@@ -1157,6 +1159,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacySkeletonModifyingCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedConstructorFields, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyCalcWellformedness, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyDefiniteAssignmentAfterNew, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyFunctionStoreLocations, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyEarlyYieldParameterCheck, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyReplacementCycles, OptionScope.Cli);

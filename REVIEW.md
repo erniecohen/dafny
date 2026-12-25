@@ -1702,3 +1702,15 @@ pull request 6785, by Fabio Madge.
 The change asserts no new fact. The hidden `--legacy-calc-wellformedness` option
 restores the old order. `git-issue-6784.dfy` is the upstream test; `git-issue-808.dfy`
 adds the option, the legacy resolver, and controls.
+
+## Definite assignment after `new;` (issue 809)
+
+At `new;` a constructor's fields must have been assigned, and their
+definite-assignment trackers end there. The verifier restored the set of trackers
+from before the fields were added, which also dropped the trackers of the locals
+declared in the first part of the body; a later read of such a local was then not
+checked. Only the fields' trackers are removed now. This is a port of upstream pull
+request 6773, by Fabio Madge. It only adds proof obligations. The hidden
+`--legacy-definite-assignment-after-new` option restores the old rule.
+`git-issue-809.dfy` rejects the reads of unassigned locals; its positive input has
+locals that are assigned before or after `new;`, or never read.

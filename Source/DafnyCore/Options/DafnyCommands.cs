@@ -164,6 +164,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacySkeletonModifyingCalls,
     CommonOptionBag.LegacyInheritedConstructorFields,
     CommonOptionBag.LegacyCalcWellformedness,
+    CommonOptionBag.LegacyDefiniteAssignmentAfterNew,
     CommonOptionBag.LegacyFunctionStoreLocations,
     CommonOptionBag.LegacyEarlyYieldParameterCheck,
     CommonOptionBag.LegacyReplacementCycles,

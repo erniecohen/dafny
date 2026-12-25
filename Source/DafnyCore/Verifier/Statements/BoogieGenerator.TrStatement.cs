@@ -327,7 +327,11 @@ public partial class BoogieGenerator {
               currentModule.Origin, "refining module");
           }
           fields.ForEach(f => CheckDefiniteAssignmentSurrogate(newTok, f, true, builder));
-          DefiniteAssignmentTrackers = beforeTrackers;
+          // Only the fields' trackers end here: a local declared before "new;" is still in scope after it
+          // (https://github.com/erniecohen/dafny/issues/809).
+          DefiniteAssignmentTrackers = options.Get(CommonOptionBag.LegacyDefiniteAssignmentAfterNew)
+            ? beforeTrackers
+            : DefiniteAssignmentTrackers.RemoveRange(fields.ConvertAll(SurrogateName));
           var th = new ThisExpr(cl);
           var bplThis = (Bpl.IdentifierExpr)etran.TrExpr(th);
           SelectAllocateObject(tok, bplThis, th.Type, false, builder, etran);
