@@ -1370,6 +1370,7 @@ git-issues/git-issue-664.dfy	4	0 verified, 4 errors	13,15,17,19
 git-issues/git-issue-666.dfy	2		67
 git-issues/git-issue-668.dfy	2		15,22,28
 git-issues/git-issue-6710.dfy	0	5 verified, 0 errors	
+git-issues/git-issue-6711.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-674.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-6784.dfy	4	1 verified, 4 errors	13,17,22,27
 git-issues/git-issue-6783.dfy	4	3 verified, 8 errors	9,13,16,17,21,25,26,33
@@ -1420,6 +1421,7 @@ git-issues/git-issue-817b.dfy	4	4 verified, 1 error	25
 git-issues/git-issue-817c.dfy	4	5 verified, 8 errors	22,29,45,51,67,75,83,91
 git-issues/git-issue-817d.dfy	2		17,18,19,20
 git-issues/git-issue-833.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-842-newtypes.dfy	0	12 verified, 0 errors	
 git-issues/git-issue-845-comments.dfy	2		11
 git-issues/git-issue-845-comments2.dfy	2		9
 git-issues/git-issue-847.dfy	2		48
