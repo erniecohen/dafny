@@ -39,7 +39,7 @@ namespace Microsoft.Dafny {
         var fvs = new HashSet<IVariable>();
         var usesHeap = false;
         FreeVariablesUtil.ComputeFreeVariables(reporter.Options, oldExpr.Expr, fvs, ref usesHeap, true);
-        if (!usesHeap) {
+        if (!usesHeap && !FreeVariablesUtil.RangesOverPreviouslyAllocatedValues(reporter.Options, oldExpr.Expr)) {
           oldExpr.Useless = true;
           reporter.Warning(MessageSource.Rewriter, ErrorId.rw_old_argument_not_on_heap.ToString(), oldExpr.Origin,
             $"Argument to 'old' does not dereference the mutable heap, so this use of 'old' has no effect");

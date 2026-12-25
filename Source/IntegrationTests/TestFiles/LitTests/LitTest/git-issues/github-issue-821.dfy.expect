@@ -1,0 +1,58 @@
+github-issue-821.dfy(56,30): Warning: the ... refinement feature in statements is deprecated
+github-issue-821.dfy(24,20): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(21,14): Related location: this is the postcondition that could not be proved
+github-issue-821.dfy(41,6): Error: possible violation of yield-ensures condition
+github-issue-821.dfy(36,22): Related location: this is the yield ensures that could not be proved
+github-issue-821.dfy(55,25): Error: assertion might not hold
+github-issue-821.dfy(56,32): Error: assertion might not hold
+github-issue-821.dfy(51,45): Error: possible violation of yield-ensures condition
+github-issue-821.dfy(58,22): Related location: this is the yield ensures that could not be proved
+github-issue-821.dfy(52,43): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(60,19): Related location: this is the postcondition that could not be proved
+github-issue-821.dfy(73,20): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(67,27): Related location: this is the postcondition that could not be proved
+github-issue-821.dfy(79,31): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(79,25): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 20 verified, 8 errors
+github-issue-821.dfy(56,30): Warning: the ... refinement feature in statements is deprecated
+github-issue-821.dfy(24,20): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(21,14): Related location: this is the postcondition that could not be proved
+github-issue-821.dfy(41,6): Error: possible violation of yield-ensures condition
+github-issue-821.dfy(36,22): Related location
+github-issue-821.dfy(55,25): Error: assertion might not hold
+github-issue-821.dfy(56,32): Error: assertion might not hold
+github-issue-821.dfy(51,45): Error: possible violation of yield-ensures condition
+github-issue-821.dfy(58,22): Related location
+github-issue-821.dfy(52,43): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(60,19): Related location: this is the postcondition that could not be proved
+github-issue-821.dfy(73,20): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(67,27): Related location: this is the postcondition that could not be proved
+github-issue-821.dfy(79,31): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(79,25): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 20 verified, 8 errors
+github-issue-821.dfy(56,30): Warning: the ... refinement feature in statements is deprecated
+github-issue-821.dfy(24,13): Error: this is the postcondition that could not be proved
+github-issue-821.dfy(21,14): Related location
+github-issue-821.dfy(41,6): Error: possible violation of yield-ensures condition
+github-issue-821.dfy(36,22): Related location: this is the yield ensures that could not be proved
+github-issue-821.dfy(55,25): Error: assertion might not hold
+github-issue-821.dfy(56,32): Error: assertion might not hold
+github-issue-821.dfy(51,45): Error: possible violation of yield-ensures condition
+github-issue-821.dfy(58,22): Related location: this is the yield ensures that could not be proved
+github-issue-821.dfy(59,13): Error: this is the postcondition that could not be proved
+github-issue-821.dfy(60,19): Related location
+github-issue-821.dfy(73,13): Error: this is the postcondition that could not be proved
+github-issue-821.dfy(67,27): Related location
+github-issue-821.dfy(79,11): Error: this is the postcondition that could not be proved
+github-issue-821.dfy(79,25): Related location
+
+Dafny program verifier finished with 20 verified, 8 errors
+
+Dafny program verifier finished with 15 verified, 0 errors
+github-issue-821.dfy(56,30): Warning: the ... refinement feature in statements is deprecated
+github-issue-821.dfy(79,31): Error: a postcondition could not be proved on this return path
+github-issue-821.dfy(79,25): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 12 verified, 1 error

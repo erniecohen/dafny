@@ -1923,6 +1923,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override string NativeZero(NativeType nativeType) {
+      // A bare zero becomes an int when boxed into interface{} for arrays or tuples.
+      return GetNativeTypeName(nativeType) + "(0)";
+    }
+
     protected override string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok, bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors) {
       // When returning nil, explicitly cast the nil so that type assertions work
       string nil() {
@@ -1977,10 +1982,8 @@ namespace Microsoft.Dafny.Compilers {
           var arguments = Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok)) : "";
           return TypeName_Companion(cl, wr, tok) + $".Witness({arguments})";
-        } else if (td.NativeType != null) {
-          return GetNativeTypeName(td.NativeType) + "(0)";
         } else {
-          return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
@@ -2002,7 +2005,7 @@ namespace Microsoft.Dafny.Compilers {
             return nil();
           }
         } else {
-          return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is ClassLikeDecl or ArrowTypeDecl) {
         return nil();

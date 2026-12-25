@@ -589,6 +589,7 @@ namespace Microsoft.Dafny {
           }
         case LetExpr letExpr: {
             var e = letExpr;
+            e.InOld = resolutionContext.InOld;
             if (e.Exact) {
               foreach (var bv in e.BoundVars) {
                 int prevErrorCount = ErrorCount;

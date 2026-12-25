@@ -1349,6 +1349,7 @@ git-issues/git-issue-6317a.dfy	2		9,10
 git-issues/git-issue-6317b.dfy	2		9,10
 git-issues/git-issue-6329.dfy	2		5
 git-issues/git-issue-6366.dfy	4	4 verified, 2 errors	26
+git-issues/git-issue-6405.dfy	4	4 verified, 11 errors	11,15,24,29,34,40,47,53,56,65,97
 git-issues/git-issue-643.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-643a.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-645-rprint-no-ghost.dfy	0	0 verified, 0 errors
@@ -1368,7 +1369,13 @@ git-issues/git-issue-663.dfy	1
 git-issues/git-issue-664.dfy	4	0 verified, 4 errors	13,15,17,19
 git-issues/git-issue-666.dfy	2		67
 git-issues/git-issue-668.dfy	2		15,22,28
+git-issues/git-issue-6710.dfy	0	5 verified, 0 errors	
 git-issues/git-issue-674.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-6784.dfy	4	1 verified, 4 errors	13,17,22,27
+git-issues/git-issue-6783.dfy	4	3 verified, 8 errors	9,13,16,17,21,25,26,33
+git-issues/git-issue-6812.dfy	4	5 verified, 9 errors	5,8,13,19,26,38,41,44,76
+git-issues/git-issue-6789-cpp.dfy	0	4 verified, 0 errors	
+git-issues/git-issue-6789.dfy	0	14 verified, 0 errors	
 git-issues/git-issue-684.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-686.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-686a.dfy	2		10,19
@@ -1401,6 +1408,11 @@ git-issues/git-issue-755-b3-worker-deadline.dfy	0	1 verified, 0 errors
 git-issues/git-issue-757.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-779.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-784.dfy	0	4 verified, 0 errors	
+git-issues/git-issue-808.dfy	4	0 verified, 9 errors	21,26,30,34,40,47,52
+git-issues/git-issue-809.dfy	4	1 verified, 5 errors	32,39,47,53,58
+git-issues/git-issue-810.dfy	4	2 verified, 8 errors	24,30,35,43,53,59,64,72
+git-issues/git-issue-811.dfy	4	0 verified, 6 errors	16,20,24,27,31,36
+git-issues/git-issue-812.dfy	0	8 verified, 0 errors	
 git-issues/git-issue-816.dfy	4	1 verified, 3 errors	7,20,26
 git-issues/git-issue-817.dfy	0	7 verified, 0 errors	
 git-issues/git-issue-817a.dfy	0	5 verified, 0 errors	
@@ -1544,6 +1556,16 @@ git-issues/github-issue-5814.dfy	0	3 verified, 0 errors
 git-issues/github-issue-618-positive.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-618.dfy	4		
 git-issues/github-issue-709-reach.dfy	4	17 verified, 1 error	65
+git-issues/github-issue-822.dfy	4	1 verified, 5 errors	25,34,43,52,61
+git-issues/github-issue-823.dfy	2		50,54,58,63,79
+git-issues/github-issue-824.dfy	2		56,59,62,65,68,71
+git-issues/github-issue-821.dfy	4	20 verified, 8 errors	24,41,51,52,55,56,73,79
+git-issues/github-issue-826.dfy	4	8 verified, 8 errors	15,28,32,36,40,46,51,55
+git-issues/github-issue-813.dfy	4	24 verified, 12 errors	33,42,58,71,84,99,113,122,137,151,164,175
+git-issues/github-issue-816.dfy	4	3 verified, 17 errors	30,38,45,51,58,65,73,82,89,99,108,115,122,131,139,146,154
+git-issues/github-issue-818.dfy	4	20 verified, 31 errors	33,38,44,54,59,73,82,93,101,106,119,126,130,132,134,136,138,140,143,146,149,160,170,180,186,192,220,225,230,240
+git-issues/github-issue-819.dfy	4	5 verified, 9 errors	17,22,27,32,38,45,49,90,102
+git-issues/github-issue-820.dfy	2		11,14,17,18,19,20
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

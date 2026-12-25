@@ -37,8 +37,7 @@ public partial class BoogieGenerator {
       }
       var tok = GetToken(comprehension);
       var variables = new List<Variable>();
-      var freeOfAlloc = BoundedPool.HasBounds(comprehension.Bounds,
-        BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+      var freeOfAlloc = FreeOfAlloc(comprehension.BoundVars, comprehension.Bounds);
       var domain = TrBoundVariables(comprehension.BoundVars, variables, false, freeOfAlloc);
       var range = comprehension.Range == null ? Expr.True : TrExpr(comprehension.Range);
       var attributes = TrAttributes(comprehension.Attributes, "trigger");
@@ -609,8 +608,7 @@ public partial class BoogieGenerator {
           // CorrectType(elmt) && R[xs := elmt]
           // Use the characteristic map's allocation policy so direct membership
           // agrees with membership in a materialized value of this comprehension.
-          var freeOfAlloc = BoundedPool.HasBounds(compr.Bounds,
-            BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+          var freeOfAlloc = FreeOfAlloc(compr.BoundVars, compr.Bounds);
           var useAlloc = freeOfAlloc == null || freeOfAlloc[0] ? NOALLOC : ISALLOC;
           Expr typeAntecedent = BoogieGenerator.GetWhereClause(GetToken(compr), elmt,
             compr.BoundVars[0].Type, this, useAlloc) ?? Expr.True;
@@ -618,7 +616,7 @@ public partial class BoogieGenerator {
           return BplAnd(typeAntecedent, TrExpr(range));
         } else {
           // exists xs :: CorrectType(xs) && R && elmt==T[xs]
-          List<bool> freeOfAlloc = BoundedPool.HasBounds(compr.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+          List<bool> freeOfAlloc = FreeOfAlloc(compr.BoundVars, compr.Bounds);
           var bvars = new List<Variable>();
           Expr typeAntecedent = TrBoundVariables(compr.BoundVars, bvars, false, freeOfAlloc) ?? Expr.True;
           var eq = Expr.Eq(elmtBox, BoxIfNecessary(GetToken(compr), extractObjectFromMemoryLocation != null ? extractObjectFromMemoryLocation(TrExpr(compr.Term)) : TrExpr(compr.Term), compr.Term.Type));

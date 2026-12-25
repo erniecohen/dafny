@@ -721,6 +721,12 @@ the clearest means is to declare a ghost variable, initializing it to the
 expression in question.
 If the argument of `old` is a local variable or out-parameter. Dafny issues a warning.
 
+Inside `old`, the bound variables of quantifiers and of set and map comprehensions, and
+the witnesses of assign-such-that expressions, range over the objects that are allocated
+in the old state.
+For example, if the set `s` contains an object that was allocated after entry to the method,
+then `old(set o | o in s)` does not contain that object.
+
 [^Old]: The semantics of `old` in Dafny differs from similar constructs in other specification languages like ACSL or JML.
 
 The argument of an `old` expression may not contain nested `old`,

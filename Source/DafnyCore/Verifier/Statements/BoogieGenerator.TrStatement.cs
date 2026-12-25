@@ -158,7 +158,9 @@ public partial class BoogieGenerator {
               } else if (split.IsChecked) {
                 var yieldToken = new NestedOrigin(s.Origin, split.Tok, "this is the yield ensures that could not be proved");
                 var desc = new YieldEnsures(fieldSub.Substitute(p.E));
-                builder.Add(AssertAndForget(builder.Context, yieldToken, split.E, desc, yieldStmt.Origin, null));
+                // Issue 821: a clause that this module adds has not been proved at an inherited yield statement.
+                var refinesToken = options.Get(CommonOptionBag.LegacyUnverifiedRefiningIterators) ? yieldStmt.Origin : split.Tok;
+                builder.Add(AssertAndForget(builder.Context, yieldToken, split.E, desc, refinesToken, null));
               }
             }
 
@@ -327,7 +329,11 @@ public partial class BoogieGenerator {
               currentModule.Origin, "refining module");
           }
           fields.ForEach(f => CheckDefiniteAssignmentSurrogate(newTok, f, true, builder));
-          DefiniteAssignmentTrackers = beforeTrackers;
+          // Only the fields' trackers end here: a local declared before "new;" is still in scope after it
+          // (https://github.com/erniecohen/dafny/issues/809).
+          DefiniteAssignmentTrackers = options.Get(CommonOptionBag.LegacyDefiniteAssignmentAfterNew)
+            ? beforeTrackers
+            : DefiniteAssignmentTrackers.RemoveRange(fields.ConvertAll(SurrogateName));
           var th = new ThisExpr(cl);
           var bplThis = (Bpl.IdentifierExpr)etran.TrExpr(th);
           SelectAllocateObject(tok, bplThis, th.Type, false, builder, etran);
@@ -451,6 +457,9 @@ public partial class BoogieGenerator {
           break;
         }
       case VarDeclPattern varDeclPattern: {
+          // That a variable has a value of its type is assumed here, before the right-hand side is checked, only if the
+          // type is known to have values.
+          var typeAssumptionsAfterChecks = new List<Bpl.Cmd>();
           foreach (var dafnyLocal in varDeclPattern.LocalVars) {
             var boogieLocal = locals.GetOrAdd(new Bpl.LocalVariable(dafnyLocal.Origin,
               new Bpl.TypedIdent(dafnyLocal.Origin, dafnyLocal.AssignUniqueName(CurrentDeclaration.IdGenerator),
@@ -460,7 +469,12 @@ public partial class BoogieGenerator {
             var wh = GetWhereClause(dafnyLocal.Origin, variableReference, dafnyLocal.Type, etran,
               IsAllocContext.Var(varDeclPattern.IsGhost, dafnyLocal));
             if (wh != null) {
-              builder.Add(TrAssumeCmd(dafnyLocal.Origin, wh));
+              var assumption = TrAssumeCmd(dafnyLocal.Origin, wh);
+              if (MayHaveNoValue(dafnyLocal.Type)) {
+                typeAssumptionsAfterChecks.Add(assumption);
+              } else {
+                builder.Add(assumption);
+              }
             }
           }
 
@@ -488,6 +502,7 @@ public partial class BoogieGenerator {
           CheckCasePatternShape(pat, rhs, boogieTupleReference, rhs.Origin, pat.Expr.Type, builder, etran);
           builder.Add(TrAssumeCmdWithDependenciesAndExtend(etran, varDeclPattern.Origin, pat.Expr,
             e => Expr.Eq(e, boogieTupleReference), "variable declaration"));
+          typeAssumptionsAfterChecks.ForEach(assumption => builder.Add(assumption));
           break;
         }
       case TryRecoverStatement haltRecoveryStatement:
@@ -628,6 +643,13 @@ public partial class BoogieGenerator {
       }
       assume CanCallAssumptions for line<0> and line<n>;
       assume line<0> op line<n>;
+    The checks start at line<start>, the line below the last <== step (line0 if there is none), so that each <== step
+    can assume the line below it: the first branch asserts wf(line<start>), the one for a step i < start assumes
+    wf(line<i+1>) and asserts wf(line<i>), and the others are as above. So every line is checked once, assuming only
+    lines checked closer to line<start>, which makes the order sound.
+    The hidden --legacy-calc-wellformedness restores the old order (https://github.com/erniecohen/dafny/issues/808):
+    every step assumes wf of its left operand and asserts wf of its right one, and the first branch asserts wf of the
+    left operand of the result.
       */
     Contract.Assert(stmt.Steps.Count == stmt.Hints.Count); // established by the resolver
     AddComment(builder, stmt, "calc statement");
@@ -639,13 +661,19 @@ public partial class BoogieGenerator {
       BoogieStmtListBuilder b;
       // if the dangling hint is empty, do not generate anything for the dummy step
       var stepCount = stmt.Hints.Last().Body.Count == 0 ? stmt.Steps.Count - 1 : stmt.Steps.Count;
+      static bool IsExplies(Expression step) => step is BinaryExpr { Op: BinaryExpr.Opcode.Exp };
+      var legacyOrder = options.Get(CommonOptionBag.LegacyCalcWellformedness);
+      var start = legacyOrder ? 0 : 1 + stmt.Steps.SkipLast(1).ToList().FindLastIndex(IsExplies);
       // check steps:
       for (int i = stepCount; 0 <= --i;) {
         b = new BoogieStmtListBuilder(this, options, builder.Context);
-        // assume wf[line<i>]:
-        AddComment(b, stmt, "assume wf[lhs]");
+        // A <== step already has its lower line on the left, so only the other steps above line<start> swap sides.
+        var swap = i < start && !IsExplies(stmt.Steps[i]);
+        var assumedLine = swap ? CalcStmt.Rhs(stmt.Steps[i]) : CalcStmt.Lhs(stmt.Steps[i]);
+        var checkedLine = swap ? CalcStmt.Lhs(stmt.Steps[i]) : CalcStmt.Rhs(stmt.Steps[i]);
+        AddComment(b, stmt, swap ? "assume wf[rhs]" : "assume wf[lhs]");
         CurrentIdGenerator.Push();
-        TrStmt_CheckWellformed(CalcStmt.Lhs(stmt.Steps[i]), b.WithContext(b.Context with {
+        TrStmt_CheckWellformed(assumedLine, b.WithContext(b.Context with {
           AssertMode = AssertMode.Assume
         }), locals, etran, false);
         if (stmt.Steps[i] is BinaryExpr && (((BinaryExpr)stmt.Steps[i]).ResolvedOp == BinaryExpr.ResolvedOpcode.Imp)) {
@@ -660,7 +688,7 @@ public partial class BoogieGenerator {
         if (i < stmt.Steps.Count - 1) {
           // non-dummy step
           // check well formedness of the goal line:
-          AddComment(b, stmt, "assert wf[rhs]");
+          AddComment(b, stmt, swap ? "assert wf[lhs]" : "assert wf[rhs]");
           if (stmt.Steps[i] is TernaryExpr) {
             // check the prefix-equality limit
             var index = ((TernaryExpr)stmt.Steps[i]).E0;
@@ -670,7 +698,7 @@ public partial class BoogieGenerator {
               b.Add(AssertAndForget(b.Context, index.Origin, Bpl.Expr.Le(Bpl.Expr.Literal(0), etran.TrExpr(index)), desc));
             }
           }
-          TrStmt_CheckWellformed(CalcStmt.Rhs(stmt.Steps[i]), b, locals, etran, false);
+          TrStmt_CheckWellformed(checkedLine, b, locals, etran, false);
           var lowering = options.Get(CommonOptionBag.ConsistentObligationChecks)
             ? LowerProposition(b.Context, stmt.Steps[i], etran) : null;
           List<SplitExprInfo> ss;
@@ -697,11 +725,11 @@ public partial class BoogieGenerator {
         ifCmd = new Bpl.IfCmd(stmt.Origin, null, b.Collect(stmt.Origin), ifCmd, null);
         CurrentIdGenerator.Pop();
       }
-      // check well formedness of the first line:
+      // check well formedness of line<start>:
       b = new BoogieStmtListBuilder(this, options, builder.Context);
       AddComment(b, stmt, "assert wf[initial]");
       Contract.Assert(stmt.Result != null); // established by the resolver
-      TrStmt_CheckWellformed(CalcStmt.Lhs(stmt.Result), b, locals, etran, false);
+      TrStmt_CheckWellformed(CalcStmt.Lhs(legacyOrder ? stmt.Result : stmt.Steps[start]), b, locals, etran, false);
       b.Add(TrAssumeCmd(stmt.Origin, Bpl.Expr.False));
       ifCmd = new Bpl.IfCmd(stmt.Origin, null, b.Collect(stmt.Origin), ifCmd, null);
       builder.Add(ifCmd);
@@ -895,13 +923,19 @@ public partial class BoogieGenerator {
     Contract.Requires(builderOutsideIfConstruct != null);
     Contract.Requires(locals != null);
     Contract.Requires(etran != null);
-    // declare and havoc the bound variables of 'exists' as local variables
+    // Declare and havoc the bound variables of 'exists' as local variables.  A "where" clause holds outside the branch
+    // that the guard selects, so it is used only for a type known to have values.  For any other type, that the variable
+    // has a value is assumed in the branch.
     var iesForHavoc = new List<Bpl.IdentifierExpr>();
     foreach (var bv in exists.BoundVars) {
       Bpl.Type varType = TrType(bv.Type);
       Bpl.Expr wh = GetWhereClause(bv.Origin,
         new Bpl.IdentifierExpr(bv.Origin, bv.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
         bv.Type, etran, IsAllocContext.Var(isGhost, bv));
+      if (wh != null && MayHaveNoValue(bv.Type)) {
+        builder.Add(TrAssumeCmd(bv.Origin, wh));
+        wh = null;
+      }
       Bpl.Variable local = locals.GetOrAdd(new Bpl.LocalVariable(bv.Origin, new Bpl.TypedIdent(bv.Origin, bv.AssignUniqueName(CurrentDeclaration.IdGenerator), varType, wh)));
       iesForHavoc.Add(new Bpl.IdentifierExpr(local.tok, local));
     }
