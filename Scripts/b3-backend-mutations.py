@@ -1120,7 +1120,7 @@ DEAD_PATHS, DEAD_GOALS = 'CodeAfterTheCheckAddsNoPaths', 'LeavingOutDeadCodeKeep
 CONSTANT_ARM, ONLY_EXCLUDED = 'AnArmExcludedByAConstantAddsNoGoals', 'ACheckThatNoPathReachesKeepsItsGoals'
 LOOP_ARM = 'ALoopArmExcludedByAConstantAddsNoGoals'
 ISSUE793_MUTATIONS = [
-  ('dead-code-kept', L, 'in B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms))', 'in emitter.Body)', DEAD_PATHS),
+  ('dead-code-kept', L, '= B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms);', '= emitter.Body;', DEAD_PATHS),
   ('dead-code-runs-on', X, 'if (block.After) { output.Add(', 'if (false) { output.Add(', DEAD_GOALS),
   ('dead-code-after-a-jump-kept', X, 'output.RemoveRange(block.List, output.Count - block.List);', '', DEAD_CODE),
   ('dead-code-statement-dropped', X, '} else if (live) {', '} else if (live && blocks.Count == 1) {', DEAD_GOALS),
@@ -1154,6 +1154,33 @@ ISSUE793_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE793_MUTATIONS]
 ISSUE793_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
                      for name, _, _, _, control in ISSUE793_MUTATIONS}
+
+# Issue 806: the paths to a check join again. An interpreter runs the joined form and the paths on the same small bodies.
+J = 'Source/DafnyDriver/B3/B3Joins.cs'
+JOINS, JOIN_ORACLE = 'B3JoinsTests.AJoinKeepsEachPathsFacts', 'B3JoinsTests.TheJoinedFormFailsWhereAPathDoes'
+JOIN_THRESHOLD = 'B3JoinsTests.OnlyMoreGoalsThanTheThresholdAreJoined'
+ISSUE806_MUTATIONS = [
+  ('join-not-used', L, 'in B3Joins.Apply(body, joinThreshold))', 'in body)', 'B3LoweringTests.BranchesInARowHaveOneGoal'),
+  ('join-assumption-unguarded', J, 'if (path != null && line.StartsWith(Assume)) {', 'if (false) {', JOINS),
+  ('join-check-unguarded', J, 'if (path != null && line.StartsWith(Check)) {', 'if (false) {', JOINS),
+  ('join-guard-dropped', J, 'if (guard != null) { Assumption(', 'if (false) { Assumption(', JOINS),
+  ('join-guard-not-negated', J, 'i == 0 ? guard : $"!({guard})"', 'guard', JOINS),
+  ('join-outer-path-dropped', J, 'if (path != null) { Line($"{Assume}({paths[i]} ==> {path})"); }', '', JOINS),
+  ('join-disjunction-dropped', J, 'Line($"{Assume}({path} ==> ({string.Join(" || ", edges.Select(edge => edge.Path))}))");', '', JOINS),
+  ('join-equality-dropped', J, 'foreach (var edge in edges) { Line(', 'foreach (var edge in edges.Skip(1)) { Line(', JOINS),
+  ('join-equality-of-another-arm', J, '({name} == {edge.Values[name].Copy})', '({name} == {edges[0].Values[name].Copy})', JOINS),
+  ('join-equality-unguarded', J, '({edge.Path} ==> ({name} == {edge.Values[name].Copy}))', '({name} == {edge.Values[name].Copy})', JOINS),
+  ('join-values-of-the-last-arm', J, '.Distinct().Count() == 1)', '.Distinct().Any())', JOINS),
+  ('join-arm-starts-with-the-last-arms-values', J,
+   'foreach (var name in LiveAfter(before.Keys, node.Arms[i].Start)) { Restore(name, before[name]); }', '', JOINS),
+  ('join-change-not-seen', J, 'if (Target(line) is { } target) {\n        Changed(target);', 'if (Target(line) is { } target) {', JOINS),
+  ('join-live-variable-dead', J, 'lastMention[name] > line)', 'lastMention[name] > line + 1)', JOINS),
+  ('join-threshold-off-by-one', J, 'Goals(nodes) <= threshold)', 'Goals(nodes) < threshold)', JOIN_THRESHOLD),
+  ('join-threshold-ignored', J, 'Goals(nodes) <= threshold)', 'false)', JOIN_THRESHOLD),
+  ('join-goals-not-multiplied', J, '(sum, arm) => sum + Count(arm.Nodes, paths)', '(sum, arm) => Count(arm.Nodes, paths)', JOIN_THRESHOLD),
+]
+M += [mutation[:4] for mutation in ISSUE806_MUTATIONS]
+ISSUE806_CONTROLS = {name: ('Source/DafnyDriver.Test', control) for name, _, _, _, control in ISSUE806_MUTATIONS}
 
 # Issue 794: the worker runs only as long as its client holds its input open. Each mutant has its narrowest control.
 KILLED_CLIENT = 'B3WorkerTests.NothingOutlivesAKilledClient'
@@ -1203,7 +1230,7 @@ ISSUE_771_CONTROLS = {name: (relative, controls) for name, relative, _, _, contr
 
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
-         ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
+         ('Source/DafnyDriver.Test', 'B3JoinsTests'), ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
 STACK_DEPTH_TESTS = [('Source/IntegrationTests', 'git-issue-766.dfy'), ('Source/IntegrationTests', 'git-issue-767.dfy'),
                      ('Source/DafnyB3.Test', 'B3WorkerTests.DeeplyNestedProgramsAreVerified')]
 REAL_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.AReal')]
@@ -1316,11 +1343,12 @@ def test(complete=False, suites=TESTS):
 
 def main():
   only = set(sys.argv[1:])
-  # A run of only the recovery and deadline families builds and checks only their narrow controls, before and after.
+  # A run of only the recovery, deadline and join families builds and checks only their narrow controls, before and after.
   narrow = list(dict.fromkeys(
     (RECOVERY_TESTS if only & RECOVERY_CONTROLS.keys() else []) +
-    [('Source/DafnyB3.Test', DEADLINE_CONTROLS[m]) for m in sorted(only & DEADLINE_CONTROLS.keys())]))
-  restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() else TESTS + narrow
+    [('Source/DafnyB3.Test', DEADLINE_CONTROLS[m]) for m in sorted(only & DEADLINE_CONTROLS.keys())] +
+    [ISSUE806_CONTROLS[m] for m in sorted(only & ISSUE806_CONTROLS.keys())]))
+  restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() | ISSUE806_CONTROLS.keys() else TESTS + narrow
   if not only or any(name.startswith('worker-stack-') for name in only):
     restored_suites = restored_suites + STACK_DEPTH_TESTS
   assert build(restored_suites), 'the unmutated tree does not build'
@@ -1376,6 +1404,8 @@ def main():
       suites = [ISSUE792_CONTROLS[name]]
     if name in ISSUE793_CONTROLS:
       suites = [ISSUE793_CONTROLS[name]]
+    if name in ISSUE806_CONTROLS:
+      suites = [ISSUE806_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1403,6 +1433,7 @@ def main():
       driver_only |= name in ISSUE789_CONTROLS
       driver_only |= name in ISSUE792_CONTROLS and relative == L
       driver_only |= name in ISSUE793_CONTROLS
+      driver_only |= name in ISSUE806_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L
