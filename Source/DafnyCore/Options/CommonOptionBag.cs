@@ -528,6 +528,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyStoredFunctionCallbacks = new("--legacy-stored-function-callbacks", () => false,
     "Use the legacy, unsound rule that, when a constructor stores a function in a field, looks for the type of the object only in the type of the function and its type arguments, not inside the declarations of datatypes, classes, newtypes and subset types, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyAssumedInhabitants = new("--legacy-assumed-inhabitants", () => false,
+    "Use the legacy, unsound rule that assumes that a variable whose type may have no values has one, where a 'forall' expression, a pattern declaration, a default value, a binding guard or the specification of a method with such an out-parameter is checked, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacyNoModularTermination = new("--legacy-no-modular-termination", () => false,
     "Use the legacy, unsound-by-premise rules of termination across modules: a type may extend a trait of another module only if the trait has {:termination false} or the type @AssumeCrossModuleTermination, 'decreases {:global} E' and 'decreases {:callback f} E' are ordinary decreases clauses, and none of the checks of global bounds, leaves and {:termination_closed} promises runs; for migration and comparison only.") { IsHidden = true };
 
@@ -1163,6 +1166,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedTypeVariance, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedImportBinding, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedNameCapture, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);

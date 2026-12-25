@@ -620,7 +620,7 @@ namespace Microsoft.Dafny {
 
       // check well-formedness of any default-value expressions (before assuming preconditions)
       readsCheckDelayer.DoWithDelayedReadsChecks(true, wfo => {
-        foreach (var formal in m.Ins.Where(formal => formal.DefaultValue != null)) {
+        CheckDefaultValues(m.Ins, builder, formal => InParameterTypeAssumption(formal, etran), formal => {
           var e = formal.DefaultValue;
           CheckWellformed(e, wfo, localVariables, builder, etran.WithReadsFrame(etran.readsFrame, null)); // No scope for default parameters
           builder.Add(new Boogie.AssumeCmd(e.Origin, etran.CanCallAssumptionForVerification(e)));
@@ -633,7 +633,7 @@ namespace Microsoft.Dafny {
               builder.Add(Assert(e.Origin, wh, desc, builder.Context));
             }
           }
-        }
+        });
       });
 
       // check well-formedness of the preconditions, and then assume each one of them
@@ -702,6 +702,12 @@ namespace Microsoft.Dafny {
           outH.Add(new Boogie.IdentifierExpr(b.tok, b));
         }
         builder.Add(new Boogie.HavocCmd(m.Origin, outH));
+        foreach (var formal in m.Outs.Where(formal => MayHaveNoValue(formal.Type))) {
+          // omitted from the declaration of the out-parameter, where it would be assumed on entry
+          if (OutParameterTypeAssumption(formal, etran) is { } assumption) {
+            builder.Add(TrAssumeCmd(formal.Origin, assumption));
+          }
+        }
         if (m is Constructor) {
           var receiverType = ModuleResolver.GetReceiverType(m.Origin, m);
           var receiver = new Bpl.IdentifierExpr(m.Origin, "this", TrType(receiverType));

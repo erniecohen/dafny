@@ -83,6 +83,7 @@ javadoclike-docstring-plugin	n/a	n/a	n/a	-	not an option of verify
 json-diagnostics	miss	miss	miss	false | true	
 json-output	miss	miss	miss	false | true	
 legacy-allocated-in-lambdas	miss	miss	miss	false | true	
+legacy-assumed-inhabitants	miss	miss	miss	false | true	
 legacy-allow-unsound-bv-solver	miss	miss	miss	false | true	
 legacy-auto-generated-attributes	miss	miss	miss	false | true	
 legacy-b3-axiom-selection	miss	miss	miss	false | true	
