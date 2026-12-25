@@ -918,7 +918,9 @@ namespace Microsoft.Dafny {
                 var calleeSCCLookup = e.IsByMethodCall ? (ICallable)e.Function.ByMethodDecl : e.Function;
                 Contract.Assert(calleeSCCLookup != null);
                 if (ModuleDefinition.InSameSCC(calleeSCCLookup, codeContext)) {
-                  if (wfOptions.DoOnlyCoarseGrainedTerminationChecks) {
+                  // The option does not reach the lambdas and statements in the default value of a datatype constructor's
+                  // parameter, so also test for a datatype, which has no decreases clause to compare with.
+                  if (wfOptions.DoOnlyCoarseGrainedTerminationChecks || codeContext is DatatypeDecl) {
                     builder.Add(Assert(InheritedTerminationOrigin(GetToken(expr), calleeSCCLookup), Bpl.Expr.False, new IsNonRecursive(), builder.Context));
                   } else {
                     if (e.Function == wfOptions.SelfCallsAllowance) {
