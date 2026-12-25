@@ -234,24 +234,27 @@ public class B3LoweringTests {
   }
 
   /// <summary>The B3 program of the first obligation of the program's one implementation.</summary>
-  private static string Lowered(string text, bool shareLambdaTemplates = true, int obligation = 0) =>
-    Lowering(text, shareLambdaTemplates, obligation).Program!.ReplaceLineEndings("\n");
+  private static string Lowered(string text, bool shareLambdaTemplates = true, int obligation = 0, int joinThreshold = -1) =>
+    Lowering(text, shareLambdaTemplates, obligation, joinThreshold).Program!.ReplaceLineEndings("\n");
 
   /// <summary>
   /// The lowering of one obligation, by default the first, of the program's one implementation. It holds nothing that
   /// leads to no check, so what follows a check is seen in the lowering of a later obligation.
   /// </summary>
-  private static B3LoweredObligation Lowering(string text, bool shareLambdaTemplates = true, int obligation = 0) {
+  private static B3LoweredObligation Lowering(string text, bool shareLambdaTemplates = true, int obligation = 0,
+    int joinThreshold = -1) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     BeyondTheParser(program);
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
-    return Lowering(program, shareLambdaTemplates, obligation);
+    return Lowering(program, shareLambdaTemplates, obligation, joinThreshold);
   }
 
-  private static B3LoweredObligation Lowering(Bpl.Program program, bool shareLambdaTemplates = true, int obligation = 0) {
-    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates, prune: false);
+  private static B3LoweredObligation Lowering(Bpl.Program program, bool shareLambdaTemplates = true, int obligation = 0,
+    int joinThreshold = -1) {
+    var lowering = new B3Lowering(program, Assert.Single(program.Implementations), shareLambdaTemplates, prune: false,
+      joinThreshold: joinThreshold);
     Assert.Null(lowering.Unsupported);
     var lowered = lowering.Lower(obligation);
     Assert.Null(lowered.Unsupported);
@@ -1729,6 +1732,47 @@ public class B3LoweringTests {
     Assert.Equal(B3ObligationKind.Postcondition, failure.Obligation.Kind);
     Assert.Equal(line, failure.Obligation.Token.line);
     Assert.Equal([(failure.Obligation.Token.line, failure.Obligation.Token.col)], native.ToArray());
+    var joined = Assert.Single((await Verify(program, joinThreshold: 0)).Obligations, o => o.Outcome != Outcome.Proved);
+    Assert.Equal(Outcome.Failed, joined.Outcome);
+    Assert.Equal([(joined.Obligation.Token.line, joined.Obligation.Token.col)], native.ToArray());
+  }
+
+  /// <summary>
+  /// Issue 806: joined paths have a goal for each implicit return, not for each path, and a failure is still reported at the
+  /// return that fails, as natively. None is reported when all hold.
+  /// </summary>
+  [Theory]
+  [InlineData("y := 2;", 0)]
+  [InlineData("y := 1;", 7)]
+  [InlineData("y := 2; if (c) { y := 3; }", 10)]
+  public async Task AJoinedPostconditionIsReportedAtTheFailingReturn(string last, int line) {
+    var branches = string.Concat(Enumerable.Repeat("havoc b; if (b) { z := z + 1; } else { z := z + 2; } ", 5));
+    var (first, second) = line == 7 ? (last, "y := 2;") : ("y := 2;", last);
+    var program = $$"""
+      procedure Q(c: bool) returns (y: int); ensures y == 2;
+      implementation Q(c: bool) returns (y: int) {
+        var b: bool; var z: int;
+        {{branches}}
+        if (z > 7) {
+          {{first}}
+        } else if (z > 6) {
+          y := 2;
+        } else {
+          {{second}}
+        }
+      }
+      """;
+    var native = new ConcurrentBag<(int Line, int Column)>();
+    Assert.Equal(line == 0 ? VerificationOutcome.Verified : VerificationOutcome.Failed,
+      await Native(program, error => native.Add((error.Tok.line, error.Tok.col))));
+    var run = await Verify(program, joinThreshold: 0);
+    Assert.DoesNotContain(run.Obligations, o => o.Outcome is not (Outcome.Proved or Outcome.Failed));
+    var failures = run.Obligations.Where(o => o.Outcome == Outcome.Failed).Select(o => o.Obligation.Token).ToList();
+    Assert.Equal(native.ToArray(), failures.Select(token => (token.line, token.col)));
+    Assert.Equal(line == 0 ? [] : [line], failures.Select(token => token.line));
+    var vacuity = await Verify(program.Replace("ensures y == 2", "ensures false").Replace("y := 2;", "assume false;")
+      .Replace("y := 1;", "y := 2;"), joinThreshold: 0);
+    Assert.Equal(line == 7 ? VerificationOutcome.Failed : VerificationOutcome.Verified, vacuity.Outcome);
   }
 
   /// <summary>
@@ -3069,10 +3113,14 @@ public class B3LoweringTests {
     Assert.DoesNotContain("outside", lowered);
   }
 
-  /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
+  /// <summary>
+  /// Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>, B3 also with the paths of every
+  /// obligation joined (issue 806).
+  /// </summary>
   private static async Task Agree(string text, VerificationOutcome expected) {
     Assert.Equal(expected, await Native(text));
     Assert.Equal(expected, (await Verify(text)).Outcome);
+    Assert.Equal(expected, (await Verify(text, joinThreshold: 0)).Outcome);
   }
 
   /// <summary>
@@ -3112,7 +3160,7 @@ public class B3LoweringTests {
   private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false,
     bool freeVarLambdaLifting = false, bool prune = false, bool pruneInfeasibleEdges = true,
     bool splitOnEveryAssert = false, bool legacyCheckVisibility = false, bool removeEmptyBlocks = true,
-    int maxSplits = 1, int maxKeepGoingSplits = 1, bool legacyAxiomSelection = false) {
+    int maxSplits = 1, int maxKeepGoingSplits = 1, bool legacyAxiomSelection = false, int joinThreshold = -1) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) {
       FreeVarLambdaLifting = freeVarLambdaLifting,
       Prune = prune,
@@ -3124,6 +3172,7 @@ public class B3LoweringTests {
     };
     options.Set(VerificationBackendOptions.LegacyB3CheckVisibility, legacyCheckVisibility);
     options.Set(VerificationBackendOptions.LegacyB3AxiomSelection, legacyAxiomSelection);
+    options.Set(VerificationBackendOptions.B3JoinThreshold, joinThreshold);
     // Boogie's parser and type checker recurse over the nesting too; give them room for deep test programs.
     var program = await DeepStack.RunAsync(() => {
       Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var parsed));
@@ -3458,8 +3507,8 @@ public class B3LoweringTests {
   private static string Branches(int n) =>
     string.Concat(Enumerable.Repeat("havoc b; if (b) { y := y + 1; } else { y := y + 2; }\n", n));
 
-  private static (int Count, List<string> Goals) PathsOf(string program) {
-    var lines = Lowered(program).TrimEnd('\n').Split('\n').ToList();
+  private static (int Count, List<string> Goals) PathsOf(string program, int joinThreshold = -1) {
+    var lines = Lowered(program, joinThreshold: joinThreshold).TrimEnd('\n').Split('\n').ToList();
     return Paths(lines[(lines.IndexOf("procedure Obligation() {") + 1)..^1]);
   }
 
@@ -3580,6 +3629,91 @@ public class B3LoweringTests {
     await Agree(Program("y > -1"), VerificationOutcome.Verified);
     await Agree(Program("y > 1"), VerificationOutcome.Failed);
     await Agree(Program("false"), VerificationOutcome.Failed);
+  }
+
+  // Issue 806 (https://github.com/erniecohen/dafny/issues/806): the paths of a program join again, so branches in a row
+  // no longer multiply its goals. Agree runs every control of this file in joined form too, and B3JoinsTests compares
+  // the two forms without a solver.
+
+  /// <summary>
+  /// Twenty branches in a row, or two hundred, have one goal. A local and a global variable are assigned in both arms. No
+  /// path of the twenty adds less than 20 or more than 40. That each path adds the same to both is a harder question,
+  /// natively too: the solver takes the paths apart again. So it is asked about few branches.
+  /// </summary>
+  [Theory]
+  [InlineData(8)]
+  [InlineData(20)]
+  [InlineData(200)]
+  public async Task BranchesInARowHaveOneGoal(int branches) {
+    string Program(string condition) =>
+      "var h: int; procedure P(x: int); modifies h; implementation P(x: int) { var b: bool; var y: int;\n" +
+      "h := x; y := 0;\n" +
+      string.Concat(Enumerable.Repeat("havoc b; if (b) { y := y + 1; h := h + 1; } else { y := y + 2; h := h + 2; }\n", branches)) +
+      $"assert {condition}; }}";
+    // Without this, a program that kept its branches would hang the count of its paths, and B3, instead of failing.
+    Assert.DoesNotContain("\n  } ", Lowered(Program("y > 0"), joinThreshold: 0));
+    Assert.Equal(1, PathsOf(Program("y > 0"), 0).Goals.Count);
+    async Task Check(string condition, VerificationOutcome expected) =>
+      Assert.Equal(expected, (await Verify(Program(condition), joinThreshold: 0)).Outcome);
+    await Check($"y >= {branches} && y <= {2 * branches}", VerificationOutcome.Verified);
+    await Check($"h >= x + {branches} && h <= x + {2 * branches}", VerificationOutcome.Verified);
+    await Check("h == old(h) + y", VerificationOutcome.Failed);
+    await Check("false", VerificationOutcome.Failed);
+    if (branches == 8) { await Check("h == x + y", VerificationOutcome.Verified); }
+    if (branches <= 20) {
+      await Check($"y > {branches}", VerificationOutcome.Failed);
+      await Check($"h < x + {2 * branches}", VerificationOutcome.Failed);
+      Assert.Equal(VerificationOutcome.Failed, await Native(Program($"y < {2 * branches}")));
+    }
+  }
+
+  /// <summary>
+  /// After a join the program knows what each path knows, and no more: which values go together, and nothing from an arm
+  /// that was not taken.
+  /// </summary>
+  [Theory]
+  [InlineData("if (b) { y := 1; z := 1; } else { y := 2; z := 2; }", "y == z", "y == 1")]
+  [InlineData("if (b) { y := 1; } else { y := 2; } if (c) { z := y; } else { z := 0; }", "c ==> z == y", "z == y")]
+  [InlineData("y := x; if (b) { y := y + 1; } else { z := y; assume z == 5; }", "b || x == 5", "x == 5")]
+  [InlineData("if (b) { assume x > 0; } else { assume x < 0; }", "x != 0", "x > 0")]
+  [InlineData("if (b) { assume x > 0; assume x < 0; } else { y := x; }", "y == x && !b", "false")]
+  [InlineData("if (*) { y := 1; } else { y := 2; }", "y == 1 || y == 2", "y == 2")]
+  [InlineData("if (b) { havoc y; assume y > x; } else { y := x; }", "y >= x", "y > x")]
+  [InlineData("z := x; if (b) { if (c) { y := 1; } else { y := 2; z := y; } } else { y := 3; } if (c) { assert z == x; }", "y != 3 || !b", "z == x")]
+  [InlineData("call C(); if (b) { call C(); }", "g > 0", "g > 1")]
+  // Jumps, returns and the ends of loops.
+  [InlineData("y := 0; while (*) { while (*) { if (*) { y := 1; break; } if (*) { y := 2; goto Out; } } y := 3; } y := 4; Out: assume true;",
+    "y == 2 || y == 4", "y == 4")]
+  [InlineData("y := 0; if (b) { y := 1; if (c) { return; } } y := y + 1;", "y == 1 || !c", "y == 1")]
+  [InlineData("y := 1; if (b) { y := 2; goto Out; } if (c) { y := 3; goto Out; } y := 4; Out: assume true;", "y == 3 ==> c", "y != 3")]
+  [InlineData("y := 1; if (b) { y := 2; goto Out; } return; Out: assume true;", "y == 2 && b", "y == 1")]
+  [InlineData("while (*) invariant g == old(g); { if (b) { g := g + 1; if (c) { break; } g := g - 1; } }", "g == old(g) || (b && c)", "g == old(g)")]
+  public async Task AJoinKnowsWhatEachPathKnows(string body, string holds, string fails) {
+    string Program(string condition) =>
+      "var g: int; procedure C(); modifies g; ensures g > 0;\n" +
+      "procedure P(x: int, b: bool, c: bool); modifies g; implementation P(x: int, b: bool, c: bool) {\n" +
+      $"var y: int; var z: int; {body} assert {condition}; }}";
+    await Agree(Program(holds), VerificationOutcome.Verified);
+    await Agree(Program(fails), VerificationOutcome.Failed);
+    await Agree(Program("false"), VerificationOutcome.Failed);
+  }
+
+  /// <summary>Where no path gets to the assertion, it holds, joined or not.</summary>
+  [Theory]
+  [InlineData("if (b) { return; } else { return; }")]
+  [InlineData("while (true) { if (b) { return; } }")]
+  [InlineData("if (b) { goto Out; } return; Out: assume !b;")]
+  public async Task AnUnreachableAssertionStaysProved(string body) =>
+    await Agree($"procedure P(b: bool); implementation P(b: bool) {{ {body} assert false; }}", VerificationOutcome.Verified);
+
+  /// <summary>By default, and up to the threshold, the program is the one without joins, to the last character.</summary>
+  [Fact]
+  public void UpToTheThresholdNothingChanges() {
+    var program = $"procedure P(); implementation P() {{ var b: bool; var y: int; {Branches(3)} assert y > 0; }}";
+    var expanded = Lowered(program);
+    Assert.Contains("} else {", expanded);
+    foreach (var threshold in new[] { 8, 9, int.MaxValue }) { Assert.Equal(expanded, Lowered(program, joinThreshold: threshold)); }
+    foreach (var threshold in new[] { 0, 7 }) { Assert.DoesNotContain("} else {", Lowered(program, joinThreshold: threshold)); }
   }
 
   /// <summary>

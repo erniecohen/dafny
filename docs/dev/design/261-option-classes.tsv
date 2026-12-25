@@ -14,6 +14,7 @@ allow-warnings	miss	miss	miss	false | true
 analyze-proofs	miss	miss	miss	false | true	
 ancestor-qualified-module-ids	miss	miss	miss	false | true	
 arithmetic-solver	miss	miss	miss	1 | 2	
+b3-join-threshold	miss	miss	miss	0 | 1	
 b3-solver	miss	miss	miss	fixed	the experimental B3 backend: --verification-backend b3 rejects --persistent-translation, so only the default is observable; conservatively keyed by the default-deny inventory
 b3-worker	miss	miss	miss	fixed	the experimental B3 backend: --verification-backend b3 rejects --persistent-translation, so only the default is observable; conservatively keyed by the default-deny inventory
 batch-gc	miss	miss	miss	fixed	startup GC policy requires the command-line executable; in-process opt-in is rejected; conservatively keyed by the default-deny inventory

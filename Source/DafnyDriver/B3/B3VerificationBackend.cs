@@ -435,7 +435,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
       options.Get(VerificationBackendOptions.LegacyB3AxiomSelection),
       new B3Splitting(options.VcsSplitOnEveryAssert, options.VcsMaxSplits, options.VcsMaxKeepGoingSplits,
         options.RemoveEmptyBlocks),
-      options.Get(VerificationBackendOptions.LegacyB3CheckVisibility)), LoweringStackBytes, cancellationToken);
+      options.Get(VerificationBackendOptions.LegacyB3CheckVisibility),
+      options.Get(VerificationBackendOptions.B3JoinThreshold)), LoweringStackBytes, cancellationToken);
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);

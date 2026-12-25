@@ -9,6 +9,7 @@ cli	allow-warnings	--allow-warnings	System.CommandLine.Option`1[System.Boolean]	
 cli	analyze-proofs	--analyze-proofs	System.CommandLine.Option`1[System.Boolean]	current-report	current diagnostics/reporting runs; prover-side flags also frozen in interfaces
 cli	ancestor-qualified-module-ids	--ancestor-qualified-module-ids	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	arithmetic-solver	--arithmetic-solver	System.CommandLine.Option`1[System.Int32]	execution	effective prover interfaces/options plus exact SMT command stream; overrides retained
+cli	b3-join-threshold	--b3-join-threshold	System.CommandLine.Option`1[System.Int32]	bypass	B3-only encoding of the paths to a check; native tasks and caches are unaffected
 cli	b3-solver	--b3-solver	System.CommandLine.Option`1[System.IO.FileInfo]	bypass	the experimental B3 backend; --verification-backend b3 rejects --verification-cache, so a cached run is always native
 cli	b3-worker	--b3-worker	System.CommandLine.Option`1[System.IO.FileInfo]	bypass	the experimental B3 backend; --verification-backend b3 rejects --verification-cache, so a cached run is always native
 cli	batch-gc	--batch-gc	System.CommandLine.Option`1[System.Boolean]	execution	startup GC execution policy; child preserves arguments and solver capacity; changes no generated obligation or solver option
