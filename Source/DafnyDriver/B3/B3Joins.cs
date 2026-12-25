@@ -30,6 +30,10 @@ namespace DafnyB3.Backend;
 /// A labeled block ends in such a join too, with an edge for every <c>exit</c> to its label and one for its end. A path that
 /// returns, as one cut at a loop's back edge does, has no edge anywhere, and where no edge leads the program ends.
 ///
+/// Several implicit returns can lead to the same check, each through a label that says which one it is, and the worker
+/// reports the last label before a goal that fails. The joined form keeps, for each of those labels, the condition that it
+/// was the last on the path, and repeats the check under each label with its condition: a goal for each such return.
+///
 /// The body only moves forward and each of its lines is run at most once, so a variable that no later line mentions needs
 /// neither a copy nor a value.
 /// </summary>
@@ -43,7 +47,7 @@ public static class B3Joins {
   private const string Return = "return";
   private const string Opens = ": {";
 
-  private enum Kind { Statement, Exit, Return, Branch, Label }
+  private enum Kind { Statement, Exit, Return, Marker, Branch, Label }
 
   /// <summary>
   /// A statement, a branch with its arms, or a labeled block, which has one. <paramref name="Start"/> and <paramref name="End"/> are its first and last
@@ -60,10 +64,9 @@ public static class B3Joins {
   /// The body in joined form, if B3 would ask the solver more than <paramref name="threshold"/> questions about
   /// <paramref name="body"/>; otherwise, or with a negative threshold, <paramref name="body"/> itself. The body's names
   /// are unique, as those of the emitter of <see cref="B3Lowering"/> are: the result declares all of them in one block.
-  /// A body that marks its implicit returns is left alone, as joining them would lose which one failed.
   /// </summary>
   public static IReadOnlyList<string> Apply(IReadOnlyList<string> body, int threshold) {
-    if (threshold < 0 || body.Any(line => line.EndsWith(": {}"))) { return body; }
+    if (threshold < 0) { return body; }
     var nodes = Parse(body);
     return Goals(nodes) <= threshold ? body : new Joiner(body).Join(nodes);
   }
@@ -119,7 +122,7 @@ public static class B3Joins {
       while (next < body.Count && body[next].Trim() is var line && !line.StartsWith('}')) {
         var first = next++;
         if (!line.EndsWith('{')) {
-          var kind = line == Return ? Kind.Return : line.StartsWith(Exit) ? Kind.Exit : Kind.Statement;
+          var kind = line == Return ? Kind.Return : line.StartsWith(Exit) ? Kind.Exit : line.EndsWith(": {}") ? Kind.Marker : Kind.Statement;
           nodes.Add(new Node(kind, kind == Kind.Exit ? line[Exit.Length..] : line, first, first, [],
             Target(line) is { } target ? new HashSet<string> { target } : []));
           continue;
@@ -145,8 +148,17 @@ public static class B3Joins {
   private sealed class Joiner(IReadOnlyList<string> body) {
     private static readonly Regex Identifier = new(@"[A-Za-z%][A-Za-z0-9_$.%]*");
 
-    /// <summary>A point that some path reaches, with its predicate, or null where every path so far is at this point.</summary>
-    private sealed record Point(string? Path);
+    /// <summary>
+    /// A point that some path reaches, with its predicate, or null where every path so far is at this point, and the
+    /// markers of implicit returns that can be the last on the way.
+    /// </summary>
+    private sealed record Point(string? Path, IReadOnlyList<Source> Sources);
+
+    /// <summary>
+    /// The paths on which <paramref name="Marker"/> is the last marker, or on which there is none. Where the point is reached
+    /// and <paramref name="Condition"/> holds, it is reached on one of these; without a condition it always is.
+    /// </summary>
+    private sealed record Source(string? Marker, string? Condition);
 
     /// <summary>
     /// The end of an arm, or a jump to the end of a block, with the version and a copy of each variable that is joined.
@@ -165,7 +177,7 @@ public static class B3Joins {
     private int nextPath;
 
     public List<string> Join(IReadOnlyList<Node> nodes) {
-      List(nodes, new Point(null));
+      List(nodes, new Point(null, [new Source(null, null)]));
       return output;
     }
 
@@ -228,10 +240,13 @@ public static class B3Joins {
             edges.Add(EdgeFrom(point, joined));
             return null;
           case Kind.Statement:
-            Statement(node, point.Path);
+            Statement(node, point);
+            break;
+          case Kind.Marker:
+            point = point with { Sources = [new Source(node.Text, null)] };
             break;
           default:
-            if ((node.Kind == Kind.Label ? Label(node, point) : Branch(node, point.Path)) is not { } next) { return null; }
+            if ((node.Kind == Kind.Label ? Label(node, point) : Branch(node, point)) is not { } next) { return null; }
             point = next;
             break;
         }
@@ -251,14 +266,23 @@ public static class B3Joins {
       return Meet(edges, joined);
     }
 
-    private void Statement(Node node, string? path) {
-      var line = node.Text;
+    private void Statement(Node node, Point point) {
+      var (line, path) = (node.Text, point.Path);
       if (path != null && line.StartsWith(Assume)) {
         Assumption(path, line[Assume.Length..]);
         return;
       }
-      if (path != null && line.StartsWith(Check)) {
-        Line($"{Check}({path} ==> ({line[Check.Length..]}))");
+      if (line.StartsWith(Check)) {
+        // B3 has no way to end a marker, so the goal without one comes first.
+        foreach (var source in point.Sources.OrderBy(source => source.Marker != null)) {
+          if (source.Marker != null) { Line(source.Marker); }
+          var conditions = new[] { path, source.Condition }.Where(condition => condition != null).ToList();
+          Line(conditions switch {
+            [] => line,
+            [var only] => $"{Check}({only} ==> ({line[Check.Length..]}))",
+            _ => $"{Check}(({string.Join(" && ", conditions)}) ==> ({line[Check.Length..]}))"
+          });
+        }
         return;
       }
       Line(line);
@@ -273,7 +297,8 @@ public static class B3Joins {
       }
     }
 
-    private Point? Branch(Node node, string? path) {
+    private Point? Branch(Node node, Point point) {
+      var path = point.Path;
       // What an arm changes and a later line can see. The next arm starts with the values from before the branch.
       var before = new Dictionary<string, (int Version, string Copy)>();
       for (var i = 1; i < node.Arms.Count; i++) {
@@ -292,7 +317,7 @@ public static class B3Joins {
       for (var i = 0; i < paths.Count; i++) {
         if (paths[i] == null) { continue; }
         foreach (var name in LiveAfter(before.Keys, node.Arms[i].Start)) { Restore(name, before[name]); }
-        if (List(node.Arms[i].Nodes, new Point(paths[i])) is { } end) { edges.Add(EdgeFrom(end, joined)); }
+        if (List(node.Arms[i].Nodes, new Point(paths[i], point.Sources)) is { } end) { edges.Add(EdgeFrom(end, joined)); }
       }
       return Meet(edges, joined);
     }
@@ -315,7 +340,23 @@ public static class B3Joins {
         Changed(name);
         foreach (var edge in edges) { Line($"{Assume}({edge.From.Path} ==> ({name} == {edge.Values[name].Copy}))"); }
       }
-      return new Point(path);
+      return new Point(path, Sources(edges));
+    }
+
+    /// <summary>The last markers at a join. One goal for each is enough, whichever edges it comes from.</summary>
+    private IReadOnlyList<Source> Sources(List<Edge> edges) {
+      var first = edges[0].From.Sources;
+      if (edges.All(edge => ReferenceEquals(edge.From.Sources, first))) { return first; }
+      var arrivals = edges.SelectMany(edge => edge.From.Sources, (edge, source) => (Edge: edge.From.Path, Source: source))
+        .GroupBy(arrival => arrival.Source.Marker).ToList();
+      if (arrivals.Count == 1) { return [new Source(arrivals[0].Key, null)]; }
+      return arrivals.Select(group => {
+        if (group.ToList() is [(var edge, { Condition: null })]) { return new Source(group.Key, edge); }
+        var condition = NewPath();
+        Line($"{Assume}({condition} ==> ({string.Join(" || ", group.Select(arrival =>
+          arrival.Source.Condition == null ? arrival.Edge : $"({arrival.Edge} && {arrival.Source.Condition})"))}))");
+        return new Source(group.Key, condition);
+      }).ToList();
     }
   }
 }

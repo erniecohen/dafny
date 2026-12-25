@@ -218,6 +218,14 @@ public class B3JoinsTests {
     { "no way to a block's end", "x := 0; if c {; L: {; if b {; return; } else {; return; }; }; x := 1; } else {; }; check x == 0 && !c", false },
     { "a variable that one way uses", "x := 0; L: {; if b {; x := 1; exit L; } else {; }; y := x; assume y != 0; }; check b && x == 1", false },
     { "all paths jump", "L: {; x := 1; exit L; }; check x == 1", false },
+    { "one marker of two", "if b {; x := 0; G.returnpath0: {}; } else {; x := 1; G.returnpath1: {}; }; check x == 0", true },
+    { "both markers", "if b {; G.returnpath0: {}; } else {; G.returnpath1: {}; }; check x == 0", true },
+    { "neither marker", "if b {; x := 0; G.returnpath0: {}; } else {; x := 1; G.returnpath1: {}; }; check x < 2", false },
+    { "no marker on one way", "if b {; x := 0; G.returnpath0: {}; } else {; x := 1; }; check x == 0", true },
+    { "the last marker counts", "if b {; G.returnpath0: {}; } else {; G.returnpath1: {}; }; if c {; G.returnpath2: {}; } else {; }; check c", true },
+    { "a marker before a branch", "G.returnpath0: {}; if b {; x := 0; } else {; x := 1; }; if c {; G.returnpath1: {}; } else {; }; check x == 0 || c", true },
+    { "one marker from two arms", "choose {; x := 0; G.returnpath0: {}; } or {; x := 1; G.returnpath1: {}; } or {; x := 2; G.returnpath0: {}; }; check x == 1", true },
+    { "markers with a jump", "L: {; if b {; x := 0; G.returnpath0: {}; exit L; } else {; }; if c {; return; } else {; }; x := 1; G.returnpath1: {}; }; check x == 0 || c", true },
     { "a variable of one arm", "if b {; var z: int; z := x; x := z + 1; z := 0; } else {; }; check x == 0", true },
   };
 
@@ -230,13 +238,14 @@ public class B3JoinsTests {
 
   /// <summary>
   /// Over generated bodies, for each check in turn, with the others before it assumed, as the lowering has them: the
-  /// joined form fails the check exactly where a path does.
+  /// joined form fails the check exactly where a path does, after the same markers.
   /// </summary>
   [Fact]
   public void TheJoinedFormFailsWhereAPathDoes() {
     var random = new Random(806);
     var next = 0;
     var (failing, holding, branching, jumping) = (0, 0, 0, 0);
+    var (markers, marked) = (false, 0);
     var labels = new List<string>(); // of the enclosing blocks
 
     string Pick(IReadOnlyList<string> from) => from[random.Next(from.Count)];
@@ -266,6 +275,7 @@ public class B3JoinsTests {
     void List(List<string> body, List<string> scope, int depth, int most) {
       scope = [.. scope];
       for (var n = random.Next(most + 1); n > 0; n--) {
+        if (markers && random.Next(5) == 0) { body.Add($"G.returnpath{random.Next(3)}: {{}}"); }
         switch (random.Next(depth == 0 ? 8 : 16)) {
           case 0 or 1:
             body.Add($"{Pick(["x", "y"])} := {Int(scope)}");
@@ -320,6 +330,7 @@ public class B3JoinsTests {
 
     for (var i = 0; i < 2000; i++) {
       var body = Lines(Declarations.TrimEnd(' ', ';'));
+      markers = i % 2 == 0;
       List(body, ["x", "y"], 3, 5);
       body.Add("check " + Condition(["x", "y"]));
       foreach (var target in Enumerable.Range(0, body.Count).Where(line => body[line].StartsWith("check ")).TakeLast(2)) {
@@ -330,11 +341,12 @@ public class B3JoinsTests {
         (run.Failures.Count != 0 ? ref failing : ref holding)++;
         if (run.Goals > 1) { branching++; }
         if (run.Goals > 1 && one.Any(line => line.Contains("exit "))) { jumping++; }
+        if (run.Failures.Count > 1) { marked++; }
       }
     }
     // The bodies are not trivial.
-    Assert.True(failing > 500 && holding > 500 && branching > 700 && jumping > 200,
-      $"{failing} failing, {holding} holding, {branching} with several paths, {jumping} of them with jumps");
+    Assert.True(failing > 500 && holding > 500 && branching > 700 && jumping > 200 && marked > 50,
+      $"{failing} failing, {holding} holding, {branching} with several paths, {jumping} of them with jumps, {marked} failing with several markers");
   }
 
   private static string Branches(int n) =>
@@ -369,6 +381,9 @@ public class B3JoinsTests {
                  "reinit x; assume (G.path0 ==> (x == G.saved1)); assume (G.path1 ==> (x == G.saved0)); " +
                  "check (G.path2 ==> (x == 1))",
       Joined("var x: int; var y: int; var b: bool; if b {; x := 1; y := 1; assume y == x; } else {; }; check x == 1"));
+    // A goal for each of the markers that can be the last, and first for the paths without one.
+    Assert.EndsWith("check ((G.path2 && G.path1) ==> (x == 1)); G.returnpath0: {}; check ((G.path2 && G.path0) ==> (x == 1))",
+      Joined("var x: int; var b: bool; if b {; G.returnpath0: {}; } else {; }; check x == 1"));
     const string straight = "var x: int; x := 1; assume x == 1; check x == 1";
     Assert.Equal(straight, Joined(straight));
   }

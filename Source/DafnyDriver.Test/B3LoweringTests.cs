@@ -1732,6 +1732,47 @@ public class B3LoweringTests {
     Assert.Equal(B3ObligationKind.Postcondition, failure.Obligation.Kind);
     Assert.Equal(line, failure.Obligation.Token.line);
     Assert.Equal([(failure.Obligation.Token.line, failure.Obligation.Token.col)], native.ToArray());
+    var joined = Assert.Single((await Verify(program, joinThreshold: 0)).Obligations, o => o.Outcome != Outcome.Proved);
+    Assert.Equal(Outcome.Failed, joined.Outcome);
+    Assert.Equal([(joined.Obligation.Token.line, joined.Obligation.Token.col)], native.ToArray());
+  }
+
+  /// <summary>
+  /// Issue 806: joined paths have a goal for each implicit return, not for each path, and a failure is still reported at the
+  /// return that fails, as natively. None is reported when all hold.
+  /// </summary>
+  [Theory]
+  [InlineData("y := 2;", 0)]
+  [InlineData("y := 1;", 7)]
+  [InlineData("y := 2; if (c) { y := 3; }", 10)]
+  public async Task AJoinedPostconditionIsReportedAtTheFailingReturn(string last, int line) {
+    var branches = string.Concat(Enumerable.Repeat("havoc b; if (b) { z := z + 1; } else { z := z + 2; } ", 5));
+    var (first, second) = line == 7 ? (last, "y := 2;") : ("y := 2;", last);
+    var program = $$"""
+      procedure Q(c: bool) returns (y: int); ensures y == 2;
+      implementation Q(c: bool) returns (y: int) {
+        var b: bool; var z: int;
+        {{branches}}
+        if (z > 7) {
+          {{first}}
+        } else if (z > 6) {
+          y := 2;
+        } else {
+          {{second}}
+        }
+      }
+      """;
+    var native = new ConcurrentBag<(int Line, int Column)>();
+    Assert.Equal(line == 0 ? VerificationOutcome.Verified : VerificationOutcome.Failed,
+      await Native(program, error => native.Add((error.Tok.line, error.Tok.col))));
+    var run = await Verify(program, joinThreshold: 0);
+    Assert.DoesNotContain(run.Obligations, o => o.Outcome is not (Outcome.Proved or Outcome.Failed));
+    var failures = run.Obligations.Where(o => o.Outcome == Outcome.Failed).Select(o => o.Obligation.Token).ToList();
+    Assert.Equal(native.ToArray(), failures.Select(token => (token.line, token.col)));
+    Assert.Equal(line == 0 ? [] : [line], failures.Select(token => token.line));
+    var vacuity = await Verify(program.Replace("ensures y == 2", "ensures false").Replace("y := 2;", "assume false;")
+      .Replace("y := 1;", "y := 2;"), joinThreshold: 0);
+    Assert.Equal(line == 7 ? VerificationOutcome.Failed : VerificationOutcome.Verified, vacuity.Outcome);
   }
 
   /// <summary>
