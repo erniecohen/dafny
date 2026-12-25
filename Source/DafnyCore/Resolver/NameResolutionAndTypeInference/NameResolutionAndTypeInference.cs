@@ -49,6 +49,8 @@ namespace Microsoft.Dafny {
         label = DominatingStatementLabels.Find(labelName);
         if (label == null) {
           reporter.Error(MessageSource.Resolver, tok, $"no label '{labelName}' in scope at this time");
+        } else if (expressionDescription != "old" && label.WhyNoState is { } reason) { // for "old", see OldAtPreconditionVisitor
+          reporter.Error(MessageSource.Resolver, tok, reason);
         }
       }
       return label;
@@ -1143,6 +1145,7 @@ namespace Microsoft.Dafny {
 
       } else if (expr is LambdaExpr) {
         var e = (LambdaExpr)expr;
+        e.LegacyReadsSubstitution = Options.Get(CommonOptionBag.LegacyLambdaReadsSubstitution);
         int prevErrorCount = reporter.Count(ErrorLevel.Error);
         scope.PushMarker();
         foreach (BoundVar v in e.BoundVars) {
@@ -6017,6 +6020,8 @@ namespace Microsoft.Dafny {
         atLabel = DominatingStatementLabels.Find(e.AtTok.val);
         if (atLabel == null) {
           reporter.Error(MessageSource.Resolver, e.AtTok, "no label '{0}' in scope at this time", e.AtTok.val);
+        } else if (atLabel.WhyNoState is { } reason) {
+          reporter.Error(MessageSource.Resolver, e.AtTok, reason);
         }
       }
       if (r == null) {

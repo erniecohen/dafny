@@ -1108,8 +1108,12 @@ namespace Microsoft.Dafny {
       var newBounds = SubstituteBoundedPoolList(e.Bounds);
       var source = (e as QuantifierExpr)?.Source;
       var newSource = source?.Map(Substitute);
+      var lambda = e as LambdaExpr;
+      var newReads = lambda == null ? null : SubstSpecFrameExpr(lambda.Reads);
+      var readsChanged = lambda is { LegacyReadsSubstitution: false, Reads.Expressions: { } reads } &&
+                         reads.Zip(newReads.Expressions).Any(pair => pair.First.E != pair.Second.E);
       if (newBoundVars != e.BoundVars || newRange != e.Range || newTerm != e.Term || newTermLeft != originalTermLeft || newAttrs != e.Attributes ||
-          newBounds != e.Bounds || newSource != source || !forceSubstituteOfBoundVars) {
+          newBounds != e.Bounds || newSource != source || readsChanged || !forceSubstituteOfBoundVars) {
         if (e is SetComprehension) {
           newExpr = new SetComprehension(e.Origin, ((SetComprehension)e).Finite, newBoundVars,
             newRange, newTerm, newAttrs);
@@ -1127,10 +1131,10 @@ namespace Microsoft.Dafny {
           newExpr = new ForallExpr(e.Origin, newBoundVars, newRange, newTerm, newAttrs);
         } else if (expr is ExistsExpr existsExpr) {
           newExpr = new ExistsExpr(e.Origin, newBoundVars, newRange, newTerm, newAttrs);
-        } else if (expr is LambdaExpr) {
-          var l = (LambdaExpr)expr;
-          newExpr = new LambdaExpr(e.Origin, newBoundVars, newRange,
-            SubstSpecFrameExpr(l.Reads), newTerm);
+        } else if (lambda != null) {
+          newExpr = new LambdaExpr(e.Origin, newBoundVars, newRange, newReads, newTerm) {
+            LegacyReadsSubstitution = lambda.LegacyReadsSubstitution
+          };
         } else {
           Contract.Assert(false); // unexpected ComprehensionExpr
         }

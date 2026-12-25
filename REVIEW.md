@@ -2130,3 +2130,38 @@ Boogie havocs them for a loop, but nothing did for an opaque block, so a second 
 the block used stale values. They are now havocked, which again only weakens.
 The hidden `--legacy-yield-frames` option restores all the old rules.
 `github-issue-865.dfy` has the controls, eight wrong proofs under the option, and a run.
+
+
+## Substitution in the `reads` clause of a lambda (issue 861)
+
+`Substituter` returned a lambda unchanged if its variables, precondition, body and attributes
+did not change, and did not look at its `reads` clause. A variable that occurs only
+there, as `n` in `(x: int) reads K(n, o) => 0`, was then not replaced. After a
+`forall m { L(m, o); }` statement, where a postcondition of `L(n, o)` mentions this lambda,
+the verifier assumed that postcondition for one unspecified `n` and every `m`, which
+proved `false`. For the default value of a parameter, the variable was undeclared in the
+generated Boogie program. The substituter now also builds a new lambda if the
+`reads` clause changes.
+
+This corrects formulas that the verifier assumes or checks, so it is neither only a weakening nor only a
+new check. A lambda whose `reads` clause does not change under a substitution is translated
+as before. The hidden `--legacy-lambda-reads-substitution` option restores the old
+rule. The substituter has no options, so the resolver records the option in the
+`LambdaExpr`. `github-issue-861.dfy` covers `forall` statements, default values,
+receivers, both resolvers and the option.
+
+
+## A multiplicity where the multiset's type is a newtype (issue 871)
+
+The type of a multiplicity `m[x]` is `nat`, so where the context expects an integer newtype,
+its constraint is checked. The refresh resolver recognized `m` as a multiset
+only if its type was not itself a newtype. For `newtype Bag = m: multiset<int> | true`, `m[x]` got
+the type that the context expects, for example `newtype u8 = x: int | 0 <= x < 256`, and
+nothing was checked: a multiplicity of 300 was a `u8`, which proved `false`. The type is
+now `nat` there as well.
+
+This adds a check, and no axiom. A program that relied on the missing check can now fail to verify. Only the refresh resolver
+with `--general-newtypes` allows a newtype based on a multiset, so nothing
+changes with the default options. The hidden
+`--legacy-unchecked-newtype-multiplicity` option restores the old type. `github-issue-871.dfy` covers
+assignments, arguments, results, arithmetic, newtypes and subset types of such a newtype, and the option.

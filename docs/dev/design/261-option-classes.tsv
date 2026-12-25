@@ -107,6 +107,7 @@ legacy-inherited-constructor-fields	miss	miss	miss	false | true
 legacy-inherited-name-capture	miss	miss	miss	false | true	
 legacy-inherited-termination-checks	miss	miss	miss	false | true	
 legacy-label-scope	miss	miss	miss	false | true	
+legacy-lambda-reads-substitution	miss	miss	miss	false | true	
 legacy-lost-refined-labels	miss	miss	miss	false | true	
 legacy-member-invariant-dependence	miss	miss	miss	false | true	
 legacy-method-reads-checks	miss	miss	miss	false | true	
@@ -130,6 +131,7 @@ legacy-unchecked-import-binding	miss	miss	miss	false | true
 legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	
 legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservatively distinguish the legacy proof rule at every stage.
 legacy-unchecked-newtype-results	miss	miss	miss	false | true	
+legacy-unchecked-newtype-multiplicity	miss	miss	miss	false | true	
 legacy-unchecked-type-variance	miss	miss	miss	false | true	
 legacy-unguarded-char	miss	miss	miss	false | true	
 legacy-unverified-refining-iterators	miss	miss	miss	false | true	

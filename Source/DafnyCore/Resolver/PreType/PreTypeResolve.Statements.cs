@@ -94,6 +94,8 @@ namespace Microsoft.Dafny {
         label = DominatingStatementLabels.Find(labelName);
         if (label == null) {
           ReportError(tok, $"no label '{labelName}' in scope at this time");
+        } else if (expressionDescription != "old" && label.WhyNoState is { } reason) { // for "old", see OldAtPreconditionVisitor
+          ReportError(tok, reason);
         }
       }
       return label;

@@ -469,7 +469,7 @@ namespace Microsoft.Dafny {
               if (e.E1 != null) {
                 CheckWellformed(e.E1, wfOptions, locals, builder, etran);
                 Bpl.Expr lowerBound;
-                if (e0 != null && e.E0.Type.IsBitVectorType) {
+                if (e0 != null && CachedAncestorType(e.E0.Type).IsBitVectorType) {
                   lowerBound = ConvertExpression(e.E0.Origin, e0, e.E0.Type, Type.Int);
                 } else {
                   lowerBound = e0;
@@ -491,9 +491,11 @@ namespace Microsoft.Dafny {
                 wfOptions.AssertSink(this, builder)(selectExpr.Origin, Bpl.Expr.SelectTok(selectExpr.Origin, etran.ReadsFrame(selectExpr.Origin), seq, fieldName),
                   desc, wfOptions.AssertKv);
               } else {
-                Bpl.Expr lowerBound = e.E0 == null ? Bpl.Expr.Literal(0) : etran.TrExpr(e.E0);
+                Bpl.Expr lowerBound = e.E0 == null ? Bpl.Expr.Literal(0) :
+                  ConvertExpression(e.E0.Origin, etran.TrExpr(e.E0), e.E0.Type, Type.Int);
                 Contract.Assert(eSeqType.AsArrayType.Dims == 1);
-                Bpl.Expr upperBound = e.E1 == null ? ArrayLength(e.Origin, seq, 1, 0) : etran.TrExpr(e.E1);
+                Bpl.Expr upperBound = e.E1 == null ? ArrayLength(e.Origin, seq, 1, 0) :
+                  ConvertExpression(e.E1.Origin, etran.TrExpr(e.E1), e.E1.Type, Type.Int);
                 // check that, for all i in lowerBound..upperBound, a[i] is in the frame
                 Bpl.BoundVariable iVar = new Bpl.BoundVariable(e.Origin, new Bpl.TypedIdent(e.Origin, "$i", Bpl.Type.Int));
                 Bpl.IdentifierExpr i = new Bpl.IdentifierExpr(e.Origin, iVar);
@@ -923,7 +925,9 @@ namespace Microsoft.Dafny {
                 var calleeSCCLookup = e.IsByMethodCall ? (ICallable)e.Function.ByMethodDecl : e.Function;
                 Contract.Assert(calleeSCCLookup != null);
                 if (ModuleDefinition.InSameSCC(calleeSCCLookup, codeContext)) {
-                  if (wfOptions.DoOnlyCoarseGrainedTerminationChecks) {
+                  // The option does not reach the lambdas and statements in the default value of a datatype constructor's
+                  // parameter, so also test for a datatype, which has no decreases clause to compare with.
+                  if (wfOptions.DoOnlyCoarseGrainedTerminationChecks || codeContext is DatatypeDecl) {
                     builder.Add(Assert(InheritedTerminationOrigin(GetToken(expr), calleeSCCLookup), Bpl.Expr.False, new IsNonRecursive(), builder.Context));
                   } else {
                     if (e.Function == wfOptions.SelfCallsAllowance) {

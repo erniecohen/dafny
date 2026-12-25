@@ -753,6 +753,7 @@ namespace Microsoft.Dafny {
           }
         case LambdaExpr lambdaExpr: {
             var e = lambdaExpr;
+            e.LegacyReadsSubstitution = resolver.Options.Get(CommonOptionBag.LegacyLambdaReadsSubstitution);
             scope.PushMarker();
             foreach (var v in e.BoundVars) {
               resolver.ResolveType(v.Origin, v.Type, resolutionContext, ResolveTypeOptionEnum.InferTypeProxies, null);
@@ -2201,6 +2202,8 @@ namespace Microsoft.Dafny {
         atLabel = DominatingStatementLabels.Find(e.AtTok.val);
         if (atLabel == null) {
           ReportError(e.AtTok, "no label '{0}' in scope at this time", e.AtTok.val);
+        } else if (atLabel.WhyNoState is { } reason) {
+          ReportError(e.AtTok, reason);
         }
       }
       // The erased value is kept apart from the syntax: a refinement clones the syntax of a resolved module (issue 266)
