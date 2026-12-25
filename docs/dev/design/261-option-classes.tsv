@@ -94,6 +94,7 @@ legacy-decreases-order	miss	miss	miss	false | true
 legacy-early-yield-parameter-check	miss	miss	miss	false | true	
 legacy-elided-override-checks	miss	miss	miss	false | true	
 legacy-first-phase-const-reads	miss	miss	miss	false | true	
+legacy-forall-call-conclusions	miss	miss	miss	false | true	
 legacy-function-store-locations	miss	miss	miss	false | true	
 legacy-generic-function-stores	miss	miss	miss	false | true	
 legacy-inferred-newtype-base-conversions	miss	miss	miss	false | true	
