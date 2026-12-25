@@ -1,6 +1,5 @@
 // RUN: %verify --type-system-refresh --general-newtypes "%s" > "%t"
 // RUN: %diff "%s.expect" "%t"
-// RUN: %rm -rf "%t.d"
 // RUN: %baredafny translate js --no-verify --type-system-refresh --general-newtypes --output "%t.d/out" "%s"
 // RUN: %OutputCheck --file-to-check "%t.d/out.js" "%S/Inputs/github-issue-872-js.check"
 // RUN: %baredafny translate java --no-verify --type-system-refresh --general-newtypes --output "%t.d/out" "%s"
