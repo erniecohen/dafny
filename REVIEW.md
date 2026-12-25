@@ -1686,3 +1686,19 @@ cache entries. Existing JSON cache integers keep their field names and schema;
 obligation or solver command changes. Counts in the former range keep their
 numeric text. Synthetic controls exercise counts above the signed 32-bit limit
 without requiring expensive proofs.
+
+## Well-formedness of every line of a `calc` (issue 808)
+
+Each step of a calculation assumed that its left operand is well-formed and checked
+its right one, and a last branch checked the left operand of the calculation's result.
+For `<==`, the left operand is the lower line, so in a calculation that concludes with
+`<==` nothing checked the first line, and the steps assumed it: a function called there
+outside its precondition gave its postcondition, possibly `false`. The checks now start
+at the line below the last `<==` step, or at the first line if there is none. The steps
+above that line go upward and the others downward, so each line is checked once,
+assuming only lines that are checked closer to the start. This is a port of upstream
+pull request 6785, by Fabio Madge.
+
+The change asserts no new fact. The hidden `--legacy-calc-wellformedness` option
+restores the old order. `git-issue-6784.dfy` is the upstream test; `git-issue-808.dfy`
+adds the option, the legacy resolver, and controls.
