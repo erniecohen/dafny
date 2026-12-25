@@ -529,6 +529,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyPostconditionSelfCalls = new("--legacy-postcondition-self-calls", () => false,
     "Use the legacy, unsound rule that lets a function's postconditions assume that calls to the function with its own arguments are defined, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyMethodReadsChecks = new("--legacy-method-reads-checks", () => false,
+    "Use the legacy, unsound rule that, with --reads-clauses-on-methods, does not check the reads of array allocations, for-loop bounds and the frames of modify statements, loops and opaque blocks, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacyTypeArgumentChecks = new("--legacy-type-argument-checks", () => false,
     "Use the legacy, unsound rule that does not check the constraints of the type arguments of a conversion's or witness's type, and ignores the argument types of function types when comparing type arguments, for migration and comparison only.") { IsHidden = true };
 
@@ -1193,6 +1196,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyCalcWellformedness, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDefiniteAssignmentAfterNew, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyPostconditionSelfCalls, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyMethodReadsChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDefaultValues, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyFunctionStoreLocations, OptionScope.Cli);

@@ -10,6 +10,10 @@ public static class OpaqueBlockVerifier {
   public static void EmitBoogie(BoogieGenerator generator, OpaqueBlock block, BoogieStmtListBuilder builder,
     Variables locals, BoogieGenerator.ExpressionTranslator etran, IMethodCodeContext codeContext) {
 
+    if (generator.ChecksReadsInStatementParts) {
+      generator.CheckFrameWellFormed(generator.StatementPartWFOptions(etran), block.Modifies.Expressions, locals, builder, etran);
+    }
+
     var blockBuilder = new BoogieStmtListBuilder(generator, builder.Options, builder.Context);
 
     var bodyTranslator = GetBodyTranslator(generator, block, locals, etran, blockBuilder);
