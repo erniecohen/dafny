@@ -2001,3 +2001,28 @@ variables and the variables of patterns were already treated correctly, and fiel
 be read before `new;`. The hidden `--legacy-label-state` option restores the old rules,
 except that `assigned(x)` does not crash. `github-issue-850.dfy` has the programs and
 controls, and `github-issue-850-legacy.dfy` tests the option.
+
+## The old state in a new heap (issues 877, 882 and 883)
+
+A translator for expressions has a heap and an old heap. If the old heap is not given, it is
+`old(H)` for the heap `H`. That is right for `$Heap`. If `H` is a local variable of Boogie,
+then `old(H)` is `H` itself, so `old` denotes the wrong state. Three places made
+a translator for a local variable without giving the old heap:
+
+- The check of a lambda expression, in an arbitrary heap (877). `c.f := 1;` followed by
+  `() requires c.f == 1 reads c => P(old(c.f) == 1)` passed the check of `P`'s precondition,
+  where `old(c.f)` is 0. The value of the lambda expression already used the right state.
+- The updates of a `forall` statement, which are stated about a copy of the heap (882).
+- The frame condition that is assumed after an `opaque` block with a `modifies` clause (883).
+
+`fresh`, `unchanged` and calls of two-state functions and lemmas use the old state, so they
+were wrong too. `old@L` names its heap and was correct. These places now use
+`ExpressionTranslator.InHeap`, or give the old heap explicitly. A translator that is given
+another `reads` or `modifies` frame also keeps its old heap; it used to drop it, which would undo
+the fix for lambda expressions. Use `InHeap` when a translator for another heap is needed.
+
+The check of a lambda expression now asserts the right facts, and the assumptions after `forall`
+statements and `opaque` blocks are the ones that were checked; there are no new axioms. The
+hidden `--legacy-old-in-new-heap` option restores the old rules. `github-issue-877.dfy` has the
+programs and controls, `github-issue-877-frames.dfy` those in which a frame mentions `old`,
+which only the legacy resolver allows, and `github-issue-877-legacy.dfy` tests the option.
