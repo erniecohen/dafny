@@ -1011,6 +1011,43 @@ restore the three old rules for comparison and migration.  The regressions are
 `git-issues/github-issue-822.dfy`, `-823.dfy` and `-824.dfy` with their inputs; the release notes are
 `docs/dev/news/822.fix`, `823.fix` and `824.fix`.
 
+## Postconditions of iterators with trivial bodies ([issue 826](https://github.com/erniecohen/dafny/issues/826))
+
+`AddIteratorImpl` emits the Boogie implementation of an iterator only if `assertionCount` is positive.
+`AddIteratorProc` added the checked postconditions to the procedure without counting them, so an
+iterator whose body has no other obligation, such as `iterator Empty() ensures false { }`, was not
+verified, while its clients assumed the postcondition of `MoveNext`.  The postconditions are now added
+with `AddEnsures`, which counts them, as `AddMethod` does.  `--consistent-obligation-checks` was not
+affected, since it asserts the postconditions at the end of the body.
+Its kind is **asserts more**: it emits an implementation that was omitted, and adds no fact or axiom.
+The hidden `--legacy-unchecked-iterator-postconditions` option restores the old rule for comparison and
+migration.  The regressions are `git-issues/github-issue-826.dfy` and its positive input; the release
+note is `docs/dev/news/826.fix`.
+
+## Iterators that refine an inherited iterator ([issue 821](https://github.com/erniecohen/dafny/issues/821))
+
+`RefinementTransformer.MergeIterator` had three faults.  It gave the merged iterator a refined origin,
+which marks a declaration as an unchanged copy of the base's, so `dafny verify` never scheduled it: not
+even `assert false` in the body of a refining iterator was reported (the compile commands, which verify
+the whole Boogie program, did report that one).  It cloned the inherited `ensures` and `yield ensures`
+clauses with inherited origins, which are assumed rather than checked, even when the base iterator has
+no body and so nothing had proved them; a body `{ }` under an inherited `ensures false` let a client
+prove `false`, under every command.  Third, a refining iterator without a body shared the base's body
+instead of cloning it with inherited origins; resolving the body twice made the verifier crash.
+A fourth fault was behind these: a yield statement took the origin of its `yield ensures` checks from
+the statement, so a clause that the refining module adds was assumed, not checked, at an inherited yield.
+The merged iterator now has the refining declaration's own origin, as a merged method does; the
+inherited clauses are checked when the base has no body, by the rule `CloneMethod` uses for methods
+(where the reproducer was already rejected); an inherited body is cloned, with or without the legacy
+option; and a yield checks each clause unless the clause itself is inherited.  When the base has a body, its
+clauses stay assumed: the base proved them, and a statement skeleton cannot change state that the base
+knows about ([issue 412](https://github.com/erniecohen/dafny/issues/412)).
+Its kind is **asserts more**: it adds assertions and adds no fact or axiom.  The alternative, rejecting a
+body for an iterator that inherits postconditions, would make such iterators impossible to implement
+in a refinement.  The hidden `--legacy-unverified-refining-iterators` option restores the old rule, except for
+the crash, for comparison and migration.  The regressions are `git-issues/github-issue-821.dfy` and its positive input;
+the release note is `docs/dev/news/821.fix`.
+
 ## Inherited constructors of classes with new fields ([issue 411](https://github.com/erniecohen/dafny/issues/411))
 
 A refining module may add a field to a class whose constructor it inherits unchanged.  The copied

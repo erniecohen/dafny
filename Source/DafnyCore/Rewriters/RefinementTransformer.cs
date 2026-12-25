@@ -811,23 +811,30 @@ namespace Microsoft.Dafny {
         CheckAgreement_Parameters(nw.Origin, prev.Outs, nw.Outs, nw.Name, "iterator", "yield-parameter");
       }
 
+      var legacy = Reporter.Options.Get(CommonOptionBag.LegacyUnverifiedRefiningIterators);
       BlockStmt newBody;
       if (nw.Body == null) {
-        newBody = prev.Body;
+        // Resolving one body in two iterators leaves its statements referring to the other iterator's fields.
+        newBody = refinementCloner.CloneBlockStmt(prev.Body);
       } else if (prev.Body == null) {
         newBody = nw.Body;
       } else {
         newBody = MergeBlockStmt(nw.Body, prev.Body);
       }
 
+      // Issue 821: as in CloneMethod, the inherited postconditions were proved with the base only if the base
+      // has a body. Otherwise nothing has checked them, and the body given here must establish them.
+      var provedWithBase = legacy || prev.Body != null;
       var ens = refinementCloner.WithRefinementTokenWrapping(() =>
-        prev.Ensures.ConvertAll(refinementCloner.CloneAttributedExpr));
+        prev.Ensures.ConvertAll(refinementCloner.CloneAttributedExpr), provedWithBase);
       ens.AddRange(nw.Ensures);
       var yens = refinementCloner.WithRefinementTokenWrapping(() =>
-        prev.YieldEnsures.ConvertAll(refinementCloner.CloneAttributedExpr));
+        prev.YieldEnsures.ConvertAll(refinementCloner.CloneAttributedExpr), provedWithBase);
       yens.AddRange(nw.YieldEnsures);
 
-      return new IteratorDecl(nw.Origin.MakeRefined(moduleUnderConstruction),
+      // The merged iterator is this module's own declaration, as a merged method is. A refined origin would mark it
+      // as a copy of the base's iterator, and the pipeline does not verify a copy.
+      return new IteratorDecl(legacy ? nw.Origin.MakeRefined(moduleUnderConstruction) : nw.Origin,
         nw.NameNode, moduleUnderConstruction,
         nw.SignatureIsOmitted ? prev.TypeArgs.ConvertAll(refinementCloner.CloneTypeParam) : nw.TypeArgs,
         nw.SignatureIsOmitted ? prev.Ins.ConvertAll(p => refinementCloner.CloneFormal(p, false)) : nw.Ins,
