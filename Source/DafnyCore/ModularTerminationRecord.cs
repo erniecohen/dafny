@@ -843,6 +843,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyGenericFunctionStores,
     CommonOptionBag.LegacyInheritedTerminationChecks,
     CommonOptionBag.LegacyLambdaReadsSubstitution,
+    CommonOptionBag.LegacyUncheckedNewtypeMultiplicity,
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,
     CommonOptionBag.LegacyUncheckedIteratorPostconditions,

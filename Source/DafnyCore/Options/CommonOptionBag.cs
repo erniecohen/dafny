@@ -501,6 +501,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyLambdaReadsSubstitution = new("--legacy-lambda-reads-substitution", () => false,
     "Use the legacy, unsound substitution that leaves a lambda unchanged if the variables to replace occur only in its 'reads' clause, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyUncheckedNewtypeMultiplicity = new("--legacy-unchecked-newtype-multiplicity", () => false,
+    "Use the legacy, unsound type of a multiplicity 'm[x]' where the type of 'm' is a newtype, which takes the type that the context expects without checking its constraint, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacyUncheckedTypeVariance = new("--legacy-unchecked-type-variance", () => false,
     "Use the legacy, unsound rule that ignores subset-type and newtype constraints when checking declared variance, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedImportBinding = new("--legacy-unchecked-import-binding", () => false,
@@ -1206,6 +1209,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyMemberInvariantDependence, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedMemberInvariantProofs, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyLambdaReadsSubstitution, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedNewtypeMultiplicity, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedTypeVariance, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedImportBinding, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedIteratorPostconditions, OptionScope.Cli);
