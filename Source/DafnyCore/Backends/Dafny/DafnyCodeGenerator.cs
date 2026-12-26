@@ -507,7 +507,7 @@ namespace Microsoft.Dafny.Compilers {
 
         return FullTypeNameAST(udt, null);
       } else if (AsNativeType(typ) != null) {
-        var overflows = typ is BitvectorType;
+        var overflows = xType is BitvectorType;
         var CreateNewtype = (string baseName, DAST._INewtypeRange newTypeRange) =>
           DAST.Type.create_UserDefined(
             DAST.ResolvedType.create_ResolvedType(
@@ -3176,7 +3176,8 @@ namespace Microsoft.Dafny.Compilers {
         truncateResult = false;
         convertE1_to_int = false;
         coerceE1 = false;
-        var overflows = e0Type is BitvectorType;
+        var bitvectorType = e0Type.NormalizeToAncestorType().AsBitVectorType;
+        var overflows = bitvectorType != null;
 
         opString = op switch {
           BinaryExpr.ResolvedOpcode.Iff => "==",
@@ -3241,7 +3242,6 @@ namespace Microsoft.Dafny.Compilers {
           return builder.Builder.BinOp(opStringClosure, callback);
         }
 
-        var bitvectorType = e0Type.NormalizeToAncestorType().AsBitVectorType;
         object BitvectorOp(_IBinOp binOp, bool truncate = false) {
           if (bitvectorType == null) {
             return B(binOp);

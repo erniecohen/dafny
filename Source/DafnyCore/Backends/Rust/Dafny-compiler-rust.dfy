@@ -2751,6 +2751,25 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       out := FromPrimitive(r, Primitive(Primitive.Int), typ, env);
     }
 
+    // The conversion of an int literal to a native type becomes a literal without a type
+    // (see ExpressionOptimization), on which Rust can't call a method.
+    method AscribeLiteral(r: R.Expr, typ: Type) returns (out: R.Expr)
+      modifies this
+    {
+      out := r;
+      match r {
+        case Call(obj, arguments) =>
+          if && obj == R.dafny_runtime.MSel("truncate!").AsExpr()
+             && |arguments| == 2
+             && arguments[0].Call?
+             && arguments[0].obj == R.dafny_runtime.MSel("int!").AsExpr() {
+            var tpe := GenType(typ, GenTypeContext.default());
+            out := R.TypeAscription(r, tpe);
+          }
+        case _ =>
+      }
+    }
+
     method GenExprBinary(
       e: Expression,
       selfIdent: SelfInfo,
@@ -2884,12 +2903,16 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
                 }
               }
               case Div(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_div").Apply1(right);
               case Plus(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_add").Apply1(right);
               case Times(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_mul").Apply1(right);
               case Minus(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_sub").Apply1(right);
               case EuclidianDiv() => {
                 r := R.dafny_runtime.MSel("euclidian_division").AsExpr().Apply([left, right]);
