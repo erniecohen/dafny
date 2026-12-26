@@ -5,8 +5,8 @@ namespace Microsoft.Dafny;
 
 /// <summary>
 /// Reports integer literals in attributes that are too large for the verifier, which converts them to machine
-/// integers. The attributes that Dafny generates for {:timeLimitMultiplier}, whose names start with an underscore,
-/// are included.
+/// integers, and strings in {:resource_limit} that are not resource counts. The attributes that Dafny generates for
+/// {:timeLimitMultiplier}, whose names start with an underscore, are included.
 /// </summary>
 internal static class IntegerAttributeRanges {
   // Boogie reads its integer attributes as a signed 32-bit integer
@@ -14,8 +14,8 @@ internal static class IntegerAttributeRanges {
 
   private static readonly Dictionary<string, long> Maximum = new() {
     // Given in seconds, and converted to an unsigned 32-bit number of milliseconds
-    ["timeLimit"] = uint.MaxValue / 1000,
-    ["_timeLimit"] = uint.MaxValue / 1000,
+    ["timeLimit"] = DafnyOptions.MaxTimeLimit,
+    ["_timeLimit"] = DafnyOptions.MaxTimeLimit,
     // Given in thousands of resource units
     ["rlimit"] = MaxBoogieInteger / 1000,
     ["_rlimit"] = MaxBoogieInteger,
@@ -36,6 +36,21 @@ internal static class IntegerAttributeRanges {
     }
 
     foreach (var arg in attribute.Args) {
+      if (attribute is { Name: "resource_limit", Args.Count: 1 } && arg.AsStringLiteral() is { } text &&
+          !DafnyOptions.TryParseResourceCount(text, out _)) {
+        // Verifying with another limit instead would hide the mistake
+        reporter.Error(MessageSource.Resolver, arg.Origin,
+          $"cannot parse the argument \"{text}\" of {{:resource_limit}} as a resource count (the maximum is {maximum})");
+        continue;
+      }
+
+      if (attribute is { Name: "rlimit", Args.Count: 1 } &&
+          arg is NegationExpression { E: LiteralExpr { Value: BigInteger { Sign: > 0 } magnitude } }) {
+        // Unlike the other limits, this one is converted to an unsigned integer before it is found not to be usable
+        reporter.Error(MessageSource.Resolver, arg.Origin, $"the argument -{magnitude} of {{:rlimit}} is negative");
+        continue;
+      }
+
       if (!TryGetValue(attribute.Name, arg, out var value) || value <= maximum) {
         continue;
       }
@@ -51,7 +66,6 @@ internal static class IntegerAttributeRanges {
 
   private static bool TryGetValue(string name, Expression arg, out BigInteger value) {
     if (name == "resource_limit" && arg.AsStringLiteral() is { } text) {
-      // A string that is not a resource count is reported during translation
       var success = DafnyOptions.TryParseResourceCount(text, out var count);
       value = count;
       return success;
