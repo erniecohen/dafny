@@ -1261,20 +1261,20 @@
   },
   {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.Iterators.cs",
-    "Member": "CheckIteratorPostconditions/5",
-    "Producer": "CheckExitPostconditions",
-    "Family": "iterator-contracts",
-    "Count": 1,
-    "Hash": "7BF14AE172C25A9277EADD8E579A94B9BCDEC827D5C8F14018AF4B92F25210C4",
-    "FileHash": "BB346CC744A96F5F34F0CA3FCB0C3C29D1DD26CC5A741442EE81B0EC3B10D01A"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Iterators.cs",
     "Member": "CheckIteratorNewSetGrowth/6",
     "Producer": "Assert",
     "Family": "iterator-contracts",
     "Count": 1,
     "Hash": "229B2C851CC0F8EB721401CE597768DEDC8288CF9B5077EA9A58DD151F6B5206",
+    "FileHash": "BB346CC744A96F5F34F0CA3FCB0C3C29D1DD26CC5A741442EE81B0EC3B10D01A"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Iterators.cs",
+    "Member": "CheckIteratorPostconditions/5",
+    "Producer": "CheckExitPostconditions",
+    "Family": "iterator-contracts",
+    "Count": 1,
+    "Hash": "7BF14AE172C25A9277EADD8E579A94B9BCDEC827D5C8F14018AF4B92F25210C4",
     "FileHash": "BB346CC744A96F5F34F0CA3FCB0C3C29D1DD26CC5A741442EE81B0EC3B10D01A"
   },
   {
