@@ -1652,3 +1652,11 @@ hofs/VectorUpdate.dfy	0	8 verified, 0 errors
 hofs/WhileLoop.dfy	0	4 verified, 0 errors	
 git-issues/github-issue-895.dfy	4	5 verified, 48 errors	24,28,32,36,42,46,50,56,62,66,70,76,82,86,92,96,102,105,108,111,114,117,127,129,131,133,136,142,147,149,153,158,169,173,174,175,176,181,183,188,189,197,198
 git-issues/github-issue-905.dfy	4	6 verified, 14 errors	12,16,20,24,28,42,47,54,64,68,76,81,90,112
+git-issues/github-issue-926-loops.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-926.dfy	0	19 verified, 0 errors	
+git-issues/github-issue-927.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-928.dfy	0	13 verified, 0 errors	
+git-issues/github-issue-929.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-930.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-932.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-933.dfy	0	1 verified, 0 errors	
