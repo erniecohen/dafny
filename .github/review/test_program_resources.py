@@ -87,6 +87,25 @@ class ResourceTests(unittest.TestCase):
             values = resources.overrides([path])
             self.assertEqual(0, resources.limit_for('Std.Test.D.L (correctness)', 100, values))
 
+    def test_a_multiplier_that_dafny_ignores_leaves_the_default_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.dfy'
+            arguments = {'A': '"x"', 'B': 'true', 'C': '3.5', 'D': 'null', 'E': '1 + 1', 'F': '"7"'}
+            path.write_text(''.join('method {:timeLimitMultiplier %s} %s() {}\n' % (argument, name)
+                                    for name, argument in arguments.items())
+                            + 'method {:timeLimitMultiplier 2} G() {}\n'
+                            + 'method {:timeLimitMultiplier "x"} {:rlimit 3} H() {}\n')
+            values = resources.overrides([path])
+            for name in arguments:
+                self.assertEqual(100, resources.limit_for('M.' + name + ' (correctness)', 100, values))
+            self.assertEqual(200, resources.limit_for('M.G (correctness)', 100, values))
+            self.assertEqual(3000, resources.limit_for('M.H (correctness)', 100, values))
+            for attribute in ['{:timeLimitMultiplier 2, 3}', '{:timeLimitMultiplier 1_000}', '{:timeLimitMultiplier}',
+                              '{:rlimit "x"}', '{:rlimit true}', '{:resource_limit null}']:
+                path.write_text('method %s A() {}' % attribute)
+                with self.assertRaises(ValueError):
+                    resources.overrides([path])
+
     def test_nonliteral_legacy_limit_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'source.dfy'
