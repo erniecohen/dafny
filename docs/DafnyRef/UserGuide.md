@@ -3060,7 +3060,11 @@ and what information it produces about the verification process.
   ([issue 618](https://github.com/erniecohen/dafny/issues/618)). A solver option that selects it,
   whether given as `--solver-option`, as `--boogie /proverOpt:`, as the legacy `/proverOpt:` or
   in a project file, and in any spelling Z3 accepts (`O:SMT.BV.SOLVER=02`, `#x2`, `2.0`), is an
-  error before verification starts; a value that is not a number is rejected too. The other values,
+  error before verification starts; a value that is not a number is rejected too. The same holds for
+  the arguments that a `C:` option adds to the solver's command line (`C:smt.bv.solver=2`), and for forms
+  that Dafny does not read and that could select this solver: a file of solver commands
+  (`C:commands.smt2`, `--boogie /proverPreamble:`), a `C:` argument with a quote or a backslash, and an
+  `O:` or `LOGIC=` option whose text is more than one value. The other values,
   0 (the default) and 1, are accepted. The hidden `--legacy-allow-unsound-bv-solver`, kept for
   migration and comparison, accepts the option with a warning that the verification results
   are untrusted.

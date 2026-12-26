@@ -927,8 +927,7 @@ public static class ModularTerminationRecords {
     MethodOrFunction.AllowExternalContracts,
     PrintStmt.TrackPrintEffectsOption,
     BoogieOptionBag.BoogieArguments,
-    // An unsound solver option needs --legacy-allow-unsound-bv-solver, unless it has a form that
-    // UnsoundSolverOptions doesn't recognize, so the solver options are recorded too.
+    // An unsound solver option needs --legacy-allow-unsound-bv-solver; the solver options are recorded too.
     BoogieOptionBag.LegacyAllowUnsoundBvSolver,
     BoogieOptionBag.SolverOption,
     DeveloperOptionBag.Bootstrapping,

@@ -1,0 +1,66 @@
+CLI: Error: The solver option 'C:smt.bv.solver=2' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+several arguments, upper case name and padded value
+CLI: Error: The solver option 'C:-nw :SMT.BV.SOLVER=02' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+value that Z3 reads modulo 2^32
+CLI: Error: The solver option 'O:smt.bv.solver=4294967298' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+value that is not a number
+CLI: Error: The solver option 'C:smt.bv.solver=two' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+file of commands
+CLI: Error: The solver option 'C:commands.smt2 --' has a form that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+file of commands, as a flag
+CLI: Error: The solver option 'C:-file:commands.smt2' has a form that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+commands in the value of an option
+CLI: Error: The solver option 'O:smt.arith.solver=2) (set-option :smt.bv.solver 2' has a form that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+commands in the logic
+CLI: Error: The solver option 'LOGIC=ALL) (set-option :smt.bv.solver 2' has a form that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+boogie /proverOpt:
+CLI: Error: The solver option 'C:smt.bv.solver=2' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+boogie /proverPreamble:
+CLI: Error: The Boogie option '/proverPreamble:commands.smt2' gives the solver a file of commands that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in github-issue-970.dfy
+project file, solver-option
+dfyconfig.toml(1,0): Error: The solver option 'C:smt.bv.solver=2' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+1 resolution/type errors detected in dfyconfig.toml
+project file, boogie
+dfyconfig.toml(1,0): Error: The solver option 'C:smt.bv.solver=2' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+dfyconfig.toml(1,0): Error: The Boogie option '/proverPreamble:commands.smt2' gives the solver a file of commands that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+2 resolution/type errors detected in dfyconfig.toml
+legacy command line, /proverOpt:
+Warning: this way of using the CLI is deprecated. Use 'dafny --help' to see help for the new Dafny CLI format
+CLI: Error: The solver option 'C:smt.bv.solver=2' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+legacy command line, /proverPreamble:
+Warning: this way of using the CLI is deprecated. Use 'dafny --help' to see help for the new Dafny CLI format
+CLI: Error: The Boogie option '/proverPreamble:commands.smt2' gives the solver a file of commands that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). Remove the option. The hidden --legacy-allow-unsound-bv-solver allows it, for comparison only.
+legacy-allow-unsound-bv-solver: the false assertion verifies, with a warning
+CLI: Warning: The solver option 'C:smt.bv.solver=2' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). --legacy-allow-unsound-bv-solver allows it: verification results are untrusted.
+
+Dafny program verifier finished with 1 verified, 0 errors
+legacy-allow-unsound-bv-solver, commands in the value of an option
+CLI: Warning: The solver option 'O:smt.arith.solver=2) (set-option :smt.bv.solver 2' has a form that Dafny does not read, so it could select Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). --legacy-allow-unsound-bv-solver allows it: verification results are untrusted.
+
+Dafny program verifier finished with 1 verified, 0 errors
+legacy-allow-unsound-bv-solver, project file
+dfyconfig.toml(1,0): Warning: The solver option 'C:smt.bv.solver=2' selects Z3's int-blasting bit-vector solver (smt.bv.solver=2), which can report unsatisfiable for satisfiable queries, so Dafny could verify a false assertion (https://github.com/erniecohen/dafny/issues/618). --legacy-allow-unsound-bv-solver allows it: verification results are untrusted.
+
+Dafny program verifier finished with 1 verified, 0 errors
+other command-line arguments: the false assertion fails
+github-issue-970.dfy(50,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 1 error
+smt.bv.solver=1
+github-issue-970.dfy(50,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 1 error
+LOGIC=ALL
+github-issue-970.dfy(50,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 1 error
