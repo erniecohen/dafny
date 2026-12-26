@@ -1,0 +1,1 @@
+A function that refines another function is now opaque if its own declaration has the `opaque` modifier. The modifier was ignored there, although the `{:opaque}` attribute was not, so a proof that relied on the body may now need a `reveal` statement. (Extreme predicates still ignore the modifier there.)

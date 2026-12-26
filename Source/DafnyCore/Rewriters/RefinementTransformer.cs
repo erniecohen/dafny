@@ -700,9 +700,12 @@ namespace Microsoft.Dafny {
 
       var origin = newFunction.Origin;
       var nameNode = newFunction.NameNode;
+      // A refining declaration can make a function opaque, with the modifier as with the attribute. It cannot undo it.
+      // This leaves out extreme predicates: the verifier crashes on an opaque one, also without refinement.
+      var isOpaque = previousFunction.IsOpaque || newFunction.IsOpaque;
 
       if (previousFunction is Predicate) {
-        return new Predicate(origin, nameNode, previousFunction.HasStaticKeyword, newFunction.IsGhost, previousFunction.IsOpaque, tps, formals, result,
+        return new Predicate(origin, nameNode, previousFunction.HasStaticKeyword, newFunction.IsGhost, isOpaque, tps, formals, result,
           req, reads, ens, decreases, body, bodyOrigin,
           previousFunction.ByMethodTok == null ? null : refinementCloner.Origin(previousFunction.ByMethodTok), byMethodBody,
           refinementCloner.MergeAttributes(previousFunction.Attributes, moreAttributes), null);
@@ -713,13 +716,13 @@ namespace Microsoft.Dafny {
         return new GreatestPredicate(origin, nameNode, previousFunction.HasStaticKeyword, previousFunction.IsOpaque, ((GreatestPredicate)previousFunction).TypeOfK, tps, formals, result,
           req, reads, ens, body, refinementCloner.MergeAttributes(previousFunction.Attributes, moreAttributes), null);
       } else if (previousFunction is TwoStatePredicate) {
-        return new TwoStatePredicate(origin, nameNode, previousFunction.HasStaticKeyword, previousFunction.IsOpaque, tps, formals, result,
+        return new TwoStatePredicate(origin, nameNode, previousFunction.HasStaticKeyword, isOpaque, tps, formals, result,
           req, reads, ens, decreases, body, refinementCloner.MergeAttributes(previousFunction.Attributes, moreAttributes), null);
       } else if (previousFunction is TwoStateFunction) {
-        return new TwoStateFunction(origin, nameNode, previousFunction.HasStaticKeyword, previousFunction.IsOpaque, tps, formals, result, resultType,
+        return new TwoStateFunction(origin, nameNode, previousFunction.HasStaticKeyword, isOpaque, tps, formals, result, resultType,
           req, reads, ens, decreases, body, refinementCloner.MergeAttributes(previousFunction.Attributes, moreAttributes), null);
       } else {
-        return new Function(origin, nameNode, previousFunction.HasStaticKeyword, newFunction.IsGhost, previousFunction.IsOpaque, tps, formals, result, resultType,
+        return new Function(origin, nameNode, previousFunction.HasStaticKeyword, newFunction.IsGhost, isOpaque, tps, formals, result, resultType,
           req, reads, ens, decreases, body,
           previousFunction.ByMethodTok == null ? null : refinementCloner.Origin(previousFunction.ByMethodTok), byMethodBody,
           refinementCloner.MergeAttributes(previousFunction.Attributes, moreAttributes), null);
