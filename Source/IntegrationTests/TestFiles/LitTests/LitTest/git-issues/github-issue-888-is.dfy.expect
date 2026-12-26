@@ -1,0 +1,7 @@
+github-issue-888-is.dfy(11,9): Error: an expression of type 'Option<int>' is not run-time checkable to be a 'Option<nat>'
+github-issue-888-is.dfy(12,9): Error: an expression of type 'set<int>' is not run-time checkable to be a 'set<nat>'
+github-issue-888-is.dfy(13,9): Error: an expression of type 'seq<Option<int>>' is not run-time checkable to be a 'seq<Option<nat>>'
+github-issue-888-is.dfy(14,9): Error: an expression of type 'set<int>' is not run-time checkable to be a 'SmallNats'
+github-issue-888-is.dfy(15,9): Error: an expression of type 'set<int>' is not run-time checkable to be a 'Wrapped<nat>'
+github-issue-888-is.dfy(31,7): Error: quantifiers in non-ghost contexts must be compilable, but Dafny's heuristics can't figure out how to produce or compile a bounded set of values for 'x'
+6 resolution/type errors detected in github-issue-888-is.dfy

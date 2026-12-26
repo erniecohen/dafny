@@ -2330,3 +2330,62 @@ checked before. The hidden `--legacy-unchecked-multiset-index` option restores t
 `github-issue-895.dfy` has a program for each kind of check and for each place where
 a selection can occur, `Inputs/github-issue-895-positive.dfy` has accepted uses, and
 `Inputs/github-issue-895-legacy.dfy` tests the option.
+
+## Type arguments and ghost constraints in compiled comprehensions (issue 888)
+
+A compiled quantifier, comprehension, forall statement or such-that enumerates candidate values and
+tests at run time whether each one has the type of the bound variable. `IsTypeTestCompilable`
+decides whether that test, or a compiled `is`, can be made. It looked at the constraint of the tested
+type itself, and it checked that the type arguments of the tested type are determined by those
+of the type of the candidates. It did not check that they are the ones so determined. No target language can
+tell a `set<nat>` from a `set<int>`, so no test was made, and the value of a compiled expression
+could contradict what the verifier proves:
+
+```dafny
+method M(s: set<int>) requires s == {-1} {
+  var b := exists x: set<nat> :: x == s;  // "false" for the verifier, "true" at run time
+}
+```
+
+This does not depend on the constraint being ghost, nor on where the comprehension is. There are two parts.
+
+- `IsTypeTestCompilable` moves the tested type up to the parent type that the candidates have, and now
+  requires that the type arguments make the type of the candidates a subtype of the result.
+- The bounds `x == E` and `x <= E` were taken to enumerate values of the parent type of the type of `x`.
+  For `x: set<nat>`, that is `set<nat>` itself. They now also consider the type of `E`.
+  This also rejects `exists x: Cell<nat> :: x == o` for a generic class `Cell` and an `o` of type `object`,
+  which was true at run time for a `Cell<int>`. A bound `x in S` already was rejected in this case.
+  `IteratorResolution.dfy` had a compiled forall statement of this form, and now uses another bound there.
+
+A bound may still be used if the type arguments can be tested element by element (issue 931).
+`NestedConstraintTest` makes that test, as an ordinary resolved expression, if the two types differ just by
+subset types with compilable constraints inside finite sets, multisets, sequences, maps, and tuples. For
+`x: set<Pos>`, where `Pos` is `x: int | x > 0`, it is `forall e: int :: e in x ==> e > 0`. `BoundedPool.IsCompilable`
+asks whether the test exists, and `MaybeInjectSubsetConstraint` emits it, before the constraint of the
+type of the bound variable itself, which may rely on it. There is no such test for `is`, for type arguments of
+other datatypes (they can be recursive), classes, traits, and newtypes, for arrow types, for infinite collections,
+or for a non-null type inside a collection: `seq<C>` is not reachable from `seq<C?>`.
+
+A comprehension that fails both checks is an error if it is compiled, and has no restriction in ghost code. A
+such-that is rejected by the compiler, as for other such-thats without usable bounds.
+
+The issue asked whether the check of ghost constraints in `SubsetConstraintGhostChecker`, which does not
+visit the members of classes, traits and iterators, is needed there. It is not, by a case split on the
+bound of a variable whose own type has a ghost constraint:
+
+- a collection: if its elements have the type of the variable, there is nothing to test. Otherwise
+  `IsTypeTestCompilable` finds the ghost constraint, and the comprehension is rejected;
+- an integer range, `x == E`, `x <= E` for sets, all values of `bool`, `char` or a datatype: the test starts
+  from the parent type, so the ghost constraint is found, and the comprehension is rejected;
+- the other bounds cannot be enumerated, and are rejected in compiled code.
+
+This check is made for every compiled comprehension, wherever it is. So, for module-level members, the
+error was a false alarm if the elements of a collection already have the type, and it is no longer
+reported there. This removes an error from `GeneralNewtypeResolution.dfy`. For such a bound the code
+generator called the run-time test of the constraint, which does not exist for a ghost constraint
+(the C# code did not compile); it no longer does.
+
+The hidden `--legacy-unchecked-type-arguments` option restores the old rule for type arguments.
+`github-issue-888.dfy`, `github-issue-888-is.dfy`, `github-issue-888-extended-newtypes.dfy` and
+`github-issue-888-such-that.dfy` have the programs that must be rejected, `github-issue-888-positive.dfy` those that must compile, with their output, and
+`github-issue-888-legacy.dfy` tests the option. `github-issue-931.dfy` runs programs that need the element tests.

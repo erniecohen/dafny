@@ -139,6 +139,7 @@ legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservativ
 legacy-unchecked-newtype-results	miss	miss	miss	false | true	
 legacy-unchecked-multiset-index	miss	miss	miss	false | true	
 legacy-unchecked-newtype-multiplicity	miss	miss	miss	false | true	
+legacy-unchecked-type-arguments	miss	miss	miss	false | true	
 legacy-unchecked-type-variance	miss	miss	miss	false | true	
 legacy-unguarded-char	miss	miss	miss	false | true	
 legacy-unverified-refining-iterators	miss	miss	miss	false | true	
