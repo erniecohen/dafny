@@ -733,11 +733,14 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private Expression WithStructuredIntegerRepresentation(Expression e, Type type) {
+      var target = type?.NormalizeExpand();
+      if (target is not (CollectionType or ArrowType) && target?.AsDatatype is not IndDatatypeDecl) {
+        return e;
+      }
       if (!HasDifferentIntegerRepresentation(e.Type, type)) {
         return e;
       }
 
-      var target = type.NormalizeExpand();
       var origin = e.Origin;
       return (e.Resolved, target) switch {
         (SeqDisplayExpr display, SeqType seq) =>
