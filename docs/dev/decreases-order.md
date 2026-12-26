@@ -64,6 +64,16 @@ new axioms or a mechanized proof of the translator.
   below only itself. No proper component is above TOP. This extends each pair
   while preserving its laws. Incompatible proper families have neither relation.
 
+These relations are for checks, where "false" is a safe answer when the order is not known: a
+component of an opaque type has `s = false` and equality as `w`. The value of a `decreases to` or
+`nonincreases to` expression can also be negated, and an instance of the same expression has the
+order of the actual type (https://github.com/erniecohen/dafny/issues/913). So if instantiation or a
+hidden definition can decide the order of a pair, the expression uses
+`s = x != y && S(T, U, x, y)` and `w = x == y || W(T, U, x, y)`, where `S` and `W` are uninterpreted
+functions of the two types and the two boxed values, and `x == y` includes `T == U` if the types may
+differ. Read `S` and `W` as the relations of the actual types: every pair above has an irreflexive
+`s` and a reflexive `w`, so the emitted formula has the value that it has for the known types.
+
 The private iterator yield counter retains its reverse integer comparison. This
 is a productivity marker: increasing it records a yield/return from `MoveNext`,
 not an infinite execution within one invocation. Between yields it is constant,

@@ -202,6 +202,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyIteratorEnsuresState,
     CommonOptionBag.LegacyStatementSubstitution,
     CommonOptionBag.LegacyIteratorNewSet,
+    CommonOptionBag.LegacyOpaqueDecreasesTo,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyUnverifiedRefiningIterators,
     CommonOptionBag.LegacyRecursiveModuleInvariants,

@@ -115,6 +115,7 @@ cli	legacy-lambda-reads-substitution	--legacy-lambda-reads-substitution	System.C
 cli	legacy-lost-refined-labels	--legacy-lost-refined-labels	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-label-scope	--legacy-label-scope	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-label-state	--legacy-label-state	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-opaque-decreases-to	--legacy-opaque-decreases-to	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-old-in-new-heap	--legacy-old-in-new-heap	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-iterator-ensures-state	--legacy-iterator-ensures-state	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-statement-substitution	--legacy-statement-substitution	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
