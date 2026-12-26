@@ -3212,6 +3212,11 @@ For example, the type of
 function F(x: int, b: bool): real
 ```
 is `(int, bool) -> real`.
+
+A [two-state function](#sec-two-state) can have a precondition that its `requires` clauses do
+not show, since each parameter that is not `new` must be allocated in the old state. If the type of
+such a parameter may contain references, the type checker knows the function as a partial function
+(`-->`, or `~>` with a `reads` clause).
 In addition to functions declared by name, Dafny also supports anonymous
 functions by means of _lambda expressions_ (see [Section 9.13](#sec-lambda-expression)).
 
@@ -4519,6 +4524,10 @@ method P(c: Cell) {
   ghost var y := DiffAgain(d, c); // error: d is not allocated in old state
 }
 ```
+
+The requirement that a parameter is allocated in the old state is also a precondition of
+a two-state function that is used as a value. If such a parameter's type may contain
+references, the value is not a [total function](#sec-arrow-types).
 
 A _two-state lemma_ works in an analogous way. It is a lemma with both a current-heap
 parameter and an old-heap parameter, it can use `old` expressions in its
