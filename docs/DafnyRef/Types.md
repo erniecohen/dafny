@@ -3213,10 +3213,12 @@ function F(x: int, b: bool): real
 ```
 is `(int, bool) -> real`.
 
-A [two-state function](#sec-two-state) can have a precondition that its `requires` clauses do
-not show, since each parameter that is not `new` must be allocated in the old state. If the type of
-such a parameter may contain references, the type checker knows the function as a partial function
-(`-->`, or `~>` with a `reads` clause).
+Two kinds of function have preconditions that their `requires` clauses do not show, and
+the type checker knows them as partial functions (`-->`, or `~>` with a `reads` clause):
+
+* a [two-state function](#sec-two-state) with a parameter that is not `new` and whose
+  type may contain references, since such a parameter must be allocated in the old state;
+* a function with the attribute [`{:autoReq}`](#sec-autoreq), which may add `requires` clauses.
 In addition to functions declared by name, Dafny also supports anonymous
 functions by means of _lambda expressions_ (see [Section 9.13](#sec-lambda-expression)).
 

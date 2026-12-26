@@ -4327,10 +4327,10 @@ namespace Microsoft.Dafny {
 
     /// <summary>
     /// Whether the value of "function" can have a precondition, so that its type cannot be a total arrow.  Besides the
-    /// "requires" clauses, there is a precondition that they do not show: a two-state function requires that each
+    /// "requires" clauses, there are the preconditions that they do not show: a two-state function requires that each
     /// parameter that is not "new" is allocated in the previous state, which is no restriction if the parameter's type
-    /// has no references.  (Where an instance two-state function is selected, its receiver is checked to be allocated
-    /// in the previous state.)
+    /// has no references, and {:autoReq} adds "requires" clauses only after types have been inferred.  (Where an
+    /// instance two-state function is selected, its receiver is checked to be allocated in the previous state.)
     /// The types of the parameters are taken as declared, so the answer is the same for every use of the function;
     /// where the precondition always holds for the actual types, the verifier can show that.
     /// </summary>
@@ -4341,7 +4341,8 @@ namespace Microsoft.Dafny {
       if (options.Get(CommonOptionBag.LegacyTotalFunctionValues)) {
         return false;
       }
-      return function is TwoStateFunction && function.Ins.Any(formal => formal.IsOld && formal.Type.MayShowReferences);
+      return function is TwoStateFunction && function.Ins.Any(formal => formal.IsOld && formal.Type.MayShowReferences) ||
+             Attributes.ContainsBoolAtAnyLevel(function, "autoReq");
     }
 
     public static Type SelectAppropriateArrowTypeForFunction(Function function, Dictionary<TypeParameter, Type> subst, SystemModuleManager systemModuleManager) {

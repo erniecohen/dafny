@@ -2374,3 +2374,8 @@ accepted without a check, now needs that option (`github-issue-914-axioms.dfy`) 
 The hidden `--legacy-total-function-values` option restores the old rule. A new precondition that a
 function's clauses do not show must be added to `FunctionValueMayHavePrecondition`. The tests are
 `github-issue-914.dfy`, `github-issue-914-positive.dfy` and `github-issue-914-legacy.dfy`.
+
+`{:autoReq}` adds `requires` clauses in `PostResolveIntermediate`, after the arrow types were chosen, with
+the same result (issue 920). The value of a function to which the attribute applies is partial for the
+same function and option. Whether a clause is added is not known then, so the verifier decides whether
+the value is total. The tests are `github-issue-920.dfy`, `-positive` and `-legacy`.
