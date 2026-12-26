@@ -3743,8 +3743,9 @@ namespace Microsoft.Dafny.Compilers {
       //
       // we sequentialize if all of these conditions hold:
       //
-      //   1. There are no calls to functions which may have read effects in R,
-      //      L, or E
+      //   1. R, L, and E contain no applications of function values that may
+      //      have read effects, and no calls to functions whose reads clause
+      //      admits the locations that the statement writes
       //   2. Each index value will be produced only once (note that this is
       //      currently always true thanks to the use of UniqueElements())
       //   3. If L has the form A[I] for some A and I, then one of the following
@@ -3774,6 +3775,8 @@ namespace Microsoft.Dafny.Compilers {
 
       if (!noImpureFunctionCalls(lhs, rhs, range)) {
         return false;
+      } else if (!noCallsThatMayReadTarget(lhs, rhs, range)) {
+        return false;
       } else if (lhs is SeqSelectExpr sse) {
         return
           no1DArrayAccesses(sse.Seq, sse.E0, range, rhs) ||
@@ -3802,6 +3805,36 @@ namespace Microsoft.Dafny.Compilers {
           var ty = (UserDefinedType)ae.Function.Type.NormalizeExpandKeepConstraints();
           return ArrowType.IsPartialArrowTypeName(ty.Name) || ArrowType.IsTotalArrowTypeName(ty.Name);
         }));
+      }
+
+      bool noCallsThatMayReadTarget(params Expression[] exprs) {
+        return exprs.All(e => Check<FunctionCallExpr>(e, call => !call.Function.Reads.Expressions.Exists(mayReadTarget)));
+      }
+
+      // Says if the given frame expression of a function may include a location of the kind that "lhs" denotes. This looks only
+      // at the types in the frame expression, so it holds for every implementation of the function, and for what those call.
+      bool mayReadTarget(FrameExpression frame) {
+        var e = frame.E.Resolved;
+        if (e is SetDisplayExpr { Elements.Count: 0 }) {
+          return false;
+        }
+        var type = e is WildcardExpr ? null : e.Type.NormalizeToAncestorType();
+        if (type?.AsCollectionType is { } collectionType and not MapType) {
+          type = collectionType.Arg.NormalizeToAncestorType();
+        }
+        // A location can belong to an object of static type "object", or of a type about which nothing is known here.
+        if (type is not UserDefinedType { ResolvedClass: ClassLikeDecl cl } || type.IsObjectQ) {
+          return true;
+        }
+        if (lhs is MemberSelectExpr { Member: var member }) {
+          // An object of a trait type can be of any class that extends the trait.
+          return cl is not ArrayClassDecl &&
+                 (frame.Field == null || frame.Field == member) &&
+                 (cl is TraitDecl || member.EnclosingClass is TraitDecl || cl == member.EnclosingClass);
+        } else {
+          var dims = lhs is MultiSelectExpr mse3 ? mse3.Indices.Count : 1;
+          return cl is ArrayClassDecl arrayClass && arrayClass.Dims == dims;
+        }
       }
 
       bool no1DArrayAccesses(params Expression[] exprs) {
