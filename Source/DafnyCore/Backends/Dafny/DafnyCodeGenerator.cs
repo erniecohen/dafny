@@ -155,6 +155,11 @@ namespace Microsoft.Dafny.Compilers {
     protected override string AssignmentSymbol { get => null; }
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      // The constructors of a class assign its constants
+      readsDefaultOfTypeParameter = program.CompileModules.SelectMany(module => module.TopLevelDecls)
+        .OfType<TopLevelDeclWithMembers>().SelectMany(decl => decl.Members).OfType<ConstantField>().Any(constant =>
+          constant is { Rhs: null, IsGhost: false } && (constant.IsStatic || constant.EnclosingClass is not ClassDecl) &&
+          DefaultContainsDefaultOfTypeParameter(constant.Type));
     }
 
     public override void EmitCallToMain(Method mainMethod, string baseName, ConcreteSyntaxTree wr) {
@@ -1005,38 +1010,105 @@ namespace Microsoft.Dafny.Compilers {
       if (bufferedInitializationValue != null) {
         throw new InvalidOperationException();
       } else {
-        type = type.NormalizeExpandKeepConstraints();
         if (usePlaceboValue) {
           bufferedInitializationValue = Option<DAST._IExpression>.create_None();
           bufferedInitializationStmts = Option<List<DAST.Statement>>.create_None();
         } else {
-          var newtypeDecl = Options.Get(CommonOptionBag.LegacyDefaultValues) ? type.AsNewtype : (type as UserDefinedType)?.ResolvedClass as NewtypeDecl;
-          if (newtypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } newType) {
-            var bufStmt = new StatementBuffer();
-            witnessTypeArguments = TypeParameter.SubstitutionMap(newType.TypeArgs, type.NormalizeExpand().TypeArgs);
-            bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
-              DAST.Expression.create_Convert(
-              ConvertExpression(newType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this)),
-                  GenType(newType.BaseType),
-              GenType(UserDefinedType.FromTopLevelDecl(newType.Witness.Origin, newType))
-              ));
-            witnessTypeArguments = null;
-            bufferedInitializationStmts = Option<List<DAST.Statement>>.create_Some(bufStmt.PopAll());
-          } else if (type.AsSubsetType != null && type.AsSubsetType.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-            var bufStmt = new StatementBuffer();
-            witnessTypeArguments = TypeParameter.SubstitutionMap(type.AsSubsetType.TypeArgs, type.TypeArgs);
-            bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
-              ConvertExpression(type.AsSubsetType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this)));
-            witnessTypeArguments = null;
-            bufferedInitializationStmts = Option<List<DAST.Statement>>.create_Some(bufStmt.PopAll());
-          } else {
-            bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
-              newtypeDecl is not { HasDefaultOfBaseType: true } && DefaultsToNewtypeWitness(type) ? ConvertedZero(type) : DAST.Expression.create_InitializationValue(GenType(type))
-            );
-            bufferedInitializationStmts = Option<List<DAST.Statement>>.create_None();
-          }
+          var stmts = new List<DAST.Statement>();
+          bufferedInitializationValue = Option<DAST._IExpression>.create_Some(DefaultExpression(type, stmts));
+          bufferedInitializationStmts = stmts.Count == 0
+            ? Option<List<DAST.Statement>>.create_None() : Option<List<DAST.Statement>>.create_Some(stmts);
         }
         return "BUFFERED"; // used by DeclareLocal(Out)Var
+      }
+    }
+
+    /// <summary>
+    /// The default value of "type". The statements it needs are added to "stmts".
+    /// </summary>
+    private DAST.Expression DefaultExpression(Type type, List<DAST.Statement> stmts) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      var newtypeDecl = Options.Get(CommonOptionBag.LegacyDefaultValues) ? type.AsNewtype : (type as UserDefinedType)?.ResolvedClass as NewtypeDecl;
+      if (newtypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } newType) {
+        var bufStmt = new StatementBuffer();
+        witnessTypeArguments = TypeParameter.SubstitutionMap(newType.TypeArgs, type.NormalizeExpand().TypeArgs);
+        var witness = (DAST.Expression)DAST.Expression.create_Convert(
+          ConvertExpression(newType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this)),
+          GenType(newType.BaseType),
+          GenType(UserDefinedType.FromTopLevelDecl(newType.Witness.Origin, newType)));
+        witnessTypeArguments = null;
+        stmts.AddRange(bufStmt.PopAll());
+        return witness;
+      }
+      if (type.AsSubsetType is { WitnessKind: SubsetTypeDecl.WKind.Compiled } subsetType) {
+        var bufStmt = new StatementBuffer();
+        witnessTypeArguments = TypeParameter.SubstitutionMap(subsetType.TypeArgs, type.TypeArgs);
+        var witness = ConvertExpression(subsetType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this));
+        witnessTypeArguments = null;
+        stmts.AddRange(bufStmt.PopAll());
+        return witness;
+      }
+      if (type is UserDefinedType { ResolvedClass: TupleTypeDecl } && !RustDefaultIsInType(type)) {
+        return (DAST.Expression)DAST.Expression.create_Tuple(Sequence<DAST.Expression>.FromArray(
+          type.TypeArgs.Select(component => DefaultExpression(component, stmts)).ToArray()));
+      }
+      return newtypeDecl is not { HasDefaultOfBaseType: true } && DefaultsToNewtypeWitness(type)
+        ? ConvertedZero(type) : (DAST.Expression)DAST.Expression.create_InitializationValue(GenType(type));
+    }
+
+    /// <summary>
+    /// Whether the default of the Rust type of "type" is a value of "type". GenType erases subset types and some newtypes,
+    /// and with them their constraints and witnesses. The default of a type parameter counts as a value of its type, because
+    /// CheckDefaultsOfTypeArguments checks the type arguments.
+    /// </summary>
+    private bool RustDefaultIsInType(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      switch ((type as UserDefinedType)?.ResolvedClass) {
+        case TupleTypeDecl:
+          return type.TypeArgs.All(RustDefaultIsInType);
+        case NewtypeDecl { HasDefaultOfBaseType: true } newtype:
+          return RustDefaultIsInType(newtype.ConcreteBaseType(type.TypeArgs));
+        case NewtypeDecl newtype when !IsNewtypeErased(newtype):
+          return true;
+        case NewtypeDecl or SubsetTypeDecl:
+          // Without a witness clause, the verifier has checked that zero is in the type
+          var decl = (RedirectingTypeDecl)((UserDefinedType)type).ResolvedClass;
+          var zeroIsInType = decl.WitnessKind != SubsetTypeDecl.WKind.Compiled ||
+                             decl.Witness.Resolved is LiteralExpr { Value: BigInteger { IsZero: true } };
+          return zeroIsInType && !DefaultsToNewtypeWitness(type) && RustDefaultIsInType(type.NormalizeToAncestorType());
+        default:
+          return true;
+      }
+    }
+
+    // Whether some constant of the program has a default value that contains the default value of a type parameter. The
+    // Rust backend requires --enforce-determinism, with which nothing else in a program reads a default value.
+    private bool readsDefaultOfTypeParameter;
+
+    private bool DefaultContainsDefaultOfTypeParameter(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      return (type as UserDefinedType)?.ResolvedClass switch {
+        TypeParameter => true,
+        TupleTypeDecl => type.TypeArgs.Any(DefaultContainsDefaultOfTypeParameter),
+        NewtypeDecl or SubsetTypeDecl => DefaultContainsDefaultOfTypeParameter(type.NormalizeToAncestorType()),
+        _ => false
+      };
+    }
+
+    /// <summary>
+    /// A "(0)" type parameter becomes a Rust type parameter with a Default bound, so its default value is that of the erased
+    /// type argument. Report a type argument for which that is not a value of the type argument.
+    /// </summary>
+    private void CheckDefaultsOfTypeArguments(IOrigin tok, IEnumerable<TypeArgumentInstantiation> typeArguments) {
+      if (!readsDefaultOfTypeParameter) {
+        return;
+      }
+      foreach (var typeArgument in typeArguments) {
+        if (typeArgument.Formal.Characteristics.AutoInit == Type.AutoInitInfo.CompilableValue &&
+            !RustDefaultIsInType(typeArgument.Actual)) {
+          AddUnsupported(tok, $"the default value of type argument {typeArgument.Actual} for type parameter " +
+            $"{typeArgument.Formal.Name}(0), which compiled code would replace with that of a base type");
+        }
       }
     }
 
@@ -1232,6 +1304,8 @@ namespace Microsoft.Dafny.Compilers {
 
 
     protected override void TrCallStmt(CallStmt s, string receiverReplacement, ConcreteSyntaxTree wr, ConcreteSyntaxTree wrStmts, ConcreteSyntaxTree wrStmtsAfterCall) {
+      CheckDefaultsOfTypeArguments(s.Origin, CombineAllTypeArguments(s.Method,
+        s.MethodSelect.TypeApplicationAtEnclosingClass, s.MethodSelect.TypeApplicationJustMember));
       if (wr is BuilderSyntaxTree<StatementContainer> stmtContainer) {
         if (s.Method == enclosingMethod && enclosingMethod.IsTailRecursive) {
           base.TrCallStmt(s, receiverReplacement, wr, wrStmts, wrStmtsAfterCall);
@@ -1307,6 +1381,8 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void CompileFunctionCallExpr(FunctionCallExpr e, ConcreteSyntaxTree wr, bool inLetExprBody,
         ConcreteSyntaxTree wStmts, FCE_Arg_Translator tr, bool alreadyCoerced) {
+      CheckDefaultsOfTypeArguments(e.Origin,
+        CombineAllTypeArguments(e.Function, e.TypeApplication_AtEnclosingClass, e.TypeApplication_JustFunction));
       var toType = e.Type.Subst(e.GetTypeArgumentSubstitutions());
       var fromType = e.Function.Original.ResultType.Subst(e.GetTypeArgumentSubstitutions());
       if (thisContext != null) {
@@ -2019,6 +2095,7 @@ namespace Microsoft.Dafny.Compilers {
             udt.TypeArgs.Select(m => GenType(m)).ToArray()
           ));
         default:
+          CheckDefaultsOfTypeArguments(udt.Origin, TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs));
           return TypeNameASTFromTopLevel(cl, udt.TypeArgs);
       }
     }
@@ -2375,6 +2452,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ILvalue EmitMemberSelect(Action<ConcreteSyntaxTree> obj, Type objType, MemberDecl member,
       List<TypeArgumentInstantiation> typeArgs, Dictionary<TypeParameter, Type> typeMap, Type expectedType,
       string additionalCustomParameter = null, bool internalAccess = false) {
+      CheckDefaultsOfTypeArguments(member.Origin, typeArgs);
       var objReceiver = new ExprBuffer(null);
 
       if (SupportsTraitInstanceStorage && member is Field { IsStatic: false, EnclosingClass: TraitDecl } field &&
