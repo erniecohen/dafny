@@ -29,4 +29,15 @@ method Main() {
   var w := c.t(1);
   assert w == c.t(1);
   print w == c.t(1), "\n";
+
+  // The default of the other arrow types is null, in generic code and elsewhere
+  PrintDefault<int ~> int>();
+  PrintDefault<int --> int>();
+  PrintDefault<(int, bool) ~> int>();
+  PrintDefault<() --> int>();
+}
+
+method PrintDefault<T(0)>() {
+  var t: T := *;
+  print t, "\n";
 }

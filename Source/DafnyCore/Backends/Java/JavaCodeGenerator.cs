@@ -2641,6 +2641,10 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      if (type.IsBuiltinArrowType && !type.IsArrowTypeWithoutPreconditions) {
+        // The default of these types is null. The descriptor from the runtime is that of the total arrow type.
+        return $"{DafnyTypeDescriptor}.referenceWithInitializerAndTypeDescriptor({ArrowTypeDescriptor(type.AsArrowType)}, () -> null)";
+      }
       if (type is UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl } nonNullTypeDecl } arrayType) {
         // the default is an empty array
         var possiblyNullType = new UserDefinedType(arrayType.Origin, nonNullTypeDecl.Class.Name, nonNullTypeDecl.Class, arrayType.TypeArgs);
@@ -2707,10 +2711,8 @@ namespace Microsoft.Dafny.Compilers {
           return TypeDescriptor(instantiatedTypeParameter, wr, tok);
         }
         return FormatTypeDescriptorVariable(type.AsTypeParameter.GetCompileName(Options));
-      } else if (type.IsBuiltinArrowType && type.AsArrowType.Arity == 1) {
-        // Can't go the usual route because java.util.function.Function doesn't have a _typeDescriptor() method
-        var arrowType = type.AsArrowType;
-        return $"{DafnyTypeDescriptor}.function({TypeDescriptor(arrowType.Args[0], wr, tok)}, {TypeDescriptor(arrowType.Result, wr, tok)})";
+      } else if (type.IsBuiltinArrowType) {
+        return ArrowTypeDescriptor(type.AsArrowType);
       } else if (type is UserDefinedType udt) {
         var s = FullTypeName(udt, null, true);
         var cl = udt.ResolvedClass;
@@ -2725,9 +2727,7 @@ namespace Microsoft.Dafny.Compilers {
         }
 
         List<Type> relevantTypeArgs;
-        if (type.IsBuiltinArrowType) {
-          relevantTypeArgs = type.TypeArgs;
-        } else if (cl is DatatypeDecl dt) {
+        if (cl is DatatypeDecl dt) {
           relevantTypeArgs = udt.TypeArgs;
         } else {
           relevantTypeArgs = [];
@@ -2741,6 +2741,14 @@ namespace Microsoft.Dafny.Compilers {
         return AddTypeDescriptorArgs(s, udt.TypeArgs, relevantTypeArgs, wr, udt.Origin);
       } else {
         Contract.Assert(false); throw new Cce.UnreachableException();
+      }
+
+      string ArrowTypeDescriptor(ArrowType arrowType) {
+        if (arrowType.Arity == 1) {
+          // Can't go the usual route because java.util.function.Function doesn't have a _typeDescriptor() method
+          return $"{DafnyTypeDescriptor}.function({TypeDescriptor(arrowType.Args[0], wr, tok)}, {TypeDescriptor(arrowType.Result, wr, tok)})";
+        }
+        return AddTypeDescriptorArgs(FullTypeName(arrowType, null, true), arrowType.TypeArgs, arrowType.TypeArgs, wr, arrowType.Origin);
       }
     }
 
