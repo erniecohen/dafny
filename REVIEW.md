@@ -2330,3 +2330,52 @@ checked before. The hidden `--legacy-unchecked-multiset-index` option restores t
 `github-issue-895.dfy` has a program for each kind of check and for each place where
 a selection can occur, `Inputs/github-issue-895-positive.dfy` has accepted uses, and
 `Inputs/github-issue-895-legacy.dfy` tests the option.
+
+## `decreases to` over unknown types (issue 913)
+
+A termination check may treat values of a type parameter as unordered, since that only makes the
+check harder to pass. `a decreases to b` was translated in the same way, but it can be negated:
+
+```dafny
+ghost predicate P<T>(a: T, b: T) { a decreases to b }
+lemma L<T>(a: T, b: T) ensures !P(a, b) {}
+lemma False() ensures false { L<int>(2, 1); assert P<int>(2, 1); }
+```
+
+The same holds for abstract types that a module refines, opaquely exported types, two different type
+parameters, a type parameter against a known type (these were "incompatible", hence false), and one
+trait that is not a reference type with different type arguments. In an expression, such a pair is
+now compared by two uninterpreted functions of the types and the values (`UndeterminedComponent` in
+`BoogieGenerator.Decreases.cs`), and the comparison goes on to the next component. There are no
+axioms about the functions. The two facts that are emitted, that a value does not decrease to itself
+and that it nonincreases to itself, hold for every order; docs/dev/decreases-order.md has the
+argument. This only removes facts. Termination checks call `ConsistentDecreasesCheck` without
+`expressionForm` and are unchanged. A new kind of type whose order is not known in every scope needs
+a case in `HasUndeterminedDecreasesOrder`.
+
+The hidden `--legacy-opaque-decreases-to` option restores the old rule. `github-issue-913.dfy` and
+`github-issue-913-traits.dfy` have the programs that must fail, `github-issue-913-positive.dfy` those
+that must verify, and `github-issue-913-legacy.dfy` tests the option.
+
+## The arrow type of a two-state function's value (issue 914)
+
+A function without `requires` and `reads` clauses has a total arrow type as a value, and a total arrow
+can be applied to every argument without a check. A two-state function also requires that each parameter
+that is not `new` is allocated in the previous state, which the clauses do not show, so applying its
+value to a new object proved `false`. `ModuleResolver.FunctionValueMayHavePrecondition` now decides for
+both resolvers whether the value is partial. It is, if such a parameter's type may show references.
+The receiver needs no rule, since selecting an instance two-state function checks it.
+
+The value's precondition is stated for a current heap that succeeds the previous one. Where the two are
+the same, as at the start of a method, this needs the reflexivity of heap succession, which is given
+only with `--additional-axioms` (issue 94). So an application of such a value there, which used to be
+accepted without a check, now needs that option (`github-issue-914-axioms.dfy`) or a direct call.
+
+The hidden `--legacy-total-function-values` option restores the old rule. A new precondition that a
+function's clauses do not show must be added to `FunctionValueMayHavePrecondition`. The tests are
+`github-issue-914.dfy`, `github-issue-914-positive.dfy` and `github-issue-914-legacy.dfy`.
+
+`{:autoReq}` adds `requires` clauses in `PostResolveIntermediate`, after the arrow types were chosen, with
+the same result (issue 920). The value of a function to which the attribute applies is partial for the
+same function and option. Whether a clause is added is not known then, so the verifier decides whether
+the value is total. The tests are `github-issue-920.dfy`, `-positive` and `-legacy`.

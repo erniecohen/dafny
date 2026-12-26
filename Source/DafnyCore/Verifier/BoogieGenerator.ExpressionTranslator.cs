@@ -550,7 +550,8 @@ namespace Microsoft.Dafny {
         List<Expression> oldExprsDafny = [];
         int N = Math.Min(oldArray.Length, newArray.Length);
         for (int i = 0; i < N; i++) {
-          if (!BoogieGenerator.CompatibleDecreasesTypesForComparison(oldArray[i].Type, newArray[i].Type)) {
+          if (!BoogieGenerator.HasUndeterminedDecreasesOrder(oldArray[i].Type, newArray[i].Type) &&
+              !BoogieGenerator.CompatibleDecreasesTypesForComparison(oldArray[i].Type, newArray[i].Type)) {
             N = i;
             break;
           }
@@ -563,10 +564,12 @@ namespace Microsoft.Dafny {
         bool endsWithWinningTopComparison = N == oldArray.Length && N < newArray.Length;
         var allowNoChange = decreasesToExpr.AllowNoChange || endsWithWinningTopComparison;
         List<IOrigin> toks = oldExprs.Zip(newExprs, (_, _) => (IOrigin)decreasesToExpr.Origin).ToList();
-        var decreasesExpr = BoogieGenerator.DecreasesCheck(toks, null,
-          newExprsDafny, oldExprsDafny, newExprs, oldExprs, null,
-          null, allowNoChange, false,
-          N == oldArray.Length && (N < newArray.Length || decreasesToExpr.AllowNoChange && N == newArray.Length));
+        var tailComparison = N == oldArray.Length &&
+          (N < newArray.Length || decreasesToExpr.AllowNoChange && N == newArray.Length);
+        var decreasesExpr = BoogieGenerator.UseConsistentDecreasesOrder
+          ? BoogieGenerator.ConsistentDecreasesCheck(toks, newExprsDafny, oldExprsDafny, newExprs, oldExprs, tailComparison, true)
+          : BoogieGenerator.DecreasesCheck(toks, null, newExprsDafny, oldExprsDafny, newExprs, oldExprs, null,
+            null, allowNoChange, false, tailComparison);
         if (BoogieGenerator.UseConsistentDecreasesOrder) {
           // Simplification can return a shared Boolean literal, including when
           // there is no compatible prefix. Do not mutate its diagnostic token.

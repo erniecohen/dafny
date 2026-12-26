@@ -2098,6 +2098,12 @@ For example, `0 decreases to -1` holds, while `-1 decreases to -2` and
 ordering expressions, which omitted the numeric lower bound. A tuple's
 earlier strict decrease can still allow a later component to increase.
 
+How values of a type parameter, an abstract type or an opaquely exported type compare depends on
+the actual type, so where that type is not known, neither is the result. Only what holds for every
+type can be proved: for example, that `a decreases to a` is false and `a nonincreases to a` is true.
+In a `decreases` clause, a component of such a type can stay unchanged, but nothing shows that it
+decreases.
+
 ## 9.39. Compile-Time Constants {#sec-compile-time-constants}
 
 In certain situations in Dafny it is helpful to know what the value of a

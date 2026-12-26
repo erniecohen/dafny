@@ -696,7 +696,11 @@ namespace Microsoft.Dafny {
         body = refinementCloner.CloneExpr(previousFunction.Body);
         bodyOrigin = Predicate.BodyOriginKind.OriginalOrInherited;
       }
-      var byMethodBody = refinementCloner.CloneBlockStmt(previousFunction.ByMethodBody);
+      // A by-method body implements the function's body, so it comes from the function that gives the body.
+      var byMethodTok = replacementBody != null ? newFunction.ByMethodTok
+        : previousFunction.ByMethodTok == null ? null : refinementCloner.Origin(previousFunction.ByMethodTok);
+      var byMethodBody = replacementBody != null ? newFunction.ByMethodBody
+        : refinementCloner.CloneBlockStmt(previousFunction.ByMethodBody);
 
       var origin = newFunction.Origin;
       var nameNode = newFunction.NameNode;
@@ -704,7 +708,7 @@ namespace Microsoft.Dafny {
       if (previousFunction is Predicate) {
         return new Predicate(origin, nameNode, previousFunction.HasStaticKeyword, newFunction.IsGhost, previousFunction.IsOpaque, tps, formals, result,
           req, reads, ens, decreases, body, bodyOrigin,
-          previousFunction.ByMethodTok == null ? null : refinementCloner.Origin(previousFunction.ByMethodTok), byMethodBody,
+          byMethodTok, byMethodBody,
           refinementCloner.MergeAttributes(previousFunction.Attributes, moreAttributes), null);
       } else if (previousFunction is LeastPredicate) {
         return new LeastPredicate(origin, nameNode, previousFunction.HasStaticKeyword, previousFunction.IsOpaque, ((LeastPredicate)previousFunction).TypeOfK, tps, formals, result,
@@ -721,7 +725,7 @@ namespace Microsoft.Dafny {
       } else {
         return new Function(origin, nameNode, previousFunction.HasStaticKeyword, newFunction.IsGhost, previousFunction.IsOpaque, tps, formals, result, resultType,
           req, reads, ens, decreases, body,
-          previousFunction.ByMethodTok == null ? null : refinementCloner.Origin(previousFunction.ByMethodTok), byMethodBody,
+          byMethodTok, byMethodBody,
           refinementCloner.MergeAttributes(previousFunction.Attributes, moreAttributes), null);
       }
     }

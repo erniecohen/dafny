@@ -119,6 +119,8 @@ legacy-module-names	n/a	n/a	n/a	-	not an option of verify
 legacy-no-modular-termination	miss	miss	miss	false | true	
 legacy-no-unchecked-termination-warning	miss	miss	miss	false | true	
 legacy-noncanonical-map-payloads	miss	miss	miss	false | true	
+legacy-opaque-decreases-to	miss	miss	miss	false | true	
+legacy-total-function-values	miss	miss	miss	false | true	
 legacy-old-in-new-heap	miss	miss	miss	false | true	
 legacy-old-state-domains	miss	miss	miss	false | true	
 legacy-opaque-block-frames	miss	miss	miss	false | true	

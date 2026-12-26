@@ -2095,7 +2095,8 @@ namespace Microsoft.Dafny {
         AddTypeBoundConstraints(tok, function.TypeArgs, subst);
         var inParamTypes = function.Ins.ConvertAll(f => f.PreType.Substitute(subst));
         var resultType = Type2PreType(function.ResultType).Substitute(subst);
-        rr.PreType = BuiltInArrowType(inParamTypes, resultType, function.Reads.Expressions.Count != 0, function.Req.Count != 0);
+        rr.PreType = BuiltInArrowType(inParamTypes, resultType, function.Reads.Expressions.Count != 0,
+          ModuleResolver.FunctionValueMayHavePrecondition(function, resolver.Options));
       } else {
         // the member is a method
         var method = (MethodOrConstructor)member;
