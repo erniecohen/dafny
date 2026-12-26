@@ -1221,6 +1221,10 @@ ISSUE906_MUTATIONS = [
   ('command-builds-b3-dependency', 'Source/DafnyDriver/B3/B3Dependencies.cs',
    'if (invocation == null || !B3Options.VerifiesWithSelectedBackend(invocation.Command) ||', 'if (invocation == null ||',
    (E2E, 'B3BackendTests.ACommandThatNeverVerifiesBuildsNoB3Dependency')),
+  ('ide-related-locations-dropped', B, 'information.AddAuxInfo(requires.tok, requires.Description.FailureDescription, "Related location");', '',
+   (IDE_LS, LST + 'ADiagnosticHasItsRelatedLocationsAndDefinitionsAreFound')),
+  ('ide-dependents-not-reverified', PM, 'AutomaticVerificationMode == VerifyOnMode.Change ? triggeringFile : null', 'triggeringFile',
+   (IDE_LS, LST + 'AnEditOfAnotherFileChangesTheVerdictOfItsDependent')),
 ]
 M += [mutation[:4] for mutation in ISSUE906_MUTATIONS]
 ISSUE906_CONTROLS = {name: control for name, _, _, _, control in ISSUE906_MUTATIONS}
