@@ -645,12 +645,51 @@ public class B3BackendTests {
     Assert.Equal(direct, project);
   }
 
-  [Fact]
-  public async Task ProjectSelectionIsRejectedOnACommandWithoutABackendOption() {
-    using var files = new ProjectFixture();
-    var selected = await Run(["resolve", "dfyconfig.toml"], files.Path);
-    Assert.Equal(1, selected.ExitCode);
-    Assert.Contains("dafny resolve does not support --verification-backend b3", selected.Output);
+  /// <summary>
+  /// A command that never verifies takes a project that selects B3 as it takes a native one. The worker does not exist,
+  /// and the program does not verify, so either verifier would show.
+  /// </summary>
+  [Theory]
+  [InlineData("resolve", "dfyconfig.toml")]
+  [InlineData("audit", "dfyconfig.toml")]
+  [InlineData("format", "--check", "dfyconfig.toml")]
+  [InlineData("doc", "dfyconfig.toml", "--output", "pages")]
+  [InlineData("extract", "Source", "extracted.bpl", "dfyconfig.toml")]
+  [InlineData("cache", "status", "dfyconfig.toml", "--cache-dir", "cache")]
+  public async Task ACommandThatNeverVerifiesTakesAB3Project(params string[] arguments) {
+    using var files = new ProjectFixture("module Source { method M() { assert false; } }\n");
+    files.WriteProject("boogie", worker: false);
+    var native = await Run(arguments, files.Path);
+    Assert.Equal(0, native.ExitCode);
+    files.WriteProject("b3", "b3-worker = \"absent-worker.dll\"");
+    Assert.Equal(native, await Run(arguments, files.Path));
+    // Control: a command that verifies refuses the same project.
+    var verify = await Run(["verify", "dfyconfig.toml"], files.Path);
+    Assert.Equal(1, verify.ExitCode);
+    Assert.Contains("requires --b3-worker", verify.Output);
+  }
+
+  /// <summary>
+  /// The project dependency of a command that never verifies: resolve and audit do not verify it either, and take it.
+  /// The others would build its library, which needs a verification, so they refuse one that selects B3.
+  /// </summary>
+  [Theory]
+  [InlineData(true, "resolve", "input.dfy")]
+  [InlineData(true, "audit", "input.dfy")]
+  [InlineData(false, "format", "--check", "input.dfy")]
+  [InlineData(false, "doc", "input.dfy", "--output", "pages")]
+  [InlineData(false, "extract", "Root", "extracted.bpl", "input.dfy")]
+  public async Task ACommandThatNeverVerifiesBuildsNoB3Dependency(bool accepted, params string[] arguments) {
+    using var root = new ProjectFixture(UsesLibrary);
+    using var dependency = new ProjectFixture(ProvableLibrary);
+    root.WriteProject("b3");
+    dependency.WriteProject("b3");
+    var library = Path.Combine(dependency.Path, "dfyconfig.toml");
+    var run = await Run([.. arguments, "--library", library, "--standard-libraries:false"], root.Path);
+    Assert.Equal(accepted, run.ExitCode == 0);
+    Assert.Equal(!accepted, run.Output.Contains("Building a project dependency with --verification-backend b3 is unsupported"));
+    Assert.DoesNotContain("verified,", run.Output);
+    Assert.Empty(Libraries(root, dependency));
   }
 
   /// <summary>

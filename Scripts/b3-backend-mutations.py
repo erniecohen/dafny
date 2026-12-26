@@ -188,7 +188,7 @@ M = [
    '        dafnyOptions.Set(B3Options.VerificationBackend, (string)backendValue!);\n'
    '      }\n      var b3Selected = B3Options.Selected(dafnyOptions);'),
   ('options-native-invocation-accepted', B, 'if (!VerifiesWithSelectedBackend(command)) {', 'if (false) {'),
-  ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3")) {', 'Equals(projectBackend, "unused")) {'),
+  ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3") &&', 'Equals(projectBackend, "unused") &&'),
   ('options-project-worker-leaks-into-boogie', CLI,
    'var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);',
    'var useProjectValue = !scalarOverride;'),
@@ -1215,9 +1215,17 @@ ISSUE906_MUTATIONS = [
    (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
   ('project-native-only-off-refused', B, 'out var value) || IsRequest(value)))', 'out var value) || true))',
    (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('command-unclassified-accepted', B, 'NeverVerifies(command) ? null : $"dafny', 'true ? null : $"dafny',
+   ('Source/DafnyDriver.Test', 'B3OptionInventoryTest.EveryCommandWithoutABackendOptionNeverVerifies')),
+  ('command-resolve-refused', B, ' or "resolve" ||', ' ||', (E2E, 'B3BackendTests.ACommandThatNeverVerifiesTakesAB3Project')),
+  ('command-builds-b3-dependency', 'Source/DafnyDriver/B3/B3Dependencies.cs',
+   'if (invocation == null || !B3Options.VerifiesWithSelectedBackend(invocation.Command) ||', 'if (invocation == null ||',
+   (E2E, 'B3BackendTests.ACommandThatNeverVerifiesBuildsNoB3Dependency')),
 ]
 M += [mutation[:4] for mutation in ISSUE906_MUTATIONS]
 ISSUE906_CONTROLS = {name: control for name, _, _, _, control in ISSUE906_MUTATIONS}
+COMMANDS = ('Source/DafnyDriver.Test', 'B3OptionInventoryTest.EveryCommandWithoutABackendOptionNeverVerifies')
+ISSUE906_CONTROLS['options-unregistered-command-accepted'] = COMMANDS
 
 # Issue 794: the worker runs only as long as its client holds its input open. Each mutant has its narrowest control.
 KILLED_CLIENT = 'B3WorkerTests.NothingOutlivesAKilledClient'
@@ -1304,7 +1312,6 @@ OPTION_CONTROLS = {
   'options-project-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-cli-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-native-invocation-accepted': 'UnsupportedCommandsRejectDirectAndProjectSelection',
-  'options-unregistered-command-accepted': 'ProjectSelectionIsRejectedOnACommandWithoutABackendOption',
   'options-project-worker-leaks-into-boogie': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-unavailable-project-key-ignored': 'AnUnknownOrNativeOnlyProjectOptionIsRefused',
   'options-project-choice-ignored': 'ProjectOptionsAreGatedAfterMerging',

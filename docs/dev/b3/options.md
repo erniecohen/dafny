@@ -106,8 +106,12 @@ backend arrives after the change. A server built without the B3 backend rejects 
 that selects it.
 
 The effective B3 selection is rejected with exit 1 on `measure-complexity`,
-`generate-tests` and `find-dead-code`, and by every other command that has no backend
-option.
+`generate-tests` and `find-dead-code`, which verify natively. The other commands, `resolve`,
+`format`, `doc`, `audit`, `extract`, `merge-coverage-reports` and the `cache` commands, have no
+backend option and never verify the program, so they take a project that selects B3 as they
+take any other. They need no worker or solver for it. `format`, `doc` and `extract`
+still build the project dependencies of the program (see below), and refuse a dependency
+that selects B3. A command added later is refused until it is classified.
 
 ### Project dependencies
 

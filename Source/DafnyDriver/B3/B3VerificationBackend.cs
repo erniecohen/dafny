@@ -33,6 +33,22 @@ public static class B3Options {
   internal static bool VerifiesWithSelectedBackend(Command command) =>
     command.Name is "verify" or "build" or "run" or "test" or "server" || IsTranslateTarget(command);
 
+  /// <summary>
+  /// The commands that take a project file and never verify its program, so that its backend does not matter to them.
+  /// The project dependencies that doc, extract and format build do have to be verified; <see cref="B3Dependencies"/>
+  /// refuses there one that selects B3.
+  /// </summary>
+  internal static bool NeverVerifies(Command command) =>
+    command.Name is "audit" or "doc" or "extract" or "format" or "merge-coverage-reports" or "resolve" ||
+    CacheCommand.IsCacheCommand(command);
+
+  /// <summary>
+  /// Why a command without a backend option refuses a project that selects B3, or null. A command that is not known
+  /// never to verify is refused: it could otherwise verify the project natively.
+  /// </summary>
+  internal static string? ProjectSelectionConflict(Command command) =>
+    NeverVerifies(command) ? null : $"dafny {command.Name} does not support --verification-backend b3";
+
   internal static bool IsTranslateTarget(Command command) =>
     command.Parents.OfType<Command>().Any(parent => parent.Name == "translate");
 
