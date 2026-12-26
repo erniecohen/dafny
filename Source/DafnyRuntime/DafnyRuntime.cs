@@ -116,6 +116,42 @@ namespace Dafny {
     }
   }
 
+  /// <summary>
+  /// Finds the element of a collection that equals a given value whose run-time type is not "T".
+  /// Equal Dafny values can have different run-time types: an empty "ISequence<A>" equals an empty
+  /// "ISequence<B>", also when "A" and "B" are unrelated. A lookup in a hash table that is typed
+  /// with "T" cannot find such a value, so this class keeps the elements in a table of objects.
+  /// The table is built by the first lookup that needs it.
+  /// </summary>
+  internal sealed class ElementsAsObjects<T> {
+    /// <summary>
+    /// Says if a "T" can equal a value that is not a "T". That is so only if "T" is one of the
+    /// covariant interfaces that represent collections and datatypes.
+    /// </summary>
+    internal static readonly bool Needed =
+      typeof(T).IsInterface && typeof(T).IsGenericType &&
+      typeof(T).GetGenericTypeDefinition().GetGenericArguments().Any(
+        a => (a.GenericParameterAttributes & System.Reflection.GenericParameterAttributes.Covariant) != 0);
+
+    private volatile Dictionary<object, T> table;
+
+    internal bool TryFind(IEnumerable<T> elements, object value, out T element) {
+      if (!Needed || value == null) {
+        element = default(T);
+        return false;
+      }
+      var t = table;
+      if (t == null) {
+        t = new Dictionary<object, T>();
+        foreach (var e in elements) {
+          t[e] = e;
+        }
+        table = t;
+      }
+      return t.TryGetValue(value, out element);
+    }
+  }
+
   public interface ISet<out T> {
     int Count { get; }
     long LongCount { get; }
@@ -129,6 +165,7 @@ namespace Dafny {
   public class Set<T> : ISet<T> {
     readonly ImmutableHashSet<T> setImpl;
     readonly bool containsNull;
+    readonly ElementsAsObjects<T> elementsAsObjects = ElementsAsObjects<T>.Needed ? new ElementsAsObjects<T>() : null;
     Set(ImmutableHashSet<T> d, bool containsNull) {
       this.setImpl = d;
       this.containsNull = containsNull;
@@ -287,7 +324,8 @@ namespace Dafny {
         // above, but in the call "oth.Equals(this)") will be true and the non-virtual Equals
         // can be called. However, such a recursive call to "oth.Equals(this)" could turn
         // into infinite recursion. Therefore, we instead call "oth.EqualsAux(this)", which
-        // performs the desired type test, but doesn't recurse any further.
+        // performs the desired type test, but doesn't recurse any further. If that test fails, too,
+        // "EqualsAux" compares the elements as objects.
         return oth.EqualsAux(th);
       } else {
         return false;
@@ -298,9 +336,16 @@ namespace Dafny {
       var s = other as ISet<T>;
       if (s != null) {
         return Equals(s);
-      } else {
+      }
+      if (other == null || Count != other.Count) {
         return false;
       }
+      foreach (var elmt in Elements) {
+        if (!other.Contains<object>(elmt)) {
+          return false;
+        }
+      }
+      return true;
     }
 
     public override int GetHashCode() {
@@ -360,7 +405,13 @@ namespace Dafny {
       return true;
     }
     public bool Contains<G>(G t) {
-      return t == null ? containsNull : t is T && this.setImpl.Contains((T)(object)t);
+      if (t == null) {
+        return containsNull;
+      } else if (t is T) {
+        return this.setImpl.Contains((T)(object)t);
+      } else {
+        return elementsAsObjects != null && elementsAsObjects.TryFind(this.setImpl, t, out _);
+      }
     }
     public static ISet<T> Union(ISet<T> th, ISet<T> other) {
       var a = FromISet(th);
@@ -396,6 +447,7 @@ namespace Dafny {
   public class MultiSet<T> : IMultiSet<T> {
     readonly ImmutableDictionary<T, BigInteger> dict;  // every multiplicity is positive
     readonly BigInteger occurrencesOfNull;  // stupidly, a Dictionary in .NET cannot use "null" as a key
+    readonly ElementsAsObjects<T> elementsAsObjects = ElementsAsObjects<T>.Needed ? new ElementsAsObjects<T>() : null;
     MultiSet(ImmutableDictionary<T, BigInteger>.Builder d, BigInteger occurrencesOfNull) {
       dict = d.ToImmutable();
       this.occurrencesOfNull = occurrencesOfNull;
@@ -511,9 +563,16 @@ namespace Dafny {
       var s = other as IMultiSet<T>;
       if (s != null) {
         return Equals(s);
-      } else {
+      }
+      if (other == null || ElementCount != other.ElementCount) {
         return false;
       }
+      foreach (var elmt in UniqueElements) {
+        if (Select(elmt) != other.Select<object>(elmt)) {
+          return false;
+        }
+      }
+      return true;
     }
 
     public override int GetHashCode() {
@@ -581,11 +640,22 @@ namespace Dafny {
         return occurrencesOfNull;
       }
 
-      if (t is T && dict.TryGetValue((T)(object)t, out var m)) {
+      if (TryFindKey(t, out var key) && dict.TryGetValue(key, out var m)) {
         return m;
       } else {
         return BigInteger.Zero;
       }
+    }
+    /// <summary>
+    /// Returns "t" as a "T", or else the key that equals "t", if there is one.
+    /// </summary>
+    private bool TryFindKey<G>(G t, out T key) {
+      if (t is T) {
+        key = (T)(object)t;
+        return true;
+      }
+      key = default(T);
+      return elementsAsObjects != null && elementsAsObjects.TryFind(dict.Keys, t, out key);
     }
     public IMultiSet<T> Update<G>(G t, BigInteger i) {
       if (Select(t) == i) {
@@ -595,10 +665,13 @@ namespace Dafny {
         return new MultiSet<T>(r, i);
       } else {
         var r = dict.ToBuilder();
+        if (!TryFindKey(t, out var key)) {
+          key = (T)(object)t;
+        }
         if (i == 0) {
-          r.Remove((T)(object)t);
+          r.Remove(key);
         } else {
-          r[(T)(object)t] = i;
+          r[key] = i;
         }
         return new MultiSet<T>(r, occurrencesOfNull);
       }
@@ -722,6 +795,7 @@ namespace Dafny {
     readonly ImmutableDictionary<U, V> dict;
     readonly bool hasNullKey;  // true when "null" is a key of the Map
     readonly V nullValue;  // if "hasNullKey", the value that "null" maps to
+    readonly ElementsAsObjects<U> keysAsObjects = ElementsAsObjects<U>.Needed ? new ElementsAsObjects<U>() : null;
 
     private Map(ImmutableDictionary<U, V>.Builder d, bool hasNullKey, V nullValue) {
       dict = d.ToImmutable();
@@ -843,9 +917,28 @@ namespace Dafny {
       var imapoo = other as IMap<object, object>;
       if (imapoo != null) {
         return EqualsObjObj(imapoo);
+      }
+      // The maps can have unrelated key types or unrelated value types, where the other type is a
+      // value type, for which there is no covariance.
+      if (other is IMap<U, object> imapuo) {
+        return EqualsAsObjects(imapuo);
+      } else if (other is IMap<object, V> imapov) {
+        return EqualsAsObjects(imapov);
       } else {
         return false;
       }
+    }
+    private bool EqualsAsObjects<UU, VV>(IMap<UU, VV> other) {
+      if (LongCount != other.LongCount) {
+        return false;
+      }
+      var oth = Map<UU, VV>.FromIMap(other);
+      foreach (var item in ItemEnumerable) {
+        if (!oth.Contains(item.Car) || !object.Equals(item.Cdr, Map<UU, VV>.Select(oth, (UU)(object)item.Car))) {
+          return false;
+        }
+      }
+      return true;
     }
 
     public override int GetHashCode() {
@@ -876,7 +969,13 @@ namespace Dafny {
       return s + "]";
     }
     public bool Contains<G>(G u) {
-      return u == null ? hasNullKey : u is U && dict.ContainsKey((U)(object)u);
+      if (u == null) {
+        return hasNullKey;
+      } else if (u is U) {
+        return dict.ContainsKey((U)(object)u);
+      } else {
+        return keysAsObjects != null && keysAsObjects.TryFind(dict.Keys, u, out _);
+      }
     }
     public static V Select(IMap<U, V> th, U index) {
       // the following will throw an exception if "index" in not a key of the map
@@ -1149,9 +1248,16 @@ namespace Dafny {
       var s = other as ISequence<T>;
       if (s != null) {
         return Equals(s);
-      } else {
+      }
+      if (other == null || Count != other.Count) {
         return false;
       }
+      for (var i = 0; i < Count; i++) {
+        if (!object.Equals(Select(i), other.Select(i))) {
+          return false;
+        }
+      }
+      return true;
     }
     public override int GetHashCode() {
       ImmutableArray<T> elmts = ImmutableElements;
@@ -1198,7 +1304,7 @@ namespace Dafny {
         var t = (T)(object)g;
         return ImmutableElements.Contains(t);
       }
-      return false;
+      return ElementsAsObjects<T>.Needed && ImmutableElements.Any(element => object.Equals(element, g));
     }
     public ISequence<T> Take(long m) {
       return Subsequence(0, m);
