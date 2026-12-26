@@ -164,6 +164,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyElidedOverrideChecks,
     CommonOptionBag.LegacyInferredNewtypeBaseConversions,
     CommonOptionBag.LegacyBoxedNewtypeObligations,
+    CommonOptionBag.LegacyNewtypeTraitBoxes,
     CommonOptionBag.LegacySkeletonModifyingCalls,
     CommonOptionBag.LegacyInheritedConstructorFields,
     CommonOptionBag.LegacyCalcWellformedness,

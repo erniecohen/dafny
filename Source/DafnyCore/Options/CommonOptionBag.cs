@@ -491,6 +491,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyBoxedNewtypeObligations = new("--legacy-boxed-newtype-obligations", () => false,
     "Use the legacy type obligation lowering that omits boxed base membership and does not unbox trait receivers in constraints or member invariants, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyNewtypeTraitBoxes = new("--legacy-newtype-trait-boxes", () => false,
+    "Use the legacy, unsound representation of a newtype value as a trait value under --general-traits=full, which forgets the newtype, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacySkeletonModifyingCalls = new("--legacy-skeleton-modifying-calls", () => false,
     "Use the legacy, unsound rule that lets a statement a refinement skeleton adds call a method with a nonempty modifies clause, for migration and comparison only.") { IsHidden = true };
 
@@ -656,7 +659,7 @@ true - Use an updated type-inference engine.".TrimStart()) {
     @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart()) {
     IsHidden = true
   };
@@ -910,7 +913,7 @@ features like traits or co-inductive types.".TrimStart(), "cs");
     DafnyOptions.RegisterLegacyUi(GeneralTraits, DafnyOptions.ParseGeneralTraitsOption, "Language feature selection", "generalTraits", @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart(),
       defaultValue: GeneralTraitsOptions.Legacy);
     DafnyOptions.RegisterLegacyUi(GeneralNewtypes, DafnyOptions.ParseBoolean, "Language feature selection", "generalNewtypes", @"
@@ -1241,6 +1244,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyElidedOverrideChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInferredNewtypeBaseConversions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyBoxedNewtypeObligations, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyNewtypeTraitBoxes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacySkeletonModifyingCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedConstructorFields, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyCalcWellformedness, OptionScope.Cli);

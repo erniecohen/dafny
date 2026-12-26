@@ -2,7 +2,7 @@
 // RUN: %exits-with 4 %verify --type-system-refresh --general-newtypes --general-traits=full --consistent-obligation-checks --additional-axioms --solver-path "%review-z3" --cores 1 "%s" >> "%t"
 // RUN: %exits-with 4 %verify --type-system-refresh --general-newtypes --general-traits=full --solver-path "%review-z3" --cores 1 "%s" >> "%t"
 // RUN: %diff "%s.expect" "%t"
-// RUN: %verify --type-system-refresh --general-newtypes --general-traits=full --consistent-obligation-checks --legacy-boxed-newtype-obligations --solver-path "%review-z3" --cores 1 "%s" > "%t.legacy"
+// RUN: %verify --type-system-refresh --general-newtypes --general-traits=full --consistent-obligation-checks --legacy-boxed-newtype-obligations --legacy-newtype-trait-boxes --solver-path "%review-z3" --cores 1 "%s" > "%t.legacy"
 // RUN: %diff "%s.legacy.expect" "%t.legacy"
 
 // A true constraint does not establish that the receiver contains an integer.

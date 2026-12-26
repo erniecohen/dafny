@@ -1,0 +1,11 @@
+github-issue-825-obligations.dfy(44,13): Error: value does not satisfy the subset constraints of 'Big'
+github-issue-825-obligations.dfy(50,13): Error: value of expression (of type 'Tr') is not known to be an instance of type 'Any'
+github-issue-825-obligations.dfy(63,13): Error: value does not satisfy the subset constraints of 'Constrained<T>'
+github-issue-825-obligations.dfy(88,2): Error: assertion might not hold
+github-issue-825-obligations.dfy(140,34): Error: assertion might not hold
+github-issue-825-obligations.dfy(156,10): Error: cannot find witness that shows type is inhabited; try giving a hint through a 'witness' or 'ghost witness' clause, or use 'witness *' to treat as a possibly empty type
+github-issue-825-obligations.dfy(168,15): Error: invariant might not hold
+github-issue-825-obligations.dfy(157,18): Related location: this is the invariant that might not hold
+github-issue-825-obligations.dfy(182,15): Error: value of expression (of type 'Tr') is not known to be an instance of type 'raw Large'
+
+Dafny program verifier finished with 29 verified, 8 errors

@@ -607,6 +607,8 @@ namespace Microsoft.Dafny {
               Bpl.Expr inner = etran.TrExpr(arg);
               if (ModeledAsBoxType(arg.Type)) {
                 return inner;
+              } else if (CarriesNewtypeTag(arg.Type)) {
+                return BoxIfNecessary(arg.Origin, inner, arg.Type);
               } else {
                 return FunctionCall(arg.Origin, BuiltinFunction.Box, null, inner);
               }
@@ -1694,6 +1696,10 @@ namespace Microsoft.Dafny {
       if (source.Status == NewtypeOperationView.ViewStatus.Resolved && source.BaseType != null &&
           source.BaseType.Equals(target.BaseType, true)) {
         // The operand already inhabits this exact instantiated base.
+        return;
+      }
+      if (CarriesNewtypeTag(ee.ToType) && ModeledAsBoxType(ee.E.Type) && !ModeledAsBoxType(ee.ToType)) {
+        // CheckResultToBeInType checks that the operand was boxed as the newtype, not as a value of the base
         return;
       }
       CheckSubrange(tok, etran.TrExpr(ee.E), ee.E.Type, target.BaseType, ee.E, builder, ee.messagePrefix, etran: etran);
