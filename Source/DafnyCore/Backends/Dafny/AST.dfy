@@ -530,7 +530,8 @@ module {:extern "DAST"} DAST {
     ExactBoundedPool(of: Expression) |
     IntRange(elemType: Type, lo: Expression, hi: Expression, up: bool) |
     UnboundedIntRange(start: Expression, up: bool) |
-    Quantifier(elemType: Type, collection: Expression, is_forall: bool, lambda: Expression) {
+    Quantifier(elemType: Type, collection: Expression, is_forall: bool, lambda: Expression) |
+    MultisetUpdate(expr: Expression, indexExpr: Expression, value: Expression, collectionType: Type, exprType: Type) {
     predicate IsThisUpcast() {
       Convert? && value.This? && from.Extends(typ)
     }
