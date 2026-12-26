@@ -67,6 +67,16 @@ public partial class BoogieGenerator {
       prefixArgsLimited.Add(s);
       prefixArgsLimitedM.Add(s);
     }
+    if (pp.IsOpaque) {
+      // These axioms say nothing about the body of the extreme predicate, so they hold whether or not it is revealed.
+      Contract.Assert(co.IsOpaque);
+      var revealVar = BplBoundVar("$reveal", Bpl.Type.Bool, out var reveal);
+      bvs.Add(revealVar);
+      coArgs.Add(reveal);
+      prefixArgs.Add(reveal);
+      prefixArgsLimited.Add(reveal);
+      prefixArgsLimitedM.Add(reveal);
+    }
 
     Bpl.Expr h;
     if (pp.ReadsHeap) {
@@ -231,6 +241,63 @@ public partial class BoogieGenerator {
   }
 
   /// <summary>
+  /// For the prefix predicate "pp" of an extreme predicate, with "_k" of type ORDINAL, return the condition
+  ///   0 == ORD#Offset(_k)
+  /// that "_k" is a limit ordinal, and the meaning of pp(_k, args) under that condition:
+  ///   forall _k':ORDINAL :: _k' LESS _k ==> pp(_k', args)   // for greatest predicates
+  ///   exists _k':ORDINAL :: _k' LESS _k && pp(_k', args)    // for least predicates
+  /// It does not depend on the body of the extreme predicate.
+  /// </summary>
+  (Expression IsLimit, Expression LimitCalls) PrefixLimitStage(PrefixPredicate pp) {
+    Contract.Requires(pp.K.Type.IsBigOrdinalType);
+
+    var k = new IdentifierExpr(pp.Origin, pp.K.Name);
+    k.Var = pp.K;  // resolve here
+    k.Type = pp.K.Type;  // resolve here
+    Contract.Assume(program.SystemModuleManager.ORDINAL_Offset != null);  // should have been filled in by the resolver
+    var kOffset = new MemberSelectExpr(pp.Origin, k, program.SystemModuleManager.ORDINAL_Offset);
+    var kIsLimit = Expression.CreateEq(Expression.CreateIntLiteral(pp.Origin, 0), kOffset, Type.Int);
+    var kprimeVar = new BoundVar(pp.Origin, "_k'", Type.BigOrdinal);
+    var kprime = new IdentifierExpr(pp.Origin, kprimeVar);
+
+    var substMap = new Dictionary<IVariable, Expression>();
+    substMap.Add(pp.K, kprime);
+    Expression recursiveCallReceiver;
+    List<Expression> recursiveCallArgs;
+    pp.RecursiveCallParameters(pp.Origin, pp.TypeArgs, pp.Ins, null, substMap, out recursiveCallReceiver, out recursiveCallArgs);
+    var ppCall = new FunctionCallExpr(pp.Origin, pp.NameNode, recursiveCallReceiver, pp.Origin, Token.NoToken, recursiveCallArgs);
+    ppCall.Function = pp;
+    ppCall.Type = Type.Bool;
+    ppCall.TypeApplication_AtEnclosingClass = pp.EnclosingClass.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp));
+    ppCall.TypeApplication_JustFunction = pp.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp));
+
+    Attributes triggerAttr = new Attributes("trigger", [ppCall], null);
+    Expression limitCalls;
+    if (pp.ExtremePred is GreatestPredicate) {
+      // forall k':ORDINAL | _k' LESS _k :: pp(_k', args)
+      var smaller = Expression.CreateLess(kprime, k);
+      limitCalls = new ForallExpr(pp.Origin, [kprimeVar], smaller, ppCall, triggerAttr) {
+        Type = Type.Bool,
+        Bounds = [new AllocFreeBoundedPool(kprimeVar.Type)]
+      };
+    } else {
+      // exists k':ORDINAL | _k' LESS _k :: pp(_k', args)
+      // Here, instead of using the usual ORD#Less, we use the semantically equivalent ORD#LessThanLimit, because this
+      // allows us to write a good trigger for a targeted monotonicity axiom.  That axiom, in turn, makes the
+      // automatic verification more powerful for least lemmas that have more than one focal-predicate term.
+      var smaller = new BinaryExpr(kprime.Origin, BinaryExpr.Opcode.Lt, kprime, k) {
+        ResolvedOp = BinaryExpr.ResolvedOpcode.LessThanLimit,
+        Type = Type.Bool
+      };
+      limitCalls = new ExistsExpr(pp.Origin, [kprimeVar], smaller, ppCall, triggerAttr) {
+        Type = Type.Bool,
+        Bounds = [new AllocFreeBoundedPool(kprimeVar.Type)]
+      };
+    }
+    return (kIsLimit, limitCalls);
+  }
+
+  /// <summary>
   /// For an extreme predicate P, "pp" is the prefix predicate for P (such that P = pp.ExtremePred) and
   /// "body" is the body of P.  Return what would be the body of the prefix predicate pp.
   /// In particular, return
@@ -273,44 +340,7 @@ public partial class BoogieGenerator {
       Contract.Assume(program.SystemModuleManager.ORDINAL_Offset != null);  // should have been filled in by the resolver
       var kOffset = new MemberSelectExpr(pp.Origin, k, program.SystemModuleManager.ORDINAL_Offset);
       var kIsPositive = Expression.CreateLess(Expression.CreateIntLiteral(pp.Origin, 0), kOffset);
-      var kIsLimit = Expression.CreateEq(Expression.CreateIntLiteral(pp.Origin, 0), kOffset, Type.Int);
-      var kprimeVar = new BoundVar(pp.Origin, "_k'", Type.BigOrdinal);
-      var kprime = new IdentifierExpr(pp.Origin, kprimeVar);
-
-      var substMap = new Dictionary<IVariable, Expression>();
-      substMap.Add(pp.K, kprime);
-      Expression recursiveCallReceiver;
-      List<Expression> recursiveCallArgs;
-      pp.RecursiveCallParameters(pp.Origin, pp.TypeArgs, pp.Ins, null, substMap, out recursiveCallReceiver, out recursiveCallArgs);
-      var ppCall = new FunctionCallExpr(pp.Origin, pp.NameNode, recursiveCallReceiver, pp.Origin, Token.NoToken, recursiveCallArgs);
-      ppCall.Function = pp;
-      ppCall.Type = Type.Bool;
-      ppCall.TypeApplication_AtEnclosingClass = pp.EnclosingClass.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp));
-      ppCall.TypeApplication_JustFunction = pp.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp));
-
-      Attributes triggerAttr = new Attributes("trigger", [ppCall], null);
-      Expression limitCalls;
-      if (pp.ExtremePred is GreatestPredicate) {
-        // forall k':ORDINAL | _k' LESS _k :: pp(_k', args)
-        var smaller = Expression.CreateLess(kprime, k);
-        limitCalls = new ForallExpr(pp.Origin, [kprimeVar], smaller, ppCall, triggerAttr) {
-          Type = Type.Bool,
-          Bounds = [new AllocFreeBoundedPool(kprimeVar.Type)]
-        };
-      } else {
-        // exists k':ORDINAL | _k' LESS _k :: pp(_k', args)
-        // Here, instead of using the usual ORD#Less, we use the semantically equivalent ORD#LessThanLimit, because this
-        // allows us to write a good trigger for a targeted monotonicity axiom.  That axiom, in turn, makes the
-        // automatic verification more powerful for least lemmas that have more than one focal-predicate term.
-        var smaller = new BinaryExpr(kprime.Origin, BinaryExpr.Opcode.Lt, kprime, k) {
-          ResolvedOp = BinaryExpr.ResolvedOpcode.LessThanLimit,
-          Type = Type.Bool
-        };
-        limitCalls = new ExistsExpr(pp.Origin, [kprimeVar], smaller, ppCall, triggerAttr) {
-          Type = Type.Bool,
-          Bounds = [new AllocFreeBoundedPool(kprimeVar.Type)]
-        };
-      }
+      var (kIsLimit, limitCalls) = PrefixLimitStage(pp);
       var a = Expression.CreateImplies(kIsPositive, body);
       var b = Expression.CreateImplies(kIsLimit, limitCalls);
       return Expression.CreateAnd(a, b);
