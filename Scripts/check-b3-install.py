@@ -64,7 +64,8 @@ def offline_prefix():
     if platform.system() == 'Darwin':
         return ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)']
     if platform.system() == 'Linux':
-        return [system_tool('unshare'), '--user', '--map-root-user', '--net', '--']
+        # Preserve the caller's non-root UID, including for the read-only install check.
+        return [system_tool('unshare'), '--map-current-user', '--net', '--']
     raise ValueError('Offline acceptance requires macOS or Linux')
 
 
