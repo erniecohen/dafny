@@ -68,23 +68,32 @@ namespace Microsoft.Dafny.Compilers {
           }
         case SetDisplayExpr displayExpr: {
             var e = displayExpr;
-            EmitCollectionDisplay(e.Type.NormalizeToAncestorType().AsSetType, e.Origin, e.Elements, inLetExprBody, wr, wStmts);
+            var setType = e.Type.NormalizeToAncestorType().AsSetType;
+            EmitCollectionDisplay(setType, e.Origin, WithIntegerRepresentation(e.Elements, setType.Arg), inLetExprBody, wr, wStmts);
             break;
           }
         case MultiSetDisplayExpr displayExpr: {
             var e = displayExpr;
-            EmitCollectionDisplay(e.Type.NormalizeToAncestorType().AsMultiSetType, e.Origin, e.Elements, inLetExprBody, wr,
+            var multiSetType = e.Type.NormalizeToAncestorType().AsMultiSetType;
+            EmitCollectionDisplay(multiSetType, e.Origin, WithIntegerRepresentation(e.Elements, multiSetType.Arg), inLetExprBody, wr,
               wStmts);
             break;
           }
         case SeqDisplayExpr displayExpr: {
             var e = displayExpr;
-            EmitCollectionDisplay(e.Type.NormalizeToAncestorType().AsSeqType, e.Origin, e.Elements, inLetExprBody, wr, wStmts);
+            var seqType = e.Type.NormalizeToAncestorType().AsSeqType;
+            EmitCollectionDisplay(seqType, e.Origin, WithIntegerRepresentation(e.Elements, seqType.Arg), inLetExprBody, wr, wStmts);
             break;
           }
         case MapDisplayExpr displayExpr: {
             var e = displayExpr;
-            EmitMapDisplay(e.Type.NormalizeToAncestorType().AsMapType, e.Origin, e.Elements, inLetExprBody, wr, wStmts);
+            var mapType = e.Type.NormalizeToAncestorType().AsMapType;
+            var entries = e.Elements.Select(entry => {
+              var key = WithIntegerRepresentation(entry.A, mapType.Domain);
+              var value = WithIntegerRepresentation(entry.B, mapType.Range);
+              return key == entry.A && value == entry.B ? entry : new MapDisplayEntry(key, value);
+            }).ToList();
+            EmitMapDisplay(mapType, e.Origin, entries, inLetExprBody, wr, wStmts);
             break;
           }
         case MemberSelectExpr selectExpr: {
@@ -211,7 +220,9 @@ namespace Microsoft.Dafny.Compilers {
             SeqUpdateExpr e = updateExpr;
             var collectionType = e.Type.NormalizeToAncestorType().AsCollectionType;
             Contract.Assert(collectionType != null);
-            EmitIndexCollectionUpdate(e.Seq, e.Index, e.Value, collectionType, inLetExprBody, wr, wStmts);
+            var index = collectionType is SeqType ? e.Index : WithIntegerRepresentation(e.Index, collectionType.Arg);
+            var value = collectionType is MultiSetType ? e.Value : WithIntegerRepresentation(e.Value, collectionType.ValueArg);
+            EmitIndexCollectionUpdate(e.Seq, index, value, collectionType, inLetExprBody, wr, wStmts);
             break;
           }
         case DatatypeUpdateExpr updateExpr: {
@@ -230,7 +241,8 @@ namespace Microsoft.Dafny.Compilers {
                 Contract.Assert(Enumerable.Range(0, e.Members.Count).All(j => j == i || e.Members[j].IsGhost));
                 Contract.Assert(e.Members.Count == e.Updates.Count);
                 var rhs = e.Updates[i].Item3;
-                EmitExpr(rhs, inLetExprBody, wr, wStmts);
+                var dtorType = dtor.Type.Subst(TypeParameter.SubstitutionMap(e.Root.Type.AsDatatype.TypeArgs, e.Type.NormalizeExpand().TypeArgs));
+                EmitExpr(WithIntegerRepresentation(rhs, dtorType), inLetExprBody, wr, wStmts);
                 return;
               }
             }
@@ -256,7 +268,9 @@ namespace Microsoft.Dafny.Compilers {
           }
         case ApplyExpr applyExpr: {
             var e = applyExpr;
-            EmitApplyExpr(e.Function.Type, e.Origin, e.Function, e.Args, inLetExprBody, wr, wStmts);
+            var formalTypes = e.Function.Type.AsArrowType.Args;
+            var arguments = e.Args.Select((arg, i) => WithIntegerRepresentation(arg, formalTypes[i])).ToList();
+            EmitApplyExpr(e.Function.Type, e.Origin, e.Function, arguments, inLetExprBody, wr, wStmts);
             break;
           }
         case DatatypeValue value: {
@@ -266,7 +280,8 @@ namespace Microsoft.Dafny.Compilers {
             if (DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dtv.Ctor.EnclosingDatatype, out var dtor)) {
               var i = dtv.Ctor.Destructors.IndexOf(dtor);
               Contract.Assert(0 <= i);
-              EmitExpr(dtv.Arguments[i], inLetExprBody, wr, wStmts);
+              EmitExpr(WithIntegerRepresentation(dtv.Arguments[i], dtor.Type.Subst(
+                TypeParameter.SubstitutionMap(dtv.Ctor.EnclosingDatatype.TypeArgs, dtv.InferredTypeArgs))), inLetExprBody, wr, wStmts);
               return;
             }
 
@@ -281,9 +296,11 @@ namespace Microsoft.Dafny.Compilers {
               var formal = dtv.Ctor.Formals[i];
               if (!formal.IsGhost) {
                 wrArgumentList.Write(sep);
-                var w = EmitCoercionIfNecessary(from: dtv.Arguments[i].Type, to: dtv.Ctor.Formals[i].Type.Subst(typeSubst),
+                var formalType = dtv.Ctor.Formals[i].Type.Subst(typeSubst);
+                var argument = WithIntegerRepresentation(dtv.Arguments[i], formalType);
+                var w = EmitCoercionIfNecessary(from: argument.Type, to: formalType,
                   toOrig: dtv.Ctor.Formals[i].Type, tok: dtv.Origin, wr: wrArgumentList);
-                EmitExpr(dtv.Arguments[i], inLetExprBody, w, wStmts);
+                EmitExpr(argument, inLetExprBody, w, wStmts);
                 sep = ", ";
               }
             }
@@ -299,6 +316,14 @@ namespace Microsoft.Dafny.Compilers {
             if (e.ResolvedOp == UnaryOpExpr.ResolvedOpcode.BVNot) {
               wr = EmitBitvectorTruncation(e.Type.NormalizeToAncestorType().AsBitVectorType, e.Type.AsNativeType(), true,
                 wr);
+            }
+
+            if (e.Op == UnaryOpExpr.Opcode.Cardinality && AsNativeType(e.Type) != null && !CardinalityHasNativeType) {
+              // The type of |s| is the type that the context expects (issue 872). The verifier has checked that the value
+              // fits that type.
+              var cardinality = new UnaryOpExpr(e.Origin, e.Op, e.E) { Type = Type.Int };
+              EmitConversionExpr(cardinality, Type.Int, GetRuntimeType(e.Type), inLetExprBody, wr, wStmts);
+              break;
             }
 
             EmitUnaryExpr(UnaryOpCodeMap[e.ResolvedOp], e.E, inLetExprBody, wr, wStmts);
@@ -365,9 +390,10 @@ namespace Microsoft.Dafny.Compilers {
                 var lhs = e.LHSs[i];
                 if (Contract.Exists(lhs.Vars, bv => !bv.IsGhost)) {
                   var rhsName = $"_pat_let{GetUniqueAstNumber(e)}_{i}";
-                  w = CreateIIFE_ExprBody(rhsName, e.RHSs[i].Type, e.RHSs[i].Origin, e.RHSs[i], inLetExprBody, e.Body.Type,
+                  var rhs = lhs.Var == null ? e.RHSs[i] : WithIntegerRepresentation(e.RHSs[i], lhs.Var.Type);
+                  w = CreateIIFE_ExprBody(rhsName, rhs.Type, rhs.Origin, rhs, inLetExprBody, e.Body.Type,
                     e.Body.Origin, w, ref wStmts);
-                  w = TrCasePattern(lhs, wr => EmitIdentifier(rhsName, wr), e.RHSs[i].Type, e.Body.Type, w, ref wStmts);
+                  w = TrCasePattern(lhs, wr => EmitIdentifier(rhsName, wr), rhs.Type, e.Body.Type, w, ref wStmts);
                 }
               }
 
@@ -590,18 +616,19 @@ namespace Microsoft.Dafny.Compilers {
               su = new Substituter(new IdentifierExpr(e.Origin, receiver), su.substMap, su.typeMap);
             }
 
+            var body = WithIntegerRepresentation(e.Body, e.Type.AsArrowType.Result);
             wr = CreateLambda(e.BoundVars.ConvertAll(bv => bv.Type), Token.NoToken, e.BoundVars.ConvertAll(IdName),
-              e.Body.Type, wr, wStmts);
+              body.Type, wr, wStmts);
             wStmts = wr.Fork();
             wr = EmitReturnExpr(wr);
             // May need an upcast or boxing conversion to coerce to the generic arrow result type
-            wr = EmitCoercionIfNecessary(e.Body.Type, TypeForCoercion(e.Type.AsArrowType.Result), e.Body.Origin, wr);
-            EmitExpr(su.Substitute(e.Body), inLetExprBody, wr, wStmts);
+            wr = EmitCoercionIfNecessary(body.Type, TypeForCoercion(e.Type.AsArrowType.Result), body.Origin, wr);
+            EmitExpr(su.Substitute(body), inLetExprBody, wr, wStmts);
             break;
           }
         case StmtExpr stmtExpr: {
             var e = stmtExpr;
-            EmitExpr(e.E, inLetExprBody, wr, wStmts);
+            EmitExpr(WithIntegerRepresentation(e.E, e.Type), inLetExprBody, wr, wStmts);
             break;
           }
         case ITEExpr iteExpr: {
@@ -609,12 +636,14 @@ namespace Microsoft.Dafny.Compilers {
             // The ghost-ITE optimization applies only to at "the top" of the expression structure of a function
             // body. Those cases are handled in TrExprOpt, so we expect the be compiling both branches here.
             Contract.Assert(e.HowToCompile == ITEExpr.ITECompilation.CompileBothBranches);
-            EmitITE(e.Test, e.Thn, e.Els, e.Type, inLetExprBody, wr, wStmts);
+            EmitITE(e.Test, WithIntegerRepresentation(e.Thn, e.Type), WithIntegerRepresentation(e.Els, e.Type), e.Type,
+              inLetExprBody, wr, wStmts);
             break;
           }
         case ConcreteSyntaxExpression expression: {
             var e = expression;
-            EmitExpr(e.ResolvedExpression, inLetExprBody, wr, wStmts);
+            // The type of the default value of a parameter is the type of that parameter
+            EmitExpr(WithIntegerRepresentation(e.ResolvedExpression, e.Type), inLetExprBody, wr, wStmts);
             break;
           }
         default:
@@ -640,8 +669,72 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// The type of a multiplicity m[x] is nat, also where the context expects a newtype (issue 872). So the operands of an
+    /// arithmetic operation or a comparison can have different representations: a big integer and a native integer. The
+    /// multiplicity need not fit the native type (for example, in m[x] < u or m[x] / u), so in that case the operation is
+    /// done on big integers. Returns "false" if "binary" is not such an operation.
+    /// </summary>
+    private bool OperatesOnBigAndNativeIntegers(BinaryExpr binary, out BinaryExpr bigOperation) {
+      bigOperation = null;
+      var isComparison = binary.ResolvedOp is BinaryExpr.ResolvedOpcode.EqCommon or BinaryExpr.ResolvedOpcode.NeqCommon
+        or BinaryExpr.ResolvedOpcode.Lt or BinaryExpr.ResolvedOpcode.Le
+        or BinaryExpr.ResolvedOpcode.Ge or BinaryExpr.ResolvedOpcode.Gt;
+      var isArithmetic = binary.ResolvedOp is BinaryExpr.ResolvedOpcode.Add or BinaryExpr.ResolvedOpcode.Sub
+        or BinaryExpr.ResolvedOpcode.Mul or BinaryExpr.ResolvedOpcode.Div or BinaryExpr.ResolvedOpcode.Mod;
+      if (!isComparison && !isArithmetic) {
+        return false;
+      }
+
+      var e0 = binary.E0;
+      var e1 = binary.E1;
+      if (!NeedsNativeInteger(e0.Type, e1.Type) && !NeedsNativeInteger(e1.Type, e0.Type) &&
+          !(isArithmetic && (NeedsNativeInteger(e0.Type, binary.Type) || NeedsNativeInteger(e1.Type, binary.Type)))) {
+        return false;
+      }
+
+      bigOperation = new BinaryExpr(binary.Origin, binary.Op, AsBigInteger(e0), AsBigInteger(e1)) {
+        ResolvedOp = binary.ResolvedOp,
+        Type = isComparison ? binary.Type : Type.Int
+      };
+      return true;
+
+      Expression AsBigInteger(Expression e) {
+        return AsNativeType(e.Type) == null ? e : new ConversionExpr(e.Origin, e, Type.Int) { Type = Type.Int };
+      }
+    }
+
+    /// <summary>
+    /// If one of "e" and "type" is represented as a big integer and the other as a native integer, returns "e" converted to
+    /// "type". Otherwise, returns "e". A native integer is used as a big integer only next to a multiplicity: in a branch
+    /// of an if-then-else or match expression, or as an element of a collection display, whose type then is based on nat.
+    /// </summary>
+    protected Expression WithIntegerRepresentation(Expression e, Type type) {
+      return NeedsNativeInteger(e.Type, type) || NeedsNativeInteger(type, e.Type) ? new ConversionExpr(e.Origin, e, type) { Type = type } : e;
+    }
+
+    private List<Expression> WithIntegerRepresentation(List<Expression> elements, Type elementType) {
+      return elements.ConvertAll(e => WithIntegerRepresentation(e, elementType));
+    }
+
+    /// <summary>
+    /// The type to which the value of the case "body" of a match expression of type "matchType" is converted.
+    /// </summary>
+    private Type CaseResultType(Expression body, Type matchType) {
+      return NeedsNativeInteger(body.Type, matchType) || NeedsNativeInteger(matchType, body.Type) ? matchType : body.Type;
+    }
+
     private void EmitBinaryExpr(bool inLetExprBody, ConcreteSyntaxTree wr,
       ConcreteSyntaxTree wStmts, BinaryExpr binary) {
+      if (OperatesOnBigAndNativeIntegers(binary, out var bigOperation)) {
+        if (AsNativeType(binary.Type) == null) {
+          EmitExpr(bigOperation, inLetExprBody, wr, wStmts);
+        } else {
+          EmitConversionExpr(bigOperation, Type.Int, GetRuntimeType(binary.Type), inLetExprBody, wr, wStmts);
+        }
+        return;
+      }
+
       if (IsComparisonToZero(binary, out var arg, out var sign, out var negated) &&
           CompareZeroUsingSign(arg.Type)) {
         // Transform e.g. x < BigInteger.Zero into x.Sign == -1
@@ -740,7 +833,7 @@ namespace Microsoft.Dafny.Compilers {
         foreach (MatchCaseExpr mc in e.Cases) {
           var wCase = MatchCasePrelude(source, sourceType, mc.Ctor, mc.Arguments, i, e.Cases.Count, w);
           var continuation = new OptimizedExpressionContinuation(EmitReturnExpr, false);
-          TrExprOpt(mc.Body, mc.Body.Type, wCase, wStmts, inLetExprBody: true, accumulatorVar: null, continuation);
+          TrExprOpt(mc.Body, CaseResultType(mc.Body, e.Type), wCase, wStmts, inLetExprBody: true, accumulatorVar: null, continuation);
           i++;
         }
       }
@@ -762,7 +855,7 @@ namespace Microsoft.Dafny.Compilers {
 
       EmitNestedMatchGeneric(match, continuation.PreventCaseFallThrough, (caseIndex, caseBody) => {
         var myCase = match.Cases[caseIndex];
-        TrExprOpt(myCase.Body, myCase.Body.Type, caseBody, wStmts, inLetExprBody, accumulatorVar: null, continuation);
+        TrExprOpt(myCase.Body, CaseResultType(myCase.Body, resultType), caseBody, wStmts, inLetExprBody, accumulatorVar: null, continuation);
       }, inLetExprBody, wr);
     }
 

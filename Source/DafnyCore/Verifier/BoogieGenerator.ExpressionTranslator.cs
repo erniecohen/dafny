@@ -144,14 +144,27 @@ namespace Microsoft.Dafny {
       }
 
       public ExpressionTranslator WithReadsFrame(string newReadsFrame, IFrameScope frameScope) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, frameScope, newReadsFrame, modifiesFrame, stripLits, selfCallAllowance);
+        return WithFrames(newReadsFrame, modifiesFrame, frameScope);
       }
       public ExpressionTranslator WithReadsFrame(string newReadsFrame) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, newReadsFrame, modifiesFrame, stripLits, selfCallAllowance);
+        return WithFrames(newReadsFrame, modifiesFrame, scope);
       }
 
       public ExpressionTranslator WithModifiesFrame(string newModifiesFrame) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, newModifiesFrame, stripLits, selfCallAllowance);
+        return WithFrames(readsFrame, newModifiesFrame, scope);
+      }
+
+      private ExpressionTranslator WithFrames(string newReadsFrame, string newModifiesFrame, IFrameScope newScope) {
+        ExpressionTranslator InHeap(Boogie.Expr heap) => new(BoogieGenerator, Predef, heap, This, applyLimited_CurrentFunction,
+          layerInterCluster, layerIntraCluster, newScope, newReadsFrame, newModifiesFrame, stripLits, selfCallAllowance);
+
+        var et = InHeap(HeapExpr);
+        if (oldEtran != null && KeepsOldState) {
+          var old = InHeap(oldEtran.HeapExpr);
+          old.oldEtran = old;
+          et.oldEtran = old;
+        }
+        return et;
       }
 
       // The options CanCallAssumption uses when its caller passes none. While translating a function's own
@@ -214,6 +227,19 @@ namespace Microsoft.Dafny {
         var et = new ExpressionTranslator(this, HeapExpr);
         et.oldEtran = old;
         return et;
+      }
+
+      private bool KeepsOldState => !options.Get(CommonOptionBag.LegacyOldInNewHeap);
+
+      /// <summary>
+      /// Returns a translator like this one for the state "heap", in which "old" still denotes the state that it
+      /// denotes here. Without the latter, it would denote old(heap), which is "heap" itself if that is a local or
+      /// bound variable (https://github.com/erniecohen/dafny/issues/877).
+      /// </summary>
+      public ExpressionTranslator InHeap(Boogie.Expr heap) {
+        Contract.Requires(heap != null);
+        var et = new ExpressionTranslator(this, heap);
+        return KeepsOldState && _the_heap_expr != null ? et.WithOld(Old) : et;
       }
 
       public ExpressionTranslator WithHeapVariable(string heapVariableName) {
@@ -1114,18 +1140,18 @@ namespace Microsoft.Dafny {
               case IdentifierExpr ie:
                 name = ie.Var.UniqueName;
                 break;
-              case MemberSelectExpr mse:
+              case MemberSelectExpr { Member: Field field } mse:
                 if (BoogieGenerator.inBodyInitContext && Expression.AsThis(mse.Obj) != null) {
-                  name = BoogieGenerator.SurrogateName(mse.Member as Field);
+                  name = BoogieGenerator.SurrogateName(field);
                 }
                 break;
             }
 
-            if (name == null) {
-              return Expr.True;
+            if (name != null && BoogieGenerator.DefiniteAssignmentTrackers.TryGetValue(name, out var defass)) {
+              return defass;
             }
-            BoogieGenerator.DefiniteAssignmentTrackers.TryGetValue(name, out var defass);
-            return defass;
+            // Without a tracker, no definite-assignment check covers e.E, so it counts as assigned
+            return Expr.True;
           default:
             Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected unary expression
         }
@@ -1315,12 +1341,13 @@ namespace Microsoft.Dafny {
         Boogie.Expr e0 = e.E0 == null ? null : TrExpr(e.E0);
         // Sequence and array positions are integers; map keys and multiset elements retain
         // their declared type, as in updates, displays and membership.
-        if (e0 != null && e.E0.Type.IsBitVectorType &&
-            (!options.Get(CommonOptionBag.BitvectorMapKeys) || seqType is not (MapType or MultiSetType))) {
+        if (e0 != null && (seqType is MapType or MultiSetType
+              ? e.E0.Type.IsBitVectorType && !options.Get(CommonOptionBag.BitvectorMapKeys)
+              : BoogieGenerator.CachedAncestorType(e.E0.Type).IsBitVectorType)) {
           e0 = BoogieGenerator.ConvertExpression(GetToken(e.E0), e0, e.E0.Type, Type.Int);
         }
         Boogie.Expr e1 = e.E1 == null ? null : TrExpr(e.E1);
-        if (e1 != null && e.E1.Type.IsBitVectorType) {
+        if (e1 != null && BoogieGenerator.CachedAncestorType(e.E1.Type).IsBitVectorType) {
           e1 = BoogieGenerator.ConvertExpression(GetToken(e.E1), e1, e.E1.Type, Type.Int);
         }
         if (e.SelectOne) {
@@ -2710,10 +2737,7 @@ namespace Microsoft.Dafny {
           }
 
           // Determine the CanCall's for the range and term
-          var canCall = CanCallAssumption(e.Term, cco);
-          if (e.Range != null) {
-            canCall = BplAnd(CanCallAssumption(e.Range, cco), BplImp(TrExpr(e.Range), canCall));
-          }
+          var canCall = ComprehensionBodyCanCalls(e, cco);
           if (e is MapComprehension { IsGeneralMapComprehension: true } mc) {
             canCall = BplAnd(canCall, BplImp(TrExpr(e.Range), CanCallAssumption(mc.TermLeft, cco)));
           }
@@ -2780,6 +2804,42 @@ namespace Microsoft.Dafny {
         } else {
           Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected expression
         }
+      }
+
+      /// <summary>
+      /// The can-call facts of the range and the term of "e", over its bound variables.  Such facts are justified by
+      /// the well-formedness check, which is made for the quantifier as the program has it.  If trigger selection
+      /// changed the quantifier so that some of its calls may have lost their guards, the facts come from the source,
+      /// for the values of the additional bound variables that their definitions give
+      /// (https://github.com/erniecohen/dafny/issues/847).
+      /// </summary>
+      internal Expr ComprehensionBodyCanCalls(ComprehensionExpr e, CanCallOptions cco = null) {
+        return SourceToUseForCanCalls(e, cco) is { } source
+          ? SourceCanCalls(source, cco)
+          : RangeAndTermCanCalls(e.Range, e.Term, cco);
+      }
+
+      /// <summary>
+      /// The source of "e" if the can-call facts of "e" must be taken from it, and otherwise null.  A definition that
+      /// calls nothing puts no fact in front of the guards, so then the rewritten quantifier will do.
+      /// </summary>
+      internal QuantifierSource SourceToUseForCanCalls(ComprehensionExpr e, CanCallOptions cco = null) {
+        if (options.Get(CommonOptionBag.LegacyRewrittenQuantifierCanCalls) || e is not QuantifierExpr { Source: { } source }) {
+          return null;
+        }
+        var definitionsHaveFacts = source.Definitions != null &&
+          CanCallAssumption(source.Definitions, cco) is not Bpl.LiteralExpr { IsTrue: true };
+        return source.Reordered || definitionsHaveFacts ? source : null;
+      }
+
+      internal Expr SourceCanCalls(QuantifierSource source, CanCallOptions cco = null) {
+        var facts = RangeAndTermCanCalls(source.Range, source.Term, cco);
+        return source.Definitions == null ? facts : BplImp(TrExpr(source.Definitions), facts);
+      }
+
+      private Expr RangeAndTermCanCalls(Expression range, Expression term, CanCallOptions cco) {
+        var canCall = CanCallAssumption(term, cco);
+        return range == null ? canCall : BplAnd(CanCallAssumption(range, cco), BplImp(TrExpr(range), canCall));
       }
 
       public Expr CanCallAssumption(IEnumerable<Expression> exprs, CanCallOptions cco, Expr init = null) {

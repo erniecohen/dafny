@@ -373,10 +373,11 @@ namespace Microsoft.Dafny.Compilers {
               // introduce a variable to hold the value of the end-expression
               endVarName = ProtectedFreshId(s.GoingUp ? "_hi" : "_lo");
               wStmts = wr.Fork();
-              EmitExpr(s.End, false, DeclareLocalVar(endVarName, s.End.Type, s.End.Origin, wr), wStmts);
+              var end = WithIntegerRepresentation(s.End, s.LoopIndex.Type);
+              EmitExpr(end, false, DeclareLocalVar(endVarName, end.Type, s.End.Origin, wr), wStmts);
             }
             var startExprWriter = EmitForStmt(s.Origin, s.LoopIndex, s.GoingUp, endVarName, s.Body.Body, s.Labels, wr);
-            EmitExpr(s.Start, false, startExprWriter, wStmts);
+            EmitExpr(WithIntegerRepresentation(s.Start, s.LoopIndex.Type), false, startExprWriter, wStmts);
             break;
           }
         case ForallStmt forallStmt: {

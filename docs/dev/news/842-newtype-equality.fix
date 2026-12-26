@@ -1,0 +1,1 @@
+The C# backend now compares newtypes based on collection types by value in datatype equality, with `==` on datatypes with a single field, and when matching them against a literal. It compared references, so values that the verifier proves equal could compare as different, also as elements of sets and keys of maps (https://github.com/erniecohen/dafny/issues/842).

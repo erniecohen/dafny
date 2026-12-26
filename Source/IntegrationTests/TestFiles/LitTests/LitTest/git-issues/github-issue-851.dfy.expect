@@ -1,0 +1,41 @@
+
+Dafny program verifier finished with 5 verified, 0 errors
+
+Dafny program verifier did not attempt verification
+65 255 65 -1 66
+[65, 255] [] {65} {} {true}
+map[65 := 65] map[true := [65]] (65, true, -1) ((65, 255), [-1]) ()
+text (text, 65) c [true, false]
+Color.Red Color.Blue(65, true) Record.Record(65, false) Chain.Link(65, Chain.Link(-1, Chain.End))
+Option.Some(65) Option.Some([65]) First.First(Option.Some(Color.Red), [Later.Later(255), Later.Other])
+Shapes.Shape.Dot Shapes.Shape.Circle(65) Inner.Tree.Leaf Inner.Tree.Node(false)
+65 [65] (65, 65) Option.Some(65)
+true [true] (true, true) Option.Some(true)
+Color.Blue(1, false) [Color.Blue(1, false)] (Color.Blue(1, false), Color.Blue(1, false)) Option.Some(Color.Blue(1, false))
+65 255
+
+Dafny program verifier did not attempt verification
+65 255 65 -1 66
+[65, 255] [] {65} {} {true}
+map[65 := 65] map[true := [65]] (65, true, -1) ((65, 255), [-1]) ()
+text (text, 65) c [true, false]
+Color.Red Color.Blue(65, true) Record.Record(65, false) Chain.Link(65, Chain.Link(-1, Chain.End))
+Option.Some(65) Option.Some([65]) First.First(Option.Some(Color.Red), [Later.Later(255), Later.Other])
+Shapes.Shape.Dot Shapes.Shape.Circle(65) Inner.Tree.Leaf Inner.Tree.Node(false)
+65 [65] (65, 65) Option.Some(65)
+true [true] (true, true) Option.Some(true)
+Color.Blue(1, false) [Color.Blue(1, false)] (Color.Blue(1, false), Color.Blue(1, false)) Option.Some(Color.Blue(1, false))
+65 255
+
+Dafny program verifier did not attempt verification
+65 255 65 -1 66
+[65, 255] [] {65} {} {true}
+map[65 := 65] map[true := [65]] (65, true, -1) ((65, 255), [-1]) ()
+text (text, 65) c [true, false]
+Color.Red Color.Blue(65, true) Record.Record(65, false) Chain.Link(65, Chain.Link(-1, Chain.End))
+Option.Some(65) Option.Some([65]) First.First(Option.Some(Color.Red), [Later.Later(255), Later.Other])
+Shapes.Shape.Dot Shapes.Shape.Circle(65) Inner.Tree.Leaf Inner.Tree.Node(false)
+65 [65] (65, 65) Option.Some(65)
+true [true] (true, true) Option.Some(true)
+Color.Blue(1, false) [Color.Blue(1, false)] (Color.Blue(1, false), Color.Blue(1, false)) Option.Some(Color.Blue(1, false))
+65 255

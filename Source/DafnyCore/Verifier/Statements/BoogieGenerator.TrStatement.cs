@@ -367,7 +367,7 @@ public partial class BoogieGenerator {
           break;
         }
       case OpaqueBlock opaqueBlock:
-        OpaqueBlockVerifier.EmitBoogie(this, opaqueBlock, builder, locals, etran, (IMethodCodeContext)codeContext);
+        OpaqueBlockVerifier.EmitBoogie(this, opaqueBlock, builder, locals, etran, codeContext);
         break;
       case BlockByProofStmt blockByProof:
         BlockByProofStmtVerifier.EmitBoogie(this, blockByProof, builder, locals, etran, codeContext);
@@ -401,12 +401,14 @@ public partial class BoogieGenerator {
           AddComment(builder, modifyStmt, "modify statement");
           var s = modifyStmt;
           // check well-formedness of the modifies clauses
-          var wfOptions = new WFOptions();
-          CheckFrameWellFormed(wfOptions, s.Mod.Expressions, locals, builder, etran);
+          CheckFrameWellFormed(StatementPartWFOptions(etran), s.Mod.Expressions, locals, builder, etran);
           // check that the modifies is a subset
           var desc = new ModifyFrameSubset("modify statement", s.Mod.Expressions, GetContextModifiesFrames());
           CheckFrameSubset(s.Origin, s.Mod.Expressions, null, null, etran, etran.ModifiesFrame(s.Origin), builder, desc,
             null);
+          if (s.Body == null) {
+            CheckIteratorWrites(s.Origin, "modify statement", s.Mod.Expressions, null, null, builder, etran);
+          }
           // cause the change of the heap according to the given frame
           var suffix = CurrentIdGenerator.FreshId("modify#");
           string modifyFrameName = FrameVariablePrefix + suffix;
@@ -428,6 +430,7 @@ public partial class BoogieGenerator {
             builder.Add(TrAssumeCmd(s.Origin,
               FrameConditionUsingDefinedFrame(s.Origin, etranPreLoop, etran, updatedFrameEtran,
                 updatedFrameEtran.ModifiesFrame(s.Origin))));
+            CheckIteratorNewSetGrowth(s.Origin, "modify statement", s.Mod.Expressions, preModifyHeap, builder, etran);
           } else {
             // do the body, but with preModifyHeapVar as the governing frame
             var updatedFrameEtran = etran.WithModifiesFrame(modifyFrameName);
@@ -999,6 +1002,22 @@ public partial class BoogieGenerator {
       builder.Add(new ChangeScope(scopeRange.EndToken, ChangeScope.Modes.Pop));
     }
   }
+
+  /// <summary>
+  /// Whether reads are also checked in array allocations, "for" loop bounds and the frames of "modify" statements,
+  /// loops and opaque blocks (https://github.com/erniecohen/dafny/issues/840). Without --reads-clauses-on-methods,
+  /// these parts are translated as they always were, also in the proofs of functions, which have a reads frame
+  /// regardless of the flag.
+  /// </summary>
+  public bool ChecksReadsInStatementParts =>
+    options.Get(MethodOrConstructor.ReadsClausesOnMethods) && !options.Get(CommonOptionBag.LegacyMethodReadsChecks);
+
+  /// <summary>
+  /// The options for checking the well-formedness of the statement parts that ChecksReadsInStatementParts lists,
+  /// with reads checks when "etran" has a reads frame. A method has one only if its reads clause is not *.
+  /// </summary>
+  public WFOptions StatementPartWFOptions(ExpressionTranslator etran) =>
+    new WFOptions().WithReadsChecks(ChecksReadsInStatementParts && etran.readsFrame != null);
 
   public void TrStmt_CheckWellformed(Expression expr, BoogieStmtListBuilder builder, Variables locals,
     ExpressionTranslator etran, bool subsumption, bool lValueContext = false, AddResultCommands addResultCommands = null,

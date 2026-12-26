@@ -219,8 +219,15 @@ public partial class BoogieGenerator {
         }
         tr = TrTrigger(callEtran, expr.Attributes, expr.Origin, bvars, substMap, s0.MethodSelect.TypeArgumentSubstitutionsWithParents());
 
+        // The can-call facts are justified for the quantifier in the program, not for what trigger selection made of it.
+        var source = initEtran.SourceToUseForCanCalls(expr)?.Map(part => Substitute(part, null, substMap));
         var p = Substitute(expr.Range, null, substMap);
-        anteCanCalls = initEtran.CanCallAssumptionForVerification(p);
+        anteCanCalls = source == null ? initEtran.CanCallAssumptionForVerification(p)
+          : source.Range == null ? Bpl.Expr.True
+          : initEtran.CanCallAssumptionForVerification(source.Range);
+        if (source is { Definitions: not null }) {
+          anteCanCalls = BplImp(initEtran.TrExpr(source.Definitions), anteCanCalls);
+        }
         ante = initEtran.TrExpr(p);
         if (translateArgumentsFirst) {
           // expr.Term has the arguments of the call in place of the formals, also inside the "old" expressions of
@@ -231,7 +238,7 @@ public partial class BoogieGenerator {
           var termEtran = legacyConclusions ? callEtran
             : new ExpressionTranslator(this, Predef, etran.HeapExpr, etran.Old.HeapExpr, etran.scope);
           p = Substitute(expr.Term, null, substMap);
-          post = BplAnd(post, termEtran.CanCallAssumptionForVerification(p));
+          post = BplAnd(post, termEtran.CanCallAssumptionForVerification(source == null ? p : source.Term));
           post = BplAnd(post, termEtran.TrExpr(p));
         }
       } else {
@@ -435,6 +442,13 @@ public partial class BoogieGenerator {
     var desc = new Modifiable(description, GetContextModifiesFrames(), lhsObj, lhsField);
     definedness.Add(Assert(lhs.Origin, Bpl.Expr.SelectTok(lhs.Origin, etran.ModifiesFrame(lhs.Origin), obj, F),
       desc, definedness.Context));
+    CheckIteratorWrite(lhs.Origin, lhsObj, obj, definedness, etran);
+    if (s0.Rhs is HavocRhs && lhsField != null && ChecksIteratorNewSet(out _)) {
+      // the assigned value is arbitrary, like that of a fresh variable
+      var arbitrary = locals.GetOrAdd(new Bpl.LocalVariable(s0.Origin,
+        new Bpl.TypedIdent(s0.Origin, CurrentIdGenerator.FreshId("$rhs#"), TrType(lhsField.Type))));
+      Check_NewRestrictions(lhs.Origin, lhsObj, obj, lhsField, new Bpl.IdentifierExpr(s0.Origin, arbitrary), definedness, etran);
+    }
     if (s0.Rhs is ExprRhs) {
       var r = (ExprRhs)s0.Rhs;
       var rhs = Substitute(r.Expr, null, substMap);
@@ -495,7 +509,9 @@ public partial class BoogieGenerator {
     // Now for the translation of the update itself
 
     Bpl.IdentifierExpr prevHeap = GetPrevHeapVar_IdExpr(s.Origin, locals);
-    var prevEtran = new ExpressionTranslator(this, Predef, prevHeap, etran.scope);
+    var prevEtran = options.Get(CommonOptionBag.LegacyOldInNewHeap)
+      ? new ExpressionTranslator(this, Predef, prevHeap, etran.scope)
+      : new ExpressionTranslator(this, Predef, prevHeap, etran.Old.HeapExpr, etran.scope);
     updater.Add(Bpl.Cmd.SimpleAssign(s.Origin, prevHeap, etran.HeapExpr));
     updater.Add(new Bpl.HavocCmd(s.Origin, [etran.HeapCastToIdentifierExpr]));
     updater.Add(TrAssumeCmd(s.Origin, HeapSucc(prevHeap, etran.HeapExpr)));

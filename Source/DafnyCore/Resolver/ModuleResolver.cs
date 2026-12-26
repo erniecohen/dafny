@@ -104,7 +104,7 @@ namespace Microsoft.Dafny {
       private readonly Scope<TypeParameter>.Checkpoint typeParameterBoundary;
       private readonly Scope<LabeledStatement> statementLabels;
       private readonly Scope<LabeledStatement>.Checkpoint statementLabelBoundary;
-      private readonly Scope<Label> dominatingLabels;
+      private readonly DominatingLabels dominatingLabels;
       private readonly Scope<Label>.Checkpoint dominatingLabelBoundary;
       private readonly List<LabeledStatement> loops;
       private readonly LabeledStatement[] loopContents;
@@ -243,7 +243,7 @@ namespace Microsoft.Dafny {
       allTypeParameters = new Scope<TypeParameter>(Options);
       scope = new Scope<IVariable>(Options);
       EnclosingStatementLabels = new Scope<LabeledStatement>(Options);
-      DominatingStatementLabels = new Scope<Label>(Options);
+      DominatingStatementLabels = new DominatingLabels(Options);
 
       SystemModuleManager = programResolver.SystemModuleManager;
       reporter = new BatchErrorReporter(Options);
@@ -1130,7 +1130,9 @@ namespace Microsoft.Dafny {
         Alternatively, we could call all the rewriter.PostResolve methods
       */
 
-      new MatchFlattener(reporter).PostResolve(module);
+      if (module.SuccessfullyResolved) {
+        new MatchFlattener(reporter).PostResolve(module);
+      }
 
       return sig;
     }

@@ -1,0 +1,26 @@
+// CHECK: \) SetCardinality\(
+// CHECK: return uint8\(\(s\)\.CardinalityInt\(\)\)
+// CHECK: \) MultisetCardinality\(
+// CHECK: return uint8\(\(s\)\.CardinalityInt\(\)\)
+// CHECK: \) Multiplicity\(
+// CHECK: return \(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)\.Uint8\(\)
+// CHECK: \) Branches\(
+// CHECK: \}\)\(\) ?\)\.Uint8\(\)\)
+// CHECK: \) Cases\(
+// CHECK: return \(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)
+// CHECK: return _dafny\.IntOfUint8\(u\)
+// CHECK: \}\(\)\)\.Uint8\(\)\)
+// CHECK: \) Let\(
+// CHECK: \}\(\(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)\.Uint8\(\)\)\)
+// CHECK: \) Sum\(
+// CHECK: return \(\(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)\.Plus\(_dafny\.IntOfUint8\(u\)\)\)\.Uint8\(\)
+// CHECK: return \(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)\.Cmp\(_dafny\.IntOfUint8\(u\)\) < 0
+// CHECK: \(s\)\)?\.Update\(uint8\(7\), _dafny\.IntOfInt64\(3\)\)
+// CHECK: _dafny\.SetOf\(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\), _dafny\.IntOfUint8\(u\)\)
+// CHECK: _dafny\.SeqOf\(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\), _dafny\.IntOfUint8\(u\)\)
+// CHECK: UpdateUnsafe\(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\), _dafny\.IntOfUint8\(u\)\)\.UpdateUnsafe\(_dafny\.IntOfUint8\(u\), \(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)
+// CHECK: Update\(q, 0, \(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)
+// CHECK: var _hi0 uint8 = \(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)\.Uint8\(\)
+// CHECK: _n = \(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)
+// CHECK: _u = \(\(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)\)\.Uint8\(\)
+// CHECK: r = \(s\)\.Multiplicity\(_dafny\.IntOfInt64\(7\)\)

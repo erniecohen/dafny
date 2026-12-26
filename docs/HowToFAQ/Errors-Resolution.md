@@ -773,6 +773,23 @@ anything on the heap. If there is nothing that may be modified, then there is no
 a `modifies` clause for a loop. Note that the `modifies` clause does not list any local 
 variables that are changed in a loop in any case.
 
+## **Error: an opaque block outside of a method is not allowed to use 'modifies' clauses** {#r_opaque_block_outside_method_may_not_use_modifies}
+
+```dafny
+class A {  }
+function f(a: A): int {
+  assert true by {
+    opaque modifies a { }
+  }
+  0
+}
+```
+
+Outside of a method, for example in a function or in the value of a constant, an opaque block
+can only be part of a proof, and a proof is not allowed to modify anything on the heap.
+So there is no need for a `modifies` clause. Note that the `modifies` clause does not list any
+local variables that are changed in the block in any case.
+
 <!-- 2 instances -->
 
 ## **Error: a ghost loop must be terminating; make the end-expression specific or add a 'decreases' clause** {#r_ghost_loop_must_terminate}

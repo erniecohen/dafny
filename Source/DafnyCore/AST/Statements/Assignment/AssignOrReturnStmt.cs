@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using JetBrains.Annotations;
 
 namespace Microsoft.Dafny;
 
@@ -14,6 +15,9 @@ public class AssignOrReturnStmt : ConcreteAssignStatement, ICloneable<AssignOrRe
   public AttributedToken KeywordToken;
   [FilledInDuringResolution] public List<Statement> ResolvedStatements = [];
   public override IEnumerable<Statement> SubStatements => ResolvedStatements;
+
+  internal const string FailureNeedsMethodMessage =
+    "a :- statement without 'expect', 'assume' or 'assert' is allowed only in a method, since it returns a failure in the method's first out-parameter";
 
   public override IEnumerable<INode> Children => ResolvedStatements;
 
@@ -159,8 +163,13 @@ public class AssignOrReturnStmt : ConcreteAssignStatement, ICloneable<AssignOrRe
       firstType = Rhs.Expr.Type;
     }
 
-    var method = (MethodOrConstructor)resolutionContext.CodeContext;
-    if (method.Outs.Count == 0 && KeywordToken == null) {
+    // null in, for example, an iterator, where only a :- statement with a keyword is allowed
+    var method = CodeContextWrapper.Unwrap(resolutionContext.CodeContext) as MethodOrConstructor;
+    if (method == null && KeywordToken == null) {
+      resolver.Reporter.Error(MessageSource.Resolver, Origin, FailureNeedsMethodMessage);
+      return;
+    }
+    if (method is { Outs.Count: 0 } && KeywordToken == null) {
       resolver.Reporter.Error(MessageSource.Resolver, Origin, "A method containing a :- statement must have an out-parameter ({0})", method.Name);
       return;
     }
@@ -248,7 +257,8 @@ public class AssignOrReturnStmt : ConcreteAssignStatement, ICloneable<AssignOrRe
       }
     }
 
-    DesugarElephantStatement(expectExtract, lhsExtract, firstType, resolver, (MethodOrConstructor)resolutionContext.CodeContext);
+    DesugarElephantStatement(expectExtract, lhsExtract, firstType, resolver,
+      resolutionContext.CodeContext, method);
     ResolvedStatements.ForEach(a => resolver.ResolveStatement(a, resolutionContext));
     resolver.EnsureSupportsErrorHandling(Origin, firstType, expectExtract, KeywordToken?.Token.val);
   }
@@ -272,11 +282,12 @@ public class AssignOrReturnStmt : ConcreteAssignStatement, ICloneable<AssignOrRe
   /// <param name="lhsExtract"></param>
   /// <param name="firstType"></param>
   /// <param name="resolver"></param>
-  /// <param name="enclosingMethod"></param>
+  /// <param name="codeContext"></param>
+  /// <param name="enclosingMethod">null only if there is a keyword</param>
   private void DesugarElephantStatement(bool expectExtract, Expression lhsExtract, Type firstType,
-    ModuleResolver resolver, MethodOrConstructor enclosingMethod) {
+    ModuleResolver resolver, ICodeContext codeContext, [CanBeNull] MethodOrConstructor enclosingMethod) {
 
-    var temp = resolver.FreshTempVarName("valueOrError", enclosingMethod);
+    var temp = resolver.FreshTempVarName("valueOrError", codeContext);
     var lhss = new List<LocalVariable>() { new(Origin, temp, new InferredTypeProxy(), false) };
     // "var temp ;"
     ResolvedStatements.Add(new VarDeclStmt(Origin, lhss, null));

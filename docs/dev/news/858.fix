@@ -1,0 +1,1 @@
+Slices of arrays with bit-vector bounds in functions, and indices and bounds whose type is a newtype over a bit-vector type, no longer crash the verifier (https://github.com/erniecohen/dafny/issues/858).

@@ -753,6 +753,7 @@ namespace Microsoft.Dafny {
           }
         case LambdaExpr lambdaExpr: {
             var e = lambdaExpr;
+            e.LegacyReadsSubstitution = resolver.Options.Get(CommonOptionBag.LegacyLambdaReadsSubstitution);
             scope.PushMarker();
             foreach (var v in e.BoundVars) {
               resolver.ResolveType(v.Origin, v.Type, resolutionContext, ResolveTypeOptionEnum.InferTypeProxies, null);
@@ -779,7 +780,9 @@ namespace Microsoft.Dafny {
         case StmtExpr stmtExpr: {
             var e = stmtExpr;
             int prevErrorCount = ErrorCount;
+            DominatingStatementLabels.PushProofMarker();
             ResolveStatement(e.S, resolutionContext);
+            AssertStmt.PushLabel(this, e.S);
             if (ErrorCount == prevErrorCount) {
               if (e.S is AssignStatement updateStmt && updateStmt.ResolvedStatements.Count == 1) {
                 var call = (CallStmt)updateStmt.ResolvedStatements[0];
@@ -789,6 +792,7 @@ namespace Microsoft.Dafny {
               }
             }
             ResolveExpression(e.E, resolutionContext);
+            DominatingStatementLabels.PopProofMarker();
             stmtExpr.PreType = e.E.PreType;
             break;
           }
@@ -2198,6 +2202,8 @@ namespace Microsoft.Dafny {
         atLabel = DominatingStatementLabels.Find(e.AtTok.val);
         if (atLabel == null) {
           ReportError(e.AtTok, "no label '{0}' in scope at this time", e.AtTok.val);
+        } else if (atLabel.WhyNoState is { } reason) {
+          ReportError(e.AtTok, reason);
         }
       }
       // The erased value is kept apart from the syntax: a refinement clones the syntax of a resolved module (issue 266)

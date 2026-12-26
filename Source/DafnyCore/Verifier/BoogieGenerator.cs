@@ -2208,11 +2208,12 @@ namespace Microsoft.Dafny {
       Contract.Requires(seq != null);
       Contract.Ensures(Contract.Result<Bpl.Expr>() != null);
 
-      if (indexType.IsBitVectorType) {
+      var isBitVector = CachedAncestorType(indexType).IsBitVectorType;
+      if (isBitVector) {
         index = ConvertExpression(tok, index, indexType, Type.Int);
       }
       Bpl.Expr lower;
-      if (indexType.IsBitVectorType && lowerBound == null) {
+      if (isBitVector && lowerBound == null) {
         lower = Bpl.Expr.True;  // bitvectors are always non-negative
       } else {
         lower = Bpl.Expr.Le(lowerBound ?? Bpl.Expr.Literal(0), index);
@@ -3525,10 +3526,12 @@ namespace Microsoft.Dafny {
     ///  S1. the pre-state of the two-state interval
     ///  S2. the post-state of the two-state interval
     /// This method assumes that etranPre denotes S1, etran denotes S2, and that etranMod denotes S0.
+    /// For "uncheckedChanges", see UncheckedIteratorChanges.
     /// </summary>
     List<BoilerplateTriple/*!*/>/*!*/ GetTwoStateBoilerplate(IOrigin/*!*/ tok,
       List<FrameExpression/*!*/>/*!*/ modifiesClause, bool isGhostContext, bool canAllocate,
-      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod) {
+      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod,
+      Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> uncheckedChanges = null) {
       Contract.Requires(tok != null);
       Contract.Requires(modifiesClause != null);
       Contract.Requires(etranPre != null);
@@ -3543,9 +3546,9 @@ namespace Microsoft.Dafny {
         bool fieldGranularity = true;
         bool objectGranularity = !fieldGranularity;
         // the frame condition, which is free since it is checked with every heap update and call
-        boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, objectGranularity), null, null, "frame condition: object granularity"));
-        if (modifiesClause.Exists(fe => fe.FieldName != null || ContainsFieldLocation(fe.E.Type))) {
-          boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, fieldGranularity), null, null, "frame condition: field granularity"));
+        boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, objectGranularity, uncheckedChanges), null, null, "frame condition: object granularity"));
+        if (uncheckedChanges != null || modifiesClause.Exists(fe => fe.FieldName != null || ContainsFieldLocation(fe.E.Type))) {
+          boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, fieldGranularity, uncheckedChanges), null, null, "frame condition: field granularity"));
         }
         // HeapSucc(S1, S2) or HeapSuccGhost(S1, S2)
         Bpl.Expr heapSucc = HeapSucc(etranPre.HeapExpr, etran.HeapExpr, isGhostContext);
@@ -3569,7 +3572,8 @@ namespace Microsoft.Dafny {
     ///      and if it has a field designation, then furthermore 'alloc' is unchanged
     /// </summary>
     Bpl.Expr/*!*/ FrameCondition(IOrigin/*!*/ tok, List<FrameExpression/*!*/>/*!*/ frame, bool canAllocate, FrameExpressionUse use,
-      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, bool fieldGranularity) {
+      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, bool fieldGranularity,
+      Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> uncheckedChanges = null) {
       Contract.Requires(tok != null);
       Contract.Requires(etran != null);
       Contract.Requires(etranPre != null);
@@ -3646,12 +3650,17 @@ namespace Microsoft.Dafny {
       var eq = Bpl.Expr.Eq(heapOF, preHeapOF);
       var ofInFrame = InRWClause(tok, o, f, frame, use == FrameExpressionUse.Unchanged, etranMod, null, null);
       Bpl.Expr consequent = use == FrameExpressionUse.Modifies ? BplOr(eq, ofInFrame) : BplImp(ofInFrame, eq);
+      if (uncheckedChanges != null) {
+        Contract.Assert(use == FrameExpressionUse.Modifies);
+        consequent = BplOr(consequent, uncheckedChanges(o, f));
+      }
 
       var tr = new Bpl.Trigger(tok, true, new List<Bpl.Expr> { heapOF });
       return new Bpl.ForallExpr(tok, typeVars, quantifiedVars, null, tr, BplImp(ante, consequent));
     }
 
-    Bpl.Expr/*!*/ FrameConditionUsingDefinedFrame(IOrigin/*!*/ tok, ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, Boogie.IdentifierExpr frameExpr) {
+    Bpl.Expr/*!*/ FrameConditionUsingDefinedFrame(IOrigin/*!*/ tok, ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, Boogie.IdentifierExpr frameExpr,
+      Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> uncheckedChanges = null) {
       Contract.Requires(tok != null);
       Contract.Requires(etran != null);
       Contract.Requires(etranPre != null);
@@ -3674,6 +3683,9 @@ namespace Microsoft.Dafny {
       Bpl.Expr consequent = Bpl.Expr.Eq(heapOF, preHeapOF);
 
       consequent = BplOr(consequent, Bpl.Expr.SelectTok(tok, frameExpr, o, f));
+      if (uncheckedChanges != null) {
+        consequent = BplOr(consequent, uncheckedChanges(o, f));
+      }
 
       Bpl.Trigger tr = new Bpl.Trigger(tok, true, new List<Bpl.Expr> { heapOF });
       return new Bpl.ForallExpr(tok, [], [oVar, fVar], null, tr, BplImp(ante, consequent));
@@ -4067,8 +4079,9 @@ namespace Microsoft.Dafny {
       List<Expression> args = Attributes.FindExpressions(attrs, "error");
       if (args == null) { return (null, null); }
       if (args.Count > 0) {
-        var lErr = (string)(args[0] as StringLiteralExpr)?.Value;
-        var lSucc = args.Count > 1 ? (string)(args[1] as StringLiteralExpr).Value : null;
+        // An argument that is not a string literal is ignored
+        var lErr = args[0].AsStringLiteral();
+        var lSucc = args.Count > 1 ? args[1].AsStringLiteral() : null;
         return (lErr, lSucc);
       } else {
         return (null, null);
@@ -4829,6 +4842,22 @@ namespace Microsoft.Dafny {
     string SurrogateName(Field field) {
       Contract.Requires(field != null);
       return "this." + field.Name;
+    }
+
+    /// <summary>
+    /// Returns the stand-ins (see SurrogateName) of the fields that "statement" may assign. There are none after "new;",
+    /// where the fields are in the heap.
+    /// </summary>
+    public IEnumerable<Bpl.IdentifierExpr> AssignedFieldSurrogates(Statement statement) {
+      if (!inBodyInitContext) {
+        return [];
+      }
+      // CheckDividedConstructorInitVisitor allows no other statement to assign a field before "new;".
+      return statement.DescendantsAndSelf.OfType<SingleAssignStmt>().
+        Select(assign => assign.Lhs.Resolved).OfType<MemberSelectExpr>().
+        Where(lhs => lhs.Member is Field && Expression.AsThis(lhs.Obj) != null).
+        DistinctBy(lhs => SurrogateName((Field)lhs.Member)).
+        Select(lhs => new Bpl.IdentifierExpr(lhs.Origin, SurrogateName((Field)lhs.Member), TrType(((Field)lhs.Member).Type)));
     }
 
     // Surrounds the given subrange-check expression with necessary context (e.g. quantifier bounds)

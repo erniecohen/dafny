@@ -304,6 +304,10 @@ namespace Microsoft.Dafny {
       }
 
       var readFrames = GetContextReadsFrames();
+      // Whether the value of "expr" still has to be checked against its type, in particular against the constraint of a
+      // newtype. It is cleared by the cases that do not construct their result, or that check it themselves, so that a
+      // new kind of expression is checked unless its case says otherwise.
+      var checkResultType = true;
 
       switch (expr) {
         case StaticReceiverExpr stexpr: {
@@ -311,10 +315,12 @@ namespace Microsoft.Dafny {
               CheckWellformedWithResult(stexpr.ObjectToDiscard, wfOptions, locals, builder, etran, null);
             }
 
+            checkResultType = false;
             break;
           }
         case LiteralExpr:
           CheckResultToBeInType(expr.Origin, expr, expr.Type, locals, builder, etran);
+          checkResultType = false;
           if (expr is StringLiteralExpr stringLiteralExpr) {
             var ancestorSeqType = (SeqType)expr.Type.NormalizeToAncestorType();
             var elementType = ancestorSeqType.Arg;
@@ -328,6 +334,7 @@ namespace Microsoft.Dafny {
         case WildcardExpr:
         case BoogieWrapper:
           // always allowed
+          checkResultType = false;
           break;
         case IdentifierExpr identifierExpr: {
             var e = identifierExpr;
@@ -335,6 +342,7 @@ namespace Microsoft.Dafny {
               CheckDefiniteAssignment(e, builder);
             }
 
+            checkResultType = false;
             break;
           }
         case DisplayExpression expression: {
@@ -346,7 +354,6 @@ namespace Microsoft.Dafny {
               CheckWellformed(el, wfOptions, locals, builder, etran);
               CheckSubrange(el.Origin, etran.TrExpr(el), el.Type, elementType, el, builder, etran: etran);
             }
-            CheckResultToBeInType(e.Origin, e, e.Type, locals, builder, etran);
             break;
           }
         case MapDisplayExpr displayExpr: {
@@ -361,7 +368,6 @@ namespace Microsoft.Dafny {
               CheckWellformed(p.B, wfOptions, locals, builder, etran);
               CheckSubrange(p.B.Origin, etran.TrExpr(p.B), p.B.Type, valType, p.B, builder, etran: etran);
             }
-            CheckResultToBeInType(e.Origin, e, e.Type, locals, builder, etran);
             break;
           }
         case MemberSelectExpr selectExpr: {
@@ -419,6 +425,7 @@ namespace Microsoft.Dafny {
             if (e.Member is DatatypeDestructor && ContainsCoRecursiveFunctionCall(e.Obj)) {
               CheckSuspendedValueMembership(e, e.Type, builder, etran);
             }
+            checkResultType = false;
             break;
           }
         case SeqSelectExpr selectExpr: {
@@ -448,8 +455,10 @@ namespace Microsoft.Dafny {
               builder.Add(Assert(GetToken(expr), inDomain,
                 new ElementInDomain(e.Seq, e.E0), builder.Context, wfOptions.AssertKv));
             } else if (eSeqType is MultiSetType) {
-              // cool
-
+              // every element has a multiplicity, so the index only has to be well-formed
+              if (!options.Get(CommonOptionBag.LegacyUncheckedMultisetIndex)) {
+                CheckWellformed(e.E0, wfOptions, locals, builder, etran);
+              }
             } else {
               if (e.E0 != null) {
                 e0 = etran.TrExpr(e.E0);
@@ -462,7 +471,7 @@ namespace Microsoft.Dafny {
               if (e.E1 != null) {
                 CheckWellformed(e.E1, wfOptions, locals, builder, etran);
                 Bpl.Expr lowerBound;
-                if (e0 != null && e.E0.Type.IsBitVectorType) {
+                if (e0 != null && CachedAncestorType(e.E0.Type).IsBitVectorType) {
                   lowerBound = ConvertExpression(e.E0.Origin, e0, e.E0.Type, Type.Int);
                 } else {
                   lowerBound = e0;
@@ -484,9 +493,11 @@ namespace Microsoft.Dafny {
                 wfOptions.AssertSink(this, builder)(selectExpr.Origin, Bpl.Expr.SelectTok(selectExpr.Origin, etran.ReadsFrame(selectExpr.Origin), seq, fieldName),
                   desc, wfOptions.AssertKv);
               } else {
-                Bpl.Expr lowerBound = e.E0 == null ? Bpl.Expr.Literal(0) : etran.TrExpr(e.E0);
+                Bpl.Expr lowerBound = e.E0 == null ? Bpl.Expr.Literal(0) :
+                  ConvertExpression(e.E0.Origin, etran.TrExpr(e.E0), e.E0.Type, Type.Int);
                 Contract.Assert(eSeqType.AsArrayType.Dims == 1);
-                Bpl.Expr upperBound = e.E1 == null ? ArrayLength(e.Origin, seq, 1, 0) : etran.TrExpr(e.E1);
+                Bpl.Expr upperBound = e.E1 == null ? ArrayLength(e.Origin, seq, 1, 0) :
+                  ConvertExpression(e.E1.Origin, etran.TrExpr(e.E1), e.E1.Type, Type.Int);
                 // check that, for all i in lowerBound..upperBound, a[i] is in the frame
                 Bpl.BoundVariable iVar = new Bpl.BoundVariable(e.Origin, new Bpl.TypedIdent(e.Origin, "$i", Bpl.Type.Int));
                 Bpl.IdentifierExpr i = new Bpl.IdentifierExpr(e.Origin, iVar);
@@ -501,9 +512,7 @@ namespace Microsoft.Dafny {
               }
             }
 
-            if (!e.SelectOne) {
-              CheckResultToBeInType(e.Origin, e, e.Type, locals, builder, etran);
-            }
+            checkResultType = !e.SelectOne;
             break;
           }
         case MultiSelectExpr selectExpr: {
@@ -520,6 +529,7 @@ namespace Microsoft.Dafny {
                 desc, wfOptions.AssertKv);
             }
 
+            checkResultType = false;
             break;
           }
         case SeqUpdateExpr updateExpr: {
@@ -675,6 +685,7 @@ namespace Microsoft.Dafny {
                 etran, etran.ReadsFrame(applyExpr.Origin), wfOptions.AssertSink(this, builder), (ta, qa) => builder.Add(new Bpl.AssumeCmd(ta, qa)), desc, wfOptions.AssertKv);
             }
 
+            checkResultType = false;
             break;
           }
         case DatatypeValue value: {
@@ -916,7 +927,9 @@ namespace Microsoft.Dafny {
                 var calleeSCCLookup = e.IsByMethodCall ? (ICallable)e.Function.ByMethodDecl : e.Function;
                 Contract.Assert(calleeSCCLookup != null);
                 if (ModuleDefinition.InSameSCC(calleeSCCLookup, codeContext)) {
-                  if (wfOptions.DoOnlyCoarseGrainedTerminationChecks) {
+                  // The option does not reach the lambdas and statements in the default value of a datatype constructor's
+                  // parameter, so also test for a datatype, which has no decreases clause to compare with.
+                  if (wfOptions.DoOnlyCoarseGrainedTerminationChecks || codeContext is DatatypeDecl) {
                     builder.Add(Assert(InheritedTerminationOrigin(GetToken(expr), calleeSCCLookup), Bpl.Expr.False, new IsNonRecursive(), builder.Context));
                   } else {
                     if (e.Function == wfOptions.SelfCallsAllowance) {
@@ -1002,6 +1015,7 @@ namespace Microsoft.Dafny {
               }
             }
 
+            checkResultType = false;
             break;
           }
         case SeqConstructionExpr constructionExpr: {
@@ -1018,7 +1032,6 @@ namespace Microsoft.Dafny {
         case MultiSetFormingExpr formingExpr: {
             MultiSetFormingExpr e = formingExpr;
             CheckWellformed(e.E, wfOptions, locals, builder, etran);
-            CheckResultToBeInType(e.Origin, e, e.Type, locals, builder, etran);
             break;
           }
         case OldExpr oldExpr: {
@@ -1027,6 +1040,7 @@ namespace Microsoft.Dafny {
             // frame axiom.  In other words, 'old' expressions have no dependencies on the current heap.  Therefore,
             // we turn off any reads checks for "e.E".
             CheckWellformed(e.Expr, wfOptions.WithReadsChecks(false), locals, builder, etran.OldAt(e.AtLabel));
+            checkResultType = false;
             break;
           }
         case UnchangedExpr unchangedExpr: {
@@ -1083,7 +1097,10 @@ namespace Microsoft.Dafny {
                   !(options.Get(CommonOptionBag.ExtendedNewtypeBases) && IsSuspendedCoDatatypeIdentityConversion(ee))) {
                 CheckSubrange(unaryExpr.Origin, etran.TrExpr(ee.E), ee.E.Type, ee.ToType,
                   ee.E, builder, ee.messagePrefix, etran: etran);
-                if (options.Get(CommonOptionBag.ConsistentObligationChecks)) { break; }
+                if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
+                  checkResultType = false;
+                  break;
+                }
               }
               if (options.Get(CommonOptionBag.ExtendedNewtypeBases)) {
                 CheckNewtypeDatatypeBaseMembership(unaryExpr.Origin, ee, builder, etran);
@@ -1103,6 +1120,7 @@ namespace Microsoft.Dafny {
                   // arrow family; it does not strengthen a user-written signature
                   // or introduce a destination predicate. Rechecking that carrier
                   // as a new arbitrary function is not an introduction obligation.
+                  checkResultType = false;
                   break;
                 }
               }
@@ -1134,16 +1152,18 @@ namespace Microsoft.Dafny {
                   // An identity conversion retains this exact instantiated arrow
                   // family and HandleType value. The complete destination check
                   // above already checks that value at this same result type.
+                  checkResultType = false;
                   break;
                 }
               }
               // The conversion above has established the target's constraints
               // for this exact converted value. Do not check the same target
               // again merely because the expression now has that target type.
-              if (options.Get(CommonOptionBag.ConsistentObligationChecks)) { break; }
+              if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
+                checkResultType = false;
+                break;
+              }
             }
-
-            CheckResultToBeInType(expr.Origin, expr, expr.Type, locals, builder, etran);
             break;
           }
         case BinaryExpr binaryExpr: {
@@ -1280,8 +1300,6 @@ namespace Microsoft.Dafny {
                 CheckWellformed(e.E1, wfOptions, locals, builder, etran);
                 break;
             }
-
-            CheckResultToBeInType(expr.Origin, expr, expr.Type, locals, builder, etran);
             break;
           }
         case TernaryExpr ternaryExpr: {
@@ -1301,13 +1319,12 @@ namespace Microsoft.Dafny {
                 Contract.Assert(false);  // unexpected ternary expression
                 break;
             }
-
-            CheckResultToBeInType(expr.Origin, expr, expr.Type, locals, builder, etran);
             break;
           }
         case LetExpr letExpr:
           CheckWellformedLetExprWithResult(letExpr, wfOptions, locals, builder, etran, true, addResultCommands);
           addResultCommands = null;
+          checkResultType = false;
           break;
         case ComprehensionExpr comprehensionExpr: {
             var e = comprehensionExpr;
@@ -1337,7 +1354,7 @@ namespace Microsoft.Dafny {
               if (lam != null) {
                 // Havoc heap
                 locals.GetOrAdd(BplLocalVar(CurrentIdGenerator.FreshId((etran.UsesOldHeap ? "$Heap_at_" : "") + "$lambdaHeap#"), Predef.HeapType, out var lambdaHeap));
-                comprehensionEtran = new ExpressionTranslator(comprehensionEtran, lambdaHeap);
+                comprehensionEtran = etran.InHeap(lambdaHeap);
                 nextBuilder.Add(new HavocCmd(e.Origin, Singleton((Bpl.IdentifierExpr)comprehensionEtran.HeapExpr)));
                 if (!lambdaInArbitraryHeap) {
                   nextBuilder.Add(new AssumeCmd(e.Origin, FunctionCall(e.Origin, BuiltinFunction.IsGoodHeap, null, comprehensionEtran.HeapExpr)));
@@ -1479,11 +1496,13 @@ namespace Microsoft.Dafny {
 
             builder.Add(new Bpl.CommentCmd("End Comprehension WF check"));
             builder.Add(TrAssumeCmd(expr.Origin, etran.CanCallAssumptionForVerification(expr)));
+            checkResultType = false;
             break;
           }
         case StmtExpr stmtExpr:
           CheckWellformedStmtExpr(stmtExpr, wfOptions, locals, builder, etran, addResultCommands);
           addResultCommands = null;
+          checkResultType = false;
           break;
         case LemmaResultExpr lemmaResultExpr:
           // The call that justifies the result is a statement in front of it (see CheckWellformedStmtExpr). The
@@ -1492,6 +1511,7 @@ namespace Microsoft.Dafny {
           foreach (var argument in lemmaResultExpr.Args) {
             CheckWellformed(argument, wfOptions, locals, builder, etran);
           }
+          checkResultType = false;
           break;
         case ITEExpr iteExpr: {
             ITEExpr e = iteExpr;
@@ -1511,11 +1531,13 @@ namespace Microsoft.Dafny {
             CheckWellformedWithResult(e.Els, wfOptions, locals, bElse, etran, addResultCommands);
             builder.Add(new Bpl.IfCmd(iteExpr.Origin, etran.TrExpr(e.Test), bThen.Collect(iteExpr.Origin), null, bElse.Collect(iteExpr.Origin)));
             addResultCommands = null;
+            checkResultType = false;
             break;
           }
         case MatchExpr matchExpr:
           MatchStmtVerifier.TrMatchExpr(this, matchExpr, wfOptions, locals, builder, etran, addResultCommands);
           addResultCommands = null;
+          checkResultType = false;
           break;
         case DatatypeUpdateExpr updateExpr: {
             var e = updateExpr;
@@ -1536,6 +1558,7 @@ namespace Microsoft.Dafny {
 
             CheckWellformedWithResult(e.ResolvedExpression, wfOptions, locals, builder, etran, addResultCommands);
             addResultCommands = null;
+            checkResultType = false;
             break;
           }
         case DecreasesByExpr decreasesBy: {
@@ -1543,17 +1566,20 @@ namespace Microsoft.Dafny {
             CheckWellformed(decreasesBy.Order, wfOptions, locals, builder, etran);
             CheckWellformedWithResult(decreasesBy.ResolvedExpression, wfOptions, locals, builder, etran, addResultCommands);
             addResultCommands = null;
+            checkResultType = false;
             break;
           }
         case ConcreteSyntaxExpression expression: {
             var e = expression;
             CheckWellformedWithResult(e.ResolvedExpression, wfOptions, locals, builder, etran, addResultCommands);
             addResultCommands = null;
+            checkResultType = false;
             break;
           }
         case NestedMatchExpr nestedMatchExpr:
           CheckWellformedWithResult(nestedMatchExpr.Flattened, wfOptions, locals, builder, etran, addResultCommands);
           addResultCommands = null;
+          checkResultType = false;
           break;
         case BoogieFunctionCall call: {
             var e = call;
@@ -1561,6 +1587,7 @@ namespace Microsoft.Dafny {
               CheckWellformed(arg, wfOptions, locals, builder, etran);
             }
 
+            checkResultType = false;
             break;
           }
         case DecreasesToExpr decreasesToExpr: {
@@ -1571,10 +1598,12 @@ namespace Microsoft.Dafny {
           }
         case FieldLocation: {
             // Nothing to verify
+            checkResultType = false;
             break;
           }
         case LocalsObjectExpression: {
             // Nothing to verify
+            checkResultType = false;
             break;
           }
         case IndexFieldLocation ifl: {
@@ -1585,12 +1614,20 @@ namespace Microsoft.Dafny {
             CheckWellFormednessOfIndexList(wfOptions, locals, builder, etran,
               ifl.Indices, array, ifl.ResolvedArrayCopy, ifl);
             // We don't do reads checks as we are not reading the heap
+            checkResultType = false;
             break;
           }
         default:
           Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected expression
       }
 
+      if (checkResultType && options.Get(CommonOptionBag.LegacyUncheckedNewtypeResults) &&
+          expr is SeqConstructionExpr or SeqUpdateExpr or DecreasesToExpr or UnchangedExpr) {
+        checkResultType = false;
+      }
+      if (checkResultType) {
+        CheckResultToBeInType(expr.Origin, expr, expr.Type, locals, builder, etran);
+      }
       addResultCommands?.Invoke(builder, expr);
     }
 
@@ -1934,7 +1971,7 @@ namespace Microsoft.Dafny {
       }
     }
 
-    void CheckFrameWellFormed(WFOptions wfo, List<FrameExpression> fes, Variables locals, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
+    public void CheckFrameWellFormed(WFOptions wfo, List<FrameExpression> fes, Variables locals, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
       Contract.Requires(fes != null);
       Contract.Requires(locals != null);
       Contract.Requires(builder != null);
@@ -1991,7 +2028,9 @@ namespace Microsoft.Dafny {
       var q = new Bpl.ForallExpr(tok, bvs, BplImp(ante, pre));
       var indicesDesc = new IndicesInDomain(forArray ? "array" : "sequence", dims, init);
       builder.Add(AssertAndForget(builder.Context, tok, q, indicesDesc));
-      if (!forArray && options.DoReadsChecks) {
+      // An array's function gets here with reads checks only if ChecksReadsInStatementParts. A function whose type rules
+      // out reads needs no check; one given to a sequence keeps it without the flag, to leave the translation unchanged.
+      if (options.DoReadsChecks && !(ChecksReadsInStatementParts && init.Type.IsArrowTypeWithoutReadEffects)) {
         // unwrap renamed local lambdas
         var unwrappedFunc = init;
         while (unwrappedFunc is ConcreteSyntaxExpression { ResolvedExpression: not null } cse) {
@@ -2003,7 +2042,7 @@ namespace Microsoft.Dafny {
         // check read effects
         Type objset = program.SystemModuleManager.ObjectSetType();
         Expression wrap = new BoogieWrapper(
-          FunctionCall(tok, Reads(1), TrType(objset), args),
+          FunctionCall(tok, Reads(dims.Count), TrType(objset), args),
           objset);
         var reads = new FrameExpression(tok, wrap, null);
         Action<IOrigin, Bpl.Expr, ProofObligationDescription, Bpl.QKeyValue> maker = (t, e, d, qk) => {
@@ -2027,7 +2066,9 @@ namespace Microsoft.Dafny {
           Utils.MakeDafnyFrameCheck(contextReads, readsCall, null),
           null
         );
-        var readsDesc = new ReadFrameSubset("invoke the function passed as an argument to the sequence constructor", readsDescExpr);
+        var readsDesc = new ReadFrameSubset(forArray
+          ? "invoke the initialization function"
+          : "invoke the function passed as an argument to the sequence constructor", readsDescExpr);
         CheckFrameSubset(tok, [reads], null, null,
           etran, etran.ReadsFrame(tok), maker, (ta, qa) => builder.Add(new Bpl.AssumeCmd(ta, qa)), readsDesc, options.AssertKv);
       }
