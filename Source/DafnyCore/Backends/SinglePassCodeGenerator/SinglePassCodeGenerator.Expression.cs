@@ -116,10 +116,11 @@ namespace Microsoft.Dafny.Compilers {
               if (field.IsStatic && !SupportsStaticsInGenericClasses && field.EnclosingClass.TypeArgs.Count != 0) {
                 var typeArgs = e.TypeApplicationAtEnclosingClass;
                 Contract.Assert(typeArgs.Count == field.EnclosingClass.TypeArgs.Count);
-                wr.Write("{0}.", TypeName_Companion(e.Obj.Type, wr, e.Origin, field));
-                EmitNameAndActualTypeArgs(IdName(e.Member), typeArgs, e.Origin, null, false, wr);
+                var w = EmitCoercionIfNecessary(field.Type, e.Type, e.Origin, wr);
+                w.Write("{0}.", TypeName_Companion(e.Obj.Type, wr, e.Origin, field));
+                EmitNameAndActualTypeArgs(IdName(e.Member), typeArgs, e.Origin, null, false, w);
                 var tas = TypeArgumentInstantiation.ListFromClass(field.EnclosingClass, typeArgs);
-                EmitTypeDescriptorsActuals(tas, e.Origin, wr.ForkInParens());
+                EmitTypeDescriptorsActuals(tas, e.Origin, w.ForkInParens());
               } else {
                 void WriteObj(ConcreteSyntaxTree w) {
                   //Contract.Assert(!sf.IsStatic);

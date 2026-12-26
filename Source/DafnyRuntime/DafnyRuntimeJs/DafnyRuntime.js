@@ -88,6 +88,22 @@ let _dafny = (function() {
   $module.Rtd_array = class {
     static get Default() { return []; }
   }
+  // Add the name of the Dafny type to a type descriptor. A program needs it to tell instantiations of a generic constant apart.
+  $module.WithTypeKey = function(rtd, typeKey) {
+    return { get Default() { return rtd.Default; }, _typeKey: typeKey };
+  }
+  $module.TypeKey = function(rtd) {
+    return rtd._typeKey === undefined ? "?" : rtd._typeKey;
+  }
+  const constantDefaults = new Map();
+  // The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is kept.
+  // "key" identifies the constant, and its type arguments if there are any.
+  $module.ConstantDefault = function(key, compute) {
+    if (!constantDefaults.has(key)) {
+      constantDefaults.set(key, compute());
+    }
+    return constantDefaults.get(key);
+  }
   $module.ZERO = new BigNumber(0);
   $module.ONE = new BigNumber(1);
   $module.NUMBER_LIMIT = new BigNumber(0x20).multipliedBy(0x1000000000000);  // 2^53
