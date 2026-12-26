@@ -710,9 +710,11 @@ public partial class BoogieGenerator {
   /// first TOP/incompatible comparison after a shared prefix. Lower bounds belong
   /// to the component relations, never to an equality-controlled side condition.
   /// See docs/dev/decreases-order.md for the component and lifting arguments.
+  /// A check may treat values whose order is not determined as unordered, since that only makes it harder to pass. An
+  /// expression ("expressionForm") may not, since it can be negated: see UndeterminedComponent.
   /// </summary>
   Bpl.Expr ConsistentDecreasesCheck(List<IOrigin> toks, List<Expression> dafny0, List<Expression> dafny1,
-    List<Bpl.Expr> ee0, List<Bpl.Expr> ee1, bool tailComparison) {
+    List<Bpl.Expr> ee0, List<Bpl.Expr> ee1, bool tailComparison, bool expressionForm = false) {
     Bpl.Expr result = tailComparison ? Bpl.Expr.True : Bpl.Expr.False;
     for (var i = dafny0.Count; 0 <= --i;) {
       var ty0 = dafny0[i].Type.NormalizeToAncestorType();
@@ -720,7 +722,9 @@ public partial class BoogieGenerator {
       Bpl.Expr strict, weak;
       var order0 = DecreasesOrders.ComponentOrder(dafny0[i]);
       var order1 = DecreasesOrders.ComponentOrder(dafny1[i]);
-      if (order0 != null || order1 != null) {
+      if (expressionForm && HasUndeterminedDecreasesOrder(dafny0[i].Type, dafny1[i].Type)) {
+        UndeterminedComponent(toks[i], dafny0[i].Type, dafny1[i].Type, ee0[i], ee1[i], out strict, out weak);
+      } else if (order0 != null || order1 != null) {
         // A component "e by O" (--decreases-orders), or one of an order type with order O, is compared by
         // O.gt(caller, callee), and only with a component with the same O.
         if (order0 != null && order1 != null && DecreasesOrders.SameOrder(order0, order1) &&
@@ -757,6 +761,89 @@ public partial class BoogieGenerator {
     }
     return result;
   }
+
+  /// <summary>
+  /// Whether the instantiation of type parameters, or the definition of an abstract or opaquely exported type, can
+  /// decide how a "decreases to" or "nonincreases to" expression compares values of types "t" and "u".  An order type
+  /// (a subset type with {:order O}) is compared by its own order, and only with itself.
+  /// </summary>
+  bool HasUndeterminedDecreasesOrder(Type t, Type u) {
+    if (!UseConsistentDecreasesOrder || options.Get(CommonOptionBag.LegacyOpaqueDecreasesTo) ||
+        DecreasesOrders.TypeOrder(t) != null && DecreasesOrders.TypeOrder(u) != null) {
+      return false;
+    }
+    return IsOpaque(t) || IsOpaque(u) || MayBecomeSameValueTrait(t, u);
+
+    static bool IsOpaque(Type type) {
+      if (DecreasesOrders.TypeOrder(type) != null) {
+        return false;
+      }
+      type = type.NormalizeToAncestorType();
+      return type.IsTypeParameter || type.IsAbstractType || type.IsInternalTypeSynonym;
+    }
+  }
+
+  /// <summary>
+  /// Whether "t" and "u" are the same trait, not a reference type, with different type arguments, which can become
+  /// equal.  Values of such a type are weakly ordered by equality, and values of two such types are not ordered.
+  /// </summary>
+  bool MayBecomeSameValueTrait(Type t, Type u) {
+    t = t.NormalizeToAncestorType();
+    u = u.NormalizeToAncestorType();
+    return !UseTraitRankDecreases && IsValueTraitType(t) && IsValueTraitType(u) &&
+           t is UserDefinedType a && u is UserDefinedType b && a.ResolvedClass == b.ResolvedClass && !t.Equals(u);
+  }
+
+  /// <summary>
+  /// The strict and weak relations, in a "decreases to" or "nonincreases to" expression, of a component whose order
+  /// depends on an instantiation or a definition that is not known here (HasUndeterminedDecreasesOrder), with new
+  /// value e0 and old value e1.  The same expression is given the order of the actual type where that is known, for
+  /// example where a function's body is instantiated.  So the relations are uninterpreted functions of the two types
+  /// and the two values, except that every order is irreflexive if strict and reflexive if weak.
+  /// </summary>
+  void UndeterminedComponent(IOrigin tok, Type type0, Type type1, Bpl.Expr e0, Bpl.Expr e1,
+                             out Bpl.Expr strict, out Bpl.Expr weak) {
+    var box0 = BoxIfNotNormallyBoxed(tok, e0, type0);
+    var box1 = BoxIfNotNormallyBoxed(tok, e1, type1);
+    var compared0 = ComparedType(type0);
+    var compared1 = ComparedType(type1);
+    var ty0 = TypeToTy(compared0);
+    var ty1 = TypeToTy(compared1);
+    Bpl.Expr same = Bpl.Expr.Eq(box0, box1);
+    if (!compared0.Equals(compared1, true)) {
+      same = BplAnd(Bpl.Expr.Eq(ty0, ty1), same);
+    }
+    if (MayBecomeSameValueTrait(type0, type1)) {
+      strict = Bpl.Expr.False;
+      weak = same;
+    } else {
+      strict = BplAnd(Bpl.Expr.Not(same), Relation("DecreasesTo#Strict"));
+      weak = BplOr(same, Relation("DecreasesTo#Weak"));
+    }
+    strict = WithToken(strict, tok);
+    weak = WithToken(weak, tok);
+
+    // Constraints do not matter to the comparison, except that an order type's name gives its order.
+    static Type ComparedType(Type type) {
+      return DecreasesOrders.TypeOrder(type) != null ? type : type.NormalizeToAncestorType();
+    }
+
+    Bpl.Expr Relation(string name) {
+      if (undeterminedOrderSink != sink) {
+        undeterminedOrderSink = sink;
+        foreach (var relation in new[] { "DecreasesTo#Strict", "DecreasesTo#Weak" }) {
+          sink.AddTopLevelDeclaration(new Bpl.Function(Token.NoToken, relation,
+            [BplFormalVar(null, Predef.Ty, true), BplFormalVar(null, Predef.Ty, true),
+              BplFormalVar(null, Predef.BoxType, true), BplFormalVar(null, Predef.BoxType, true)],
+            BplFormalVar(null, Bpl.Type.Bool, false)));
+        }
+      }
+      return FunctionCall(tok, name, Bpl.Type.Bool, ty0, ty1, box0, box1);
+    }
+  }
+
+  // The program in which the functions of UndeterminedComponent are declared, which only happens when they are used.
+  private Bpl.Program undeterminedOrderSink;
 
   /// <summary>
   /// The strict and weak relations of a component "e by O", with new value e0 (callee) and old value e1 (caller):

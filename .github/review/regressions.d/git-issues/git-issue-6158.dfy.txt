@@ -1,0 +1,2 @@
+# Upstream issue 6158: the invariant "i > 0 ==> false" was proved from such a fact (https://github.com/erniecohen/dafny/issues/847).
+git-issues/git-issue-6158.dfy

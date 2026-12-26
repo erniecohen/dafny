@@ -1386,15 +1386,13 @@ namespace Microsoft.Dafny.Compilers {
         return FormatDefaultTypeParameterValue(opaque);
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})"
             : witness;
-        } else if (td.NativeType != null) {
-          return "0";
         } else {
-          return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
@@ -1424,7 +1422,7 @@ namespace Microsoft.Dafny.Compilers {
             return "null";
           }
         } else {
-          return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is ClassLikeDecl or ArrowTypeDecl) {
         return "null";
@@ -2294,7 +2292,9 @@ namespace Microsoft.Dafny.Compilers {
       }
       wr.Append(Expr(index, inLetExprBody, wStmts));
       wr.Write(", ");
-      wr.Append(CoercedExpr(value, resultCollectionType.ValueArg, inLetExprBody, wStmts));
+      // The multiplicity of a multiset update is a big integer, whatever the element type is
+      var valueType = resultCollectionType.AsMultiSetType != null ? value.Type : resultCollectionType.ValueArg;
+      wr.Append(CoercedExpr(value, valueType, inLetExprBody, wStmts));
       wr.Write(")");
     }
 
@@ -2766,6 +2766,12 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write("{0}.isZero()", varName);
     }
 
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      var w = wr.ForkInParens();
+      wr.Write(".toNumber()");
+      return w;
+    }
+
     protected override void EmitConversionExpr(Expression fromExpr, Type fromType, Type toType, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       if (fromType.IsNumericBased(Type.NumericPersuasion.Int) || fromType.NormalizeToAncestorType().IsBitVectorType || fromType.IsCharType || fromType.IsBigOrdinalType) {
         if (toType.Equals(fromType)) {
@@ -2833,7 +2839,8 @@ namespace Microsoft.Dafny.Compilers {
             if (literal != null) {
               // Optimize constant to avoid intermediate BigInteger
               wr.Write("(" + literal + ")");
-            } else if (u != null && u.Op == UnaryOpExpr.Opcode.Cardinality) {
+            } else if (u != null && u.Op == UnaryOpExpr.Opcode.Cardinality &&
+                       u.E.Type.NormalizeToAncestorType().AsMultiSetType == null) {
               // Optimize .Count to avoid intermediate BigInteger
               TrParenExpr(u.E, wr, inLetExprBody, wStmts);
               wr.Write(".length");

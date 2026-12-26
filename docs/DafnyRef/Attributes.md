@@ -192,7 +192,7 @@ The `{:abstemious}` attribute is appropriate for functions on codatatypes.
 If appropriate to a function, the attribute can aid in proofs that the function is _productive_.
 See [the section on abstemious functions](#sec-abstemious) for more description.
 
-### 11.2.2. `{:autoReq}`
+### 11.2.2. `{:autoReq}` {#sec-autoreq}
 For a function declaration, if this attribute is set true at the nearest
 level, then its `requires` clause is strengthened sufficiently so that
 it may call the functions that it calls.
@@ -228,6 +228,11 @@ function g(y:int, b:bool) : bool
   if b then f(y + 2) else f(2*y)
 }
 ```
+
+The clauses are added after types have been inferred, so the type of the function used as a
+value is a partial arrow type (`-->`, or `~>` if the function has a `reads` clause), even if
+nothing is added. Where a total function is needed, the verifier checks that the function has
+no precondition.
 
 ### 11.2.3. `{:autoRevealDependencies k}` {#sec-autorevealdependencies}
 When setting `--default-function-opacity` to `autoRevealDependencies`, the `{:autoRevealDependencies k}` attribute can be set on methods and functions to make sure that only function dependencies of depth `k` in the call-graph or less are revealed automatically. As special cases, one can also use `{:autoRevealDependencies false}` (or `{:autoRevealDependencies 0}`) to make sure that no dependencies are revealed, and `{:autoRevealDependencies true}` to make sure that all dependencies are revealed automatically.

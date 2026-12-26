@@ -941,7 +941,8 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
                      R.Block(
                        //"The newtype is marked as transparent",
                        R.std.MSel("mem").MSel("transmute").AsExpr().Apply1(R.Identifier("o")))))))]))];
-      if c.range.HasArithmeticOperations() {
+      // Collection operations use runtime methods through Deref.
+      if c.range.HasArithmeticOperations() && CollectionBaseType(c.base).None? {
         s := s + [
           OpsImpl('+', rTypeParamsDecls, resultingType, newtypeName),
           OpsImpl('-', rTypeParamsDecls, resultingType, newtypeName),
@@ -2573,6 +2574,28 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       }
     }
 
+    static method TranslateStringEscapes(literal: string) returns (result: string) {
+      if '\\' !in literal {
+        return literal;
+      }
+
+      result := "";
+      var start := 0;
+      var afterBackslash := false;
+      for i := 0 to |literal|
+        invariant 0 <= start <= i
+      {
+        var c := literal[i];
+        if afterBackslash && c == 'U' {
+          result := result + literal[start..i] + "u";
+          start := i + 1;
+        }
+        // A backslash that is itself escaped does not start another escape.
+        afterBackslash := !afterBackslash && c == '\\';
+      }
+      result := result + literal[start..];
+    }
+
     method GenExprLiteral(
       e: Expression,
       selfIdent: SelfInfo,
@@ -2638,7 +2661,11 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           return;
         }
         case Literal(StringLiteral(l, verbatim)) => {
-          r := R.dafny_runtime.MSel(string_of).AsExpr().Apply1(R.LiteralString(l, binary := false, verbatim := verbatim));
+          var characters := l;
+          if !verbatim {
+            characters := TranslateStringEscapes(l);
+          }
+          r := R.dafny_runtime.MSel(string_of).AsExpr().Apply1(R.LiteralString(characters, binary := false, verbatim := verbatim));
           r, resultingOwnership := FromOwned(r, expectedOwnership);
           readIdents := {};
           return;
@@ -2748,6 +2775,19 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         else OwnershipOwned;
       var left, _, recIdentsL := GenExpr(lExpr, selfIdent, env, expectedLeftOwnership);
       var right, _, recIdentsR := GenExpr(rExpr, selfIdent, env, expectedRightOwnership);
+
+      if op.SeqProperPrefix? || op.SeqPrefix? || op.Subset? || op.ProperSubset? || op.Submultiset? || op.ProperSubmultiset? {
+        var leftBase := CollectionBaseType(lType);
+        var rightBase := CollectionBaseType(rType);
+        if leftBase.Some? && leftBase.value != lType {
+          var converted, _ := GenExprConvertTo(left, OwnershipOwned, lType, leftBase.value, env, OwnershipOwned);
+          left := converted;
+        }
+        if rightBase.Some? && rightBase.value != rType {
+          var converted, _ := GenExprConvertTo(right, OwnershipOwned, rType, rightBase.value, env, OwnershipOwned);
+          right := converted;
+        }
+      }
 
       match op {
         case In() => {
@@ -2867,7 +2907,12 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           }
         }
       }
-      r, resultingOwnership := FromOwned(r, expectedOwnership);
+      var collectionBase := CollectionBaseType(resType);
+      if becomesLeftCallsRight && collectionBase.Some? && IsNewtype(resType.RemoveSynonyms()) {
+        r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionBase.value, resType, env, expectedOwnership);
+      } else {
+        r, resultingOwnership := FromOwned(r, expectedOwnership);
+      }
       readIdents := recIdentsL + recIdentsR;
       return;
     }
@@ -3874,6 +3919,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           r := exprR.Sel("update_index").Apply([indexR, valueR]);
           // if exprType is a newtype, autoderef will take care of calling this method
           // However, we need to convert the result back to the newtype
+          r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionType, exprType, env, expectedOwnership);
+          readIdents := exprIdents + indexIdents + valueIdents;
+          return;
+        }
+        case MultisetUpdate(expr, index, value, collectionType, exprType) => {
+          var exprR, _, exprIdents := GenExpr(expr, selfIdent, env, OwnershipAutoBorrowed);
+          var indexR, _, indexIdents := GenExpr(index, selfIdent, env, OwnershipBorrowed);
+          var valueR, _, valueIdents := GenExpr(value, selfIdent, env, OwnershipBorrowed);
+          r := exprR.Sel("update_count").Apply([indexR, valueR]);
           r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionType, exprType, env, expectedOwnership);
           readIdents := exprIdents + indexIdents + valueIdents;
           return;

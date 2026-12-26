@@ -1923,6 +1923,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override string NativeZero(NativeType nativeType) {
+      // A bare zero becomes an int when boxed into interface{} for arrays or tuples.
+      return GetNativeTypeName(nativeType) + "(0)";
+    }
+
     protected override string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok, bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors) {
       // When returning nil, explicitly cast the nil so that type assertions work
       string nil() {
@@ -1973,14 +1978,12 @@ namespace Microsoft.Dafny.Compilers {
         return FormatDefaultTypeParameterValue(opaque);
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var arguments = Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok)) : "";
           return TypeName_Companion(cl, wr, tok) + $".Witness({arguments})";
-        } else if (td.NativeType != null) {
-          return GetNativeTypeName(td.NativeType) + "(0)";
         } else {
-          return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
@@ -2002,7 +2005,7 @@ namespace Microsoft.Dafny.Compilers {
             return nil();
           }
         } else {
-          return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is ClassLikeDecl or ArrowTypeDecl) {
         return nil();
@@ -4219,6 +4222,11 @@ namespace Microsoft.Dafny.Compilers {
         wCall.Write(')');
         wBody.WriteLine();
         return ans;
+      } else if (from != null && from.IsNumericBased(Type.NumericPersuasion.Int) &&
+                 to.IsNumericBased(Type.NumericPersuasion.Int) && AsNativeType(from) == null) {
+        // The operand is a multiplicity m[x], whose type is nat although the context expects a newtype. If "to" is a native
+        // integer type, then EmitDowncastIfNecessary emits the conversion.
+        return wr;
       } else if (to.IsTypeParameter || (from != null && EqualsUpToParameters(from, to))) {
         // do nothing
         return wr;
@@ -4253,6 +4261,12 @@ namespace Microsoft.Dafny.Compilers {
         Error(GeneratorErrors.ErrorId.c_Go_infeasible_conversion, tok, wr, "Cannot convert from {0} to {1}", from, to);
         return wr;
       }
+    }
+
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      var w = wr.ForkInParens();
+      wr.Write($".{Capitalize(GetNativeTypeName(nativeType))}()");
+      return w;
     }
 
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {

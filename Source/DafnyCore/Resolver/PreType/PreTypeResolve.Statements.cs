@@ -14,7 +14,7 @@ using RAST;
 
 namespace Microsoft.Dafny {
   public partial class PreTypeResolver : INewOrOldResolver {
-    public Scope<Label> DominatingStatementLabels { get; }
+    public DominatingLabels DominatingStatementLabels { get; }
 
     public Scope<LabeledStatement> EnclosingStatementLabels { get; set; }
 
@@ -74,7 +74,10 @@ namespace Microsoft.Dafny {
           }
         }
       }
+      DominatingStatementLabels.Enter(stmt);
       ResolveStatement(stmt, resolutionContext);
+      DominatingStatementLabels.Leave(stmt);
+      AssertStmt.PushLabel(this, stmt);
       EnclosingStatementLabels.PopMarker();
       EnclosingInputParameterFormals.PopMarker();
     }
@@ -91,6 +94,8 @@ namespace Microsoft.Dafny {
         label = DominatingStatementLabels.Find(labelName);
         if (label == null) {
           ReportError(tok, $"no label '{labelName}' in scope at this time");
+        } else if (expressionDescription != "old" && label.WhyNoState is { } reason) { // for "old", see OldAtPreconditionVisitor
+          ReportError(tok, reason);
         }
       }
       return label;
@@ -124,6 +129,9 @@ namespace Microsoft.Dafny {
             ReportError(s.TargetLabel.Origin, $"continue label must designate a loop: {s.TargetLabel.Value}");
           } else {
             s.TargetStmt = target;
+            if (!s.IsContinue) {
+              DominatingStatementLabels.BreakOutOf(target);
+            }
           }
         } else {
           Contract.Assert(1 <= s.BreakAndContinueCount); // follows from BreakStmt class invariant and the guard for this "else" branch
@@ -304,6 +312,7 @@ namespace Microsoft.Dafny {
         }
         // Since the range and postconditions are more likely to infer the types of the bound variables, resolve them
         // first (above) and only then resolve the attributes (below).
+        s.Ens.ForEach(ens => ResolveAttributes(ens, resolutionContext, false));
         ResolveAttributes(s, resolutionContext, false);
 
         if (s.Body != null) {
@@ -316,7 +325,9 @@ namespace Microsoft.Dafny {
           EnclosingInputParameterFormals = new Scope<Formal>(resolver.Options);
           EnclosingMethodCall = null;
           loopStack = [];
+          DominatingStatementLabels.PushProofMarker();
           ResolveStatement(s.Body, resolutionContext);
+          DominatingStatementLabels.PopProofMarker();
           EnclosingStatementLabels = prevLblStmts;
           EnclosingInputParameterFormals = prevFormals;
           EnclosingMethodCall = prevMethodCall;
@@ -422,6 +433,7 @@ namespace Microsoft.Dafny {
       Contract.Requires(s != null);
       Contract.Requires(resolutionContext != null);
 
+      s.LegacySubstitution = resolver.Options.Get(CommonOptionBag.LegacyStatementSubstitution);
       if (s is WhileStmt whileS) {
         if (whileS.Guard != null) {
           ResolveExpression(whileS.Guard, resolutionContext);
@@ -916,8 +928,13 @@ namespace Microsoft.Dafny {
         firstPreType = s.Rhs.Expr.PreType;
       }
 
-      var enclosingMethod = (MethodOrConstructor)resolutionContext.CodeContext;
-      if (enclosingMethod.Outs.Count == 0 && s.KeywordToken == null) {
+      // null in, for example, an iterator, where only a :- statement with a keyword is allowed
+      var enclosingMethod = CodeContextWrapper.Unwrap(resolutionContext.CodeContext) as MethodOrConstructor;
+      if (enclosingMethod == null && s.KeywordToken == null) {
+        ReportError(s.Origin, AssignOrReturnStmt.FailureNeedsMethodMessage);
+        return;
+      }
+      if (enclosingMethod is { Outs.Count: 0 } && s.KeywordToken == null) {
         ReportError(s.Origin, $"A method containing a :- statement must have an out-parameter ({enclosingMethod.Name})");
         return;
       }
@@ -962,7 +979,7 @@ namespace Microsoft.Dafny {
 
       Expression lhsExtract = null;
       if (expectExtract) {
-        if (enclosingMethod.Outs.Count == 0 && s.KeywordToken == null) {
+        if (enclosingMethod is { Outs.Count: 0 } && s.KeywordToken == null) {
           ReportError(s.Rhs.Origin, $"Expected {enclosingMethod.Name} to have a Success/Failure output value");
           return;
         }
@@ -1044,7 +1061,7 @@ namespace Microsoft.Dafny {
         }
         s.ResolvedStatements.Add(ss);
       } else {
-        var enclosingOutParameter = ((MethodOrConstructor)resolutionContext.CodeContext).Outs[0];
+        var enclosingOutParameter = enclosingMethod!.Outs[0];
         var ident = new IdentifierExpr(s.Origin, enclosingOutParameter.Name) {
           // resolve it here to avoid capture into more closely declared local variables
           Var = enclosingOutParameter,

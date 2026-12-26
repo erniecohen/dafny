@@ -90,6 +90,7 @@ public partial class BoogieGenerator {
     if (codeContext is IteratorDecl) {
       var iter = (IteratorDecl)codeContext;
       Contract.Assert(initHeap != null);
+      CheckIteratorNewSetGrowth(s.Origin, "call", s.Method.Mod.Expressions, initHeap, builder, etran);
       RecordNewObjectsIn_New(s.Origin, iter, initHeap, etran.HeapCastToIdentifierExpr, builder, locals, etran);
     }
     builder.AddCaptureState(s);
@@ -316,6 +317,8 @@ public partial class BoogieGenerator {
       CheckFrameSubset(
         tok, callee.Mod.Expressions.ConvertAll(modifiesSubst.SubstFrameExpr),
         receiver, substMap, etran, etran.ModifiesFrame(tok), builder, desc, null);
+      CheckIteratorWrites(tok, "call", callee.Mod.Expressions.ConvertAll(modifiesSubst.SubstFrameExpr),
+        receiver, substMap, builder, etran);
     }
 
     // Check termination

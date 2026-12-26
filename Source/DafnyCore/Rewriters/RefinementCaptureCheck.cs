@@ -224,6 +224,58 @@ internal sealed class RefinementCaptureCheck {
     }
   }
 
+  /// Whether the type `now` of the refining module is the counterpart of the type `then` of the base
+  /// module: the two are built in the same way from corresponding declarations. Type synonyms stand for
+  /// their right-hand sides, and an abstract type that the refining module replaces by a synonym stands
+  /// for the synonym's right-hand side. A subset type or newtype is a type of its own.
+  internal bool SameType(Type now, Type then) {
+    now = now.Normalize();
+    then = then.Normalize();
+    var nowUdt = now as UserDefinedType;
+    var thenUdt = then as UserDefinedType;
+    if (nowUdt?.ResolvedClass is { } nowDecl && thenUdt?.ResolvedClass is { } thenDecl &&
+        // "C" and "C?" are different types whose declarations have the same name
+        (nowDecl == thenDecl || nowDecl is TypeParameter || nowUdt.Name == thenUdt.Name) &&
+        (nowDecl is InvariantTypeDecl or RawNonNullTypeDecl) == (thenDecl is InvariantTypeDecl or RawNonNullTypeDecl) &&
+        Corresponds(nowDecl, thenDecl) && SameTypes(now.TypeArgs, then.TypeArgs)) {
+      return true;
+    }
+    if (nowUdt != null && Expand(nowUdt) is { } nowExpanded) {
+      return SameType(nowExpanded, then);
+    }
+    if (thenUdt != null && Expand(thenUdt) is { } thenExpanded) {
+      return SameType(now, thenExpanded);
+    }
+    if (thenUdt?.ResolvedClass is AbstractTypeDecl abstractType) {
+      var synonym = ModuleAndNested(refining).SelectMany(m => m.TopLevelDecls).OfType<TypeSynonymDeclBase>()
+        .FirstOrDefault(d => d.Name == abstractType.Name && Corresponds(d, abstractType));
+      return synonym != null && Expand(synonym, then.TypeArgs) is { } replacement && SameType(now, replacement);
+    }
+    if (nowUdt != null || thenUdt != null) {
+      return false;
+    }
+    return now.GetType() == then.GetType() && SameTypes(now.TypeArgs, then.TypeArgs) && (now, then) switch {
+      (BitvectorType a, BitvectorType b) => a.Width == b.Width,
+      (SetType a, SetType b) => a.Finite == b.Finite,
+      (MapType a, MapType b) => a.Finite == b.Finite,
+      _ => true
+    };
+  }
+
+  private bool SameTypes(List<Type> now, List<Type> then) {
+    return now.Count == then.Count && now.Zip(then).All(pair => SameType(pair.First, pair.Second));
+  }
+
+  /// The type that a use of a type synonym stands for, or null if the type is not a synonym.
+  private static Type? Expand(UserDefinedType type) {
+    return type.ResolvedClass is TypeSynonymDeclBase synonym ? Expand(synonym, type.TypeArgs) : null;
+  }
+
+  private static Type? Expand(TypeSynonymDeclBase synonym, List<Type> arguments) {
+    return synonym is SubsetTypeDecl or TypeSynonymDecl { IsCyclic: true } || synonym.TypeArgs.Count != arguments.Count
+      ? null : synonym.RhsWithArgumentIgnoringScope(arguments);
+  }
+
   private bool EnclosingCorresponds(TopLevelDecl? now, TopLevelDecl? then) {
     if (now == null || then == null) {
       return now == then;

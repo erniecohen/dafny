@@ -1,0 +1,1 @@
+Using the multiplicity `m[x]` of a multiset as a value of an integer newtype no longer crashes the resolver (https://github.com/erniecohen/dafny/issues/854). Each use is checked against the constraint of the newtype.

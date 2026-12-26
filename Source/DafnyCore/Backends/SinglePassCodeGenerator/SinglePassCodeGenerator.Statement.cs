@@ -102,6 +102,12 @@ namespace Microsoft.Dafny.Compilers {
                 var rhs = assignStmt.Rhs;
                 if (rhs is not HavocRhs) {
                   var lhs = assignStmt.Lhs;
+                  if (rhs is ExprRhs expressionRhs) {
+                    var expression = WithStructuredIntegerRepresentation(expressionRhs.Expr, lhs.Type);
+                    if (expression != expressionRhs.Expr) {
+                      rhs = new ExprRhs(expression, expressionRhs.Attributes);
+                    }
+                  }
                   rhss.Add(rhs);
                   lhss.Add(lhs);
                   lhsTypes.Add(lhs.Type);
@@ -373,10 +379,11 @@ namespace Microsoft.Dafny.Compilers {
               // introduce a variable to hold the value of the end-expression
               endVarName = ProtectedFreshId(s.GoingUp ? "_hi" : "_lo");
               wStmts = wr.Fork();
-              EmitExpr(s.End, false, DeclareLocalVar(endVarName, s.End.Type, s.End.Origin, wr), wStmts);
+              var end = WithIntegerRepresentation(s.End, s.LoopIndex.Type);
+              EmitExpr(end, false, DeclareLocalVar(endVarName, end.Type, s.End.Origin, wr), wStmts);
             }
             var startExprWriter = EmitForStmt(s.Origin, s.LoopIndex, s.GoingUp, endVarName, s.Body.Body, s.Labels, wr);
-            EmitExpr(s.Start, false, startExprWriter, wStmts);
+            EmitExpr(WithIntegerRepresentation(s.Start, s.LoopIndex.Type), false, startExprWriter, wStmts);
             break;
           }
         case ForallStmt forallStmt: {
@@ -402,6 +409,7 @@ namespace Microsoft.Dafny.Compilers {
               var wLoop = CompileGuardedLoops(s.BoundVars, s.Bounds, s.Range, wr);
               TrStmt(s0, wLoop);
             } else {
+              rhs = WithIntegerRepresentation(rhs, s0.Lhs.Type);
               // Compile:
               //   forall (w,x,y,z | Range(w,x,y,z)) {
               //     LHS(w,x,y,z) := RHS(w,x,y,z);

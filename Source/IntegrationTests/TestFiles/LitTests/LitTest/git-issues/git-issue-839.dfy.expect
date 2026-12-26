@@ -1,0 +1,28 @@
+git-issue-839.dfy(55,37): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-839.dfy(16,49): Error: result of operation might violate newtype constraint for 'Pair'
+git-issue-839.dfy(18,55): Error: result of operation might violate newtype constraint for 'SortedPair'
+git-issue-839.dfy(18,63): Error: result of operation might violate newtype constraint for 'SortedPair'
+git-issue-839.dfy(22,53): Error: result of operation might violate newtype constraint for 'Partial'
+git-issue-839.dfy(26,39): Error: result of operation might violate newtype constraint for 'AllNat'
+git-issue-839.dfy(30,47): Error: result of operation might violate newtype constraint for 'TrueBool'
+git-issue-839.dfy(37,27): Error: result of operation might violate newtype constraint for 'TrueBool'
+git-issue-839.dfy(43,56): Error: value does not satisfy the subset constraints of 'Zero'
+git-issue-839.dfy(45,36): Error: result of operation might violate newtype constraint for 'AllNat'
+git-issue-839.dfy(50,0): Error: a postcondition could not be proved on this return path
+git-issue-839.dfy(49,10): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 6 verified, 10 errors
+git-issue-839.dfy(55,37): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-839.dfy(43,56): Error: value does not satisfy the subset constraints of 'Zero'
+git-issue-839.dfy(45,36): Error: result of operation might violate newtype constraint for 'AllNat'
+git-issue-839.dfy(50,0): Error: a postcondition could not be proved on this return path
+git-issue-839.dfy(49,10): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 10 verified, 3 errors
+
+Dafny program verifier finished with 3 verified, 0 errors
+git-issue-839-false.dfy(12,21): Error: result of operation might violate newtype constraint for 'NonEmpty'
+
+Dafny program verifier finished with 2 verified, 1 error
+
+Dafny program verifier finished with 14 verified, 0 errors

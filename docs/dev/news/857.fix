@@ -1,0 +1,1 @@
+Using the label of a precondition in `unchanged@R`, `fresh@R`, a two-state call `F@R(...)`, or in `old@R(E)` where `E` depends on the heap, is now a resolution error (https://github.com/erniecohen/dafny/issues/857). It crashed the verifier, because such a label does not denote a state.

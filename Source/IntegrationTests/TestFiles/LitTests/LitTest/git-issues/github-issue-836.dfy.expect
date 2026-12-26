@@ -1,0 +1,123 @@
+github-issue-836.dfy(41,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(42,28): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(45,9): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(52,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(53,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(54,9): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(57,4): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 1 error
+github-issue-836-errors.dfy(11,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(12,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(12,45): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(13,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(13,25): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(19,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(20,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(20,45): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(21,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(21,25): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(27,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(28,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(28,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(29,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(29,45): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(35,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(36,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(37,9): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(13,10): Error: label shadows a dominating label
+github-issue-836-errors.dfy(21,10): Error: label shadows a dominating label
+github-issue-836-errors.dfy(29,13): Error: skeleton statement does not match old statement
+github-issue-836-errors.dfy(38,18): Error: break statement in skeleton is not allowed to break outside the skeleton fragment
+4 resolution/type errors detected in github-issue-836-errors.dfy
+github-issue-836-errors.dfy(11,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(12,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(12,45): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(13,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(13,25): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(19,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(20,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(20,45): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(21,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(21,25): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(27,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(28,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(28,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(29,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(29,45): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(35,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(36,19): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(37,9): Warning: the ... refinement feature in statements is deprecated
+github-issue-836-errors.dfy(13,10): Error: label shadows a dominating label
+github-issue-836-errors.dfy(21,10): Error: label shadows a dominating label
+github-issue-836-errors.dfy(29,13): Error: skeleton statement does not match old statement
+github-issue-836-errors.dfy(38,18): Error: break statement in skeleton is not allowed to break outside the skeleton fragment
+4 resolution/type errors detected in github-issue-836-errors.dfy
+github-issue-836.dfy(41,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(42,28): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(45,9): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(52,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(53,16): Warning: the ... refinement feature in statements is deprecated
+github-issue-836.dfy(54,9): Warning: the ... refinement feature in statements is deprecated
+// github-issue-836.dfy
+
+
+module Cells {
+  class Cell {
+    var f: int
+  }
+}
+
+abstract module A {
+  method Loop(c: Cell, n: nat)
+    modifies c
+  {
+    c.f := 0;
+    label Inherited:
+    while c.f < n {
+      c.f := c.f + 1;
+    }
+  }
+
+  method If(c: Cell, b: bool)
+    modifies c
+  {
+    c.f := 1;
+    if b {
+      c.f := 2;
+    } else {
+      c.f := 3;
+    }
+  }
+
+  import opened Cells
+}
+
+module B refines A {
+  method Loop ...
+  {
+    ...;
+    label P:
+    label Q:
+    while ...
+      invariant 0 <= c.f <= n
+    {
+      ...;
+    }
+    assert old@P(c.f) == 0 && old@Q(c.f) == 0 && old@Inherited(c.f) == 0;
+    assert c.f == n;
+  }
+
+  method If ...
+  {
+    ...;
+    label Q:
+    if ... {
+      ...;
+    }
+    assert old@Q(c.f) == 1 && c.f != 1;
+    assert old@Q(c.f) == c.f;
+  }
+}
+
+Dafny program verifier did not attempt verification

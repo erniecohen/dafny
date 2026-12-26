@@ -1,0 +1,1 @@
+Fix Rust compilation of newtypes based on collections by using the runtime collection operations. Support multiset multiplicity updates on the Rust backend.

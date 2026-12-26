@@ -1,0 +1,140 @@
+github-issue-902-state.dfy(118,4): Warning: this loop has no body (loop frame: i)
+github-issue-902-state.dfy(213,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-902-state.dfy(333,11): Warning: assume keyword in assign-such-that statement has no {:axiom} annotation
+github-issue-902-state.dfy(296,4): Warning: this loop has no body (loop frame: $Heap)
+github-issue-902-state.dfy(305,4): Warning: this loop has no body (loop frame: n)
+github-issue-902-state.dfy(313,4): Warning: this loop has no body (loop frame: i, r)
+github-issue-902-state.dfy(319,4): Warning: this loop has no body (loop frame: i, k)
+github-issue-902-state.dfy(417,4): Warning: this loop has no body (loop frame: $Heap)
+github-issue-902-state.dfy(420,4): Warning: this loop has no body (loop frame: i)
+github-issue-902-state.dfy(429,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-902-state.dfy(70,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(77,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(83,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(89,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(95,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(101,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(107,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(311,28): Error: a postcondition could not be proved on this return path
+github-issue-902-state.dfy(111,14): Related location: this is the postcondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(121,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(126,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(131,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(136,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(141,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(146,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(153,10): Error: a precondition for this call could not be proved
+github-issue-902-state.dfy(39,23): Related location: this is the precondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(159,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(164,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(171,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(171,16): Error: function precondition could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(177,19): Error: all sequence indices must be in the domain of the initialization function
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(183,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(397,22): Error: a postcondition could not be proved on this return path
+github-issue-902-state.dfy(187,16): Related location: this is the postcondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(401,28): Error: a postcondition could not be proved on this return path
+github-issue-902-state.dfy(193,16): Related location: this is the postcondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(200,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+
+Dafny program verifier finished with 46 verified, 24 errors
+github-issue-902-state.dfy(118,4): Warning: this loop has no body (loop frame: i)
+github-issue-902-state.dfy(213,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-902-state.dfy(333,11): Warning: assume keyword in assign-such-that statement has no {:axiom} annotation
+github-issue-902-state.dfy(296,4): Warning: this loop has no body (loop frame: $Heap)
+github-issue-902-state.dfy(305,4): Warning: this loop has no body (loop frame: n)
+github-issue-902-state.dfy(313,4): Warning: this loop has no body (loop frame: i, r)
+github-issue-902-state.dfy(319,4): Warning: this loop has no body (loop frame: i, k)
+github-issue-902-state.dfy(417,4): Warning: this loop has no body (loop frame: $Heap)
+github-issue-902-state.dfy(420,4): Warning: this loop has no body (loop frame: i)
+github-issue-902-state.dfy(429,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-902-state.dfy(70,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(77,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(83,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(89,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(95,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(101,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(107,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(311,28): Error: a postcondition could not be proved on this return path
+github-issue-902-state.dfy(111,14): Related location: this is the postcondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(121,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(126,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(131,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(136,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(141,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(146,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(153,10): Error: a precondition for this call could not be proved
+github-issue-902-state.dfy(39,23): Related location: this is the precondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(159,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(164,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(171,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(171,16): Error: function precondition could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(177,19): Error: all sequence indices must be in the domain of the initialization function
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(183,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(397,22): Error: a postcondition could not be proved on this return path
+github-issue-902-state.dfy(187,16): Related location: this is the postcondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(401,28): Error: a postcondition could not be proved on this return path
+github-issue-902-state.dfy(193,16): Related location: this is the postcondition that could not be proved
+github-issue-902-state.dfy(232,7): Related location: refining module
+github-issue-902-state.dfy(200,4): Error: assertion might not hold
+github-issue-902-state.dfy(232,7): Related location: refining module
+
+Dafny program verifier finished with 46 verified, 24 errors
+github-issue-902-state.dfy(118,4): Warning: this loop has no body (loop frame: i)
+github-issue-902-state.dfy(213,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-902-state.dfy(333,11): Warning: assume keyword in assign-such-that statement has no {:axiom} annotation
+github-issue-902-state.dfy(296,4): Warning: this loop has no body (loop frame: $Heap)
+github-issue-902-state.dfy(305,4): Warning: this loop has no body (loop frame: n)
+github-issue-902-state.dfy(313,4): Warning: this loop has no body (loop frame: i, r)
+github-issue-902-state.dfy(319,4): Warning: this loop has no body (loop frame: i, k)
+github-issue-902-state.dfy(417,4): Warning: this loop has no body (loop frame: $Heap)
+github-issue-902-state.dfy(420,4): Warning: this loop has no body (loop frame: i)
+github-issue-902-state.dfy(429,4): Warning: this loop has no body (loop frame: i, $Heap)
+
+Dafny program verifier finished with 67 verified, 0 errors

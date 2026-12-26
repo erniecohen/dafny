@@ -1,0 +1,8 @@
+// CHECK: _display = _dafny\.Seq\.of\(.*\.get\(.*\)\.toNumber\(\), _\d+_seven\)
+// CHECK: _built = _dafny\.Seq\.Create\(
+// CHECK: return .*\.get\(.*\)\.toNumber\(\)
+// CHECK: _f = .*function
+// CHECK: return .*\.get\(.*\)\.toNumber\(\)
+// CHECK: _coll\d+\.push\(\[.*\.toNumber\(\),.*\.get\(.*\)\.toNumber\(\)\]\)
+// CHECK: _packet = .*Packet\.create_Packet\(.*_dafny\.Seq\.of\(.*\.get\(.*\)\.toNumber\(\)
+// CHECK: _usesCardinality = .*\.cardinality\(\).*\.toNumber\(\).*\.get\(.*\)\.toNumber\(\)
