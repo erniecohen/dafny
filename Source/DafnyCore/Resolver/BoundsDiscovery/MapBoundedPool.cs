@@ -20,6 +20,8 @@ public class MapBoundedPool : CollectionBoundedPool {
     Map = map;
   }
   public override BoundedPool Clone(Cloner cloner) {
-    return new MapBoundedPool(cloner.CloneExpr(Map), BoundVariableType, CollectionElementType, IsFiniteCollection);
+    return new MapBoundedPool(cloner.CloneExpr(Map), BoundVariableType, CollectionElementType, IsFiniteCollection) {
+      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments
+    };
   }
 }
