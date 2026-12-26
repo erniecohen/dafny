@@ -78,6 +78,7 @@ input	n/a	n/a	n/a	-	not an option of verify
 input-format	miss	miss	miss	Source | Binary	
 integer-bitwise	miss	miss	miss	false | true	
 invariant-constructor-inference	miss	miss	miss	false | true	
+iterator-body-triggers	miss	miss	miss	false | true	
 isolate-assertions	miss	miss	miss	false | true	
 javadoclike-docstring-plugin	n/a	n/a	n/a	-	not an option of verify
 json-diagnostics	miss	miss	miss	false | true	
@@ -134,6 +135,7 @@ legacy-skeleton-modifying-calls	miss	miss	miss	false | true
 legacy-statement-substitution	miss	miss	miss	false | true	
 legacy-stored-function-callbacks	miss	miss	miss	false | true	
 legacy-type-argument-checks	miss	miss	miss	false | true	
+legacy-unchecked-const-proofs	miss	miss	miss	false | true	
 legacy-unchecked-declared-witnesses	miss	miss	miss	false | true	
 legacy-unchecked-import-binding	miss	miss	miss	false | true	
 legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	

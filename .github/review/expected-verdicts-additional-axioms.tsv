@@ -1618,6 +1618,9 @@ git-issues/github-issue-872.dfy	0	19 verified, 0 errors
 git-issues/github-issue-889.dfy	4	16 verified, 48 errors	23,48,58,66,74,86,87,88,89,90,91,92,93,94,95,96,105,118,120,121,122,123,124,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,142,145,155,174,175
 git-issues/github-issue-889-legacy.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-889-positive.dfy	0	26 verified, 0 errors	
+git-issues/github-issue-887.dfy	4	24 verified, 5 errors	65,73,82,91,97
+git-issues/github-issue-896.dfy	2		19,20,21,22,23,24,25,26,27,31,32,33,35,38,39,41,42,43,47,48,49,50,51,52
+git-issues/github-issue-897.dfy	4	16 verified, 5 errors	88,96,104,109,116
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

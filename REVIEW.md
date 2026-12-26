@@ -2150,6 +2150,37 @@ No verification condition is changed, and nothing new is assumed. `github-issue-
 controls.
 
 
+## Proofs in the value of a constant (issue 896)
+
+`ResolveClassMembers_Pass1` calls `CheckExpression` for the `SubExpressions` of each member. That
+rejects a proof that contains a compiled statement, `new`, a heap update or a call of a method that
+is not a lemma. `SubExpressions` leaves out the value of a constant, so such a proof was accepted there:
+`const k: nat := assert false by { expect false; } -1` verified, since the verifier assumes what
+`expect` tests while the compiler erases the proof. Other such proofs crashed the verifier. The value
+is now checked as a function body is. The change only rejects programs; it adds no assumption.
+The hidden `--legacy-unchecked-const-proofs` option restores the old rule.
+
+Default values, constraints, witnesses and specifications were already checked. The arguments of
+attributes of declarations are still not checked: they are neither verified nor compiled.
+`github-issue-896.dfy` has the controls.
+
+
+## Opt-in triggers in the bodies of iterators (issue 887)
+
+`ForallStmtRewriter`, `QuantifierSplittingRewriter` and `TriggerGeneratingRewriter` iterate over
+`AllCallables`, which has no iterators, and so skip the bodies of iterators. With
+`--iterator-body-triggers` (default false), each also visits those bodies, through
+`ModuleDefinition.IteratorBodiesForTriggers`. The specifications are shared with the
+generated members and were always visited.
+
+The part that assumes is `ForallStmtRewriter`: it fills in `EffectiveEnsuresClauses`, which the
+verifier assumes after an aggregate assignment or call. Without them, it assumes only the
+general description of the new heap. These clauses are the same as for a method. The other two passes only change how
+quantifiers are given to the solver. With the option off, nothing changes. It is opt-in because it
+changes the resource counts of existing programs and adds warnings about quantifiers without triggers.
+`github-issue-887.dfy` has the controls.
+
+
 ## Substitution in the `reads` clause of a lambda (issue 861)
 
 `Substituter` returned a lambda unchanged if its variables, precondition, body and attributes

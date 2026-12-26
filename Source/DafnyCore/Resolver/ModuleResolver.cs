@@ -289,6 +289,7 @@ namespace Microsoft.Dafny {
           c.Visit(body);
         }
       }
+      FillInDefaultLoopDecreasesVisitor.FillInRemainingLoops(this, module);
     }
 
     public void ComputeIsRecursiveBit(CompilationData compilation, ModuleDefinition module, IEnumerable<IRewriter> rewriters) {
@@ -2604,6 +2605,10 @@ namespace Microsoft.Dafny {
 
           if (prevErrCnt == reporter.Count(ErrorLevel.Error) && member is ICodeContext) {
             member.SubExpressions.ForEach(e => CheckExpression(e, this, (ICodeContext)member));
+            // Issue 896: MemberDecl.SubExpressions does not include the value of a constant
+            if (member is ConstantField { Rhs: { } rhs } constant && !Options.Get(CommonOptionBag.LegacyUncheckedConstProofs)) {
+              CheckExpression(rhs, this, constant);
+            }
           }
         }
       }
