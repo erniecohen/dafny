@@ -123,7 +123,8 @@ will have its default behavior, which is to choose a native type that can hold a
 value satisfying the constraints, if possible, and otherwise to use BigInteger.
 * `{:nativeType true}` - Also gives default behavior,
 but gives an error if the base type is not integral.
-* `{:nativeType false}` - Inhibits using a native type. BigInteger is used.
+* `{:nativeType false}` - Inhibits choosing a native type. BigInteger is used,
+unless the base type is itself compiled to a native type, which is then used.
 * `{:nativeType "typename"}` - This form has an native integral
 type name as a string literal. Acceptable values are:
    * `"byte"`      8 bits, unsigned

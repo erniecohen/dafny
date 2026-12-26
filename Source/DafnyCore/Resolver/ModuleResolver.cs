@@ -2319,6 +2319,9 @@ namespace Microsoft.Dafny {
         }
       }
 
+      foreach (var newtypeDecl in declarations.OfType<NewtypeDecl>()) {
+        NativeTypeAnalysis.InheritNativeTypeOfBase(newtypeDecl);
+      }
     }
 
     /// <summary>

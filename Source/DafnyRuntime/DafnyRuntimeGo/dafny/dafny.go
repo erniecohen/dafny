@@ -1753,7 +1753,7 @@ func (mset MultiSet) Cardinality() Int {
 }
 
 // CardinalityInt returns the number of elements in the multiset (counting
-// repetitions) as an int.
+// repetitions) as an int. The result is truncated if it does not fit.
 func (mset MultiSet) CardinalityInt() int {
 	n := 0
 	for _, e := range mset.elts {
@@ -1934,7 +1934,7 @@ func (mset MultiSet) Equals(mset2 MultiSet) bool {
 			return false
 		}
 	}
-	return mset.CardinalityInt() == mset2.CardinalityInt()
+	return mset.Cardinality().Cmp(mset2.Cardinality()) == 0
 }
 
 // MultiSet implements the EqualsGeneric interface.
@@ -1958,7 +1958,7 @@ func (mset MultiSet) IsSubsetOf(mset2 MultiSet) bool {
 // IsProperSubsetOf returns whether one multiset has a proper subset of the
 // elements of the other, with strictly lesser multiplicities.
 func (mset MultiSet) IsProperSubsetOf(mset2 MultiSet) bool {
-	return mset.IsSubsetOf(mset2) && mset.CardinalityInt() < mset2.CardinalityInt()
+	return mset.IsSubsetOf(mset2) && mset.Cardinality().Cmp(mset2.Cardinality()) < 0
 }
 
 func (mset MultiSet) String() string {
@@ -1996,8 +1996,15 @@ func NewMapBuilder() *MapBuilder {
 	return new(MapBuilder)
 }
 
-// Add adds a key and value to the map being built, used by map comprehension
+// Add adds a key and value to the map being built, used by map comprehension.
+// A comprehension may produce the same key more than once, always with the same
+// value, but a Map holds each key once.
 func (mb *MapBuilder) Add(k, v interface{}) *MapBuilder {
+	for _, e := range *mb {
+		if AreEqual(e.key, k) {
+			return mb
+		}
+	}
 	*mb = append(*mb, mapElt{k, v})
 	return mb
 }
@@ -3020,146 +3027,131 @@ func DivFloat64(x float64, y float64) float64 {
 // LrotUint performs left rotation on the low w bits of an int
 func LrotUint(x uint, n Int, w uint) uint {
 	y := n.Uint()
-	return ((x << y) % (1 << w)) | (x >> (w - y))
+	return ((x << y) & (1<<w - 1)) | (x >> (w - y))
 }
 
 // LrotUint8 performs left rotation on the low w bits of an int8
 func LrotUint8(x uint8, n Int, w uint) uint8 {
 	y := n.Uint()
-	return ((x << y) % (1 << w)) | (x >> (w - y))
+	return ((x << y) & (1<<w - 1)) | (x >> (w - y))
 }
 
 // LrotUint16 performs left rotation on the low w bits of an int16
 func LrotUint16(x uint16, n Int, w uint) uint16 {
 	y := n.Uint()
-	return ((x << y) % (1 << w)) | (x >> (w - y))
+	return ((x << y) & (1<<w - 1)) | (x >> (w - y))
 }
 
 // LrotUint32 performs left rotation on the low w bits of an int32
 func LrotUint32(x uint32, n Int, w uint) uint32 {
 	y := n.Uint()
-	return ((x << y) % (1 << w)) | (x >> (w - y))
+	return ((x << y) & (1<<w - 1)) | (x >> (w - y))
 }
 
 // LrotUint64 performs left rotation on the low w bits of an int64
 func LrotUint64(x uint64, n Int, w uint) uint64 {
 	y := n.Uint()
-	return ((x << y) % (1 << w)) | (x >> (w - y))
+	return ((x << y) & (1<<w - 1)) | (x >> (w - y))
 }
 
 // ModInt finds Euclidean remainder of the given ints
 func ModInt(x int, y int) int {
-	if y < 0 {
-		y = -y
-	}
-	if x >= 0 {
-		return x % y
+	// Negating x or y could overflow, so adjust the remainder of the truncated
+	// division, which has the sign of x
+	r := x % y
+	if r >= 0 {
+		return r
+	} else if y < 0 {
+		return r - y
 	} else {
-		z := (-x) % y
-		if z == 0 {
-			return 0
-		} else {
-			return y - z
-		}
+		return r + y
 	}
 }
 
 // ModInt8 finds Euclidean remainder of the given int8s
 func ModInt8(x int8, y int8) int8 {
-	if y < 0 {
-		y = -y
-	}
-	if x >= 0 {
-		return x % y
+	// Negating x or y could overflow, so adjust the remainder of the truncated
+	// division, which has the sign of x
+	r := x % y
+	if r >= 0 {
+		return r
+	} else if y < 0 {
+		return r - y
 	} else {
-		z := (-x) % y
-		if z == 0 {
-			return 0
-		} else {
-			return y - z
-		}
+		return r + y
 	}
 }
 
 // ModInt16 finds Euclidean remainder of the given int16s
 func ModInt16(x int16, y int16) int16 {
-	if y < 0 {
-		y = -y
-	}
-	if x >= 0 {
-		return x % y
+	// Negating x or y could overflow, so adjust the remainder of the truncated
+	// division, which has the sign of x
+	r := x % y
+	if r >= 0 {
+		return r
+	} else if y < 0 {
+		return r - y
 	} else {
-		z := (-x) % y
-		if z == 0 {
-			return 0
-		} else {
-			return y - z
-		}
+		return r + y
 	}
 }
 
 // ModInt32 finds Euclidean remainder of the given int32s
 func ModInt32(x int32, y int32) int32 {
-	if y < 0 {
-		y = -y
-	}
-	if x >= 0 {
-		return x % y
+	// Negating x or y could overflow, so adjust the remainder of the truncated
+	// division, which has the sign of x
+	r := x % y
+	if r >= 0 {
+		return r
+	} else if y < 0 {
+		return r - y
 	} else {
-		z := (-x) % y
-		if z == 0 {
-			return 0
-		} else {
-			return y - z
-		}
+		return r + y
 	}
 }
 
 // ModInt64 finds Euclidean remainder of the given int64s
 func ModInt64(x int64, y int64) int64 {
-	if y < 0 {
-		y = -y
-	}
-	if x >= 0 {
-		return x % y
+	// Negating x or y could overflow, so adjust the remainder of the truncated
+	// division, which has the sign of x
+	r := x % y
+	if r >= 0 {
+		return r
+	} else if y < 0 {
+		return r - y
 	} else {
-		z := (-x) % y
-		if z == 0 {
-			return 0
-		} else {
-			return y - z
-		}
+		return r + y
 	}
 }
 
 // RrotUint performs right rotation on the low w bits of an int
 func RrotUint(x uint, n Int, w uint) uint {
 	y := n.Uint()
-	return (x >> y) | ((x << (w - y)) % (1 << w))
+	return (x >> y) | ((x << (w - y)) & (1<<w - 1))
 }
 
 // RrotUint8 performs right rotation on the low w bits of an int8
 func RrotUint8(x uint8, n Int, w uint) uint8 {
 	y := n.Uint()
-	return (x >> y) | ((x << (w - y)) % (1 << w))
+	return (x >> y) | ((x << (w - y)) & (1<<w - 1))
 }
 
 // RrotUint16 performs right rotation on the low w bits of an int16
 func RrotUint16(x uint16, n Int, w uint) uint16 {
 	y := n.Uint()
-	return (x >> y) | ((x << (w - y)) % (1 << w))
+	return (x >> y) | ((x << (w - y)) & (1<<w - 1))
 }
 
 // RrotUint32 performs right rotation on the low w bits of an int32
 func RrotUint32(x uint32, n Int, w uint) uint32 {
 	y := n.Uint()
-	return (x >> y) | ((x << (w - y)) % (1 << w))
+	return (x >> y) | ((x << (w - y)) & (1<<w - 1))
 }
 
 // RrotUint64 performs right rotation on the low w bits of an int64
 func RrotUint64(x uint64, n Int, w uint) uint64 {
 	y := n.Uint()
-	return (x >> y) | ((x << (w - y)) % (1 << w))
+	return (x >> y) | ((x << (w - y)) & (1<<w - 1))
 }
 
 /******************************************************************************

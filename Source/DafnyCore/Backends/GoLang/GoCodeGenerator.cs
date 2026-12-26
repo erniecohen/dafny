@@ -206,8 +206,8 @@ namespace Microsoft.Dafny.Compilers {
       var first = members[0];
       // An extern module's package is foreign code, not the generated group's package.
       return members.Any(member => member.IsExtern(Options, out _, out _))
-        ? "DafnyGroup_" + PublicModuleIdProtect(first.GetCompileName(Options))
-        : PublicModuleIdProtect(first.GetCompileName(Options));
+        ? "DafnyGroup_" + PublicModuleIdProtect(first)
+        : PublicModuleIdProtect(first);
     }
 
     private void RegisterGroupExterns(RecursiveModuleGroup group, string goModulePrefix) {
@@ -215,7 +215,7 @@ namespace Microsoft.Dafny.Compilers {
         if (!ExternModuleImports.ContainsKey(member) && member.IsExtern(Options, out _, out _)) {
           var args = Attributes.FindExpressions(member.Attributes, "extern");
           var library = args.Count == 2 ? (args[1] as StringLiteralExpr)?.Value as string : null;
-          var import = CreateImport(PublicModuleIdProtect(member.GetCompileName(Options)), member, library);
+          var import = CreateImport(PublicModuleIdProtect(member), member, library);
           if (GoModuleMode && GroupOwners.TryGetValue(group, out var owner) && import.Path == owner) {
             // A bare owner names the package generated alongside this group.
             // Separate clients must use the producer's recorded module prefix.
@@ -408,7 +408,7 @@ namespace Microsoft.Dafny.Compilers {
           goModuleName = GoModuleMode ? DafnyRuntimeGoModule : "";
         }
       }
-      ModuleName = PublicModuleIdProtect(moduleName);
+      ModuleName = PublicModuleIdProtect(module);
       CurrentModule = module;
       if (module.RecursiveGroup is { } group) {
         ModuleName = GroupPackage(module);
@@ -472,7 +472,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       var publicModuleName = module.RecursiveGroup == null
-        ? PublicModuleIdProtect(module.GetCompileName(Options)) : GroupPackage(module);
+        ? PublicModuleIdProtect(module) : GroupPackage(module);
       if (module.RecursiveGroup is { } group) {
         RegisterGroupExterns(group, goModuleName);
         externModule = null;
@@ -1103,6 +1103,10 @@ namespace Microsoft.Dafny.Compilers {
         foreach (var formal in ctor.Formals) {
           if (!formal.IsGhost) {
             var formalName = DatatypeFieldName(formal, k);
+            if (formalName == name) {
+              // The parameter would hide the type, which the body of the function uses
+              formalName += "_";
+            }
 
             wr.Write($"{sep}{formalName} {TypeName(formal.Type, wr, formal.Origin)}");
 
@@ -1307,7 +1311,7 @@ namespace Microsoft.Dafny.Compilers {
         wDefault.WriteLine($"return {TypeName_Companion(dt, wr, dt.Origin)}.Default({typeDescriptorUses}{sep}{arguments});");
       }
 
-      EmitParentTraits(dt.Origin, name, false, dt.Traits, wr);
+      EmitParentTraits(dt.Origin, name, false, dt.ParentTypeInformation.UniqueParentTraits(), wr);
 
       return new ClassWriter(this, dt, false, name, dt.IsExtern(Options, out _, out _), null,
         wr, wr, wr, wr, staticFieldWriter, staticFieldInitWriter);
@@ -1341,8 +1345,13 @@ namespace Microsoft.Dafny.Compilers {
           wWitness.Append(Expr(nt.Witness, false, wStmts));
           wWitness.WriteLine();
         } else {
-          TrParenExpr(nt.Witness, wWitness, false, wStmts);
-          wWitness.WriteLine(".{0}()", Capitalize(GetNativeTypeName(nt.NativeType)));
+          if (AsNativeType(nt.Witness.Type) != null) {
+            TrParenExpr(nativeType, nt.Witness, wWitness, false, wStmts);
+          } else {
+            TrParenExpr(nt.Witness, wWitness, false, wStmts);
+            wWitness.Write($".{Capitalize(nativeType)}()");
+          }
+          wWitness.WriteLine();
         }
       }
 
@@ -1945,7 +1954,7 @@ namespace Microsoft.Dafny.Compilers {
         return "_dafny.ZeroReal";
       } else if (xType is BitvectorType) {
         var t = (BitvectorType)xType;
-        return t.NativeType != null ? "0" : "_dafny.Zero";
+        return t.NativeType != null ? NativeZero(t.NativeType) : "_dafny.Zero";
       } else if (xType is SetType) {
         return "_dafny.EmptySet";
       } else if (xType is MultiSetType) {
@@ -2659,11 +2668,14 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    private static readonly Regex SingleQuoteEscape = new(@"^\\'$");
+
     private static string TranslateEscapes(string s, bool isChar) {
       if (isChar) {
         s = s.Replace("\\\"", "\"");
       } else {
-        s = s.Replace("\\'", "'");
+        // Go has no escape \' in a string literal
+        s = Util.ReplaceTokensWithEscapes(s, SingleQuoteEscape, _ => "'");
       }
 
       s = Util.ReplaceNullEscapesWithCharacterEscapes(s);
@@ -2696,6 +2708,26 @@ namespace Microsoft.Dafny.Compilers {
         // no truncation needed
         return wr;
       }
+    }
+
+    protected override ConcreteSyntaxTree PreventConstantFolding(Expression e0, Expression e1, ConcreteSyntaxTree left) {
+      if (AsNativeType(e0.Type) is not { } nativeType || !IsGoConstant(e0) || !IsGoConstant(e1)) {
+        return left;
+      }
+      // Go evaluates constant expressions exactly and reports an error if the value does not fit in the type
+      var wr = new ConcreteSyntaxTree();
+      wr.Write($"(func () {GetNativeTypeName(nativeType)} {{ return ");
+      wr.Append(left);
+      wr.Write(" })()");
+      return wr;
+    }
+
+    /// <summary>
+    /// Returns whether "expr" may be compiled to a Go constant expression.
+    /// </summary>
+    private static bool IsGoConstant(Expression expr) {
+      return expr.Resolved is LiteralExpr or UnaryOpExpr or BinaryExpr or ConversionExpr &&
+             expr.Resolved.SubExpressions.All(IsGoConstant);
     }
 
     protected override void EmitRotate(Expression e0, Expression e1, bool isRotateLeft, ConcreteSyntaxTree wr,
@@ -2938,6 +2970,15 @@ namespace Microsoft.Dafny.Compilers {
       "unsafe"
     ];
 
+    /// <summary>
+    /// The runtime library is the package "dafny", so a module of that name gets another one. An extern module names
+    /// a package that exists, which may be the runtime library itself.
+    /// </summary>
+    public string PublicModuleIdProtect(ModuleDefinition module) {
+      var name = module.GetCompileName(Options);
+      return name.ToLower() == "dafny" && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name);
+    }
+
     public string PublicModuleIdProtect(string name) {
       if (ReservedModuleNames.Contains(name.ToLower())) {
         return "_" + name;
@@ -2980,7 +3021,7 @@ namespace Microsoft.Dafny.Compilers {
           ModuleDefinition.InSameRecursiveGroup(CurrentModule, cl.EnclosingModuleDefinition)) {
         enclosingModuleDefinitionId = ModuleName;
       } else if (CurrentModule == cl.EnclosingModuleDefinition || cl.EnclosingModuleDefinition.IsDefaultModule) {
-        enclosingModuleDefinitionId = PublicModuleIdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options));
+        enclosingModuleDefinitionId = PublicModuleIdProtect(cl.EnclosingModuleDefinition);
       } else {
         enclosingModuleDefinitionId = ModuleImports[cl.EnclosingModuleDefinition].Name;
       }
