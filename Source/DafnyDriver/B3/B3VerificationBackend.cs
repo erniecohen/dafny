@@ -142,6 +142,9 @@ public static class B3Options {
     if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {
       return "--verification-backend b3 requires --cores to fit in a signed 32-bit integer";
     }
+    if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict) {
+      return $"--verification-backend b3 cannot write the logs of --log-format: {logConflict}";
+    }
     return null;
   }
 

@@ -1190,6 +1190,7 @@ LIMITS = (E2E, 'B3BackendTests.ADeclarationsLimitsReachTheWorker')
 LIMIT_RANGE = (E2E, 'B3BackendTests.ATimeLimitOutsideTheRangeOfB3IsUnsupported')
 SPLITTING = (E2E, 'B3BackendTests.SplittingAttributesAreReportedOncePerDeclaration')
 OTHER_COMMAND = (E2E, 'B3BackendTests.AnUnknownOrNativeOnlyProjectOptionIsRefused')
+LOG_CHECK = (E2E, 'B3BackendTests.AnInvalidLogConfigurationIsRefusedBeforeVerification')
 ISSUE906_MUTATIONS = [
   ('limit-time-attribute-ignored', B, 'new(implementation.GetTimeLimit(options),', 'new(options.TimeLimit,', LIMITS),
   ('limit-resource-attribute-ignored', B, 'implementation.GetResourceLimit(options));', 'options.ResourceLimit);', LIMITS),
@@ -1225,11 +1226,21 @@ ISSUE906_MUTATIONS = [
    (IDE_LS, LST + 'ADiagnosticHasItsRelatedLocationsAndDefinitionsAreFound')),
   ('ide-dependents-not-reverified', PM, 'AutomaticVerificationMode == VerifyOnMode.Change ? triggeringFile : null', 'triggeringFile',
    (IDE_LS, LST + 'AnEditOfAnotherFileChangesTheVerdictOfItsDependent')),
+  ('logs-not-checked-before-verification', B, 'if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict) {',
+   'if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict && false) {', LOG_CHECK),
+  # The language server writes no logs, and its options may have no value for --log-format.
+  ('logs-checked-by-the-server', B, 'if (command.Name != "server" && B3VerificationLogger', 'if (B3VerificationLogger',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests.TheGateOfDafnyVerifyAppliesAndRejectionsNeverVerifyNatively')),
+  ('logs-existing-file-found-late', LOGGER, 'if (File.Exists(path) || Directory.Exists(path)) {', 'if (Directory.Exists(path)) {',
+   (E2E, 'B3BackendTests.LogsNeverOverwriteAnExistingFile')),
+  ('logs-missing-directory-found-late', LOGGER, 'if (!Directory.Exists(Path.GetDirectoryName(path))) {', 'if (false) {', LOG_CHECK),
+  ('logs-same-file-found-late', LOGGER, 'if (!paths.Add(path)) {', 'if (false) {', LOG_CHECK),
 ]
 M += [mutation[:4] for mutation in ISSUE906_MUTATIONS]
 ISSUE906_CONTROLS = {name: control for name, _, _, _, control in ISSUE906_MUTATIONS}
 COMMANDS = ('Source/DafnyDriver.Test', 'B3OptionInventoryTest.EveryCommandWithoutABackendOptionNeverVerifies')
 ISSUE906_CONTROLS['options-unregistered-command-accepted'] = COMMANDS
+ISSUE906_CONTROLS['logs-replace-existing-files'] = ('Source/DafnyDriver.Test', 'B3VerificationWorkTests.ALogCreatedDuringTheRunIsNotOverwritten')
 
 # Issue 794: the worker runs only as long as its client holds its input open. Each mutant has its narrowest control.
 KILLED_CLIENT = 'B3WorkerTests.NothingOutlivesAKilledClient'

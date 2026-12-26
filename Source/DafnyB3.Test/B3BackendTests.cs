@@ -866,7 +866,8 @@ public class B3BackendTests {
     Assert.Contains(",Verified,", contents);
     var second = await Run(arguments, files.Path);
     Assert.Equal(1, second.ExitCode);
-    Assert.Contains("*** Error:", second.Output);
+    Assert.Contains("'status.csv' already exists", second.Output);
+    Assert.DoesNotContain("verified,", second.Output);
     Assert.Equal(contents, File.ReadAllText(path));
   }
 
@@ -1638,8 +1639,37 @@ public class B3BackendTests {
     var path = Path.Combine(files.Path, "status.csv");
     var contents = File.ReadAllText(path);
     var second = await Run(["verify", "dfyconfig.toml", "--log-format", "json;LogFileName=status.csv"], files.Path);
-    Assert.Equal(4, second.ExitCode);
+    Assert.Equal(1, second.ExitCode);
+    Assert.Contains("'status.csv' already exists", second.Output);
+    Assert.DoesNotContain("verified,", second.Output);
     Assert.Equal(contents, File.ReadAllText(path));
+  }
+
+  /// <summary>A log that cannot be written is refused before verification, from the command line and from the project.</summary>
+  [Theory]
+  [InlineData("xml", "unsupported B3 verification logger config: xml")]
+  [InlineData("csv;Nope=1", "unsupported B3 verification logger config: csv;Nope=1")]
+  [InlineData("csv;LogFileName", "unknown parameter")]
+  [InlineData("csv;LogFileName=", "LogFileName must be nonempty")]
+  [InlineData("trx;LogFileName=absent/status.trx", "directory of the B3 verification log 'absent/status.trx' does not exist")]
+  [InlineData("json;LogFileName=.", "'.' already exists")]
+  [InlineData("csv;LogFileName=status.log|text;LogFileName=status.log", "two B3 verification logs have the same file 'status.log'")]
+  public async Task AnInvalidLogConfigurationIsRefusedBeforeVerification(string formats, string diagnostic) {
+    using var files = new ProjectFixture(Runnable);
+    var logs = formats.Split('|');
+    foreach (var command in new[] { "verify", "build" }) {
+      files.WriteProject("b3");
+      var direct = await Run([command, "dfyconfig.toml", .. logs.SelectMany(log => new[] { "--log-format", log })], files.Path);
+      Assert.Equal(1, direct.ExitCode);
+      Assert.Contains(diagnostic, direct.Output);
+      Assert.DoesNotContain("verified,", direct.Output);
+      files.WriteProject("b3", $"log-format = [{string.Join(", ", logs.Select(log => $"\"{log}\""))}]");
+      Assert.Equal(direct, await Run([command, "dfyconfig.toml"], files.Path));
+    }
+    Assert.False(File.Exists(Path.Combine(files.Path, "status.log")));
+    // Control: a run without the log verifies.
+    files.WriteProject("b3");
+    Assert.Equal(0, (await Run(["verify", "dfyconfig.toml"], files.Path)).ExitCode);
   }
 
   private static JsonElement[] ReadLog(string directory, string name) {

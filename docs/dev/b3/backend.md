@@ -1676,7 +1676,12 @@ never goes through this broker.
 supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
-`LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+`LogFileName=<path>` after a semicolon. B3 requires a new file at that path, in an existing
+directory. An unknown format or key, an empty name, an existing file, a missing directory and
+two logs with one file name are refused with exit 1 before anything is verified. Other failures
+to write a log, such as a missing permission or a file created during the run, fail the run at
+its end, and an existing file is never overwritten. `TestRunDirectory` is accepted and has no
+effect: `LogFileName` gives the whole path.
 For a B3 invocation, the log includes implementations verified while building project dependencies, at any depth.
 These builds share the invocation's log files. Each row names its backend (`b3` or `boogie`).
 The top-level JSON `backend` remains `b3`.
