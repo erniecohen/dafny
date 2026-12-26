@@ -75,10 +75,6 @@ namespace Microsoft.Dafny.Compilers {
         return !(enclosingMethod != null && enclosingMethod.Outs.Any(outVar => outVar.Name == v.Name));
       }
 
-      // Different source names can have the same target name
-      string TargetName(IVariable variable) => Defs.__default.escapeVar(
-        Sequence<Rune>.UnicodeFromString(variable.CompileNameShadowable)).ToVerbatimString(false);
-
       if (!variablesByTargetName.TryGetValue(currentIdGenerator, out var variables)) {
         variables = new Dictionary<string, IVariable>();
         variablesByTargetName[currentIdGenerator] = variables;
@@ -88,10 +84,10 @@ namespace Microsoft.Dafny.Compilers {
           _ => []
         };
         foreach (var formal in formals) {
-          variables[TargetName(formal)] = null;
+          variables[formal.CompileNameShadowable] = null;
         }
       }
-      return variables.TryAdd(TargetName(v), v) || variables[TargetName(v)] == v;
+      return variables.TryAdd(v.CompileNameShadowable, v) || variables[v.CompileNameShadowable] == v;
     }
 
     public string TokenToString(IOrigin tok) {
