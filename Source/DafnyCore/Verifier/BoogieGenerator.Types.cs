@@ -1982,7 +1982,7 @@ public partial class BoogieGenerator {
     } else if (decl is NewtypeDecl { InheritsBaseDefault: true } && decl.Constraint == null) {
       // Only an unconstrained declaration can inherit an established base default.
       // No source witness or existence assumption is fabricated for an empty base.
-      witnessCheckBuilder.Add(Assert(decl.Tok, Bpl.Expr.Literal(baseType.HasCompilableValue),
+      witnessCheckBuilder.Add(Assert(InheritedInhabitanceOrigin(decl.Tok, baseType), Bpl.Expr.Literal(baseType.HasCompilableValue),
         new WitnessCheck("the base type has no known compiled default; provide a witness or witness *"), builder.Context));
     } else if (decl.WitnessKind == SubsetTypeDecl.WKind.CompiledZero) {
       var witness = Zero(decl.Tok, baseType);

@@ -1733,6 +1733,10 @@ git-issues/github-issue-976-controls.dfy	4	8 verified, 2 errors	38,40
 git-issues/github-issue-976.dfy	2		14,24,35,47,59,73,74,86,98,110,122,131,146,147
 git-issues/github-issue-977-controls.dfy	4	4 verified, 1 error	19
 git-issues/github-issue-977.dfy	2		14,25,36,48,59,70,80
+git-issues/github-issue-978-dependence.dfy	4	32 verified, 11 errors	11,22,33,44,55,66,76,86,98,109
+git-issues/github-issue-978-inhabitance.dfy	4	24 verified, 10 errors	12,27,38,48,59,60,71,72,89,94
+git-issues/github-issue-978-parents.dfy	4	3 verified, 2 errors	9,22
+git-issues/github-issue-978.dfy	4	30 verified, 12 errors	10,19,28,39,49,50,61,71,88,89
 git-issues/github-issue-979-invariants.dfy	2		15,27,36,44
 git-issues/github-issue-979.dfy	2		21,34,48,61,73,88,89,90,104,117,131,143
 git-issues/github-issue-981-controls.dfy	4	12 verified, 2 errors	56,58

@@ -934,9 +934,22 @@ that pattern, conjunct by conjunct:
   given a body to a function in the cone;
 - an added invariant may apply to `this` a member that was not raw in `M0`.
   The member becomes raw in `M1` and is verified again there, without the
-  invariant.  This is the one case where an added invariant causes an
-  inherited body to be re-verified.  Where `M0.T` had no invariant at all,
-  nothing in the member can have relied on one, but the check is still made.
+  invariant.  Where `M0.T` had no invariant at all,
+  nothing in the member can have relied on one, but the check is still made;
+- an added invariant removes values from `T`.  An inherited proof that relied on
+  which values `M0.T` has may fail in `M1`
+  (https://github.com/erniecohen/dafny/issues/978).  The variables of inherited
+  code are no hazard: they stand for some of the values that the proof was for.
+  But an inherited implementation is verified again in full, postconditions
+  included, if its code or its specification, or the functions, constants and
+  types these use, or the specifications of the methods they call, bind a variable
+  of a type that depends on `T`, test a value against one, or
+  pass one as a type argument.  The type may also have become possibly empty.  So
+  the checks that a variable, a field or the elements of an array need no initial
+  value, and that a type without a witness clause has a value, are made again
+  where the type depends on `T`.
+  This is conservative: it does not ask whether the proof used the bound variable
+  positively.  The code is in `BoogieGenerator.InheritedProofs.cs`.
 
 If an inherited constructor does not establish an added conjunct, the
 refinement is wrong, and the error says so, at the inherited `new;`, reported
@@ -2591,7 +2604,8 @@ section 7.2).**
   `this` no longer satisfies the invariants that the base's proof of it may
   have used, so its inherited body is verified again in full, with its
   inherited postconditions (`$_reverifyPost` is set), which a by-method body
-  needs.
+  needs.  So is every implementation whose proof may depend on which values a type
+  with an added invariant has (section 4.2).
 - *A fix to an earlier step.*  The by-method part of a raw function was
   verified with a receiver that satisfied the invariants, although it runs on
   raw receivers: a program proved that a call returned 2 and printed 1.  The

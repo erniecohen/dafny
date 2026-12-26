@@ -53,6 +53,22 @@ namespace Microsoft.Dafny {
     }
 
     /// <summary>
+    /// The origin of a check, at "origin", that a place that is given no value needs none, since "type" is known to have
+    /// one, or is given one before it is used.  At an inherited site, it is checked if the values of "type" depend on an
+    /// added invariant: the type may have been known to have a value in the refinement base only (issue 978).
+    /// </summary>
+    private IOrigin InheritedInhabitanceOrigin(IOrigin origin, Type type) {
+      if (MustReverifyInheritedCode || !DependsOnAddedInvariants(type, currentModule, options)) {
+        return origin;
+      }
+      // The end of a copied body does not have an inherited origin, but its check, too, is made only if it is counted
+      addedInvariantChecks++;
+      return !origin.IsInherited(currentModule) && codeContext is Declaration declaration && declaration.Origin.IsInherited(currentModule)
+        ? new NestedOrigin(origin, currentModule.Origin, "refining module")
+        : new ForceCheckOrigin(origin);
+    }
+
+    /// <summary>
     /// The declarations with invariants whose constraints membership in "type" implies: those of the derived
     /// declarations it names, of its type arguments, and of the base types of the subset types and newtypes it names.
     /// </summary>

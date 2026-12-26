@@ -5127,7 +5127,10 @@ lengths of arrays.
 A type has the invariants of the traits it extends as well as its own, and a
 declaration in a refining module has those of the declaration it refines as
 well as any it adds. An inherited invariant cannot be removed or changed: an
-invariant has no name, so it never overrides another.
+invariant has no name, so it never overrides another. An invariant that a
+refining module adds leaves its type with fewer values, so an inherited proof
+that may depend on which values the type has, such as one that there is a value
+with some property, is verified again in the refining module.
 
 The invariants of a type are, in order, those it inherits (section 6.6.6) and
 then its own. Each is well formed where the ones before it hold, as successive
