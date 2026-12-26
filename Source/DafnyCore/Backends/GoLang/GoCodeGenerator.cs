@@ -338,7 +338,7 @@ namespace Microsoft.Dafny.Compilers {
       var wBody = wr.NewNamedBlock("func main()");
       wBody.WriteLine("defer _dafny.CatchHalt()");
 
-      var idName = IssueCreateStaticMain(mainMethod) ? "Main" : IdName(mainMethod);
+      var idName = IssueCreateStaticMain(mainMethod) ? StaticMainName : IdName(mainMethod);
 
       Coverage.EmitSetup(wBody);
       wBody.WriteLine($"{companion}.{idName}({GetHelperModuleName()}.{CharMethodQualifier}FromMainArguments(os.Args))");
@@ -353,9 +353,12 @@ namespace Microsoft.Dafny.Compilers {
       return body;
     }
 
+    // The method that this one calls can also be static in Go, so the names must differ
+    private const string StaticMainName = "StaticMain_";
+
     protected override ConcreteSyntaxTree CreateStaticMain(IClassWriter cw, string argsParameterName) {
       var wr = ((GoCodeGenerator.ClassWriter)cw).ConcreteMethodWriter;
-      return wr.NewNamedBlock("func (_this * {0}) Main({1} _dafny.Sequence)", FormatCompanionTypeName(((GoCodeGenerator.ClassWriter)cw).ClassName), argsParameterName);
+      return wr.NewNamedBlock("func (_this * {0}) {1}({2} _dafny.Sequence)", FormatCompanionTypeName(((GoCodeGenerator.ClassWriter)cw).ClassName), StaticMainName, argsParameterName);
     }
 
     private Import CreateImport(string moduleName, ModuleDefinition externModule,
@@ -1148,7 +1151,9 @@ namespace Microsoft.Dafny.Compilers {
         wDefault.Write("return ");
         var groundingCtor = dt.GetGroundingCtor();
         if (groundingCtor.IsGhost) {
-          wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin));
+          // If "dt" is an erased wrapper around a type parameter, then the placebo is one for that type parameter. The formals include
+          // its type descriptor, but not its default, since the grounding constructor does not use it.
+          wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin, true));
         } else if (DatatypeWrapperEraser.GetInnerTypeOfErasableDatatypeWrapper(Options, dt, out var innerType)) {
           wDefault.Write(DefaultValue(innerType, wDefault, dt.Origin));
         } else {
@@ -1733,7 +1738,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
-      if (cl is DatatypeDecl) {
+      if (cl is DatatypeDecl or NewtypeDecl) {
         needsTypeParameter = false;
         needsTypeDescriptor = true;
       } else if (cl is TraitDecl) {
@@ -1746,7 +1751,19 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      var typeName = TypeName(type, wr, tok);
+      // Asserting that "nil" has an interface type fails, and is not needed
+      var assertion = typeName == AnyType ? "" : $".({typeName})";
+      return $"_dafny.ConstantDefault({key}, func () interface{{}} {{ return {value} }}){assertion}";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"_dafny.WithTypeKey({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"_dafny.TypeKey({descriptor})";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       var xType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
       if (xType is BoolType) {
         return "_dafny.BoolType";
@@ -1831,6 +1848,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override bool SupportsStaticsInGenericClasses => false;
     protected override bool TraitRepeatsInheritedDeclarations => true;
+    protected override bool OverridesHaveOriginalSignature => true;
 
     private void FinishClass(GoCodeGenerator.ClassWriter cw) {
       // Go gets weird about zero-length structs.  In particular, it likes to
@@ -3263,10 +3281,12 @@ namespace Microsoft.Dafny.Compilers {
             w.Write(")");
           });
         } else if (NeedsCustomReceiverNotTrait(member)) {
-          // instance const in a newtype
-          Contract.Assert(typeArgs.Count == 0);
+          // instance const in a newtype or datatype
           lvalue = SimpleLvalue(w => {
             w.Write("{0}.{1}(", TypeName_Companion(objType, w, member.Origin, member), IdName(member));
+            var sep = "";
+            EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), member.Origin, w, ref sep);
+            w.Write(sep);
             obj(w);
             w.Write(")");
           });

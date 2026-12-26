@@ -1364,8 +1364,13 @@ namespace Dafny {
 
   public class TypeDescriptor<T> {
     private readonly T initValue;
-    public TypeDescriptor(T initValue) {
+    // The name of the Dafny type, if the program needs it to tell instantiations of a generic constant apart
+    internal readonly string TypeKey;
+    public TypeDescriptor(T initValue) : this(initValue, "?") {
+    }
+    internal TypeDescriptor(T initValue, string typeKey) {
       this.initValue = initValue;
+      this.TypeKey = typeKey;
     }
     public T Default() {
       return initValue;
@@ -1451,6 +1456,23 @@ namespace Dafny {
 
     public static TypeDescriptor<A[]> ARRAY<A>() {
       return new TypeDescriptor<A[]>(new A[0]);
+    }
+
+    public static TypeDescriptor<T> WithTypeKey<T>(TypeDescriptor<T> descriptor, string typeKey) {
+      return new TypeDescriptor<T>(descriptor.Default(), typeKey);
+    }
+
+    public static string TypeKey<T>(TypeDescriptor<T> descriptor) {
+      return descriptor.TypeKey;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.Assembly, string), object> constantDefaults =
+      new System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.Assembly, string), object>();
+
+    // The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is kept.
+    // "key" identifies the constant, and its type arguments if there are any, in "program".
+    public static T ConstantDefault<T>(System.Reflection.Assembly program, string key, Func<T> compute) {
+      return (T)constantDefaults.GetOrAdd((program, key), _ => compute());
     }
 
     public static bool Quantifier<T>(IEnumerable<T> vals, bool frall, System.Predicate<T> pred) {

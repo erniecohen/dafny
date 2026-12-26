@@ -10,7 +10,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.function.Function;
 
-public abstract class TypeDescriptor<T> {
+public abstract class TypeDescriptor<T> implements Cloneable {
     final Class<?> boxedClass;
     final Class<?> unboxedClass;
 
@@ -21,6 +21,24 @@ public abstract class TypeDescriptor<T> {
     TypeDescriptor(Class<?> boxedClass, Class<?> unboxedClass) {
         this.boxedClass = boxedClass;
         this.unboxedClass = unboxedClass;
+    }
+
+    // The name of the Dafny type, if the program needs it to tell instantiations of a generic constant apart
+    private String typeKey = "?";
+
+    public final String typeKey() {
+        return typeKey;
+    }
+
+    public static <T> TypeDescriptor<T> withTypeKey(TypeDescriptor<T> descriptor, String typeKey) {
+        try {
+            @SuppressWarnings("unchecked")
+            TypeDescriptor<T> copy = (TypeDescriptor<T>) descriptor.clone();
+            copy.typeKey = typeKey;
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
     }
 
     public final boolean isPrimitive() {

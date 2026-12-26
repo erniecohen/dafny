@@ -2030,7 +2030,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
-      if (cl is DatatypeDecl) {
+      if (cl is DatatypeDecl or NewtypeDecl) {
         needsTypeParameter = false;
         needsTypeDescriptor = true;
       } else if (cl is TraitDecl) {
@@ -2043,7 +2043,18 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      var companion = TypeName_Companion(UserDefinedType.FromTopLevelDecl(tok, enclosingType), wr, tok, null);
+      return $"Dafny.Helpers.ConstantDefault<{TypeName(type, wr, tok)}>(typeof({companion}).Assembly, {key}, () => {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"Dafny.Helpers.WithTypeKey({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"Dafny.Helpers.TypeKey({descriptor})";
+    protected override string TypeKeyWithoutDescriptor(TypeParameter typeParameter) => $"typeof({IdName(typeParameter)}).ToString()";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, ReplacementType(type));
       if (type is BoolType) {
         return "Dafny.Helpers.BOOL";
@@ -2742,6 +2753,7 @@ namespace Microsoft.Dafny.Compilers {
         (enclosingMethod != null && (enclosingMethod.IsTailRecursive || NeedsCustomReceiver(enclosingMethod))) ||
         (enclosingFunction != null && (enclosingFunction.IsTailRecursive || NeedsCustomReceiver(enclosingFunction))) ||
         (thisContext is NewtypeDecl && !callToInheritedMember) ||
+        (ConstantHasCustomReceiver && !callToInheritedMember) ||
         thisContext is TraitDecl;
       wr.Write(custom ? "_this" : "this");
     }
@@ -2897,10 +2909,12 @@ namespace Microsoft.Dafny.Compilers {
             }
           });
         } else if (NeedsCustomReceiverNotTrait(member)) {
-          // instance const in a newtype or belongs to a datatype
-          Contract.Assert(typeArgs.Count == 0 || member.EnclosingClass is DatatypeDecl);
+          // instance const in a newtype or datatype
           return SimpleLvalue(w => {
             w.Write("{0}.{1}(", TypeName_Companion(objType, w, member.Origin, member), IdName(member));
+            var sep = "";
+            EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), member.Origin, w, ref sep);
+            w.Write(sep);
             obj(w);
             w.Write(")");
           });

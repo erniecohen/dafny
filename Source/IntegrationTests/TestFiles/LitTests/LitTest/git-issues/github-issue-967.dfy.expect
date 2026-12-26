@@ -1,0 +1,41 @@
+single: true
+pair: true
+wrapped: true
+arrow: true
+subset type: true
+synonym: true
+values: true
+order: true
+sequence: true
+modules: true
+length: true
+trait: true
+class: true
+datatype: true
+equal values: true
+newtype: true
+generic class: true
+element: true
+copy: true
+tuple: true
+other: true
+generic trait: true
+generic datatype: true
+method: true
+nested: true
+seq: true
+tuple: true
+datatype: true
+same int: true
+same subset type: true
+same newtype: true
+same datatype: true
+same map: true
+same arrow: true
+same array: true
+different constants: true
+different objects: true
+different types: true
+different arguments: true
+different newtypes: true
+different sequences: true

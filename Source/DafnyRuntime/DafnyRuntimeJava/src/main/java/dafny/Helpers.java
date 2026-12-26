@@ -18,6 +18,29 @@ import java.util.stream.Stream;
 
 public class Helpers {
 
+    private static final java.util.Map<String, Object> constantDefaults = new java.util.HashMap<>();
+
+    /**
+     * The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is
+     * kept. "key" identifies the constant, and its type arguments if there are any.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> T constantDefault(String key, Supplier<T> compute) {
+        synchronized (constantDefaults) {
+            if (constantDefaults.containsKey(key)) {
+                return (T) constantDefaults.get(key);
+            }
+        }
+        // Not under the lock, since a default can depend on another constant
+        T value = compute.get();
+        synchronized (constantDefaults) {
+            if (!constantDefaults.containsKey(key)) {
+                constantDefaults.put(key, value);
+            }
+            return (T) constantDefaults.get(key);
+        }
+    }
+
     public static DafnySequence<? extends DafnySequence<? extends Character>> FromMainArguments(String[] args) {
        @SuppressWarnings("unchecked")
        TypeDescriptor<DafnySequence<? extends Character>> type = DafnySequence.<Character>_typeDescriptor(TypeDescriptor.CHAR);

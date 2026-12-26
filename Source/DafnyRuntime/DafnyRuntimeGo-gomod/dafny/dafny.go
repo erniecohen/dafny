@@ -10,6 +10,7 @@ import (
 	refl "reflect"
 	"runtime"
 	"slices"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -164,6 +165,38 @@ type standardTypeDescriptor struct {
 
 func (rtd standardTypeDescriptor) Default() interface{} {
 	return rtd.defaultValue
+}
+
+type keyedTypeDescriptor struct {
+	TypeDescriptor
+	key string
+}
+
+// WithTypeKey adds the name of the Dafny type to a type descriptor. A program needs it to
+// tell instantiations of a generic constant apart.
+func WithTypeKey(rtd TypeDescriptor, key string) TypeDescriptor {
+	return keyedTypeDescriptor{rtd, key}
+}
+
+// TypeKey returns the name given by WithTypeKey.
+func TypeKey(rtd TypeDescriptor) string {
+	if keyed, ok := rtd.(keyedTypeDescriptor); ok {
+		return keyed.key
+	}
+	return "?"
+}
+
+var constantDefaults sync.Map
+
+// ConstantDefault returns the value of a constant that is declared without an initializer.
+// "compute" may allocate, so its first result is kept. "key" identifies the constant, and
+// its type arguments if there are any.
+func ConstantDefault(key string, compute func() interface{}) interface{} {
+	if value, ok := constantDefaults.Load(key); ok {
+		return value
+	}
+	value, _ := constantDefaults.LoadOrStore(key, compute())
+	return value
 }
 
 // IntType is the RTD for int

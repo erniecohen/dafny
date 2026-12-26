@@ -993,7 +993,8 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override string CompanionMemberIdName(MemberDecl member) {
-      if (member.EnclosingClass is NewtypeDecl && member.OverriddenMember != null) {
+      if (member is { OverriddenMember: not null, EnclosingClass: NewtypeDecl } || NeedsInstanceForwarder(member)) {
+        // The type also has an instance member with the ordinary name
         return "_Companion_" + IdName(member);
       }
       return base.CompanionMemberIdName(member);
@@ -1084,7 +1085,16 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     // Unlike the other compilers, we use lambdas to model type descriptors here.
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{DafnyRuntimeModule}.constant_default({key}, lambda: {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"{DafnyRuntimeModule}.KeyedTypeDescriptor({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"{DafnyRuntimeModule}.type_key({descriptor})";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
@@ -1351,7 +1361,7 @@ namespace Microsoft.Dafny.Compilers {
       needsTypeDescriptor = false;
       needsTypeParameter = false;
       switch (cl) {
-        case DatatypeDecl:
+        case DatatypeDecl or NewtypeDecl:
           needsTypeDescriptor = true;
           break;
         case TraitDecl:
@@ -1861,7 +1871,7 @@ namespace Microsoft.Dafny.Compilers {
                 .Comma();
               w.Write($"lambda {args}: ");
               obj(w);
-              w.Write($".{IdName(fn)}(");
+              w.Write($".{(additionalCustomParameter != null ? CompanionMemberIdName(fn) : IdName(fn))}(");
               var sep = "";
               EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), fn.Origin, w, ref sep);
               if (additionalCustomParameter != null) {

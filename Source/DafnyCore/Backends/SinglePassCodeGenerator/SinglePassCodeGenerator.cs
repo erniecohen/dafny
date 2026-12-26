@@ -313,7 +313,10 @@ namespace Microsoft.Dafny.Compilers {
       return tp.Characteristics.HasCompiledValue;
     }
 
-    protected abstract string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok);
+    /// <summary>
+    /// Backends implement this method, but always use "TypeDescriptor" to obtain a type descriptor, also for the parts of "type".
+    /// </summary>
+    protected abstract string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok);
 
     protected void EmitTypeDescriptorsActuals(List<TypeArgumentInstantiation> typeArgs, IOrigin tok, ConcreteSyntaxTree wr, bool useAllTypeArgs = false) {
       var prefix = "";
@@ -1251,6 +1254,9 @@ namespace Microsoft.Dafny.Compilers {
       foreach (var ta in typeArgs) {
         var tp = ta.Formal;
         if (tp.Parent is TopLevelDeclWithMembers) {
+          if (compilingInstanceForwarder && !lookasideBody) {
+            continue;
+          }
           TypeArgDescriptorUse(member.IsStatic, lookasideBody, (TopLevelDeclWithMembers)member.EnclosingClass, out var needsTypeParameter, out var _);
           if (!needsTypeParameter) {
             continue;
@@ -1272,7 +1278,9 @@ namespace Microsoft.Dafny.Compilers {
       foreach (var ta in typeArgs) {
         var tp = ta.Formal;
         if (tp.Parent is TopLevelDeclWithMembers) {
-          if (tp.Parent is not TraitDecl && member?.OverriddenMember != null) {
+          if (tp.Parent is not TraitDecl && member?.OverriddenMember != null &&
+              (!NeedsInstanceForwarder(member) || (compilingInstanceForwarder && !lookasideBody))) {
+            // The signature is that of the member in the trait, which does not know about "tp"
             continue;
           }
           TypeArgDescriptorUse(member == null || member.IsStatic, lookasideBody, (TopLevelDeclWithMembers)enclosingClass, out var _, out var needsTypeDescriptor);
@@ -1621,6 +1629,7 @@ namespace Microsoft.Dafny.Compilers {
     public void Compile(Program program, ConcreteSyntaxTree wrx) {
       Contract.Requires(program != null);
 
+      DetermineTypeDescriptorKeys(program);
       EmitHeader(program, wrx);
       EmitBuiltInDecls(program.SystemModuleManager, wrx);
       OrganizeModules(program, out var temp);
@@ -2257,15 +2266,51 @@ namespace Microsoft.Dafny.Compilers {
     /// Says whether the member being compiled finds the type descriptor of "typeParameter" in its receiver, rather than in
     /// a formal parameter. A member with a custom receiver is a static member of the target class. Its receiver need not have
     /// a field for the descriptor (an erased datatype wrapper is just the wrapped value), so the descriptor comes in as a
-    /// formal (see "ForTypeDescriptors"). No such formal exists for a member that overrides a member of a trait.
+    /// formal (see "ForTypeDescriptors").
     /// </summary>
     protected bool TypeDescriptorIsInReceiver(TypeParameter typeParameter) {
       if (thisContext == null || typeParameter.Parent is not TopLevelDeclWithMembers or TraitDecl) {
         return false;
       }
-      return !(enclosingDeclaration is MemberDecl { OverriddenMember: null } member &&
+      return !(enclosingDeclaration is MemberDecl member && (member.OverriddenMember == null || NeedsInstanceForwarder(member)) &&
+               !compilingInstanceForwarder &&
                member.EnclosingClass == typeParameter.Parent && NeedsCustomReceiverNotTrait(member));
     }
+
+    /// <summary>
+    /// A datatype member that needs a custom receiver is a static member of the target class. If it overrides a member of a trait,
+    /// then the target class also needs an instance member with the signature that the trait prescribes, which calls the static one.
+    /// </summary>
+    protected bool NeedsInstanceForwarder(MemberDecl member) {
+      var overriddenMember = (member as Method)?.FunctionFromWhichThisIsByMethodDecl?.OverriddenMember ?? member.OverriddenMember;
+      return !InstanceMethodsCanOnlyCallOverridenTraitMethods && overriddenMember != null &&
+             member.EnclosingClass is DatatypeDecl && NeedsCustomReceiverNotTrait(member);
+    }
+
+    /// <summary>
+    /// "true" while the instance member described at "NeedsInstanceForwarder" is being compiled. Its signature is computed with
+    /// "lookasideBody" as "false", and the call in its body with "lookasideBody" as "true".
+    /// </summary>
+    private bool compilingInstanceForwarder;
+
+    /// <summary>
+    /// Says whether the target signature of a member that overrides a member of a trait has the types that the trait uses.
+    /// </summary>
+    protected virtual bool OverridesHaveOriginalSignature => false;
+
+    /// <summary>
+    /// Returns the type that the callee of the call in an instance forwarder has for a formal.
+    /// </summary>
+    private Type FormalTypeInCall(MemberDecl callee, Type declaredType, Type originalType) {
+      // the body of a function by method is compiled as a method of its own, which overrides nothing
+      return OverridesHaveOriginalSignature && compilingInstanceForwarder && callee is not Function { ByMethodDecl: not null } ? originalType : declaredType;
+    }
+
+    /// <summary>
+    /// Says whether the right-hand side of a constant is being compiled into a static member with a custom receiver.
+    /// </summary>
+    protected bool ConstantHasCustomReceiver =>
+      enclosingDeclaration is ConstantField { IsStatic: false } constant && NeedsCustomReceiverNotTrait(constant);
 
     protected virtual bool IsNewtypeErased(NewtypeDecl newtypeDecl) {
       return true;
@@ -2318,7 +2363,7 @@ namespace Microsoft.Dafny.Compilers {
               } else if (!cf.IsStatic && c is ClassLikeDecl) {
                 EmitInheritedFieldGetter(cf, cfType, w);
               } else {
-                EmitReturnExpr(PlaceboValue(cfType, errorWr, cf.Origin, true), w);
+                EmitReturnExpr(ConstantDefaultValue(cf, c, cfType, errorWr), w);
               }
             }
           } else if (member is Field f) {
@@ -2384,7 +2429,7 @@ namespace Microsoft.Dafny.Compilers {
               if (cf.Rhs != null) {
                 CompileReturnBody(cf.Rhs, f.Type, wBody, null);
               } else {
-                EmitReturnExpr(PlaceboValue(cf.Type, wBody, cf.Origin, true), wBody);
+                EmitReturnExpr(ConstantDefaultValue(cf, c, cf.Type, wBody), wBody);
               }
             } else {
               ConcreteSyntaxTree wBody;
@@ -2426,7 +2471,7 @@ namespace Microsoft.Dafny.Compilers {
                   EmitMemberSelect(wr => EmitThis(wr), UserDefinedType.FromTopLevelDecl(c.Origin, c), cf,
                     typeArgs, typeSubst, f.Type, internalAccess: true).EmitRead(sw);
                 } else {
-                  EmitReturnExpr(PlaceboValue(cf.Type, wBody, cf.Origin, true), wBody);
+                  EmitReturnExpr(ConstantDefaultValue(cf, c, cf.Type, wBody), wBody);
                 }
               }
             }
@@ -2473,6 +2518,9 @@ namespace Microsoft.Dafny.Compilers {
             EmitCallToInheritedFunction(f, c, w);
           } else {
             CompileFunction(f, classWriter, false);
+            if (NeedsInstanceForwarder(f)) {
+              EmitInstanceForwarder(f, classWriter);
+            }
           }
           v.Visit(f);
         } else if (member is MethodOrConstructor m) {
@@ -2510,6 +2558,16 @@ namespace Microsoft.Dafny.Compilers {
             EmitCallToInheritedMethod(m, c, wCall, wBefore, wAfter);
           } else {
             CompileMethod(program, m, classWriter, false);
+            if (NeedsInstanceForwarder(m) && m is Method { FunctionFromWhichThisIsByMethodDecl: { } byMethodFunction }) {
+              EmitInstanceForwarder(byMethodFunction, classWriter);
+            } else if (NeedsInstanceForwarder(m)) {
+              compilingInstanceForwarder = true;
+              var w = classWriter.CreateMethod(m, CombineAllTypeArguments(m), true, true, false);
+              var wBefore = w.Fork();
+              var wCall = w.Fork();
+              EmitCallToInheritedMethod(m, null, wCall, wBefore, w);
+              compilingInstanceForwarder = false;
+            }
           }
           v.Visit(m);
         } else {
@@ -2518,6 +2576,17 @@ namespace Microsoft.Dafny.Compilers {
 
         thisContext = null;
       }
+    }
+
+    /// <summary>
+    /// Emits the instance member described at "NeedsInstanceForwarder" for a function.
+    /// </summary>
+    private void EmitInstanceForwarder(Function f, IClassWriter classWriter) {
+      compilingInstanceForwarder = true;
+      var w = classWriter.CreateFunction(IdName(f), CombineAllTypeArguments(f), f.Ins, f.ResultType, f.Origin,
+        false, true, f, true, false);
+      EmitCallToInheritedFunction(f, null, EmitReturnExpr(w));
+      compilingInstanceForwarder = false;
     }
 
     protected ConcreteSyntaxTree /*?*/ CreateFunctionOrGetter(ConstantField cf, string name, TopLevelDecl enclosingDecl, bool isStatic,
@@ -2595,8 +2664,8 @@ namespace Microsoft.Dafny.Compilers {
     protected virtual void EmitCallToInheritedFunction(Function f, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr) {
       Contract.Requires(f != null);
       Contract.Requires(!f.IsStatic);
-      Contract.Requires(f.EnclosingClass is TraitDecl);
-      Contract.Requires(f.Body != null);
+      Contract.Requires(f.EnclosingClass is TraitDecl || f.EnclosingClass == thisContext);
+      Contract.Requires(f.Body != null || f.ByMethodBody != null);
       Contract.Requires(wr != null);
       Contract.Requires(thisContext != null);
 
@@ -2611,7 +2680,7 @@ namespace Microsoft.Dafny.Compilers {
 
       // In a target language that requires type coercions, the function declared in "thisContext" has
       // the same signature as in "f.Original.EnclosingClass".
-      wr = EmitCoercionIfNecessary(f.ResultType, f.Original.ResultType, f.Origin, wr);
+      wr = EmitCoercionIfNecessary(FormalTypeInCall(f, f.ResultType, f.Original.ResultType), f.Original.ResultType, f.Origin, wr);
 
       wr = StartCall(f, wr);
 
@@ -2635,7 +2704,7 @@ namespace Microsoft.Dafny.Compilers {
         var p = f.Ins[j];
         if (!p.IsGhost) {
           wr.Write(sep);
-          w = EmitCoercionIfNecessary(f.Original.Ins[j].Type, f.Ins[j].Type, f.Origin, wr);
+          w = EmitCoercionIfNecessary(f.Original.Ins[j].Type, FormalTypeInCall(f, f.Ins[j].Type, f.Original.Ins[j].Type), f.Origin, wr);
           EmitIdentifier(IdName(p), w);
           sep = ", ";
           l++;
@@ -2670,7 +2739,7 @@ namespace Microsoft.Dafny.Compilers {
     protected virtual void EmitCallToInheritedMethod(MethodOrConstructor method, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall) {
       Contract.Requires(method != null);
       Contract.Requires(!method.IsStatic);
-      Contract.Requires(method.EnclosingClass is TraitDecl);
+      Contract.Requires(method.EnclosingClass is TraitDecl || method.EnclosingClass == thisContext);
       Contract.Requires(method.Body != null);
       Contract.Requires(wr != null);
       Contract.Requires(thisContext != null);
@@ -2688,8 +2757,9 @@ namespace Microsoft.Dafny.Compilers {
         if (!p.IsGhost) {
           var target = returnStyleOutCollector != null ? IdName(p) : ProtectedFreshId("_out");
           outTmps.Add(target);
-          outTypes.Add(p.Type);
-          DeclareLocalVar(target, p.Type, p.Origin, false, null, wStmts);
+          var outType = FormalTypeInCall(method, p.Type, method.Original.Outs[i].Type);
+          outTypes.Add(outType);
+          DeclareLocalVar(target, outType, p.Origin, false, null, wStmts);
         }
       }
       Contract.Assert(outTmps.Count == nonGhostOutParameterCount && outTypes.Count == nonGhostOutParameterCount);
@@ -2721,7 +2791,7 @@ namespace Microsoft.Dafny.Compilers {
         var p = method.Ins[j];
         if (!p.IsGhost) {
           wr.Write(sep);
-          w = EmitCoercionIfNecessary(method.Original.Ins[j].Type, method.Ins[j].Type, method.Origin, wr);
+          w = EmitCoercionIfNecessary(method.Original.Ins[j].Type, FormalTypeInCall(method, method.Ins[j].Type, method.Original.Ins[j].Type), method.Origin, wr);
           EmitIdentifier(IdName(p), w);
           sep = ", ";
           l++;
@@ -2750,7 +2820,7 @@ namespace Microsoft.Dafny.Compilers {
           }
         }
       } else {
-        EmitMultiReturnTuple(method.Outs, outTypes, outTmps, method.Origin, wStmtsAfterCall);
+        EmitMultiReturnTuple(OverridesHaveOriginalSignature && compilingInstanceForwarder ? method.Original.Outs : method.Outs, outTypes, outTmps, method.Origin, wStmtsAfterCall);
       }
     }
 
@@ -2764,7 +2834,8 @@ namespace Microsoft.Dafny.Compilers {
     protected List<TypeArgumentInstantiation> CombineAllTypeArguments(MemberDecl member, TopLevelDeclWithMembers receiverContext) {
       Contract.Requires(member is ICallable);
       Contract.Requires(receiverContext != null);
-      var classActuals = member.EnclosingClass.TypeArgs.ConvertAll(tp => receiverContext.ParentFormalTypeParametersToActuals[tp]);
+      var classActuals = member.EnclosingClass.TypeArgs.ConvertAll(tp =>
+        member.EnclosingClass == receiverContext ? new UserDefinedType(tp) : receiverContext.ParentFormalTypeParametersToActuals[tp]);
       var memberActuals = ((ICallable)member).TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp));
       return CombineAllTypeArguments(member, classActuals, memberActuals);
     }
@@ -3001,11 +3072,12 @@ namespace Microsoft.Dafny.Compilers {
           receiver == null ? null : new IdentifierExpr(receiver.Origin, receiver), customReceiver, w);
         w.Write("(");
         var sep = "";
+        EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, m.EnclosingClass, m, false), m.Origin, w, ref sep);
         if (receiver != null && customReceiver) {
+          w.Write(sep);
           EmitIdentifier(IdName(receiver), w);
           sep = ", ";
         }
-        EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, m.EnclosingClass, m, false), m.Origin, w, ref sep);
         w.Write(sep + STATIC_ARGS_NAME);
         w.Write(")");
         EndStmt(w);

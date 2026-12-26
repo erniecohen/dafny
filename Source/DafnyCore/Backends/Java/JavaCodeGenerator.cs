@@ -1344,6 +1344,7 @@ namespace Microsoft.Dafny.Compilers {
         (enclosingMethod != null && (enclosingMethod.IsTailRecursive || NeedsCustomReceiver(enclosingMethod))) ||
         (enclosingFunction != null && (enclosingFunction.IsTailRecursive || NeedsCustomReceiver(enclosingFunction))) ||
         (thisContext is NewtypeDecl && !callToInheritedMember) ||
+        (ConstantHasCustomReceiver && !callToInheritedMember) ||
         thisContext is TraitDecl;
       wr.Write(custom ? "_this" : "this");
     }
@@ -1522,10 +1523,12 @@ namespace Microsoft.Dafny.Compilers {
             w.Write(")");
           });
         } else if (NeedsCustomReceiverNotTrait(member)) {
-          // instance const in a newtype
-          Contract.Assert(typeArgs.Count == 0);
+          // instance const in a newtype or datatype
           lvalue = SimpleLvalue(w => {
             w.Write("{0}.{1}(", TypeName_Companion(objType, w, member.Origin, member), IdName(member));
+            var sep = "";
+            EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), member.Origin, w, ref sep);
+            w.Write(sep);
             obj(w);
             w.Write(")");
           });
@@ -2037,7 +2040,9 @@ namespace Microsoft.Dafny.Compilers {
       }
       var groundingCtor = dt.GetGroundingCtor();
       if (groundingCtor.IsGhost) {
-        wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin));
+        // If "dt" is an erased wrapper around a type parameter, then the placebo is one for that type parameter. The formals include
+        // its type descriptor, but not its default, since the grounding constructor does not use it.
+        wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin, true));
       } else if (DatatypeWrapperEraser.GetInnerTypeOfErasableDatatypeWrapper(Options, dt, out var innerType)) {
         wDefault.Write(DefaultValue(innerType, wDefault, dt.Origin));
       } else {
@@ -2630,6 +2635,10 @@ namespace Microsoft.Dafny.Compilers {
         // An instance member with a custom receiver (see "NeedsCustomReceiverInDatatype") is a static method in Java
         needsTypeParameter = isStatic || dt.Ctors.Any(ctor => ctor.IsGhost) || DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _);
         needsTypeDescriptor = true;
+      } else if (cl is NewtypeDecl) {
+        // All members of a newtype are static methods in Java
+        needsTypeParameter = true;
+        needsTypeDescriptor = true;
       } else if (cl is TraitDecl) {
         needsTypeParameter = isStatic || lookasideBody;
         needsTypeDescriptor = isStatic || lookasideBody;
@@ -2640,7 +2649,16 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"dafny.Helpers.<{BoxedTypeName(type, wr, tok)}>constantDefault({key}, () -> {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"{DafnyTypeDescriptor}.withTypeKey({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"{descriptor}.typeKey()";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
       if (type.IsBuiltinArrowType && !type.IsArrowTypeWithoutPreconditions) {
         // The default of these types is null. The descriptor from the runtime is that of the total arrow type.
