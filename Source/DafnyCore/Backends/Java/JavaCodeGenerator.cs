@@ -284,18 +284,32 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitSeqSelect(SingleAssignStmt s0, List<Type> tupleTypeArgsList, ConcreteSyntaxTree wr, string tup) {
-      wr.Write("(");
       var lhs = (SeqSelectExpr)s0.Lhs;
-      EmitIndexCollectionUpdate(lhs.Seq.Type, out var wColl, out var wIndex, out var wValue, wr, nativeIndex: true);
-      var wCoerce = EmitCoercionIfNecessary(from: NativeObjectType, to: lhs.Seq.Type, tok: s0.Origin, wr: wColl);
+      var elementType = UserDefinedType.ArrayElementType(lhs.Seq.Type);
+      var (wArray, wValue) = EmitArrayUpdate([wIndex => {
+        wIndex.Write("((java.math.BigInteger)");
+        EmitTupleSelect(tup, 1, wIndex);
+        wIndex.Write(")");
+      }], elementType, wr);
+      wArray.Write("(");
+      var wCoerce = EmitCoercionIfNecessary(from: NativeObjectType, to: lhs.Seq.Type, tok: s0.Origin, wr: wArray);
       wCoerce.Write($"({TypeName(lhs.Seq.Type.NormalizeExpand(), wCoerce, s0.Origin)})");
       EmitTupleSelect(tup, 0, wCoerce);
-      wColl.Write(")");
-      var wCast = EmitCoercionToNativeInt(wIndex);
-      EmitTupleSelect(tup, 1, wCast);
-      wValue.Write($"({TypeName(tupleTypeArgsList[2].NormalizeExpand(), wValue, s0.Origin)})");
-      EmitTupleSelect(tup, 2, wValue);
+      wArray.Write(")");
+      EmitTupleSelectAs(tup, 2, tupleTypeArgsList[2], s0.Origin, wValue);
       EndStmt(wr);
+    }
+
+    /// <summary>
+    /// Emit the i-th component of a tuple, converted from its boxed representation.
+    /// </summary>
+    private void EmitTupleSelectAs(string tup, int i, Type type, IOrigin tok, ConcreteSyntaxTree wr) {
+      if (UnicodeCharEnabled && type.NormalizeToAncestorType().IsCharType) {
+        wr = EmitCoercionIfNecessary(NativeObjectType, type, tok, wr);
+      } else {
+        wr.Write($"({TypeName(type.NormalizeExpand(), wr, tok)})");
+      }
+      EmitTupleSelect(tup, i, wr);
     }
 
     protected override void EmitMultiSelect(SingleAssignStmt s0, List<Type> tupleTypeArgsList, ConcreteSyntaxTree wr, string tup, int L) {
@@ -317,8 +331,7 @@ namespace Microsoft.Dafny.Compilers {
       wArray.Write($"({TypeName(arrayType.NormalizeExpand(), wArray, s0.Origin)})");
       EmitTupleSelect(tup, 0, wArray);
 
-      wRhs.Write($"({TypeName(rhsType, wr, s0.Origin)})");
-      EmitTupleSelect(tup, L - 1, wRhs);
+      EmitTupleSelectAs(tup, L - 1, rhsType, s0.Origin, wRhs);
 
       EndStmt(wr);
     }
@@ -353,12 +366,13 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       wrTuple.Write(", ");
+      var wRhs = EmitCoercionIfNecessary(rhs.Type, NativeObjectType, rhs.Origin, wrTuple);
       if (rhs is MultiSelectExpr) {
         Type t = rhs.Type.NormalizeExpand();
-        wrTuple.Write($"({TypeName(t, wrTuple, rhs.Origin)})");
+        wRhs.Write($"({TypeName(t, wRhs, rhs.Origin)})");
       }
 
-      wrTuple.Append(Expr(rhs, false, wStmts));
+      wRhs.Append(Expr(rhs, false, wStmts));
       return wrOuter;
     }
 
@@ -4186,8 +4200,9 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitSingleValueGenerator(Expression e, bool inLetExprBody, string type, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
-      wr.Write("java.util.Arrays.asList");
-      TrParenExpr(e, wr, inLetExprBody, wStmts);
+      wr.Write("java.util.Arrays.asList(");
+      EmitCoercionIfNecessary(e.Type, NativeObjectType, e.Origin, wr).Append(Expr(e, inLetExprBody, wStmts));
+      wr.Write(")");
     }
 
     protected override ConcreteSyntaxTree CreateIIFE1(int source, Type resultType, IOrigin resultTok, string bvName,
@@ -4200,9 +4215,9 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree EmitMapBuilder_Add(MapType mt, IOrigin tok, string collName, Expression term, bool inLetExprBody, ConcreteSyntaxTree wr) {
       var wStmts = wr.Fork();
       wr.Write($"{collName}.put(");
-      var termLeftWriter = wr.Fork();
+      var termLeftWriter = EmitCoercionIfNecessary(mt.Domain, NativeObjectType, tok, wr.Fork());
       wr.Write(",");
-      wr.Append(Expr(term, inLetExprBody, wStmts));
+      EmitCoercionIfNecessary(term.Type, NativeObjectType, term.Origin, wr).Append(Expr(term, inLetExprBody, wStmts));
       wr.WriteLine(");");
       return termLeftWriter;
     }
