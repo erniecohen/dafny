@@ -79,6 +79,35 @@ let _dafny = (function() {
   $module.Rtd_array = class {
     static get Default() { return []; }
   }
+  // A type descriptor for a newtype that extends a trait. Its functions convert between the representation of the newtype and
+  // the boxed one of the trait. "rtd" is null if there is no default value.
+  $module.BoxedNewtypeDescriptor = function(rtd, box, unbox) {
+    const descriptor = Object.create(rtd);
+    Object.defineProperty(descriptor, "_box", { value: box });
+    Object.defineProperty(descriptor, "_unbox", { value: unbox });
+    return descriptor;
+  }
+  $module.ToTraitValue = function(rtd, x) {
+    return rtd === null || rtd._box === undefined ? x : rtd._box(x);
+  }
+  $module.FromTraitValue = function(rtd, x) {
+    return rtd === null || rtd._unbox === undefined ? x : rtd._unbox(x);
+  }
+  // The following three functions support conversions of values that contain values of such a newtype
+  $module.ConvertSequence = function(s, f) {
+    return $module.Seq.from(s, x => f(x));
+  }
+  $module.ConvertMapValues = function(m, f) {
+    const result = new $module.Map();
+    for (const [k, v] of m) {
+      result.push([k, f(v)]);
+    }
+    return result;
+  }
+  $module.RecursiveConversion = function(f) {
+    const convert = x => f(convert)(x);
+    return convert;
+  }
   $module.ZERO = new BigNumber(0);
   $module.ONE = new BigNumber(1);
   $module.NUMBER_LIMIT = new BigNumber(0x20).multipliedBy(0x1000000000000);  // 2^53

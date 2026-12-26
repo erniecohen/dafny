@@ -579,6 +579,39 @@ class Doubler:
             yield i
             i *= 2
 
+class BoxedNewtypeDescriptor:
+    '''
+    A type descriptor for a newtype that extends a trait. Its functions convert between the representation of the newtype and
+    the boxed one of the trait. "descriptor" is None if there is no default value.
+    '''
+    def __init__(self, descriptor, box, unbox):
+        self.descriptor = descriptor
+        self.box = box
+        self.unbox = unbox
+
+    def __call__(self):
+        return self.descriptor()
+
+    def __getattr__(self, name):
+        if name == "descriptor":
+            raise AttributeError(name)
+        return getattr(self.descriptor, name)
+
+def ToTraitValue(descriptor, x):
+    return descriptor.box(x) if isinstance(descriptor, BoxedNewtypeDescriptor) else x
+
+def FromTraitValue(descriptor, x):
+    return descriptor.unbox(x) if isinstance(descriptor, BoxedNewtypeDescriptor) else x
+
+# The following two functions support conversions of values that contain values of such a newtype
+
+def ConvertMapValues(m, f):
+    return Map({k: f(v) for k, v in dict.items(m)})
+
+def RecursiveConversion(f):
+    convert = lambda x: f(convert)(x)
+    return convert
+
 class defaults:
     bool = staticmethod(lambda: False)
     char = staticmethod(lambda: 'D')

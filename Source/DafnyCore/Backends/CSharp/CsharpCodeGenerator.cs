@@ -957,7 +957,11 @@ namespace Microsoft.Dafny.Compilers {
             tp => (Type)new UserDefinedType(tp.Origin, new TypeParameter(tp.Origin, tp.NameNode.Prepend("_"), tp.VarianceSyntax)));
           var to = fromType.Subst(map);
           var downcast = new ConcreteSyntaxTree();
+          for (var i = 0; i < nonGhostTypeArgs.Count; i++) {
+            downcastCloneConverters.Add(nonGhostTypeArgs[i], $"converter{i}");
+          }
           EmitDowncast(fromType, to, null, downcast).Write(name);
+          downcastCloneConverters.Clear();
           return downcast.ToString();
         }
 
@@ -2040,55 +2044,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    /// <summary>
-    /// A newtype that extends a trait is compiled as its base type, and its values are boxed where they are used as trait
-    /// values (see Type.HasFatPointer). Generic code can box a value of a type parameter only if it is told how. So, a type
-    /// parameter that is bounded by such a trait gets a type descriptor. The callers of extern declarations are not affected.
-    /// </summary>
-    protected override bool NeedsTypeDescriptor(TypeParameter tp) {
-      return base.NeedsTypeDescriptor(tp) || HasTraitValueConversion(tp);
-    }
-
-    private bool HasTraitValueConversion(TypeParameter tp) {
-      if (!tp.TypeBounds.Any(bound => bound.IsTraitType && !bound.IsRefType)) {
-        return false;
-      }
-      if (tp.Parent is MemberDecl member) {
-        for (var m = member; m != null; m = m.OverriddenMember) {
-          if (m.IsExtern(Options) || m.EnclosingClass.IsExtern(Options)) {
-            return false;
-          }
-        }
-        return true;
-      }
-      return tp.Parent is not TopLevelDecl decl || !decl.IsExtern(Options);
-    }
-
-    protected override string TypeDescriptorForFormal(TypeParameter formal, Type actual, ConcreteSyntaxTree wr, IOrigin tok) {
-      if (!HasTraitValueConversion(formal)) {
-        return base.TypeDescriptorForFormal(formal, actual, wr, tok);
-      }
-      // The descriptor of a datatype uses the default values of the type arguments that occur in the default value of the
-      // datatype, even if the formal doesn't ask for a default value. So, include it whenever it can be written.
-      var hasDefault = base.NeedsTypeDescriptor(formal) ||
-                       (actual.GetAutoInit() == Type.AutoInitInfo.CompilableValue && TypeParametersHaveDescriptors(actual));
-      if (actual.HasFatPointer) {
-        var typeName = TypeName(actual, wr, tok);
-        var boxTypeName = BoxedNewtypeName(actual, wr, tok);
-        var initializer = hasDefault ? $"{TypeDescriptor(actual, wr, tok)}.Default()" : $"default({typeName})";
-        return $"new Dafny.BoxedNewtypeDescriptor<{typeName}>({initializer}, x => new {boxTypeName}(x), x => (({boxTypeName})x)._value)";
-      }
-      // The descriptor of any other type is needed only for its default value
-      return hasDefault || TypeParameterWithTraitValueConversion(actual) != null ? TypeDescriptor(actual, wr, tok) : "null";
-    }
-
-    private bool TypeParametersHaveDescriptors(Type type) {
-      type = type.NormalizeExpand();
-      return type.AsTypeParameter is { } tp ? NeedsTypeDescriptor(tp) : type.TypeArgs.TrueForAll(TypeParametersHaveDescriptors);
-    }
-
-    private TypeParameter/*?*/ TypeParameterWithTraitValueConversion(Type type) {
-      return type.NormalizeExpand().AsTypeParameter is { } tp && HasTraitValueConversion(tp) ? tp : null;
+    protected override string BoxedNewtypeDescriptor(Type type, bool hasDefault, ConcreteSyntaxTree wr, IOrigin tok) {
+      var typeName = TypeName(type, wr, tok);
+      var boxTypeName = BoxedNewtypeName(type, wr, tok);
+      var initializer = hasDefault ? $"{TypeDescriptor(type, wr, tok)}.Default()" : $"default({typeName})";
+      return $"new Dafny.BoxedNewtypeDescriptor<{typeName}>({initializer}, x => new {boxTypeName}(x), x => (({boxTypeName})x)._value)";
     }
 
     private string BoxedNewtypeName(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
@@ -3191,6 +3151,11 @@ namespace Microsoft.Dafny.Compilers {
         }
         var wConverters = argPairs.Comma(t => DowncastConverter(t.Item1, t.Item2, wr, tok));
         DatatypeDecl dt = from.AsDatatype;
+        if (dt != null && dt.TypeArgs.Where((tp, i) => tp.Variance == TypeParameter.TPVariance.Contra && ChangesBoxingInside(from.TypeArgs[i], to.TypeArgs[i])).Any()) {
+          // The converters of DowncastClone go in one direction only
+          Error(GeneratorErrors.ErrorId.c_unsupported_feature, tok, wr,
+            "converting '{0}' to '{1}' is not supported, because values of a newtype and of a trait it extends are represented differently", from, to);
+        }
         var sep = "";
         var wTypeDescriptorArguments = new ConcreteSyntaxTree();
         if (to is UserDefinedType udt) {
@@ -3213,6 +3178,8 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override bool ConvertsBoxedTypeArguments => true;
 
+    protected override bool IteratorsHaveTypeDescriptors => true;
+
     private static bool ChangesBoxingInside(Type from, Type to) {
       from = from.NormalizeExpand();
       to = to.NormalizeExpand();
@@ -3220,7 +3187,19 @@ namespace Microsoft.Dafny.Compilers {
              (Type.SameHead(from, to) && Enumerable.Zip(from.TypeArgs, to.TypeArgs).Any(p => ChangesBoxingInside(p.First, p.Second)));
     }
 
+    // While the body of a DowncastClone method is generated, the names of its parameters that convert the values of the type parameters
+    private readonly Dictionary<TypeParameter, string> downcastCloneConverters = new();
+
+    private bool MentionsDowncastCloneConverter(Type type) {
+      type = type.NormalizeExpand();
+      return type.AsTypeParameter is { } tp ? downcastCloneConverters.ContainsKey(tp) : type.TypeArgs.Exists(MentionsDowncastCloneConverter);
+    }
+
     string DowncastConverter(Type from, Type to, ConcreteSyntaxTree errorWr, IOrigin tok) {
+      if (from.NormalizeExpand().AsTypeParameter is { } clonedTypeParameter &&
+          downcastCloneConverters.TryGetValue(clonedTypeParameter, out var converter)) {
+        return converter;
+      }
       if (IsTargetSupertype(from, to, true)) {
         return $"Dafny.Helpers.Id<{TypeName(to, errorWr, tok)}>";
       }
@@ -3245,7 +3224,8 @@ namespace Microsoft.Dafny.Compilers {
       }
       from = simplifiedFrom;
       to = simplifiedTo;
-      if (Type.SameHead(from, to) && Enumerable.Zip(from.TypeArgs, to.TypeArgs).Any(p => ChangesBoxingInside(p.First, p.Second))) {
+      if (Type.SameHead(from, to) &&
+          (MentionsDowncastCloneConverter(from) || Enumerable.Zip(from.TypeArgs, to.TypeArgs).Any(p => ChangesBoxingInside(p.First, p.Second)))) {
         return $"({TypeName(from, errorWr, tok)} x) => {Downcast(from, to, tok, (LineSegment)"x")}";
       }
       if ((TypeParameterWithTraitValueConversion(from) != null && to.IsTraitType) ||

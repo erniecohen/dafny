@@ -1772,7 +1772,7 @@ namespace Microsoft.Dafny.Compilers {
         var tp = type.AsTypeParameter;
         Contract.Assert(tp != null);
         string th;
-        if (thisContext != null && tp.Parent is TopLevelDeclWithMembers and not TraitDecl) {
+        if (ReceiverHasTypeDescriptor(tp)) {
           th = "_this.";
         } else {
           th = "";
@@ -1980,7 +1980,7 @@ namespace Microsoft.Dafny.Compilers {
         var td = (NewtypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var arguments = Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
-            ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok)) : "";
+            ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok)) : "";
           return TypeName_Companion(cl, wr, tok) + $".Witness({arguments})";
         } else {
           return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
@@ -4149,30 +4149,108 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
-        wr.Write(TypeName_Initializer(type, wr, type.AsNewtype.Origin));
+        wr.Write(TypeName_Initializer(type.NormalizeExpand(), wr, type.AsNewtype.Origin));
         return wr.ForkInParens();
       } else {
         return wr;
       }
     }
 
+    protected override bool ConvertsTraitValues => true;
+
+    protected override string NoTypeDescriptor => "nil";
+
+    private const string UntypedFunction = "func(interface{}) interface{}";
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"func({parameter} interface{{}}) interface{{}} {{ return {body} }}";
+    }
+
+    protected override string UntypedFunctional(string parameter, string body) {
+      return $"func({parameter} {UntypedFunction}) {UntypedFunction} {{ return {body} }}";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      var body = string.Concat(cases.Select(c => c.Test == "" ? $"return {c.Result}" : $"if {c.Test} {{ return {c.Result} }}; "));
+      return $"func({parameter} interface{{}}) interface{{}} {{ {body} }}";
+    }
+
+    protected override string UntypedToFatPointer(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return base.UntypedToFatPointer(type, CastFromUntyped(type, value, wr, tok), wr, tok);
+    }
+
+    protected override string UntypedFromFatPointer(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return ToUntyped(base.UntypedFromFatPointer(type, $"({value}).(*{UserDefinedTypeName(type.AsNewtype, true)})", wr, tok));
+    }
+
+    protected override string ToUntyped(string value) {
+      return $"interface{{}}({value})";
+    }
+
+    protected override string CastFromUntyped(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      type = DatatypeWrapperEraser.SimplifyType(Options, type);
+      if (type.IsTypeParameter || type.IsObjectQ || type.IsObject) {
+        return value;
+      }
+      return type.IsTraitType
+        ? $"{TypeName_Companion(type.AsTraitType, wr, tok)}.CastTo_({value})"
+        : $"({value}).({TypeName(type, wr, tok)})";
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      var formals = parameters.Zip(type.Args, (name, parameterType) => $"{name} {TypeName(parameterType, wr, tok)}").Comma();
+      return $"func({formals}) {TypeName(type.Result, wr, tok)} {{ return {body} }}";
+    }
+
+    protected override string FunctionValueCall(ArrowType type, string function, List<string> arguments, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{CastFromUntyped(type, function, wr, tok)}({arguments.Comma()})";
+    }
+
+    // The type parameters of the datatype are interface{} in the type of a field. Functions of two such types are different in Go.
+    protected override Type/*?*/ ConvertedFieldType(Formal formal, Type from, bool convert) {
+      return convert && formal.Type.IsArrowType ? from : formal.Type;
+    }
+
+    protected override string CastToFieldType(Formal formal, Type instantiatedType, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      if (!formal.Type.IsArrowType) {
+        return CastFromUntyped(formal.Type, value, wr, tok);
+      }
+      var result = new ConcreteSyntaxTree();
+      EmitCoercionIfNecessary(instantiatedType, formal.Type, tok, result).Write("{0}", CastFromUntyped(instantiatedType, value, wr, tok));
+      return result.ToString();
+    }
+
     protected override ConcreteSyntaxTree EmitCoercionIfNecessary(Type/*?*/ from, Type/*?*/ to, IOrigin tok, ConcreteSyntaxTree wr, Type toOrig = null) {
+      if (from != null && to != null) {
+        // Whether to box a newtype depends on the instantiated type
+        if (ChangesBoxing(from, to)) {
+          if (to.IsTraitType) {
+            return ToFatPointer(from, wr);
+          }
+          wr = FromFatPointer(to, wr);
+          var w = wr.ForkInParens();
+          wr.Write($".(*{UserDefinedTypeName(to.AsNewtype, true)})");
+          return w;
+        }
+        if (GetTraitValueConversion(from, to) == TraitValueConversionKind.Newtype) {
+          if (toOrig != null) {
+            wr = EmitCoercionIfNecessary(to, toOrig, tok, wr);
+          }
+          EmitNestedNewtypeConversion(from, to, tok, ref wr);
+          return wr;
+        }
+      }
+      if (from is { IsTypeParameter: false } && to is { IsTypeParameter: false } &&
+          GetTraitValueConversion(from, to) == TraitValueConversionKind.TypeParameter) {
+        // EmitDowncastIfNecessary has converted the value to the target type
+        from = to;
+      }
       if (toOrig != null) {
         to = toOrig;
       }
 
       if (to == null) {
         return wr;
-      }
-
-      if (from != null && from.IsTraitType && to.AsNewtype != null) {
-        wr = FromFatPointer(to, wr);
-        var w = wr.ForkInParens();
-        wr.Write($".(*{UserDefinedTypeName(to.AsNewtype, true)})");
-        return w;
-      }
-      if (from != null && from.AsNewtype != null && to.IsTraitType && (enclosingMethod != null || enclosingFunction != null)) {
-        return ToFatPointer(from, wr);
       }
 
       from = from == null ? null : DatatypeWrapperEraser.SimplifyType(Options, from);

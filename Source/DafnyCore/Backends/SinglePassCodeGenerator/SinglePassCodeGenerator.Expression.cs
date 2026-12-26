@@ -123,8 +123,7 @@ namespace Microsoft.Dafny.Compilers {
               } else {
                 void WriteObj(ConcreteSyntaxTree w) {
                   //Contract.Assert(!sf.IsStatic);
-                  w = EmitCoercionIfNecessary(e.Obj.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Obj.Type, e.Member),
-                    e.Origin, w);
+                  w = EmitReceiverCoercion(e.Obj, e.Member, e.Origin, w);
                   TrParenExpr(e.Obj, w, inLetExprBody, wStmts);
                 }
 
@@ -348,7 +347,7 @@ namespace Microsoft.Dafny.Compilers {
             Contract.Assert(Options.Get(CommonOptionBag.GeneralTraits) != CommonOptionBag.GeneralTraitsOptions.Legacy ||
                             toType.IsRefType == fromType.IsRefType ||
                             (fromType.IsTypeParameter && toType.IsTraitType));
-            if (toType.IsRefType || toType.IsTraitType || fromType.IsTraitType) {
+            if (toType.IsRefType || toType.IsTraitType || fromType.IsTraitType || ConvertsTraitValue(e.E.Type, e.ToType)) {
               var w = EmitCoercionIfNecessary(e.E.Type, e.ToType, e.Origin, wr);
               w = EmitDowncastIfNecessary(e.E.Type, e.ToType, e.Origin, w);
               EmitExpr(e.E, inLetExprBody, w, wStmts);
@@ -705,12 +704,26 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
-    /// If one of "e" and "type" is represented as a big integer and the other as a native integer, returns "e" converted to
-    /// "type". Otherwise, returns "e". A native integer is used as a big integer only next to a multiplicity: in a branch
-    /// of an if-then-else or match expression, or as an element of a collection display, whose type then is based on nat.
+    /// If the values of the type of "e" and those of "type" are represented differently, returns "e" converted to "type".
+    /// Otherwise, returns "e". This is to be used wherever the value of an expression becomes part of a value of another type,
+    /// such as an element of a collection display, or the value of an expression of another type, such as a branch of an
+    /// if-then-else expression.
     /// </summary>
     protected Expression WithIntegerRepresentation(Expression e, Type type) {
-      return NeedsNativeInteger(e.Type, type) || NeedsNativeInteger(type, e.Type) ? new ConversionExpr(e.Origin, e, type) { Type = type } : e;
+      if (thisContext != null && ConvertsTraitValue(e.Type, type)) {
+        // Which conversion is needed depends on the instantiations of the type parameters of a parent trait
+        type = type.Subst(thisContext.ParentFormalTypeParametersToActuals);
+      }
+      return HaveDifferentRepresentations(e.Type, type) ? new ConversionExpr(e.Origin, e, type) { Type = type } : e;
+    }
+
+    /// <summary>
+    /// The representations of two types that share values can differ for two reasons. One is an integer type with a native type,
+    /// which is used as a big integer only next to a multiplicity: in a branch of an if-then-else or match expression, or as an
+    /// element of a collection display, whose type then is based on nat. The other is a newtype that extends a trait.
+    /// </summary>
+    private bool HaveDifferentRepresentations(Type from, Type to) {
+      return NeedsNativeInteger(from, to) || NeedsNativeInteger(to, from) || ConvertsTraitValue(from, to);
     }
 
     private List<Expression> WithIntegerRepresentation(List<Expression> elements, Type elementType) {
@@ -721,7 +734,7 @@ namespace Microsoft.Dafny.Compilers {
     /// The type to which the value of the case "body" of a match expression of type "matchType" is converted.
     /// </summary>
     private Type CaseResultType(Expression body, Type matchType) {
-      return NeedsNativeInteger(body.Type, matchType) || NeedsNativeInteger(matchType, body.Type) ? matchType : body.Type;
+      return HaveDifferentRepresentations(body.Type, matchType) ? matchType : body.Type;
     }
 
     private void EmitBinaryExpr(bool inLetExprBody, ConcreteSyntaxTree wr,

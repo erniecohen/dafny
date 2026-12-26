@@ -166,6 +166,64 @@ func (rtd standardTypeDescriptor) Default() interface{} {
 	return rtd.defaultValue
 }
 
+// boxedNewtypeDescriptor is the descriptor of a newtype that extends a trait. Its functions
+// convert between the representation of the newtype and the boxed one of the trait. The
+// embedded descriptor is nil if there is no default value.
+type boxedNewtypeDescriptor struct {
+	TypeDescriptor
+	box   func(interface{}) interface{}
+	unbox func(interface{}) interface{}
+}
+
+// BoxedNewtypeDescriptor returns a type descriptor for a newtype that extends a trait.
+func BoxedNewtypeDescriptor(rtd TypeDescriptor, box, unbox func(interface{}) interface{}) TypeDescriptor {
+	return boxedNewtypeDescriptor{rtd, box, unbox}
+}
+
+// ToTraitValue converts a value of the described type to a value of the trait that bounds it.
+func ToTraitValue(rtd TypeDescriptor, x interface{}) interface{} {
+	if boxed, ok := rtd.(boxedNewtypeDescriptor); ok {
+		return boxed.box(x)
+	}
+	return x
+}
+
+// FromTraitValue is the inverse of ToTraitValue.
+func FromTraitValue(rtd TypeDescriptor, x interface{}) interface{} {
+	if boxed, ok := rtd.(boxedNewtypeDescriptor); ok {
+		return boxed.unbox(x)
+	}
+	return x
+}
+
+// ConvertSequence converts the elements of a sequence.
+func ConvertSequence(x interface{}, f func(interface{}) interface{}) interface{} {
+	values := []interface{}{}
+	for i := Iterate(x.(Sequence)); ; {
+		value, ok := i()
+		if !ok {
+			return SeqOf(values...)
+		}
+		values = append(values, f(value))
+	}
+}
+
+// ConvertMapValues converts the values of a map.
+func ConvertMapValues(x interface{}, f func(interface{}) interface{}) interface{} {
+	result := x.(Map).clone()
+	for i := range result.elts {
+		result.elts[i].value = f(result.elts[i].value)
+	}
+	return result
+}
+
+// RecursiveConversion returns the conversion "convert" that is equal to f(convert).
+func RecursiveConversion(f func(func(interface{}) interface{}) func(interface{}) interface{}) func(interface{}) interface{} {
+	var convert func(interface{}) interface{}
+	convert = func(x interface{}) interface{} { return f(convert)(x) }
+	return convert
+}
+
 // IntType is the RTD for int
 var IntType = CreateStandardTypeDescriptor(Zero)
 
