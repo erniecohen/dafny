@@ -26,6 +26,27 @@ excludes waiting for a worker slot and lowering to B3. The native backend applie
 its own limits to native assertion batches. The B3 result remains a non-success
 when any obligation exhausts its budget.
 
+An attribute of a declaration replaces the option for that declaration, larger or
+smaller, exactly as natively: `{:timeLimit N}` is N seconds, `{:rlimit N}` is N thousand
+resource units, `{:resource_limit N}` is N resource units, and 0 is no resource limit.
+`{:timeLimitMultiplier N}` multiplies the resource limit of the run if there is one, and
+its time limit otherwise. A declaration can have several implementations, such as its
+well-formedness and its correctness: the limit applies to each obligation of each of
+them, and declarations never share a budget. B3 does not store results, so a changed
+limit always takes effect. A time limit outside 1 through 600 seconds makes the
+declaration's implementations unsupported, with a message that names the attribute.
+
+B3 checks each assertion separately, so the attributes that split or select native
+assertion batches have nothing to act on: `{:split_here}`, `{:split}`, `{:focus}`,
+`{:isolate}`, `{:isolate_assertions}`, `{:vcs_split_on_every_assert}`,
+`{:selective_checking}`, `{:start_checking_here}`, `{:vcs_max_splits}`,
+`{:vcs_max_keep_going_splits}` and `{:vcs_max_cost}`. B3 accepts them and warns once for
+each declaration to verify that has any, on itself, in its specification or in its body.
+Like every warning, this one makes the command fail unless `--allow-warnings` is given.
+The attributes still take part in choosing which
+[definitions a check may use](backend.md#definition-visibility), so that B3 never uses
+one that native verification hides.
+
 B3 starts the configured Z3 with the translator's arithmetic settings for the
 implementation, including module overrides in the documented range and the fork's
 injectivity setting.

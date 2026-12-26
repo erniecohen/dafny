@@ -50,12 +50,12 @@ public class B3VerificationWorkTests {
   }
 
   private static B3VerificationWork Work(IReadOnlyList<string> arguments) {
-    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) { TimeLimit = 60 };
     Assert.Equal(0, Bpl.Parser.Parse("procedure Q(); implementation Q() { assert false; }", "input.bpl", out var program));
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
     var missing = Path.Combine(AppContext.BaseDirectory, "no-such-worker");
-    return new B3VerificationWork(options, new B3Configuration(new WorkerCommand(missing, arguments), 60, null), program,
+    return new B3VerificationWork(options, new B3Configuration(new WorkerCommand(missing, arguments)), program,
       Assert.Single(B3VerificationBackend.SelectedImplementations(options, program)));
   }
 

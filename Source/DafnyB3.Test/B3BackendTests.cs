@@ -1279,6 +1279,125 @@ public class B3BackendTests {
     Assert.Contains("report-progress=True", arguments);
   }
 
+  /// <summary>
+  /// The run asks for 20 seconds and 89 resource units. A declaration's own limit reaches the worker in its place, larger
+  /// or smaller, in the units of the native backend (issue 906).
+  /// </summary>
+  [Theory]
+  [InlineData("", "20", "89")]
+  [InlineData("{:timeLimit 7}", "7", "89")]
+  [InlineData("{:timeLimit 21}", "21", "89")]
+  [InlineData("{:rlimit 3}", "20", "3000")]
+  [InlineData("{:resource_limit 3}", "20", "3")]
+  [InlineData("{:resource_limit \"2e3\"}", "20", "2000")]
+  [InlineData("{:resource_limit 0}", "20", null)]
+  [InlineData("{:timeLimitMultiplier 2}", "20", "178")]
+  [InlineData("{:timeLimit 7} {:rlimit 3}", "7", "3000")]
+  [InlineData("@TimeLimit(7)", "7", "89")]
+  [InlineData("@ResourceLimit(\"3\")", "20", "3")]
+  public async Task ADeclarationsLimitsReachTheWorker(string attribute, string seconds, string? resources) {
+    var declaration = attribute.StartsWith('@') ? $"{attribute} method M" : $"method {attribute} M";
+    using var files = new ProjectFixture($"{declaration}(x: int) requires x > 1 {{ assert x > 0; }}");
+    var probe = Path.Combine(files.Path, "worker-probe");
+    await Run(["verify", "dfyconfig.toml", "--b3-worker", B3Fixtures.TestDll, "--verification-time-limit", "20",
+      "--resource-limit", "89"], files.Path, workerProbe: probe);
+    var arguments = File.ReadAllLines(probe);
+    Assert.Equal(seconds, Assert.Single(Following("--goal-deadline-seconds")));
+    Assert.Equal(resources, Following("--rlimit").SingleOrDefault());
+
+    IEnumerable<string> Following(string name) => arguments.Zip(arguments.Skip(1))
+      .Where(pair => pair.First == name).Select(pair => pair.Second);
+  }
+
+  /// <summary>
+  /// The attribute wins over the option in both directions, and only for its own declaration, on both backends:
+  /// 100 units are never enough for this proof, and 100 million are.
+  /// </summary>
+  [Theory]
+  [InlineData("{:resource_limit 100}", "100000000", "M")]
+  [InlineData("{:resource_limit 100000000}", "100", "N")]
+  [InlineData("{:rlimit 100000}", "100", "N")]
+  public async Task ADeclarationsResourceLimitWinsOverTheOptionAsNatively(string attribute, string option, string exhausted) {
+    var source = $$"""
+      method {{attribute}} M(x: int) requires x > 1 { assert x > 0; }
+      method N(x: int) requires x > 1 { assert x > 0; }
+      """;
+    foreach (var backend in new[] { null, "b3" }) {
+      var run = await Verify(source, backend, ["--resource-limit", option]);
+      Assert.Equal(4, run.ExitCode);
+      Assert.Contains("1 verified, 0 errors, 1 out of resource", run.Output);
+      Assert.Contains($"input.dfy({(exhausted == "M" ? 1 : 2)},", run.Output);
+      Assert.DoesNotContain($"input.dfy({(exhausted == "M" ? 2 : 1)},", run.Output);
+    }
+  }
+
+  /// <summary>B3 always runs with a time limit, so it refuses what it cannot apply, and only for that declaration.</summary>
+  [Theory]
+  [InlineData("{:timeLimit 0}", 0)]
+  [InlineData("{:timeLimit 601}", 601)]
+  [InlineData("{:timeLimitMultiplier 21}", 630)]
+  public async Task ATimeLimitOutsideTheRangeOfB3IsUnsupported(string attribute, int seconds) {
+    var source = $$"""
+      method {{attribute}} M(x: int) requires x > 1 { assert x > 0; }
+      method {:timeLimit 600} N(x: int) requires x > 1 { assert x > 0; }
+      """;
+    var native = await Verify(source, null);
+    Assert.Equal(0, native.ExitCode);
+    var run = await Verify(source, "b3", ["--verification-time-limit", "30"]);
+    Assert.Equal(4, run.ExitCode);
+    Assert.Contains($"{{:timeLimit}} or {{:timeLimitMultiplier}} gives a time limit of {seconds} seconds", run.Output);
+    Assert.Contains("requires one between 1 and 600 seconds", run.Output);
+    Assert.Contains("1 verified", run.Output);
+  }
+
+  /// <summary>
+  /// One warning for each declaration with attributes that split or select checks, wherever they are in it, and none for
+  /// another declaration, for one that is not verified, for the native backend, or without verification.
+  /// </summary>
+  [Fact]
+  public async Task SplittingAttributesAreReportedOncePerDeclaration() {
+    const string source = """
+      method {:isolate_assertions} {:vcs_max_splits 4} M(x: int) requires x > 1 {
+        assert {:split_here} x > 0;
+        if x > 5 { assert {:split_here} x > 4 by { assert {:focus} x > 3; } }
+      }
+      @IsolateAssertions
+      lemma L() {}
+      function F(x: int): (r: int) requires x > 1 ensures {:split_here} r > 1 { x }
+      function G(x: int): int { x } by method { assert {:split_here} x == x; return x; }
+      class C {
+        method {:selective_checking} N() { assert {:start_checking_here} true; }
+      }
+      method {:vcs_max_splits} Plain(s: seq<int>) requires forall i {:split} :: 0 <= i < |s| ==> s[i] > 0 && s[i] < 9 { assert |s| >= 0; }
+      least predicate P(x: int) { x == 0 || P(x - 1) }
+      least lemma {:isolate_assertions} Least(x: int) requires P(x) {}
+      method {:verify false} {:isolate_assertions} Skipped() { assert {:split_here} true; }
+      module {:verify false} Off { method {:isolate_assertions} Skipped() {} }
+      """;
+    string[] expected = [
+      "input.dfy(1,49): Warning: the B3 backend checks each assertion separately, so on method 'M' it does not split or select checks by {:focus}, {:isolate_assertions}, {:split_here}, {:vcs_max_splits}",
+      "input.dfy(6,6): Warning: the B3 backend checks each assertion separately, so on lemma 'L' it does not split or select checks by {:isolate_assertions}",
+      "input.dfy(7,9): Warning: the B3 backend checks each assertion separately, so on function 'F' it does not split or select checks by {:split_here}",
+      "input.dfy(8,9): Warning: the B3 backend checks each assertion separately, so on function 'G' it does not split or select checks by {:split_here}",
+      "input.dfy(14,34): Warning: the B3 backend checks each assertion separately, so on least lemma 'Least' it does not split or select checks by {:isolate_assertions}",
+      "input.dfy(10,31): Warning: the B3 backend checks each assertion separately, so on method 'C.N' it does not split or select checks by {:selective_checking}, {:start_checking_here}"
+    ];
+    var b3 = await Verify(source, "b3");
+    Assert.Equal(expected, Warnings(b3.Output));
+    // As for any other warning, --allow-warnings decides the exit code.
+    Assert.Equal(2, b3.ExitCode);
+    var allowed = await Verify(source, "b3", ["--allow-warnings"]);
+    Assert.Equal(0, allowed.ExitCode);
+    Assert.Equal(expected, Warnings(allowed.Output));
+    Assert.Empty(Warnings((await Verify(source, null)).Output));
+
+    using var files = new ProjectFixture(source);
+    var build = await Run(["build", "dfyconfig.toml", "--no-verify"], files.Path);
+    Assert.Empty(Warnings(build.Output));
+
+    static IEnumerable<string> Warnings(string output) => output.Split('\n').Where(line => line.Contains("Warning: the B3 backend"));
+  }
+
   [Theory]
   [InlineData("1", false)]
   [InlineData("2", true)]

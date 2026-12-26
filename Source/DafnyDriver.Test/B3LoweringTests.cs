@@ -334,6 +334,17 @@ public class B3LoweringTests {
   }
 
   /// <summary>
+  /// Dafny warns about exactly the splitting attributes that its translation passes on (issue 906). {:partition} and
+  /// {:allow_path_isolation} cannot be written in Dafny.
+  /// </summary>
+  [Fact]
+  public void DafnyWarnsAboutTheSplittingAttributes() {
+    var splitting = B3Attributes.Table.Values.Where(rule => rule.Effect == B3Attributes.Table["split_here"].Effect)
+      .Select(rule => rule.Name).Except(["partition", "allow_path_isolation"]);
+    Assert.Equal(splitting.Order(), B3SplittingAttributeWarning.Names.Keys.Order());
+  }
+
+  /// <summary>
   /// A rejected attribute on each place it can occur, with what that place becomes: <c>check</c>, the check
   /// is unsupported; <c>assumption</c>, what it carries is dropped and recorded as a loss, so the positive
   /// check fails; <c>implementation</c>, the whole implementation is unsupported.
@@ -3168,7 +3179,8 @@ public class B3LoweringTests {
       VcsSplitOnEveryAssert = splitOnEveryAssert,
       RemoveEmptyBlocks = removeEmptyBlocks,
       VcsMaxSplits = maxSplits,
-      VcsMaxKeepGoingSplits = maxKeepGoingSplits
+      VcsMaxKeepGoingSplits = maxKeepGoingSplits,
+      TimeLimit = 60
     };
     options.Set(VerificationBackendOptions.LegacyB3CheckVisibility, legacyCheckVisibility);
     options.Set(VerificationBackendOptions.LegacyB3AxiomSelection, legacyAxiomSelection);
@@ -3182,8 +3194,7 @@ public class B3LoweringTests {
       return parsed;
     }, 256 << 20);
     var configuration = new B3Configuration(new WorkerCommand(Dotnet,
-      [Path.Combine(AppContext.BaseDirectory, "DafnyB3.Worker.dll"), "--protocol-v2", "--solver", Z3,
-        "--goal-deadline-seconds", "60"]), 60, null);
+      [Path.Combine(AppContext.BaseDirectory, "DafnyB3.Worker.dll"), "--protocol-v2", "--solver", Z3]));
     var implementation = Assert.Single(B3VerificationBackend.SelectedImplementations(options, program));
     var result = await new B3VerificationWork(options, configuration, program, implementation)
       .RunAsync(CancellationToken.None);

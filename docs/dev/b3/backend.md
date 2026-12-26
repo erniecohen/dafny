@@ -955,8 +955,8 @@ Every Boogie attribute the lowering meets is looked up in one table
 (`Source/DafnyDriver/B3/B3Attributes.cs`, [P4](https://github.com/erniecohen/dafny/issues/121)
 M2). It lists each attribute that Dafny's translation and its prelude emit, and the
 ones Boogie interprets that they could carry. An attribute is *honored* (the lowering
-implements its meaning), *ignored* (it only names, reports, steers the search, splits
-or selects checks, or sets a limit, so ignoring it adds no fact), or *rejected*. An
+implements its meaning), *ignored* (it only names, reports, steers the search, or splits
+or selects checks, so ignoring it adds no fact), or *rejected*. An
 attribute that is not in the table is rejected, so an unknown one never passes
 silently.
 
@@ -989,6 +989,8 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:verify}` | honored | selects implementations exactly as natively |
 | `{:include_dep}` | honored | an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning |
 | `{:weight}` | honored | the solver gets a quantifier's weight, as natively; it only steers instantiation |
+| `{:timeLimit}` | honored | the wall-clock limit in seconds of each obligation of the implementation, in place of the run's, as natively; outside 1 to 600 the implementation is unsupported |
+| `{:rlimit}` | honored | the resource limit of each obligation of the implementation, in place of the run's, as natively; 0 is no limit |
 | `{:keep}` | ignored | forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens |
 | `{:id}` | ignored | names or reports a site; no fact depends on it |
 | `{:verboseName}` | ignored | names or reports a site; no fact depends on it |
@@ -1021,8 +1023,6 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:start_checking_here}` | ignored | splits, selects or focuses Boogie's checks; B3 checks every site of the implementation, so at most it checks more |
 | `{:testEntry}` | ignored | test generation only |
 | `{:testInline}` | ignored | test generation only |
-| `{:timeLimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
-| `{:rlimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
 | `{:builtin}` | rejected | a symbol with a solver interpretation that the lowering does not model |
 | `{:bvbuiltin}` | checked on function calls | the typed allowlist under “Bitvectors” interprets it at a matching signature |
 | `{:ignore}` | rejected | its effect on what Boogie includes is not modeled |
