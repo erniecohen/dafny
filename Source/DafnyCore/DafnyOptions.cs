@@ -561,7 +561,7 @@ namespace Microsoft.Dafny {
     public virtual TestGenerationOptions TestGenOptions =>
       testGenOptions ??= new TestGenerationOptions();
 
-    protected override bool ParseOption(string name, Bpl.CommandLineParseState ps) {
+    private bool ParseAnyOption(string name, Bpl.CommandLineParseState ps) {
       if (ParseDafnySpecificOption(name, ps)) {
         return true;
       }
@@ -571,11 +571,41 @@ namespace Microsoft.Dafny {
         return true;
       }
 
-      return ParseBoogieOption(name, ps);
+      return base.ParseOption(name, ps);
     }
 
-    private bool ParseBoogieOption(string name, Bpl.CommandLineParseState ps) {
-      return base.ParseOption(name, ps);
+    /// <summary>
+    /// The largest time limit, in seconds. The verifier converts it to an unsigned 32-bit number of milliseconds.
+    /// </summary>
+    public const uint MaxTimeLimit = uint.MaxValue / 1000;
+
+    private static readonly HashSet<string> OldTimeLimits =
+      ["timeLimit", "smokeTimeout", "vcsFinalAssertTimeout", "vcsKeepGoingTimeout"];
+
+    /// <summary>
+    /// Whether a verification limit among the old-style options was rejected. The error has been written already, and the
+    /// limit is unchanged, so nothing should be verified with these options.
+    /// </summary>
+    public bool RejectedLimit { get; private set; }
+
+    protected override bool ParseOption(string name, Bpl.CommandLineParseState ps) {
+      var isTimeLimit = OldTimeLimits.Contains(name);
+      if (!isTimeLimit && name != "rlimit") {
+        return ParseAnyOption(name, ps);
+      }
+
+      var earlierErrors = ps.EncounteredErrors;
+      ps.EncounteredErrors = false;
+      var recognized = true;
+      if (isTimeLimit && ps.i < ps.args.Length && uint.TryParse(ps.args[ps.i], out var seconds) && seconds > MaxTimeLimit) {
+        ps.ConfirmArgumentCount(1); // moves past the argument
+        ps.Error($"The argument {seconds} of option {ps.s} is too large (the maximum is {MaxTimeLimit})");
+      } else {
+        recognized = ParseAnyOption(name, ps);
+      }
+      RejectedLimit |= ps.EncounteredErrors;
+      ps.EncounteredErrors |= earlierErrors;
+      return recognized;
     }
 
     public override string Help => "Use 'dafny --help' to see help for the new Dafny CLI format.\n" +

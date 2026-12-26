@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -231,7 +232,10 @@ public class DafnyProject : IEquatable<DafnyProject> {
     var printTomlValue = PrintTomlOptionToCliValue(Uri, tomlValue, option);
     var parseResult = option.Parse(printTomlValue.ToArray());
     if (parseResult.Errors.Any()) {
-      Errors.Error(MessageSource.Project, StartingToken, $"could not parse value '{tomlValue}' for option '{option.Name}' that has type '{option.ValueType.Name}'");
+      // A value of the right type can still be rejected by the option, which then says why
+      var reason = parseResult.Errors.FirstOrDefault(e => e.SymbolResult is OptionResult && !e.Message.StartsWith("Cannot parse"))?.Message;
+      Errors.Error(MessageSource.Project, StartingToken, $"could not parse value '{tomlValue}' for option '{option.Name}' that has type '{option.ValueType.Name}'" +
+        (reason == null ? "" : $": {reason}"));
       value = null;
       return false;
     }
