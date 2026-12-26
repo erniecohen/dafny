@@ -89,6 +89,7 @@ namespace Microsoft.Dafny {
       protected override bool VisitOneStatement(Statement stmt, BoundsDiscoveryContext context) {
         if (stmt is ForallStmt forallStmt) {
           forallStmt.Bounds = DiscoverBestBounds_MultipleVars(forallStmt.BoundVars, forallStmt.Range, true);
+          RecordLegacyUncheckedTypeArguments(forallStmt.Bounds, resolver.Options);
           if (forallStmt.Body == null) {
             Reporter.Warning(MessageSource.Resolver, ErrorRegistry.NoneId, forallStmt.Origin, "this forall statement has no body");
           }
@@ -100,6 +101,7 @@ namespace Microsoft.Dafny {
               varLhss.Add(ide.Var);
             }
             assignSuchThatStmt.Bounds = DiscoverBestBounds_MultipleVars(varLhss, assignSuchThatStmt.Expr, true);
+            RecordLegacyUncheckedTypeArguments(assignSuchThatStmt.Bounds, resolver.Options);
           }
         } else if (stmt is OneBodyLoopStmt oneBodyLoopStmt) {
           oneBodyLoopStmt.ComputeBodySurrogate(Reporter);
@@ -208,6 +210,9 @@ namespace Microsoft.Dafny {
             "a lambda expression is not allowed to depend on the set of allocated references, " +
             "except inside an 'old' expression within the lambda expression");
         }
+        if (expr is TypeTestExpr typeTestExpr) {
+          typeTestExpr.LegacyUncheckedTypeArguments = resolver.Options.Get(CommonOptionBag.LegacyUncheckedTypeArguments);
+        }
         if (expr is ComprehensionExpr and not LambdaExpr) {
           var e = (ComprehensionExpr)expr;
           // apply bounds discovery to quantifiers, finite sets, and finite maps
@@ -225,6 +230,7 @@ namespace Microsoft.Dafny {
           }
           if (whereToLookForBounds != null) {
             e.Bounds = DiscoverBestBounds_MultipleVars_AllowReordering(e.BoundVars, whereToLookForBounds, polarity);
+            RecordLegacyUncheckedTypeArguments(e.Bounds, resolver.Options);
             if (!context.AllowedToDependOnAllocationState) {
               foreach (var bv in BoundedPool.MissingBounds(e.BoundVars, e.Bounds,
                          BoundedPool.PoolVirtues.IndependentOfAlloc)) {
@@ -267,6 +273,18 @@ namespace Microsoft.Dafny {
         }
 
         return base.VisitOneExpression(expr, context);
+      }
+    }
+
+    /// <summary>
+    /// Record in the given bounds whether or not --legacy-unchecked-type-arguments is in use, since BoundedPool.IsCompilable
+    /// has no access to the options.
+    /// </summary>
+    internal static void RecordLegacyUncheckedTypeArguments(List<BoundedPool> bounds, DafnyOptions options) {
+      if (options.Get(CommonOptionBag.LegacyUncheckedTypeArguments)) {
+        foreach (var bound in bounds.Where(bound => bound != null)) {
+          bound.LegacyUncheckedTypeArguments = true;
+        }
       }
     }
 

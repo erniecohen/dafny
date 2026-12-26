@@ -143,8 +143,19 @@ public abstract class BoundedPool : ICloneable<BoundedPool> {
     return others;
   }
 
+  /// <summary>
+  /// Set under --legacy-unchecked-type-arguments. See ExpressionTester.IsTypeTestCompilable.
+  /// </summary>
+  public bool LegacyUncheckedTypeArguments { get; set; }
+
+  /// <summary>
+  /// Returns whether or not it can be checked, at run time, that a value enumerated from this pool has type "boundVariableType".
+  /// This default is for pools that enumerate values of the ancestor type of "boundVariableType". A pool that obtains its values
+  /// from an expression must also consider the type of that expression, because the values need not have the type arguments of
+  /// "boundVariableType".
+  /// </summary>
   public virtual bool IsCompilable(Type boundVariableType) =>
-    ExpressionTester.IsTypeTestCompilable(boundVariableType.NormalizeToAncestorType(), boundVariableType);
+    ExpressionTester.IsTypeTestCompilable(boundVariableType.NormalizeToAncestorType(), boundVariableType, LegacyUncheckedTypeArguments);
 
   public abstract BoundedPool Clone(Cloner cloner);
 }

@@ -19,7 +19,13 @@ public class ExactBoundedPool : BoundedPool {
     PoolVirtues.Finite | PoolVirtues.Enumerable | PoolVirtues.IndependentOfAlloc | PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc;
   public override int Preference() => 15;  // the best of all bounds
 
+  public override bool IsCompilable(Type boundVariableType) =>
+    base.IsCompilable(boundVariableType) &&
+    (LegacyUncheckedTypeArguments || ExpressionTester.IsTypeTestCompilable(E.Type, boundVariableType));
+
   public override BoundedPool Clone(Cloner cloner) {
-    return new ExactBoundedPool(cloner.CloneExpr(E));
+    return new ExactBoundedPool(cloner.CloneExpr(E)) {
+      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments
+    };
   }
 }
