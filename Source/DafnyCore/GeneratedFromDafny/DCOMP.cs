@@ -835,7 +835,7 @@ namespace DCOMP {
       s = Dafny.Sequence<RAST._IModDecl>.Concat(s, Dafny.Sequence<RAST._IModDecl>.FromElements(RAST.ModDecl.create_ImplDecl(RAST.Impl.create_ImplFor(_2_rTypeParamsDecls, RAST.__default.DafnyPrint, _8_resultingType, Dafny.Sequence<RAST._IImplMember>.FromElements(RAST.ImplMember.create_FnDecl(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("For Dafny print statements"), RAST.__default.NoAttr, RAST.Visibility.create_PRIV(), RAST.Fn.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("fmt_print"), Dafny.Sequence<RAST._ITypeParamDecl>.FromElements(), Defs.__default.fmt__print__parameters, Std.Wrappers.Option<RAST._IType>.create_Some(Defs.__default.fmt__print__result), Std.Wrappers.Option<RAST._IExpr>.create_Some(((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("DafnyPrint"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("fmt_print"))).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(RAST.__default.Borrow((RAST.__default.self).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("0"))), RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_formatter")), RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("in_seq"))))))))))));
       s = Dafny.Sequence<RAST._IModDecl>.Concat(s, Dafny.Sequence<RAST._IModDecl>.FromElements(RAST.ModDecl.create_ImplDecl(RAST.Impl.create_ImplFor(_2_rTypeParamsDecls, (((RAST.__default.std).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("ops"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Deref"))).AsType(), _8_resultingType, Dafny.Sequence<RAST._IImplMember>.FromElements(RAST.ImplMember.create_TypeDeclMember(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Target"), _4_wrappedType), RAST.ImplMember.create_FnDecl(RAST.__default.NoDoc, RAST.__default.NoAttr, RAST.Visibility.create_PRIV(), RAST.Fn.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("deref"), Dafny.Sequence<RAST._ITypeParamDecl>.FromElements(), Dafny.Sequence<RAST._IFormal>.FromElements(RAST.Formal.selfBorrowed), Std.Wrappers.Option<RAST._IType>.create_Some(RAST.Type.create_Borrowed(((RAST.Path.create_Self()).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Target"))).AsType())), Std.Wrappers.Option<RAST._IExpr>.create_Some(RAST.__default.Borrow((RAST.__default.self).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("0")))))))))));
       s = Dafny.Sequence<RAST._IModDecl>.Concat(s, Dafny.Sequence<RAST._IModDecl>.FromElements(RAST.ModDecl.create_ImplDecl(RAST.Impl.create_Impl(_2_rTypeParamsDecls, _8_resultingType, Dafny.Sequence<RAST._IImplMember>.FromElements(RAST.ImplMember.create_FnDecl(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("SAFETY: The newtype is marked as transparent"), RAST.__default.NoAttr, RAST.Visibility.create_PUB(), RAST.Fn.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_from_ref"), Dafny.Sequence<RAST._ITypeParamDecl>.FromElements(), Dafny.Sequence<RAST._IFormal>.FromElements(RAST.Formal.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("o"), RAST.Type.create_Borrowed(_4_wrappedType))), Std.Wrappers.Option<RAST._IType>.create_Some(RAST.Type.create_Borrowed((RAST.Path.create_Self()).AsType())), Std.Wrappers.Option<RAST._IExpr>.create_Some(RAST.__default.Unsafe(RAST.Expr.create_Block(((((RAST.__default.std).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("mem"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("transmute"))).AsExpr()).Apply1(RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("o")))))))))))));
-      if (((c).dtor_range).HasArithmeticOperations()) {
+      if ((((c).dtor_range).HasArithmeticOperations()) && ((Defs.__default.CollectionBaseType((c).dtor_base)).is_None)) {
         s = Dafny.Sequence<RAST._IModDecl>.Concat(s, Dafny.Sequence<RAST._IModDecl>.FromElements(Defs.__default.OpsImpl(new Dafny.Rune('+'), _2_rTypeParamsDecls, _8_resultingType, _7_newtypeName), Defs.__default.OpsImpl(new Dafny.Rune('-'), _2_rTypeParamsDecls, _8_resultingType, _7_newtypeName), Defs.__default.OpsImpl(new Dafny.Rune('*'), _2_rTypeParamsDecls, _8_resultingType, _7_newtypeName), Defs.__default.OpsImpl(new Dafny.Rune('/'), _2_rTypeParamsDecls, _8_resultingType, _7_newtypeName), Defs.__default.PartialOrdImpl(_2_rTypeParamsDecls, _8_resultingType, _7_newtypeName)));
       }
       if (((c).dtor_range).is_Bool) {
@@ -3300,6 +3300,31 @@ namespace DCOMP {
       } else {
       }
     }
+    public static Dafny.ISequence<Dafny.Rune> TranslateStringEscapes(Dafny.ISequence<Dafny.Rune> literal)
+    {
+      Dafny.ISequence<Dafny.Rune> result = Dafny.Sequence<Dafny.Rune>.Empty;
+      if (!(literal).Contains(new Dafny.Rune('\\'))) {
+        result = literal;
+        return result;
+      }
+      result = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("");
+      BigInteger _0_start;
+      _0_start = BigInteger.Zero;
+      bool _1_afterBackslash;
+      _1_afterBackslash = false;
+      BigInteger _hi0 = new BigInteger((literal).Count);
+      for (BigInteger _2_i = BigInteger.Zero; _2_i < _hi0; _2_i++) {
+        Dafny.Rune _3_c;
+        _3_c = (literal).Select(_2_i);
+        if ((_1_afterBackslash) && ((_3_c) == (new Dafny.Rune('U')))) {
+          result = Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.Concat(result, (literal).Subsequence(_0_start, _2_i)), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("u"));
+          _0_start = (_2_i) + (BigInteger.One);
+        }
+        _1_afterBackslash = (!(_1_afterBackslash)) && ((_3_c) == (new Dafny.Rune('\\')));
+      }
+      result = Dafny.Sequence<Dafny.Rune>.Concat(result, (literal).Drop(_0_start));
+      return result;
+    }
     public void GenExprLiteral(DAST._IExpression e, Defs._ISelfInfo selfIdent, Defs._IEnvironment env, Defs._IOwnership expectedOwnership, out RAST._IExpr r, out Defs._IOwnership resultingOwnership, out Dafny.ISet<Dafny.ISequence<Dafny.Rune>> readIdents)
     {
       r = RAST.Expr.Default();
@@ -3420,12 +3445,19 @@ namespace DCOMP {
             Dafny.ISequence<Dafny.Rune> _10_l = _h673.dtor_StringLiteral_a0;
             bool _11_verbatim = _h673.dtor_verbatim;
             {
-              r = (((RAST.__default.dafny__runtime).MSel((this).string__of)).AsExpr()).Apply1(RAST.Expr.create_LiteralString(_10_l, false, _11_verbatim));
-              RAST._IExpr _out8;
-              Defs._IOwnership _out9;
-              (this).FromOwned(r, expectedOwnership, out _out8, out _out9);
-              r = _out8;
-              resultingOwnership = _out9;
+              Dafny.ISequence<Dafny.Rune> _12_characters;
+              _12_characters = _10_l;
+              if (!(_11_verbatim)) {
+                Dafny.ISequence<Dafny.Rune> _out8;
+                _out8 = DCOMP.COMP.TranslateStringEscapes(_10_l);
+                _12_characters = _out8;
+              }
+              r = (((RAST.__default.dafny__runtime).MSel((this).string__of)).AsExpr()).Apply1(RAST.Expr.create_LiteralString(_12_characters, false, _11_verbatim));
+              RAST._IExpr _out9;
+              Defs._IOwnership _out10;
+              (this).FromOwned(r, expectedOwnership, out _out9, out _out10);
+              r = _out9;
+              resultingOwnership = _out10;
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
               return ;
             }
@@ -3437,16 +3469,16 @@ namespace DCOMP {
         if (_source0.is_Literal) {
           DAST._ILiteral _h674 = _source0.dtor_Literal_a0;
           if (_h674.is_CharLiteralUTF16) {
-            BigInteger _12_c = _h674.dtor_CharLiteralUTF16_a0;
+            BigInteger _13_c = _h674.dtor_CharLiteralUTF16_a0;
             {
-              r = RAST.Expr.create_LiteralInt(Std.Strings.__default.OfNat(_12_c));
+              r = RAST.Expr.create_LiteralInt(Std.Strings.__default.OfNat(_13_c));
               r = RAST.Expr.create_TypeAscription(r, RAST.Type.create_U16());
               r = (((RAST.__default.dafny__runtime).MSel((this).DafnyChar)).AsExpr()).Apply1(r);
-              RAST._IExpr _out10;
-              Defs._IOwnership _out11;
-              (this).FromOwned(r, expectedOwnership, out _out10, out _out11);
-              r = _out10;
-              resultingOwnership = _out11;
+              RAST._IExpr _out11;
+              Defs._IOwnership _out12;
+              (this).FromOwned(r, expectedOwnership, out _out11, out _out12);
+              r = _out11;
+              resultingOwnership = _out12;
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
               return ;
             }
@@ -3458,20 +3490,20 @@ namespace DCOMP {
         if (_source0.is_Literal) {
           DAST._ILiteral _h675 = _source0.dtor_Literal_a0;
           if (_h675.is_CharLiteral) {
-            Dafny.Rune _13_c = _h675.dtor_CharLiteral_a0;
+            Dafny.Rune _14_c = _h675.dtor_CharLiteral_a0;
             {
-              r = RAST.Expr.create_LiteralInt(Std.Strings.__default.OfNat(new BigInteger((_13_c).Value)));
+              r = RAST.Expr.create_LiteralInt(Std.Strings.__default.OfNat(new BigInteger((_14_c).Value)));
               if (!(((this).charType).is_UTF32)) {
                 r = RAST.Expr.create_TypeAscription(r, RAST.Type.create_U16());
               } else {
                 r = (((((((RAST.__default.@global).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("std"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("primitive"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("char"))).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("from_u32"))).Apply1(r)).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("unwrap"))).Apply0();
               }
               r = (((RAST.__default.dafny__runtime).MSel((this).DafnyChar)).AsExpr()).Apply1(r);
-              RAST._IExpr _out12;
-              Defs._IOwnership _out13;
-              (this).FromOwned(r, expectedOwnership, out _out12, out _out13);
-              r = _out12;
-              resultingOwnership = _out13;
+              RAST._IExpr _out13;
+              Defs._IOwnership _out14;
+              (this).FromOwned(r, expectedOwnership, out _out13, out _out14);
+              r = _out13;
+              resultingOwnership = _out14;
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
               return ;
             }
@@ -3481,22 +3513,22 @@ namespace DCOMP {
       }
       {
         DAST._ILiteral _h676 = _source0.dtor_Literal_a0;
-        DAST._IType _14_tpe = _h676.dtor_Null_a0;
+        DAST._IType _15_tpe = _h676.dtor_Null_a0;
         {
-          RAST._IType _15_tpeGen;
-          RAST._IType _out14;
-          _out14 = (this).GenType(_14_tpe, Defs.GenTypeContext.@default());
-          _15_tpeGen = _out14;
+          RAST._IType _16_tpeGen;
+          RAST._IType _out15;
+          _out15 = (this).GenType(_15_tpe, Defs.GenTypeContext.@default());
+          _16_tpeGen = _out15;
           if (((this).pointerType).is_Raw) {
             r = ((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Ptr"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("null"))).Apply(Dafny.Sequence<RAST._IExpr>.FromElements());
           } else {
-            r = RAST.Expr.create_TypeAscription((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Object"))).AsExpr()).Apply1(RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("None"))), _15_tpeGen);
+            r = RAST.Expr.create_TypeAscription((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Object"))).AsExpr()).Apply1(RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("None"))), _16_tpeGen);
           }
-          RAST._IExpr _out15;
-          Defs._IOwnership _out16;
-          (this).FromOwned(r, expectedOwnership, out _out15, out _out16);
-          r = _out15;
-          resultingOwnership = _out16;
+          RAST._IExpr _out16;
+          Defs._IOwnership _out17;
+          (this).FromOwned(r, expectedOwnership, out _out16, out _out17);
+          r = _out16;
+          resultingOwnership = _out17;
           readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
           return ;
         }
@@ -3617,6 +3649,32 @@ namespace DCOMP {
       _14_right = _out3;
       _15___v49 = _out4;
       _16_recIdentsR = _out5;
+      if (((((((_0_op).is_SeqProperPrefix) || ((_0_op).is_SeqPrefix)) || ((_0_op).is_Subset)) || ((_0_op).is_ProperSubset)) || ((_0_op).is_Submultiset)) || ((_0_op).is_ProperSubmultiset)) {
+        Std.Wrappers._IOption<DAST._IType> _17_leftBase;
+        _17_leftBase = Defs.__default.CollectionBaseType(_1_lType);
+        Std.Wrappers._IOption<DAST._IType> _18_rightBase;
+        _18_rightBase = Defs.__default.CollectionBaseType(_2_rType);
+        if (((_17_leftBase).is_Some) && (!object.Equals((_17_leftBase).dtor_value, _1_lType))) {
+          RAST._IExpr _19_converted;
+          Defs._IOwnership _20___v50;
+          RAST._IExpr _out6;
+          Defs._IOwnership _out7;
+          (this).GenExprConvertTo(_11_left, Defs.Ownership.create_OwnershipOwned(), _1_lType, (_17_leftBase).dtor_value, env, Defs.Ownership.create_OwnershipOwned(), out _out6, out _out7);
+          _19_converted = _out6;
+          _20___v50 = _out7;
+          _11_left = _19_converted;
+        }
+        if (((_18_rightBase).is_Some) && (!object.Equals((_18_rightBase).dtor_value, _2_rType))) {
+          RAST._IExpr _21_converted;
+          Defs._IOwnership _22___v51;
+          RAST._IExpr _out8;
+          Defs._IOwnership _out9;
+          (this).GenExprConvertTo(_14_right, Defs.Ownership.create_OwnershipOwned(), _2_rType, (_18_rightBase).dtor_value, env, Defs.Ownership.create_OwnershipOwned(), out _out8, out _out9);
+          _21_converted = _out8;
+          _22___v51 = _out9;
+          _14_right = _21_converted;
+        }
+      }
       DAST._IBinOp _source0 = _0_op;
       {
         if (_source0.is_In) {
@@ -3762,38 +3820,38 @@ namespace DCOMP {
         {
           if ((Defs.__default.OpTable).Contains(_0_op)) {
             if (Defs.__default.IsBooleanOperator(_0_op)) {
-              RAST._IExpr _out6;
-              _out6 = (this).ToBool(_11_left, _1_lType, env);
-              _11_left = _out6;
-              RAST._IExpr _out7;
-              _out7 = (this).ToBool(_14_right, _2_rType, env);
-              _14_right = _out7;
+              RAST._IExpr _out10;
+              _out10 = (this).ToBool(_11_left, _1_lType, env);
+              _11_left = _out10;
+              RAST._IExpr _out11;
+              _out11 = (this).ToBool(_14_right, _2_rType, env);
+              _14_right = _out11;
             }
             r = RAST.Expr.create_BinaryOp(Dafny.Map<DAST._IBinOp, Dafny.ISequence<Dafny.Rune>>.Select(Defs.__default.OpTable,_0_op), _11_left, _14_right, _6_format);
             if (Defs.__default.IsBooleanOperator(_0_op)) {
-              RAST._IExpr _out8;
-              _out8 = (this).FromBool(r, _3_resType, env);
-              r = _out8;
+              RAST._IExpr _out12;
+              _out12 = (this).FromBool(r, _3_resType, env);
+              r = _out12;
             }
           } else {
             if (Defs.__default.IsComplexArithmetic(_0_op)) {
-              RAST._IExpr _out9;
-              _out9 = (this).ToInt(_11_left, _1_lType, env);
-              _11_left = _out9;
-              RAST._IExpr _out10;
-              _out10 = (this).ToInt(_14_right, _2_rType, env);
-              _14_right = _out10;
+              RAST._IExpr _out13;
+              _out13 = (this).ToInt(_11_left, _1_lType, env);
+              _11_left = _out13;
+              RAST._IExpr _out14;
+              _out14 = (this).ToInt(_14_right, _2_rType, env);
+              _14_right = _out14;
             }
             DAST._IBinOp _source1 = _0_op;
             {
               if (_source1.is_Eq) {
-                bool _17_referential = _source1.dtor_referential;
+                bool _23_referential = _source1.dtor_referential;
                 {
-                  if (_17_referential) {
+                  if (_23_referential) {
                     if (((this).pointerType).is_Raw) {
-                      RAST._IExpr _out11;
-                      _out11 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Raw pointer comparison not properly implemented yet"), (this).InitEmptyExpr());
-                      r = _out11;
+                      RAST._IExpr _out15;
+                      _out15 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Raw pointer comparison not properly implemented yet"), (this).InitEmptyExpr());
+                      r = _out15;
                     } else {
                       r = RAST.Expr.create_BinaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("=="), _11_left, _14_right, DAST.Format.BinaryOpFormat.create_NoFormat());
                     }
@@ -3805,11 +3863,11 @@ namespace DCOMP {
                     } else {
                       r = RAST.Expr.create_BinaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("=="), _11_left, _14_right, DAST.Format.BinaryOpFormat.create_NoFormat());
                       if (!object.Equals(_3_resType, DAST.Type.create_Primitive(DAST.Primitive.create_Bool()))) {
-                        RAST._IExpr _out12;
-                        Defs._IOwnership _out13;
-                        (this).GenExprConvertTo(r, Defs.Ownership.create_OwnershipOwned(), DAST.Type.create_Primitive(DAST.Primitive.create_Bool()), _3_resType, env, Defs.Ownership.create_OwnershipOwned(), out _out12, out _out13);
-                        r = _out12;
-                        resultingOwnership = _out13;
+                        RAST._IExpr _out16;
+                        Defs._IOwnership _out17;
+                        (this).GenExprConvertTo(r, Defs.Ownership.create_OwnershipOwned(), DAST.Type.create_Primitive(DAST.Primitive.create_Bool()), _3_resType, env, Defs.Ownership.create_OwnershipOwned(), out _out16, out _out17);
+                        r = _out16;
+                        resultingOwnership = _out17;
                       }
                     }
                   }
@@ -3870,26 +3928,36 @@ namespace DCOMP {
               }
             }
             {
-              Dafny.ISequence<Dafny.Rune> _18_op = _source1.dtor_Passthrough_a0;
+              Dafny.ISequence<Dafny.Rune> _24_op = _source1.dtor_Passthrough_a0;
               {
-                r = RAST.Expr.create_BinaryOp(_18_op, _11_left, _14_right, _6_format);
+                r = RAST.Expr.create_BinaryOp(_24_op, _11_left, _14_right, _6_format);
               }
             }
           after_match1: ;
             if (Defs.__default.IsComplexArithmetic(_0_op)) {
-              RAST._IExpr _out14;
-              _out14 = (this).FromInt(r, _3_resType, env);
-              r = _out14;
+              RAST._IExpr _out18;
+              _out18 = (this).FromInt(r, _3_resType, env);
+              r = _out18;
             }
           }
         }
       }
     after_match0: ;
-      RAST._IExpr _out15;
-      Defs._IOwnership _out16;
-      (this).FromOwned(r, expectedOwnership, out _out15, out _out16);
-      r = _out15;
-      resultingOwnership = _out16;
+      Std.Wrappers._IOption<DAST._IType> _25_collectionBase;
+      _25_collectionBase = Defs.__default.CollectionBaseType(_3_resType);
+      if (((_7_becomesLeftCallsRight) && ((_25_collectionBase).is_Some)) && (Defs.__default.IsNewtype((_3_resType).RemoveSynonyms()))) {
+        RAST._IExpr _out19;
+        Defs._IOwnership _out20;
+        (this).GenExprConvertTo(r, Defs.Ownership.create_OwnershipOwned(), (_25_collectionBase).dtor_value, _3_resType, env, expectedOwnership, out _out19, out _out20);
+        r = _out19;
+        resultingOwnership = _out20;
+      } else {
+        RAST._IExpr _out21;
+        Defs._IOwnership _out22;
+        (this).FromOwned(r, expectedOwnership, out _out21, out _out22);
+        r = _out21;
+        resultingOwnership = _out22;
+      }
       readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_13_recIdentsL, _16_recIdentsR);
       return ;
     }
@@ -4752,14 +4820,14 @@ namespace DCOMP {
           }
         }
         RAST._IExpr _4_argExpr;
-        Defs._IOwnership _5___v62;
+        Defs._IOwnership _5___v64;
         Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _6_argIdents;
         RAST._IExpr _out1;
         Defs._IOwnership _out2;
         Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out3;
         (this).GenExpr((@args).Select(_1_i), selfIdent, env, _2_argOwnership, out _out1, out _out2, out _out3);
         _4_argExpr = _out1;
-        _5___v62 = _out2;
+        _5___v64 = _out2;
         _6_argIdents = _out3;
         argExprs = Dafny.Sequence<RAST._IExpr>.Concat(argExprs, Dafny.Sequence<RAST._IExpr>.FromElements(_4_argExpr));
         readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _6_argIdents);
@@ -4980,14 +5048,14 @@ namespace DCOMP {
             BigInteger _hi1 = new BigInteger((_9_values).Count);
             for (BigInteger _11_i = BigInteger.Zero; _11_i < _hi1; _11_i++) {
               RAST._IExpr _12_recursiveGen;
-              Defs._IOwnership _13___v72;
+              Defs._IOwnership _13___v74;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _14_recIdents;
               RAST._IExpr _out16;
               Defs._IOwnership _out17;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out18;
               (this).GenExpr((_9_values).Select(_11_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out16, out _out17, out _out18);
               _12_recursiveGen = _out16;
-              _13___v72 = _out17;
+              _13___v74 = _out17;
               _14_recIdents = _out18;
               _10_exprs = Dafny.Sequence<RAST._IExpr>.Concat(_10_exprs, Dafny.Sequence<RAST._IExpr>.FromElements(_12_recursiveGen));
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _14_recIdents);
@@ -5036,14 +5104,14 @@ namespace DCOMP {
             BigInteger _hi3 = new BigInteger((_17_args).Count);
             for (BigInteger _22_i = BigInteger.Zero; _22_i < _hi3; _22_i++) {
               RAST._IExpr _23_recursiveGen;
-              Defs._IOwnership _24___v73;
+              Defs._IOwnership _24___v75;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _25_recIdents;
               RAST._IExpr _out23;
               Defs._IOwnership _out24;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out25;
               (this).GenExpr((_17_args).Select(_22_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out23, out _out24, out _out25);
               _23_recursiveGen = _out23;
-              _24___v73 = _out24;
+              _24___v75 = _out24;
               _25_recIdents = _out25;
               _21_arguments = Dafny.Sequence<RAST._IExpr>.Concat(_21_arguments, Dafny.Sequence<RAST._IExpr>.FromElements(_23_recursiveGen));
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _25_recIdents);
@@ -5081,14 +5149,14 @@ namespace DCOMP {
               BigInteger _hi4 = new BigInteger((_26_dims).Count);
               for (BigInteger _30_i = BigInteger.Zero; _30_i < _hi4; _30_i++) {
                 RAST._IExpr _31_recursiveGen;
-                Defs._IOwnership _32___v74;
+                Defs._IOwnership _32___v76;
                 Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _33_recIdents;
                 RAST._IExpr _out30;
                 Defs._IOwnership _out31;
                 Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out32;
                 (this).GenExpr((_26_dims).Select(_30_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out30, out _out31, out _out32);
                 _31_recursiveGen = _out30;
-                _32___v74 = _out31;
+                _32___v76 = _out31;
                 _33_recIdents = _out32;
                 _29_dimExprs = Dafny.Sequence<RAST._IExpr>.Concat(_29_dimExprs, Dafny.Sequence<RAST._IExpr>.FromElements(RAST.__default.IntoUsize(_31_recursiveGen)));
                 readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _33_recIdents);
@@ -5115,14 +5183,14 @@ namespace DCOMP {
           DAST._IExpression _35_underlying = _source0.dtor_value;
           {
             RAST._IExpr _36_recursiveGen;
-            Defs._IOwnership _37___v75;
+            Defs._IOwnership _37___v77;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _38_recIdents;
             RAST._IExpr _out35;
             Defs._IOwnership _out36;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out37;
             (this).GenExpr(_35_underlying, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out35, out _out36, out _out37);
             _36_recursiveGen = _out35;
-            _37___v75 = _out36;
+            _37___v77 = _out36;
             _38_recIdents = _out37;
             r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("int!"))).AsExpr()).Apply1(_36_recursiveGen);
             readIdents = _38_recIdents;
@@ -5145,14 +5213,14 @@ namespace DCOMP {
             _out40 = (this).GenType(_40_typ, Defs.GenTypeContext.@default());
             _41_tpe = _out40;
             RAST._IExpr _42_recursiveGen;
-            Defs._IOwnership _43___v76;
+            Defs._IOwnership _43___v78;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _44_recIdents;
             RAST._IExpr _out41;
             Defs._IOwnership _out42;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out43;
             (this).GenExpr(_39_underlying, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out41, out _out42, out _out43);
             _42_recursiveGen = _out41;
-            _43___v76 = _out42;
+            _43___v78 = _out42;
             _44_recIdents = _out43;
             readIdents = _44_recIdents;
             if ((_41_tpe).IsObjectOrPointer()) {
@@ -5218,14 +5286,14 @@ namespace DCOMP {
               DAST._IExpression _58_value = _let_tmp_rhs0.dtor__1;
               if (_50_isCo) {
                 RAST._IExpr _59_recursiveGen;
-                Defs._IOwnership _60___v77;
+                Defs._IOwnership _60___v79;
                 Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _61_recIdents;
                 RAST._IExpr _out50;
                 Defs._IOwnership _out51;
                 Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out52;
                 (this).GenExpr(_58_value, selfIdent, Defs.Environment.Empty(), Defs.Ownership.create_OwnershipOwned(), out _out50, out _out51, out _out52);
                 _59_recursiveGen = _out50;
-                _60___v77 = _out51;
+                _60___v79 = _out51;
                 _61_recIdents = _out52;
                 readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _61_recIdents);
                 RAST._IExpr _62_allReadCloned;
@@ -5248,14 +5316,14 @@ namespace DCOMP {
                 _55_assignments = Dafny.Sequence<RAST._IAssignIdentifier>.Concat(_55_assignments, Dafny.Sequence<RAST._IAssignIdentifier>.FromElements(RAST.AssignIdentifier.create(Defs.__default.escapeVar(_57_name), _64_wasAssigned)));
               } else {
                 RAST._IExpr _65_recursiveGen;
-                Defs._IOwnership _66___v78;
+                Defs._IOwnership _66___v80;
                 Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _67_recIdents;
                 RAST._IExpr _out53;
                 Defs._IOwnership _out54;
                 Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out55;
                 (this).GenExpr(_58_value, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out53, out _out54, out _out55);
                 _65_recursiveGen = _out53;
-                _66___v78 = _out54;
+                _66___v80 = _out54;
                 _67_recIdents = _out55;
                 _55_assignments = Dafny.Sequence<RAST._IAssignIdentifier>.Concat(_55_assignments, Dafny.Sequence<RAST._IAssignIdentifier>.FromElements(RAST.AssignIdentifier.create(Defs.__default.escapeVar(_57_name), _65_recursiveGen)));
                 readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _67_recIdents);
@@ -5295,24 +5363,24 @@ namespace DCOMP {
           DAST._IExpression _69_expr = _source0.dtor_elem;
           {
             RAST._IExpr _70_recursiveGen;
-            Defs._IOwnership _71___v82;
+            Defs._IOwnership _71___v84;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _72_recIdents;
             RAST._IExpr _out61;
             Defs._IOwnership _out62;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out63;
             (this).GenExpr(_69_expr, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out61, out _out62, out _out63);
             _70_recursiveGen = _out61;
-            _71___v82 = _out62;
+            _71___v84 = _out62;
             _72_recIdents = _out63;
             RAST._IExpr _73_lengthGen;
-            Defs._IOwnership _74___v83;
+            Defs._IOwnership _74___v85;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _75_lengthIdents;
             RAST._IExpr _out64;
             Defs._IOwnership _out65;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out66;
             (this).GenExpr(_68_length, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out64, out _out65, out _out66);
             _73_lengthGen = _out64;
-            _74___v83 = _out65;
+            _74___v85 = _out65;
             _75_lengthIdents = _out66;
             r = RAST.Expr.create_DeclareVar(RAST.DeclareType.create_CONST(), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_initializer"), Std.Wrappers.Option<RAST._IType>.create_None(), Std.Wrappers.Option<RAST._IExpr>.create_Some(_70_recursiveGen));
             RAST._IExpr _76_range;
@@ -5351,14 +5419,14 @@ namespace DCOMP {
             _82_args = Dafny.Sequence<RAST._IExpr>.FromElements();
             while ((_81_i) < (new BigInteger((_78_exprs).Count))) {
               RAST._IExpr _83_recursiveGen;
-              Defs._IOwnership _84___v84;
+              Defs._IOwnership _84___v86;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _85_recIdents;
               RAST._IExpr _out70;
               Defs._IOwnership _out71;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out72;
               (this).GenExpr((_78_exprs).Select(_81_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out70, out _out71, out _out72);
               _83_recursiveGen = _out70;
-              _84___v84 = _out71;
+              _84___v86 = _out71;
               _85_recIdents = _out72;
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _85_recIdents);
               _82_args = Dafny.Sequence<RAST._IExpr>.Concat(_82_args, Dafny.Sequence<RAST._IExpr>.FromElements(_83_recursiveGen));
@@ -5389,14 +5457,14 @@ namespace DCOMP {
             _88_i = BigInteger.Zero;
             while ((_88_i) < (new BigInteger((_86_exprs).Count))) {
               RAST._IExpr _89_recursiveGen;
-              Defs._IOwnership _90___v85;
+              Defs._IOwnership _90___v87;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _91_recIdents;
               RAST._IExpr _out75;
               Defs._IOwnership _out76;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out77;
               (this).GenExpr((_86_exprs).Select(_88_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out75, out _out76, out _out77);
               _89_recursiveGen = _out75;
-              _90___v85 = _out76;
+              _90___v87 = _out76;
               _91_recIdents = _out77;
               _87_generatedValues = Dafny.Sequence<RAST._IExpr>.Concat(_87_generatedValues, Dafny.Sequence<RAST._IExpr>.FromElements(_89_recursiveGen));
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _91_recIdents);
@@ -5424,14 +5492,14 @@ namespace DCOMP {
             _94_i = BigInteger.Zero;
             while ((_94_i) < (new BigInteger((_92_exprs).Count))) {
               RAST._IExpr _95_recursiveGen;
-              Defs._IOwnership _96___v86;
+              Defs._IOwnership _96___v88;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _97_recIdents;
               RAST._IExpr _out80;
               Defs._IOwnership _out81;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out82;
               (this).GenExpr((_92_exprs).Select(_94_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out80, out _out81, out _out82);
               _95_recursiveGen = _out80;
-              _96___v86 = _out81;
+              _96___v88 = _out81;
               _97_recIdents = _out82;
               _93_generatedValues = Dafny.Sequence<RAST._IExpr>.Concat(_93_generatedValues, Dafny.Sequence<RAST._IExpr>.FromElements(_95_recursiveGen));
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _97_recIdents);
@@ -5453,14 +5521,14 @@ namespace DCOMP {
           DAST._IExpression _98_expr = _source0.dtor_ToMultiset_a0;
           {
             RAST._IExpr _99_recursiveGen;
-            Defs._IOwnership _100___v87;
+            Defs._IOwnership _100___v89;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _101_recIdents;
             RAST._IExpr _out85;
             Defs._IOwnership _out86;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out87;
             (this).GenExpr(_98_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out85, out _out86, out _out87);
             _99_recursiveGen = _out85;
-            _100___v87 = _out86;
+            _100___v89 = _out86;
             _101_recIdents = _out87;
             r = ((_99_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_dafny_multiset"))).Apply0();
             readIdents = _101_recIdents;
@@ -5486,24 +5554,24 @@ namespace DCOMP {
             BigInteger _hi7 = new BigInteger((_102_mapElems).Count);
             for (BigInteger _106_i = BigInteger.Zero; _106_i < _hi7; _106_i++) {
               RAST._IExpr _107_recursiveGenKey;
-              Defs._IOwnership _108___v88;
+              Defs._IOwnership _108___v90;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _109_recIdentsKey;
               RAST._IExpr _out90;
               Defs._IOwnership _out91;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out92;
               (this).GenExpr(((_102_mapElems).Select(_106_i)).dtor__0, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out90, out _out91, out _out92);
               _107_recursiveGenKey = _out90;
-              _108___v88 = _out91;
+              _108___v90 = _out91;
               _109_recIdentsKey = _out92;
               RAST._IExpr _110_recursiveGenValue;
-              Defs._IOwnership _111___v89;
+              Defs._IOwnership _111___v91;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _112_recIdentsValue;
               RAST._IExpr _out93;
               Defs._IOwnership _out94;
               Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out95;
               (this).GenExpr(((_102_mapElems).Select(_106_i)).dtor__1, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out93, out _out94, out _out95);
               _110_recursiveGenValue = _out93;
-              _111___v89 = _out94;
+              _111___v91 = _out94;
               _112_recIdentsValue = _out95;
               _105_generatedValues = Dafny.Sequence<_System._ITuple2<RAST._IExpr, RAST._IExpr>>.Concat(_105_generatedValues, Dafny.Sequence<_System._ITuple2<RAST._IExpr, RAST._IExpr>>.FromElements(_System.Tuple2<RAST._IExpr, RAST._IExpr>.create(_107_recursiveGenKey, _110_recursiveGenValue)));
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _109_recIdentsKey), _112_recIdentsValue);
@@ -5549,14 +5617,14 @@ namespace DCOMP {
           DAST._IType _123_exprType = _source0.dtor_exprType;
           {
             RAST._IExpr _124_exprR;
-            Defs._IOwnership _125___v90;
+            Defs._IOwnership _125___v92;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _126_exprIdents;
             RAST._IExpr _out100;
             Defs._IOwnership _out101;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out102;
             (this).GenExpr(_119_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out100, out _out101, out _out102);
             _124_exprR = _out100;
-            _125___v90 = _out101;
+            _125___v92 = _out101;
             _126_exprIdents = _out102;
             RAST._IExpr _127_indexR;
             Defs._IOwnership _128_indexOwnership;
@@ -5599,14 +5667,14 @@ namespace DCOMP {
           DAST._IType _137_exprType = _source0.dtor_exprType;
           {
             RAST._IExpr _138_exprR;
-            Defs._IOwnership _139___v91;
+            Defs._IOwnership _139___v93;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _140_exprIdents;
             RAST._IExpr _out111;
             Defs._IOwnership _out112;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out113;
             (this).GenExpr(_133_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out111, out _out112, out _out113);
             _138_exprR = _out111;
-            _139___v91 = _out112;
+            _139___v93 = _out112;
             _140_exprIdents = _out113;
             RAST._IExpr _141_indexR;
             Defs._IOwnership _142_indexOwnership;
@@ -5641,37 +5709,87 @@ namespace DCOMP {
         }
       }
       {
+        if (_source0.is_MultisetUpdate) {
+          DAST._IExpression _147_expr = _source0.dtor_expr;
+          DAST._IExpression _148_index = _source0.dtor_indexExpr;
+          DAST._IExpression _149_value = _source0.dtor_value;
+          DAST._IType _150_collectionType = _source0.dtor_collectionType;
+          DAST._IType _151_exprType = _source0.dtor_exprType;
+          {
+            RAST._IExpr _152_exprR;
+            Defs._IOwnership _153___v94;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _154_exprIdents;
+            RAST._IExpr _out122;
+            Defs._IOwnership _out123;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out124;
+            (this).GenExpr(_147_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out122, out _out123, out _out124);
+            _152_exprR = _out122;
+            _153___v94 = _out123;
+            _154_exprIdents = _out124;
+            RAST._IExpr _155_indexR;
+            Defs._IOwnership _156___v95;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _157_indexIdents;
+            RAST._IExpr _out125;
+            Defs._IOwnership _out126;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out127;
+            (this).GenExpr(_148_index, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out125, out _out126, out _out127);
+            _155_indexR = _out125;
+            _156___v95 = _out126;
+            _157_indexIdents = _out127;
+            RAST._IExpr _158_valueR;
+            Defs._IOwnership _159___v96;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _160_valueIdents;
+            RAST._IExpr _out128;
+            Defs._IOwnership _out129;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out130;
+            (this).GenExpr(_149_value, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out128, out _out129, out _out130);
+            _158_valueR = _out128;
+            _159___v96 = _out129;
+            _160_valueIdents = _out130;
+            r = ((_152_exprR).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("update_count"))).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(_155_indexR, _158_valueR));
+            RAST._IExpr _out131;
+            Defs._IOwnership _out132;
+            (this).GenExprConvertTo(r, Defs.Ownership.create_OwnershipOwned(), _150_collectionType, _151_exprType, env, expectedOwnership, out _out131, out _out132);
+            r = _out131;
+            resultingOwnership = _out132;
+            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_154_exprIdents, _157_indexIdents), _160_valueIdents);
+            return ;
+          }
+          goto after_match0;
+        }
+      }
+      {
         if (_source0.is_This) {
           {
             Defs._ISelfInfo _source1 = selfIdent;
             {
               if (_source1.is_ThisTyped) {
-                Dafny.ISequence<Dafny.Rune> _147_id = _source1.dtor_rSelfName;
-                DAST._IType _148_dafnyType = _source1.dtor_dafnyType;
+                Dafny.ISequence<Dafny.Rune> _161_id = _source1.dtor_rSelfName;
+                DAST._IType _162_dafnyType = _source1.dtor_dafnyType;
                 {
-                  RAST._IExpr _out122;
-                  Defs._IOwnership _out123;
-                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out124;
-                  (this).GenIdent(_147_id, selfIdent, env, expectedOwnership, out _out122, out _out123, out _out124);
-                  r = _out122;
-                  resultingOwnership = _out123;
-                  readIdents = _out124;
+                  RAST._IExpr _out133;
+                  Defs._IOwnership _out134;
+                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out135;
+                  (this).GenIdent(_161_id, selfIdent, env, expectedOwnership, out _out133, out _out134, out _out135);
+                  r = _out133;
+                  resultingOwnership = _out134;
+                  readIdents = _out135;
                   return ;
                 }
                 goto after_match1;
               }
             }
             {
-              Defs._ISelfInfo _149_None = _source1;
+              Defs._ISelfInfo _163_None = _source1;
               {
-                RAST._IExpr _out125;
-                _out125 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("this outside of a method"), (this).InitEmptyExpr());
-                r = _out125;
-                RAST._IExpr _out126;
-                Defs._IOwnership _out127;
-                (this).FromOwned(r, expectedOwnership, out _out126, out _out127);
-                r = _out126;
-                resultingOwnership = _out127;
+                RAST._IExpr _out136;
+                _out136 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("this outside of a method"), (this).InitEmptyExpr());
+                r = _out136;
+                RAST._IExpr _out137;
+                Defs._IOwnership _out138;
+                (this).FromOwned(r, expectedOwnership, out _out137, out _out138);
+                r = _out137;
+                resultingOwnership = _out138;
                 readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
               }
             }
@@ -5683,47 +5801,47 @@ namespace DCOMP {
       }
       {
         if (_source0.is_Ite) {
-          DAST._IExpression _150_cond = _source0.dtor_cond;
-          DAST._IExpression _151_t = _source0.dtor_thn;
-          DAST._IExpression _152_f = _source0.dtor_els;
+          DAST._IExpression _164_cond = _source0.dtor_cond;
+          DAST._IExpression _165_t = _source0.dtor_thn;
+          DAST._IExpression _166_f = _source0.dtor_els;
           {
-            RAST._IExpr _153_cond;
-            Defs._IOwnership _154___v92;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _155_recIdentsCond;
-            RAST._IExpr _out128;
-            Defs._IOwnership _out129;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out130;
-            (this).GenExpr(_150_cond, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out128, out _out129, out _out130);
-            _153_cond = _out128;
-            _154___v92 = _out129;
-            _155_recIdentsCond = _out130;
-            RAST._IExpr _156_fExpr;
-            Defs._IOwnership _157_fOwned;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _158_recIdentsF;
-            RAST._IExpr _out131;
-            Defs._IOwnership _out132;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out133;
-            (this).GenExpr(_152_f, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out131, out _out132, out _out133);
-            _156_fExpr = _out131;
-            _157_fOwned = _out132;
-            _158_recIdentsF = _out133;
-            RAST._IExpr _159_tExpr;
-            Defs._IOwnership _160___v93;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _161_recIdentsT;
-            RAST._IExpr _out134;
-            Defs._IOwnership _out135;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out136;
-            (this).GenExpr(_151_t, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out134, out _out135, out _out136);
-            _159_tExpr = _out134;
-            _160___v93 = _out135;
-            _161_recIdentsT = _out136;
-            r = RAST.Expr.create_IfExpr(_153_cond, _159_tExpr, _156_fExpr);
-            RAST._IExpr _out137;
-            Defs._IOwnership _out138;
-            (this).FromOwnership(r, Defs.Ownership.create_OwnershipOwned(), expectedOwnership, out _out137, out _out138);
-            r = _out137;
-            resultingOwnership = _out138;
-            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_155_recIdentsCond, _161_recIdentsT), _158_recIdentsF);
+            RAST._IExpr _167_cond;
+            Defs._IOwnership _168___v97;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _169_recIdentsCond;
+            RAST._IExpr _out139;
+            Defs._IOwnership _out140;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out141;
+            (this).GenExpr(_164_cond, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out139, out _out140, out _out141);
+            _167_cond = _out139;
+            _168___v97 = _out140;
+            _169_recIdentsCond = _out141;
+            RAST._IExpr _170_fExpr;
+            Defs._IOwnership _171_fOwned;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _172_recIdentsF;
+            RAST._IExpr _out142;
+            Defs._IOwnership _out143;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out144;
+            (this).GenExpr(_166_f, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out142, out _out143, out _out144);
+            _170_fExpr = _out142;
+            _171_fOwned = _out143;
+            _172_recIdentsF = _out144;
+            RAST._IExpr _173_tExpr;
+            Defs._IOwnership _174___v98;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _175_recIdentsT;
+            RAST._IExpr _out145;
+            Defs._IOwnership _out146;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out147;
+            (this).GenExpr(_165_t, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out145, out _out146, out _out147);
+            _173_tExpr = _out145;
+            _174___v98 = _out146;
+            _175_recIdentsT = _out147;
+            r = RAST.Expr.create_IfExpr(_167_cond, _173_tExpr, _170_fExpr);
+            RAST._IExpr _out148;
+            Defs._IOwnership _out149;
+            (this).FromOwnership(r, Defs.Ownership.create_OwnershipOwned(), expectedOwnership, out _out148, out _out149);
+            r = _out148;
+            resultingOwnership = _out149;
+            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_169_recIdentsCond, _175_recIdentsT), _172_recIdentsF);
             return ;
           }
           goto after_match0;
@@ -5733,26 +5851,26 @@ namespace DCOMP {
         if (_source0.is_UnOp) {
           DAST._IUnaryOp unOp0 = _source0.dtor_unOp;
           if (unOp0.is_Not) {
-            DAST._IExpression _162_e = _source0.dtor_expr;
-            DAST.Format._IUnaryOpFormat _163_format = _source0.dtor_format1;
+            DAST._IExpression _176_e = _source0.dtor_expr;
+            DAST.Format._IUnaryOpFormat _177_format = _source0.dtor_format1;
             {
-              RAST._IExpr _164_recursiveGen;
-              Defs._IOwnership _165___v94;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _166_recIdents;
-              RAST._IExpr _out139;
-              Defs._IOwnership _out140;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out141;
-              (this).GenExpr(_162_e, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out139, out _out140, out _out141);
-              _164_recursiveGen = _out139;
-              _165___v94 = _out140;
-              _166_recIdents = _out141;
-              r = RAST.Expr.create_UnaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("!"), _164_recursiveGen, _163_format);
-              RAST._IExpr _out142;
-              Defs._IOwnership _out143;
-              (this).FromOwned(r, expectedOwnership, out _out142, out _out143);
-              r = _out142;
-              resultingOwnership = _out143;
-              readIdents = _166_recIdents;
+              RAST._IExpr _178_recursiveGen;
+              Defs._IOwnership _179___v99;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _180_recIdents;
+              RAST._IExpr _out150;
+              Defs._IOwnership _out151;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out152;
+              (this).GenExpr(_176_e, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out150, out _out151, out _out152);
+              _178_recursiveGen = _out150;
+              _179___v99 = _out151;
+              _180_recIdents = _out152;
+              r = RAST.Expr.create_UnaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("!"), _178_recursiveGen, _177_format);
+              RAST._IExpr _out153;
+              Defs._IOwnership _out154;
+              (this).FromOwned(r, expectedOwnership, out _out153, out _out154);
+              r = _out153;
+              resultingOwnership = _out154;
+              readIdents = _180_recIdents;
               return ;
             }
             goto after_match0;
@@ -5763,26 +5881,26 @@ namespace DCOMP {
         if (_source0.is_UnOp) {
           DAST._IUnaryOp unOp1 = _source0.dtor_unOp;
           if (unOp1.is_BitwiseNot) {
-            DAST._IExpression _167_e = _source0.dtor_expr;
-            DAST.Format._IUnaryOpFormat _168_format = _source0.dtor_format1;
+            DAST._IExpression _181_e = _source0.dtor_expr;
+            DAST.Format._IUnaryOpFormat _182_format = _source0.dtor_format1;
             {
-              RAST._IExpr _169_recursiveGen;
-              Defs._IOwnership _170___v95;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _171_recIdents;
-              RAST._IExpr _out144;
-              Defs._IOwnership _out145;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out146;
-              (this).GenExpr(_167_e, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out144, out _out145, out _out146);
-              _169_recursiveGen = _out144;
-              _170___v95 = _out145;
-              _171_recIdents = _out146;
-              r = RAST.Expr.create_UnaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("!"), _169_recursiveGen, _168_format);
-              RAST._IExpr _out147;
-              Defs._IOwnership _out148;
-              (this).FromOwned(r, expectedOwnership, out _out147, out _out148);
-              r = _out147;
-              resultingOwnership = _out148;
-              readIdents = _171_recIdents;
+              RAST._IExpr _183_recursiveGen;
+              Defs._IOwnership _184___v100;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _185_recIdents;
+              RAST._IExpr _out155;
+              Defs._IOwnership _out156;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out157;
+              (this).GenExpr(_181_e, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out155, out _out156, out _out157);
+              _183_recursiveGen = _out155;
+              _184___v100 = _out156;
+              _185_recIdents = _out157;
+              r = RAST.Expr.create_UnaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("!"), _183_recursiveGen, _182_format);
+              RAST._IExpr _out158;
+              Defs._IOwnership _out159;
+              (this).FromOwned(r, expectedOwnership, out _out158, out _out159);
+              r = _out158;
+              resultingOwnership = _out159;
+              readIdents = _185_recIdents;
               return ;
             }
             goto after_match0;
@@ -5793,26 +5911,26 @@ namespace DCOMP {
         if (_source0.is_UnOp) {
           DAST._IUnaryOp unOp2 = _source0.dtor_unOp;
           if (unOp2.is_Cardinality) {
-            DAST._IExpression _172_e = _source0.dtor_expr;
-            DAST.Format._IUnaryOpFormat _173_format = _source0.dtor_format1;
+            DAST._IExpression _186_e = _source0.dtor_expr;
+            DAST.Format._IUnaryOpFormat _187_format = _source0.dtor_format1;
             {
-              RAST._IExpr _174_recursiveGen;
-              Defs._IOwnership _175_recOwned;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _176_recIdents;
-              RAST._IExpr _out149;
-              Defs._IOwnership _out150;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out151;
-              (this).GenExpr(_172_e, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out149, out _out150, out _out151);
-              _174_recursiveGen = _out149;
-              _175_recOwned = _out150;
-              _176_recIdents = _out151;
-              r = ((_174_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("cardinality"))).Apply0();
-              RAST._IExpr _out152;
-              Defs._IOwnership _out153;
-              (this).FromOwned(r, expectedOwnership, out _out152, out _out153);
-              r = _out152;
-              resultingOwnership = _out153;
-              readIdents = _176_recIdents;
+              RAST._IExpr _188_recursiveGen;
+              Defs._IOwnership _189_recOwned;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _190_recIdents;
+              RAST._IExpr _out160;
+              Defs._IOwnership _out161;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out162;
+              (this).GenExpr(_186_e, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out160, out _out161, out _out162);
+              _188_recursiveGen = _out160;
+              _189_recOwned = _out161;
+              _190_recIdents = _out162;
+              r = ((_188_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("cardinality"))).Apply0();
+              RAST._IExpr _out163;
+              Defs._IOwnership _out164;
+              (this).FromOwned(r, expectedOwnership, out _out163, out _out164);
+              r = _out163;
+              resultingOwnership = _out164;
+              readIdents = _190_recIdents;
               return ;
             }
             goto after_match0;
@@ -5821,63 +5939,63 @@ namespace DCOMP {
       }
       {
         if (_source0.is_BinOp) {
-          RAST._IExpr _out154;
-          Defs._IOwnership _out155;
-          Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out156;
-          (this).GenExprBinary(e, selfIdent, env, expectedOwnership, out _out154, out _out155, out _out156);
-          r = _out154;
-          resultingOwnership = _out155;
-          readIdents = _out156;
+          RAST._IExpr _out165;
+          Defs._IOwnership _out166;
+          Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out167;
+          (this).GenExprBinary(e, selfIdent, env, expectedOwnership, out _out165, out _out166, out _out167);
+          r = _out165;
+          resultingOwnership = _out166;
+          readIdents = _out167;
           goto after_match0;
         }
       }
       {
         if (_source0.is_ArrayLen) {
-          DAST._IExpression _177_expr = _source0.dtor_expr;
-          DAST._IType _178_exprType = _source0.dtor_exprType;
-          BigInteger _179_dim = _source0.dtor_dim;
-          bool _180_native = _source0.dtor_native;
+          DAST._IExpression _191_expr = _source0.dtor_expr;
+          DAST._IType _192_exprType = _source0.dtor_exprType;
+          BigInteger _193_dim = _source0.dtor_dim;
+          bool _194_native = _source0.dtor_native;
           {
-            RAST._IExpr _181_recursiveGen;
-            Defs._IOwnership _182___v100;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _183_recIdents;
-            RAST._IExpr _out157;
-            Defs._IOwnership _out158;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out159;
-            (this).GenExpr(_177_expr, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out157, out _out158, out _out159);
-            _181_recursiveGen = _out157;
-            _182___v100 = _out158;
-            _183_recIdents = _out159;
-            RAST._IType _184_arrayType;
-            RAST._IType _out160;
-            _out160 = (this).GenType(_178_exprType, Defs.GenTypeContext.@default());
-            _184_arrayType = _out160;
-            if (!((_184_arrayType).IsObjectOrPointer())) {
-              RAST._IExpr _out161;
-              _out161 = (this).Error(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Array length of something not an array but "), (_184_arrayType)._ToString(Defs.__default.IND)), (this).InitEmptyExpr());
-              r = _out161;
+            RAST._IExpr _195_recursiveGen;
+            Defs._IOwnership _196___v105;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _197_recIdents;
+            RAST._IExpr _out168;
+            Defs._IOwnership _out169;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out170;
+            (this).GenExpr(_191_expr, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out168, out _out169, out _out170);
+            _195_recursiveGen = _out168;
+            _196___v105 = _out169;
+            _197_recIdents = _out170;
+            RAST._IType _198_arrayType;
+            RAST._IType _out171;
+            _out171 = (this).GenType(_192_exprType, Defs.GenTypeContext.@default());
+            _198_arrayType = _out171;
+            if (!((_198_arrayType).IsObjectOrPointer())) {
+              RAST._IExpr _out172;
+              _out172 = (this).Error(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Array length of something not an array but "), (_198_arrayType)._ToString(Defs.__default.IND)), (this).InitEmptyExpr());
+              r = _out172;
             } else {
-              RAST._IType _185_underlying;
-              _185_underlying = (_184_arrayType).ObjectOrPointerUnderlying();
-              if (((_179_dim).Sign == 0) && ((_185_underlying).is_Array)) {
-                r = ((((this).read__macro).Apply1(_181_recursiveGen)).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("len"))).Apply0();
+              RAST._IType _199_underlying;
+              _199_underlying = (_198_arrayType).ObjectOrPointerUnderlying();
+              if (((_193_dim).Sign == 0) && ((_199_underlying).is_Array)) {
+                r = ((((this).read__macro).Apply1(_195_recursiveGen)).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("len"))).Apply0();
               } else {
-                if ((_179_dim).Sign == 0) {
-                  r = (((((this).read__macro).Apply1(_181_recursiveGen)).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("data"))).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("len"))).Apply0();
+                if ((_193_dim).Sign == 0) {
+                  r = (((((this).read__macro).Apply1(_195_recursiveGen)).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("data"))).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("len"))).Apply0();
                 } else {
-                  r = ((((this).read__macro).Apply1(_181_recursiveGen)).Sel(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("length"), Std.Strings.__default.OfNat(_179_dim)), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_usize")))).Apply0();
+                  r = ((((this).read__macro).Apply1(_195_recursiveGen)).Sel(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("length"), Std.Strings.__default.OfNat(_193_dim)), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_usize")))).Apply0();
                 }
               }
-              if (!(_180_native)) {
+              if (!(_194_native)) {
                 r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("int!"))).AsExpr()).Apply1(r);
               }
             }
-            RAST._IExpr _out162;
-            Defs._IOwnership _out163;
-            (this).FromOwned(r, expectedOwnership, out _out162, out _out163);
-            r = _out162;
-            resultingOwnership = _out163;
-            readIdents = _183_recIdents;
+            RAST._IExpr _out173;
+            Defs._IOwnership _out174;
+            (this).FromOwned(r, expectedOwnership, out _out173, out _out174);
+            r = _out173;
+            resultingOwnership = _out174;
+            readIdents = _197_recIdents;
             return ;
           }
           goto after_match0;
@@ -5885,25 +6003,25 @@ namespace DCOMP {
       }
       {
         if (_source0.is_MapKeys) {
-          DAST._IExpression _186_expr = _source0.dtor_expr;
+          DAST._IExpression _200_expr = _source0.dtor_expr;
           {
-            RAST._IExpr _187_recursiveGen;
-            Defs._IOwnership _188___v101;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _189_recIdents;
-            RAST._IExpr _out164;
-            Defs._IOwnership _out165;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out166;
-            (this).GenExpr(_186_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out164, out _out165, out _out166);
-            _187_recursiveGen = _out164;
-            _188___v101 = _out165;
-            _189_recIdents = _out166;
-            readIdents = _189_recIdents;
-            r = ((_187_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("keys"))).Apply0();
-            RAST._IExpr _out167;
-            Defs._IOwnership _out168;
-            (this).FromOwned(r, expectedOwnership, out _out167, out _out168);
-            r = _out167;
-            resultingOwnership = _out168;
+            RAST._IExpr _201_recursiveGen;
+            Defs._IOwnership _202___v106;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _203_recIdents;
+            RAST._IExpr _out175;
+            Defs._IOwnership _out176;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out177;
+            (this).GenExpr(_200_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out175, out _out176, out _out177);
+            _201_recursiveGen = _out175;
+            _202___v106 = _out176;
+            _203_recIdents = _out177;
+            readIdents = _203_recIdents;
+            r = ((_201_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("keys"))).Apply0();
+            RAST._IExpr _out178;
+            Defs._IOwnership _out179;
+            (this).FromOwned(r, expectedOwnership, out _out178, out _out179);
+            r = _out178;
+            resultingOwnership = _out179;
             return ;
           }
           goto after_match0;
@@ -5911,25 +6029,25 @@ namespace DCOMP {
       }
       {
         if (_source0.is_MapValues) {
-          DAST._IExpression _190_expr = _source0.dtor_expr;
+          DAST._IExpression _204_expr = _source0.dtor_expr;
           {
-            RAST._IExpr _191_recursiveGen;
-            Defs._IOwnership _192___v102;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _193_recIdents;
-            RAST._IExpr _out169;
-            Defs._IOwnership _out170;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out171;
-            (this).GenExpr(_190_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out169, out _out170, out _out171);
-            _191_recursiveGen = _out169;
-            _192___v102 = _out170;
-            _193_recIdents = _out171;
-            readIdents = _193_recIdents;
-            r = ((_191_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("values"))).Apply0();
-            RAST._IExpr _out172;
-            Defs._IOwnership _out173;
-            (this).FromOwned(r, expectedOwnership, out _out172, out _out173);
-            r = _out172;
-            resultingOwnership = _out173;
+            RAST._IExpr _205_recursiveGen;
+            Defs._IOwnership _206___v107;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _207_recIdents;
+            RAST._IExpr _out180;
+            Defs._IOwnership _out181;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out182;
+            (this).GenExpr(_204_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out180, out _out181, out _out182);
+            _205_recursiveGen = _out180;
+            _206___v107 = _out181;
+            _207_recIdents = _out182;
+            readIdents = _207_recIdents;
+            r = ((_205_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("values"))).Apply0();
+            RAST._IExpr _out183;
+            Defs._IOwnership _out184;
+            (this).FromOwned(r, expectedOwnership, out _out183, out _out184);
+            r = _out183;
+            resultingOwnership = _out184;
             return ;
           }
           goto after_match0;
@@ -5937,25 +6055,25 @@ namespace DCOMP {
       }
       {
         if (_source0.is_MapItems) {
-          DAST._IExpression _194_expr = _source0.dtor_expr;
+          DAST._IExpression _208_expr = _source0.dtor_expr;
           {
-            RAST._IExpr _195_recursiveGen;
-            Defs._IOwnership _196___v103;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _197_recIdents;
-            RAST._IExpr _out174;
-            Defs._IOwnership _out175;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out176;
-            (this).GenExpr(_194_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out174, out _out175, out _out176);
-            _195_recursiveGen = _out174;
-            _196___v103 = _out175;
-            _197_recIdents = _out176;
-            readIdents = _197_recIdents;
-            r = ((_195_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("items"))).Apply0();
-            RAST._IExpr _out177;
-            Defs._IOwnership _out178;
-            (this).FromOwned(r, expectedOwnership, out _out177, out _out178);
-            r = _out177;
-            resultingOwnership = _out178;
+            RAST._IExpr _209_recursiveGen;
+            Defs._IOwnership _210___v108;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _211_recIdents;
+            RAST._IExpr _out185;
+            Defs._IOwnership _out186;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out187;
+            (this).GenExpr(_208_expr, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out185, out _out186, out _out187);
+            _209_recursiveGen = _out185;
+            _210___v108 = _out186;
+            _211_recIdents = _out187;
+            readIdents = _211_recIdents;
+            r = ((_209_recursiveGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("items"))).Apply0();
+            RAST._IExpr _out188;
+            Defs._IOwnership _out189;
+            (this).FromOwned(r, expectedOwnership, out _out188, out _out189);
+            r = _out188;
+            resultingOwnership = _out189;
             return ;
           }
           goto after_match0;
@@ -5963,96 +6081,96 @@ namespace DCOMP {
       }
       {
         if (_source0.is_SelectFn) {
-          DAST._IExpression _198_on = _source0.dtor_expr;
-          Dafny.ISequence<Dafny.Rune> _199_field = _source0.dtor_field;
-          bool _200_isDatatype = _source0.dtor_onDatatype;
-          bool _201_isStatic = _source0.dtor_isStatic;
-          bool _202_isConstant = _source0.dtor_isConstant;
-          Dafny.ISequence<DAST._IType> _203_arguments = _source0.dtor_arguments;
+          DAST._IExpression _212_on = _source0.dtor_expr;
+          Dafny.ISequence<Dafny.Rune> _213_field = _source0.dtor_field;
+          bool _214_isDatatype = _source0.dtor_onDatatype;
+          bool _215_isStatic = _source0.dtor_isStatic;
+          bool _216_isConstant = _source0.dtor_isConstant;
+          Dafny.ISequence<DAST._IType> _217_arguments = _source0.dtor_arguments;
           {
-            RAST._IExpr _204_onExpr;
-            Defs._IOwnership _205_onOwned;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _206_recIdents;
-            RAST._IExpr _out179;
-            Defs._IOwnership _out180;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out181;
-            (this).GenExpr(_198_on, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out179, out _out180, out _out181);
-            _204_onExpr = _out179;
-            _205_onOwned = _out180;
-            _206_recIdents = _out181;
-            Defs._IEnvironment _207_lEnv;
-            _207_lEnv = env;
-            Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>> _208_args;
-            _208_args = Dafny.Sequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>>.FromElements();
-            Dafny.ISequence<RAST._IFormal> _209_parameters;
-            _209_parameters = Dafny.Sequence<RAST._IFormal>.FromElements();
-            BigInteger _hi9 = new BigInteger((_203_arguments).Count);
-            for (BigInteger _210_i = BigInteger.Zero; _210_i < _hi9; _210_i++) {
-              RAST._IType _211_ty;
-              RAST._IType _out182;
-              _out182 = (this).GenType((_203_arguments).Select(_210_i), Defs.GenTypeContext.@default());
-              _211_ty = _out182;
-              RAST._IType _212_bTy;
-              _212_bTy = RAST.Type.create_Borrowed(_211_ty);
-              Dafny.ISequence<Dafny.Rune> _213_name;
-              _213_name = Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("x"), Std.Strings.__default.OfInt(_210_i));
-              _207_lEnv = (_207_lEnv).AddAssigned(_213_name, _212_bTy);
-              _209_parameters = Dafny.Sequence<RAST._IFormal>.Concat(_209_parameters, Dafny.Sequence<RAST._IFormal>.FromElements(RAST.Formal.create(_213_name, _212_bTy)));
-              _208_args = Dafny.Sequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>>.Concat(_208_args, Dafny.Sequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>>.FromElements(_System.Tuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>.create(_213_name, _211_ty)));
+            RAST._IExpr _218_onExpr;
+            Defs._IOwnership _219_onOwned;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _220_recIdents;
+            RAST._IExpr _out190;
+            Defs._IOwnership _out191;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out192;
+            (this).GenExpr(_212_on, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out190, out _out191, out _out192);
+            _218_onExpr = _out190;
+            _219_onOwned = _out191;
+            _220_recIdents = _out192;
+            Defs._IEnvironment _221_lEnv;
+            _221_lEnv = env;
+            Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>> _222_args;
+            _222_args = Dafny.Sequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>>.FromElements();
+            Dafny.ISequence<RAST._IFormal> _223_parameters;
+            _223_parameters = Dafny.Sequence<RAST._IFormal>.FromElements();
+            BigInteger _hi9 = new BigInteger((_217_arguments).Count);
+            for (BigInteger _224_i = BigInteger.Zero; _224_i < _hi9; _224_i++) {
+              RAST._IType _225_ty;
+              RAST._IType _out193;
+              _out193 = (this).GenType((_217_arguments).Select(_224_i), Defs.GenTypeContext.@default());
+              _225_ty = _out193;
+              RAST._IType _226_bTy;
+              _226_bTy = RAST.Type.create_Borrowed(_225_ty);
+              Dafny.ISequence<Dafny.Rune> _227_name;
+              _227_name = Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("x"), Std.Strings.__default.OfInt(_224_i));
+              _221_lEnv = (_221_lEnv).AddAssigned(_227_name, _226_bTy);
+              _223_parameters = Dafny.Sequence<RAST._IFormal>.Concat(_223_parameters, Dafny.Sequence<RAST._IFormal>.FromElements(RAST.Formal.create(_227_name, _226_bTy)));
+              _222_args = Dafny.Sequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>>.Concat(_222_args, Dafny.Sequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>>.FromElements(_System.Tuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType>.create(_227_name, _225_ty)));
             }
-            RAST._IExpr _214_body = RAST.Expr.Default();
-            if (_201_isStatic) {
-              _214_body = (_204_onExpr).FSel(Defs.__default.escapeVar(_199_field));
+            RAST._IExpr _228_body = RAST.Expr.Default();
+            if (_215_isStatic) {
+              _228_body = (_218_onExpr).FSel(Defs.__default.escapeVar(_213_field));
             } else {
-              _214_body = RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("callTarget"));
-              if (!(_200_isDatatype)) {
-                _214_body = ((this).read__macro).Apply1(_214_body);
+              _228_body = RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("callTarget"));
+              if (!(_214_isDatatype)) {
+                _228_body = ((this).read__macro).Apply1(_228_body);
               }
-              _214_body = (_214_body).Sel(Defs.__default.escapeVar(_199_field));
+              _228_body = (_228_body).Sel(Defs.__default.escapeVar(_213_field));
             }
-            if (_202_isConstant) {
-              _214_body = (_214_body).Apply0();
+            if (_216_isConstant) {
+              _228_body = (_228_body).Apply0();
             }
-            Dafny.ISequence<RAST._IExpr> _215_onExprArgs;
-            _215_onExprArgs = Dafny.Sequence<RAST._IExpr>.FromElements();
-            BigInteger _hi10 = new BigInteger((_208_args).Count);
-            for (BigInteger _216_i = BigInteger.Zero; _216_i < _hi10; _216_i++) {
-              _System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType> _let_tmp_rhs1 = (_208_args).Select(_216_i);
-              Dafny.ISequence<Dafny.Rune> _217_name = _let_tmp_rhs1.dtor__0;
-              RAST._IType _218_ty = _let_tmp_rhs1.dtor__1;
-              RAST._IExpr _219_rIdent;
-              Defs._IOwnership _220___v104;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _221___v105;
-              RAST._IExpr _out183;
-              Defs._IOwnership _out184;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out185;
-              (this).GenIdent(_217_name, selfIdent, _207_lEnv, (((!(_202_isConstant)) && ((_218_ty).CanReadWithoutClone())) ? (Defs.Ownership.create_OwnershipOwned()) : (Defs.Ownership.create_OwnershipBorrowed())), out _out183, out _out184, out _out185);
-              _219_rIdent = _out183;
-              _220___v104 = _out184;
-              _221___v105 = _out185;
-              _215_onExprArgs = Dafny.Sequence<RAST._IExpr>.Concat(_215_onExprArgs, Dafny.Sequence<RAST._IExpr>.FromElements(_219_rIdent));
+            Dafny.ISequence<RAST._IExpr> _229_onExprArgs;
+            _229_onExprArgs = Dafny.Sequence<RAST._IExpr>.FromElements();
+            BigInteger _hi10 = new BigInteger((_222_args).Count);
+            for (BigInteger _230_i = BigInteger.Zero; _230_i < _hi10; _230_i++) {
+              _System._ITuple2<Dafny.ISequence<Dafny.Rune>, RAST._IType> _let_tmp_rhs1 = (_222_args).Select(_230_i);
+              Dafny.ISequence<Dafny.Rune> _231_name = _let_tmp_rhs1.dtor__0;
+              RAST._IType _232_ty = _let_tmp_rhs1.dtor__1;
+              RAST._IExpr _233_rIdent;
+              Defs._IOwnership _234___v109;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _235___v110;
+              RAST._IExpr _out194;
+              Defs._IOwnership _out195;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out196;
+              (this).GenIdent(_231_name, selfIdent, _221_lEnv, (((!(_216_isConstant)) && ((_232_ty).CanReadWithoutClone())) ? (Defs.Ownership.create_OwnershipOwned()) : (Defs.Ownership.create_OwnershipBorrowed())), out _out194, out _out195, out _out196);
+              _233_rIdent = _out194;
+              _234___v109 = _out195;
+              _235___v110 = _out196;
+              _229_onExprArgs = Dafny.Sequence<RAST._IExpr>.Concat(_229_onExprArgs, Dafny.Sequence<RAST._IExpr>.FromElements(_233_rIdent));
             }
-            _214_body = (_214_body).Apply(_215_onExprArgs);
-            r = RAST.Expr.create_Lambda(_209_parameters, Std.Wrappers.Option<RAST._IType>.create_None(), _214_body);
-            RAST._IExpr _out186;
-            _out186 = (this).LambdaWrapRc(r);
-            r = _out186;
-            if (_201_isStatic) {
+            _228_body = (_228_body).Apply(_229_onExprArgs);
+            r = RAST.Expr.create_Lambda(_223_parameters, Std.Wrappers.Option<RAST._IType>.create_None(), _228_body);
+            RAST._IExpr _out197;
+            _out197 = (this).LambdaWrapRc(r);
+            r = _out197;
+            if (_215_isStatic) {
             } else {
-              RAST._IExpr _222_target;
-              if (object.Equals(_205_onOwned, Defs.Ownership.create_OwnershipOwned())) {
-                _222_target = _204_onExpr;
+              RAST._IExpr _236_target;
+              if (object.Equals(_219_onOwned, Defs.Ownership.create_OwnershipOwned())) {
+                _236_target = _218_onExpr;
               } else {
-                _222_target = (_204_onExpr).Clone();
+                _236_target = (_218_onExpr).Clone();
               }
-              r = RAST.Expr.create_Block((RAST.Expr.create_DeclareVar(RAST.DeclareType.create_CONST(), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("callTarget"), Std.Wrappers.Option<RAST._IType>.create_None(), Std.Wrappers.Option<RAST._IExpr>.create_Some(_222_target))).Then(r));
+              r = RAST.Expr.create_Block((RAST.Expr.create_DeclareVar(RAST.DeclareType.create_CONST(), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("callTarget"), Std.Wrappers.Option<RAST._IType>.create_None(), Std.Wrappers.Option<RAST._IExpr>.create_Some(_236_target))).Then(r));
             }
-            RAST._IExpr _out187;
-            Defs._IOwnership _out188;
-            (this).FromOwned(r, expectedOwnership, out _out187, out _out188);
-            r = _out187;
-            resultingOwnership = _out188;
-            readIdents = _206_recIdents;
+            RAST._IExpr _out198;
+            Defs._IOwnership _out199;
+            (this).FromOwned(r, expectedOwnership, out _out198, out _out199);
+            r = _out198;
+            resultingOwnership = _out199;
+            readIdents = _220_recIdents;
             return ;
           }
           goto after_match0;
@@ -6060,46 +6178,46 @@ namespace DCOMP {
       }
       {
         if (_source0.is_Select) {
-          DAST._IExpression _223_on = _source0.dtor_expr;
-          Dafny.ISequence<Dafny.Rune> _224_field = _source0.dtor_field;
-          DAST._IFieldMutability _225_fieldMutability = _source0.dtor_fieldMutability;
-          DAST._ISelectContext _226_selectContext = _source0.dtor_selectContext;
-          DAST._IType _227_fieldType = _source0.dtor_isfieldType;
+          DAST._IExpression _237_on = _source0.dtor_expr;
+          Dafny.ISequence<Dafny.Rune> _238_field = _source0.dtor_field;
+          DAST._IFieldMutability _239_fieldMutability = _source0.dtor_fieldMutability;
+          DAST._ISelectContext _240_selectContext = _source0.dtor_selectContext;
+          DAST._IType _241_fieldType = _source0.dtor_isfieldType;
           {
-            if (((_223_on).is_Companion) || ((_223_on).is_ExternCompanion)) {
-              RAST._IExpr _228_onExpr;
-              Defs._IOwnership _229_onOwned;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _230_recIdents;
-              RAST._IExpr _out189;
-              Defs._IOwnership _out190;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out191;
-              (this).GenExpr(_223_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out189, out _out190, out _out191);
-              _228_onExpr = _out189;
-              _229_onOwned = _out190;
-              _230_recIdents = _out191;
-              r = ((_228_onExpr).FSel(Defs.__default.escapeVar(_224_field))).Apply0();
-              RAST._IExpr _out192;
-              Defs._IOwnership _out193;
-              (this).FromOwned(r, expectedOwnership, out _out192, out _out193);
-              r = _out192;
-              resultingOwnership = _out193;
-              readIdents = _230_recIdents;
+            if (((_237_on).is_Companion) || ((_237_on).is_ExternCompanion)) {
+              RAST._IExpr _242_onExpr;
+              Defs._IOwnership _243_onOwned;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _244_recIdents;
+              RAST._IExpr _out200;
+              Defs._IOwnership _out201;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out202;
+              (this).GenExpr(_237_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out200, out _out201, out _out202);
+              _242_onExpr = _out200;
+              _243_onOwned = _out201;
+              _244_recIdents = _out202;
+              r = ((_242_onExpr).FSel(Defs.__default.escapeVar(_238_field))).Apply0();
+              RAST._IExpr _out203;
+              Defs._IOwnership _out204;
+              (this).FromOwned(r, expectedOwnership, out _out203, out _out204);
+              r = _out203;
+              resultingOwnership = _out204;
+              readIdents = _244_recIdents;
               return ;
-            } else if ((_226_selectContext).is_SelectContextDatatype) {
-              RAST._IExpr _231_onExpr;
-              Defs._IOwnership _232_onOwned;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _233_recIdents;
-              RAST._IExpr _out194;
-              Defs._IOwnership _out195;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out196;
-              (this).GenExpr(_223_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out194, out _out195, out _out196);
-              _231_onExpr = _out194;
-              _232_onOwned = _out195;
-              _233_recIdents = _out196;
-              r = ((_231_onExpr).Sel(Defs.__default.escapeVar(_224_field))).Apply0();
-              Defs._IOwnership _234_originalMutability;
-              _234_originalMutability = Defs.Ownership.create_OwnershipOwned();
-              DAST._IFieldMutability _source2 = _225_fieldMutability;
+            } else if ((_240_selectContext).is_SelectContextDatatype) {
+              RAST._IExpr _245_onExpr;
+              Defs._IOwnership _246_onOwned;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _247_recIdents;
+              RAST._IExpr _out205;
+              Defs._IOwnership _out206;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out207;
+              (this).GenExpr(_237_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out205, out _out206, out _out207);
+              _245_onExpr = _out205;
+              _246_onOwned = _out206;
+              _247_recIdents = _out207;
+              r = ((_245_onExpr).Sel(Defs.__default.escapeVar(_238_field))).Apply0();
+              Defs._IOwnership _248_originalMutability;
+              _248_originalMutability = Defs.Ownership.create_OwnershipOwned();
+              DAST._IFieldMutability _source2 = _239_fieldMutability;
               {
                 if (_source2.is_ConstantField) {
                   goto after_match2;
@@ -6107,67 +6225,67 @@ namespace DCOMP {
               }
               {
                 if (_source2.is_InternalClassConstantFieldOrDatatypeDestructor) {
-                  _234_originalMutability = Defs.Ownership.create_OwnershipBorrowed();
+                  _248_originalMutability = Defs.Ownership.create_OwnershipBorrowed();
                   goto after_match2;
                 }
               }
               {
-                RAST._IExpr _out197;
-                _out197 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("datatypes don't have mutable fields"), (this).InitEmptyExpr());
-                r = _out197;
+                RAST._IExpr _out208;
+                _out208 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("datatypes don't have mutable fields"), (this).InitEmptyExpr());
+                r = _out208;
               }
             after_match2: ;
-              RAST._IType _235_typ;
-              RAST._IType _out198;
-              _out198 = (this).GenType(_227_fieldType, Defs.GenTypeContext.@default());
-              _235_typ = _out198;
-              RAST._IExpr _out199;
-              Defs._IOwnership _out200;
-              (this).FromOwnership(r, _234_originalMutability, expectedOwnership, out _out199, out _out200);
-              r = _out199;
-              resultingOwnership = _out200;
-              readIdents = _233_recIdents;
-            } else if ((_226_selectContext).is_SelectContextGeneralTrait) {
-              Defs._IOwnership _236_onOwned = Defs.Ownership.Default();
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _237_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Empty;
+              RAST._IType _249_typ;
+              RAST._IType _out209;
+              _out209 = (this).GenType(_241_fieldType, Defs.GenTypeContext.@default());
+              _249_typ = _out209;
+              RAST._IExpr _out210;
+              Defs._IOwnership _out211;
+              (this).FromOwnership(r, _248_originalMutability, expectedOwnership, out _out210, out _out211);
+              r = _out210;
+              resultingOwnership = _out211;
+              readIdents = _247_recIdents;
+            } else if ((_240_selectContext).is_SelectContextGeneralTrait) {
+              Defs._IOwnership _250_onOwned = Defs.Ownership.Default();
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _251_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Empty;
               readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
-              if ((_223_on).IsThisUpcast()) {
+              if ((_237_on).IsThisUpcast()) {
                 r = RAST.__default.self;
-                _237_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("self"));
+                _251_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("self"));
               } else {
-                RAST._IExpr _out201;
-                Defs._IOwnership _out202;
-                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out203;
-                (this).GenExpr(_223_on, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out201, out _out202, out _out203);
-                r = _out201;
-                _236_onOwned = _out202;
-                _237_recIdents = _out203;
+                RAST._IExpr _out212;
+                Defs._IOwnership _out213;
+                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out214;
+                (this).GenExpr(_237_on, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out212, out _out213, out _out214);
+                r = _out212;
+                _250_onOwned = _out213;
+                _251_recIdents = _out214;
                 if (!object.Equals(r, RAST.__default.self)) {
                   r = (((((RAST.__default.std).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("convert"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("AsRef"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_ref"))).Apply1(r);
                 }
               }
-              readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _237_recIdents);
-              r = ((r).Sel(Defs.__default.escapeVar(_224_field))).Apply0();
-              RAST._IExpr _out204;
-              Defs._IOwnership _out205;
-              (this).FromOwned(r, expectedOwnership, out _out204, out _out205);
-              r = _out204;
-              resultingOwnership = _out205;
-              readIdents = _237_recIdents;
+              readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _251_recIdents);
+              r = ((r).Sel(Defs.__default.escapeVar(_238_field))).Apply0();
+              RAST._IExpr _out215;
+              Defs._IOwnership _out216;
+              (this).FromOwned(r, expectedOwnership, out _out215, out _out216);
+              r = _out215;
+              resultingOwnership = _out216;
+              readIdents = _251_recIdents;
             } else {
-              RAST._IExpr _238_onExpr;
-              Defs._IOwnership _239_onOwned;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _240_recIdents;
-              RAST._IExpr _out206;
-              Defs._IOwnership _out207;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out208;
-              (this).GenExpr(_223_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out206, out _out207, out _out208);
-              _238_onExpr = _out206;
-              _239_onOwned = _out207;
-              _240_recIdents = _out208;
-              r = _238_onExpr;
-              if (!object.Equals(_238_onExpr, RAST.__default.self)) {
-                RAST._IExpr _source3 = _238_onExpr;
+              RAST._IExpr _252_onExpr;
+              Defs._IOwnership _253_onOwned;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _254_recIdents;
+              RAST._IExpr _out217;
+              Defs._IOwnership _out218;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out219;
+              (this).GenExpr(_237_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out217, out _out218, out _out219);
+              _252_onExpr = _out217;
+              _253_onOwned = _out218;
+              _254_recIdents = _out219;
+              r = _252_onExpr;
+              if (!object.Equals(_252_onExpr, RAST.__default.self)) {
+                RAST._IExpr _source3 = _252_onExpr;
                 {
                   if (_source3.is_UnaryOp) {
                     Dafny.ISequence<Dafny.Rune> op10 = _source3.dtor_op1;
@@ -6191,8 +6309,8 @@ namespace DCOMP {
                 }
                 r = ((this).read__macro).Apply1(r);
               }
-              r = (r).Sel(Defs.__default.escapeVar(_224_field));
-              DAST._IFieldMutability _source4 = _225_fieldMutability;
+              r = (r).Sel(Defs.__default.escapeVar(_238_field));
+              DAST._IFieldMutability _source4 = _239_fieldMutability;
               {
                 if (_source4.is_ConstantField) {
                   r = (r).Apply0();
@@ -6210,12 +6328,12 @@ namespace DCOMP {
                 r = ((this).read__mutable__field__macro).Apply1(r);
               }
             after_match4: ;
-              RAST._IExpr _out209;
-              Defs._IOwnership _out210;
-              (this).FromOwned(r, expectedOwnership, out _out209, out _out210);
-              r = _out209;
-              resultingOwnership = _out210;
-              readIdents = _240_recIdents;
+              RAST._IExpr _out220;
+              Defs._IOwnership _out221;
+              (this).FromOwned(r, expectedOwnership, out _out220, out _out221);
+              r = _out220;
+              resultingOwnership = _out221;
+              readIdents = _254_recIdents;
             }
             return ;
           }
@@ -6224,183 +6342,64 @@ namespace DCOMP {
       }
       {
         if (_source0.is_Index) {
-          DAST._IExpression _241_on = _source0.dtor_expr;
-          DAST._ICollKind _242_collKind = _source0.dtor_collKind;
-          Dafny.ISequence<DAST._IExpression> _243_indices = _source0.dtor_indices;
-          {
-            RAST._IExpr _244_onExpr;
-            Defs._IOwnership _245_onOwned;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _246_recIdents;
-            RAST._IExpr _out211;
-            Defs._IOwnership _out212;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out213;
-            (this).GenExpr(_241_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out211, out _out212, out _out213);
-            _244_onExpr = _out211;
-            _245_onOwned = _out212;
-            _246_recIdents = _out213;
-            readIdents = _246_recIdents;
-            r = _244_onExpr;
-            bool _247_hadArray;
-            _247_hadArray = false;
-            if (object.Equals(_242_collKind, DAST.CollKind.create_Array())) {
-              r = ((this).read__macro).Apply1(r);
-              _247_hadArray = true;
-              if ((new BigInteger((_243_indices).Count)) > (BigInteger.One)) {
-                r = (r).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("data"));
-              }
-            }
-            BigInteger _hi11 = new BigInteger((_243_indices).Count);
-            for (BigInteger _248_i = BigInteger.Zero; _248_i < _hi11; _248_i++) {
-              if (object.Equals(_242_collKind, DAST.CollKind.create_Array())) {
-                RAST._IExpr _249_idx;
-                Defs._IOwnership _250_idxOwned;
-                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _251_recIdentsIdx;
-                RAST._IExpr _out214;
-                Defs._IOwnership _out215;
-                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out216;
-                (this).GenExpr((_243_indices).Select(_248_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out214, out _out215, out _out216);
-                _249_idx = _out214;
-                _250_idxOwned = _out215;
-                _251_recIdentsIdx = _out216;
-                _249_idx = RAST.__default.IntoUsize(_249_idx);
-                r = RAST.Expr.create_SelectIndex(r, _249_idx);
-                readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _251_recIdentsIdx);
-              } else {
-                RAST._IExpr _252_idx;
-                Defs._IOwnership _253_idxOwned;
-                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _254_recIdentsIdx;
-                RAST._IExpr _out217;
-                Defs._IOwnership _out218;
-                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out219;
-                (this).GenExpr((_243_indices).Select(_248_i), selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out217, out _out218, out _out219);
-                _252_idx = _out217;
-                _253_idxOwned = _out218;
-                _254_recIdentsIdx = _out219;
-                r = ((r).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("get"))).Apply1(_252_idx);
-                readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _254_recIdentsIdx);
-              }
-            }
-            if (_247_hadArray) {
-              r = (r).Clone();
-            }
-            RAST._IExpr _out220;
-            Defs._IOwnership _out221;
-            (this).FromOwned(r, expectedOwnership, out _out220, out _out221);
-            r = _out220;
-            resultingOwnership = _out221;
-            return ;
-          }
-          goto after_match0;
-        }
-      }
-      {
-        if (_source0.is_IndexRange) {
           DAST._IExpression _255_on = _source0.dtor_expr;
-          bool _256_isArray = _source0.dtor_isArray;
-          Std.Wrappers._IOption<DAST._IExpression> _257_low = _source0.dtor_low;
-          Std.Wrappers._IOption<DAST._IExpression> _258_high = _source0.dtor_high;
+          DAST._ICollKind _256_collKind = _source0.dtor_collKind;
+          Dafny.ISequence<DAST._IExpression> _257_indices = _source0.dtor_indices;
           {
-            Defs._IOwnership _259_onExpectedOwnership;
-            if (_256_isArray) {
-              if (((this).pointerType).is_Raw) {
-                _259_onExpectedOwnership = Defs.Ownership.create_OwnershipOwned();
-              } else {
-                _259_onExpectedOwnership = Defs.Ownership.create_OwnershipBorrowed();
-              }
-            } else {
-              _259_onExpectedOwnership = Defs.Ownership.create_OwnershipAutoBorrowed();
-            }
-            RAST._IExpr _260_onExpr;
-            Defs._IOwnership _261_onOwned;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _262_recIdents;
+            RAST._IExpr _258_onExpr;
+            Defs._IOwnership _259_onOwned;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _260_recIdents;
             RAST._IExpr _out222;
             Defs._IOwnership _out223;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out224;
-            (this).GenExpr(_255_on, selfIdent, env, _259_onExpectedOwnership, out _out222, out _out223, out _out224);
-            _260_onExpr = _out222;
-            _261_onOwned = _out223;
-            _262_recIdents = _out224;
-            readIdents = _262_recIdents;
-            Dafny.ISequence<Dafny.Rune> _263_methodName;
-            if ((_257_low).is_Some) {
-              if ((_258_high).is_Some) {
-                _263_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("slice");
+            (this).GenExpr(_255_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out222, out _out223, out _out224);
+            _258_onExpr = _out222;
+            _259_onOwned = _out223;
+            _260_recIdents = _out224;
+            readIdents = _260_recIdents;
+            r = _258_onExpr;
+            bool _261_hadArray;
+            _261_hadArray = false;
+            if (object.Equals(_256_collKind, DAST.CollKind.create_Array())) {
+              r = ((this).read__macro).Apply1(r);
+              _261_hadArray = true;
+              if ((new BigInteger((_257_indices).Count)) > (BigInteger.One)) {
+                r = (r).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("data"));
+              }
+            }
+            BigInteger _hi11 = new BigInteger((_257_indices).Count);
+            for (BigInteger _262_i = BigInteger.Zero; _262_i < _hi11; _262_i++) {
+              if (object.Equals(_256_collKind, DAST.CollKind.create_Array())) {
+                RAST._IExpr _263_idx;
+                Defs._IOwnership _264_idxOwned;
+                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _265_recIdentsIdx;
+                RAST._IExpr _out225;
+                Defs._IOwnership _out226;
+                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out227;
+                (this).GenExpr((_257_indices).Select(_262_i), selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out225, out _out226, out _out227);
+                _263_idx = _out225;
+                _264_idxOwned = _out226;
+                _265_recIdentsIdx = _out227;
+                _263_idx = RAST.__default.IntoUsize(_263_idx);
+                r = RAST.Expr.create_SelectIndex(r, _263_idx);
+                readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _265_recIdentsIdx);
               } else {
-                _263_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("drop");
-              }
-            } else if ((_258_high).is_Some) {
-              _263_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("take");
-            } else {
-              _263_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("");
-            }
-            Dafny.ISequence<RAST._IExpr> _264_arguments;
-            _264_arguments = Dafny.Sequence<RAST._IExpr>.FromElements();
-            Std.Wrappers._IOption<DAST._IExpression> _source5 = _257_low;
-            {
-              if (_source5.is_Some) {
-                DAST._IExpression _265_l = _source5.dtor_value;
-                {
-                  RAST._IExpr _266_lExpr;
-                  Defs._IOwnership _267___v108;
-                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _268_recIdentsL;
-                  RAST._IExpr _out225;
-                  Defs._IOwnership _out226;
-                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out227;
-                  (this).GenExpr(_265_l, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out225, out _out226, out _out227);
-                  _266_lExpr = _out225;
-                  _267___v108 = _out226;
-                  _268_recIdentsL = _out227;
-                  _264_arguments = Dafny.Sequence<RAST._IExpr>.Concat(_264_arguments, Dafny.Sequence<RAST._IExpr>.FromElements(_266_lExpr));
-                  readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _268_recIdentsL);
-                }
-                goto after_match5;
+                RAST._IExpr _266_idx;
+                Defs._IOwnership _267_idxOwned;
+                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _268_recIdentsIdx;
+                RAST._IExpr _out228;
+                Defs._IOwnership _out229;
+                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out230;
+                (this).GenExpr((_257_indices).Select(_262_i), selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out228, out _out229, out _out230);
+                _266_idx = _out228;
+                _267_idxOwned = _out229;
+                _268_recIdentsIdx = _out230;
+                r = ((r).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("get"))).Apply1(_266_idx);
+                readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _268_recIdentsIdx);
               }
             }
-            {
-            }
-          after_match5: ;
-            Std.Wrappers._IOption<DAST._IExpression> _source6 = _258_high;
-            {
-              if (_source6.is_Some) {
-                DAST._IExpression _269_h = _source6.dtor_value;
-                {
-                  RAST._IExpr _270_hExpr;
-                  Defs._IOwnership _271___v109;
-                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _272_recIdentsH;
-                  RAST._IExpr _out228;
-                  Defs._IOwnership _out229;
-                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out230;
-                  (this).GenExpr(_269_h, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out228, out _out229, out _out230);
-                  _270_hExpr = _out228;
-                  _271___v109 = _out229;
-                  _272_recIdentsH = _out230;
-                  _264_arguments = Dafny.Sequence<RAST._IExpr>.Concat(_264_arguments, Dafny.Sequence<RAST._IExpr>.FromElements(_270_hExpr));
-                  readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _272_recIdentsH);
-                }
-                goto after_match6;
-              }
-            }
-            {
-            }
-          after_match6: ;
-            r = _260_onExpr;
-            if (_256_isArray) {
-              if (!(_263_methodName).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(""))) {
-                _263_methodName = Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_"), _263_methodName);
-              }
-              Dafny.ISequence<Dafny.Rune> _273_object__suffix;
-              if (((this).pointerType).is_Raw) {
-                _273_object__suffix = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("");
-              } else {
-                _273_object__suffix = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_object");
-              }
-              r = ((RAST.__default.dafny__runtime__Sequence).FSel(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("from_array"), _263_methodName), _273_object__suffix))).Apply(Dafny.Sequence<RAST._IExpr>.Concat(Dafny.Sequence<RAST._IExpr>.FromElements(_260_onExpr), _264_arguments));
-            } else {
-              if (!(_263_methodName).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(""))) {
-                r = ((r).Sel(_263_methodName)).Apply(_264_arguments);
-              } else {
-                r = (r).Clone();
-              }
+            if (_261_hadArray) {
+              r = (r).Clone();
             }
             RAST._IExpr _out231;
             Defs._IOwnership _out232;
@@ -6413,29 +6412,148 @@ namespace DCOMP {
         }
       }
       {
-        if (_source0.is_TupleSelect) {
-          DAST._IExpression _274_on = _source0.dtor_expr;
-          BigInteger _275_idx = _source0.dtor_index;
-          DAST._IType _276_fieldType = _source0.dtor_fieldType;
+        if (_source0.is_IndexRange) {
+          DAST._IExpression _269_on = _source0.dtor_expr;
+          bool _270_isArray = _source0.dtor_isArray;
+          Std.Wrappers._IOption<DAST._IExpression> _271_low = _source0.dtor_low;
+          Std.Wrappers._IOption<DAST._IExpression> _272_high = _source0.dtor_high;
           {
-            RAST._IExpr _277_onExpr;
-            Defs._IOwnership _278_onOwnership;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _279_recIdents;
+            Defs._IOwnership _273_onExpectedOwnership;
+            if (_270_isArray) {
+              if (((this).pointerType).is_Raw) {
+                _273_onExpectedOwnership = Defs.Ownership.create_OwnershipOwned();
+              } else {
+                _273_onExpectedOwnership = Defs.Ownership.create_OwnershipBorrowed();
+              }
+            } else {
+              _273_onExpectedOwnership = Defs.Ownership.create_OwnershipAutoBorrowed();
+            }
+            RAST._IExpr _274_onExpr;
+            Defs._IOwnership _275_onOwned;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _276_recIdents;
             RAST._IExpr _out233;
             Defs._IOwnership _out234;
             Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out235;
-            (this).GenExpr(_274_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out233, out _out234, out _out235);
-            _277_onExpr = _out233;
-            _278_onOwnership = _out234;
-            _279_recIdents = _out235;
-            Dafny.ISequence<Dafny.Rune> _280_selName;
-            _280_selName = Std.Strings.__default.OfNat(_275_idx);
-            DAST._IType _source7 = _276_fieldType;
+            (this).GenExpr(_269_on, selfIdent, env, _273_onExpectedOwnership, out _out233, out _out234, out _out235);
+            _274_onExpr = _out233;
+            _275_onOwned = _out234;
+            _276_recIdents = _out235;
+            readIdents = _276_recIdents;
+            Dafny.ISequence<Dafny.Rune> _277_methodName;
+            if ((_271_low).is_Some) {
+              if ((_272_high).is_Some) {
+                _277_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("slice");
+              } else {
+                _277_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("drop");
+              }
+            } else if ((_272_high).is_Some) {
+              _277_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("take");
+            } else {
+              _277_methodName = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("");
+            }
+            Dafny.ISequence<RAST._IExpr> _278_arguments;
+            _278_arguments = Dafny.Sequence<RAST._IExpr>.FromElements();
+            Std.Wrappers._IOption<DAST._IExpression> _source5 = _271_low;
+            {
+              if (_source5.is_Some) {
+                DAST._IExpression _279_l = _source5.dtor_value;
+                {
+                  RAST._IExpr _280_lExpr;
+                  Defs._IOwnership _281___v113;
+                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _282_recIdentsL;
+                  RAST._IExpr _out236;
+                  Defs._IOwnership _out237;
+                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out238;
+                  (this).GenExpr(_279_l, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out236, out _out237, out _out238);
+                  _280_lExpr = _out236;
+                  _281___v113 = _out237;
+                  _282_recIdentsL = _out238;
+                  _278_arguments = Dafny.Sequence<RAST._IExpr>.Concat(_278_arguments, Dafny.Sequence<RAST._IExpr>.FromElements(_280_lExpr));
+                  readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _282_recIdentsL);
+                }
+                goto after_match5;
+              }
+            }
+            {
+            }
+          after_match5: ;
+            Std.Wrappers._IOption<DAST._IExpression> _source6 = _272_high;
+            {
+              if (_source6.is_Some) {
+                DAST._IExpression _283_h = _source6.dtor_value;
+                {
+                  RAST._IExpr _284_hExpr;
+                  Defs._IOwnership _285___v114;
+                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _286_recIdentsH;
+                  RAST._IExpr _out239;
+                  Defs._IOwnership _out240;
+                  Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out241;
+                  (this).GenExpr(_283_h, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out239, out _out240, out _out241);
+                  _284_hExpr = _out239;
+                  _285___v114 = _out240;
+                  _286_recIdentsH = _out241;
+                  _278_arguments = Dafny.Sequence<RAST._IExpr>.Concat(_278_arguments, Dafny.Sequence<RAST._IExpr>.FromElements(_284_hExpr));
+                  readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _286_recIdentsH);
+                }
+                goto after_match6;
+              }
+            }
+            {
+            }
+          after_match6: ;
+            r = _274_onExpr;
+            if (_270_isArray) {
+              if (!(_277_methodName).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(""))) {
+                _277_methodName = Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_"), _277_methodName);
+              }
+              Dafny.ISequence<Dafny.Rune> _287_object__suffix;
+              if (((this).pointerType).is_Raw) {
+                _287_object__suffix = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("");
+              } else {
+                _287_object__suffix = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_object");
+              }
+              r = ((RAST.__default.dafny__runtime__Sequence).FSel(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("from_array"), _277_methodName), _287_object__suffix))).Apply(Dafny.Sequence<RAST._IExpr>.Concat(Dafny.Sequence<RAST._IExpr>.FromElements(_274_onExpr), _278_arguments));
+            } else {
+              if (!(_277_methodName).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(""))) {
+                r = ((r).Sel(_277_methodName)).Apply(_278_arguments);
+              } else {
+                r = (r).Clone();
+              }
+            }
+            RAST._IExpr _out242;
+            Defs._IOwnership _out243;
+            (this).FromOwned(r, expectedOwnership, out _out242, out _out243);
+            r = _out242;
+            resultingOwnership = _out243;
+            return ;
+          }
+          goto after_match0;
+        }
+      }
+      {
+        if (_source0.is_TupleSelect) {
+          DAST._IExpression _288_on = _source0.dtor_expr;
+          BigInteger _289_idx = _source0.dtor_index;
+          DAST._IType _290_fieldType = _source0.dtor_fieldType;
+          {
+            RAST._IExpr _291_onExpr;
+            Defs._IOwnership _292_onOwnership;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _293_recIdents;
+            RAST._IExpr _out244;
+            Defs._IOwnership _out245;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out246;
+            (this).GenExpr(_288_on, selfIdent, env, Defs.Ownership.create_OwnershipAutoBorrowed(), out _out244, out _out245, out _out246);
+            _291_onExpr = _out244;
+            _292_onOwnership = _out245;
+            _293_recIdents = _out246;
+            Dafny.ISequence<Dafny.Rune> _294_selName;
+            _294_selName = Std.Strings.__default.OfNat(_289_idx);
+            DAST._IType _source7 = _290_fieldType;
             {
               if (_source7.is_Tuple) {
-                Dafny.ISequence<DAST._IType> _281_tps = _source7.dtor_Tuple_a0;
-                if (((_276_fieldType).is_Tuple) && ((new BigInteger((_281_tps).Count)) > (RAST.__default.MAX__TUPLE__SIZE))) {
-                  _280_selName = Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_"), _280_selName);
+                Dafny.ISequence<DAST._IType> _295_tps = _source7.dtor_Tuple_a0;
+                if (((_290_fieldType).is_Tuple) && ((new BigInteger((_295_tps).Count)) > (RAST.__default.MAX__TUPLE__SIZE))) {
+                  _294_selName = Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_"), _294_selName);
                 }
                 goto after_match7;
               }
@@ -6443,13 +6561,13 @@ namespace DCOMP {
             {
             }
           after_match7: ;
-            r = ((_277_onExpr).Sel(_280_selName)).Clone();
-            RAST._IExpr _out236;
-            Defs._IOwnership _out237;
-            (this).FromOwnership(r, Defs.Ownership.create_OwnershipOwned(), expectedOwnership, out _out236, out _out237);
-            r = _out236;
-            resultingOwnership = _out237;
-            readIdents = _279_recIdents;
+            r = ((_291_onExpr).Sel(_294_selName)).Clone();
+            RAST._IExpr _out247;
+            Defs._IOwnership _out248;
+            (this).FromOwnership(r, Defs.Ownership.create_OwnershipOwned(), expectedOwnership, out _out247, out _out248);
+            r = _out247;
+            resultingOwnership = _out248;
+            readIdents = _293_recIdents;
             return ;
           }
           goto after_match0;
@@ -6457,110 +6575,16 @@ namespace DCOMP {
       }
       {
         if (_source0.is_Call) {
-          DAST._IExpression _282_on = _source0.dtor_on;
-          DAST._ICallName _283_name = _source0.dtor_callName;
-          Dafny.ISequence<DAST._IType> _284_typeArgs = _source0.dtor_typeArgs;
-          Dafny.ISequence<DAST._IExpression> _285_args = _source0.dtor_args;
+          DAST._IExpression _296_on = _source0.dtor_on;
+          DAST._ICallName _297_name = _source0.dtor_callName;
+          Dafny.ISequence<DAST._IType> _298_typeArgs = _source0.dtor_typeArgs;
+          Dafny.ISequence<DAST._IExpression> _299_args = _source0.dtor_args;
           {
-            RAST._IExpr _out238;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out239;
-            (this).GenCall(_282_on, selfIdent, _283_name, _284_typeArgs, _285_args, env, out _out238, out _out239);
-            r = _out238;
-            readIdents = _out239;
-            RAST._IExpr _out240;
-            Defs._IOwnership _out241;
-            (this).FromOwned(r, expectedOwnership, out _out240, out _out241);
-            r = _out240;
-            resultingOwnership = _out241;
-            return ;
-          }
-          goto after_match0;
-        }
-      }
-      {
-        if (_source0.is_Lambda) {
-          Dafny.ISequence<DAST._IFormal> _286_paramsDafny = _source0.dtor_params;
-          DAST._IType _287_retType = _source0.dtor_retType;
-          Dafny.ISequence<DAST._IStatement> _288_body = _source0.dtor_body;
-          {
-            Dafny.ISequence<RAST._IFormal> _289_params;
-            Dafny.ISequence<RAST._IFormal> _out242;
-            _out242 = (this).GenParams(_286_paramsDafny, _286_paramsDafny, true);
-            _289_params = _out242;
-            Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _290_paramNames;
-            _290_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements();
-            Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType> _291_paramTypesMap;
-            _291_paramTypesMap = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.FromElements();
-            BigInteger _hi12 = new BigInteger((_289_params).Count);
-            for (BigInteger _292_i = BigInteger.Zero; _292_i < _hi12; _292_i++) {
-              Dafny.ISequence<Dafny.Rune> _293_name;
-              _293_name = ((_289_params).Select(_292_i)).dtor_name;
-              _290_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.Concat(_290_paramNames, Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(_293_name));
-              _291_paramTypesMap = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.Update(_291_paramTypesMap, _293_name, ((_289_params).Select(_292_i)).dtor_tpe);
-            }
-            Defs._IEnvironment _294_subEnv;
-            _294_subEnv = ((env).ToOwned()).Merge(Defs.Environment.create(_290_paramNames, _291_paramTypesMap, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements()));
-            RAST._IExpr _295_recursiveGen;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _296_recIdents;
-            Defs._IEnvironment _297___v111;
-            RAST._IExpr _out243;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out244;
-            Defs._IEnvironment _out245;
-            (this).GenStmts(_288_body, ((!object.Equals(selfIdent, Defs.SelfInfo.create_NoSelf())) ? (Defs.SelfInfo.create_ThisTyped(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_this"), (selfIdent).dtor_dafnyType)) : (Defs.SelfInfo.create_NoSelf())), _294_subEnv, true, Std.Wrappers.Option<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>>.create_None(), out _out243, out _out244, out _out245);
-            _295_recursiveGen = _out243;
-            _296_recIdents = _out244;
-            _297___v111 = _out245;
-            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
-            _296_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_296_recIdents, Dafny.Helpers.Id<Func<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>, Dafny.ISet<Dafny.ISequence<Dafny.Rune>>>>((_298_paramNames) => ((System.Func<Dafny.ISet<Dafny.ISequence<Dafny.Rune>>>)(() => {
-              var _coll0 = new System.Collections.Generic.List<Dafny.ISequence<Dafny.Rune>>();
-              foreach (Dafny.ISequence<Dafny.Rune> _compr_0 in (_298_paramNames).CloneAsArray()) {
-                Dafny.ISequence<Dafny.Rune> _299_name = (Dafny.ISequence<Dafny.Rune>)_compr_0;
-                if ((_298_paramNames).Contains(_299_name)) {
-                  _coll0.Add(_299_name);
-                }
-              }
-              return Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromCollection(_coll0);
-            }))())(_290_paramNames));
-            RAST._IExpr _300_allReadCloned;
-            _300_allReadCloned = (this).InitEmptyExpr();
-            while (!(_296_recIdents).Equals(Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements())) {
-              Dafny.ISequence<Dafny.Rune> _301_next;
-              foreach (Dafny.ISequence<Dafny.Rune> _assign_such_that_1 in (_296_recIdents).Elements) {
-                _301_next = (Dafny.ISequence<Dafny.Rune>)_assign_such_that_1;
-                if ((_296_recIdents).Contains(_301_next)) {
-                  goto after__ASSIGN_SUCH_THAT_1;
-                }
-              }
-              throw new System.Exception("assign-such-that search produced no value");
-            after__ASSIGN_SUCH_THAT_1: ;
-              if ((!object.Equals(selfIdent, Defs.SelfInfo.create_NoSelf())) && ((_301_next).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_this")))) {
-                RAST._IExpr _302_selfCloned;
-                Defs._IOwnership _303___v112;
-                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _304___v113;
-                RAST._IExpr _out246;
-                Defs._IOwnership _out247;
-                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out248;
-                (this).GenIdent(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("self"), selfIdent, Defs.Environment.Empty(), Defs.Ownership.create_OwnershipOwned(), out _out246, out _out247, out _out248);
-                _302_selfCloned = _out246;
-                _303___v112 = _out247;
-                _304___v113 = _out248;
-                _300_allReadCloned = (_300_allReadCloned).Then(RAST.Expr.create_DeclareVar(RAST.DeclareType.create_MUT(), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_this"), Std.Wrappers.Option<RAST._IType>.create_None(), Std.Wrappers.Option<RAST._IExpr>.create_Some(_302_selfCloned)));
-              } else if (!((_290_paramNames).Contains(_301_next))) {
-                RAST._IExpr _305_copy;
-                _305_copy = (RAST.Expr.create_Identifier(_301_next)).Clone();
-                _300_allReadCloned = (_300_allReadCloned).Then(RAST.Expr.create_DeclareVar(RAST.DeclareType.create_MUT(), _301_next, Std.Wrappers.Option<RAST._IType>.create_None(), Std.Wrappers.Option<RAST._IExpr>.create_Some(_305_copy)));
-                readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_301_next));
-              }
-              _296_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_296_recIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_301_next));
-            }
-            RAST._IType _306_retTypeGen;
-            RAST._IType _out249;
-            _out249 = (this).GenType(_287_retType, Defs.GenTypeContext.@default());
-            _306_retTypeGen = _out249;
-            RAST._IExpr _out250;
-            _out250 = (this).LambdaWrapRc(RAST.Expr.create_Lambda(_289_params, Std.Wrappers.Option<RAST._IType>.create_Some(_306_retTypeGen), RAST.Expr.create_Block(_295_recursiveGen)));
-            r = _out250;
-            r = RAST.Expr.create_Block((_300_allReadCloned).Then(r));
+            RAST._IExpr _out249;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out250;
+            (this).GenCall(_296_on, selfIdent, _297_name, _298_typeArgs, _299_args, env, out _out249, out _out250);
+            r = _out249;
+            readIdents = _out250;
             RAST._IExpr _out251;
             Defs._IOwnership _out252;
             (this).FromOwned(r, expectedOwnership, out _out251, out _out252);
@@ -6572,75 +6596,169 @@ namespace DCOMP {
         }
       }
       {
-        if (_source0.is_BetaRedex) {
-          Dafny.ISequence<_System._ITuple2<DAST._IFormal, DAST._IExpression>> _307_values = _source0.dtor_values;
-          DAST._IType _308_retType = _source0.dtor_retType;
-          DAST._IExpression _309_expr = _source0.dtor_expr;
+        if (_source0.is_Lambda) {
+          Dafny.ISequence<DAST._IFormal> _300_paramsDafny = _source0.dtor_params;
+          DAST._IType _301_retType = _source0.dtor_retType;
+          Dafny.ISequence<DAST._IStatement> _302_body = _source0.dtor_body;
           {
-            Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _310_paramNames;
-            _310_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements();
-            Dafny.ISequence<RAST._IFormal> _311_paramFormals;
+            Dafny.ISequence<RAST._IFormal> _303_params;
             Dafny.ISequence<RAST._IFormal> _out253;
-            _out253 = (this).GenParams(Std.Collections.Seq.__default.Map<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>(((System.Func<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>)((_312_value) => {
-              return (_312_value).dtor__0;
-            })), _307_values), Std.Collections.Seq.__default.Map<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>(((System.Func<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>)((_312_value) => {
-              return (_312_value).dtor__0;
-            })), _307_values), false);
-            _311_paramFormals = _out253;
-            Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType> _313_paramTypes;
-            _313_paramTypes = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.FromElements();
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _314_paramNamesSet;
-            _314_paramNamesSet = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
-            BigInteger _hi13 = new BigInteger((_307_values).Count);
-            for (BigInteger _315_i = BigInteger.Zero; _315_i < _hi13; _315_i++) {
-              Dafny.ISequence<Dafny.Rune> _316_name;
-              _316_name = (((_307_values).Select(_315_i)).dtor__0).dtor_name;
-              Dafny.ISequence<Dafny.Rune> _317_rName;
-              _317_rName = Defs.__default.escapeVar(_316_name);
-              _310_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.Concat(_310_paramNames, Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(_317_rName));
-              _313_paramTypes = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.Update(_313_paramTypes, _317_rName, ((_311_paramFormals).Select(_315_i)).dtor_tpe);
-              _314_paramNamesSet = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_314_paramNamesSet, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_317_rName));
+            _out253 = (this).GenParams(_300_paramsDafny, _300_paramsDafny, true);
+            _303_params = _out253;
+            Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _304_paramNames;
+            _304_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements();
+            Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType> _305_paramTypesMap;
+            _305_paramTypesMap = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.FromElements();
+            BigInteger _hi12 = new BigInteger((_303_params).Count);
+            for (BigInteger _306_i = BigInteger.Zero; _306_i < _hi12; _306_i++) {
+              Dafny.ISequence<Dafny.Rune> _307_name;
+              _307_name = ((_303_params).Select(_306_i)).dtor_name;
+              _304_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.Concat(_304_paramNames, Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(_307_name));
+              _305_paramTypesMap = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.Update(_305_paramTypesMap, _307_name, ((_303_params).Select(_306_i)).dtor_tpe);
+            }
+            Defs._IEnvironment _308_subEnv;
+            _308_subEnv = ((env).ToOwned()).Merge(Defs.Environment.create(_304_paramNames, _305_paramTypesMap, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements()));
+            RAST._IExpr _309_recursiveGen;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _310_recIdents;
+            Defs._IEnvironment _311___v116;
+            RAST._IExpr _out254;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out255;
+            Defs._IEnvironment _out256;
+            (this).GenStmts(_302_body, ((!object.Equals(selfIdent, Defs.SelfInfo.create_NoSelf())) ? (Defs.SelfInfo.create_ThisTyped(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_this"), (selfIdent).dtor_dafnyType)) : (Defs.SelfInfo.create_NoSelf())), _308_subEnv, true, Std.Wrappers.Option<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>>.create_None(), out _out254, out _out255, out _out256);
+            _309_recursiveGen = _out254;
+            _310_recIdents = _out255;
+            _311___v116 = _out256;
+            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
+            _310_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_310_recIdents, Dafny.Helpers.Id<Func<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>, Dafny.ISet<Dafny.ISequence<Dafny.Rune>>>>((_312_paramNames) => ((System.Func<Dafny.ISet<Dafny.ISequence<Dafny.Rune>>>)(() => {
+              var _coll0 = new System.Collections.Generic.List<Dafny.ISequence<Dafny.Rune>>();
+              foreach (Dafny.ISequence<Dafny.Rune> _compr_0 in (_312_paramNames).CloneAsArray()) {
+                Dafny.ISequence<Dafny.Rune> _313_name = (Dafny.ISequence<Dafny.Rune>)_compr_0;
+                if ((_312_paramNames).Contains(_313_name)) {
+                  _coll0.Add(_313_name);
+                }
+              }
+              return Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromCollection(_coll0);
+            }))())(_304_paramNames));
+            RAST._IExpr _314_allReadCloned;
+            _314_allReadCloned = (this).InitEmptyExpr();
+            while (!(_310_recIdents).Equals(Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements())) {
+              Dafny.ISequence<Dafny.Rune> _315_next;
+              foreach (Dafny.ISequence<Dafny.Rune> _assign_such_that_1 in (_310_recIdents).Elements) {
+                _315_next = (Dafny.ISequence<Dafny.Rune>)_assign_such_that_1;
+                if ((_310_recIdents).Contains(_315_next)) {
+                  goto after__ASSIGN_SUCH_THAT_1;
+                }
+              }
+              throw new System.Exception("assign-such-that search produced no value");
+            after__ASSIGN_SUCH_THAT_1: ;
+              if ((!object.Equals(selfIdent, Defs.SelfInfo.create_NoSelf())) && ((_315_next).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_this")))) {
+                RAST._IExpr _316_selfCloned;
+                Defs._IOwnership _317___v117;
+                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _318___v118;
+                RAST._IExpr _out257;
+                Defs._IOwnership _out258;
+                Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out259;
+                (this).GenIdent(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("self"), selfIdent, Defs.Environment.Empty(), Defs.Ownership.create_OwnershipOwned(), out _out257, out _out258, out _out259);
+                _316_selfCloned = _out257;
+                _317___v117 = _out258;
+                _318___v118 = _out259;
+                _314_allReadCloned = (_314_allReadCloned).Then(RAST.Expr.create_DeclareVar(RAST.DeclareType.create_MUT(), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_this"), Std.Wrappers.Option<RAST._IType>.create_None(), Std.Wrappers.Option<RAST._IExpr>.create_Some(_316_selfCloned)));
+              } else if (!((_304_paramNames).Contains(_315_next))) {
+                RAST._IExpr _319_copy;
+                _319_copy = (RAST.Expr.create_Identifier(_315_next)).Clone();
+                _314_allReadCloned = (_314_allReadCloned).Then(RAST.Expr.create_DeclareVar(RAST.DeclareType.create_MUT(), _315_next, Std.Wrappers.Option<RAST._IType>.create_None(), Std.Wrappers.Option<RAST._IExpr>.create_Some(_319_copy)));
+                readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_315_next));
+              }
+              _310_recIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_310_recIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_315_next));
+            }
+            RAST._IType _320_retTypeGen;
+            RAST._IType _out260;
+            _out260 = (this).GenType(_301_retType, Defs.GenTypeContext.@default());
+            _320_retTypeGen = _out260;
+            RAST._IExpr _out261;
+            _out261 = (this).LambdaWrapRc(RAST.Expr.create_Lambda(_303_params, Std.Wrappers.Option<RAST._IType>.create_Some(_320_retTypeGen), RAST.Expr.create_Block(_309_recursiveGen)));
+            r = _out261;
+            r = RAST.Expr.create_Block((_314_allReadCloned).Then(r));
+            RAST._IExpr _out262;
+            Defs._IOwnership _out263;
+            (this).FromOwned(r, expectedOwnership, out _out262, out _out263);
+            r = _out262;
+            resultingOwnership = _out263;
+            return ;
+          }
+          goto after_match0;
+        }
+      }
+      {
+        if (_source0.is_BetaRedex) {
+          Dafny.ISequence<_System._ITuple2<DAST._IFormal, DAST._IExpression>> _321_values = _source0.dtor_values;
+          DAST._IType _322_retType = _source0.dtor_retType;
+          DAST._IExpression _323_expr = _source0.dtor_expr;
+          {
+            Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _324_paramNames;
+            _324_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements();
+            Dafny.ISequence<RAST._IFormal> _325_paramFormals;
+            Dafny.ISequence<RAST._IFormal> _out264;
+            _out264 = (this).GenParams(Std.Collections.Seq.__default.Map<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>(((System.Func<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>)((_326_value) => {
+              return (_326_value).dtor__0;
+            })), _321_values), Std.Collections.Seq.__default.Map<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>(((System.Func<_System._ITuple2<DAST._IFormal, DAST._IExpression>, DAST._IFormal>)((_326_value) => {
+              return (_326_value).dtor__0;
+            })), _321_values), false);
+            _325_paramFormals = _out264;
+            Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType> _327_paramTypes;
+            _327_paramTypes = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.FromElements();
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _328_paramNamesSet;
+            _328_paramNamesSet = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
+            BigInteger _hi13 = new BigInteger((_321_values).Count);
+            for (BigInteger _329_i = BigInteger.Zero; _329_i < _hi13; _329_i++) {
+              Dafny.ISequence<Dafny.Rune> _330_name;
+              _330_name = (((_321_values).Select(_329_i)).dtor__0).dtor_name;
+              Dafny.ISequence<Dafny.Rune> _331_rName;
+              _331_rName = Defs.__default.escapeVar(_330_name);
+              _324_paramNames = Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.Concat(_324_paramNames, Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(_331_rName));
+              _327_paramTypes = Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.Update(_327_paramTypes, _331_rName, ((_325_paramFormals).Select(_329_i)).dtor_tpe);
+              _328_paramNamesSet = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_328_paramNamesSet, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_331_rName));
             }
             readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
             r = (this).InitEmptyExpr();
-            BigInteger _hi14 = new BigInteger((_307_values).Count);
-            for (BigInteger _318_i = BigInteger.Zero; _318_i < _hi14; _318_i++) {
-              RAST._IType _319_typeGen;
-              RAST._IType _out254;
-              _out254 = (this).GenType((((_307_values).Select(_318_i)).dtor__0).dtor_typ, Defs.GenTypeContext.@default());
-              _319_typeGen = _out254;
-              RAST._IExpr _320_valueGen;
-              Defs._IOwnership _321___v114;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _322_recIdents;
-              RAST._IExpr _out255;
-              Defs._IOwnership _out256;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out257;
-              (this).GenExpr(((_307_values).Select(_318_i)).dtor__1, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out255, out _out256, out _out257);
-              _320_valueGen = _out255;
-              _321___v114 = _out256;
-              _322_recIdents = _out257;
-              r = (r).Then(RAST.Expr.create_DeclareVar(RAST.DeclareType.create_CONST(), Defs.__default.escapeVar((((_307_values).Select(_318_i)).dtor__0).dtor_name), Std.Wrappers.Option<RAST._IType>.create_Some(_319_typeGen), Std.Wrappers.Option<RAST._IExpr>.create_Some(_320_valueGen)));
-              readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _322_recIdents);
+            BigInteger _hi14 = new BigInteger((_321_values).Count);
+            for (BigInteger _332_i = BigInteger.Zero; _332_i < _hi14; _332_i++) {
+              RAST._IType _333_typeGen;
+              RAST._IType _out265;
+              _out265 = (this).GenType((((_321_values).Select(_332_i)).dtor__0).dtor_typ, Defs.GenTypeContext.@default());
+              _333_typeGen = _out265;
+              RAST._IExpr _334_valueGen;
+              Defs._IOwnership _335___v119;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _336_recIdents;
+              RAST._IExpr _out266;
+              Defs._IOwnership _out267;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out268;
+              (this).GenExpr(((_321_values).Select(_332_i)).dtor__1, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out266, out _out267, out _out268);
+              _334_valueGen = _out266;
+              _335___v119 = _out267;
+              _336_recIdents = _out268;
+              r = (r).Then(RAST.Expr.create_DeclareVar(RAST.DeclareType.create_CONST(), Defs.__default.escapeVar((((_321_values).Select(_332_i)).dtor__0).dtor_name), Std.Wrappers.Option<RAST._IType>.create_Some(_333_typeGen), Std.Wrappers.Option<RAST._IExpr>.create_Some(_334_valueGen)));
+              readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _336_recIdents);
             }
-            Defs._IEnvironment _323_newEnv;
-            _323_newEnv = Defs.Environment.create(_310_paramNames, _313_paramTypes, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements());
-            RAST._IExpr _324_recGen;
-            Defs._IOwnership _325_recOwned;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _326_recIdents;
-            RAST._IExpr _out258;
-            Defs._IOwnership _out259;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out260;
-            (this).GenExpr(_309_expr, selfIdent, _323_newEnv, expectedOwnership, out _out258, out _out259, out _out260);
-            _324_recGen = _out258;
-            _325_recOwned = _out259;
-            _326_recIdents = _out260;
-            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_326_recIdents, _314_paramNamesSet);
-            r = RAST.Expr.create_Block((r).Then(_324_recGen));
-            RAST._IExpr _out261;
-            Defs._IOwnership _out262;
-            (this).FromOwnership(r, _325_recOwned, expectedOwnership, out _out261, out _out262);
-            r = _out261;
-            resultingOwnership = _out262;
+            Defs._IEnvironment _337_newEnv;
+            _337_newEnv = Defs.Environment.create(_324_paramNames, _327_paramTypes, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements());
+            RAST._IExpr _338_recGen;
+            Defs._IOwnership _339_recOwned;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _340_recIdents;
+            RAST._IExpr _out269;
+            Defs._IOwnership _out270;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out271;
+            (this).GenExpr(_323_expr, selfIdent, _337_newEnv, expectedOwnership, out _out269, out _out270, out _out271);
+            _338_recGen = _out269;
+            _339_recOwned = _out270;
+            _340_recIdents = _out271;
+            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_340_recIdents, _328_paramNamesSet);
+            r = RAST.Expr.create_Block((r).Then(_338_recGen));
+            RAST._IExpr _out272;
+            Defs._IOwnership _out273;
+            (this).FromOwnership(r, _339_recOwned, expectedOwnership, out _out272, out _out273);
+            r = _out272;
+            resultingOwnership = _out273;
             return ;
           }
           goto after_match0;
@@ -6648,45 +6766,45 @@ namespace DCOMP {
       }
       {
         if (_source0.is_IIFE) {
-          Dafny.ISequence<Dafny.Rune> _327_name = _source0.dtor_ident;
-          DAST._IType _328_tpe = _source0.dtor_typ;
-          DAST._IExpression _329_value = _source0.dtor_value;
-          DAST._IExpression _330_iifeBody = _source0.dtor_iifeBody;
+          Dafny.ISequence<Dafny.Rune> _341_name = _source0.dtor_ident;
+          DAST._IType _342_tpe = _source0.dtor_typ;
+          DAST._IExpression _343_value = _source0.dtor_value;
+          DAST._IExpression _344_iifeBody = _source0.dtor_iifeBody;
           {
-            RAST._IExpr _331_valueGen;
-            Defs._IOwnership _332___v115;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _333_recIdents;
-            RAST._IExpr _out263;
-            Defs._IOwnership _out264;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out265;
-            (this).GenExpr(_329_value, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out263, out _out264, out _out265);
-            _331_valueGen = _out263;
-            _332___v115 = _out264;
-            _333_recIdents = _out265;
-            readIdents = _333_recIdents;
-            RAST._IType _334_valueTypeGen;
-            RAST._IType _out266;
-            _out266 = (this).GenType(_328_tpe, Defs.GenTypeContext.@default());
-            _334_valueTypeGen = _out266;
-            Dafny.ISequence<Dafny.Rune> _335_iifeVar;
-            _335_iifeVar = Defs.__default.escapeVar(_327_name);
-            RAST._IExpr _336_bodyGen;
-            Defs._IOwnership _337___v116;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _338_bodyIdents;
-            RAST._IExpr _out267;
-            Defs._IOwnership _out268;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out269;
-            (this).GenExpr(_330_iifeBody, selfIdent, (env).AddAssigned(_335_iifeVar, _334_valueTypeGen), Defs.Ownership.create_OwnershipOwned(), out _out267, out _out268, out _out269);
-            _336_bodyGen = _out267;
-            _337___v116 = _out268;
-            _338_bodyIdents = _out269;
-            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_338_bodyIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_335_iifeVar)));
-            r = RAST.Expr.create_Block((RAST.Expr.create_DeclareVar(RAST.DeclareType.create_CONST(), _335_iifeVar, Std.Wrappers.Option<RAST._IType>.create_Some(_334_valueTypeGen), Std.Wrappers.Option<RAST._IExpr>.create_Some(_331_valueGen))).Then(_336_bodyGen));
-            RAST._IExpr _out270;
-            Defs._IOwnership _out271;
-            (this).FromOwned(r, expectedOwnership, out _out270, out _out271);
-            r = _out270;
-            resultingOwnership = _out271;
+            RAST._IExpr _345_valueGen;
+            Defs._IOwnership _346___v120;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _347_recIdents;
+            RAST._IExpr _out274;
+            Defs._IOwnership _out275;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out276;
+            (this).GenExpr(_343_value, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out274, out _out275, out _out276);
+            _345_valueGen = _out274;
+            _346___v120 = _out275;
+            _347_recIdents = _out276;
+            readIdents = _347_recIdents;
+            RAST._IType _348_valueTypeGen;
+            RAST._IType _out277;
+            _out277 = (this).GenType(_342_tpe, Defs.GenTypeContext.@default());
+            _348_valueTypeGen = _out277;
+            Dafny.ISequence<Dafny.Rune> _349_iifeVar;
+            _349_iifeVar = Defs.__default.escapeVar(_341_name);
+            RAST._IExpr _350_bodyGen;
+            Defs._IOwnership _351___v121;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _352_bodyIdents;
+            RAST._IExpr _out278;
+            Defs._IOwnership _out279;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out280;
+            (this).GenExpr(_344_iifeBody, selfIdent, (env).AddAssigned(_349_iifeVar, _348_valueTypeGen), Defs.Ownership.create_OwnershipOwned(), out _out278, out _out279, out _out280);
+            _350_bodyGen = _out278;
+            _351___v121 = _out279;
+            _352_bodyIdents = _out280;
+            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Difference(_352_bodyIdents, Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(_349_iifeVar)));
+            r = RAST.Expr.create_Block((RAST.Expr.create_DeclareVar(RAST.DeclareType.create_CONST(), _349_iifeVar, Std.Wrappers.Option<RAST._IType>.create_Some(_348_valueTypeGen), Std.Wrappers.Option<RAST._IExpr>.create_Some(_345_valueGen))).Then(_350_bodyGen));
+            RAST._IExpr _out281;
+            Defs._IOwnership _out282;
+            (this).FromOwned(r, expectedOwnership, out _out281, out _out282);
+            r = _out281;
+            resultingOwnership = _out282;
             return ;
           }
           goto after_match0;
@@ -6694,43 +6812,43 @@ namespace DCOMP {
       }
       {
         if (_source0.is_Apply) {
-          DAST._IExpression _339_func = _source0.dtor_expr;
-          Dafny.ISequence<DAST._IExpression> _340_args = _source0.dtor_args;
+          DAST._IExpression _353_func = _source0.dtor_expr;
+          Dafny.ISequence<DAST._IExpression> _354_args = _source0.dtor_args;
           {
-            RAST._IExpr _341_funcExpr;
-            Defs._IOwnership _342___v117;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _343_recIdents;
-            RAST._IExpr _out272;
-            Defs._IOwnership _out273;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out274;
-            (this).GenExpr(_339_func, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out272, out _out273, out _out274);
-            _341_funcExpr = _out272;
-            _342___v117 = _out273;
-            _343_recIdents = _out274;
-            readIdents = _343_recIdents;
-            Dafny.ISequence<RAST._IExpr> _344_rArgs;
-            _344_rArgs = Dafny.Sequence<RAST._IExpr>.FromElements();
-            BigInteger _hi15 = new BigInteger((_340_args).Count);
-            for (BigInteger _345_i = BigInteger.Zero; _345_i < _hi15; _345_i++) {
-              RAST._IExpr _346_argExpr;
-              Defs._IOwnership _347_argOwned;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _348_argIdents;
-              RAST._IExpr _out275;
-              Defs._IOwnership _out276;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out277;
-              (this).GenExpr((_340_args).Select(_345_i), selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out275, out _out276, out _out277);
-              _346_argExpr = _out275;
-              _347_argOwned = _out276;
-              _348_argIdents = _out277;
-              _344_rArgs = Dafny.Sequence<RAST._IExpr>.Concat(_344_rArgs, Dafny.Sequence<RAST._IExpr>.FromElements(_346_argExpr));
-              readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _348_argIdents);
+            RAST._IExpr _355_funcExpr;
+            Defs._IOwnership _356___v122;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _357_recIdents;
+            RAST._IExpr _out283;
+            Defs._IOwnership _out284;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out285;
+            (this).GenExpr(_353_func, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out283, out _out284, out _out285);
+            _355_funcExpr = _out283;
+            _356___v122 = _out284;
+            _357_recIdents = _out285;
+            readIdents = _357_recIdents;
+            Dafny.ISequence<RAST._IExpr> _358_rArgs;
+            _358_rArgs = Dafny.Sequence<RAST._IExpr>.FromElements();
+            BigInteger _hi15 = new BigInteger((_354_args).Count);
+            for (BigInteger _359_i = BigInteger.Zero; _359_i < _hi15; _359_i++) {
+              RAST._IExpr _360_argExpr;
+              Defs._IOwnership _361_argOwned;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _362_argIdents;
+              RAST._IExpr _out286;
+              Defs._IOwnership _out287;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out288;
+              (this).GenExpr((_354_args).Select(_359_i), selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out286, out _out287, out _out288);
+              _360_argExpr = _out286;
+              _361_argOwned = _out287;
+              _362_argIdents = _out288;
+              _358_rArgs = Dafny.Sequence<RAST._IExpr>.Concat(_358_rArgs, Dafny.Sequence<RAST._IExpr>.FromElements(_360_argExpr));
+              readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(readIdents, _362_argIdents);
             }
-            r = (_341_funcExpr).Apply(_344_rArgs);
-            RAST._IExpr _out278;
-            Defs._IOwnership _out279;
-            (this).FromOwned(r, expectedOwnership, out _out278, out _out279);
-            r = _out278;
-            resultingOwnership = _out279;
+            r = (_355_funcExpr).Apply(_358_rArgs);
+            RAST._IExpr _out289;
+            Defs._IOwnership _out290;
+            (this).FromOwned(r, expectedOwnership, out _out289, out _out290);
+            r = _out289;
+            resultingOwnership = _out290;
             return ;
           }
           goto after_match0;
@@ -6738,31 +6856,31 @@ namespace DCOMP {
       }
       {
         if (_source0.is_TypeTest) {
-          DAST._IExpression _349_on = _source0.dtor_on;
-          Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _350_dType = _source0.dtor_dType;
-          Dafny.ISequence<Dafny.Rune> _351_variant = _source0.dtor_variant;
+          DAST._IExpression _363_on = _source0.dtor_on;
+          Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _364_dType = _source0.dtor_dType;
+          Dafny.ISequence<Dafny.Rune> _365_variant = _source0.dtor_variant;
           {
-            RAST._IExpr _352_exprGen;
-            Defs._IOwnership _353___v118;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _354_recIdents;
-            RAST._IExpr _out280;
-            Defs._IOwnership _out281;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out282;
-            (this).GenExpr(_349_on, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out280, out _out281, out _out282);
-            _352_exprGen = _out280;
-            _353___v118 = _out281;
-            _354_recIdents = _out282;
-            RAST._IExpr _355_variantExprPath;
-            RAST._IExpr _out283;
-            _out283 = (this).GenPathExpr(Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.Concat(_350_dType, Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(_351_variant)), true);
-            _355_variantExprPath = _out283;
-            r = (RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("matches!"))).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(((_352_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_ref"))).Apply0(), RAST.Expr.create_UnaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("{ .. }"), _355_variantExprPath, DAST.Format.UnaryOpFormat.create_NoFormat())));
-            RAST._IExpr _out284;
-            Defs._IOwnership _out285;
-            (this).FromOwned(r, expectedOwnership, out _out284, out _out285);
-            r = _out284;
-            resultingOwnership = _out285;
-            readIdents = _354_recIdents;
+            RAST._IExpr _366_exprGen;
+            Defs._IOwnership _367___v123;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _368_recIdents;
+            RAST._IExpr _out291;
+            Defs._IOwnership _out292;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out293;
+            (this).GenExpr(_363_on, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out291, out _out292, out _out293);
+            _366_exprGen = _out291;
+            _367___v123 = _out292;
+            _368_recIdents = _out293;
+            RAST._IExpr _369_variantExprPath;
+            RAST._IExpr _out294;
+            _out294 = (this).GenPathExpr(Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.Concat(_364_dType, Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(_365_variant)), true);
+            _369_variantExprPath = _out294;
+            r = (RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("matches!"))).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(((_366_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_ref"))).Apply0(), RAST.Expr.create_UnaryOp(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("{ .. }"), _369_variantExprPath, DAST.Format.UnaryOpFormat.create_NoFormat())));
+            RAST._IExpr _out295;
+            Defs._IOwnership _out296;
+            (this).FromOwned(r, expectedOwnership, out _out295, out _out296);
+            r = _out295;
+            resultingOwnership = _out296;
+            readIdents = _368_recIdents;
             return ;
           }
           goto after_match0;
@@ -6770,95 +6888,95 @@ namespace DCOMP {
       }
       {
         if (_source0.is_Is) {
-          DAST._IExpression _356_expr = _source0.dtor_expr;
-          DAST._IType _357_fromTyp = _source0.dtor_fromType;
-          DAST._IType _358_toTyp = _source0.dtor_toType;
+          DAST._IExpression _370_expr = _source0.dtor_expr;
+          DAST._IType _371_fromTyp = _source0.dtor_fromType;
+          DAST._IType _372_toTyp = _source0.dtor_toType;
           {
-            RAST._IType _359_fromTpe;
-            RAST._IType _out286;
-            _out286 = (this).GenType(_357_fromTyp, Defs.GenTypeContext.@default());
-            _359_fromTpe = _out286;
-            RAST._IType _360_toTpe;
-            RAST._IType _out287;
-            _out287 = (this).GenType(_358_toTyp, Defs.GenTypeContext.@default());
-            _360_toTpe = _out287;
-            if (((_359_fromTpe).IsObjectOrPointer()) && ((_360_toTpe).IsObjectOrPointer())) {
-              RAST._IExpr _361_expr;
-              Defs._IOwnership _362_recOwned;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _363_recIdents;
-              RAST._IExpr _out288;
-              Defs._IOwnership _out289;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out290;
-              (this).GenExpr(_356_expr, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out288, out _out289, out _out290);
-              _361_expr = _out288;
-              _362_recOwned = _out289;
-              _363_recIdents = _out290;
-              r = (((_361_expr).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("is_instance_of"))).ApplyType(Dafny.Sequence<RAST._IType>.FromElements((_360_toTpe).ObjectOrPointerUnderlying()))).Apply0();
-              RAST._IExpr _out291;
-              Defs._IOwnership _out292;
-              (this).FromOwnership(r, _362_recOwned, expectedOwnership, out _out291, out _out292);
-              r = _out291;
-              resultingOwnership = _out292;
-              readIdents = _363_recIdents;
+            RAST._IType _373_fromTpe;
+            RAST._IType _out297;
+            _out297 = (this).GenType(_371_fromTyp, Defs.GenTypeContext.@default());
+            _373_fromTpe = _out297;
+            RAST._IType _374_toTpe;
+            RAST._IType _out298;
+            _out298 = (this).GenType(_372_toTyp, Defs.GenTypeContext.@default());
+            _374_toTpe = _out298;
+            if (((_373_fromTpe).IsObjectOrPointer()) && ((_374_toTpe).IsObjectOrPointer())) {
+              RAST._IExpr _375_expr;
+              Defs._IOwnership _376_recOwned;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _377_recIdents;
+              RAST._IExpr _out299;
+              Defs._IOwnership _out300;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out301;
+              (this).GenExpr(_370_expr, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out299, out _out300, out _out301);
+              _375_expr = _out299;
+              _376_recOwned = _out300;
+              _377_recIdents = _out301;
+              r = (((_375_expr).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("is_instance_of"))).ApplyType(Dafny.Sequence<RAST._IType>.FromElements((_374_toTpe).ObjectOrPointerUnderlying()))).Apply0();
+              RAST._IExpr _out302;
+              Defs._IOwnership _out303;
+              (this).FromOwnership(r, _376_recOwned, expectedOwnership, out _out302, out _out303);
+              r = _out302;
+              resultingOwnership = _out303;
+              readIdents = _377_recIdents;
             } else {
-              RAST._IExpr _364_expr;
-              Defs._IOwnership _365_recOwned;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _366_recIdents;
-              RAST._IExpr _out293;
-              Defs._IOwnership _out294;
-              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out295;
-              (this).GenExpr(_356_expr, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out293, out _out294, out _out295);
-              _364_expr = _out293;
-              _365_recOwned = _out294;
-              _366_recIdents = _out295;
-              bool _367_isDatatype;
-              _367_isDatatype = (_358_toTyp).IsDatatype();
-              bool _368_isGeneralTrait;
-              _368_isGeneralTrait = (!(_367_isDatatype)) && ((_358_toTyp).IsGeneralTrait());
-              if ((_367_isDatatype) || (_368_isGeneralTrait)) {
-                bool _369_isDowncast;
-                _369_isDowncast = (_358_toTyp).Extends(_357_fromTyp);
-                if (_369_isDowncast) {
-                  DAST._IType _370_underlyingType;
-                  if (_367_isDatatype) {
-                    _370_underlyingType = (_358_toTyp).GetDatatypeType();
+              RAST._IExpr _378_expr;
+              Defs._IOwnership _379_recOwned;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _380_recIdents;
+              RAST._IExpr _out304;
+              Defs._IOwnership _out305;
+              Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out306;
+              (this).GenExpr(_370_expr, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out304, out _out305, out _out306);
+              _378_expr = _out304;
+              _379_recOwned = _out305;
+              _380_recIdents = _out306;
+              bool _381_isDatatype;
+              _381_isDatatype = (_372_toTyp).IsDatatype();
+              bool _382_isGeneralTrait;
+              _382_isGeneralTrait = (!(_381_isDatatype)) && ((_372_toTyp).IsGeneralTrait());
+              if ((_381_isDatatype) || (_382_isGeneralTrait)) {
+                bool _383_isDowncast;
+                _383_isDowncast = (_372_toTyp).Extends(_371_fromTyp);
+                if (_383_isDowncast) {
+                  DAST._IType _384_underlyingType;
+                  if (_381_isDatatype) {
+                    _384_underlyingType = (_372_toTyp).GetDatatypeType();
                   } else {
-                    _370_underlyingType = (_358_toTyp).GetGeneralTraitType();
+                    _384_underlyingType = (_372_toTyp).GetGeneralTraitType();
                   }
-                  RAST._IType _371_toTpeRaw;
-                  RAST._IType _out296;
-                  _out296 = (this).GenType(_370_underlyingType, Defs.GenTypeContext.@default());
-                  _371_toTpeRaw = _out296;
-                  Std.Wrappers._IOption<RAST._IExpr> _372_toTpeRawDowncastOpt;
-                  _372_toTpeRawDowncastOpt = (_371_toTpeRaw).ToDowncastExpr();
-                  if ((_372_toTpeRawDowncastOpt).is_Some) {
-                    _364_expr = (this).FromGeneralBorrowToSelfBorrow(_364_expr, Defs.Ownership.create_OwnershipBorrowed(), env);
-                    if (_367_isDatatype) {
-                      _364_expr = ((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("AnyRef"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_any_ref"))).Apply1(_364_expr);
+                  RAST._IType _385_toTpeRaw;
+                  RAST._IType _out307;
+                  _out307 = (this).GenType(_384_underlyingType, Defs.GenTypeContext.@default());
+                  _385_toTpeRaw = _out307;
+                  Std.Wrappers._IOption<RAST._IExpr> _386_toTpeRawDowncastOpt;
+                  _386_toTpeRawDowncastOpt = (_385_toTpeRaw).ToDowncastExpr();
+                  if ((_386_toTpeRawDowncastOpt).is_Some) {
+                    _378_expr = (this).FromGeneralBorrowToSelfBorrow(_378_expr, Defs.Ownership.create_OwnershipBorrowed(), env);
+                    if (_381_isDatatype) {
+                      _378_expr = ((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("AnyRef"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_any_ref"))).Apply1(_378_expr);
                     }
-                    r = (((_372_toTpeRawDowncastOpt).dtor_value).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_is"))).Apply1(_364_expr);
-                    _365_recOwned = Defs.Ownership.create_OwnershipOwned();
+                    r = (((_386_toTpeRawDowncastOpt).dtor_value).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_is"))).Apply1(_378_expr);
+                    _379_recOwned = Defs.Ownership.create_OwnershipOwned();
                   } else {
-                    RAST._IExpr _out297;
-                    _out297 = (this).Error(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Could not convert "), (_371_toTpeRaw)._ToString(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(""))), Dafny.Sequence<Dafny.Rune>.UnicodeFromString(" to a Downcast trait")), (this).InitEmptyExpr());
-                    r = _out297;
+                    RAST._IExpr _out308;
+                    _out308 = (this).Error(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Could not convert "), (_385_toTpeRaw)._ToString(Dafny.Sequence<Dafny.Rune>.UnicodeFromString(""))), Dafny.Sequence<Dafny.Rune>.UnicodeFromString(" to a Downcast trait")), (this).InitEmptyExpr());
+                    r = _out308;
                   }
                 } else {
-                  RAST._IExpr _out298;
-                  _out298 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Needs support for upcasting general traits"), (this).InitEmptyExpr());
-                  r = _out298;
+                  RAST._IExpr _out309;
+                  _out309 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Needs support for upcasting general traits"), (this).InitEmptyExpr());
+                  r = _out309;
                 }
               } else {
-                RAST._IExpr _out299;
-                _out299 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Source and/or target types of type test is/are not Object, Ptr, General trait or Datatype"), (this).InitEmptyExpr());
-                r = _out299;
+                RAST._IExpr _out310;
+                _out310 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Source and/or target types of type test is/are not Object, Ptr, General trait or Datatype"), (this).InitEmptyExpr());
+                r = _out310;
               }
-              RAST._IExpr _out300;
-              Defs._IOwnership _out301;
-              (this).FromOwnership(r, _365_recOwned, expectedOwnership, out _out300, out _out301);
-              r = _out300;
-              resultingOwnership = _out301;
-              readIdents = _366_recIdents;
+              RAST._IExpr _out311;
+              Defs._IOwnership _out312;
+              (this).FromOwnership(r, _379_recOwned, expectedOwnership, out _out311, out _out312);
+              r = _out311;
+              resultingOwnership = _out312;
+              readIdents = _380_recIdents;
             }
             return ;
           }
@@ -6869,11 +6987,11 @@ namespace DCOMP {
         if (_source0.is_BoolBoundedPool) {
           {
             r = RAST.Expr.create_RawExpr(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("[false, true]"));
-            RAST._IExpr _out302;
-            Defs._IOwnership _out303;
-            (this).FromOwned(r, expectedOwnership, out _out302, out _out303);
-            r = _out302;
-            resultingOwnership = _out303;
+            RAST._IExpr _out313;
+            Defs._IOwnership _out314;
+            (this).FromOwned(r, expectedOwnership, out _out313, out _out314);
+            r = _out313;
+            resultingOwnership = _out314;
             readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
             return ;
           }
@@ -6882,25 +7000,25 @@ namespace DCOMP {
       }
       {
         if (_source0.is_SetBoundedPool) {
-          DAST._IExpression _373_of = _source0.dtor_of;
+          DAST._IExpression _387_of = _source0.dtor_of;
           {
-            RAST._IExpr _374_exprGen;
-            Defs._IOwnership _375___v119;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _376_recIdents;
-            RAST._IExpr _out304;
-            Defs._IOwnership _out305;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out306;
-            (this).GenExpr(_373_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out304, out _out305, out _out306);
-            _374_exprGen = _out304;
-            _375___v119 = _out305;
-            _376_recIdents = _out306;
-            r = ((_374_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
-            RAST._IExpr _out307;
-            Defs._IOwnership _out308;
-            (this).FromOwned(r, expectedOwnership, out _out307, out _out308);
-            r = _out307;
-            resultingOwnership = _out308;
-            readIdents = _376_recIdents;
+            RAST._IExpr _388_exprGen;
+            Defs._IOwnership _389___v124;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _390_recIdents;
+            RAST._IExpr _out315;
+            Defs._IOwnership _out316;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out317;
+            (this).GenExpr(_387_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out315, out _out316, out _out317);
+            _388_exprGen = _out315;
+            _389___v124 = _out316;
+            _390_recIdents = _out317;
+            r = ((_388_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
+            RAST._IExpr _out318;
+            Defs._IOwnership _out319;
+            (this).FromOwned(r, expectedOwnership, out _out318, out _out319);
+            r = _out318;
+            resultingOwnership = _out319;
+            readIdents = _390_recIdents;
             return ;
           }
           goto after_match0;
@@ -6908,29 +7026,29 @@ namespace DCOMP {
       }
       {
         if (_source0.is_SeqBoundedPool) {
-          DAST._IExpression _377_of = _source0.dtor_of;
-          bool _378_includeDuplicates = _source0.dtor_includeDuplicates;
+          DAST._IExpression _391_of = _source0.dtor_of;
+          bool _392_includeDuplicates = _source0.dtor_includeDuplicates;
           {
-            RAST._IExpr _379_exprGen;
-            Defs._IOwnership _380___v120;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _381_recIdents;
-            RAST._IExpr _out309;
-            Defs._IOwnership _out310;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out311;
-            (this).GenExpr(_377_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out309, out _out310, out _out311);
-            _379_exprGen = _out309;
-            _380___v120 = _out310;
-            _381_recIdents = _out311;
-            r = ((_379_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
-            if (!(_378_includeDuplicates)) {
+            RAST._IExpr _393_exprGen;
+            Defs._IOwnership _394___v125;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _395_recIdents;
+            RAST._IExpr _out320;
+            Defs._IOwnership _out321;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out322;
+            (this).GenExpr(_391_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out320, out _out321, out _out322);
+            _393_exprGen = _out320;
+            _394___v125 = _out321;
+            _395_recIdents = _out322;
+            r = ((_393_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
+            if (!(_392_includeDuplicates)) {
               r = (((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("itertools"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Itertools"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("unique"))).Apply1(r);
             }
-            RAST._IExpr _out312;
-            Defs._IOwnership _out313;
-            (this).FromOwned(r, expectedOwnership, out _out312, out _out313);
-            r = _out312;
-            resultingOwnership = _out313;
-            readIdents = _381_recIdents;
+            RAST._IExpr _out323;
+            Defs._IOwnership _out324;
+            (this).FromOwned(r, expectedOwnership, out _out323, out _out324);
+            r = _out323;
+            resultingOwnership = _out324;
+            readIdents = _395_recIdents;
             return ;
           }
           goto after_match0;
@@ -6938,29 +7056,29 @@ namespace DCOMP {
       }
       {
         if (_source0.is_MultisetBoundedPool) {
-          DAST._IExpression _382_of = _source0.dtor_of;
-          bool _383_includeDuplicates = _source0.dtor_includeDuplicates;
+          DAST._IExpression _396_of = _source0.dtor_of;
+          bool _397_includeDuplicates = _source0.dtor_includeDuplicates;
           {
-            RAST._IExpr _384_exprGen;
-            Defs._IOwnership _385___v121;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _386_recIdents;
-            RAST._IExpr _out314;
-            Defs._IOwnership _out315;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out316;
-            (this).GenExpr(_382_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out314, out _out315, out _out316);
-            _384_exprGen = _out314;
-            _385___v121 = _out315;
-            _386_recIdents = _out316;
-            r = ((_384_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
-            if (!(_383_includeDuplicates)) {
+            RAST._IExpr _398_exprGen;
+            Defs._IOwnership _399___v126;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _400_recIdents;
+            RAST._IExpr _out325;
+            Defs._IOwnership _out326;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out327;
+            (this).GenExpr(_396_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out325, out _out326, out _out327);
+            _398_exprGen = _out325;
+            _399___v126 = _out326;
+            _400_recIdents = _out327;
+            r = ((_398_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
+            if (!(_397_includeDuplicates)) {
               r = (((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("itertools"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Itertools"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("unique"))).Apply1(r);
             }
-            RAST._IExpr _out317;
-            Defs._IOwnership _out318;
-            (this).FromOwned(r, expectedOwnership, out _out317, out _out318);
-            r = _out317;
-            resultingOwnership = _out318;
-            readIdents = _386_recIdents;
+            RAST._IExpr _out328;
+            Defs._IOwnership _out329;
+            (this).FromOwned(r, expectedOwnership, out _out328, out _out329);
+            r = _out328;
+            resultingOwnership = _out329;
+            readIdents = _400_recIdents;
             return ;
           }
           goto after_match0;
@@ -6968,99 +7086,99 @@ namespace DCOMP {
       }
       {
         if (_source0.is_MapBoundedPool) {
-          DAST._IExpression _387_of = _source0.dtor_of;
+          DAST._IExpression _401_of = _source0.dtor_of;
           {
-            RAST._IExpr _388_exprGen;
-            Defs._IOwnership _389___v122;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _390_recIdents;
-            RAST._IExpr _out319;
-            Defs._IOwnership _out320;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out321;
-            (this).GenExpr(_387_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out319, out _out320, out _out321);
-            _388_exprGen = _out319;
-            _389___v122 = _out320;
-            _390_recIdents = _out321;
-            r = ((((_388_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("keys"))).Apply0()).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
-            readIdents = _390_recIdents;
-            RAST._IExpr _out322;
-            Defs._IOwnership _out323;
-            (this).FromOwned(r, expectedOwnership, out _out322, out _out323);
-            r = _out322;
-            resultingOwnership = _out323;
+            RAST._IExpr _402_exprGen;
+            Defs._IOwnership _403___v127;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _404_recIdents;
+            RAST._IExpr _out330;
+            Defs._IOwnership _out331;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out332;
+            (this).GenExpr(_401_of, selfIdent, env, Defs.Ownership.create_OwnershipBorrowed(), out _out330, out _out331, out _out332);
+            _402_exprGen = _out330;
+            _403___v127 = _out331;
+            _404_recIdents = _out332;
+            r = ((((_402_exprGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("keys"))).Apply0()).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).Apply0();
+            readIdents = _404_recIdents;
+            RAST._IExpr _out333;
+            Defs._IOwnership _out334;
+            (this).FromOwned(r, expectedOwnership, out _out333, out _out334);
+            r = _out333;
+            resultingOwnership = _out334;
           }
           goto after_match0;
         }
       }
       {
         if (_source0.is_ExactBoundedPool) {
-          DAST._IExpression _391_of = _source0.dtor_of;
+          DAST._IExpression _405_of = _source0.dtor_of;
           {
-            RAST._IExpr _392_exprGen;
-            Defs._IOwnership _393___v123;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _394_recIdents;
-            RAST._IExpr _out324;
-            Defs._IOwnership _out325;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out326;
-            (this).GenExpr(_391_of, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out324, out _out325, out _out326);
-            _392_exprGen = _out324;
-            _393___v123 = _out325;
-            _394_recIdents = _out326;
-            r = ((((RAST.__default.std).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("once"))).Apply1(_392_exprGen);
-            readIdents = _394_recIdents;
-            RAST._IExpr _out327;
-            Defs._IOwnership _out328;
-            (this).FromOwned(r, expectedOwnership, out _out327, out _out328);
-            r = _out327;
-            resultingOwnership = _out328;
+            RAST._IExpr _406_exprGen;
+            Defs._IOwnership _407___v128;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _408_recIdents;
+            RAST._IExpr _out335;
+            Defs._IOwnership _out336;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out337;
+            (this).GenExpr(_405_of, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out335, out _out336, out _out337);
+            _406_exprGen = _out335;
+            _407___v128 = _out336;
+            _408_recIdents = _out337;
+            r = ((((RAST.__default.std).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("iter"))).AsExpr()).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("once"))).Apply1(_406_exprGen);
+            readIdents = _408_recIdents;
+            RAST._IExpr _out338;
+            Defs._IOwnership _out339;
+            (this).FromOwned(r, expectedOwnership, out _out338, out _out339);
+            r = _out338;
+            resultingOwnership = _out339;
           }
           goto after_match0;
         }
       }
       {
         if (_source0.is_IntRange) {
-          DAST._IType _395_typ = _source0.dtor_elemType;
-          DAST._IExpression _396_lo = _source0.dtor_lo;
-          DAST._IExpression _397_hi = _source0.dtor_hi;
-          bool _398_up = _source0.dtor_up;
+          DAST._IType _409_typ = _source0.dtor_elemType;
+          DAST._IExpression _410_lo = _source0.dtor_lo;
+          DAST._IExpression _411_hi = _source0.dtor_hi;
+          bool _412_up = _source0.dtor_up;
           {
-            RAST._IExpr _399_lo;
-            Defs._IOwnership _400___v124;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _401_recIdentsLo;
-            RAST._IExpr _out329;
-            Defs._IOwnership _out330;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out331;
-            (this).GenExpr(_396_lo, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out329, out _out330, out _out331);
-            _399_lo = _out329;
-            _400___v124 = _out330;
-            _401_recIdentsLo = _out331;
-            RAST._IExpr _402_hi;
-            Defs._IOwnership _403___v125;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _404_recIdentsHi;
-            RAST._IExpr _out332;
-            Defs._IOwnership _out333;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out334;
-            (this).GenExpr(_397_hi, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out332, out _out333, out _out334);
-            _402_hi = _out332;
-            _403___v125 = _out333;
-            _404_recIdentsHi = _out334;
-            if (_398_up) {
-              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range"))).AsExpr()).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(_399_lo, _402_hi));
+            RAST._IExpr _413_lo;
+            Defs._IOwnership _414___v129;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _415_recIdentsLo;
+            RAST._IExpr _out340;
+            Defs._IOwnership _out341;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out342;
+            (this).GenExpr(_410_lo, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out340, out _out341, out _out342);
+            _413_lo = _out340;
+            _414___v129 = _out341;
+            _415_recIdentsLo = _out342;
+            RAST._IExpr _416_hi;
+            Defs._IOwnership _417___v130;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _418_recIdentsHi;
+            RAST._IExpr _out343;
+            Defs._IOwnership _out344;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out345;
+            (this).GenExpr(_411_hi, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out343, out _out344, out _out345);
+            _416_hi = _out343;
+            _417___v130 = _out344;
+            _418_recIdentsHi = _out345;
+            if (_412_up) {
+              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range"))).AsExpr()).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(_413_lo, _416_hi));
             } else {
-              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range_down"))).AsExpr()).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(_402_hi, _399_lo));
+              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range_down"))).AsExpr()).Apply(Dafny.Sequence<RAST._IExpr>.FromElements(_416_hi, _413_lo));
             }
-            if (!((_395_typ).is_Primitive)) {
-              RAST._IType _405_tpe;
-              RAST._IType _out335;
-              _out335 = (this).GenType(_395_typ, Defs.GenTypeContext.@default());
-              _405_tpe = _out335;
-              r = ((r).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("map"))).Apply1((((((RAST.__default.std).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("convert"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Into"))).AsExpr()).ApplyType(Dafny.Sequence<RAST._IType>.FromElements(_405_tpe))).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("into")));
+            if (!((_409_typ).is_Primitive)) {
+              RAST._IType _419_tpe;
+              RAST._IType _out346;
+              _out346 = (this).GenType(_409_typ, Defs.GenTypeContext.@default());
+              _419_tpe = _out346;
+              r = ((r).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("map"))).Apply1((((((RAST.__default.std).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("convert"))).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Into"))).AsExpr()).ApplyType(Dafny.Sequence<RAST._IType>.FromElements(_419_tpe))).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("into")));
             }
-            RAST._IExpr _out336;
-            Defs._IOwnership _out337;
-            (this).FromOwned(r, expectedOwnership, out _out336, out _out337);
-            r = _out336;
-            resultingOwnership = _out337;
-            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_401_recIdentsLo, _404_recIdentsHi);
+            RAST._IExpr _out347;
+            Defs._IOwnership _out348;
+            (this).FromOwned(r, expectedOwnership, out _out347, out _out348);
+            r = _out347;
+            resultingOwnership = _out348;
+            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_415_recIdentsLo, _418_recIdentsHi);
             return ;
           }
           goto after_match0;
@@ -7068,30 +7186,30 @@ namespace DCOMP {
       }
       {
         if (_source0.is_UnboundedIntRange) {
-          DAST._IExpression _406_start = _source0.dtor_start;
-          bool _407_up = _source0.dtor_up;
+          DAST._IExpression _420_start = _source0.dtor_start;
+          bool _421_up = _source0.dtor_up;
           {
-            RAST._IExpr _408_start;
-            Defs._IOwnership _409___v126;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _410_recIdentStart;
-            RAST._IExpr _out338;
-            Defs._IOwnership _out339;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out340;
-            (this).GenExpr(_406_start, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out338, out _out339, out _out340);
-            _408_start = _out338;
-            _409___v126 = _out339;
-            _410_recIdentStart = _out340;
-            if (_407_up) {
-              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range_unbounded"))).AsExpr()).Apply1(_408_start);
+            RAST._IExpr _422_start;
+            Defs._IOwnership _423___v131;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _424_recIdentStart;
+            RAST._IExpr _out349;
+            Defs._IOwnership _out350;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out351;
+            (this).GenExpr(_420_start, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out349, out _out350, out _out351);
+            _422_start = _out349;
+            _423___v131 = _out350;
+            _424_recIdentStart = _out351;
+            if (_421_up) {
+              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range_unbounded"))).AsExpr()).Apply1(_422_start);
             } else {
-              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range_down_unbounded"))).AsExpr()).Apply1(_408_start);
+              r = (((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("integer_range_down_unbounded"))).AsExpr()).Apply1(_422_start);
             }
-            RAST._IExpr _out341;
-            Defs._IOwnership _out342;
-            (this).FromOwned(r, expectedOwnership, out _out341, out _out342);
-            r = _out341;
-            resultingOwnership = _out342;
-            readIdents = _410_recIdentStart;
+            RAST._IExpr _out352;
+            Defs._IOwnership _out353;
+            (this).FromOwned(r, expectedOwnership, out _out352, out _out353);
+            r = _out352;
+            resultingOwnership = _out353;
+            readIdents = _424_recIdentStart;
             return ;
           }
           goto after_match0;
@@ -7099,23 +7217,23 @@ namespace DCOMP {
       }
       {
         if (_source0.is_MapBuilder) {
-          DAST._IType _411_keyType = _source0.dtor_keyType;
-          DAST._IType _412_valueType = _source0.dtor_valueType;
+          DAST._IType _425_keyType = _source0.dtor_keyType;
+          DAST._IType _426_valueType = _source0.dtor_valueType;
           {
-            RAST._IType _413_kType;
-            RAST._IType _out343;
-            _out343 = (this).GenType(_411_keyType, Defs.GenTypeContext.@default());
-            _413_kType = _out343;
-            RAST._IType _414_vType;
-            RAST._IType _out344;
-            _out344 = (this).GenType(_412_valueType, Defs.GenTypeContext.@default());
-            _414_vType = _out344;
-            r = (((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("MapBuilder"))).AsExpr()).ApplyType(Dafny.Sequence<RAST._IType>.FromElements(_413_kType, _414_vType))).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("new"))).Apply0();
-            RAST._IExpr _out345;
-            Defs._IOwnership _out346;
-            (this).FromOwned(r, expectedOwnership, out _out345, out _out346);
-            r = _out345;
-            resultingOwnership = _out346;
+            RAST._IType _427_kType;
+            RAST._IType _out354;
+            _out354 = (this).GenType(_425_keyType, Defs.GenTypeContext.@default());
+            _427_kType = _out354;
+            RAST._IType _428_vType;
+            RAST._IType _out355;
+            _out355 = (this).GenType(_426_valueType, Defs.GenTypeContext.@default());
+            _428_vType = _out355;
+            r = (((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("MapBuilder"))).AsExpr()).ApplyType(Dafny.Sequence<RAST._IType>.FromElements(_427_kType, _428_vType))).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("new"))).Apply0();
+            RAST._IExpr _out356;
+            Defs._IOwnership _out357;
+            (this).FromOwned(r, expectedOwnership, out _out356, out _out357);
+            r = _out356;
+            resultingOwnership = _out357;
             readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
             return ;
           }
@@ -7124,93 +7242,93 @@ namespace DCOMP {
       }
       {
         if (_source0.is_SetBuilder) {
-          DAST._IType _415_elemType = _source0.dtor_elemType;
+          DAST._IType _429_elemType = _source0.dtor_elemType;
           {
-            RAST._IType _416_eType;
-            RAST._IType _out347;
-            _out347 = (this).GenType(_415_elemType, Defs.GenTypeContext.@default());
-            _416_eType = _out347;
+            RAST._IType _430_eType;
+            RAST._IType _out358;
+            _out358 = (this).GenType(_429_elemType, Defs.GenTypeContext.@default());
+            _430_eType = _out358;
             readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
-            r = (((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("SetBuilder"))).AsExpr()).ApplyType(Dafny.Sequence<RAST._IType>.FromElements(_416_eType))).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("new"))).Apply0();
-            RAST._IExpr _out348;
-            Defs._IOwnership _out349;
-            (this).FromOwned(r, expectedOwnership, out _out348, out _out349);
-            r = _out348;
-            resultingOwnership = _out349;
+            r = (((((RAST.__default.dafny__runtime).MSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("SetBuilder"))).AsExpr()).ApplyType(Dafny.Sequence<RAST._IType>.FromElements(_430_eType))).FSel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("new"))).Apply0();
+            RAST._IExpr _out359;
+            Defs._IOwnership _out360;
+            (this).FromOwned(r, expectedOwnership, out _out359, out _out360);
+            r = _out359;
+            resultingOwnership = _out360;
             return ;
           }
           goto after_match0;
         }
       }
       {
-        DAST._IType _417_elemType = _source0.dtor_elemType;
-        DAST._IExpression _418_collection = _source0.dtor_collection;
-        bool _419_is__forall = _source0.dtor_is__forall;
-        DAST._IExpression _420_lambda = _source0.dtor_lambda;
+        DAST._IType _431_elemType = _source0.dtor_elemType;
+        DAST._IExpression _432_collection = _source0.dtor_collection;
+        bool _433_is__forall = _source0.dtor_is__forall;
+        DAST._IExpression _434_lambda = _source0.dtor_lambda;
         {
-          RAST._IType _421_tpe;
-          RAST._IType _out350;
-          _out350 = (this).GenType(_417_elemType, Defs.GenTypeContext.@default());
-          _421_tpe = _out350;
-          RAST._IExpr _422_collectionGen;
-          Defs._IOwnership _423___v127;
-          Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _424_recIdents;
-          RAST._IExpr _out351;
-          Defs._IOwnership _out352;
-          Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out353;
-          (this).GenExpr(_418_collection, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out351, out _out352, out _out353);
-          _422_collectionGen = _out351;
-          _423___v127 = _out352;
-          _424_recIdents = _out353;
-          Dafny.ISequence<DAST._IAttribute> _425_extraAttributes;
-          _425_extraAttributes = Dafny.Sequence<DAST._IAttribute>.FromElements();
-          if ((((((_418_collection).is_IntRange) || ((_418_collection).is_UnboundedIntRange)) || ((_418_collection).is_SeqBoundedPool)) || ((_418_collection).is_ExactBoundedPool)) || ((_418_collection).is_MultisetBoundedPool)) {
-            _425_extraAttributes = Dafny.Sequence<DAST._IAttribute>.FromElements(Defs.__default.AttributeOwned);
+          RAST._IType _435_tpe;
+          RAST._IType _out361;
+          _out361 = (this).GenType(_431_elemType, Defs.GenTypeContext.@default());
+          _435_tpe = _out361;
+          RAST._IExpr _436_collectionGen;
+          Defs._IOwnership _437___v132;
+          Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _438_recIdents;
+          RAST._IExpr _out362;
+          Defs._IOwnership _out363;
+          Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out364;
+          (this).GenExpr(_432_collection, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out362, out _out363, out _out364);
+          _436_collectionGen = _out362;
+          _437___v132 = _out363;
+          _438_recIdents = _out364;
+          Dafny.ISequence<DAST._IAttribute> _439_extraAttributes;
+          _439_extraAttributes = Dafny.Sequence<DAST._IAttribute>.FromElements();
+          if ((((((_432_collection).is_IntRange) || ((_432_collection).is_UnboundedIntRange)) || ((_432_collection).is_SeqBoundedPool)) || ((_432_collection).is_ExactBoundedPool)) || ((_432_collection).is_MultisetBoundedPool)) {
+            _439_extraAttributes = Dafny.Sequence<DAST._IAttribute>.FromElements(Defs.__default.AttributeOwned);
           }
-          if ((_420_lambda).is_Lambda) {
-            Dafny.ISequence<DAST._IFormal> _426_formals;
-            _426_formals = (_420_lambda).dtor_params;
-            Dafny.ISequence<DAST._IFormal> _427_newFormals;
-            _427_newFormals = Dafny.Sequence<DAST._IFormal>.FromElements();
-            BigInteger _hi16 = new BigInteger((_426_formals).Count);
-            for (BigInteger _428_i = BigInteger.Zero; _428_i < _hi16; _428_i++) {
-              var _pat_let_tv0 = _425_extraAttributes;
-              var _pat_let_tv1 = _426_formals;
-              _427_newFormals = Dafny.Sequence<DAST._IFormal>.Concat(_427_newFormals, Dafny.Sequence<DAST._IFormal>.FromElements(Dafny.Helpers.Let<DAST._IFormal, DAST._IFormal>((_426_formals).Select(_428_i), _pat_let75_0 => Dafny.Helpers.Let<DAST._IFormal, DAST._IFormal>(_pat_let75_0, _429_dt__update__tmp_hMyj563y__0 => Dafny.Helpers.Let<Dafny.ISequence<DAST._IAttribute>, DAST._IFormal>(Dafny.Sequence<DAST._IAttribute>.Concat(_pat_let_tv0, ((_pat_let_tv1).Select(_428_i)).dtor_attributes), _pat_let76_0 => Dafny.Helpers.Let<Dafny.ISequence<DAST._IAttribute>, DAST._IFormal>(_pat_let76_0, _430_dt__update_hattributes_hMyj563y__0 => DAST.Formal.create((_429_dt__update__tmp_hMyj563y__0).dtor_name, (_429_dt__update__tmp_hMyj563y__0).dtor_typ, _430_dt__update_hattributes_hMyj563y__0)))))));
+          if ((_434_lambda).is_Lambda) {
+            Dafny.ISequence<DAST._IFormal> _440_formals;
+            _440_formals = (_434_lambda).dtor_params;
+            Dafny.ISequence<DAST._IFormal> _441_newFormals;
+            _441_newFormals = Dafny.Sequence<DAST._IFormal>.FromElements();
+            BigInteger _hi16 = new BigInteger((_440_formals).Count);
+            for (BigInteger _442_i = BigInteger.Zero; _442_i < _hi16; _442_i++) {
+              var _pat_let_tv0 = _439_extraAttributes;
+              var _pat_let_tv1 = _440_formals;
+              _441_newFormals = Dafny.Sequence<DAST._IFormal>.Concat(_441_newFormals, Dafny.Sequence<DAST._IFormal>.FromElements(Dafny.Helpers.Let<DAST._IFormal, DAST._IFormal>((_440_formals).Select(_442_i), _pat_let75_0 => Dafny.Helpers.Let<DAST._IFormal, DAST._IFormal>(_pat_let75_0, _443_dt__update__tmp_hMyj563y__0 => Dafny.Helpers.Let<Dafny.ISequence<DAST._IAttribute>, DAST._IFormal>(Dafny.Sequence<DAST._IAttribute>.Concat(_pat_let_tv0, ((_pat_let_tv1).Select(_442_i)).dtor_attributes), _pat_let76_0 => Dafny.Helpers.Let<Dafny.ISequence<DAST._IAttribute>, DAST._IFormal>(_pat_let76_0, _444_dt__update_hattributes_hMyj563y__0 => DAST.Formal.create((_443_dt__update__tmp_hMyj563y__0).dtor_name, (_443_dt__update__tmp_hMyj563y__0).dtor_typ, _444_dt__update_hattributes_hMyj563y__0)))))));
             }
-            DAST._IExpression _431_newLambda;
-            DAST._IExpression _432_dt__update__tmp_hMyj563y__1 = _420_lambda;
-            Dafny.ISequence<DAST._IFormal> _433_dt__update_hparams_hMyj563y__0 = _427_newFormals;
-            _431_newLambda = DAST.Expression.create_Lambda(_433_dt__update_hparams_hMyj563y__0, (_432_dt__update__tmp_hMyj563y__1).dtor_retType, (_432_dt__update__tmp_hMyj563y__1).dtor_body);
-            RAST._IExpr _434_lambdaGen;
-            Defs._IOwnership _435___v128;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _436_recLambdaIdents;
-            RAST._IExpr _out354;
-            Defs._IOwnership _out355;
-            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out356;
-            (this).GenExpr(_431_newLambda, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out354, out _out355, out _out356);
-            _434_lambdaGen = _out354;
-            _435___v128 = _out355;
-            _436_recLambdaIdents = _out356;
-            Dafny.ISequence<Dafny.Rune> _437_fn;
-            if (_419_is__forall) {
-              _437_fn = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("all");
+            DAST._IExpression _445_newLambda;
+            DAST._IExpression _446_dt__update__tmp_hMyj563y__1 = _434_lambda;
+            Dafny.ISequence<DAST._IFormal> _447_dt__update_hparams_hMyj563y__0 = _441_newFormals;
+            _445_newLambda = DAST.Expression.create_Lambda(_447_dt__update_hparams_hMyj563y__0, (_446_dt__update__tmp_hMyj563y__1).dtor_retType, (_446_dt__update__tmp_hMyj563y__1).dtor_body);
+            RAST._IExpr _448_lambdaGen;
+            Defs._IOwnership _449___v133;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _450_recLambdaIdents;
+            RAST._IExpr _out365;
+            Defs._IOwnership _out366;
+            Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out367;
+            (this).GenExpr(_445_newLambda, selfIdent, env, Defs.Ownership.create_OwnershipOwned(), out _out365, out _out366, out _out367);
+            _448_lambdaGen = _out365;
+            _449___v133 = _out366;
+            _450_recLambdaIdents = _out367;
+            Dafny.ISequence<Dafny.Rune> _451_fn;
+            if (_433_is__forall) {
+              _451_fn = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("all");
             } else {
-              _437_fn = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("any");
+              _451_fn = Dafny.Sequence<Dafny.Rune>.UnicodeFromString("any");
             }
-            r = ((_422_collectionGen).Sel(_437_fn)).Apply1(((_434_lambdaGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_ref"))).Apply0());
-            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_424_recIdents, _436_recLambdaIdents);
+            r = ((_436_collectionGen).Sel(_451_fn)).Apply1(((_448_lambdaGen).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("as_ref"))).Apply0());
+            readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(_438_recIdents, _450_recLambdaIdents);
           } else {
-            RAST._IExpr _out357;
-            _out357 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Quantifier without an inline lambda"), (this).InitEmptyExpr());
-            r = _out357;
+            RAST._IExpr _out368;
+            _out368 = (this).Error(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Quantifier without an inline lambda"), (this).InitEmptyExpr());
+            r = _out368;
             readIdents = Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements();
           }
-          RAST._IExpr _out358;
-          Defs._IOwnership _out359;
-          (this).FromOwned(r, expectedOwnership, out _out358, out _out359);
-          r = _out358;
-          resultingOwnership = _out359;
+          RAST._IExpr _out369;
+          Defs._IOwnership _out370;
+          (this).FromOwned(r, expectedOwnership, out _out369, out _out370);
+          r = _out369;
+          resultingOwnership = _out370;
         }
       }
     after_match0: ;
@@ -7298,15 +7416,15 @@ namespace DCOMP {
   "));
       }
       RAST._IExpr _0_call;
-      Defs._IOwnership _1___v129;
-      Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _2___v130;
+      Defs._IOwnership _1___v134;
+      Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _2___v135;
       RAST._IExpr _out0;
       Defs._IOwnership _out1;
       Dafny.ISet<Dafny.ISequence<Dafny.Rune>> _out2;
       (this).GenExpr(companion, Defs.SelfInfo.create_NoSelf(), Defs.Environment.Empty(), Defs.Ownership.create_OwnershipOwned(), out _out0, out _out1, out _out2);
       _0_call = _out0;
-      _1___v129 = _out1;
-      _2___v130 = _out2;
+      _1___v134 = _out1;
+      _2___v135 = _out2;
       _0_call = (_0_call).FSel(mainMethodName);
       if (hasArgs) {
         _0_call = (_0_call).Apply1(RAST.__default.Borrow(RAST.Expr.create_Identifier(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("dafny_args"))));

@@ -486,9 +486,11 @@ public partial class BoogieGenerator {
         BplForall(forallFormals, trig, BplImp(anteReqAxiom, Bpl.Expr.Eq(appl, preReqAxiom))),
         "#requires axiom for " + f.FullSanitizedName));
 
-      AddOtherDefinition(precondF, new Bpl.Axiom(f.Origin,
-        BplForall(f.Origin, [], forallFormals, null, trig, Bpl.Expr.Imp(appl, useViaCanCall)),
-        "#requires ==> #canCall for " + f.FullSanitizedName));
+      if (!GuardsNullaryCanCall(reqFuncArguments)) {
+        AddOtherDefinition(precondF, new Bpl.Axiom(f.Origin,
+          BplForall(f.Origin, [], forallFormals, null, trig, Bpl.Expr.Imp(appl, useViaCanCall)),
+          "#requires ==> #canCall for " + f.FullSanitizedName));
+      }
     }
 
     if (body == null || !RevealedInScope(f)) {
@@ -601,6 +603,18 @@ public partial class BoogieGenerator {
   }
 
 
+
+  /// <summary>
+  /// Whether the fact "F#requires(args) ==> F#canCall(args)" is stated only for the precondition of the function value F,
+  /// because "args" is empty.  With arguments the fact is a quantifier that is instantiated for a term F#requires(args),
+  /// and only the precondition of a function value gives such a term.  Without arguments there is nothing to quantify
+  /// over, and the fact would hold everywhere, also in the checks of F, which would then assume what they are to prove.
+  /// The hidden --legacy-unguarded-nullary-can-call states it everywhere.
+  /// See https://github.com/erniecohen/dafny/issues/819.
+  /// </summary>
+  private bool GuardsNullaryCanCall(List<Bpl.Expr> args) {
+    return args.Count == 0 && !options.Get(CommonOptionBag.LegacyUnguardedNullaryCanCall);
+  }
 
   public string FunctionHandle(Function f) {
     Contract.Requires(f != null);
@@ -741,6 +755,13 @@ public partial class BoogieGenerator {
           rhs = FunctionCall(f.Origin, RequiresName(f), Bpl.Type.Bool, Concat(SnocSelf(args_h), rhs_args));
           AddOtherDefinition(GetOrCreateFunction(f), new Axiom(f.Origin,
             BplForall(Concat(vars, bvars), BplTrigger(lhs), InDomain(Bpl.Expr.Eq(lhs, rhs)))));
+          if (GuardsNullaryCanCall(Concat(SnocSelf(args_h), rhs_args))) {
+            // axiom (forall .. :: { Requires0(.., F#Handle(..), $heap) } F#requires() ==> F#canCall());
+            var canCall = FunctionCall(f.Origin, f.FullSanitizedName + "#canCall", Bpl.Type.Bool);
+            AddOtherDefinition(GetOrCreateFunction(f), new Axiom(f.Origin,
+              BplForall(Concat(vars, bvars), BplTrigger(lhs), Bpl.Expr.Imp(rhs, canCall)),
+              "#requires ==> #canCall for " + f.FullSanitizedName));
+          }
         }
 
 

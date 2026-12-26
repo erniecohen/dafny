@@ -2208,11 +2208,12 @@ namespace Microsoft.Dafny {
       Contract.Requires(seq != null);
       Contract.Ensures(Contract.Result<Bpl.Expr>() != null);
 
-      if (indexType.IsBitVectorType) {
+      var isBitVector = CachedAncestorType(indexType).IsBitVectorType;
+      if (isBitVector) {
         index = ConvertExpression(tok, index, indexType, Type.Int);
       }
       Bpl.Expr lower;
-      if (indexType.IsBitVectorType && lowerBound == null) {
+      if (isBitVector && lowerBound == null) {
         lower = Bpl.Expr.True;  // bitvectors are always non-negative
       } else {
         lower = Bpl.Expr.Le(lowerBound ?? Bpl.Expr.Literal(0), index);
@@ -2240,10 +2241,13 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Whether asserts at origins inherited from the refinement base are checked in the current code context, rather
     /// than assumed on the grounds that the base module already checked them.  Issue 105: a member that became raw
-    /// in the refining module is verified again in full (BecameRaw).
+    /// in the refining module is verified again in full (BecameRaw).  Issue 902: so is a body to which the refining
+    /// module adds a statement that may change the state of the inherited code (RefinementChangesState).
     /// </summary>
     bool MustReverifyInheritedCode => reverifyInheritedOverrideCheck || codeContext is { MustReverify: true } ||
-                                      codeContext is MemberDecl member && BecameRaw(member);
+                                      codeContext is MemberDecl member && BecameRaw(member) ||
+                                      RefinementChangesState(codeContext);
+
     ModuleDefinition forModule = null;  // the root module
     ICallable codeContext = null;  // the method/iterator whose implementation is currently being translated or the function whose specification is being checked for well-formedness
     Bpl.LocalVariable yieldCountVariable = null;  // non-null when an iterator body is being translated
@@ -3446,9 +3450,9 @@ namespace Microsoft.Dafny {
         foreach (Formal p in m.Ins) {
           Contract.Assert(VisibleInScope(p.Type));
           Bpl.Type varType = TrType(p.Type);
-          Bpl.Expr wh = GetExtendedWhereClause(p.Origin,
-            new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
-            p.Type, p.IsOld ? etran.Old : etran, IsAllocContext.Var(p));
+          var wh = kind == MethodTranslationKind.SpecWellformedness && IsInhabitedByDefaultValue(p)
+            ? null // assumed after the check of the default value
+            : InParameterTypeAssumption(p, etran);
           inParams.Add(new Bpl.Formal(p.Origin, new Bpl.TypedIdent(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), varType, wh), true));
         }
       }
@@ -3459,9 +3463,9 @@ namespace Microsoft.Dafny {
           Contract.Assert(VisibleInScope(p.Type));
           Contract.Assert(!p.IsOld);  // out-parameters are never old (perhaps we want to relax this condition in the future)
           Bpl.Type varType = TrType(p.Type);
-          Bpl.Expr wh = GetWhereClause(p.Origin,
-            new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
-            p.Type, etran, IsAllocContext.Var(p));
+          var wh = kind == MethodTranslationKind.SpecWellformedness && MayHaveNoValue(p.Type)
+            ? null // assumed for the post-state, in which the method has returned a value
+            : OutParameterTypeAssumption(p, etran);
           if (kind == MethodTranslationKind.Implementation) {
             var tracker = AddDefiniteAssignmentTracker(p, outParams, true, m.IsGhost);
             if (wh != null && tracker != null) {
@@ -3476,6 +3480,18 @@ namespace Microsoft.Dafny {
           outParams.GetOrAdd(new Bpl.Formal(tok, new Bpl.TypedIdent(tok, "$_reverifyPost", Bpl.Type.Bool), false));
         }
       }
+    }
+
+    private Bpl.Expr InParameterTypeAssumption(Formal p, ExpressionTranslator etran) {
+      return GetExtendedWhereClause(p.Origin,
+        new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(p.Type)),
+        p.Type, p.IsOld ? etran.Old : etran, IsAllocContext.Var(p));
+    }
+
+    private Bpl.Expr OutParameterTypeAssumption(Formal p, ExpressionTranslator etran) {
+      return GetWhereClause(p.Origin,
+        new Bpl.IdentifierExpr(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(p.Type)),
+        p.Type, etran, IsAllocContext.Var(p));
     }
 
     class BoilerplateTriple {  // a triple that is now a quintuple
@@ -3513,10 +3529,12 @@ namespace Microsoft.Dafny {
     ///  S1. the pre-state of the two-state interval
     ///  S2. the post-state of the two-state interval
     /// This method assumes that etranPre denotes S1, etran denotes S2, and that etranMod denotes S0.
+    /// For "uncheckedChanges", see UncheckedIteratorChanges.
     /// </summary>
     List<BoilerplateTriple/*!*/>/*!*/ GetTwoStateBoilerplate(IOrigin/*!*/ tok,
       List<FrameExpression/*!*/>/*!*/ modifiesClause, bool isGhostContext, bool canAllocate,
-      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod) {
+      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod,
+      Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> uncheckedChanges = null) {
       Contract.Requires(tok != null);
       Contract.Requires(modifiesClause != null);
       Contract.Requires(etranPre != null);
@@ -3531,9 +3549,9 @@ namespace Microsoft.Dafny {
         bool fieldGranularity = true;
         bool objectGranularity = !fieldGranularity;
         // the frame condition, which is free since it is checked with every heap update and call
-        boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, objectGranularity), null, null, "frame condition: object granularity"));
-        if (modifiesClause.Exists(fe => fe.FieldName != null || ContainsFieldLocation(fe.E.Type))) {
-          boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, fieldGranularity), null, null, "frame condition: field granularity"));
+        boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, objectGranularity, uncheckedChanges), null, null, "frame condition: object granularity"));
+        if (uncheckedChanges != null || modifiesClause.Exists(fe => fe.FieldName != null || ContainsFieldLocation(fe.E.Type))) {
+          boilerplate.Add(new BoilerplateTriple(tok, true, FrameCondition(tok, modifiesClause, canAllocate, FrameExpressionUse.Modifies, etranPre, etran, etranMod, fieldGranularity, uncheckedChanges), null, null, "frame condition: field granularity"));
         }
         // HeapSucc(S1, S2) or HeapSuccGhost(S1, S2)
         Bpl.Expr heapSucc = HeapSucc(etranPre.HeapExpr, etran.HeapExpr, isGhostContext);
@@ -3557,7 +3575,8 @@ namespace Microsoft.Dafny {
     ///      and if it has a field designation, then furthermore 'alloc' is unchanged
     /// </summary>
     Bpl.Expr/*!*/ FrameCondition(IOrigin/*!*/ tok, List<FrameExpression/*!*/>/*!*/ frame, bool canAllocate, FrameExpressionUse use,
-      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, bool fieldGranularity) {
+      ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, bool fieldGranularity,
+      Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> uncheckedChanges = null) {
       Contract.Requires(tok != null);
       Contract.Requires(etran != null);
       Contract.Requires(etranPre != null);
@@ -3634,12 +3653,17 @@ namespace Microsoft.Dafny {
       var eq = Bpl.Expr.Eq(heapOF, preHeapOF);
       var ofInFrame = InRWClause(tok, o, f, frame, use == FrameExpressionUse.Unchanged, etranMod, null, null);
       Bpl.Expr consequent = use == FrameExpressionUse.Modifies ? BplOr(eq, ofInFrame) : BplImp(ofInFrame, eq);
+      if (uncheckedChanges != null) {
+        Contract.Assert(use == FrameExpressionUse.Modifies);
+        consequent = BplOr(consequent, uncheckedChanges(o, f));
+      }
 
       var tr = new Bpl.Trigger(tok, true, new List<Bpl.Expr> { heapOF });
       return new Bpl.ForallExpr(tok, typeVars, quantifiedVars, null, tr, BplImp(ante, consequent));
     }
 
-    Bpl.Expr/*!*/ FrameConditionUsingDefinedFrame(IOrigin/*!*/ tok, ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, Boogie.IdentifierExpr frameExpr) {
+    Bpl.Expr/*!*/ FrameConditionUsingDefinedFrame(IOrigin/*!*/ tok, ExpressionTranslator/*!*/ etranPre, ExpressionTranslator/*!*/ etran, ExpressionTranslator/*!*/ etranMod, Boogie.IdentifierExpr frameExpr,
+      Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> uncheckedChanges = null) {
       Contract.Requires(tok != null);
       Contract.Requires(etran != null);
       Contract.Requires(etranPre != null);
@@ -3662,6 +3686,9 @@ namespace Microsoft.Dafny {
       Bpl.Expr consequent = Bpl.Expr.Eq(heapOF, preHeapOF);
 
       consequent = BplOr(consequent, Bpl.Expr.SelectTok(tok, frameExpr, o, f));
+      if (uncheckedChanges != null) {
+        consequent = BplOr(consequent, uncheckedChanges(o, f));
+      }
 
       Bpl.Trigger tr = new Bpl.Trigger(tok, true, new List<Bpl.Expr> { heapOF });
       return new Bpl.ForallExpr(tok, [], [oVar, fVar], null, tr, BplImp(ante, consequent));
@@ -4055,8 +4082,9 @@ namespace Microsoft.Dafny {
       List<Expression> args = Attributes.FindExpressions(attrs, "error");
       if (args == null) { return (null, null); }
       if (args.Count > 0) {
-        var lErr = (string)(args[0] as StringLiteralExpr)?.Value;
-        var lSucc = args.Count > 1 ? (string)(args[1] as StringLiteralExpr).Value : null;
+        // An argument that is not a string literal is ignored
+        var lErr = args[0].AsStringLiteral();
+        var lSucc = args.Count > 1 ? args[1].AsStringLiteral() : null;
         return (lErr, lSucc);
       } else {
         return (null, null);
@@ -4351,6 +4379,52 @@ namespace Microsoft.Dafny {
       return substMap;
     }
 
+    /// <summary>
+    /// Whether "type" may have no values.  That a variable has a value of such a type is a fact to be established, by
+    /// checking what the variable is given or by taking a branch; assuming it earlier makes the checks that follow vacuous.
+    /// The hidden --legacy-assumed-inhabitants assumes it as for any other type.
+    /// See https://github.com/erniecohen/dafny/issues/818.
+    /// </summary>
+    bool MayHaveNoValue(Type type) {
+      return !type.IsNonempty && !options.Get(CommonOptionBag.LegacyAssumedInhabitants);
+    }
+
+    /// <summary>
+    /// Whether the procedure that checks the specification declaring "formal" must not assume, on entry, that "formal" has
+    /// a value of its type: only the default value, which that procedure checks, shows that there is one.
+    /// </summary>
+    bool IsInhabitedByDefaultValue(Formal formal) {
+      return formal.DefaultValue != null && MayHaveNoValue(formal.Type);
+    }
+
+    /// <summary>
+    /// Apply "check" to each of "formals" that has a default value.  After the check of a formal for which
+    /// IsInhabitedByDefaultValue holds, assume its "typeAssumption".  A default value may mention other parameters, so
+    /// such a formal is checked before the default values that mention it.  Otherwise the order is that of "formals".
+    /// </summary>
+    void CheckDefaultValues(List<Formal> formals, BoogieStmtListBuilder builder, Func<Formal, Bpl.Expr> typeAssumption,
+      Action<Formal> check) {
+      var visited = new HashSet<Formal>();
+
+      void Visit(Formal formal) {
+        if (formal.DefaultValue == null || !visited.Add(formal)) {
+          return;
+        }
+        if (formals.Any(IsInhabitedByDefaultValue)) {
+          var mentioned = FreeVariablesUtil.ComputeFreeVariables(options, formal.DefaultValue);
+          foreach (var other in formals.Where(other => IsInhabitedByDefaultValue(other) && mentioned.Contains(other))) {
+            Visit(other);
+          }
+        }
+        check(formal);
+        if (IsInhabitedByDefaultValue(formal) && typeAssumption(formal) is { } assumption) {
+          builder.Add(TrAssumeCmd(formal.Origin, assumption));
+        }
+      }
+
+      formals.ForEach(Visit);
+    }
+
     Dictionary<IVariable, Expression> SetupBoundVarsAsLocals(List<BoundVar> boundVars, BoogieStmtListBuilder builder,
       Variables locals, ExpressionTranslator etran,
       string nameSuffix = null) {
@@ -4555,7 +4629,22 @@ namespace Microsoft.Dafny {
 
     // Boxes, if necessary
     Bpl.Expr MkIs(Bpl.Expr x, Type t, Bpl.IToken tok = null) {
-      return MkIs(x, TypeToTy(t), ModeledAsBoxType(t), tok);
+      return !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && HasBoxedAxioms(t)
+        ? MkIs(BoxIfNecessary(tok ?? x.tok, x, t), TypeToTy(t), true, tok)
+        : MkIs(x, TypeToTy(t), ModeledAsBoxType(t), tok);
+    }
+
+    /// <summary>
+    /// The $Is and $IsAlloc axioms of a subset type or newtype whose base type is modeled as a box, like a type
+    /// parameter, are stated on boxes, even for an instantiation that is not modeled as a box, like Wrap&lt;int&gt;.
+    /// </summary>
+    static bool HasBoxedAxioms(Type t) {
+      var constraintCarrier = (t.NormalizeExpandKeepConstraints() as UserDefinedType)?.ResolvedClass switch {
+        NewtypeDecl newtypeDecl => newtypeDecl.BaseType,
+        SubsetTypeDecl subsetTypeDecl => subsetTypeDecl.Var?.Type,
+        _ => null
+      };
+      return constraintCarrier != null && ModeledAsBoxType(constraintCarrier);
     }
 
     Bpl.Expr MkIs(Bpl.Expr x, Bpl.Expr t, bool box = false, Bpl.IToken tok = null) {
@@ -4568,7 +4657,9 @@ namespace Microsoft.Dafny {
 
     // Boxes, if necessary
     Bpl.Expr MkIsAlloc(Bpl.Expr x, Type t, Bpl.Expr h) {
-      return MkIsAlloc(x, TypeToTy(t), h, ModeledAsBoxType(t));
+      return !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && HasBoxedAxioms(t)
+        ? MkIsAllocBox(BoxIfNecessary(x.tok, x, t), t, h)
+        : MkIsAlloc(x, TypeToTy(t), h, ModeledAsBoxType(t));
     }
 
     Bpl.Expr MkIsAllocBox(Bpl.Expr x, Type t, Bpl.Expr h) {
@@ -4756,6 +4847,22 @@ namespace Microsoft.Dafny {
       return "this." + field.Name;
     }
 
+    /// <summary>
+    /// Returns the stand-ins (see SurrogateName) of the fields that "statement" may assign. There are none after "new;",
+    /// where the fields are in the heap.
+    /// </summary>
+    public IEnumerable<Bpl.IdentifierExpr> AssignedFieldSurrogates(Statement statement) {
+      if (!inBodyInitContext) {
+        return [];
+      }
+      // CheckDividedConstructorInitVisitor allows no other statement to assign a field before "new;".
+      return statement.DescendantsAndSelf.OfType<SingleAssignStmt>().
+        Select(assign => assign.Lhs.Resolved).OfType<MemberSelectExpr>().
+        Where(lhs => lhs.Member is Field && Expression.AsThis(lhs.Obj) != null).
+        DistinctBy(lhs => SurrogateName((Field)lhs.Member)).
+        Select(lhs => new Bpl.IdentifierExpr(lhs.Origin, SurrogateName((Field)lhs.Member), TrType(((Field)lhs.Member).Type)));
+    }
+
     // Surrounds the given subrange-check expression with necessary context (e.g. quantifier bounds)
     public delegate Expression SubrangeCheckContext(Expression check);
 
@@ -4770,7 +4877,7 @@ namespace Microsoft.Dafny {
       Contract.Requires(sourceType != null);
       Contract.Requires(targetType != null);
 
-      if (Type.IsSupertype(targetType, sourceType) && !(sourceType.IsRefType && !sourceType.IsNonNullRefType && !targetType.IsRefType)) {
+      if (Type.IsSupertype(targetType, sourceType, options.Get(CommonOptionBag.LegacyTypeArgumentChecks)) && !(sourceType.IsRefType && !sourceType.IsNonNullRefType && !targetType.IsRefType)) {
         // We should always be able to use Is, but this is an optimisation.
         desc = null;
         return null;
@@ -4790,13 +4897,7 @@ namespace Microsoft.Dafny {
       }
       var udt = targetType as UserDefinedType;
       Bpl.Expr cre;
-      var constraintCarrier = udt?.ResolvedClass switch {
-        NewtypeDecl newtypeDecl => newtypeDecl.BaseType,
-        SubsetTypeDecl subsetTypeDecl => subsetTypeDecl.Var?.Type,
-        _ => null
-      };
-      if (ModeledAsBoxType(targetType) ||
-          constraintCarrier != null && ModeledAsBoxType(constraintCarrier)) {
+      if (ModeledAsBoxType(targetType) || HasBoxedAxioms(targetType)) {
         cre = MkIs(BoxIfNecessary(bSource.tok, bSource, sourceType), TypeToTy(targetType), true, tok);
       } else if (ModeledAsBoxType(sourceType)) {
         cre = MkIs(bSource, TypeToTy(targetType), true, tok);

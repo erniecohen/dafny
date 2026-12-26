@@ -651,7 +651,12 @@ public partial class BoogieGenerator {
           undetermined.Add(be.Item1);
         } else {
           substMap.Add(be.Item1, be.Item2);
-          typeConstraints = BplAnd(typeConstraints, MkIs(etran.TrExpr(be.Item2), be.Item1.Type));
+          var guess = etran.TrExpr(be.Item2);
+          typeConstraints = BplAnd(typeConstraints, MkIs(guess, be.Item1.Type));
+          if (etran.RestrictsOldDomains && be.Item1.Type.MayShowReferences) {
+            // The body of the expression is checked for a witness that is allocated in the previous state
+            typeConstraints = BplAnd(typeConstraints, MkIsAlloc(guess, be.Item1.Type, etran.HeapExpr));
+          }
         }
       }
       var canCalls = etran.CanCallAssumption(tup.Item2);
@@ -659,7 +664,9 @@ public partial class BoogieGenerator {
       body = BplAnd(typeConstraints, body);
 
       if (undetermined.Count != 0) {
-        List<bool> freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        List<bool> freeOfAlloc = etran.RestrictsOldDomains
+          ? undetermined.ConvertAll(bv => !bv.Type.MayShowReferences)
+          : BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
         var bvs = new List<Variable>();
         var typeAntecedent = etran.TrBoundVariables(undetermined, bvs, false, freeOfAlloc);
         var triggers = TrTrigger(etran, triggerAttributes, tok, substMap, undetermined);
@@ -1492,7 +1499,7 @@ public partial class BoogieGenerator {
     } else if (fromType.IsTraitType) {
       // cast from a non-reference trait
       return UnboxUnlessInherentlyBoxed(r, toType);
-    } else if (fromType.IsSubtypeOf(toType, false, false)) {
+    } else if (fromType.IsSubtypeOf(toType, false, false, options.Get(CommonOptionBag.LegacyTypeArgumentChecks))) {
       return AdaptBoxing(r.tok, r, fromType, toType);
     } else {
       // In all other legal cases, the representations of "fromType" and "toType" are the same.
@@ -1685,6 +1692,13 @@ public partial class BoogieGenerator {
       // already checked that BigOrdinal is integral
     }
 
+    if (!options.Get(CommonOptionBag.LegacyTypeArgumentChecks) &&
+        toTypeFamily.TypeArgs.Count != 0 && !Type.IsSupertype(toTypeFamily, fromTypeFamily)) {
+      // The type arguments may be constrained, as in "[-1] as seq<nat>" (issue 811)
+      PutSourceIntoLocal();
+      CheckSubrange(tok, o, fromType, toTypeFamily, expr, builder, errorMsgPrefix, etran: etran);
+    }
+
     if (toType.NormalizeExpandKeepConstraints().AsRedirectingType != null) {
       PutSourceIntoLocal();
       Bpl.Expr be;
@@ -1731,8 +1745,9 @@ public partial class BoogieGenerator {
       kind = "subset type";
     } else if (rdt is NewtypeDecl) {
       // Issue 105: with member invariants, the base type is instantiated, since the check of an invariant of a
-      // generic type in it uses its type arguments
-      baseType = options.Get(CommonOptionBag.ConsistentObligationChecks) || options.Get(CommonOptionBag.ExtendedNewtypeBases) ||
+      // generic type in it uses its type arguments. Issue 811: so does the check of a base type that is constrained,
+      // like the base type T of Wrap<T>.
+      baseType = !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) || options.Get(CommonOptionBag.ConsistentObligationChecks) || options.Get(CommonOptionBag.ExtendedNewtypeBases) ||
                  options.Get(CommonOptionBag.MemberInvariants)
         ? ((NewtypeDecl)rdt).ConcreteBaseType(udt.TypeArgs)
         : ((NewtypeDecl)rdt).BaseType;
@@ -1755,6 +1770,10 @@ public partial class BoogieGenerator {
       // base, including a type synonym, is handled exactly as before.
       if (!options.Get(CommonOptionBag.LegacyInferredNewtypeBaseConversions)) {
         baseType = baseType.Normalize();
+      }
+      // A base type that is a type parameter was instantiated above, possibly with a type synonym (issue 811).
+      if (!options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && baseType is not TypeProxy) {
+        baseType = baseType.NormalizeExpandKeepConstraints();
       }
     }
     if (baseType.AsRedirectingType != null) {

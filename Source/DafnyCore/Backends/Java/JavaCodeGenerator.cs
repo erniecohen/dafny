@@ -1085,7 +1085,7 @@ namespace Microsoft.Dafny.Compilers {
           ? DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, enclosingTypeWithItsOwnTypeArguments)
           : DatatypeWrapperEraser.SimplifyType(Options, enclosingTypeWithItsOwnTypeArguments).GetRuntimeType();
         targetTypeName = BoxedTypeName(targetTypeIgnoringConstraints, wr, enclosingTypeDecl.Origin);
-        var w = (enclosingTypeDecl as RedirectingTypeDecl)?.Witness != null ? "Witness" : null;
+        var w = (enclosingTypeDecl as RedirectingTypeDecl)?.WitnessKind == SubsetTypeDecl.WKind.Compiled ? "Witness" : null;
         if (w != null && enclosingTypeDecl is NewtypeDecl &&
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && typeParams.Count != 0) {
           w += $"({typeParams.Where(NeedsTypeDescriptor).Comma(tp => FormatTypeDescriptorVariable(tp.GetCompileName(Options)))})";
@@ -1273,7 +1273,7 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write($"{CastIfSmallNativeType(nt)}{intValue}{literalSuffix}");
     }
 
-    protected string GetNativeDefault(NativeType nt) {
+    protected override string NativeZero(NativeType nt) {
       switch (AsJavaNativeType(nt)) {
         case JavaNativeType.Byte: return "(byte) 0";
         case JavaNativeType.Short: return "(short) 0";
@@ -3289,15 +3289,13 @@ namespace Microsoft.Dafny.Compilers {
         return FormatDefaultTypeParameterValueName(opaque.GetCompileName(Options));
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = FullTypeName(udt) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})"
             : witness;
-        } else if (td.NativeType != null) {
-          return GetNativeDefault(td.NativeType);
         } else {
-          return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
@@ -3342,7 +3340,7 @@ namespace Microsoft.Dafny.Compilers {
             return "null";
           }
         } else {
-          return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is ClassLikeDecl or ArrowTypeDecl) {
         return $"({BoxedTypeName(xType, wr, udt.Origin)}) null";
@@ -3800,6 +3798,18 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override ConcreteSyntaxTree ExprToInt(Type fromType, ConcreteSyntaxTree wr) {
+      var nt = AsNativeType(fromType);
+      if (nt == null) {
+        return wr;
+      }
+
+      wr.Write(IsUnsignedJavaNativeType(nt)
+        ? $"{DafnyHelpersClass}.unsignedToBigInteger"
+        : "java.math.BigInteger.valueOf");
+      return wr.ForkInParens();
+    }
+
     // if checkRange is false, msg is ignored
     // if checkRange is true and msg is null and the value is out of range, a generic message is emitted
     // if checkRange is true and msg is not null and the value is out of range, msg is emitted in the error message
@@ -4115,6 +4125,12 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       return wr;
+    }
+
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      var w = wr.ForkInParens();
+      wr.Write($".{GetNativeTypeName(nativeType)}Value()");
+      return w;
     }
 
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {

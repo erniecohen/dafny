@@ -1939,6 +1939,10 @@ as a `ghost witness`. In this case, the Dafny verifier knows that the type
 is non-empty, but it will not be able to auto-initialize a variable of that
 type in compiled code.
 
+A subset type declared with the characteristic `(0)` or `(00)` needs a witness
+clause that supports it: `witness *` supports neither, and `ghost witness`
+supports only `(00)`.
+
 There is even room to do the following:
 <!-- %check-verify -->
 ```dafny
@@ -3065,6 +3069,35 @@ to which any objects allocated on behalf of the iterator body are
 added.  The iterator body is allowed to remove elements from the
 `_new` set, but cannot by assignment to `_new` add any elements.
 
+The `modifies` clause of `MoveNext` consists of the iterator itself, the
+objects in `_modifies`, and the objects that are in `_new` when `MoveNext`
+is called.  Accordingly, the iterator body may update an object that it has
+allocated only if the object is still in `_new` or was allocated since the
+last `yield`.  For example, an iterator can give an object to its caller by
+removing it from `_new`; after the next `yield`, the iterator can no longer
+update the object:
+<!-- %check-verify Types.27.expect -->
+```dafny
+class Cell { var data: int }
+
+iterator Cells() yields (c: Cell?)
+{
+  var mine, yours := new Cell, new Cell;
+  _new := _new - {yours};
+  yours.data := 1;
+  yield yours;
+  mine.data := 2;
+  yours.data := 2; // error: yours is no longer in _new
+}
+```
+For the same reason, a call or a `modify` statement in the body must not add
+to `_new` an object that was allocated before the last `yield`.
+If something in a loop may remove objects from `_new` (an assignment to `_new`,
+or a call that may modify the iterator), then a loop invariant like
+`mine in _new` is needed to update the object `mine` in later iterations.
+Likewise, an `opaque` block with `modifies this` needs `ensures mine in _new` if
+the code after the block updates `mine`.
+
 [^fn-iterator-field-names]:  It would make sense to rename the special
     fields `_reads` and `_modifies` to have the same names as the
     corresponding keywords, `reads` and `modifies`, as is done for
@@ -3179,6 +3212,13 @@ For example, the type of
 function F(x: int, b: bool): real
 ```
 is `(int, bool) -> real`.
+
+Two kinds of function have preconditions that their `requires` clauses do not show, and
+the type checker knows them as partial functions (`-->`, or `~>` with a `reads` clause):
+
+* a [two-state function](#sec-two-state) with a parameter that is not `new` and whose
+  type may contain references, since such a parameter must be allocated in the old state;
+* a function with the attribute [`{:autoReq}`](#sec-autoreq), which may add `requires` clauses.
 In addition to functions declared by name, Dafny also supports anonymous
 functions by means of _lambda expressions_ (see [Section 9.13](#sec-lambda-expression)).
 
@@ -4486,6 +4526,10 @@ method P(c: Cell) {
   ghost var y := DiffAgain(d, c); // error: d is not allocated in old state
 }
 ```
+
+The requirement that a parameter is allocated in the old state is also a precondition of
+a two-state function that is used as a value. If such a parameter's type may contain
+references, the value is not a [total function](#sec-arrow-types).
 
 A _two-state lemma_ works in an analogous way. It is a lemma with both a current-heap
 parameter and an old-heap parameter, it can use `old` expressions in its

@@ -1,0 +1,32 @@
+
+Dafny program verifier finished with 8 verified, 0 errors
+T true
+Letter true
+None true
+U true 9
+V true 0
+
+Dafny program verifier finished with 8 verified, 0 errors
+T true
+Letter true
+None true
+U true 9
+V true 0
+
+Dafny program verifier finished with 8 verified, 0 errors
+T false
+Letter false
+None false
+U true 9
+V true 0
+
+Dafny program verifier finished with 8 verified, 0 errors
+T false
+Letter true
+None false
+U true 9
+V true 0
+git-issue-812-negative.dfy(4,5): Error: cannot find witness that shows type is inhabited (only tried 0); try giving a hint through a 'witness' or 'ghost witness' clause, or use 'witness *' to treat as a possibly empty type
+git-issue-812-negative.dfy(10,2): Error: assertion might not hold
+
+Dafny program verifier finished with 2 verified, 2 errors

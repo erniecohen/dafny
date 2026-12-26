@@ -37,6 +37,9 @@ public class AttributedExpression : NodeWithOrigin, IAttributeBearingDeclaration
   public AttributedExpression(Expression e, AssertLabel? label, Attributes? attributes) : base(e.Origin) {
     E = e;
     Label = label;
+    if (label != null) {
+      label.IsPrecondition = true; // of the expressions this class is used for, only a precondition can have a label
+    }
     Attributes = attributes;
   }
 

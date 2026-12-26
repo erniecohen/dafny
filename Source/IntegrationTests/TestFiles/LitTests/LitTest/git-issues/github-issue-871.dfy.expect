@@ -1,0 +1,13 @@
+github-issue-871.dfy(24,16): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-871.dfy(30,11): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-871.dfy(35,11): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-871.dfy(39,3): Error: value does not satisfy the subset constraints of 'u8'
+github-issue-871.dfy(45,7): Error: result of operation might violate newtype constraint for 'u8'
+github-issue-871.dfy(81,11): Error: value does not satisfy the subset constraints of 'u8'
+
+Dafny program verifier finished with 11 verified, 6 errors
+
+Dafny program verifier finished with 4 verified, 0 errors
+github-issue-871-control.dfy(6,16): Error: value does not satisfy the subset constraints of 'u8'
+
+Dafny program verifier finished with 1 verified, 1 error

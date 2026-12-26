@@ -40,7 +40,9 @@ public class BlockByProofStmt : Statement, ICanResolveNewAndOld, ICanPrint,
     var prevLoopStack = resolver.LoopStack;
     resolver.EnclosingStatementLabels = new Scope<LabeledStatement>(resolver.Options);
     resolver.LoopStack = [];
+    resolver.DominatingStatementLabels.PushProofMarker();
     resolver.ResolveStatement(proof, resolutionContext);
+    resolver.DominatingStatementLabels.PopProofMarker();
     resolver.EnclosingStatementLabels = prevLblStmts;
     resolver.LoopStack = prevLoopStack;
   }

@@ -409,6 +409,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> InlinedBodyCallPermissions = new("--inlined-body-call-permissions", () => false,
     "When a call to a function with a body is checked by inlining the body conjunct by conjunct, give each conjunct the call permissions of the body at its own fuel layer, an instance of the function's definition axiom. May change verification performance. Disabled by default.");
 
+  public static readonly Option<bool> IteratorBodyTriggers = new("--iterator-body-triggers", () => false,
+    "Prepare the quantifiers and forall statements in the body of an iterator for the verifier like those in the body of a method: split quantifiers, select triggers for them, and describe the effect of an aggregate assignment by the location that is assigned.");
+
   public static readonly Option<bool> StatementExpressionConclusions = new("--statement-expression-conclusions", () => false,
     "In the condition of an assert statement, use the conclusion of a statement expression (S; E), such as an assert or assume statement, as a fact for E also under quantifiers and logical connectives, and not only at the top. Not inside old, unchanged, fresh, lambdas, or set and map comprehensions. May change verification performance. Disabled by default.");
 
@@ -498,14 +501,86 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyUncheckedMemberInvariantProofs = new("--legacy-unchecked-member-invariant-proofs", () => false,
     "Use the legacy, unsound member-invariant extension condition that does not check the proofs in an invariant's cone (proof hints, and the bodies of bound lemmas), for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyLambdaReadsSubstitution = new("--legacy-lambda-reads-substitution", () => false,
+    "Use the legacy, unsound substitution that leaves a lambda unchanged if the variables to replace occur only in its 'reads' clause, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyUncheckedMultisetIndex = new("--legacy-unchecked-multiset-index", () => false,
+    "Use the legacy, unsound rule that does not check that the index of a multiset selection is well-formed, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyUncheckedNewtypeMultiplicity = new("--legacy-unchecked-newtype-multiplicity", () => false,
+    "Use the legacy, unsound type of a multiplicity 'm[x]' where the type of 'm' is a newtype, which takes the type that the context expects without checking its constraint, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacyUncheckedTypeVariance = new("--legacy-unchecked-type-variance", () => false,
     "Use the legacy, unsound rule that ignores subset-type and newtype constraints when checking declared variance, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedImportBinding = new("--legacy-unchecked-import-binding", () => false,
     "Use the legacy, unsound rule that lets a refining module bind an inherited abstract import to a module that does not refine the import's target, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedIteratorPostconditions = new("--legacy-unchecked-iterator-postconditions", () => false,
+    "Use the legacy, unsound rule that does not check the postconditions of an iterator whose body has no other proof obligation, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyAllocatedInLambdas = new("--legacy-allocated-in-lambdas", () => false,
     "Use the legacy, unsound rule that lets a lambda expression depend on the set of allocated references through 'allocated', for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyForallCallConclusions = new("--legacy-forall-call-conclusions", () => false,
+    "Use the legacy, unsound translation of what a forall statement that calls a lemma, or automatic induction on a lemma, concludes: 'old' always denotes the state before the statement, and the bound variables need not be allocated, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyOldStateDomains = new("--legacy-old-state-domains", () => false,
+    "Use the legacy, unsound rule that inside 'old', the bound variables of a comprehension or quantifier with bounds, and the witness of a let-such-that expression, need not be allocated in the old state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyInheritedNameCapture = new("--legacy-inherited-name-capture", () => false,
     "Use the legacy, unsound rule that lets a refining module change what a name in inherited code refers to, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyDroppedInheritedStatements = new("--legacy-dropped-inherited-statements", () => false,
+    "Use the legacy, unsound rule that drops an inherited statement when a statement skeleton adds a loop, an alternative statement or a label in its place, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyLostRefinedLabels = new("--legacy-lost-refined-labels", () => false,
+    "Use the legacy, unsound rule that drops the label of an inherited statement that a statement skeleton refines, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyLabelScope = new("--legacy-label-scope", () => false,
+    "Use the legacy, unsound rule that lets a label be used where its statement need not have been reached, such as after the body of a forall statement or a by block, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyLabelState = new("--legacy-label-state", () => false,
+    "Use the legacy, unsound rule that when 'reveal' names an assertion, an out-parameter in the assertion denotes its current value, and 'old' the state of the assertion, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyStatementSubstitution = new("--legacy-statement-substitution", () => false,
+    "Use the legacy, unsound substitution in the statements of an expression that drops 'for' loops, the variables changed by loops without bodies, and the 'ensures' and 'modifies' clauses of 'opaque' blocks, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyIteratorEnsuresState = new("--legacy-iterator-ensures-state", () => false,
+    "Use the legacy, unsound rule that checks the 'ensures' clauses of an iterator with 'old' denoting the state at the start of the iterator, though a caller of MoveNext takes it to be the state before that call, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinementState = new("--legacy-refinement-state", () => false,
+    "Use the legacy, unsound rule that assumes the assertions inherited from a refined module also in a body to which the refining module adds a statement that may change what these assertions depend on (the heap, the allocated objects, or, for a loop without a body, a variable), for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyIteratorNewSet = new("--legacy-iterator-new-set", () => false,
+    "Use the legacy, unsound rule that lets the body of an iterator update every object allocated since the iterator was created, even one that is no longer in '_new' and that the modifies clause of MoveNext therefore leaves out, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyOpaqueDecreasesTo = new("--legacy-opaque-decreases-to", () => false,
+    "Use the legacy, unsound rule that a 'decreases to' or 'nonincreases to' expression over a type parameter, an abstract type or an opaquely exported type compares its values only by equality, though the actual type can order them, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyTotalFunctionValues = new("--legacy-total-function-values", () => false,
+    "Use the legacy, unsound rule that gives the value of a function a total arrow type if the function has no 'requires' or 'reads' clause, even if it is a two-state function whose parameters must be allocated in the previous state, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
+    "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
+    "Use the legacy, unsound rule that lets a refining method change the type of an inherited local variable, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
+    "Use the legacy, unsound rule that does not verify an iterator that refines an inherited one, or does not check it against the inherited postconditions, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyCalcWellformedness = new("--legacy-calc-wellformedness", () => false,
+    "Use the legacy, unsound rule that does not check that every line of a calc statement that concludes with '<==' is well-formed, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyDefiniteAssignmentAfterNew = new("--legacy-definite-assignment-after-new", () => false,
+    "Use the legacy, unsound rule that lets a constructor read a local variable declared before 'new;' after it without assigning the variable, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyPostconditionSelfCalls = new("--legacy-postcondition-self-calls", () => false,
+    "Use the legacy, unsound rule that lets a function's postconditions assume that calls to the function with its own arguments are defined, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyUncheckedNewtypeResults = new("--legacy-unchecked-newtype-results", () => false,
+    "Use the legacy, unsound rule that does not check the constraint of a newtype for the results of 'seq(n, f)', collection updates, 'decreases to' and 'unchanged', for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyMethodReadsChecks = new("--legacy-method-reads-checks", () => false,
+    "Use the legacy, unsound rule that, with --reads-clauses-on-methods, does not check the reads of array allocations, for-loop bounds and the frames of modify statements, loops and opaque blocks, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyOpaqueBlockFrames = new("--legacy-opaque-block-frames", () => false,
+    "Use the legacy, unsound rules that check an opaque block's modifies clause only in the state after the block and not for well-formedness, and that ignore the block's assignments to fields before a constructor's 'new;', for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyYieldFrames = new("--legacy-yield-frames", () => false,
+    "Use the legacy, unsound rule that assumes, after a loop or an opaque block in an iterator, that what is outside its modifies clause is unchanged, even if the caller may have changed it at a yield or the iterator has itself updated its _new or yield-history fields, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyIteratorBodyChecks = new("--legacy-iterator-body-checks", () => false,
+    "Use the legacy, unsound rules that compile a loop or forall statement without a body in an iterator, that ignore --test-assumptions for the calls in an iterator's body, and that do not recheck the uses of bounded callables in the body of an inherited iterator, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyUncheckedConstProofs = new("--legacy-unchecked-const-proofs", () => false,
+    "Use the legacy, unsound rule that does not check that the proofs in the value of a constant contain only ghost statements and no heap updates, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyTypeArgumentChecks = new("--legacy-type-argument-checks", () => false,
+    "Use the legacy, unsound rule that does not check the constraints of the type arguments of a conversion's or witness's type, and ignores the argument types of function types when comparing type arguments, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyDefaultValues = new("--legacy-default-values", () => false,
+    "Use the legacy, unsound rule that gives a subset type or newtype without a witness clause its base type's witness as its default value in compiled code, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyUnguardedChar = new("--legacy-unguarded-char", () => false,
     "Use the legacy, inconsistent unguarded character axioms for migration and comparison only.") { IsHidden = true };
@@ -527,6 +602,16 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that assumes the termination check of every recursive call a refining module inherits, even when the module closes a new cycle through it, for example by giving a body to a member without one, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyStoredFunctionCallbacks = new("--legacy-stored-function-callbacks", () => false,
     "Use the legacy, unsound rule that, when a constructor stores a function in a field, looks for the type of the object only in the type of the function and its type arguments, not inside the declarations of datatypes, classes, newtypes and subset types, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyAssumedInhabitants = new("--legacy-assumed-inhabitants", () => false,
+    "Use the legacy, unsound rule that assumes that a variable whose type may have no values has one, where a 'forall' expression, a pattern declaration, a default value, a binding guard or the specification of a method with such an out-parameter is checked, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUnguardedNullaryCanCall = new("--legacy-unguarded-nullary-can-call", () => false,
+    "Use the legacy, unsound rule that a function without parameters may be used wherever its precondition holds, also in the checks of that function, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedDeclaredWitnesses = new("--legacy-unchecked-declared-witnesses", () => false,
+    "Use the legacy, unsound rule that a subset type may be declared to be auto-initializable, (0), or nonempty, (00), whatever its witness clause says, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyRewrittenQuantifierCanCalls = new("--legacy-rewritten-quantifier-can-calls", () => false,
+    "Use the legacy, unsound rule that the calls in a quantifier are allowed according to the form that trigger selection gives it, where the guards of a call may be missing, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyNoModularTermination = new("--legacy-no-modular-termination", () => false,
     "Use the legacy, unsound-by-premise rules of termination across modules: a type may extend a trait of another module only if the trait has {:termination false} or the type @AssumeCrossModuleTermination, 'decreases {:global} E' and 'decreases {:callback f} E' are ordinary decreases clauses, and none of the checks of global bounds, leaves and {:termination_closed} promises runs; for migration and comparison only.") { IsHidden = true };
@@ -569,7 +654,7 @@ true - Use an updated type-inference engine.".TrimStart()) {
     @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart()) {
     IsHidden = true
   };
@@ -823,7 +908,7 @@ features like traits or co-inductive types.".TrimStart(), "cs");
     DafnyOptions.RegisterLegacyUi(GeneralTraits, DafnyOptions.ParseGeneralTraitsOption, "Language feature selection", "generalTraits", @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart(),
       defaultValue: GeneralTraitsOptions.Legacy);
     DafnyOptions.RegisterLegacyUi(GeneralNewtypes, DafnyOptions.ParseBoolean, "Language feature selection", "generalNewtypes", @"
@@ -1083,6 +1168,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(FunctionExtensionalityAxiom, OptionScope.Cli);
     OptionRegistry.RegisterOption(InlinedBodyCallPermissions, OptionScope.Cli);
     OptionRegistry.RegisterOption(DetectWitnessMatchingLoops, OptionScope.Cli);
+    OptionRegistry.RegisterOption(IteratorBodyTriggers, OptionScope.Cli);
     OptionRegistry.RegisterOption(StatementExpressionConclusions, OptionScope.Cli);
     OptionRegistry.RegisterOption(QuantifiedCheckCallFacts, OptionScope.Cli);
     OptionRegistry.RegisterOption(TraitRankDecreases, OptionScope.Cli);
@@ -1148,11 +1234,24 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyAutoGeneratedAttributes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyFirstPhaseConstReads, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyAllocatedInLambdas, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyForallCallConclusions, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyOldStateDomains, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyElidedOverrideChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInferredNewtypeBaseConversions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyBoxedNewtypeObligations, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacySkeletonModifyingCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedConstructorFields, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyCalcWellformedness, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyDefiniteAssignmentAfterNew, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyPostconditionSelfCalls, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyMethodReadsChecks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyOpaqueBlockFrames, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyYieldFrames, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyIteratorBodyChecks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedConstProofs, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyTypeArgumentChecks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedNewtypeResults, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyDefaultValues, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyFunctionStoreLocations, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyEarlyYieldParameterCheck, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyReplacementCycles, OptionScope.Cli);
@@ -1160,10 +1259,31 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyInheritedTerminationChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyMemberInvariantDependence, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedMemberInvariantProofs, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLambdaReadsSubstitution, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedMultisetIndex, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedNewtypeMultiplicity, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedTypeVariance, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedImportBinding, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedIteratorPostconditions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUnguardedNullaryCanCall, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRewrittenQuantifierCanCalls, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedDeclaredWitnesses, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedNameCapture, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyDroppedInheritedStatements, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLostRefinedLabels, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLabelScope, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyLabelState, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyOldInNewHeap, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyIteratorEnsuresState, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyIteratorNewSet, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyTotalFunctionValues, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyOpaqueDecreasesTo, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinementState, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);
     OptionRegistry.RegisterOption(ModularTermination, OptionScope.Cli);

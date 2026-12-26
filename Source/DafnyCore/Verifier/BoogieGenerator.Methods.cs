@@ -620,7 +620,7 @@ namespace Microsoft.Dafny {
 
       // check well-formedness of any default-value expressions (before assuming preconditions)
       readsCheckDelayer.DoWithDelayedReadsChecks(true, wfo => {
-        foreach (var formal in m.Ins.Where(formal => formal.DefaultValue != null)) {
+        CheckDefaultValues(m.Ins, builder, formal => InParameterTypeAssumption(formal, etran), formal => {
           var e = formal.DefaultValue;
           CheckWellformed(e, wfo, localVariables, builder, etran.WithReadsFrame(etran.readsFrame, null)); // No scope for default parameters
           builder.Add(new Boogie.AssumeCmd(e.Origin, etran.CanCallAssumptionForVerification(e)));
@@ -633,7 +633,7 @@ namespace Microsoft.Dafny {
               builder.Add(Assert(e.Origin, wh, desc, builder.Context));
             }
           }
-        }
+        });
       });
 
       // check well-formedness of the preconditions, and then assume each one of them
@@ -702,6 +702,12 @@ namespace Microsoft.Dafny {
           outH.Add(new Boogie.IdentifierExpr(b.tok, b));
         }
         builder.Add(new Boogie.HavocCmd(m.Origin, outH));
+        foreach (var formal in m.Outs.Where(formal => MayHaveNoValue(formal.Type))) {
+          // omitted from the declaration of the out-parameter, where it would be assumed on entry
+          if (OutParameterTypeAssumption(formal, etran) is { } assumption) {
+            builder.Add(TrAssumeCmd(formal.Origin, assumption));
+          }
+        }
         if (m is Constructor) {
           var receiverType = ModuleResolver.GetReceiverType(m.Origin, m);
           var receiver = new Bpl.IdentifierExpr(m.Origin, "this", TrType(receiverType));
@@ -730,15 +736,22 @@ namespace Microsoft.Dafny {
 
     public void ApplyModifiesEffect(INode node, ExpressionTranslator beforeBlockExpressionTranslator,
       ExpressionTranslator etran, BoogieStmtListBuilder builder,
-      Specification<FrameExpression> modifies, bool allowsAllocation, bool isGhostContext) {
+      Specification<FrameExpression> modifies, bool allowsAllocation, bool isGhostContext, Statement iteratorStatement = null) {
+      var uncheckedChanges = iteratorStatement == null ? null : UncheckedIteratorChanges(iteratorStatement, etran);
       // play havoc with the heap according to the modifies clause
       builder.Add(new Boogie.HavocCmd(node.Origin, [etran.HeapCastToIdentifierExpr]));
       // assume the usual two-state boilerplate information
       foreach (BoilerplateTriple tri in GetTwoStateBoilerplate(node.Origin, modifies.Expressions, isGhostContext,
-                 allowsAllocation, beforeBlockExpressionTranslator, etran, beforeBlockExpressionTranslator)) {
+                 allowsAllocation, beforeBlockExpressionTranslator, etran, beforeBlockExpressionTranslator, uncheckedChanges)) {
         if (tri.IsFree) {
           builder.Add(TrAssumeCmd(node.Origin, tri.Expr));
         }
+      }
+      if (iteratorStatement != null && codeContext is IteratorDecl iter &&
+          (uncheckedChanges != null || !options.Get(CommonOptionBag.LegacyIteratorNewSet))) {
+        builder.Add(TrAssumeCmd(node.Origin, IteratorNewSetGrows(iteratorStatement, iter,
+          (o, f) => InRWClause(node.Origin, o, f, modifies.Expressions, beforeBlockExpressionTranslator, null, null),
+          beforeBlockExpressionTranslator, etran)));
       }
     }
 
@@ -860,9 +873,10 @@ namespace Microsoft.Dafny {
       Contract.Assert(m.Body != null);  // follows from method precondition and the if guard
 
       // $_reverifyPost := false;  Issue 105: true in a member that became raw (BecameRaw), whose inherited
-      // postconditions the refinement base proved for a "this" that satisfied the invariants
+      // postconditions the refinement base proved for a "this" that satisfied the invariants, and in a body to which
+      // the refining module adds a statement that may change the state of the inherited code (RefinementChangesState)
       builder.Add(Boogie.Cmd.SimpleAssign(m.Origin, new Boogie.IdentifierExpr(m.Origin, "$_reverifyPost", Boogie.Type.Bool),
-        BecameRaw(m) ? Boogie.Expr.True : Boogie.Expr.False));
+        BecameRaw(m) || RefinementChangesState(m) ? Boogie.Expr.True : Boogie.Expr.False));
       // register output parameters with definite-assignment trackers
 
       var beforeOutTrackers = DefiniteAssignmentTrackers;
@@ -1325,6 +1339,7 @@ namespace Microsoft.Dafny {
       List<Bpl.Variable> implInParams, Bpl.Variable/*?*/ resultVariable) {
       Contract.Requires(f.Ins.Count <= implInParams.Count);
 
+      etran = etran.WithSelfCallAllowance(f, alsoForOverride: true);
       var cco = new CanCallOptions(true, f);
       //generating class post-conditions
       foreach (var en in ConjunctsOf(f.Ens)) {
@@ -1458,6 +1473,7 @@ namespace Microsoft.Dafny {
       Contract.Requires(builder != null);
       Contract.Requires(etran != null);
       Contract.Requires(substMap != null);
+      etran = etran.WithSelfCallAllowance(f, alsoForOverride: true);
       //generating trait pre-conditions with class variables
       var cco = new CanCallOptions(true, f, true);
       FunctionCallSubstituter sub = new FunctionCallSubstituter(substMap, typeMap,

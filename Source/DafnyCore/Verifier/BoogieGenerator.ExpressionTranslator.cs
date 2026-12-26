@@ -75,7 +75,7 @@ namespace Microsoft.Dafny {
       /// </summary>
       ExpressionTranslator(BoogieGenerator boogieGenerator, PredefinedDecls predef, Boogie.Expr heap, string thisVar,
         Function applyLimitedCurrentFunction, FuelSetting layerInterCluster, FuelSetting layerIntraCluster, IFrameScope scope,
-        string readsFrame, string modifiesFrame, bool stripLits) {
+        string readsFrame, string modifiesFrame, bool stripLits, CanCallOptions selfCallAllowance) {
 
         Contract.Requires(boogieGenerator != null);
         Contract.Requires(predef != null);
@@ -99,6 +99,7 @@ namespace Microsoft.Dafny {
         this.readsFrame = readsFrame;
         this.modifiesFrame = modifiesFrame;
         this.stripLits = stripLits;
+        this.selfCallAllowance = selfCallAllowance;
         this.options = boogieGenerator.options;
       }
 
@@ -131,26 +132,65 @@ namespace Microsoft.Dafny {
       }
 
       public ExpressionTranslator(BoogieGenerator boogieGenerator, PredefinedDecls predef, Boogie.Expr heap, IFrameScope scope, string thisVar)
-        : this(boogieGenerator, predef, heap, thisVar, null, new FuelSetting(boogieGenerator, 1), null, scope, "$_ReadsFrame", "$_ModifiesFrame", false) {
+        : this(boogieGenerator, predef, heap, thisVar, null, new FuelSetting(boogieGenerator, 1), null, scope, "$_ReadsFrame", "$_ModifiesFrame", false, null) {
         Contract.Requires(boogieGenerator != null);
         Contract.Requires(predef != null);
         Contract.Requires(thisVar != null);
       }
 
       public ExpressionTranslator(ExpressionTranslator etran, Boogie.Expr heap)
-        : this(etran.BoogieGenerator, etran.Predef, heap, etran.This, etran.applyLimited_CurrentFunction, etran.layerInterCluster, etran.layerIntraCluster, etran.scope, etran.readsFrame, etran.modifiesFrame, etran.stripLits) {
+        : this(etran.BoogieGenerator, etran.Predef, heap, etran.This, etran.applyLimited_CurrentFunction, etran.layerInterCluster, etran.layerIntraCluster, etran.scope, etran.readsFrame, etran.modifiesFrame, etran.stripLits, etran.selfCallAllowance) {
         Contract.Requires(etran != null);
       }
 
       public ExpressionTranslator WithReadsFrame(string newReadsFrame, IFrameScope frameScope) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, frameScope, newReadsFrame, modifiesFrame, stripLits);
+        return WithFrames(newReadsFrame, modifiesFrame, frameScope);
       }
       public ExpressionTranslator WithReadsFrame(string newReadsFrame) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, newReadsFrame, modifiesFrame, stripLits);
+        return WithFrames(newReadsFrame, modifiesFrame, scope);
       }
 
       public ExpressionTranslator WithModifiesFrame(string newModifiesFrame) {
-        return new ExpressionTranslator(BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, newModifiesFrame, stripLits);
+        return WithFrames(readsFrame, newModifiesFrame, scope);
+      }
+
+      private ExpressionTranslator WithFrames(string newReadsFrame, string newModifiesFrame, IFrameScope newScope) {
+        ExpressionTranslator InHeap(Boogie.Expr heap) => new(BoogieGenerator, Predef, heap, This, applyLimited_CurrentFunction,
+          layerInterCluster, layerIntraCluster, newScope, newReadsFrame, newModifiesFrame, stripLits, selfCallAllowance);
+
+        var et = InHeap(HeapExpr);
+        if (oldEtran != null && KeepsOldState) {
+          var old = InHeap(oldEtran.HeapExpr);
+          old.oldEtran = old;
+          et.oldEtran = old;
+        }
+        return et;
+      }
+
+      // The options CanCallAssumption uses when its caller passes none. While translating a function's own
+      // specification, this is the function's self-call allowance, so that no CanCall assumed there triggers the
+      // consequence axiom and thereby the postconditions being checked.
+      private CanCallOptions selfCallAllowance;
+
+      /// <summary>
+      /// Returns a translator for the specification of "f", which never assumes the CanCall of "f" at its own
+      /// arguments (https://github.com/erniecohen/dafny/issues/810). The hidden --legacy-postcondition-self-calls
+      /// omits this allowance.
+      /// </summary>
+      public ExpressionTranslator WithSelfCallAllowance(Function f, bool alsoForOverride = false) {
+        if (options.Get(CommonOptionBag.LegacyPostconditionSelfCalls)) {
+          return this;
+        }
+        var et = CloneExpressionTranslator(this, BoogieGenerator, Predef, HeapExpr, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, readsFrame, modifiesFrame, stripLits);
+        et.SetSelfCallAllowance(new CanCallOptions(false, f, alsoForOverride));
+        return et;
+      }
+
+      private void SetSelfCallAllowance(CanCallOptions allowance) {
+        selfCallAllowance = allowance;
+        if (oldEtran != null) {
+          oldEtran.selfCallAllowance = allowance;
+        }
       }
 
       internal IOrigin GetToken(Expression expression) {
@@ -163,7 +203,7 @@ namespace Microsoft.Dafny {
           Contract.Ensures(Contract.Result<ExpressionTranslator>() != null);
 
           if (oldEtran == null) {
-            oldEtran = new ExpressionTranslator(BoogieGenerator, Predef, new Boogie.OldExpr(HeapExpr.tok, HeapExpr), This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, modifiesFrame, stripLits);
+            oldEtran = new ExpressionTranslator(BoogieGenerator, Predef, new Boogie.OldExpr(HeapExpr.tok, HeapExpr), This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, modifiesFrame, stripLits, selfCallAllowance);
             oldEtran.oldEtran = oldEtran;
           }
           return oldEtran;
@@ -189,9 +229,22 @@ namespace Microsoft.Dafny {
         return et;
       }
 
+      private bool KeepsOldState => !options.Get(CommonOptionBag.LegacyOldInNewHeap);
+
+      /// <summary>
+      /// Returns a translator like this one for the state "heap", in which "old" still denotes the state that it
+      /// denotes here. Without the latter, it would denote old(heap), which is "heap" itself if that is a local or
+      /// bound variable (https://github.com/erniecohen/dafny/issues/877).
+      /// </summary>
+      public ExpressionTranslator InHeap(Boogie.Expr heap) {
+        Contract.Requires(heap != null);
+        var et = new ExpressionTranslator(this, heap);
+        return KeepsOldState && _the_heap_expr != null ? et.WithOld(Old) : et;
+      }
+
       public ExpressionTranslator WithHeapVariable(string heapVariableName) {
         var heapAt = new Boogie.IdentifierExpr(Token.NoToken, heapVariableName, Predef.HeapType);
-        return new ExpressionTranslator(BoogieGenerator, Predef, heapAt, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, modifiesFrame, stripLits);
+        return new ExpressionTranslator(BoogieGenerator, Predef, heapAt, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, modifiesFrame, stripLits, selfCallAllowance);
       }
 
       public bool UsesOldHeap {
@@ -199,6 +252,36 @@ namespace Microsoft.Dafny {
           return HeapExpr is Boogie.OldExpr || (HeapExpr is Boogie.IdentifierExpr ide && ide.Name.StartsWith("$Heap_at_"));
         }
       }
+
+      /// <summary>
+      /// Whether this translator translates "old" expressions: its heap is a previous state, whose allocated
+      /// objects may be fewer than the ones that exist.
+      /// </summary>
+      private bool InPreviousState =>
+        UsesOldHeap ||
+        HeapExpr is Boogie.IdentifierExpr { Name: "previous$Heap" or "$_OldIterHeap" or "$heap$old" } ||
+        // As a local variable, $prevHeap is the heap before the updates of one statement, which allocate nothing
+        HeapExpr is Boogie.IdentifierExpr { Name: "$prevHeap", Decl: not Boogie.LocalVariable };
+
+      /// <summary>
+      /// For each bound variable, whether its domain needs no allocation antecedent.  In the state in which an
+      /// expression is evaluated, a bound such as "x in s" implies that x is allocated.  In a previous state it
+      /// does not, since s may hold objects that were allocated later.  The well-formedness check assumes there
+      /// that x is allocated, so the domain has to say so (https://github.com/erniecohen/dafny/issues/816).
+      /// Null if there are no bounds and nothing needs an antecedent.
+      /// </summary>
+      public List<bool> FreeOfAlloc(List<BoundVar> boundVars, List<BoundedPool> bounds) {
+        var freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        if (!RestrictsOldDomains || !boundVars.Any(bv => bv.Type.MayShowReferences)) {
+          return freeOfAlloc;
+        }
+        return boundVars.Select((bv, i) => (freeOfAlloc == null || freeOfAlloc[i]) && !bv.Type.MayShowReferences).ToList();
+      }
+
+      /// <summary>
+      /// Whether bound variables and witnesses have to be allocated in the state of this translator, whatever their bounds.
+      /// </summary>
+      public bool RestrictsOldDomains => InPreviousState && !options.Get(CommonOptionBag.LegacyOldStateDomains);
 
       public ExpressionTranslator WithLayer(Boogie.Expr layerArgument) {
         // different layer and 0 fuel amount.
@@ -254,9 +337,9 @@ namespace Microsoft.Dafny {
       private static ExpressionTranslator CloneExpressionTranslator(ExpressionTranslator orig,
         BoogieGenerator boogieGenerator, PredefinedDecls predef, Boogie.Expr heap, string thisVar,
         Function applyLimited_CurrentFunction, FuelSetting layerInterCluster, FuelSetting layerIntraCluster, string readsFrame, string modifiesFrame, bool stripLits) {
-        var et = new ExpressionTranslator(boogieGenerator, predef, heap, thisVar, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, orig.scope, readsFrame, modifiesFrame, stripLits);
+        var et = new ExpressionTranslator(boogieGenerator, predef, heap, thisVar, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, orig.scope, readsFrame, modifiesFrame, stripLits, orig.selfCallAllowance);
         if (orig.oldEtran != null) {
-          var etOld = new ExpressionTranslator(boogieGenerator, predef, orig.Old.HeapExpr, thisVar, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, orig.scope, readsFrame, modifiesFrame, stripLits);
+          var etOld = new ExpressionTranslator(boogieGenerator, predef, orig.Old.HeapExpr, thisVar, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, orig.scope, readsFrame, modifiesFrame, stripLits, orig.selfCallAllowance);
           etOld.oldEtran = etOld;
           et.oldEtran = etOld;
         }
@@ -467,7 +550,8 @@ namespace Microsoft.Dafny {
         List<Expression> oldExprsDafny = [];
         int N = Math.Min(oldArray.Length, newArray.Length);
         for (int i = 0; i < N; i++) {
-          if (!BoogieGenerator.CompatibleDecreasesTypesForComparison(oldArray[i].Type, newArray[i].Type)) {
+          if (!BoogieGenerator.HasUndeterminedDecreasesOrder(oldArray[i].Type, newArray[i].Type) &&
+              !BoogieGenerator.CompatibleDecreasesTypesForComparison(oldArray[i].Type, newArray[i].Type)) {
             N = i;
             break;
           }
@@ -480,10 +564,12 @@ namespace Microsoft.Dafny {
         bool endsWithWinningTopComparison = N == oldArray.Length && N < newArray.Length;
         var allowNoChange = decreasesToExpr.AllowNoChange || endsWithWinningTopComparison;
         List<IOrigin> toks = oldExprs.Zip(newExprs, (_, _) => (IOrigin)decreasesToExpr.Origin).ToList();
-        var decreasesExpr = BoogieGenerator.DecreasesCheck(toks, null,
-          newExprsDafny, oldExprsDafny, newExprs, oldExprs, null,
-          null, allowNoChange, false,
-          N == oldArray.Length && (N < newArray.Length || decreasesToExpr.AllowNoChange && N == newArray.Length));
+        var tailComparison = N == oldArray.Length &&
+          (N < newArray.Length || decreasesToExpr.AllowNoChange && N == newArray.Length);
+        var decreasesExpr = BoogieGenerator.UseConsistentDecreasesOrder
+          ? BoogieGenerator.ConsistentDecreasesCheck(toks, newExprsDafny, oldExprsDafny, newExprs, oldExprs, tailComparison, true)
+          : BoogieGenerator.DecreasesCheck(toks, null, newExprsDafny, oldExprsDafny, newExprs, oldExprs, null,
+            null, allowNoChange, false, tailComparison);
         if (BoogieGenerator.UseConsistentDecreasesOrder) {
           // Simplification can return a shared Boolean literal, including when
           // there is no compatible prefix. Do not mutate its diagnostic token.
@@ -536,8 +622,7 @@ namespace Microsoft.Dafny {
       private Boogie.LambdaExpr BuildMapWitnessRelation(MapComprehension e, Expr key) {
         BoogieGenerator.CreateBoundVariables(e.BoundVars, out var witnesses, out var args);
         var subst = new Dictionary<IVariable, Expression>();
-        var freeOfAlloc = BoundedPool.HasBounds(e.Bounds,
-          BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        var freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
         Boogie.Expr domain = Boogie.Expr.True;
         for (var i = 0; i < e.BoundVars.Count; i++) {
           var bv = e.BoundVars[i];
@@ -573,8 +658,7 @@ namespace Microsoft.Dafny {
         var wVar = new Boogie.BoundVariable(tok, new Boogie.TypedIdent(tok,
           BoogieGenerator.CurrentIdGenerator.FreshId("$w#"), Predef.BoxType));
         var w = new Boogie.IdentifierExpr(tok, wVar);
-        var freeOfAlloc = BoundedPool.HasBounds(e.Bounds,
-          BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        var freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
         Expr body;
         if (!e.IsGeneralMapComprehension) {
           var bv = e.BoundVars[0];
@@ -818,7 +902,7 @@ namespace Microsoft.Dafny {
 
       private Expr BuildSetComprehensionMap(SetComprehension comprehension) {
         var e = comprehension;
-        List<bool> freeOfAlloc = BoundedPool.HasBounds(e.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        List<bool> freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
 
         // Translate "set xs | R :: T" into:
         //     Set#FromBoogieMap(lambda y: BoxType :: (exists xs :: CorrectType(xs) && R && y==Box(T)))
@@ -930,7 +1014,7 @@ namespace Microsoft.Dafny {
 
           Boogie.Expr antecedent = Boogie.Expr.True;
 
-          List<bool> freeOfAlloc = BoundedPool.HasBounds(e.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+          List<bool> freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
           antecedent = BplAnd(antecedent, bodyEtran.TrBoundVariables(e.BoundVars, bvars, false, freeOfAlloc)); // initHeapForAllStmt
 
           Boogie.QKeyValue kv = TrAttributes(e.Attributes, "trigger");
@@ -1059,18 +1143,18 @@ namespace Microsoft.Dafny {
               case IdentifierExpr ie:
                 name = ie.Var.UniqueName;
                 break;
-              case MemberSelectExpr mse:
+              case MemberSelectExpr { Member: Field field } mse:
                 if (BoogieGenerator.inBodyInitContext && Expression.AsThis(mse.Obj) != null) {
-                  name = BoogieGenerator.SurrogateName(mse.Member as Field);
+                  name = BoogieGenerator.SurrogateName(field);
                 }
                 break;
             }
 
-            if (name == null) {
-              return Expr.True;
+            if (name != null && BoogieGenerator.DefiniteAssignmentTrackers.TryGetValue(name, out var defass)) {
+              return defass;
             }
-            BoogieGenerator.DefiniteAssignmentTrackers.TryGetValue(name, out var defass);
-            return defass;
+            // Without a tracker, no definite-assignment check covers e.E, so it counts as assigned
+            return Expr.True;
           default:
             Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected unary expression
         }
@@ -1260,12 +1344,13 @@ namespace Microsoft.Dafny {
         Boogie.Expr e0 = e.E0 == null ? null : TrExpr(e.E0);
         // Sequence and array positions are integers; map keys and multiset elements retain
         // their declared type, as in updates, displays and membership.
-        if (e0 != null && e.E0.Type.IsBitVectorType &&
-            (!options.Get(CommonOptionBag.BitvectorMapKeys) || seqType is not (MapType or MultiSetType))) {
+        if (e0 != null && (seqType is MapType or MultiSetType
+              ? e.E0.Type.IsBitVectorType && !options.Get(CommonOptionBag.BitvectorMapKeys)
+              : BoogieGenerator.CachedAncestorType(e.E0.Type).IsBitVectorType)) {
           e0 = BoogieGenerator.ConvertExpression(GetToken(e.E0), e0, e.E0.Type, Type.Int);
         }
         Boogie.Expr e1 = e.E1 == null ? null : TrExpr(e.E1);
-        if (e1 != null && e.E1.Type.IsBitVectorType) {
+        if (e1 != null && BoogieGenerator.CachedAncestorType(e.E1.Type).IsBitVectorType) {
           e1 = BoogieGenerator.ConvertExpression(GetToken(e.E1), e1, e.E1.Type, Type.Int);
         }
         if (e.SelectOne) {
@@ -1536,13 +1621,18 @@ namespace Microsoft.Dafny {
       private LambdaEnvironment BuildLambdaEnvironment(LambdaExpr e) {
         var binders = new List<Variable>();
         var generator = BoogieGenerator.CurrentIdGenerator.NestedFreshIdGenerator("$l#");
-        var heap = BplBoundVar(generator.FreshId("#heap#"), Predef.HeapType, binders);
+        // A lambda expression in "old" is applied in a later state, whose heap is still not the one of the
+        // evaluation.  As in CheckWellformed, the name of the heap says so.
+        var heap = BplBoundVar((RestrictsOldDomains ? "$Heap_at_" : "") + generator.FreshId("#heap#"), Predef.HeapType, binders);
         var arguments = e.BoundVars.Select(bv =>
           BplBoundVar(generator.FreshId($"#{bv.Name}#"), Predef.BoxType, binders)).ToList();
         var substitution = e.BoundVars.Zip(arguments, (bv, argument) =>
           new KeyValuePair<IVariable, Expression>(bv,
             new BoogieWrapper(BoogieGenerator.UnboxUnlessInherentlyBoxed(argument, bv.Type), bv.Type)))
           .ToDictionary(pair => pair.Key, pair => pair.Value);
+        // The self-call allowance holds inside lambdas too: proving a lambda's precondition would otherwise
+        // assume the CanCalls that it leaves out. The function's axioms, which hold only under those CanCalls,
+        // need no allowance.
         var translator = new ExpressionTranslator(this, heap);
         if (HeapExpr != null) {
           translator = translator.WithOld(Old);
@@ -2053,7 +2143,7 @@ namespace Microsoft.Dafny {
         return typeAntecedent;
       }
 
-      public List<Tuple<Boogie.Variable, Boogie.Expr>> TrBoundVariables_SeparateWhereClauses(List<BoundVar/*!*/> boundVars) {
+      public List<Tuple<Boogie.Variable, Boogie.Expr>> TrBoundVariables_SeparateWhereClauses(List<BoundVar/*!*/> boundVars, bool allocated = false) {
         Contract.Requires(boundVars != null);
         Contract.Ensures(Contract.Result<List<Tuple<Boogie.Variable, Boogie.Expr>>>() != null);
 
@@ -2061,7 +2151,8 @@ namespace Microsoft.Dafny {
         foreach (BoundVar bv in boundVars) {
           var tid = new Boogie.TypedIdent(bv.Origin, bv.AssignUniqueName(BoogieGenerator.CurrentDeclaration.IdGenerator), BoogieGenerator.TrType(bv.Type));
           var bvar = new Boogie.BoundVariable(bv.Origin, tid);
-          var wh = BoogieGenerator.GetWhereClause(bv.Origin, new Boogie.IdentifierExpr(bv.Origin, bvar), bv.Type, this, NOALLOC);
+          var wh = BoogieGenerator.GetWhereClause(bv.Origin, new Boogie.IdentifierExpr(bv.Origin, bvar), bv.Type, this,
+            allocated && bv.Type.MayShowReferences ? ISALLOC : NOALLOC);
           varsAndAntecedents.Add(Tuple.Create<Boogie.Variable, Boogie.Expr>(bvar, wh));
         }
         return varsAndAntecedents;
@@ -2344,6 +2435,9 @@ namespace Microsoft.Dafny {
 
       public Expression MakeAllowance(FunctionCallExpr e, CanCallOptions cco = null) {
         Expression allowance = Expression.CreateBoolLiteral(e.Origin, true);
+        if (cco is { AnyArguments: true }) {
+          return allowance;
+        }
         if (!e.Function.IsStatic) {
           var formalThis = new ThisExpr(cco == null ? e.Function : cco.EnclosingFunction);
           allowance = Expression.CreateAnd(allowance, Expression.CreateEq(e.Receiver, formalThis, e.Receiver.Type));
@@ -2456,6 +2550,7 @@ namespace Microsoft.Dafny {
         Contract.Requires(this != null);
         Contract.Requires(BoogieGenerator.Predef != null);
         Contract.Ensures(Contract.Result<Boogie.Expr>() != null);
+        cco ??= selfCallAllowance;
 
         if (expr is LiteralExpr || expr is ThisExpr || expr is IdentifierExpr || expr is WildcardExpr || expr is BoogieWrapper) {
           return Boogie.Expr.True;
@@ -2645,15 +2740,12 @@ namespace Microsoft.Dafny {
           }
 
           // Determine the CanCall's for the range and term
-          var canCall = CanCallAssumption(e.Term, cco);
-          if (e.Range != null) {
-            canCall = BplAnd(CanCallAssumption(e.Range, cco), BplImp(TrExpr(e.Range), canCall));
-          }
+          var canCall = ComprehensionBodyCanCalls(e, cco);
           if (e is MapComprehension { IsGeneralMapComprehension: true } mc) {
             canCall = BplAnd(canCall, BplImp(TrExpr(e.Range), CanCallAssumption(mc.TermLeft, cco)));
           }
           // Create a list of all possible bound variables
-          var bvarsAndAntecedents = TrBoundVariables_SeparateWhereClauses(e.BoundVars);
+          var bvarsAndAntecedents = TrBoundVariables_SeparateWhereClauses(e.BoundVars, RestrictsOldDomains);
           var possiblyEmpty = new HashSet<Boogie.Variable>(e.BoundVars.Zip(bvarsAndAntecedents)
             .Where(pair => !pair.First.Type.IsNonempty).Select(pair => pair.Second.Item1));
           // Produce the quantified CanCall expression, with a suitably reduced set of bound variables
@@ -2717,6 +2809,42 @@ namespace Microsoft.Dafny {
         }
       }
 
+      /// <summary>
+      /// The can-call facts of the range and the term of "e", over its bound variables.  Such facts are justified by
+      /// the well-formedness check, which is made for the quantifier as the program has it.  If trigger selection
+      /// changed the quantifier so that some of its calls may have lost their guards, the facts come from the source,
+      /// for the values of the additional bound variables that their definitions give
+      /// (https://github.com/erniecohen/dafny/issues/847).
+      /// </summary>
+      internal Expr ComprehensionBodyCanCalls(ComprehensionExpr e, CanCallOptions cco = null) {
+        return SourceToUseForCanCalls(e, cco) is { } source
+          ? SourceCanCalls(source, cco)
+          : RangeAndTermCanCalls(e.Range, e.Term, cco);
+      }
+
+      /// <summary>
+      /// The source of "e" if the can-call facts of "e" must be taken from it, and otherwise null.  A definition that
+      /// calls nothing puts no fact in front of the guards, so then the rewritten quantifier will do.
+      /// </summary>
+      internal QuantifierSource SourceToUseForCanCalls(ComprehensionExpr e, CanCallOptions cco = null) {
+        if (options.Get(CommonOptionBag.LegacyRewrittenQuantifierCanCalls) || e is not QuantifierExpr { Source: { } source }) {
+          return null;
+        }
+        var definitionsHaveFacts = source.Definitions != null &&
+          CanCallAssumption(source.Definitions, cco) is not Bpl.LiteralExpr { IsTrue: true };
+        return source.Reordered || definitionsHaveFacts ? source : null;
+      }
+
+      internal Expr SourceCanCalls(QuantifierSource source, CanCallOptions cco = null) {
+        var facts = RangeAndTermCanCalls(source.Range, source.Term, cco);
+        return source.Definitions == null ? facts : BplImp(TrExpr(source.Definitions), facts);
+      }
+
+      private Expr RangeAndTermCanCalls(Expression range, Expression term, CanCallOptions cco) {
+        var canCall = CanCallAssumption(term, cco);
+        return range == null ? canCall : BplAnd(CanCallAssumption(range, cco), BplImp(TrExpr(range), canCall));
+      }
+
       public Expr CanCallAssumption(IEnumerable<Expression> exprs, CanCallOptions cco, Expr init = null) {
         Contract.Requires(this != null);
         Contract.Requires(exprs != null);
@@ -2737,6 +2865,7 @@ namespace Microsoft.Dafny {
 
       public readonly Function EnclosingFunction; // self-call allowance is applied to the enclosing function
       public readonly bool SelfCallAllowanceAlsoForOverride;
+      public readonly bool AnyArguments; // the self-call allowance covers calls with any arguments
 
       public bool MakeAllowance(Function f) {
         return f == EnclosingFunction || (SelfCallAllowanceAlsoForOverride && f == EnclosingFunction.OverriddenFunction);
@@ -2744,16 +2873,16 @@ namespace Microsoft.Dafny {
 
       public CanCallOptions WithArrowAllocationFacts() {
         return ArrowAllocationFacts ? this :
-          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, true);
+          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, true, AnyArguments);
       }
 
       public CanCallOptions WithoutArrowAllocationFacts() {
         return ArrowAllocationFacts ?
-          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride) : this;
+          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, false, AnyArguments) : this;
       }
 
       public CanCallOptions(bool skipIsA, Function enclosingFunction, bool selfCallAllowanceAlsoForOverride = false,
-        bool arrowAllocationFacts = false) {
+        bool arrowAllocationFacts = false, bool anyArguments = false) {
         Contract.Assert(!selfCallAllowanceAlsoForOverride ||
                         (enclosingFunction.OverriddenFunction != null &&
                          enclosingFunction.Ins.Count == enclosingFunction.OverriddenFunction.Ins.Count));
@@ -2761,6 +2890,7 @@ namespace Microsoft.Dafny {
         this.ArrowAllocationFacts = arrowAllocationFacts;
         this.EnclosingFunction = enclosingFunction;
         this.SelfCallAllowanceAlsoForOverride = selfCallAllowanceAlsoForOverride;
+        this.AnyArguments = anyArguments;
       }
     }
   }
