@@ -102,6 +102,12 @@ namespace Microsoft.Dafny.Compilers {
                 var rhs = assignStmt.Rhs;
                 if (rhs is not HavocRhs) {
                   var lhs = assignStmt.Lhs;
+                  if (rhs is ExprRhs expressionRhs) {
+                    var expression = WithStructuredIntegerRepresentation(expressionRhs.Expr, lhs.Type);
+                    if (expression != expressionRhs.Expr) {
+                      rhs = new ExprRhs(expression, expressionRhs.Attributes);
+                    }
+                  }
                   rhss.Add(rhs);
                   lhss.Add(lhs);
                   lhsTypes.Add(lhs.Type);
@@ -403,6 +409,7 @@ namespace Microsoft.Dafny.Compilers {
               var wLoop = CompileGuardedLoops(s.BoundVars, s.Bounds, s.Range, wr);
               TrStmt(s0, wLoop);
             } else {
+              rhs = WithIntegerRepresentation(rhs, s0.Lhs.Type);
               // Compile:
               //   forall (w,x,y,z | Range(w,x,y,z)) {
               //     LHS(w,x,y,z) := RHS(w,x,y,z);
