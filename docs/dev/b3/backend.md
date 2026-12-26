@@ -1415,14 +1415,16 @@ it counts a native non-success outcome.
 
 The B3 broker retires an obligation's solver session after a check reaches a
 limit or the solver reports cancellation. It preserves the interrupted goal's
-outcome and records any remaining goals for that obligation as inconclusive,
-without sending more commands to the retired solver. Other obligations use
-their own sessions. An incomplete-quantifier result can leave the session
-usable, and the broker continues submitting goals in that case. A limit exhausted
-at the goal's own `push` or assertion is that goal's resource limit, and also
-retires the session; one exhausted at a command of the setup ends the broker, and
-the obligation is out of resource. Neither yields a proof. The native
-backend uses Boogie's prover and never goes through this broker.
+outcome and restarts in a fresh process before the next goal. The replacement
+must acknowledge the byte-identical preamble and context. After two restarts per
+obligation, any goals following another interruption are recorded as
+inconclusive. Other obligations use their own sessions. An incomplete-quantifier
+result can leave the session usable, and the broker continues submitting goals in
+that case. A limit exhausted at the goal's own `push` or assertion is that goal's
+resource limit, and also retires the session; one exhausted at a command of the
+setup, or while the context is replayed, ends the broker, and the obligation is out
+of resource. Neither yields a proof. The native backend uses Boogie's prover and
+never goes through this broker.
 
 ## Structured logs
 
