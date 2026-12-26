@@ -1,0 +1,1 @@
+The guard of a compiled `while` loop now uses the current values of local variables in the body of a `var` or `match` expression. Before, it used the values from before the loop. The same holds for the guards of case-based loops, and for the bounds of a variable in an assign-such-that statement that depend on a variable before it.

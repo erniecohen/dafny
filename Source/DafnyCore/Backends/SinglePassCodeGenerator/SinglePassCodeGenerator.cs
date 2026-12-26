@@ -703,12 +703,57 @@ namespace Microsoft.Dafny.Compilers {
       return wr.NewBlock("", open: BlockStyle.Brace);
     }
 
-    protected virtual ConcreteSyntaxTree EmitWhile(IOrigin tok, List<Statement> body, List<Label> labels, ConcreteSyntaxTree wr) {  // returns the guard writer
-      var wBody = CreateWhileLoop(out var guardWriter, wr);
-      wBody = EmitContinueLabel(labels, wBody);
+    /// <summary>
+    /// Says if the translation of an expression can copy local variables and parameters into temporary variables before the
+    /// expression is evaluated (see "copyInstrWriters").
+    /// </summary>
+    protected virtual bool LetBodiesCopyVariables => true;
+
+    /// <summary>
+    /// The operator, including any space after it, that negates a parenthesized boolean expression.
+    /// </summary>
+    protected virtual string BooleanNegationOperator => "!";
+
+    /// <summary>
+    /// Emit
+    ///     while (guard) { body }
+    /// or, if the guard needs copies of variables, which must be made anew for each evaluation of the guard,
+    ///     while (true) {
+    ///       copies
+    ///       if (!(guard)) { break; }
+    ///       body
+    ///     }
+    /// </summary>
+    protected virtual void EmitWhile(IOrigin tok, Expression guard, List<Statement> body, List<Label> labels, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var wLoop = CreateWhileLoop(out var guardWriter, wr);
+      var wBeforeBody = LetBodiesCopyVariables ? wLoop.Fork() : null;
+      var wBody = EmitContinueLabel(labels, wLoop);
       Coverage.Instrument(tok, "while body", wBody);
       TrStmtList(body, wBody);
-      return guardWriter;
+
+      if (!LetBodiesCopyVariables) {
+        EmitExpr(guard, false, guardWriter, wStmts);
+        return;
+      }
+
+      var wCopies = new ConcreteSyntaxTree();
+      var wGuardStmts = new ConcreteSyntaxTree();
+      var wGuard = new ConcreteSyntaxTree();
+      copyInstrWriters.Push(wCopies);
+      EmitExpr(guard, false, wGuard, wGuardStmts);
+      copyInstrWriters.Pop();
+      if (!wCopies.Nodes.Any()) {
+        wStmts.Append(wGuardStmts);
+        guardWriter.Append(wGuard);
+      } else {
+        EmitExpr(Expression.CreateBoolLiteral(tok, true), false, guardWriter, wStmts);
+        wBeforeBody.Append(wCopies);
+        wBeforeBody.Append(wGuardStmts);
+        var wExit = EmitIf(out var exitGuardWriter, false, wBeforeBody);
+        exitGuardWriter.Write(BooleanNegationOperator);
+        exitGuardWriter.ForkInParens().Append(wGuard);
+        EmitBreak(null, wExit);
+      }
     }
 
     protected abstract ConcreteSyntaxTree EmitForStmt(IOrigin tok, IVariable loopIndex, bool goingUp,
@@ -3769,8 +3814,9 @@ namespace Microsoft.Dafny.Compilers {
       //
       // we sequentialize if all of these conditions hold:
       //
-      //   1. There are no calls to functions which may have read effects in R,
-      //      L, or E
+      //   1. R, L, and E contain no applications of function values that may
+      //      have read effects, and no calls to functions whose reads clause
+      //      admits the locations that the statement writes
       //   2. Each index value will be produced only once (note that this is
       //      currently always true thanks to the use of UniqueElements())
       //   3. If L has the form A[I] for some A and I, then one of the following
@@ -3800,6 +3846,8 @@ namespace Microsoft.Dafny.Compilers {
 
       if (!noImpureFunctionCalls(lhs, rhs, range)) {
         return false;
+      } else if (!noCallsThatMayReadTarget(lhs, rhs, range)) {
+        return false;
       } else if (lhs is SeqSelectExpr sse) {
         return
           no1DArrayAccesses(sse.Seq, sse.E0, range, rhs) ||
@@ -3828,6 +3876,36 @@ namespace Microsoft.Dafny.Compilers {
           var ty = (UserDefinedType)ae.Function.Type.NormalizeExpandKeepConstraints();
           return ArrowType.IsPartialArrowTypeName(ty.Name) || ArrowType.IsTotalArrowTypeName(ty.Name);
         }));
+      }
+
+      bool noCallsThatMayReadTarget(params Expression[] exprs) {
+        return exprs.All(e => Check<FunctionCallExpr>(e, call => !call.Function.Reads.Expressions.Exists(mayReadTarget)));
+      }
+
+      // Says if the given frame expression of a function may include a location of the kind that "lhs" denotes. This looks only
+      // at the types in the frame expression, so it holds for every implementation of the function, and for what those call.
+      bool mayReadTarget(FrameExpression frame) {
+        var e = frame.E.Resolved;
+        if (e is SetDisplayExpr { Elements.Count: 0 }) {
+          return false;
+        }
+        var type = e is WildcardExpr ? null : e.Type.NormalizeToAncestorType();
+        if (type?.AsCollectionType is { } collectionType and not MapType) {
+          type = collectionType.Arg.NormalizeToAncestorType();
+        }
+        // A location can belong to an object of static type "object", or of a type about which nothing is known here.
+        if (type is not UserDefinedType { ResolvedClass: ClassLikeDecl cl } || type.IsObjectQ) {
+          return true;
+        }
+        if (lhs is MemberSelectExpr { Member: var member }) {
+          // An object of a trait type can be of any class that extends the trait.
+          return cl is not ArrayClassDecl &&
+                 (frame.Field == null || frame.Field == member) &&
+                 (cl is TraitDecl || member.EnclosingClass is TraitDecl || cl == member.EnclosingClass);
+        } else {
+          var dims = lhs is MultiSelectExpr mse3 ? mse3.Indices.Count : 1;
+          return cl is ArrayClassDecl arrayClass && arrayClass.Dims == dims;
+        }
       }
 
       bool no1DArrayAccesses(params Expression[] exprs) {
@@ -3939,9 +4017,18 @@ namespace Microsoft.Dafny.Compilers {
           DeclareLocalVar(string.Format("{0}_{1}", iterLimit, i), null, null, false, iterLimit, currentBlock, Type.Int);
         }
         var tmpVar = ProtectedFreshId("_assign_such_that_");
+        // The bound of a variable can depend on the variables before it. If these are local variables, not bound variables,
+        // then copies of them must be made where the bound is evaluated.
+        var needCopiesHere = LetBodiesCopyVariables && 0 < i && lhss.Exists(v => v is not BoundVar);
+        if (needCopiesHere) {
+          copyInstrWriters.Push(currentBlock.Fork());
+        }
         var wStmts = currentBlock.Fork();
         var elementType = CompileCollection(bound, bv, inLetExprBody, true, null, out var collection, out var newtypeConversionsWereExplicit, wStmts);
         wr = CreateGuardedForeachLoop(tmpVar, elementType, bv, newtypeConversionsWereExplicit, false, inLetExprBody, bv.Origin, collection, wr);
+        if (needCopiesHere) {
+          copyInstrWriters.Pop();
+        }
         currentBlock = wr;
         if (needIterLimit) {
           var varName = $"{iterLimit}_{i}";
@@ -4168,6 +4255,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// While the left-hand sides of a call statement are translated, the variables among them; otherwise "null".
+    /// </summary>
+    [CanBeNull] private ISet<IVariable> variablesAssignedByCall;
+
     private Action<ConcreteSyntaxTree> EmitStabilizedExpr(Expression e, Type coercedType, string prefix, ConcreteSyntaxTree surrounding, ConcreteSyntaxTree wStmts) {
       if (IsStableExpr(e)) {
         return outWr => TrParenExpr(e, EmitCoercionIfNecessary(e.Type, coercedType, null, outWr), false, wStmts);
@@ -4206,10 +4298,13 @@ namespace Microsoft.Dafny.Compilers {
     /// Returns whether the given expression is <em>stable</em>, that is,
     /// whether its value is fixed over the course of the evaluation of an
     /// expression.  Note that anything that could be altered by a function call
-    /// (say, the value of a non-constant field) is unstable.
+    /// (say, the value of a non-constant field) is unstable.  So is a variable
+    /// that is assigned by the call whose left-hand sides are being translated.
     /// </summary>
     private bool IsStableExpr(Expression e) {
-      if (e is IdentifierExpr || e is ThisExpr || e is LiteralExpr) {
+      if (e is IdentifierExpr identifierExpr) {
+        return variablesAssignedByCall == null || !variablesAssignedByCall.Contains(identifierExpr.Var);
+      } else if (e is ThisExpr || e is LiteralExpr) {
         return true;
       } else if (e is MemberSelectExpr mse) {
         if (!IsStableExpr(mse.Obj)) {
@@ -4579,6 +4674,9 @@ namespace Microsoft.Dafny.Compilers {
         // compile call as a regular call
         var lvalues = new List<ILvalue>();  // contains an entry for each non-ghost formal out-parameter, but the entry is null if the actual out-parameter is ghost
         Contract.Assert(s.Lhs.Count == s.Method.Outs.Count);
+        // The left-hand sides denote locations that are determined before the call, so their subexpressions must not use a
+        // variable that the call assigns.
+        variablesAssignedByCall = s.Lhs.Select(lhs => lhs.Resolved).OfType<IdentifierExpr>().Select(ie => ie.Var).ToHashSet();
         for (int i = 0; i < s.Method.Outs.Count; i++) {
           Formal p = s.Method.Outs[i];
           if (!p.IsGhost) {
@@ -4592,6 +4690,7 @@ namespace Microsoft.Dafny.Compilers {
             }
           }
         }
+        variablesAssignedByCall = null;
         var outTmps = new List<string>();  // contains a name for each non-ghost formal out-parameter
         var outTypes = new List<Type>();  // contains a type for each non-ghost formal out-parameter
         var outFormalTypes = new List<Type>(); // contains the type as it appears in the method type (possibly includes type parameters)
