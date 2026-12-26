@@ -3247,11 +3247,17 @@ namespace Microsoft.Dafny.Compilers {
             return B(binOp);
           }
           return C((left, right) => {
-            var isShift = binOp.is_BitwiseShiftLeft || binOp.is_BitwiseShiftRight;
             var type = GenType(bitvectorType);
-            var result = BinaryOp(TypedBinOp.create_TypedBinOp(binOp, type, isShift ? typeRight : type, type),
-              ConvertBitvector(left, e0Type, bitvectorType),
-              isShift ? right : ConvertBitvector(right, e1Type, bitvectorType));
+            var rightType = type;
+            if (binOp.is_BitwiseShiftLeft || binOp.is_BitwiseShiftRight) {
+              // The shift operations of Rust take a u32
+              rightType = GenType(new BitvectorType(Options, 32));
+              right = (DAST.Expression)DAST.Expression.create_Convert(right, typeRight, rightType);
+            } else {
+              right = ConvertBitvector(right, e1Type, bitvectorType);
+            }
+            var result = BinaryOp(TypedBinOp.create_TypedBinOp(binOp, type, rightType, type),
+              ConvertBitvector(left, e0Type, bitvectorType), right);
             return ConvertBitvector(truncate ? TruncateToWidth(bitvectorType, result) : result, bitvectorType, resultType);
           });
         }
@@ -3382,7 +3388,6 @@ namespace Microsoft.Dafny.Compilers {
           BinaryExpr.ResolvedOpcode.BitwiseAnd => BitvectorOp(BinOp.create_BitwiseAnd()),
           BinaryExpr.ResolvedOpcode.BitwiseOr => BitvectorOp(BinOp.create_BitwiseOr()),
           BinaryExpr.ResolvedOpcode.BitwiseXor => BitvectorOp(BinOp.create_BitwiseXor()),
-          // Shifting a native width by its full width is out of range in Rust.
           BinaryExpr.ResolvedOpcode.LeftShift => BitvectorOp(BinOp.create_BitwiseShiftLeft(), truncate: true),
           BinaryExpr.ResolvedOpcode.RightShift => BitvectorOp(BinOp.create_BitwiseShiftRight()),
           BinaryExpr.ResolvedOpcode.Lt =>

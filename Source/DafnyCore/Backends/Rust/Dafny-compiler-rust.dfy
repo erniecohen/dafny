@@ -2770,6 +2770,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       }
     }
 
+    // A shift by the full width, which Dafny defines to be 0, is out of range for the operators << and >> of Rust.
+    // "amount" is a u32.
+    method GenShift(name: string, left: R.Expr, leftType: Type, amount: R.Expr) returns (r: R.Expr)
+      modifies this
+    {
+      r := AscribeLiteral(left, leftType);
+      r := r.Sel(name).Apply1(amount).Sel("unwrap_or").Apply1(R.LiteralInt("0"));
+    }
+
     method GenExprBinary(
       e: Expression,
       selfIdent: SelfInfo,
@@ -2914,6 +2923,10 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
               case Minus(true) =>
                 left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_sub").Apply1(right);
+              case BitwiseShiftLeft() =>
+                r := GenShift("checked_shl", left, lType, right);
+              case BitwiseShiftRight() =>
+                r := GenShift("checked_shr", left, lType, right);
               case EuclidianDiv() => {
                 r := R.dafny_runtime.MSel("euclidian_division").AsExpr().Apply([left, right]);
               }
