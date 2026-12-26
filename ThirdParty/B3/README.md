@@ -102,6 +102,10 @@ record, with the count of unreached reach statements, from each procedure, and
 adds `VerifyUnit`, which verifies exactly one named procedure. Printed output and
 `Verify` are unchanged.
 
+The verifier also records the implicit-return labels emitted by the Dafny
+backend, indexed by solver goal. These labels carry diagnostic metadata through
+the existing continuation and leave solver input intact.
+
 ## Remaining issue 119 work
 
 This snapshot is not an opt-in backend. Still open: lowering Dafny units to B3,

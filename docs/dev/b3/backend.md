@@ -1395,9 +1395,10 @@ return Boogie's structured translation synthesizes for the path
 ([GotoSuccessor](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs#L594)):
 after a last loop, the loop; after a `break` out of a last loop, the `break`; after a
 last `if` without an `else`, the `if`; after a last simple block, the closing token of
-its statement list. One remaining difference: when paths that fall off at different
-tokens all reach the end, the slice checks the postcondition once, at the first of
-them, while native Boogie reports the return of the path in its counterexample.
+its statement list. When paths that fall off at different tokens all reach the end, the
+slice checks the postcondition once, and a failure is reported at the return of a path
+that failed it (see "Postcondition diagnostics" below). Without that information, as
+when the labels do not fit in the request, it is reported at the first of them.
 
 B3 runs Z3 with model-based quantifier instantiation off. A counterexample whose goal
 mentions a quantified axiom therefore comes back `unknown`, not `sat`. Boogie reports
@@ -1415,14 +1416,16 @@ it counts a native non-success outcome.
 
 The B3 broker retires an obligation's solver session after a check reaches a
 limit or the solver reports cancellation. It preserves the interrupted goal's
-outcome and records any remaining goals for that obligation as inconclusive,
-without sending more commands to the retired solver. Other obligations use
-their own sessions. An incomplete-quantifier result can leave the session
-usable, and the broker continues submitting goals in that case. A limit exhausted
-at the goal's own `push` or assertion is that goal's resource limit, and also
-retires the session; one exhausted at a command of the setup ends the broker, and
-the obligation is out of resource. Neither yields a proof. The native
-backend uses Boogie's prover and never goes through this broker.
+outcome and restarts in a fresh process before the next goal. The replacement
+must acknowledge the byte-identical preamble and context. After two restarts per
+obligation, any goals following another interruption are recorded as
+inconclusive. Other obligations use their own sessions. An incomplete-quantifier
+result can leave the session usable, and the broker continues submitting goals in
+that case. A limit exhausted at the goal's own `push` or assertion is that goal's
+resource limit, and also retires the session; one exhausted at a command of the
+setup, or while the context is replayed, ends the broker, and the obligation is out
+of resource. Neither yields a proof. The native backend uses Boogie's prover and
+never goes through this broker.
 
 ## Structured logs
 
@@ -1529,6 +1532,13 @@ cache stores translations, not verdicts, and is shared.
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
 
+**Postcondition diagnostics** use the original Boogie return transfer. When several
+implicit returns share a B3 check, empty labeled blocks identify the corresponding
+paths. The worker associates the label with the existing solver goal and returns
+the ID of a failed path. This leaves the postcondition checks and their solver
+contexts intact. When several paths fail the same check, the backends can select
+different failing paths. An elided no-op conditional shares one goal across its arms.
+
 ## Tests
 
 `Source/DafnyB3.Test/B3BackendTests.cs` runs the built driver out of process:
@@ -1541,7 +1551,7 @@ cache stores translations, not verdicts, and is shared.
   its related location. A reachable false assertion fails. Failures through an early
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
-- **Agreement:** inside the fragment, the report is the native report, byte for byte.
+- **Agreement:** native and B3 share a golden diagnostic for tests with the same failing return path.
 - **Unsupported:** a loop that ends a branch of an `if` that ends a loop body with no
   termination checks (see "Gotos") is explicit non-success, and a break out of a labeled
   block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.
@@ -1730,7 +1740,9 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+tree. The pattern of each mutation must occur exactly once in its source file, which
+`.github/review/test_b3_backend_mutations.py` checks without a build.
+P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
 control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
 dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
 replaced by native verification, the dependency's worker ignored or overriding the command line's,

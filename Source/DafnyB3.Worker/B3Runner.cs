@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using DafnyB3.Solver;
 using OSProcesses;
@@ -16,13 +17,13 @@ public static class B3Runner {
     var previous = Console.Out;
     Console.SetOut(printed);
     OSProcessHandle.OpenBroker = () => new SolverBroker(
-      SolverSession.StartAsync(solver, options, cancellationToken).GetAwaiter().GetResult(), cancellationToken, goalCompleted);
+      () => SolverSession.StartAsync(solver, options, cancellationToken), cancellationToken, goalCompleted);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
     try {
       var result = await Task.Run(() => Run(source, unit), cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
-      // There is exactly one session in a worker unit. An interrupted, poisoned or missing session has no final count.
+      // A unit with an interruption cannot report the cumulative count from just its last process.
       if (brokers is [{ Interruption: null, Session.Poisoned: false } broker]) {
         try {
           result = result with { ResourceCount = await broker.Session.GetResourceCountAsync(cancellationToken) };
@@ -46,7 +47,7 @@ public static class B3Runner {
       OSProcessHandle.OpenBroker = null;
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); OSProcessHandle.Opened.Clear(); }
-      foreach (var broker in brokers) { await broker.Session.DisposeAsync(); }
+      foreach (var broker in brokers) { await broker.DisposeAsync(); }
     }
   }
 
@@ -71,7 +72,22 @@ public static class B3Runner {
     var goals = value.dtor_goals.CloneAsArray().Select(g => new B3Goal(g.dtor_refute, g.dtor_result.is_Proved)).ToList();
     var report = new B3Report(goals, (int)value.dtor_unreachedReach);
     var broker = brokers[0];
-    return UnitVerdict.Decide(report, broker.Goals, broker.Failure, broker.FailedAtResourceLimit, broker.Interruption);
+    var session = broker.Goals;
+    var result = UnitVerdict.Decide(report, session, broker.Failure, broker.FailedAtResourceLimit, broker.Interruption);
+    if (result.Outcome is Outcome.Failed or Outcome.Unknown) {
+      // If several paths fail the same check, report the first failed goal in traversal order.
+      var returnPaths = value.dtor_returnPaths;
+      for (var i = 0; i < session.Count; i++) {
+        var ordinal = new BigInteger(i);
+        if (goals[i].Refute || session[i].Outcome != result.Outcome || !returnPaths.Contains(ordinal)) { continue; }
+        var label = Dafny.Map<BigInteger, Dafny.ISequence<Dafny.Rune>>.Select(returnPaths, ordinal).ToVerbatimString(false);
+        if (label.StartsWith(Protocol.ReturnPathLabelPrefix, StringComparison.Ordinal) &&
+            int.TryParse(label.AsSpan(Protocol.ReturnPathLabelPrefix.Length), out var path) && path >= 0) {
+          return result with { ReturnPath = path };
+        }
+      }
+    }
+    return result;
   }
 
   private static string Bound(string text) => text.Length <= 512 ? text : text[..512];
