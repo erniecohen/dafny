@@ -5005,6 +5005,9 @@ namespace Microsoft.Dafny {
       if (cre != null) {
         CheckTypeMembership(tok, cre, bSource, sourceType, targetType, desc, builder, etran, close, forget, universalClosure, valueCanCall);
       }
+      if (close == null && !forget && valueCanCall == null) {
+        AssumeNewtypeOfBox(tok, () => bSource, sourceType, targetType, builder);
+      }
     }
 
     void Check_NewRestrictions(IOrigin tok, Expression dObj, Bpl.Expr obj, Field f, Bpl.Expr rhs, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
