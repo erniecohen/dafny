@@ -1948,7 +1948,7 @@ namespace Microsoft.Dafny.Compilers {
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
-            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})" : witness;
+            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok))})" : witness;
         } else {
           return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
@@ -2040,6 +2040,62 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// A newtype that extends a trait is compiled as its base type, and its values are boxed where they are used as trait
+    /// values (see Type.HasFatPointer). Generic code can box a value of a type parameter only if it is told how. So, a type
+    /// parameter that is bounded by such a trait gets a type descriptor. The callers of extern declarations are not affected.
+    /// </summary>
+    protected override bool NeedsTypeDescriptor(TypeParameter tp) {
+      return base.NeedsTypeDescriptor(tp) || HasTraitValueConversion(tp);
+    }
+
+    private bool HasTraitValueConversion(TypeParameter tp) {
+      if (!tp.TypeBounds.Any(bound => bound.IsTraitType && !bound.IsRefType)) {
+        return false;
+      }
+      if (tp.Parent is MemberDecl member) {
+        for (var m = member; m != null; m = m.OverriddenMember) {
+          if (m.IsExtern(Options) || m.EnclosingClass.IsExtern(Options)) {
+            return false;
+          }
+        }
+        return true;
+      }
+      return tp.Parent is not TopLevelDecl decl || !decl.IsExtern(Options);
+    }
+
+    protected override string TypeDescriptorForFormal(TypeParameter formal, Type actual, ConcreteSyntaxTree wr, IOrigin tok) {
+      if (!HasTraitValueConversion(formal)) {
+        return base.TypeDescriptorForFormal(formal, actual, wr, tok);
+      }
+      // The descriptor of a datatype uses the default values of the type arguments that occur in the default value of the
+      // datatype, even if the formal doesn't ask for a default value. So, include it whenever it can be written.
+      var hasDefault = base.NeedsTypeDescriptor(formal) ||
+                       (actual.GetAutoInit() == Type.AutoInitInfo.CompilableValue && TypeParametersHaveDescriptors(actual));
+      if (actual.HasFatPointer) {
+        var typeName = TypeName(actual, wr, tok);
+        var boxTypeName = BoxedNewtypeName(actual, wr, tok);
+        var initializer = hasDefault ? $"{TypeDescriptor(actual, wr, tok)}.Default()" : $"default({typeName})";
+        return $"new Dafny.BoxedNewtypeDescriptor<{typeName}>({initializer}, x => new {boxTypeName}(x), x => (({boxTypeName})x)._value)";
+      }
+      // The descriptor of any other type is needed only for its default value
+      return hasDefault || TypeParameterWithTraitValueConversion(actual) != null ? TypeDescriptor(actual, wr, tok) : "null";
+    }
+
+    private bool TypeParametersHaveDescriptors(Type type) {
+      type = type.NormalizeExpand();
+      return type.AsTypeParameter is { } tp ? NeedsTypeDescriptor(tp) : type.TypeArgs.TrueForAll(TypeParametersHaveDescriptors);
+    }
+
+    private TypeParameter/*?*/ TypeParameterWithTraitValueConversion(Type type) {
+      return type.NormalizeExpand().AsTypeParameter is { } tp && HasTraitValueConversion(tp) ? tp : null;
+    }
+
+    private string BoxedNewtypeName(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+      var udt = (UserDefinedType)type.NormalizeExpand();
+      return TypeName_UDT(udt.AsNewtype.GetFullCompileName(Options), udt, wr, tok);
+    }
+
     protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, ReplacementType(type));
       if (type is BoolType) {
@@ -2085,14 +2141,14 @@ namespace Microsoft.Dafny.Compilers {
         var cl = udt.ResolvedClass;
         Contract.Assert(cl != null);
 
-        List<Type> relevantTypeArgs;
+        List<TypeArgumentInstantiation> relevantTypeArgs;
         if (cl is DatatypeDecl dt) {
-          relevantTypeArgs = UsedTypeParameters(dt, udt.TypeArgs, true).ConvertAll(ta => ta.Actual);
+          relevantTypeArgs = UsedTypeParameters(dt, udt.TypeArgs, true);
         } else if (cl is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases)) {
           relevantTypeArgs = TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs)
-            .Where(ta => NeedsTypeDescriptor(ta.Formal)).Select(ta => ta.Actual).ToList();
+            .Where(ta => NeedsTypeDescriptor(ta.Formal)).ToList();
         } else {
-          relevantTypeArgs = type.TypeArgs;
+          relevantTypeArgs = TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs);
         }
 
         return AddTypeDescriptorArgs(FullTypeName(udt, ignoreInterface: true), udt, relevantTypeArgs, wr, tok);
@@ -2126,7 +2182,7 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    private string AddTypeDescriptorArgs(string fullCompileName, UserDefinedType udt, List<Type> typeDescriptors, ConcreteSyntaxTree wr, IOrigin tok) {
+    private string AddTypeDescriptorArgs(string fullCompileName, UserDefinedType udt, List<TypeArgumentInstantiation> typeDescriptors, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(fullCompileName != null);
       Contract.Requires(udt != null);
       Contract.Requires(typeDescriptors != null);
@@ -2134,7 +2190,7 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Requires(tok != null);
 
       var s = TypeName_UDT(fullCompileName, udt, wr, tok);
-      s += $".{TypeDescriptorMethodName}({typeDescriptors.Comma(arg => TypeDescriptor(arg, wr, tok))})";
+      s += $".{TypeDescriptorMethodName}({typeDescriptors.Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok))})";
       return s;
     }
 
@@ -3096,7 +3152,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
-        wr.Write($"new {type.AsNewtype.GetFullCompileName(Options)}");
+        wr.Write($"new {BoxedNewtypeName(type, wr, Token.NoToken)}");
         return wr.ForkInParens();
       } else {
         return wr;
@@ -3117,7 +3173,11 @@ namespace Microsoft.Dafny.Compilers {
 
       var w = new ConcreteSyntaxTree();
       if (from.IsTraitType && to.AsNewtype != null) {
-        wr.Format($"(({to.AsNewtype.GetFullCompileName(Options)})({w}))");
+        wr.Format($"(({BoxedNewtypeName(to, wr, tok)})({w}))");
+      } else if (to.IsTraitType && TypeParameterWithTraitValueConversion(from) != null) {
+        wr.Format($"(({TypeName(to, wr, tok)})Dafny.Helpers.ToTraitValue({TypeDescriptor(from, wr, tok)}, {w}))");
+      } else if (from.IsTraitType && TypeParameterWithTraitValueConversion(to) != null) {
+        wr.Format($"Dafny.Helpers.FromTraitValue({TypeDescriptor(to, wr, tok)}, {w})");
       } else if (to.IsRefType || to.IsTraitType || from.IsTraitType || to.IsTypeParameter) {
         wr.Format($"(({TypeName(to, wr, tok)})({w}))");
       } else {
@@ -3151,6 +3211,15 @@ namespace Microsoft.Dafny.Compilers {
              DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _);
     }
 
+    protected override bool ConvertsBoxedTypeArguments => true;
+
+    private static bool ChangesBoxingInside(Type from, Type to) {
+      from = from.NormalizeExpand();
+      to = to.NormalizeExpand();
+      return ChangesBoxing(from, to) ||
+             (Type.SameHead(from, to) && Enumerable.Zip(from.TypeArgs, to.TypeArgs).Any(p => ChangesBoxingInside(p.First, p.Second)));
+    }
+
     string DowncastConverter(Type from, Type to, ConcreteSyntaxTree errorWr, IOrigin tok) {
       if (IsTargetSupertype(from, to, true)) {
         return $"Dafny.Helpers.Id<{TypeName(to, errorWr, tok)}>";
@@ -3164,6 +3233,21 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (NeedsNativeInteger(from, to)) {
         return $"({TypeName(from, errorWr, tok)} x) => ({TypeName(to, errorWr, tok)})x";
+      }
+      from = DatatypeWrapperEraser.SimplifyType(Options, from);
+      to = DatatypeWrapperEraser.SimplifyType(Options, to);
+      if (from.HasFatPointer && to.IsTraitType) {
+        return $"({TypeName(from, errorWr, tok)} x) => ({TypeName(to, errorWr, tok)})new {BoxedNewtypeName(from, errorWr, tok)}(x)";
+      }
+      if (from.IsTraitType && to.HasFatPointer) {
+        return $"({TypeName(from, errorWr, tok)} x) => (({BoxedNewtypeName(to, errorWr, tok)})x)._value";
+      }
+      if (Type.SameHead(from, to) && Enumerable.Zip(from.TypeArgs, to.TypeArgs).Any(p => ChangesBoxingInside(p.First, p.Second))) {
+        return $"({TypeName(from, errorWr, tok)} x) => {Downcast(from, to, tok, (LineSegment)"x")}";
+      }
+      if ((TypeParameterWithTraitValueConversion(from) != null && to.IsTraitType) ||
+          (TypeParameterWithTraitValueConversion(to) != null && from.IsTraitType)) {
+        return $"({TypeName(from, errorWr, tok)} x) => {Downcast(from, to, tok, (LineSegment)"x")}";
       }
       // use a type
       return $"Dafny.Helpers.CastConverter<{TypeName(from, errorWr, tok)}, {TypeName(to, errorWr, tok)}>";
@@ -3578,7 +3662,7 @@ namespace Microsoft.Dafny.Compilers {
         wr = wr.Write($"{localName} == null || ").ForkInParens();
       }
 
-      var toTypeString = fromType.IsTraitType && toType.AsNewtype is { } newtypeDecl ? newtypeDecl.GetFullCompileName(Options) : TypeName(toType, wr, tok);
+      var toTypeString = fromType.IsTraitType && toType.AsNewtype != null ? BoxedNewtypeName(toType, wr, tok) : TypeName(toType, wr, tok);
       wr.Write($"{localName} is {toTypeString}");
     }
 

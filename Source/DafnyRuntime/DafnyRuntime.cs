@@ -1372,6 +1372,16 @@ namespace Dafny {
     }
   }
 
+  // Describes a newtype that is represented by T, but whose values are boxed when they are used as values of a trait
+  public class BoxedNewtypeDescriptor<T> : TypeDescriptor<T> {
+    public readonly Func<T, object> Box;
+    public readonly Func<object, T> Unbox;
+    public BoxedNewtypeDescriptor(T initValue, Func<T, object> box, Func<object, T> unbox) : base(initValue) {
+      Box = box;
+      Unbox = unbox;
+    }
+  }
+
   public partial class Helpers {
     public static int GetHashCode<G>(G g) {
       return g == null ? 1001 : g.GetHashCode();
@@ -1609,6 +1619,15 @@ namespace Dafny {
         var c = BigInteger.Remainder(BigInteger.Negate(a), bp);
         return c.IsZero ? c : BigInteger.Subtract(bp, c);
       }
+    }
+
+    // In the following two methods, "descriptor" may be null if the values of T are not boxed when used as trait values
+    public static object ToTraitValue<T>(TypeDescriptor<T> descriptor, T t) {
+      return descriptor is BoxedNewtypeDescriptor<T> boxed ? boxed.Box(t) : t;
+    }
+
+    public static T FromTraitValue<T>(TypeDescriptor<T> descriptor, object value) {
+      return descriptor is BoxedNewtypeDescriptor<T> boxed ? boxed.Unbox(value) : (T)value;
     }
 
     public static U CastConverter<T, U>(T t) {

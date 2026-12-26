@@ -1658,4 +1658,7 @@ hofs/WhileLoop.dfy	0	4 verified, 0 errors
 git-issues/github-issue-895.dfy	4	5 verified, 48 errors	24,28,32,36,42,46,50,56,62,66,70,76,82,86,92,96,102,105,108,111,114,117,127,129,131,133,136,142,147,149,153,158,169,173,174,175,176,181,183,188,189,197,198
 git-issues/github-issue-905.dfy	4	6 verified, 14 errors	12,16,20,24,28,42,47,54,64,68,76,81,90,112
 git-issues/github-issue-957.dfy	4	18 verified, 7 errors	18,69,73,78,85,120,124
+git-issues/github-issue-958-extern.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-958-targets.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-958.dfy	0	32 verified, 0 errors	
 git-issues/github-issue-959.dfy	4	13 verified, 4 errors	47,52,56,63

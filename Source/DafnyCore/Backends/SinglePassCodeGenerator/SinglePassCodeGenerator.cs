@@ -315,6 +315,13 @@ namespace Microsoft.Dafny.Compilers {
 
     protected abstract string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok);
 
+    /// <summary>
+    /// The type descriptor to pass for "formal" when "formal" is instantiated with "actual".
+    /// </summary>
+    protected virtual string TypeDescriptorForFormal(TypeParameter formal, Type actual, ConcreteSyntaxTree wr, IOrigin tok) {
+      return TypeDescriptor(actual, wr, tok);
+    }
+
     protected void EmitTypeDescriptorsActuals(List<TypeArgumentInstantiation> typeArgs, IOrigin tok, ConcreteSyntaxTree wr, bool useAllTypeArgs = false) {
       var prefix = "";
       EmitTypeDescriptorsActuals(typeArgs, tok, wr, ref prefix, useAllTypeArgs);
@@ -328,7 +335,7 @@ namespace Microsoft.Dafny.Compilers {
 
       foreach (var ta in typeArgs) {
         if (useAllTypeArgs || NeedsTypeDescriptor(ta.Formal)) {
-          wr.Write("{0}{1}", prefix, TypeDescriptor(ta.Actual, wr, tok));
+          wr.Write("{0}{1}", prefix, TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
           prefix = ", ";
         }
       }
@@ -900,6 +907,19 @@ namespace Microsoft.Dafny.Compilers {
 
     protected virtual bool TargetSubtypingRequiresEqualTypeArguments(Type type) => false;
 
+    /// <summary>
+    /// Whether EmitDowncast can convert, say, a seq&lt;A&gt; to a seq&lt;Tr&gt;, where A is a newtype whose values
+    /// are boxed when they are used as values of the trait Tr (see Type.HasFatPointer).
+    /// </summary>
+    protected virtual bool ConvertsBoxedTypeArguments => false;
+
+    /// <summary>
+    /// Whether a value of type "from" is boxed or unboxed (see Type.HasFatPointer) to become a value of type "to".
+    /// </summary>
+    protected static bool ChangesBoxing(Type from, Type to) {
+      return (from.HasFatPointer && to.IsTraitType) || (from.IsTraitType && to.HasFatPointer);
+    }
+
     protected virtual bool IsCoercionNecessary(Type /*?*/ from, Type /*?*/ to) {
       return NeedsCastFromTypeParameter;
     }
@@ -939,8 +959,16 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
       if (from != null && to != null) {
+        var changesBoxing = ChangesBoxing(from, to);
         from = DatatypeWrapperEraser.SimplifyType(Options, from);
         to = DatatypeWrapperEraser.SimplifyType(Options, to);
+        if (ConvertsBoxedTypeArguments && !changesBoxing && ChangesBoxing(from, to)) {
+          // The types are type arguments of an erased datatype wrapper, so EmitCoercionIfNecessary has not changed the boxing
+          if (to.IsTraitType) {
+            return ToFatPointer(from, wr);
+          }
+          wr = FromFatPointer(to, wr);
+        }
         if (NeedsNativeInteger(from, to)) {
           return EmitBigIntegerToNative(AsNativeType(to), wr);
         }
@@ -1033,6 +1061,9 @@ namespace Microsoft.Dafny.Compilers {
             okay = IsTargetSupertype(from.TypeArgs[i], to.TypeArgs[i]);
           } else {
             okay = IsTargetSupertype(to.TypeArgs[i], from.TypeArgs[i], true);
+          }
+          if (ConvertsBoxedTypeArguments && ChangesBoxing(from.TypeArgs[i], to.TypeArgs[i])) {
+            okay = false;
           }
           if (!okay) {
             return false;
@@ -2750,6 +2781,10 @@ namespace Microsoft.Dafny.Compilers {
     protected List<TypeArgumentInstantiation> CombineAllTypeArguments(MemberDecl member, TopLevelDeclWithMembers receiverContext) {
       Contract.Requires(member is ICallable);
       Contract.Requires(receiverContext != null);
+      if (member.EnclosingClass == receiverContext) {
+        // The context is not one of its own parents, so ParentFormalTypeParametersToActuals has no entries for its type parameters
+        return CombineAllTypeArguments(member);
+      }
       var classActuals = member.EnclosingClass.TypeArgs.ConvertAll(tp => receiverContext.ParentFormalTypeParametersToActuals[tp]);
       var memberActuals = ((ICallable)member).TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp));
       return CombineAllTypeArguments(member, classActuals, memberActuals);
@@ -4475,7 +4510,14 @@ namespace Microsoft.Dafny.Compilers {
           }, w);
         }
         var (wArray, wrRhs) = EmitArrayUpdate(Util.Map<string, Action<ConcreteSyntaxTree>>(indices, i => wIndex => EmitIdentifier(i, wIndex)), allocateArray.ElementType, w);
-        wrRhs = EmitCoercionIfNecessary(TypeForCoercion(allocateArray.ElementType), allocateArray.ElementType, allocateArray.Origin, wrRhs);
+        var initResultType = allocateArray.ElementInit.Type.NormalizeExpand().AsArrowType.Result;
+        if (initResultType.HasFatPointer && allocateArray.ElementType.IsTraitType) {
+          // The function returns the ordinary representation of the newtype, but the array stores a trait value
+          wrRhs = EmitCoercionIfNecessary(initResultType, allocateArray.ElementType, allocateArray.Origin, wrRhs);
+          wrRhs = EmitCoercionIfNecessary(TypeForCoercion(initResultType), initResultType, allocateArray.Origin, wrRhs);
+        } else {
+          wrRhs = EmitCoercionIfNecessary(TypeForCoercion(allocateArray.ElementType), allocateArray.ElementType, allocateArray.Origin, wrRhs);
+        }
         EmitLambdaApply(wrRhs, out var wLambda, out var wArg);
         EmitIdentifier(init, wLambda);
         for (var i = 0; i < indices.Count; i++) {
@@ -5086,7 +5128,7 @@ namespace Microsoft.Dafny.Compilers {
       for (var i = 0; i < typeParameters.Count; i++) {
         if (NeedsTypeDescriptor(typeParameters[i])) {
           var typeArgument = typeArguments[i];
-          wrArgumentList.Write($"{sep}{TypeDescriptor(typeArgument, wrArgumentList, typeArgument.Origin)}");
+          wrArgumentList.Write($"{sep}{TypeDescriptorForFormal(typeParameters[i], typeArgument, wrArgumentList, typeArgument.Origin)}");
           sep = ", ";
         }
       }

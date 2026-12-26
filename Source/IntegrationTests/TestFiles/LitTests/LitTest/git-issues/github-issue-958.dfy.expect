@@ -1,0 +1,23 @@
+
+Dafny program verifier finished with 32 verified, 0 errors
+
+Dafny program verifier did not attempt verification
+2
+2 2
+2
+3 3
+3 true [1, 2, 3]
+5 106 3 8 7 
+5 5 106 106 9 9 
+0 100 0 11 
+42 Pair.Pair(42, false) Pair.Pair(E.E, false) 2 
+5 3 
+5 
+106 5
+5 5 2 
+100 
+5 106 
+5 106 5 1 5 
+5 6 1 
+106 
+5 6 5 5 5 5 5 
