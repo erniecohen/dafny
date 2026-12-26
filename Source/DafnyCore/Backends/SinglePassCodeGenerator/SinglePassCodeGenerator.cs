@@ -4229,6 +4229,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// While the left-hand sides of a call statement are translated, the variables among them; otherwise "null".
+    /// </summary>
+    [CanBeNull] private ISet<IVariable> variablesAssignedByCall;
+
     private Action<ConcreteSyntaxTree> EmitStabilizedExpr(Expression e, Type coercedType, string prefix, ConcreteSyntaxTree surrounding, ConcreteSyntaxTree wStmts) {
       if (IsStableExpr(e)) {
         return outWr => TrParenExpr(e, EmitCoercionIfNecessary(e.Type, coercedType, null, outWr), false, wStmts);
@@ -4267,10 +4272,13 @@ namespace Microsoft.Dafny.Compilers {
     /// Returns whether the given expression is <em>stable</em>, that is,
     /// whether its value is fixed over the course of the evaluation of an
     /// expression.  Note that anything that could be altered by a function call
-    /// (say, the value of a non-constant field) is unstable.
+    /// (say, the value of a non-constant field) is unstable.  So is a variable
+    /// that is assigned by the call whose left-hand sides are being translated.
     /// </summary>
     private bool IsStableExpr(Expression e) {
-      if (e is IdentifierExpr || e is ThisExpr || e is LiteralExpr) {
+      if (e is IdentifierExpr identifierExpr) {
+        return variablesAssignedByCall == null || !variablesAssignedByCall.Contains(identifierExpr.Var);
+      } else if (e is ThisExpr || e is LiteralExpr) {
         return true;
       } else if (e is MemberSelectExpr mse) {
         if (!IsStableExpr(mse.Obj)) {
@@ -4635,6 +4643,9 @@ namespace Microsoft.Dafny.Compilers {
         // compile call as a regular call
         var lvalues = new List<ILvalue>();  // contains an entry for each non-ghost formal out-parameter, but the entry is null if the actual out-parameter is ghost
         Contract.Assert(s.Lhs.Count == s.Method.Outs.Count);
+        // The left-hand sides denote locations that are determined before the call, so their subexpressions must not use a
+        // variable that the call assigns.
+        variablesAssignedByCall = s.Lhs.Select(lhs => lhs.Resolved).OfType<IdentifierExpr>().Select(ie => ie.Var).ToHashSet();
         for (int i = 0; i < s.Method.Outs.Count; i++) {
           Formal p = s.Method.Outs[i];
           if (!p.IsGhost) {
@@ -4648,6 +4659,7 @@ namespace Microsoft.Dafny.Compilers {
             }
           }
         }
+        variablesAssignedByCall = null;
         var outTmps = new List<string>();  // contains a name for each non-ghost formal out-parameter
         var outTypes = new List<Type>();  // contains a type for each non-ghost formal out-parameter
         var outFormalTypes = new List<Type>(); // contains the type as it appears in the method type (possibly includes type parameters)

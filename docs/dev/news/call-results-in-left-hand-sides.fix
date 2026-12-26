@@ -1,0 +1,1 @@
+In a compiled call with several results, such as `i, a[i] := M();`, the left-hand side `a[i]` now uses the value that `i` has before the call. Before, it used the value that the call returned for `i`.
