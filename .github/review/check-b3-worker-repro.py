@@ -15,9 +15,8 @@ def inventory(directory):
         if path.is_symlink():
             raise ValueError(f'Unexpected symbolic link in worker payload: {path}')
         if path.is_file():
-            with path.open('rb') as stream:
-                files[path.relative_to(directory)] = (
-                    stat.S_IMODE(path.stat().st_mode), hashlib.file_digest(stream, 'sha256').hexdigest())
+            files[path.relative_to(directory)] = (
+                stat.S_IMODE(path.stat().st_mode), hashlib.sha256(path.read_bytes()).hexdigest())
     required = {Path(name) for name in ('DafnyB3.Worker', 'DafnyB3.Worker.dll', 'z3')}
     if missing := required - files.keys():
         raise ValueError(f'Incomplete worker payload in {directory}: ' + ', '.join(map(str, sorted(missing))))
