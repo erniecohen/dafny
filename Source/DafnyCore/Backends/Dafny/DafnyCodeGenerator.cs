@@ -2408,10 +2408,9 @@ namespace Microsoft.Dafny.Compilers {
         obj(new BuilderSyntaxTree<ExprContainer>(objReceiver, this));
         var objExpr = objReceiver.Finish();
 
-        // A function-valued backing field is still storage, not a selected
-        // method. Constructor writes must retain its assignable field lvalue.
-        if (expectedType.IsArrowType && !(SupportsTraitInstanceStorage && internalAccess &&
-            member is Field { EnclosingClass: TraitDecl })) {
+        // A function-valued field is still storage, not a selected method.
+        // Constructor writes must retain its assignable field lvalue.
+        if (expectedType.IsArrowType && member is Function) {
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_SelectFn(
             objExpr,
             Sequence<Rune>.UnicodeFromString(member.GetCompileName(Options)),
