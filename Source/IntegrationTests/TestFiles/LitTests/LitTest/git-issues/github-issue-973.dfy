@@ -262,6 +262,9 @@ module Patterns {
   function Down(p: Pair<Tr, seq<Tr>>): int requires p is Pair<A, seq<A>> && |p.b| > 0 {
     var Pair(u: A, v: seq<A>) := p as Pair<A, seq<A>>; u.f() + v[0].f()
   }
+  function Inside<T extends Tr>(p: Pair<A, seq<T>>, a: A): int requires |p.b| > 0 {
+    1 + (var Pair(u: Tr, v: seq<Tr>) := p; u.f() + v[0].f()) + (var t: Tr := a; t.f()) + (var (x: Tr, k) := (a, 2); x.f() + k)
+  }
   method Statement<T extends Tr>(p: Pair<Pair<A, T>, (T, seq<T>)>) requires |p.b.1| > 0 {
     var Pair(Pair(u: Tr, w: Tr), (v: Tr, k: seq<Tr>)) := p;
     print u.f() + v.f() + w.f() + k[0].f(), " ";
@@ -272,7 +275,7 @@ module Patterns {
     var a: A := 7;
     Statement(Pair(Pair(a, a), (a, [a])));
     print Sequence(Pair(a, [a])), " ", Tuple((a, [a])), " ", Nested(Pair(Pair(a, a), (a, 2))), " ";
-    print Codata(Co(a, 1)), " ", Down(Pair(a, [a])), "\n";
+    print Codata(Co(a, 1)), " ", Down(Pair(a, [a])), " ", Inside(Pair(a, [a]), a), "\n";
     var d := new Default<A>(); var e := new Default<bool>();
     print d.x, " ", d.s, " ", e.x, "\n";
   }
