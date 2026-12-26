@@ -3891,7 +3891,15 @@ namespace Microsoft.Dafny {
       return FunctionCall(tok, BuiltinFunction.Unbox, ty, e);
     }
 
+    /// <summary>
+    /// Boxes "obj", the receiver of "member", if the parameter "this" of "member" is a box and "obj" isn't.
+    /// </summary>
     public Boogie.Expr BoxifyForTraitParent(Bpl.IToken tok, Boogie.Expr obj, MemberDecl member, Type fromType) {
+      if (member.EnclosingClass is NewtypeDecl newtypeDecl &&
+          ModeledAsBoxType(UserDefinedType.FromTopLevelDecl(member.Origin, newtypeDecl))) {
+        // The newtype is based on a type parameter, and the type argument need not be a box
+        return BoxIfNecessary(tok, obj, fromType);
+      }
       return BoxifyForTraitParent(tok, obj, member.EnclosingClass, fromType);
     }
 
