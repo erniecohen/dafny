@@ -3,6 +3,7 @@
 // RUN: %diff "%s.expect" "%t"
 
 newtype NativeNotZero = x: int | 1 <= x < 255 witness 1
+type ShortSub<T> = s: seq<T> | |s| <= 5 witness []
 
 // k0 is initialized using var_init!<T>
 // A tracker starts before the second if to determine if k needs to be cleaned up
@@ -180,6 +181,12 @@ method InitiateInt(x: bool, y: bool) returns (j8: int)
   j8 := 1;
 }
 
+// shortSub and s are initialized with the witness of their type, s at the method's type parameter.
+const shortSub: ShortSub<int>
+method GenericWitnesses<U>(u: U) returns (s: ShortSub<U>) {
+  s := [u];
+}
+
 method Main() {
   TestResourceCleanup(true, false, 1);
   TestResourceCleanup(false, true, 1);
@@ -224,5 +231,7 @@ method Main() {
   expect x == 3;
   x := InitiateInt(false, false);
   expect x == 1;
+  var s := GenericWitnesses(1);
+  expect s == [1] && shortSub == [];
   print "Everything ok";
 }
