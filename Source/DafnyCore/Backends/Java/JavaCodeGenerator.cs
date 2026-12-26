@@ -20,7 +20,7 @@ using static Microsoft.Dafny.ConcreteSyntaxTreeUtils;
 namespace Microsoft.Dafny.Compilers {
   public class JavaCodeGenerator : SinglePassCodeGenerator {
     public JavaCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
-      IntSelect = ",java.math.BigInteger";
+      IntSelect = ",java.lang.Integer";
       LambdaExecute = ".apply";
     }
 
@@ -287,7 +287,7 @@ namespace Microsoft.Dafny.Compilers {
       var lhs = (SeqSelectExpr)s0.Lhs;
       var elementType = UserDefinedType.ArrayElementType(lhs.Seq.Type);
       var (wArray, wValue) = EmitArrayUpdate([wIndex => {
-        wIndex.Write("((java.math.BigInteger)");
+        wIndex.Write("((java.lang.Integer)");
         EmitTupleSelect(tup, 1, wIndex);
         wIndex.Write(")");
       }], elementType, wr);
@@ -320,7 +320,7 @@ namespace Microsoft.Dafny.Compilers {
       var indices = new List<Action<ConcreteSyntaxTree>>();
       for (var i = 0; i < lhs.Indices.Count; i++) {
         var wIndex = new ConcreteSyntaxTree();
-        wIndex.Write("((java.math.BigInteger)");
+        wIndex.Write("((java.lang.Integer)");
         EmitTupleSelect(tup, i + 1, wIndex);
         wIndex.Write(")");
         indices.Add(wr => wr.Write(wIndex.ToString()));
@@ -355,13 +355,13 @@ namespace Microsoft.Dafny.Compilers {
       } else if (s0.Lhs is SeqSelectExpr lhs2) {
         wrTuple.Append(Expr(lhs2.Seq, false, wStmts));
         wrTuple.Write(", ");
-        TrParenExpr(lhs2.E0, wrTuple, false, wStmts);
+        TrExprAsInt(lhs2.E0, wrTuple, false, wStmts);
       } else {
         var lhs = (MultiSelectExpr)s0.Lhs;
         wrTuple.Append(Expr(lhs.Array, false, wStmts));
         foreach (var t in lhs.Indices) {
           wrTuple.Write(", ");
-          TrParenExpr(t, wrTuple, false, wStmts);
+          TrExprAsInt(t, wrTuple, false, wStmts);
         }
       }
 
@@ -2627,7 +2627,8 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
       if (cl is DatatypeDecl dt) {
-        needsTypeParameter = isStatic || DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _);
+        // An instance member with a custom receiver (see "NeedsCustomReceiverInDatatype") is a static method in Java
+        needsTypeParameter = isStatic || dt.Ctors.Any(ctor => ctor.IsGhost) || DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _);
         needsTypeDescriptor = true;
       } else if (cl is TraitDecl) {
         needsTypeParameter = isStatic || lookasideBody;
@@ -3361,8 +3362,12 @@ namespace Microsoft.Dafny.Compilers {
             return $"(({BoxedTypeName(xType, wr, udt.Origin)}) null)";
           } else if (ArrowType.IsTotalArrowTypeName(td.Name)) {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
-            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) -> rangeDefaultValue)
-            return $"(({Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("x")}")}) -> {rangeDefaultValue})";
+            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) -> result), where "result" is rangeDefaultValue.
+            // Evaluate that value once, outside the lambda, because it can allocate and a function gives equal results for equal arguments.
+            var arguments = Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("x")}");
+            var result = idGenerator.FreshId("_result");
+            return $"{DafnyHelpersClass}.<{BoxedTypeName(udt.TypeArgs.Last(), wr, udt.Origin)}, {BoxedTypeName(xType, wr, udt.Origin)}>Let" +
+                   $"({rangeDefaultValue}, {result} -> (({arguments}) -> {result}))";
           } else if (((NonNullTypeDecl)td).Class is ArrayClassDecl arrayClass) {
             // non-null array type; we know how to initialize them
             var elType = udt.TypeArgs[0];

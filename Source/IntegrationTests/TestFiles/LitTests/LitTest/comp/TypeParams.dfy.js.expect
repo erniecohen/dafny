@@ -13,7 +13,7 @@ NonemptyList.Atom(0)
 NonemptyCoList.CoAtom
 Color.Pink 19 -3
 null null null null
-function () { return false; }
-function () { return _dafny.ZERO; }
-function () { return _dafny.ZERO; }
+function () { return _result; }
+function () { return _result; }
+function () { return _result; }
 0 0

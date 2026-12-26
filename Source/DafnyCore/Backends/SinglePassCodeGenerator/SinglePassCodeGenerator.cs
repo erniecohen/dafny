@@ -2253,6 +2253,20 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// Says whether the member being compiled finds the type descriptor of "typeParameter" in its receiver, rather than in
+    /// a formal parameter. A member with a custom receiver is a static member of the target class. Its receiver need not have
+    /// a field for the descriptor (an erased datatype wrapper is just the wrapped value), so the descriptor comes in as a
+    /// formal (see "ForTypeDescriptors"). No such formal exists for a member that overrides a member of a trait.
+    /// </summary>
+    protected bool TypeDescriptorIsInReceiver(TypeParameter typeParameter) {
+      if (thisContext == null || typeParameter.Parent is not TopLevelDeclWithMembers or TraitDecl) {
+        return false;
+      }
+      return !(enclosingDeclaration is MemberDecl { OverriddenMember: null } member &&
+               member.EnclosingClass == typeParameter.Parent && NeedsCustomReceiverNotTrait(member));
+    }
+
     protected virtual bool IsNewtypeErased(NewtypeDecl newtypeDecl) {
       return true;
     }
@@ -3463,13 +3477,13 @@ namespace Microsoft.Dafny.Compilers {
           var lhs = (SeqSelectExpr)s0.Lhs;
           EmitExpr(lhs.Seq, false, wrTuple, wStmts);
           wrTuple.Write(", ");
-          EmitExprAsNativeInt(lhs.E0, false, wrTuple, wStmts);
+          EmitForallIndex(lhs.E0, wrTuple, wStmts);
         } else {
           var lhs = (MultiSelectExpr)s0.Lhs;
           EmitExpr(lhs.Array, false, wrTuple, wStmts);
           for (int i = 0; i < lhs.Indices.Count; i++) {
             wrTuple.Write(", ");
-            EmitExprAsNativeInt(lhs.Indices[i], false, wrTuple, wStmts);
+            EmitForallIndex(lhs.Indices[i], wrTuple, wStmts);
           }
         }
 
@@ -3478,6 +3492,14 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       return wrOuter;
+    }
+
+    /// <summary>
+    /// Emit an array index as a component of the tuple that a "forall" statement saves for its second loop, which reads
+    /// that component back through "EmitCoercionToNativeInt".
+    /// </summary>
+    protected virtual void EmitForallIndex(Expression index, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      EmitExprAsNativeInt(index, false, wr, wStmts);
     }
 
     bool IsTailRecursiveByMethodCall(FunctionCallExpr fce) {

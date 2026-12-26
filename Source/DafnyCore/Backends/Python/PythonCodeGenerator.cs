@@ -1114,7 +1114,7 @@ namespace Microsoft.Dafny.Compilers {
       };
 
       string TypeParameterDescriptor(TypeParameter typeParameter) {
-        if ((thisContext != null && typeParameter.Parent is TopLevelDeclWithMembers and not TraitDecl) || typeParameter.Parent is IteratorDecl) {
+        if (TypeDescriptorIsInReceiver(typeParameter) || typeParameter.Parent is IteratorDecl) {
           return $"self.{typeParameter.GetCompileName(Options)}";
         }
         if (thisContext != null && thisContext.ParentFormalTypeParametersToActuals.TryGetValue(typeParameter, out var instantiatedTypeParameter)) {
@@ -1281,7 +1281,10 @@ namespace Microsoft.Dafny.Compilers {
                       constructTypeParameterDefaultsFromTypeDescriptors);
                     // The final TypeArg contains the result type
                     var arguments = udt.TypeArgs.SkipLast(1).Comma((_, i) => idGenerator.FreshId("x"));
-                    return $"(lambda {arguments}: {rangeDefaultValue})";
+                    // Evaluate the default result once, outside the function, because it can allocate and a function gives
+                    // equal results for equal arguments.
+                    var result = idGenerator.FreshId("_result");
+                    return $"(lambda {result}: lambda {arguments}: {result})({rangeDefaultValue})";
                   default:
                     return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
                 }
