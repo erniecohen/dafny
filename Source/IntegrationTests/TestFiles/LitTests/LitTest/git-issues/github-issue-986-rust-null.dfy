@@ -17,6 +17,7 @@ class D extends T {
   function F(): int { 1 }
 }
 type SC = c: C | c.x > 0 witness *
+function Fun(t: T?): T? { t } by method { print "once "; return t; }
 
 method Main() {
   var c: T? := new C(5);
@@ -29,4 +30,7 @@ method Main() {
   print c is C?, " ", d is C?, " ", n is C?, "\n"; // true false true
   assert c is SC && !(d is SC) && !(z is SC) && !(n is SC) && !(m is SC);
   print c is SC, " ", d is SC, " ", z is SC, " ", n is SC, " ", m is SC, "\n"; // true false false false false
+  assert Fun(c) is SC && !(Fun(z) is SC) && Fun(n) is C?;
+  var b0, b1, b2 := Fun(c) is SC, Fun(z) is SC, Fun(n) is C?;
+  print b0, " ", b1, " ", b2, "\n"; // once once once true false true
 }

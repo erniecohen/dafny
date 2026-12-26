@@ -101,6 +101,7 @@ method Next(c: C, count: array<int>) returns (r: C)
 }
 
 function Fun(c: C): C { c } by method { print "once "; return c; }
+function FunT(t: T): T { t } by method { print "once "; return t; }
 
 method Guards() {
   var c := new C(2, 1);
@@ -109,6 +110,9 @@ method Guards() {
   if z is SC { assert false; print 10 / (z as SC).x, "\n"; } else { print "no\n"; } // no
   assert Fun(c) is SC && !(Fun(z) is SC);
   var b, b' := Fun(c) is SC, Fun(z) is SC;
+  print b, " ", b', "\n"; // once once true false
+  assert FunT(c) is SC && !(FunT(z) is SC);
+  b, b' := FunT(c) is SC, FunT(z) is SC;
   print b, " ", b', "\n"; // once once true false
   var n: C, i := c, 3;
   while i > 0 && n is SC
