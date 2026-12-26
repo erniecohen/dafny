@@ -284,18 +284,32 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitSeqSelect(SingleAssignStmt s0, List<Type> tupleTypeArgsList, ConcreteSyntaxTree wr, string tup) {
-      wr.Write("(");
       var lhs = (SeqSelectExpr)s0.Lhs;
-      EmitIndexCollectionUpdate(lhs.Seq.Type, out var wColl, out var wIndex, out var wValue, wr, nativeIndex: true);
-      var wCoerce = EmitCoercionIfNecessary(from: NativeObjectType, to: lhs.Seq.Type, tok: s0.Origin, wr: wColl);
+      var elementType = UserDefinedType.ArrayElementType(lhs.Seq.Type);
+      var (wArray, wValue) = EmitArrayUpdate([wIndex => {
+        wIndex.Write("((java.math.BigInteger)");
+        EmitTupleSelect(tup, 1, wIndex);
+        wIndex.Write(")");
+      }], elementType, wr);
+      wArray.Write("(");
+      var wCoerce = EmitCoercionIfNecessary(from: NativeObjectType, to: lhs.Seq.Type, tok: s0.Origin, wr: wArray);
       wCoerce.Write($"({TypeName(lhs.Seq.Type.NormalizeExpand(), wCoerce, s0.Origin)})");
       EmitTupleSelect(tup, 0, wCoerce);
-      wColl.Write(")");
-      var wCast = EmitCoercionToNativeInt(wIndex);
-      EmitTupleSelect(tup, 1, wCast);
-      wValue.Write($"({TypeName(tupleTypeArgsList[2].NormalizeExpand(), wValue, s0.Origin)})");
-      EmitTupleSelect(tup, 2, wValue);
+      wArray.Write(")");
+      EmitTupleSelectAs(tup, 2, tupleTypeArgsList[2], s0.Origin, wValue);
       EndStmt(wr);
+    }
+
+    /// <summary>
+    /// Emit the i-th component of a tuple, converted from its boxed representation.
+    /// </summary>
+    private void EmitTupleSelectAs(string tup, int i, Type type, IOrigin tok, ConcreteSyntaxTree wr) {
+      if (UnicodeCharEnabled && type.NormalizeToAncestorType().IsCharType) {
+        wr = EmitCoercionIfNecessary(NativeObjectType, type, tok, wr);
+      } else {
+        wr.Write($"({TypeName(type.NormalizeExpand(), wr, tok)})");
+      }
+      EmitTupleSelect(tup, i, wr);
     }
 
     protected override void EmitMultiSelect(SingleAssignStmt s0, List<Type> tupleTypeArgsList, ConcreteSyntaxTree wr, string tup, int L) {
@@ -317,8 +331,7 @@ namespace Microsoft.Dafny.Compilers {
       wArray.Write($"({TypeName(arrayType.NormalizeExpand(), wArray, s0.Origin)})");
       EmitTupleSelect(tup, 0, wArray);
 
-      wRhs.Write($"({TypeName(rhsType, wr, s0.Origin)})");
-      EmitTupleSelect(tup, L - 1, wRhs);
+      EmitTupleSelectAs(tup, L - 1, rhsType, s0.Origin, wRhs);
 
       EndStmt(wr);
     }
@@ -353,12 +366,13 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       wrTuple.Write(", ");
+      var wRhs = EmitCoercionIfNecessary(rhs.Type, NativeObjectType, rhs.Origin, wrTuple);
       if (rhs is MultiSelectExpr) {
         Type t = rhs.Type.NormalizeExpand();
-        wrTuple.Write($"({TypeName(t, wrTuple, rhs.Origin)})");
+        wRhs.Write($"({TypeName(t, wRhs, rhs.Origin)})");
       }
 
-      wrTuple.Append(Expr(rhs, false, wStmts));
+      wRhs.Append(Expr(rhs, false, wStmts));
       return wrOuter;
     }
 
@@ -1484,7 +1498,7 @@ namespace Microsoft.Dafny.Compilers {
         GetSpecialFieldInfo(sf.SpecialId, sf.IdParam, objType, out var compiledName, out _, out _);
         if (compiledName.Length != 0) {
           if (member.EnclosingClass is DatatypeDecl) {
-            if (member.EnclosingClass is TupleTypeDecl && sf.Type.Subst(typeMap).IsCharType && UnicodeCharEnabled) {
+            if (UnicodeCharEnabled && sf.Type.IsTypeParameter && sf.Type.Subst(typeMap).NormalizeToAncestorType().IsCharType) {
               return SuffixLvalue(obj, $".{compiledName}().value()");
             } else {
               return SuffixLvalue(obj, $".{compiledName}()");
@@ -1747,11 +1761,13 @@ namespace Microsoft.Dafny.Compilers {
           TrExprAsInt(hi, wr, inLetExprBody, wStmts);
           wr.Write(")");
         } else if (lo != null) {
-          wr.Write(".drop");
-          TrParenExpr(lo, wr, inLetExprBody, wStmts);
+          wr.Write(".drop(");
+          TrExprAsInt(lo, wr, inLetExprBody, wStmts);
+          wr.Write(")");
         } else if (hi != null) {
-          wr.Write(".take");
-          TrParenExpr(hi, wr, inLetExprBody, wStmts);
+          wr.Write(".take(");
+          TrExprAsInt(hi, wr, inLetExprBody, wStmts);
+          wr.Write(")");
         }
       }
     }
@@ -1856,7 +1872,14 @@ namespace Microsoft.Dafny.Compilers {
       if (truncate) {
         wr = EmitBitvectorTruncation(bv, nativeType, true, wr);
       }
-      tr(e0, wr, inLetExprBody, wStmts);
+      if (op == ">>>" && nativeType.Sel is NativeType.Selection.Byte or NativeType.Selection.UShort) {
+        // Java sign-extends the operand
+        wr.Write("(");
+        tr(e0, wr, inLetExprBody, wStmts);
+        wr.Write($" & 0x{(1UL << nativeType.Bitwidth) - 1:X})");
+      } else {
+        tr(e0, wr, inLetExprBody, wStmts);
+      }
       wr.Write($" {op} ");
       if (!firstOp) {
         wr.Write($"({bv.Width} - ");
@@ -2550,9 +2573,19 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// A shift amount is usually converted to a small bit-vector type (see BitvectorOptimization), whose values fit in a
+    /// "byte" of Java. If that type is bv8, Java would take an amount of 128 or more as a negative one. This happens only
+    /// if the shifted value is wider than any native type.
+    /// </summary>
+    private bool ShiftAmountNeedsConversion(Type resultType, Type amountType) {
+      return AsNativeType(resultType) == null || AsNativeType(amountType) is not { Bitwidth: 8 };
+    }
+
     // TODO: See if more types need to be added
     bool IsDirectlyComparable(Type t) {
       Contract.Requires(t != null);
+      t = t.NormalizeToAncestorType();
       return t.IsBoolType || t.IsCharType || t.IsRefType || AsJavaNativeType(t) != null;
     }
 
@@ -2608,7 +2641,16 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
-      if (type is BoolType) {
+      if (type.IsBuiltinArrowType && !type.IsArrowTypeWithoutPreconditions) {
+        // The default of these types is null. The descriptor from the runtime is that of the total arrow type.
+        return $"{DafnyTypeDescriptor}.referenceWithInitializerAndTypeDescriptor({ArrowTypeDescriptor(type.AsArrowType)}, () -> null)";
+      }
+      if (type is UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl } nonNullTypeDecl } arrayType) {
+        // the default is an empty array
+        var possiblyNullType = new UserDefinedType(arrayType.Origin, nonNullTypeDecl.Class.Name, nonNullTypeDecl.Class, arrayType.TypeArgs);
+        return $"{DafnyTypeDescriptor}.referenceWithInitializerAndTypeDescriptor({TypeDescriptor(possiblyNullType, wr, tok)}, " +
+               $"() -> {TypeInitializationValue(type, wr, tok, false, true)})";
+      } else if (type is BoolType) {
         return $"{DafnyTypeDescriptor}.BOOLEAN";
       } else if (type is CharType) {
         return UnicodeCharEnabled ? $"{DafnyTypeDescriptor}.UNICODE_CHAR" : $"{DafnyTypeDescriptor}.CHAR";
@@ -2640,7 +2682,7 @@ namespace Microsoft.Dafny.Compilers {
         } else if (elType.IsBoolType) {
           return $"{DafnyTypeDescriptor}.BOOLEAN_ARRAY";
         } else if (elType.IsCharType) {
-          return $"{DafnyTypeDescriptor}.CHAR_ARRAY";
+          return UnicodeCharEnabled ? $"{DafnyTypeDescriptor}.UNICODE_CHAR_ARRAY" : $"{DafnyTypeDescriptor}.CHAR_ARRAY";
         } else if (AsNativeType(elType) != null) {
           switch (AsJavaNativeType(elType)) {
             case JavaNativeType.Byte: return $"{DafnyTypeDescriptor}.BYTE_ARRAY";
@@ -2669,10 +2711,8 @@ namespace Microsoft.Dafny.Compilers {
           return TypeDescriptor(instantiatedTypeParameter, wr, tok);
         }
         return FormatTypeDescriptorVariable(type.AsTypeParameter.GetCompileName(Options));
-      } else if (type.IsBuiltinArrowType && type.AsArrowType.Arity == 1) {
-        // Can't go the usual route because java.util.function.Function doesn't have a _typeDescriptor() method
-        var arrowType = type.AsArrowType;
-        return $"{DafnyTypeDescriptor}.function({TypeDescriptor(arrowType.Args[0], wr, tok)}, {TypeDescriptor(arrowType.Result, wr, tok)})";
+      } else if (type.IsBuiltinArrowType) {
+        return ArrowTypeDescriptor(type.AsArrowType);
       } else if (type is UserDefinedType udt) {
         var s = FullTypeName(udt, null, true);
         var cl = udt.ResolvedClass;
@@ -2687,9 +2727,7 @@ namespace Microsoft.Dafny.Compilers {
         }
 
         List<Type> relevantTypeArgs;
-        if (type.IsBuiltinArrowType) {
-          relevantTypeArgs = type.TypeArgs;
-        } else if (cl is DatatypeDecl dt) {
+        if (cl is DatatypeDecl dt) {
           relevantTypeArgs = udt.TypeArgs;
         } else {
           relevantTypeArgs = [];
@@ -2703,6 +2741,14 @@ namespace Microsoft.Dafny.Compilers {
         return AddTypeDescriptorArgs(s, udt.TypeArgs, relevantTypeArgs, wr, udt.Origin);
       } else {
         Contract.Assert(false); throw new Cce.UnreachableException();
+      }
+
+      string ArrowTypeDescriptor(ArrowType arrowType) {
+        if (arrowType.Arity == 1) {
+          // Can't go the usual route because java.util.function.Function doesn't have a _typeDescriptor() method
+          return $"{DafnyTypeDescriptor}.function({TypeDescriptor(arrowType.Args[0], wr, tok)}, {TypeDescriptor(arrowType.Result, wr, tok)})";
+        }
+        return AddTypeDescriptorArgs(FullTypeName(arrowType, null, true), arrowType.TypeArgs, arrowType.TypeArgs, wr, arrowType.Origin);
       }
     }
 
@@ -2882,14 +2928,14 @@ namespace Microsoft.Dafny.Compilers {
         out string postOpS, out string callS, out string staticCallS) {
         if (AsNativeType(resultType) != null) {
           var nativeName = GetNativeTypeName(AsNativeType(resultType));
-          if (o == ">>>" && resultType.AsBitVectorType is { Width: var width and (8 or 16 or 32 or 64) }) {
+          if (o == ">>>" && resultType.NormalizeToAncestorType().AsBitVectorType is { Width: var width and (8 or 16 or 32 or 64) }) {
             // Solves https://github.com/dafny-lang/dafny/issues/3734
             preOpS = CastIfSmallNativeType(resultType);
             opS = null;
             postOpS = "";
             callS = null;
             staticCallS = $"{DafnyHelpersClass}.bv{width}ShiftRight";
-          } else if (o == "<<" && resultType.AsBitVectorType is { Width: var width2 and (32 or 64) }) {
+          } else if (o == "<<" && resultType.NormalizeToAncestorType().AsBitVectorType is { Width: var width2 and (32 or 64) }) {
             // Solves https://github.com/dafny-lang/dafny/issues/3734
             preOpS = CastIfSmallNativeType(resultType);
             opS = null;
@@ -2999,11 +3045,11 @@ namespace Microsoft.Dafny.Compilers {
         case BinaryExpr.ResolvedOpcode.LeftShift:
           doPossiblyNativeBinOp("<<", "shiftLeft", out preOpString, out opString, out postOpString, out callString, out staticCallString);
           truncateResult = true;
-          convertE1_to_int = AsNativeType(e1Type) == null;
+          convertE1_to_int = ShiftAmountNeedsConversion(resultType, e1Type);
           break;
         case BinaryExpr.ResolvedOpcode.RightShift:
           doPossiblyNativeBinOp(">>>", "shiftRight", out preOpString, out opString, out postOpString, out callString, out staticCallString);
-          convertE1_to_int = AsNativeType(e1Type) == null;
+          convertE1_to_int = ShiftAmountNeedsConversion(resultType, e1Type);
           break;
         case BinaryExpr.ResolvedOpcode.Add:
           truncateResult = true;
@@ -3470,10 +3516,9 @@ namespace Microsoft.Dafny.Compilers {
       wrMembers.Write($"public static {typeArgs} {DafnyTypeDescriptor}<{functionName}{typeArgs}> {TypeMethodName}(");
       wrMembers.Write(Util.Comma(i + 1, j => $"{DafnyTypeDescriptor}<T{j}> t{j}"));
       var wrTypeBody = wrMembers.NewBlock(")", "");
-      // XXX This seems to allow non-nullable types to have null values (since
-      // arrow types are allowed as "(0)"-constrained type arguments), but it's
-      // consistent with other backends.
-      wrTypeBody.Write($"return ({DafnyTypeDescriptor}<{functionName}{typeArgs}>) ({DafnyTypeDescriptor}<?>) {DafnyTypeDescriptor}.reference({functionName}.class);");
+      // The default is a function that always returns the same default of the result type, which exists if the arrow type is a
+      // total one
+      wrTypeBody.Write($"return {DafnyTypeDescriptor}.<{functionName}{typeArgs}>referenceWithInitializer({functionName}.class, () -> {{ T{i} result = t{i}.defaultValue(); return ({Util.Comma(i, j => $"x{j}")}) -> result; }});");
     }
 
     private void CreateDafnyArrays(int i, ConcreteSyntaxTree outputWr) {
@@ -4000,8 +4045,12 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitExprAsNativeInt(Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
-      TrParenExpr(expr, wr, inLetExprBody, wStmts);
-      wr.Write(".intValue()");
+      if (AsNativeType(expr.Type) != null) {
+        TrExprAsInt(expr, wr, inLetExprBody, wStmts);
+      } else {
+        TrParenExpr(expr, wr, inLetExprBody, wStmts);
+        wr.Write(".intValue()");
+      }
     }
 
     protected override void EmitTupleSelect(string prefix, int i, ConcreteSyntaxTree wr) {
@@ -4171,8 +4220,9 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitSingleValueGenerator(Expression e, bool inLetExprBody, string type, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
-      wr.Write("java.util.Arrays.asList");
-      TrParenExpr(e, wr, inLetExprBody, wStmts);
+      wr.Write("java.util.Arrays.asList(");
+      EmitCoercionIfNecessary(e.Type, NativeObjectType, e.Origin, wr).Append(Expr(e, inLetExprBody, wStmts));
+      wr.Write(")");
     }
 
     protected override ConcreteSyntaxTree CreateIIFE1(int source, Type resultType, IOrigin resultTok, string bvName,
@@ -4185,9 +4235,9 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree EmitMapBuilder_Add(MapType mt, IOrigin tok, string collName, Expression term, bool inLetExprBody, ConcreteSyntaxTree wr) {
       var wStmts = wr.Fork();
       wr.Write($"{collName}.put(");
-      var termLeftWriter = wr.Fork();
+      var termLeftWriter = EmitCoercionIfNecessary(mt.Domain, NativeObjectType, tok, wr.Fork());
       wr.Write(",");
-      wr.Append(Expr(term, inLetExprBody, wStmts));
+      EmitCoercionIfNecessary(term.Type, NativeObjectType, term.Origin, wr).Append(Expr(term, inLetExprBody, wStmts));
       wr.WriteLine(");");
       return termLeftWriter;
     }
@@ -4285,8 +4335,9 @@ namespace Microsoft.Dafny.Compilers {
             if (literal != null) {
               // Optimize constant to avoid intermediate BigInteger
               EmitNativeIntegerLiteral((BigInteger)literal, toNative, wr);
-            } else if (u != null && u.Op == UnaryOpExpr.Opcode.Cardinality) {
-              // Optimize || to avoid intermediate BigInteger
+            } else if (u != null && u.Op == UnaryOpExpr.Opcode.Cardinality &&
+                       u.E.Type.NormalizeToAncestorType().AsMultiSetType == null) {
+              // Optimize || to avoid intermediate BigInteger. The cardinality of a multiset may not fit in an "int"
               wr.Write(CastIfSmallNativeType(toType));
               TrParenExpr("", u.E, wr, inLetExprBody, wStmts);
               wr.Write(".cardinalityInt()");

@@ -1,0 +1,1 @@
+Programs compiled to C# or Python no longer give wrong results for `RotateLeft` and `RotateRight` on a compound expression such as `(x | y).RotateLeft(1)`.

@@ -5,4 +5,4 @@
 // CHECK: return .*multiplicity\(.*\)\.byteValue\(\)
 // CHECK: _coll\d+\.put\(.*\.byteValue\(\),.*\.byteValue\(\)\)
 // CHECK: _packet = Packet\.create\(.*DafnySequence\.<java\.lang\.Byte> of\(.*multiplicity\(.*\)\.byteValue\(\)
-// CHECK: _usesCardinality = .*\(byte\) .*\.cardinalityInt\(\).*multiplicity\(.*\)\.byteValue\(\)
+// CHECK: _usesCardinality = .*\.cardinality\(\)\)\.byteValue\(\).*multiplicity\(.*\)\.byteValue\(\)

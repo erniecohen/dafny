@@ -1,0 +1,1 @@
+A compiled type test `x is N` now checks every constraint of the newtype `N`. Before, the test was always true if the constraint had a bound that is not a compile-time constant and its other bounds are those of a native type.

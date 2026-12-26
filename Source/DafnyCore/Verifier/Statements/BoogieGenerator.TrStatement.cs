@@ -1004,7 +1004,7 @@ public partial class BoogieGenerator {
   }
 
   /// <summary>
-  /// Whether reads are also checked in array allocations, "for" loop bounds and the frames of "modify" statements,
+  /// Whether reads are also checked in array allocations and the frames of "modify" statements,
   /// loops and opaque blocks (https://github.com/erniecohen/dafny/issues/840). Without --reads-clauses-on-methods,
   /// these parts are translated as they always were, also in the proofs of functions, which have a reads frame
   /// regardless of the flag.
@@ -1018,6 +1018,14 @@ public partial class BoogieGenerator {
   /// </summary>
   public WFOptions StatementPartWFOptions(ExpressionTranslator etran) =>
     new WFOptions().WithReadsChecks(ChecksReadsInStatementParts && etran.readsFrame != null);
+
+  /// <summary>
+  /// The options for checking the well-formedness of the bounds of a "for" loop, with reads checks when "etran" has a reads frame.
+  /// A method has one only with --reads-clauses-on-methods. A proof inside a function, constant or type declaration always has
+  /// one, and other expressions there are checked against it as well (https://github.com/erniecohen/dafny/issues/867).
+  /// </summary>
+  private WFOptions ForLoopBoundWFOptions(ExpressionTranslator etran) =>
+    new WFOptions().WithReadsChecks(!options.Get(CommonOptionBag.LegacyMethodReadsChecks) && etran.readsFrame != null);
 
   public void TrStmt_CheckWellformed(Expression expr, BoogieStmtListBuilder builder, Variables locals,
     ExpressionTranslator etran, bool subsumption, bool lValueContext = false, AddResultCommands addResultCommands = null,

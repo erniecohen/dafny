@@ -39,8 +39,9 @@ Dafny program verifier finished with 12 verified, 3 errors
 git-issue-840-positive.dfy(71,39): Warning: the modify statement with a block statement is deprecated
 
 Dafny program verifier finished with 11 verified, 0 errors
+git-issue-840-flag.dfy(9,20): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
 
-Dafny program verifier finished with 2 verified, 0 errors
+Dafny program verifier finished with 1 verified, 1 error
 git-issue-840-flag.dfy(9,20): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
 git-issue-840-flag.dfy(18,19): Error: possible division by zero
 

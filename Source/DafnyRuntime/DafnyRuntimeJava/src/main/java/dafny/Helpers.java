@@ -303,6 +303,9 @@ public class Helpers {
     // (int)a & 0xFF = 0000,0000,...,0000,1XXX,YYYY
     // Now right-shift works nicely
     public static int bv8ShiftRight(byte a, byte amount) {
+        return bv8ShiftRight(a, (int) amount);
+    }
+    public static int bv8ShiftRight(byte a, int amount) {
         if(a < 0)  {
           return (((int)a) & 0xFF) >>> amount;
         } else {
@@ -310,6 +313,9 @@ public class Helpers {
         }
     }
     public static int bv16ShiftRight(short a, byte amount) {
+        return bv16ShiftRight(a, (int) amount);
+    }
+    public static int bv16ShiftRight(short a, int amount) {
         if(a < 0)  {
           return (((int)a) & 0xFFFF) >>> amount;
         } else {
@@ -317,6 +323,9 @@ public class Helpers {
         }
     }
     public static int bv32ShiftRight(int a, byte amount) {
+        return bv32ShiftRight(a, (int) amount);
+    }
+    public static int bv32ShiftRight(int a, int amount) {
         if(amount == 32) { // Only the 5 lower bits are considered and Dafny goes up to 32
           return 0;
         }
@@ -327,18 +336,27 @@ public class Helpers {
         }
     }
     public static long bv64ShiftRight(long a, byte amount) {
+        return bv64ShiftRight(a, (int) amount);
+    }
+    public static long bv64ShiftRight(long a, int amount) {
         if(amount == 64) { // Only the 6 lower bits are considered and Dafny goes up to 64
           return 0;
         }
         return a >>> amount;
     }
     public static int bv32ShiftLeft(int a, byte amount) {
+        return bv32ShiftLeft(a, (int) amount);
+    }
+    public static int bv32ShiftLeft(int a, int amount) {
         if(amount == 32) { // Only the 5 lower bits are considered and Dafny goes up to 32
           return 0;
         }
         return a << amount;
     }
     public static long bv64ShiftLeft(long a, byte amount) {
+        return bv64ShiftLeft(a, (int) amount);
+    }
+    public static long bv64ShiftLeft(long a, int amount) {
         if(amount == 64) { // Only the 6 lower bits are considered and Dafny goes up to 64
           return 0;
         }
