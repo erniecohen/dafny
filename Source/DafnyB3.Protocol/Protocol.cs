@@ -26,6 +26,9 @@ public static class Protocol {
   public const string ReturnPathLabelPrefix = "G.returnpath";
   public const int Version = 1;
   public const int SourceVersion = 2;
+  public const string WorkerSessionVariable = "DAFNY_B3_WORKER_SESSION";
+  public const string WorkerReady = "complete-and-ready";
+  public const int MaxWorkerRequests = 32;
   /// <summary>
   /// The largest frame, excluding its LF, in either direction. A writer checks a frame's size before writing
   /// any of it, and a reader checks the bound before it appends each byte, so no frame past the limit is ever

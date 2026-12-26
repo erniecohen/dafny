@@ -7,6 +7,12 @@ using System.Text;
 /// </summary>
 public static class FakeSolver {
   public static async Task<int> RunAsync(string mode, string[] rest) {
+    if (mode == "second-start") {
+      var previous = File.ReadAllLines(rest[0]).Length;
+      File.AppendAllText(rest[0], Environment.ProcessId + "\n");
+      mode = previous == 1 ? rest[1] : "success";
+      rest = rest[2..];
+    }
     var stdout = Console.OpenStandardOutput();
     var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     StreamWriter? record = mode is "record" or "slow-record" ? new StreamWriter(rest[0]) { AutoFlush = true } : null;

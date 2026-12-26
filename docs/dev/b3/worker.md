@@ -76,16 +76,16 @@ worker process, which the client reports as a tool error, never as a proof.
 
 ## When the client goes away
 
-`WorkerClient` kills the worker's process tree when a request is cancelled, times out or
-fails. A client that is itself killed cannot do that, and the worker and its solver used
+On cancellation or a transport failure, `WorkerClient` closes the worker's input and
+reaps it. A reusable worker gets a short grace period to stop its solver. The client
+kills the process tree if the worker stays alive. A client that is itself killed cannot do that, and the worker and its solver used
 to run on until the unit ended
 ([issue 794](https://github.com/erniecohen/dafny/issues/794)). So the client keeps the
 worker's stdin open until it has the complete answer, and the operating system closes it
 if the client dies.
 
-After its request, the worker keeps reading stdin while it verifies. The end of input
-means that the client is gone. Any further input is a protocol error. Either cancels the
-run: the worker stops its solver, writes no result, and exits 2. That holds also while B3
+After its request, the worker keeps reading stdin while it verifies. It cancels the run
+on EOF or if it sees another request while verification is active: the worker stops its solver, writes no result, and exits 2. That holds also while B3
 computes and the solver is idle. B3 cannot be interrupted there, so the worker waits two
 seconds for it and then exits.
 
@@ -203,21 +203,44 @@ goals. It omits the field when the session cannot provide the counter.
 For a failed or unknown goal with a marked implicit return, the `result` can also
 carry `ReturnPath`, the zero-based index of the original return in the backend's
 table. This is diagnostic metadata. The outcome comes from the same goal ledger.
-It exits 0 if and only if the unit was proved, and 1 otherwise. A request
+After ordinary `complete` it exits 0 for a proof and 1 otherwise. A request
 the worker cannot serve exits 2 with a fixed diagnostic. A request whose version
 does not match the worker's mode is one such request.
 
 `WorkerClient.VerifyAsync` returns every obligation's outcome and the
 optional count. It requires a complete, correlated manifest, agreement on
-the unit outcome and an exit status that matches it.
+the unit outcome, and a matching exit status when the worker sends `complete`.
 `WorkerClient.CheckAsync` still requires a proof. Version 1 and the `--protocol-v1`
 scaffold are unchanged.
 
-Diagnostics, including B3's printed output, go to standard error. Their length is
+When the worker retires, diagnostics including B3's printed output go to standard error. Their length is
 bounded, and nothing parses them for a result. When B3 halts at a runtime
 guard, the reason names the method that failed and the kind of exception, not B3's own
 message, which can hold a build path. If a worker reports a tool error and no diagnostic
 at all, the backend says so.
+
+## Reusing workers
+
+The backend gives a selected implementation one worker client and holds its
+scheduler slot through worker shutdown. The worker handles one obligation at a
+time. Every request starts a fresh B3 verification and solver session, with its
+own source, declarations, goal scopes, diagnostics and resource counter. A
+worker serves at most 32 requests. A tool error, cancellation, or solver
+interruption retires it immediately, including an interruption in a unit
+whose verdict is already a failed check.
+
+The client sets an internal startup variable to ask for reuse. A worker
+accepting it can send `complete-and-ready` in place of `complete` after all
+request and solver cleanup succeeds. This frame has the same correlation and
+accounting rules as `complete` and is valid only for a proved or failed check.
+It closes the current exchange. A worker returning ordinary `complete` still
+has to close stdout and exit with the matching status, so one-request workers
+continue to work. Each request gets the same inactivity deadline and goal
+progress renewals. An idle worker exits when its input closes.
+
+For comparisons, set the internal environment setting
+`DAFNY_B3_DISABLE_WORKER_REUSE=1` when launching Dafny to run a worker per
+obligation.
 
 ## Tests
 
