@@ -1687,13 +1687,11 @@ namespace Microsoft.Dafny.Compilers {
         var arguments = Enumerable.Empty<DAST.Expression>();
         if (ctor != null && UseExternalConstructorArguments(ctor)) {
           // the arguments of any external constructor are placed here
-          arguments = ctor.Ins.Select((f, i) => (f, i))
-            .Where(tp => !tp.f.IsGhost)
-            .Select(tp => {
-              var localWriter = WrBuffer(out var buf);
-              EmitExpr(initCall.Args[tp.i], false, localWriter, wStmts);
-              return buf.Finish();
-            });
+          arguments = ExternalConstructorArguments(initCall).Select(arg => {
+            var localWriter = WrBuffer(out var buf);
+            EmitExpr(arg, false, localWriter, wStmts);
+            return buf.Finish();
+          });
         }
 
         if (ctor == null) {

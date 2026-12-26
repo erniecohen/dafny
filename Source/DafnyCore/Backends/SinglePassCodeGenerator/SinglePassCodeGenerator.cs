@@ -826,14 +826,21 @@ namespace Microsoft.Dafny.Compilers {
     // To support target language constructors without an additional initCall in {:extern} code, we ignore the initCall
     // and call the constructor with all arguments.
     protected string ConstructorArguments(CallStmt initCall, ConcreteSyntaxTree wStmts, Constructor ctor, string sep = "") {
-      var arguments = Enumerable.Empty<string>();
-      if (ctor != null && IsExternallyImported(ctor)) {
-        // the arguments of any external constructor are placed here
-        arguments = ctor.Ins.Select((f, i) => (f, i))
-          .Where(tp => !tp.f.IsGhost)
-          .Select(tp => Expr(initCall.Args[tp.i], false, wStmts).ToString());
+      if (ctor == null || !IsExternallyImported(ctor)) {
+        return "";
       }
-      return (arguments.Any() ? sep : "") + arguments.Comma();
+      var arguments = ExternalConstructorArguments(initCall).Select(arg => Expr(arg, false, wStmts).ToString()).ToList();
+      return arguments.Count == 0 ? "" : sep + arguments.Comma();
+    }
+
+    protected IEnumerable<Expression> ExternalConstructorArguments(CallStmt initCall) {
+      var typeSubstitution = initCall.MethodSelect.TypeArgumentSubstitutionsWithParents();
+      var formals = initCall.Method.Ins;
+      for (var i = 0; i < formals.Count; i++) {
+        if (!formals[i].IsGhost) {
+          yield return WithIntegerRepresentation(initCall.Args[i], formals[i].Type.Subst(typeSubstitution));
+        }
+      }
     }
 
     protected virtual bool DeterminesArrayTypeFromExampleElement => false;
@@ -3627,12 +3634,7 @@ namespace Microsoft.Dafny.Compilers {
           var origin = value.Origin;
           var candidate = new BoundVar(origin, "_candidate", value.Type);
           var id = new IdentifierExpr(origin, candidate);
-          Expression lower = new LiteralExpr(origin, BigInteger.Abs(native.LowerBound)) { Type = Type.Int };
-          if (native.LowerBound.Sign < 0) {
-            lower = Expression.CreateSubtract(Expression.CreateIntLiteral(origin, 0), lower);
-          }
-          var upper = new LiteralExpr(origin, native.UpperBound) { Type = Type.Int };
-          var inRange = Expression.CreateAnd(Expression.CreateAtMost(lower, id), Expression.CreateLess(id, upper));
+          var inRange = NativeIntegerInRange(id, native);
           var seqType = new SeqType(bv.Type);
           var one = new SeqDisplayExpr(origin, [WithIntegerRepresentation(id, bv.Type)]) { Type = seqType };
           var none = new SeqDisplayExpr(origin, []) { Type = seqType };
@@ -4297,7 +4299,11 @@ namespace Microsoft.Dafny.Compilers {
     void TrRhsArray(AllocateArray allocateArray, string nw, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       Contract.Requires(allocateArray.ArrayDimensions != null);
 
-      if (allocateArray.ElementInit == null &&
+      var initializer = allocateArray.ElementInit;
+      if (initializer != null) {
+        initializer = WithIntegerRepresentation(initializer, WithArrowResult(initializer.Type, allocateArray.ElementType));
+      }
+      if (initializer == null &&
           (allocateArray.InitDisplay == null || allocateArray.InitDisplay.Count == 0)) {
         // This is either
         //   * an array with an auto-init element type, where no other initialization is given, or
@@ -4310,15 +4316,16 @@ namespace Microsoft.Dafny.Compilers {
         return;
       }
 
-      if (allocateArray.ElementInit == null) {
+      if (initializer == null) {
         Contract.Assert((allocateArray.InitDisplay != null && allocateArray.InitDisplay.Count != 0) || DatatypeWrapperEraser.CanBeLeftUninitialized(Options, allocateArray.ElementType));
 
+        var elements = WithIntegerRepresentation(allocateArray.InitDisplay, allocateArray.ElementType);
         string nwElement0;
         if (DeterminesArrayTypeFromExampleElement) {
           // We use the first element of the array as an "example" for the array to be allocated
           nwElement0 = ProtectedFreshId("_nwElement0_");
-          var wrElement0 = DeclareLocalVar(nwElement0, allocateArray.ElementType, allocateArray.InitDisplay[0].Origin, wStmts);
-          EmitExpr(allocateArray.InitDisplay[0], false, wrElement0, wStmts);
+          var wrElement0 = DeclareLocalVar(nwElement0, allocateArray.ElementType, elements[0].Origin, wStmts);
+          EmitExpr(elements[0], false, wrElement0, wStmts);
         } else {
           nwElement0 = null;
         }
@@ -4328,7 +4335,7 @@ namespace Microsoft.Dafny.Compilers {
         EmitNewArray(allocateArray.ElementType, allocateArray.Origin, allocateArray.ArrayDimensions, false, nwElement0, wRhs, pwStmts);
 
         var ii = 0;
-        foreach (var v in allocateArray.InitDisplay) {
+        foreach (var v in elements) {
           pwStmts = wStmts.Fork();
           var (wArray, wElement) = EmitArrayUpdate([
             wIndex => EmitExprAsNativeInt(new LiteralExpr(null, ii) {
@@ -4403,10 +4410,10 @@ namespace Microsoft.Dafny.Compilers {
 
         // Put the array-initializing function into a local variable
         string init = ProtectedFreshId("_init");
-        DeclareLocalVar(init, allocateArray.ElementInit.Type, allocateArray.ElementInit.Origin, allocateArray.ElementInit, false, wElse);
+        DeclareLocalVar(init, initializer.Type, initializer.Origin, initializer, false, wElse);
 
         // var _element0 := _init(0, 0, 0);
-        var initFunctionType = allocateArray.ElementInit.Type.AsArrowType;
+        var initFunctionType = initializer.Type.AsArrowType;
         Contract.Assert(initFunctionType != null && initFunctionType.Arity == allocateArray.ArrayDimensions.Count);
         var element0 = ProtectedFreshId($"_element0_");
         wRhs = DeclareLocalVar(element0, null, allocateArray.Origin, wElse);
@@ -4484,7 +4491,7 @@ namespace Microsoft.Dafny.Compilers {
 
         // Put the array-initializing function into a local variable
         string init = ProtectedFreshId("_init");
-        DeclareLocalVar(init, allocateArray.ElementInit.Type, allocateArray.ElementInit.Origin, allocateArray.ElementInit, false, wStmts);
+        DeclareLocalVar(init, initializer.Type, initializer.Origin, initializer, false, wStmts);
 
         var pwStmts = wStmts.Fork();
         var wRhs = DeclareLocalVar(nw, allocateArray.Type, allocateArray.Origin, wStmts);

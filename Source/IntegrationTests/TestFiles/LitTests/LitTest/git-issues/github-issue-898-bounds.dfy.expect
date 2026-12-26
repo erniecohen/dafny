@@ -6,15 +6,21 @@ Dafny program verifier did not attempt verification
 64 true
 0
 false
+2 0
+[2, 1]
 
 Dafny program verifier did not attempt verification
 9
 64 true
 0
 false
+2 0
+[2, 1]
 
 Dafny program verifier did not attempt verification
 9
 64 true
 0
 false
+2 0
+[2, 1]

@@ -192,10 +192,13 @@ namespace Microsoft.Dafny.Compilers {
               }
             } else if (e.SelectOne) {
               Contract.Assert(e.E0 != null && e.E1 == null);
-              var index = e.Seq.Type.NormalizeToAncestorType().AsMapType is { } map
-                ? WithIntegerRepresentation(e.E0, map.Domain)
-                : e.E0;
-              EmitIndexCollectionSelect(e.Seq, index, inLetExprBody, wr, wStmts);
+              var source = e.Seq.Type.NormalizeToAncestorType();
+              if (source is MultiSetType multiset && HasDifferentIntegerRepresentation(e.E0.Type, multiset.Arg)) {
+                EmitMultisetSelect(e, multiset, inLetExprBody, wr, wStmts);
+              } else {
+                var index = source is MapType map ? WithIntegerRepresentation(e.E0, map.Domain) : e.E0;
+                EmitIndexCollectionSelect(e.Seq, index, inLetExprBody, wr, wStmts);
+              }
             } else {
               EmitSeqSelectRange(e.Seq, e.E0, e.E1, false, inLetExprBody, wr, wStmts);
             }
@@ -208,8 +211,7 @@ namespace Microsoft.Dafny.Compilers {
             break;
           }
         case MultiSetFormingExpr formingExpr: {
-            var e = formingExpr;
-            EmitMultiSetFormingExpr(e, inLetExprBody, wr, wStmts);
+            EmitMultiSetFormingExpr(AdaptMultisetSource(formingExpr, formingExpr.Type), inLetExprBody, wr, wStmts);
             break;
           }
         case MultiSelectExpr selectExpr: {
@@ -749,6 +751,7 @@ namespace Microsoft.Dafny.Compilers {
           new SetDisplayExpr(origin, set.Finite, WithIntegerRepresentation(display.Elements, set.Arg)) { Type = type },
         (MultiSetDisplayExpr display, MultiSetType multiset) =>
           new MultiSetDisplayExpr(origin, WithIntegerRepresentation(display.Elements, multiset.Arg)) { Type = type },
+        (MultiSetFormingExpr forming, MultiSetType) => AdaptMultisetSource(forming, type),
         (SeqConstructionExpr construction, SeqType seq) =>
           new SeqConstructionExpr(origin, construction.ExplicitElementType, construction.N,
             WithIntegerRepresentation(construction.Initializer, WithArrowResult(construction.Initializer.Type, seq.Arg))) { Type = type },
@@ -778,6 +781,48 @@ namespace Microsoft.Dafny.Compilers {
       var pattern = new CasePattern<BoundVar>(variable.Origin, variable);
       pattern.AssembleExpr(null);
       return new LetExpr(variable.Origin, [pattern], [value], body, true) { Type = body.Type };
+    }
+
+    private MultiSetFormingExpr AdaptMultisetSource(MultiSetFormingExpr expr, Type type) {
+      // Every element survives conversion from a set or sequence. Adapt the
+      // source before forming the multiset, preserving the multiplicities.
+      var source = expr.E.Type.NormalizeToAncestorType().AsCollectionType;
+      var element = type.NormalizeToAncestorType().AsMultiSetType.Arg;
+      var input = WithIntegerRepresentation(expr.E, CollectionWithElementType(source, element));
+      return input == expr.E && !HasDifferentIntegerRepresentation(expr.Type, type) ? expr :
+        new MultiSetFormingExpr(expr.Origin, input) { Type = type };
+    }
+
+    private void EmitMultisetSelect(SeqSelectExpr select, MultiSetType multiset,
+      bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var origin = select.Origin;
+      if (!NeedsNativeInteger(select.E0.Type, multiset.Arg)) {
+        var element = WideIntegerRepresentation(multiset.Arg, select.E0.Type);
+        EmitIndexCollectionSelect(WithIntegerRepresentation(select.Seq, new MultiSetType(element)),
+          WithIntegerRepresentation(select.E0, element), inLetExprBody, wr, wStmts);
+        return;
+      }
+
+      // A key outside the native carrier has multiplicity zero. Evaluate the
+      // receiver and key once, and convert the key only when it fits.
+      var receiver = new BoundVar(origin, "_multiset", select.Seq.Type);
+      var key = new BoundVar(origin, "_key", select.E0.Type);
+      var id = new IdentifierExpr(origin, key);
+      var lookup = new SeqSelectExpr(origin, true, new IdentifierExpr(origin, receiver),
+        WithIntegerRepresentation(id, multiset.Arg), null) { Type = select.Type };
+      var result = Expression.CreateITE(NativeIntegerInRange(id, AsNativeType(multiset.Arg)), lookup,
+        Expression.CreateIntLiteral(origin, 0, select.Type));
+      EmitExpr(BindConvertedValue(receiver, select.Seq, BindConvertedValue(key, select.E0, result)), inLetExprBody, wr, wStmts);
+    }
+
+    private static Expression NativeIntegerInRange(Expression expr, NativeType native) {
+      var origin = expr.Origin;
+      Expression lower = new LiteralExpr(origin, BigInteger.Abs(native.LowerBound)) { Type = Type.Int };
+      if (native.LowerBound.Sign < 0) {
+        lower = Expression.CreateSubtract(Expression.CreateIntLiteral(origin, 0), lower);
+      }
+      var upper = new LiteralExpr(origin, native.UpperBound) { Type = Type.Int };
+      return Expression.CreateAnd(Expression.CreateAtMost(lower, expr), Expression.CreateLess(expr, upper));
     }
 
     private Expression ConvertSequenceElements(Expression expr, SeqType source, SeqType target) {
@@ -894,6 +939,87 @@ namespace Microsoft.Dafny.Compilers {
       return HasDifferentIntegerRepresentation(body.Type, matchType) ? matchType : body.Type;
     }
 
+    // Comparisons, subtraction, intersection, and map merge may discard values
+    // that do not fit the result's native type. Use a representation that can
+    // hold either operand and adapt only the result to its expected type.
+    private Type WideIntegerRepresentation(Type left, Type right) {
+      if (!HasDifferentIntegerRepresentation(left, right)) {
+        return left;
+      }
+      if (NeedsNativeInteger(left, right) || NeedsNativeInteger(right, left)) {
+        return Type.Int;
+      }
+
+      return left.NormalizeExpand() switch {
+        SeqType seq => new SeqType(WideIntegerRepresentation(seq.Arg, right.AsSeqType.Arg)),
+        SetType set => new SetType(set.Finite, WideIntegerRepresentation(set.Arg, right.AsSetType.Arg)),
+        MultiSetType multiset => new MultiSetType(WideIntegerRepresentation(multiset.Arg, right.AsMultiSetType.Arg)),
+        MapType map => new MapType(map.Finite, WideIntegerRepresentation(map.Domain, right.AsMapType.Domain),
+          WideIntegerRepresentation(map.Range, right.AsMapType.Range)),
+        ArrowType arrow => WithArrowResult(arrow, WideIntegerRepresentation(arrow.Result, right.AsArrowType.Result)),
+        UserDefinedType datatype when datatype.AsDatatype is IndDatatypeDecl =>
+          new UserDefinedType(datatype.Origin, datatype.Name, datatype.ResolvedClass,
+            datatype.TypeArgs.Zip(right.NormalizeExpand().TypeArgs, WideIntegerRepresentation).ToList()),
+        _ => left
+      };
+    }
+
+    private BinaryExpr AlignCollectionOperands(BinaryExpr binary) {
+      var left = binary.E0;
+      var right = binary.E1;
+      var leftType = left.Type.NormalizeToAncestorType();
+      var rightType = right.Type.NormalizeToAncestorType();
+      var resultType = binary.Type;
+
+      switch (binary.ResolvedOp) {
+        case BinaryExpr.ResolvedOpcode.InSet or BinaryExpr.ResolvedOpcode.NotInSet
+          or BinaryExpr.ResolvedOpcode.InMultiSet or BinaryExpr.ResolvedOpcode.NotInMultiSet
+          or BinaryExpr.ResolvedOpcode.InSeq or BinaryExpr.ResolvedOpcode.NotInSeq
+          or BinaryExpr.ResolvedOpcode.InMap or BinaryExpr.ResolvedOpcode.NotInMap:
+          var collection = (CollectionType)rightType;
+          if (HasDifferentIntegerRepresentation(left.Type, collection.Arg)) {
+            var element = WideIntegerRepresentation(collection.Arg, left.Type);
+            left = WithIntegerRepresentation(left, element);
+            right = WithIntegerRepresentation(right, CollectionWithElementType(collection, element));
+          }
+          break;
+        case BinaryExpr.ResolvedOpcode.MapSubtraction:
+          var map = (MapType)leftType;
+          var keys = (SetType)rightType;
+          if (HasDifferentIntegerRepresentation(map.Domain, keys.Arg)) {
+            var key = WideIntegerRepresentation(map.Domain, keys.Arg);
+            left = WithIntegerRepresentation(left, new MapType(map.Finite, key, map.Range));
+            right = WithIntegerRepresentation(right, new SetType(keys.Finite, key));
+          }
+          break;
+        default:
+          if (leftType is CollectionType && rightType is CollectionType &&
+              HasDifferentIntegerRepresentation(leftType, rightType)) {
+            var common = WideIntegerRepresentation(leftType, rightType);
+            left = WithIntegerRepresentation(left, common);
+            right = WithIntegerRepresentation(right, common);
+          }
+          break;
+      }
+
+      if (binary.Type.NormalizeToAncestorType() is CollectionType &&
+          HasDifferentIntegerRepresentation(left.Type, binary.Type)) {
+        resultType = left.Type;
+      }
+      return left == binary.E0 && right == binary.E1 && resultType == binary.Type ? binary :
+        new BinaryExpr(binary.Origin, binary.Op, left, right) { ResolvedOp = binary.ResolvedOp, Type = resultType };
+    }
+
+    private static CollectionType CollectionWithElementType(CollectionType collection, Type element) {
+      return collection switch {
+        SeqType => new SeqType(element),
+        SetType set => new SetType(set.Finite, element),
+        MultiSetType => new MultiSetType(element),
+        MapType map => new MapType(map.Finite, element, map.Range),
+        _ => throw new Cce.UnreachableException()
+      };
+    }
+
     private void EmitBinaryExpr(bool inLetExprBody, ConcreteSyntaxTree wr,
       ConcreteSyntaxTree wStmts, BinaryExpr binary) {
       if (OperatesOnBigAndNativeIntegers(binary, out var bigOperation)) {
@@ -903,6 +1029,16 @@ namespace Microsoft.Dafny.Compilers {
           EmitConversionExpr(bigOperation, Type.Int, GetRuntimeType(binary.Type), inLetExprBody, wr, wStmts);
         }
         return;
+      }
+
+      var aligned = AlignCollectionOperands(binary);
+      if (aligned != binary) {
+        var converted = WithStructuredIntegerRepresentation(aligned, binary.Type);
+        if (converted != aligned) {
+          EmitExpr(converted, inLetExprBody, wr, wStmts);
+          return;
+        }
+        binary = aligned;
       }
 
       if (IsComparisonToZero(binary, out var arg, out var sign, out var negated) &&

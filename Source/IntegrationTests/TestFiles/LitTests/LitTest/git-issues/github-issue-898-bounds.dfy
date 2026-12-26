@@ -44,4 +44,14 @@ method Main() {
   var found := exists i: U8 | i == big[1] :: IsTwo(i);
   assert !found;
   print found, "\n";
+
+  var one: U8 := 1;
+  var small: multiset<U8> := multiset([counts[2], one]);
+  assert small[counts[2]] == 2 && small[big[1]] == 0;
+  print small[counts[2]], " ", small[big[1]], "\n";
+
+  var suffix: seq<U8> := [1];
+  var concat: seq<U8> := [counts[1]] + suffix;
+  assert concat == [2, 1];
+  print concat, "\n";
 }

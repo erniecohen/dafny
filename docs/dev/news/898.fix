@@ -1,1 +1,1 @@
-Convert cardinalities and multiplicities to the native integer representation required by collections, lambdas, and bounds.
+Convert cardinalities and multiplicities to the native integer representation required by collections, lambdas, array initializers, constructor arguments, parallel assignments, and bounds. Keep collection operands wide when an operation can discard a value outside the native range, and return zero for multiset keys outside that range.

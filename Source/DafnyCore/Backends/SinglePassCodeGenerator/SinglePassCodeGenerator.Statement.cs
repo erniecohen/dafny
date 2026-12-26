@@ -409,6 +409,7 @@ namespace Microsoft.Dafny.Compilers {
               var wLoop = CompileGuardedLoops(s.BoundVars, s.Bounds, s.Range, wr);
               TrStmt(s0, wLoop);
             } else {
+              rhs = WithIntegerRepresentation(rhs, s0.Lhs.Type);
               // Compile:
               //   forall (w,x,y,z | Range(w,x,y,z)) {
               //     LHS(w,x,y,z) := RHS(w,x,y,z);

@@ -28,3 +28,15 @@ method StillConsistent(counts: multiset<int>)
   assert q[0] == 2;
   assert false;
 }
+
+method BadArrayInitializer(counts: multiset<int>)
+  requires counts[1] == 256
+{
+  var a := new U8[1](i => counts[1]);
+}
+
+method BadArrayDisplay(counts: multiset<int>)
+  requires counts[1] == 256
+{
+  var a := new U8[] [counts[1]];
+}
