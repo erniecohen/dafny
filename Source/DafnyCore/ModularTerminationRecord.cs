@@ -830,6 +830,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyOldStateDomains,
     CommonOptionBag.LegacyElidedOverrideChecks,
     CommonOptionBag.LegacyInferredNewtypeBaseConversions,
+    CommonOptionBag.LegacyNewtypeTraitBoxes,
     CommonOptionBag.LegacySkeletonModifyingCalls,
     CommonOptionBag.LegacyInheritedConstructorFields,
     CommonOptionBag.LegacyCalcWellformedness,

@@ -2330,3 +2330,49 @@ checked before. The hidden `--legacy-unchecked-multiset-index` option restores t
 `github-issue-895.dfy` has a program for each kind of check and for each place where
 a selection can occur, `Inputs/github-issue-895-positive.dfy` has accepted uses, and
 `Inputs/github-issue-895-legacy.dfy` tests the option.
+
+## Newtype values as trait values (issue 825)
+
+Under `--general-traits=full` a newtype can extend a trait. The verifier represented a trait value made
+from a newtype value by the box of its base value, so `5 as Pos` and `5 as Any` were one trait value.
+The override axioms of both newtypes applied to it, and proved `false` if the overrides disagreed:
+
+```dafny
+trait Tr { function f(): int }
+newtype Pos extends Tr = x: int | x > 0 witness 1 { function f(): int { 1 } }
+newtype Any extends Tr = int { function f(): int { 2 } }
+```
+
+Now the box of a value of a newtype that extends a trait is `$NewtypeBox(tag of the newtype, box of the
+base value)`. Every box that holds such a value has this form: trait values, values of type parameters,
+heap locations, and elements of collections. The verifier now agrees with compiled code, in which
+`5 as Pos as Tr` is a `Pos` and not an `Any`. The two trait values are therefore different. (Compiled code
+cannot compare trait values with `==`, which is ghost.)
+
+New axioms, declared only in a program that uses `$NewtypeBox`: its two projections, the rank of such a
+box, which is that of the base value's box, and `$Unbox(bx) == $Unbox($NewtypeBoxPayload(bx))` for datatype
+values, so that the rank axioms of the prelude apply to the elements of collections. For the newtypes concerned, the
+axiom `$IsBox(bx, N) ==> $Box($Unbox(bx)) == bx` is replaced by one that says `bx` is the tagged box of its
+payload, and `$Is` and `$IsAlloc` are stated on the tagged box. The comment at the top of
+`BoogieGenerator.NewtypeTraitBoxes.cs` has the soundness argument. Whoever adds a place that boxes or
+unboxes a value must pass the type of the value (`BoxIfNecessary`, `UnboxUnlessInherentlyBoxed`,
+`ConvertExpression`), and not apply `$Box` or `$Unbox` directly.
+
+The override axioms of such a newtype without type parameters are triggered by the tagged box alone. They used
+to need a term `$Is(this, N)` too, which a newtype without a constraint may lack.
+
+A conversion from a type parameter to such a newtype now also checks that the value belongs to it.
+Without `--general-traits=full`, or without a newtype that extends a trait, the translation is unchanged.
+The hidden `--legacy-newtype-trait-boxes` option restores the old rule.
+
+Under `--consistent-obligation-checks`, a conversion from a trait to such a newtype now has one check, that the
+trait value was made from this newtype. It replaces the separate checks of the base type and of each part of
+the constraint, so it reports one error where there could be several, without the location of the constraint.
+`--legacy-boxed-newtype-obligations` now has an effect on such a conversion only together with
+`--legacy-newtype-trait-boxes`.
+
+`github-issue-825.dfy` has the programs that must fail, with a vacuity control for each kind of newtype,
+`github-issue-825-datatypes.dfy` has newtypes that are based on a datatype,
+`github-issue-825-dispatch.dfy` has the uses that must verify, and compares them with a compiled run,
+`github-issue-825-obligations.dfy` has the uses that need `--member-invariants`, with and without
+`--consistent-obligation-checks`, and `github-issue-825-triggers.dfy` checks the shape of two triggers.
