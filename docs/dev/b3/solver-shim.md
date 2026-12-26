@@ -36,11 +36,14 @@ the following happened, in this order, on a session that was not poisoned:
 answer must have the form `(:reason-unknown R)`: a reason naming a timeout is
 `Timeout`; one naming memory or a resource is `ResourceLimit`; Z3's `canceled` is
 attributed to a resource limit or timeout only when the session configured one;
-anything else is `Unknown`. A wall-clock deadline is `Timeout`, caller cancellation
-is `Cancelled`, and every other failure is `ToolError`. No answer other than step 5
-can produce `Proved`, and a failure at any later step replaces it with `ToolError`.
+anything else is `Unknown`. A Z3 command error such as `push canceled` also
+poisons the session and uses the same attribution to a configured limit. If
+cleanup encounters cancellation after an explicit limit result, the goal keeps
+that result. A wall-clock deadline is `Timeout`, caller cancellation is
+`Cancelled`, and other exchange failures are `ToolError`. A proof requires all
+seven steps.
 
-The caller must also require `CloseAsync` to succeed before it reports any result
+The caller must also require `CloseAsync` to succeed before it reports a proof
 from a session: `(exit)` must be acknowledged, followed by end of output and exit
 status zero. `CloseAsync` returns the session's results in order, and throws for a
 poisoned session or an unclean exit.
