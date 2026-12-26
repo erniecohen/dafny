@@ -1,0 +1,24 @@
+// CHECK: byte SetCardinality\(
+// CHECK: return \(byte\) \(s\)\.cardinalityInt\(\);
+// CHECK: byte MultisetCardinality\(
+// CHECK: return \(byte\) \(s\)\.cardinalityInt\(\);
+// CHECK: byte Multiplicity\(
+// CHECK: return \(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)\.byteValue\(\);
+// CHECK: byte Branches\(
+// CHECK: \(b\) \? \(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\) : \(dafny\.Helpers\.unsignedToBigInteger\(u\)\)\)\)\.byteValue\(\)\);
+// CHECK: byte Cases\(
+// CHECK: \(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\) : \(dafny\.Helpers\.unsignedToBigInteger\(u\)\)\)\)\.byteValue\(\)\);
+// CHECK: byte Let\(
+// CHECK: dafny\.Helpers\.<java\.lang\.Byte, java\.lang\.Byte>Let\(\(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)\.byteValue\(\)
+// CHECK: byte Sum\(
+// CHECK: return \(\(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)\.add\(dafny\.Helpers\.unsignedToBigInteger\(u\)\)\)\.byteValue\(\);
+// CHECK: return \(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)\.compareTo\(dafny\.Helpers\.unsignedToBigInteger\(u\)\) < 0;
+// CHECK: update\(s, \(byte\) 7, java\.math\.BigInteger\.valueOf\(3L\)\)
+// CHECK: multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\), dafny\.Helpers\.unsignedToBigInteger\(u\)\)
+// CHECK: multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\), dafny\.Helpers\.unsignedToBigInteger\(u\)\)
+// CHECK: multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\), dafny\.Helpers\.unsignedToBigInteger\(u\)\), new dafny\.Tuple2\(dafny\.Helpers\.unsignedToBigInteger\(u\), dafny
+// CHECK: dafny\.Helpers\.toInt\(\(java\.math\.BigInteger\.ZERO\)\), dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)
+// CHECK: byte _hi0 = \(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)\.byteValue\(\);
+// CHECK: _n = dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\);
+// CHECK: _u = \(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)\.byteValue\(\);
+// CHECK: r = dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\);

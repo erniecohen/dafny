@@ -12,6 +12,22 @@ namespace Microsoft.Dafny.LanguageServer.IntegrationTest.Lookup {
   public class GoToDefinitionTest : ClientBasedLanguageServerTest {
 
     [Fact]
+    public async Task IteratorBody() {
+      var source = @"
+function [>F<](n: int): int { n }
+
+iterator Iter(n: int) yields (r: int) {
+  var [>local<] := ><F(n);
+  match n {
+    case 0 => r := ><local;
+    case [>other<] => r := ><other;
+  }
+  yield;
+}".TrimStart();
+      await AssertPositionsLineUpWithRanges(source);
+    }
+
+    [Fact]
     public async Task DatatypeFields() {
       var source = @"
 datatype MultipleFields = MultipleFields(x: int, [>y<]: int)

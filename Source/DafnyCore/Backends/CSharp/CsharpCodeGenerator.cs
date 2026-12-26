@@ -1945,7 +1945,7 @@ namespace Microsoft.Dafny.Compilers {
         return FormatDefaultTypeParameterValue(opaque);
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})" : witness;
@@ -3103,6 +3103,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      wr.Write($"({GetNativeTypeName(nativeType)})");
+      return wr.ForkInParens();
+    }
+
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
       from = from.NormalizeExpand();
       to = to.NormalizeExpand();
@@ -3156,6 +3161,9 @@ namespace Microsoft.Dafny.Compilers {
         var wr = new ConcreteSyntaxTree();
         wr.Format($"({TypeName(@from, errorWr, tok)} x) => {{ return {Downcast(from, to, tok, (LineSegment)"x")}; }}");
         return wr.ToString();
+      }
+      if (NeedsNativeInteger(from, to)) {
+        return $"({TypeName(from, errorWr, tok)} x) => ({TypeName(to, errorWr, tok)})x";
       }
       // use a type
       return $"Dafny.Helpers.CastConverter<{TypeName(from, errorWr, tok)}, {TypeName(to, errorWr, tok)}>";
@@ -3254,7 +3262,8 @@ namespace Microsoft.Dafny.Compilers {
 
     static bool IsDirectlyComparable(Type t) {
       Contract.Requires(t != null);
-      return t.IsBoolType || t.IsCharType || t.IsIntegerType || t.IsRealType || t.AsNewtype != null || t.IsBitVectorType || t.IsBigOrdinalType || t.IsRefType;
+      t = t.GetRuntimeType();
+      return t.IsBoolType || t.IsCharType || t.IsIntegerType || t.IsRealType || t.AsNativeType() != null || t.IsBitVectorType || t.IsBigOrdinalType || t.IsRefType;
     }
 
     protected override void CompileBinOp(BinaryExpr.ResolvedOpcode op,

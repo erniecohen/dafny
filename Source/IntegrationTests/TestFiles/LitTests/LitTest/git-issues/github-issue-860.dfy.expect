@@ -1,0 +1,29 @@
+github-issue-860.dfy(9,9): Info: auto-accumulator tail recursive
+github-issue-860.dfy(17,11): Info: Selected triggers: {P(a[..])}
+github-issue-860.dfy(18,11): Info: Selected triggers: {f(i)}
+ Rejected triggers: {f(i)[..]} (more specific than {f(i)})
+github-issue-860.dfy(19,11): Info: Selected triggers: {a[..i]}
+github-issue-860.dfy(30,11): Info: Selected triggers: {P(a[..])}
+github-issue-860.dfy(9,9): Info: decreases s
+github-issue-860.dfy(27,0): Error: a postcondition could not be proved on this return path
+github-issue-860.dfy(26,16): Related location: this is the postcondition that could not be proved
+github-issue-860.dfy(32,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 2 errors
+github-issue-860.dfy(9,9): Info: auto-accumulator tail recursive
+github-issue-860.dfy(17,11): Info: Selected triggers: {P(a[..])}
+github-issue-860.dfy(18,11): Info: Selected triggers: {f(i)}
+ Rejected triggers: {f(i)[..]} (more specific than {f(i)})
+github-issue-860.dfy(19,11): Info: Selected triggers: {a[..i]}
+github-issue-860.dfy(30,11): Info: Selected triggers: {P(a[..])}
+github-issue-860.dfy(9,9): Info: decreases s
+github-issue-860.dfy(27,0): Error: a postcondition could not be proved on this return path
+github-issue-860.dfy(26,16): Related location: this is the postcondition that could not be proved
+github-issue-860.dfy(32,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 2 errors
+
+Dafny program verifier finished with 2 verified, 0 errors
+github-issue-860-explicit.dfy(4,40): Error: this trigger term is a variable by itself, which a trigger may not contain; the trigger is ignored (a function that computes the term's argument can be used in the trigger instead)
+
+Dafny program verifier finished with 0 verified, 0 errors

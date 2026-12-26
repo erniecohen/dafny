@@ -77,7 +77,8 @@ internal class TriggersCollector {
                  expr is ThisExpr ||
                  expr is BoxingCastExpr ||
                  expr is MultiSetFormingExpr ||
-                 expr is SeqConstructionExpr) {
+                 expr is SeqConstructionExpr ||
+                 IsFullSliceOfVariable(expr)) {
         annotation = AnnotateOther(expr, false);
       } else {
         annotation = AnnotateOther(expr, true);
@@ -88,8 +89,30 @@ internal class TriggersCollector {
     return annotation;
   }
 
+  /// <summary>
+  /// Whether "expr" is a slice "a[..]" of a sequence variable (or of "this", or of another such slice). It translates into
+  /// the variable itself, which Boogie does not allow as a trigger.
+  /// </summary>
+  private static bool IsFullSliceOfVariable(Expression expr) {
+    return expr is SeqSelectExpr { SelectOne: false, E0: null, E1: null } slice && !slice.Seq.Type.IsArrayType &&
+           IsVariable(slice.Seq);
+
+    static bool IsVariable(Expression e) {
+      while (e is ConcreteSyntaxExpression { ResolvedExpression: { } resolved }) {
+        e = resolved;
+      }
+      return e switch {
+        OldExpr { Useless: true } old => IsVariable(old.Expr),
+        IdentifierExpr or ThisExpr => true,
+        _ => IsFullSliceOfVariable(e)
+      };
+    }
+  }
+
   public bool IsPotentialTriggerCandidate(Expression expr) {
-    if (expr is FunctionCallExpr ||
+    if (IsFullSliceOfVariable(expr)) {
+      return false;
+    } else if (expr is FunctionCallExpr ||
         expr is LemmaResultExpr ||
         expr is SeqSelectExpr ||
         expr is MultiSelectExpr ||

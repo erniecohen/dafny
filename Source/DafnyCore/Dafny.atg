@@ -2386,7 +2386,9 @@ LabeledStmt<out Statement s>
       | OpaqueBlock<out s>
       )
       (.
-         ((LabeledStatement)s).Labels.AddRange(labels);
+         // A template such as "while ..." is wrapped in a skeleton statement. Its labels go on the wrapped statement,
+         // so that the statement that refinement merges it into gets them.
+         ((LabeledStatement)(s is SkeletonStatement skeleton ? skeleton.S : s)).Labels.AddRange(labels);
          s.SetOrigin(new SourceOrigin(beforeToken.Next, t, s.Origin.ReportingRange));
       .)
     | (. 

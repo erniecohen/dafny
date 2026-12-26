@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics.Contracts;
 using System.Linq;
 using Microsoft.Boogie;
 using DafnyIdentifierExpr = Microsoft.Dafny.IdentifierExpr;
@@ -8,7 +9,23 @@ namespace Microsoft.Dafny;
 
 public static class OpaqueBlockVerifier {
   public static void EmitBoogie(BoogieGenerator generator, OpaqueBlock block, BoogieStmtListBuilder builder,
-    Variables locals, BoogieGenerator.ExpressionTranslator etran, IMethodCodeContext codeContext) {
+    Variables locals, BoogieGenerator.ExpressionTranslator etran, ICodeContext codeContext) {
+
+    // The body of a function, for one, has no modifies frame, and the Boogie procedure that checks it may not change the
+    // heap.  A block there is in a proof, where the resolver allows no statement that changes the heap and no modifies
+    // clause (https://github.com/erniecohen/dafny/issues/866).
+    var methodCodeContext = codeContext as IMethodCodeContext;
+    Contract.Assert(methodCodeContext != null || !block.Modifies.Expressions.Any());
+
+    var legacyFrames = generator.Options.Get(CommonOptionBag.LegacyOpaqueBlockFrames);
+    if (!legacyFrames || generator.ChecksReadsInStatementParts) {
+      generator.CheckFrameWellFormed(generator.StatementPartWFOptions(etran), block.Modifies.Expressions, locals, builder, etran);
+    }
+    if (!legacyFrames && block.Modifies.Expressions.Any()) {
+      // The modifies clause denotes locations in the state before the body, as in the frame condition assumed after the
+      // block, so check it there (https://github.com/erniecohen/dafny/issues/849).
+      CheckModifiesClause(builder);
+    }
 
     var blockBuilder = new BoogieStmtListBuilder(generator, builder.Options, builder.Context);
 
@@ -43,15 +60,8 @@ public static class OpaqueBlockVerifier {
 
     BoogieGenerator.ExpressionTranslator beforeBlockExpressionTranslator;
     if (block.Modifies.Expressions.Any()) {
-      var context = new OpaqueBlockContext(codeContext, block);
-      if (context is IMethodCodeContext methodCodeContext) {
-        generator.CheckFrameSubset(
-          block.Origin, block.Modifies.Expressions,
-          null, null, etran, etran.ModifiesFrame(block.Origin), blockBuilder, new ModifyFrameSubset(
-            "opaque block",
-            block.Modifies.Expressions,
-            methodCodeContext.Modifies.Expressions
-          ), null);
+      if (legacyFrames) {
+        CheckModifiesClause(blockBuilder);
       }
 
       var uniqueId = generator.CurrentIdGenerator.FreshId("$Heap_before_opaque");
@@ -59,19 +69,37 @@ public static class OpaqueBlockVerifier {
         new TypedIdent(block.Origin, uniqueId, generator.Predef.HeapType)));
       builder.Add(Cmd.SimpleAssign(block.Origin, new Boogie.IdentifierExpr(block.Origin, heapAtVariable), etran.HeapExpr));
 
-      beforeBlockExpressionTranslator = etran.WithHeapVariable(uniqueId);
+      beforeBlockExpressionTranslator = etran.InHeap(new Boogie.IdentifierExpr(Token.NoToken, uniqueId, generator.Predef.HeapType));
     } else {
       beforeBlockExpressionTranslator = etran;
     }
 
     generator.PathAsideBlock(block.Origin, blockBuilder, builder);
 
-    generator.ApplyModifiesEffect(block, beforeBlockExpressionTranslator, etran, builder, block.Modifies, true, block.IsGhost);
-    builder.Add(new HavocCmd(Token.NoToken, assignedVariables.Select(v => new BoogieIdentifierExpr(v.Origin, v.UniqueName)).ToList()));
+    if (methodCodeContext != null) {
+      generator.ApplyModifiesEffect(block, beforeBlockExpressionTranslator, etran, builder, block.Modifies, true, block.IsGhost, block);
+    }
+    var havocTargets = assignedVariables.Select(v => new BoogieIdentifierExpr(v.Origin, v.UniqueName)).ToList();
+    if (!legacyFrames) {
+      havocTargets.AddRange(generator.AssignedFieldSurrogates(block));
+    }
+    havocTargets.AddRange(generator.VariablesUpdatedByYield(block));
+    builder.Add(new HavocCmd(Token.NoToken, havocTargets));
 
+    // Every other statement in the proof of a function checks what it reads.  In a method with a reads clause, these
+    // clauses are translated as they always were; there and here, --consistent-obligation-checks checks them above.
+    var ensuresOptions = new WFOptions(null, false).WithReadsChecks(
+      methodCodeContext == null && etran.readsFrame != null && !generator.Options.Get(CommonOptionBag.ConsistentObligationChecks));
     foreach (var ensure in totalEnsures) {
-      generator.CheckWellformedAndAssume(ensure.E, new WFOptions(null, false),
-        locals, builder, etran, null);
+      generator.CheckWellformedAndAssume(ensure.E, ensuresOptions, locals, builder, etran, null);
+    }
+
+    return;
+
+    void CheckModifiesClause(BoogieStmtListBuilder checkBuilder) {
+      generator.CheckFrameSubset(block.Origin, block.Modifies.Expressions, null, null, etran,
+        etran.ModifiesFrame(block.Origin), checkBuilder,
+        new ModifyFrameSubset("opaque block", block.Modifies.Expressions, methodCodeContext.Modifies.Expressions), null);
     }
   }
 
@@ -96,20 +124,5 @@ public static class OpaqueBlockVerifier {
 
     public override string ShortDescription => "opaque block ensure clause";
     public override bool IsImplicit => false;
-  }
-
-  class OpaqueBlockContext : CallableWrapper, IMethodCodeContext {
-    private readonly IMethodCodeContext callable;
-    private readonly OpaqueBlock opaqueBlock;
-
-    public OpaqueBlockContext(IMethodCodeContext callable, OpaqueBlock opaqueBlock)
-      : base(callable, callable.IsGhost) {
-      this.callable = callable;
-      this.opaqueBlock = opaqueBlock;
-    }
-
-    public List<Formal> Outs => callable.Outs;
-
-    public Specification<FrameExpression> Modifies => opaqueBlock.Modifies;
   }
 }

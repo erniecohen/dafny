@@ -53,8 +53,10 @@ namespace Microsoft.Dafny {
         }
 
         // conjoin all the new equalities to the range of the quantifier
+        Expression definitions = null;
         foreach (var entry in usedSubstMap) {
           var eq = new BinaryExpr(e.Origin, BinaryExpr.ResolvedOpcode.EqCommon, entry.Item2, entry.Item1);
+          definitions = definitions == null ? eq : new BinaryExpr(e.Origin, BinaryExpr.ResolvedOpcode.And, eq, definitions);
           newRange = newRange == null ? eq : new BinaryExpr(e.Origin, BinaryExpr.ResolvedOpcode.And, eq, newRange);
           newBoundVars.Add((BoundVar)entry.Item2.Var);
           newBounds.Add(new ExactBoundedPool(entry.Item1));
@@ -70,6 +72,7 @@ namespace Microsoft.Dafny {
         usedSubstMap.Clear();
 
         newExpr.Type = expr.Type;
+        newExpr.Source = new QuantifierSource(definitions, e.Range, e.Term, false);
         return newExpr;
       }
       return base.Substitute(expr);

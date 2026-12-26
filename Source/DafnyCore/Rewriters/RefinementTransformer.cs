@@ -1067,6 +1067,10 @@ namespace Microsoft.Dafny {
             var m = (MethodOrConstructor)nwMember;
             if (!(member is MethodOrConstructor prevMethod)) {
               Error(ErrorId.ref_method_refines_method, nwMember, "a method declaration ({0}) can only refine a method", nwMember.Name);
+            } else if (m.Body != null && m is Constructor != prevMethod is Constructor) {
+              // Their bodies are different kinds of statement, so neither can replace or be merged into the other
+              Error(ErrorId.ref_mismatched_refinement_kind, nwMember, "a {0} declaration ({1}) can only refine a {0}, not a {2}",
+                m.WhatKind, nwMember.Name, prevMethod.WhatKind);
             } else {
               using var renaming = refinementCloner.Renaming(MemberRenames(m, prevMethod));
               if (m.Req.Count != 0) {
@@ -1623,8 +1627,7 @@ namespace Microsoft.Dafny {
                   } else if (cOld.Assign is AssignSuchThatStmt) {
                     doMerge = true;
                     addedAssert = refinementCloner.CloneExpr(((AssignSuchThatStmt)cOld.Assign).Expr);
-                  } else {
-                    var updateOld = (AssignStatement)cOld.Assign;  // if cast fails, there are more ConcreteUpdateStatement subclasses than expected
+                  } else if (cOld.Assign is AssignStatement updateOld) {
                     doMerge = true;
                     foreach (var rhs in updateOld.Rhss) {
                       if (!(rhs is HavocRhs)) {

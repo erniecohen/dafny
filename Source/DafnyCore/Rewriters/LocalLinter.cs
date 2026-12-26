@@ -21,9 +21,38 @@ namespace Microsoft.Dafny {
           visitor.Visit(callable, Unit.Default);
         }
       }
+      foreach (var callable in ModuleDefinition.AllItersAndCallables(moduleDefinition.TopLevelDecls)) {
+        var visitor = new OldAtPreconditionVisitor(Reporter);
+        if (callable is IteratorDecl { Body: { } body }) {
+          visitor.Visit(body, Unit.Default); // the labels of the preconditions are in scope in the body only
+        } else {
+          visitor.Visit(callable, Unit.Default);
+        }
+      }
     }
 
     public LocalLinter(ErrorReporter reporter) : base(reporter) {
+    }
+  }
+
+  /// <summary>
+  /// Reports "old@R(E)" where R is the label of a precondition and E depends on the heap. If E does not depend on it, the
+  /// expression means E, and the useless "old" is only a warning.
+  /// </summary>
+  class OldAtPreconditionVisitor(ErrorReporter reporter) : TopDownVisitor<Unit> {
+    // A generated trigger repeats the expression
+    private readonly HashSet<IOrigin> reported = [];
+
+    protected override bool VisitOneExpr(Expression expr, ref Unit st) {
+      if (expr is OldExpr { AtLabel: { WhyNoState: { } reason } } oldExpr) {
+        var usesHeap = false;
+        FreeVariablesUtil.ComputeFreeVariables(reporter.Options, oldExpr.Expr, new HashSet<IVariable>(), ref usesHeap, true);
+        usesHeap |= FreeVariablesUtil.RangesOverPreviouslyAllocatedValues(reporter.Options, oldExpr.Expr);
+        if (usesHeap && reported.Add(oldExpr.Origin)) {
+          reporter.Error(MessageSource.Rewriter, oldExpr.Origin, reason);
+        }
+      }
+      return base.VisitOneExpr(expr, ref st);
     }
   }
 
