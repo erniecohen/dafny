@@ -1898,7 +1898,16 @@ namespace Dafny {
       }
     }
     public override int GetHashCode() {
-      return num.GetHashCode() + 29 * den.GetHashCode();
+      // Equal values can be stored as different fractions, so hash the reduced fraction.
+      // As elsewhere in this struct, "den" is ignored when "num" is 0.
+      if (num.IsZero) {
+        return 0;
+      }
+      if (den.IsOne) {
+        return num.GetHashCode() + 29 * den.GetHashCode();
+      }
+      var gcd = BigInteger.GreatestCommonDivisor(num, den);
+      return (num / gcd).GetHashCode() + 29 * (den / gcd).GetHashCode();
     }
     public override bool Equals(object obj) {
       if (obj is BigRational) {
