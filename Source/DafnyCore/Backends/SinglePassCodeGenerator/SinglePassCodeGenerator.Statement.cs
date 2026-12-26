@@ -102,6 +102,12 @@ namespace Microsoft.Dafny.Compilers {
                 var rhs = assignStmt.Rhs;
                 if (rhs is not HavocRhs) {
                   var lhs = assignStmt.Lhs;
+                  if (rhs is ExprRhs expressionRhs) {
+                    var expression = WithStructuredIntegerRepresentation(expressionRhs.Expr, lhs.Type);
+                    if (expression != expressionRhs.Expr) {
+                      rhs = new ExprRhs(expression, expressionRhs.Attributes);
+                    }
+                  }
                   rhss.Add(rhs);
                   lhss.Add(lhs);
                   lhsTypes.Add(lhs.Type);

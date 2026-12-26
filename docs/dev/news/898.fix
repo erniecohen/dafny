@@ -1,0 +1,1 @@
+Convert cardinalities and multiplicities to the native integer representation required by collections, lambdas, and bounds.

@@ -1,0 +1,8 @@
+// CHECK: _display = _dafny\.SeqOf\(.*\.Multiplicity\(.*\)\.Uint8\(\), _\d+_seven\)
+// CHECK: _built = _dafny\.SeqCreate\(3, func \(.*uint8\)
+// CHECK: return .*\.Multiplicity\(.*\)\.Uint8\(\)
+// CHECK: _f = .*func .*uint8
+// CHECK: return .*\.Multiplicity\(.*\)\.Uint8\(\)
+// CHECK: _coll\d+\.Add\(.*\.Uint8\(\),.*\.Uint8\(\)\)
+// CHECK: _packet = .*Create_Packet_\(.*_dafny\.SeqOf\(.*\.Multiplicity\(.*\)\.Uint8\(\)
+// CHECK: _usesCardinality = .*uint8\(.*\.CardinalityInt\(\)\).*\.Multiplicity\(.*\)\.Uint8\(\)
