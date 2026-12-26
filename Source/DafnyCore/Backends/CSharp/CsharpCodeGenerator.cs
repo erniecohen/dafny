@@ -3171,6 +3171,9 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override bool TargetLambdaCanUseEnclosingLocals => false;
 
+    // C# does not allow a lambda expression to use an out-parameter.
+    protected override bool AppliedLambdaCanUse(IVariable variable) => variable is not Formal { InParam: false };
+
     protected override ConcreteSyntaxTree EmitBetaRedex(List<string> boundVars, List<Expression> arguments,
       List<Type> boundTypes, Type resultType, IOrigin tok, bool inLetExprBody, ConcreteSyntaxTree wr,
       ref ConcreteSyntaxTree wStmts) {

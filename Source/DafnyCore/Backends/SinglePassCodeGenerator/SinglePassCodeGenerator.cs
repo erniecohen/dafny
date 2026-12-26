@@ -1411,6 +1411,12 @@ namespace Microsoft.Dafny.Compilers {
       ConcreteSyntaxTree wStmts);
     protected abstract void EmitApplyExpr(Type functionType, IOrigin tok, Expression function, List<Expression> arguments, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts);
     protected virtual bool TargetLambdaCanUseEnclosingLocals => true;
+
+    /// <summary>
+    /// Whether a lambda expression of the target language that is applied right where it is created can use "variable",
+    /// a variable of the enclosing method. In such a lambda, it does not matter that the variable changes later.
+    /// </summary>
+    protected virtual bool AppliedLambdaCanUse(IVariable variable) => TargetLambdaCanUseEnclosingLocals;
     protected abstract ConcreteSyntaxTree EmitBetaRedex(List<string> boundVars, List<Expression> arguments, List<Type> boundTypes,
       Type resultType, IOrigin resultTok, bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts);
     protected virtual void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
@@ -5387,6 +5393,21 @@ namespace Microsoft.Dafny.Compilers {
       }
       su = Substituter.EMPTY;
       return wr;
+    }
+
+    /// <summary>
+    /// Like CaptureFreeVariables, for an expression whose target code is an applied lambda expression. It captures the
+    /// free variables only if there is one that such a lambda cannot use.
+    /// </summary>
+    private ConcreteSyntaxTree CaptureFreeVariablesOfAppliedLambda(Expression expr, out Substituter su,
+      bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts) {
+      var canUseAll = TargetLambdaCanUseEnclosingLocals ||
+                      FreeVariablesUtil.ComputeFreeVariables(Options, expr).All(v => v.IsGhost || AppliedLambdaCanUse(v));
+      if (canUseAll) {
+        su = Substituter.EMPTY;
+        return wr;
+      }
+      return CaptureFreeVariables(expr, false, out su, inLetExprBody, wr, ref wStmts);
     }
 
     protected void CreateFreeVarSubstitution(

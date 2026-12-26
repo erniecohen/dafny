@@ -843,6 +843,8 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected virtual void EmitNestedMatchExpr(NestedMatchExpr match, bool inLetExprBody, ConcreteSyntaxTree output, ConcreteSyntaxTree wStmts) {
+      output = CaptureFreeVariablesOfAppliedLambda(match, out var su, inLetExprBody, output, ref wStmts);
+      match = (NestedMatchExpr)su.Substitute(match);
       var lambdaBody = EmitAppliedLambda(output, wStmts, match.Origin, match.Type);
       var continuation = new OptimizedExpressionContinuation(EmitReturnExpr, false);
       TrOptNestedMatchExpr(match, match.Type, lambdaBody, wStmts, inLetExprBody, null, continuation);
