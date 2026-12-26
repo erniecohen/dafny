@@ -2065,6 +2065,9 @@ namespace Microsoft.Dafny.Compilers {
         return $"{DafnyMultiSetClass}<{TypeName(multisetType.Arg, wr, tok)}>.{TypeDescriptorMethodName}()";
       } else if (type is MapType mapType) {
         return $"{DafnyMapClass}<{TypeName(mapType.Domain, wr, tok)}, {TypeName(mapType.Range, wr, tok)}>.{TypeDescriptorMethodName}()";
+      } else if (type is UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl } }) {
+        // the default is an empty array
+        return $"new Dafny.TypeDescriptor<{TypeName(type, wr, tok)}>({TypeInitializationValue(type, wr, tok, false, true)})";
       } else if (type.IsRefType) {
         return $"Dafny.Helpers.NULL<{TypeName(type, wr, tok)}>()";
       } else if (type.IsArrayType) {

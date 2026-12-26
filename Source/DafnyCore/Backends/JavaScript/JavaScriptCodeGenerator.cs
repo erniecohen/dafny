@@ -1241,6 +1241,11 @@ namespace Microsoft.Dafny.Compilers {
           EmitTypeDescriptorsActuals(UsedTypeParameters(dt, udt.TypeArgs, true), udt.Origin, w, true);
           w.Write(")");
           return w.ToString();
+        } else if (cl is NonNullTypeDecl { Class: ArrayClassDecl arrayClass }) {
+          // the default is an empty array
+          return arrayClass.Dims == 1
+            ? "_dafny.Rtd_array"
+            : $"(class {{ static get Default() {{ return {TypeInitializationValue(xType, wr, tok, false, true)}; }} }})";
         } else if (xType.IsNonNullRefType) {
           // what we emit here will only be used to construct a dummy value that programmer-supplied code will overwrite later
           return "_dafny.Rtd_ref/*not used*/";

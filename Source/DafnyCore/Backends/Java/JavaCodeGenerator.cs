@@ -2627,7 +2627,12 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
-      if (type is BoolType) {
+      if (type is UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl } nonNullTypeDecl } arrayType) {
+        // the default is an empty array
+        var possiblyNullType = new UserDefinedType(arrayType.Origin, nonNullTypeDecl.Class.Name, nonNullTypeDecl.Class, arrayType.TypeArgs);
+        return $"{DafnyTypeDescriptor}.referenceWithInitializerAndTypeDescriptor({TypeDescriptor(possiblyNullType, wr, tok)}, " +
+               $"() -> {TypeInitializationValue(type, wr, tok, false, true)})";
+      } else if (type is BoolType) {
         return $"{DafnyTypeDescriptor}.BOOLEAN";
       } else if (type is CharType) {
         return UnicodeCharEnabled ? $"{DafnyTypeDescriptor}.UNICODE_CHAR" : $"{DafnyTypeDescriptor}.CHAR";
@@ -3489,8 +3494,9 @@ namespace Microsoft.Dafny.Compilers {
       wrMembers.Write($"public static {typeArgs} {DafnyTypeDescriptor}<{functionName}{typeArgs}> {TypeMethodName}(");
       wrMembers.Write(Util.Comma(i + 1, j => $"{DafnyTypeDescriptor}<T{j}> t{j}"));
       var wrTypeBody = wrMembers.NewBlock(")", "");
-      // The default is a function that returns the default of the result type, which exists if the arrow type is a total one
-      wrTypeBody.Write($"return {DafnyTypeDescriptor}.<{functionName}{typeArgs}>referenceWithInitializer({functionName}.class, () -> ({Util.Comma(i, j => $"x{j}")}) -> t{i}.defaultValue());");
+      // The default is a function that always returns the same default of the result type, which exists if the arrow type is a
+      // total one
+      wrTypeBody.Write($"return {DafnyTypeDescriptor}.<{functionName}{typeArgs}>referenceWithInitializer({functionName}.class, () -> {{ T{i} result = t{i}.defaultValue(); return ({Util.Comma(i, j => $"x{j}")}) -> result; }});");
     }
 
     private void CreateDafnyArrays(int i, ConcreteSyntaxTree outputWr) {
