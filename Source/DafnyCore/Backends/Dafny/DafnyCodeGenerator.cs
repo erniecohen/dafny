@@ -1901,15 +1901,10 @@ namespace Microsoft.Dafny.Compilers {
             throw new InvalidOperationException();
           }
           var refType = GenType(UserDefinedType.FromTopLevelDecl(declWithConstraints.Tok, (TopLevelDecl)declWithConstraints, typeArguments));
-          var boolType = DAST.Type.create_Primitive(Primitive.create_Bool());
           return new BuilderSyntaxTree<ExprContainer>(nullTestBuilder.Builder.Wrapper((DAST.Expression reference) =>
             (DAST.Expression)DAST.Expression.create_UnOp(
               DAST.UnaryOp.create_Not(),
-              DAST.Expression.create_BinOp(
-                TypedBinOp.create_TypedBinOp(DAST.BinOp.create_Eq(true), refType, refType, boolType),
-                reference,
-                DAST.Expression.create_Literal(DAST.Literal.create_Null(refType)),
-                new BinaryOpFormat_NoFormat()),
+              CreateNullTestDAST(reference, refType),
               new UnaryOpFormat_CombineFormat())), this);
         case NewtypeDecl { TargetTypeCoversAllBitPatterns: true }: {
             EmitLiteralExpr(wr, Expression.CreateBoolLiteral(declWithConstraints.Tok, true));
@@ -2951,10 +2946,16 @@ namespace Microsoft.Dafny.Compilers {
         // This type becomes a type synonym at run time, so there is no _Is method to call. Instead, apply a lambda expression
         // that has the body of that method. The body checks the constraints of the base type first.
         var source = new Formal(subsetTypeDecl.Origin, "_source", type, true, false, null);
-        EmitLambdaApply(wr, out var wrLambda, out var wrArgument);
-        var wrBody = CreateLambda([type], subsetTypeDecl.Origin, [IdProtect(source.CompileNameShadowable)], Type.Bool, wrLambda, null);
+        // The argument gets a variable, because a cast that is the argument of a lambda expression does not compile with raw pointers.
+        var sourceName = IdProtect(source.CompileNameShadowable);
+        ConcreteSyntaxTree wrNoStatements = new BuilderSyntaxTree<StatementContainer>(new NoStatementBuffer(), this);
+        CreateIIFE(sourceName, type, subsetTypeDecl.Origin, Type.Bool, subsetTypeDecl.Origin, wr, ref wrNoStatements,
+          out var wrSource, out var wrApplication);
+        EmitLambdaApply(wrApplication, out var wrLambda, out var wrArgument);
+        var wrBody = CreateLambda([type], subsetTypeDecl.Origin, [sourceName], Type.Bool, wrLambda, null);
         GenerateIsMethodBody(subsetTypeDecl, source, wrBody, type.TypeArgs);
-        return wrArgument;
+        EmitIdentifier(sourceName, wrArgument); // the lambda expression has to come first
+        return wrSource;
       }
 
       var parameters = Sequence<_IFormal>.FromArray([
@@ -3507,22 +3508,21 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitTypeTestExpr(Expression expr, Type fromType, Type toType, IOrigin tok,
       bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts) {
-      if (fromType.IsRefType && !fromType.IsNonNullRefType) {
-        // The run-time test must not be applied to null. So, emit one of
-        //     var x := expr; x == null || (x as FromType) is ToType
-        //     var x := expr; x != null && (x as FromType) is ToType
-        // where "FromType" is the non-null version of "fromType".
+      if (fromType.IsRefType && !fromType.IsNonNullRefType && !toType.IsNonNullRefType) {
+        // The run-time test is false for null. So, emit
+        //     var x := expr; x == null || x is ToType
         var boundVar = new BoundVar(expr.Origin, $"_is_{GetUniqueAstNumber(expr)}", fromType);
         wr = CreateIIFE_ExprBody(IdName(boundVar), fromType, tok, expr, inLetExprBody, Type.Bool, tok, wr, ref wStmts);
-        var x = new IdentifierExpr(tok, boundVar);
-        var nonNullFromType = UserDefinedType.CreateNonNullType((UserDefinedType)fromType.NormalizeExpand());
-        var nonNullX = new ConversionExpr(tok, x, nonNullFromType) { Type = nonNullFromType };
-        var typeTest = new TypeTestExpr(tok, nonNullX, toType) { Type = Type.Bool };
-        var isNull = Expression.CreateEq(x, new LiteralExpr(tok) { Type = fromType }, fromType);
-        EmitExpr(toType.IsNonNullRefType
-            ? Expression.CreateAnd(Expression.CreateNot(tok, isNull), typeTest)
-            : Expression.CreateOr(isNull, typeTest),
-          inLetExprBody, wr, wStmts);
+        if (!GetExprConverter(wr, wStmts, out var testBuilder, out var convertVariable)) {
+          throw new InvalidOperationException();
+        }
+        var x = convertVariable(new IdentifierExpr(tok, boundVar));
+        var boolType = DAST.Type.create_Primitive(Primitive.create_Bool());
+        testBuilder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_BinOp(
+          TypedBinOp.create_TypedBinOp(DAST.BinOp.create_Or(), boolType, boolType, boolType),
+          CreateNullTestDAST(x, GenType(fromType)),
+          (DAST.Expression)DAST.Expression.create_Is(x, GenType(fromType), GenType(toType)),
+          new BinaryOpFormat_NoFormat()));
         return;
       }
       if (GetExprConverter(wr, wStmts, out var builder, out var convert)) {
@@ -3531,6 +3531,21 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         throw new InvalidOperationException();//TODO
       }
+    }
+
+    /// <summary>
+    /// Returns "reference == null". The equality is not marked as referential, because the Rust compiler does not support
+    /// referential equality for raw pointers. The two are the same for a comparison with null.
+    /// </summary>
+    private static DAST.Expression CreateNullTestDAST(DAST.Expression reference, DAST.Type type) {
+      var nullName = Sequence<Rune>.UnicodeFromString("_null");
+      return (DAST.Expression)DAST.Expression.create_BinOp(
+        TypedBinOp.create_TypedBinOp(DAST.BinOp.create_Eq(false), type, type, DAST.Type.create_Primitive(Primitive.create_Bool())),
+        reference,
+        // Rust cannot infer the type of a null raw pointer here, so give it a variable with an explicit type.
+        DAST.Expression.create_IIFE(nullName, type, DAST.Expression.create_Literal(DAST.Literal.create_Null(type)),
+          DAST.Expression.create_Ident(nullName)),
+        new BinaryOpFormat_NoFormat());
     }
 
     private void EmitTypeTestDAST(Type fromType, Type toType, BuilderSyntaxTree<ExprContainer> builder, DAST.Expression exprDAST) {

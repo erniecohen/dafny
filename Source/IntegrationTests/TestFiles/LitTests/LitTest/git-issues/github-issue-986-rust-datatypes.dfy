@@ -1,4 +1,8 @@
 // RUN: %testDafnyForEachCompiler "%s" -- --enforce-determinism --type-system-refresh=true --general-traits=datatype
+// RUN: %run --no-verify --target:rs --enforce-determinism --type-system-refresh=true --general-traits=datatype "%s" > "%t"
+// RUN: %diff "%s.rust.expect" "%t"
+// RUN: %run --no-verify --target:rs --enforce-determinism --type-system-refresh=true --general-traits=datatype --raw-pointers "%s" > "%t"
+// RUN: %diff "%s.rust.expect" "%t"
 
 // The Rust compiler accepts this part of github-issue-986-traits.dfy.
 

@@ -1,4 +1,6 @@
 // RUN: %testDafnyForEachCompiler "%s" -- --enforce-determinism --type-system-refresh=true --general-newtypes=true --general-traits=legacy
+// RUN: %run --no-verify --target:rs --enforce-determinism --type-system-refresh=true --general-newtypes=true --general-traits=legacy "%s" > "%t"
+// RUN: %diff "%s.rust.expect" "%t"
 
 // The Rust compiler accepts this part of github-issue-986.dfy. Besides type tests from a class or trait, it covers subset types
 // over numbers, where the Rust compiler used to evaluate only the constraint that is declared last.

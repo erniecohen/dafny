@@ -3197,6 +3197,9 @@ impl<T: ?Sized> Object<T> {
 }
 impl<T: ?Sized + 'static + UpcastObject<DynAny>> Object<T> {
     pub fn is_instance_of<U: 'static>(self) -> bool {
+        if self.is_null() {
+            return false;
+        }
         // safety: Dafny won't call this function unless it can guarantee the object is still allocated
         rd!(UpcastObject::<DynAny>::upcast(rd!(self)))
             .downcast_ref::<U>()
