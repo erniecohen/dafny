@@ -425,14 +425,41 @@ namespace Microsoft.Dafny.Compilers {
                     bv.Name);
                 }
               } else {
+                wr = CaptureFreeVariablesOfAppliedLambda(e, out var su, inLetExprBody, wr, ref wStmts);
+                var constraint = su.Substitute(e.RHSs[0]);
+                var bounds = su.SubstituteBoundedPoolList(e.Constraint_Bounds);
+                var body = su.Substitute(e.Body);
+
                 var w = CreateIIFE1(0, e.Body.Type, e.Body.Origin, "_let_dummy_" + GetUniqueAstNumber(e), wr, wStmts);
-                foreach (var bv in e.BoundVars) {
-                  DeclareLocalVar(IdName(bv), bv.Type, bv.Origin, false, ForcePlaceboValue(bv.Type, wr, bv.Origin, true), w);
+                var variables = e.BoundVars.ToList<IVariable>();
+                var assignedVariables = variables.ConvertAll<IVariable>(bv =>
+                  new LocalVariable(bv.Origin, bv.Name, bv.Type, bv.IsGhost) { type = bv.Type });
+                // The search assigns to the variables. If a lambda expression cannot use such variables, treat them like
+                // the variables of an assign-such-that statement, which are copied where a lambda expression needs them.
+                var copyVariables = !assignedVariables.All(AppliedLambdaCanUse);
+                if (copyVariables) {
+                  var substMap = new Dictionary<IVariable, Expression>();
+                  foreach (var (bv, local) in variables.Zip(assignedVariables)) {
+                    substMap[bv] = new IdentifierExpr(bv.Origin, local);
+                  }
+                  var localsSubstituter = new Substituter(null, substMap, new Dictionary<TypeParameter, Type>());
+                  constraint = localsSubstituter.Substitute(constraint);
+                  bounds = localsSubstituter.SubstituteBoundedPoolList(bounds);
+                  body = localsSubstituter.Substitute(body);
+                  variables = assignedVariables;
+                }
+                foreach (var v in variables) {
+                  DeclareLocalVar(IdName(v), v.Type, v.Origin, false, ForcePlaceboValue(v.Type, wr, v.Origin, true), w);
                 }
 
-                TrAssignSuchThat(new List<IVariable>(e.BoundVars).ConvertAll(bv => (IVariable)bv), e.RHSs[0],
-                  e.Constraint_Bounds, w, inLetExprBody);
-                EmitReturnExpr(e.Body, e.Body.Type, true, w);
+                TrAssignSuchThat(variables, constraint, bounds, w, inLetExprBody && !copyVariables);
+                if (copyVariables) {
+                  copyInstrWriters.Push(w.Fork());
+                }
+                EmitReturnExpr(body, e.Body.Type, !copyVariables, w);
+                if (copyVariables) {
+                  copyInstrWriters.Pop();
+                }
               }
             }
 
