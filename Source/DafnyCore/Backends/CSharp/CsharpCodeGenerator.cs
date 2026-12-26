@@ -2065,6 +2065,9 @@ namespace Microsoft.Dafny.Compilers {
         return $"{DafnyMultiSetClass}<{TypeName(multisetType.Arg, wr, tok)}>.{TypeDescriptorMethodName}()";
       } else if (type is MapType mapType) {
         return $"{DafnyMapClass}<{TypeName(mapType.Domain, wr, tok)}, {TypeName(mapType.Range, wr, tok)}>.{TypeDescriptorMethodName}()";
+      } else if (type is UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl } }) {
+        // the default is an empty array
+        return $"new Dafny.TypeDescriptor<{TypeName(type, wr, tok)}>({TypeInitializationValue(type, wr, tok, false, true)})";
       } else if (type.IsRefType) {
         return $"Dafny.Helpers.NULL<{TypeName(type, wr, tok)}>()";
       } else if (type.IsArrayType) {
@@ -2079,6 +2082,12 @@ namespace Microsoft.Dafny.Compilers {
           return TypeDescriptor(instantiatedTypeParameter, wr, tok);
         }
         return FormatTypeDescriptorVariable(type.AsTypeParameter.GetCompileName(Options));
+      } else if (type is UserDefinedType { ResolvedClass: SubsetTypeDecl } arrow && ArrowType.IsTotalArrowTypeName(arrow.Name)) {
+        // the default is a function that returns the default of the result type
+        var resultType = arrow.TypeArgs.Last();
+        var parameters = Util.Comma(arrow.TypeArgs.Count - 1, i => $"_x{i}");
+        return $"Dafny.Helpers.FUNCTION<{TypeName(resultType, wr, tok)}, {TypeName(type, wr, tok)}>(" +
+               $"{TypeDescriptor(resultType, wr, tok)}, _result => ({parameters}) => _result)";
       } else if (type.IsBuiltinArrowType) {
         return $"Dafny.Helpers.NULL<{TypeName(type, wr, tok)}>()";
       } else if (type is UserDefinedType udt) {
@@ -2594,7 +2603,7 @@ namespace Microsoft.Dafny.Compilers {
       if (truncate) {
         wr = EmitBitvectorTruncation(bv, nativeType, true, wr);
       }
-      tr(e0, wr, inLetExprBody, wStmts);
+      tr(e0, wr.ForkInParens(), inLetExprBody, wStmts);
       wr.Write(" {0} ", op);
       if (!firstOp) {
         wr = wr.ForkInParens().Write("{0} - ", bv.Width);
@@ -3502,7 +3511,10 @@ namespace Microsoft.Dafny.Compilers {
             } else if (u != null && u.Op == UnaryOpExpr.Opcode.Cardinality) {
               // Optimize .Count to avoid intermediate BigInteger
               TrParenExpr(u.E, wr, inLetExprBody, wStmts);
-              if (toNative.UpperBound <= new BigInteger(0x80000000U)) {
+              if (u.E.Type.NormalizeToAncestorType().AsMultiSetType != null) {
+                // The size of a multiset is a BigInteger, and can be larger than any "long"
+                wr.Write(".ElementCount");
+              } else if (toNative.UpperBound <= new BigInteger(0x80000000U)) {
                 wr.Write(".Count");
               } else {
                 wr.Write(".LongCount");

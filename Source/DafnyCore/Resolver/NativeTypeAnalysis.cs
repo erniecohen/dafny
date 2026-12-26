@@ -76,6 +76,26 @@ class NativeTypeAnalysis {
   }
 
   /// <summary>
+  /// A newtype without a native type of its own (because of {:nativeType false}) is compiled to the same target type as
+  /// its base type. If that is a native type, record it, so that the literals and operators of the newtype use it, too.
+  /// To be called when all newtypes of the module have been given to FigureOutNativeType.
+  /// </summary>
+  public static void InheritNativeTypeOfBase(NewtypeDecl newtypeDecl) {
+    if (newtypeDecl.NativeType != null) {
+      return;
+    }
+    var visited = new HashSet<NewtypeDecl> { newtypeDecl };
+    var baseType = newtypeDecl.BaseType;
+    while (baseType?.AsNewtype is { NativeType: null } baseDecl) {
+      if (!visited.Add(baseDecl)) {
+        return; // a cycle, which has been reported as an error
+      }
+      baseType = baseDecl.BaseType;
+    }
+    newtypeDecl.NativeType = baseType?.AsNativeType();
+  }
+
+  /// <summary>
   /// Return the native types that are big enough to hold values of for "newtypeDecl". If "nativeTypeChoices" is given, then the
   /// search is restricted to those native types.
   ///

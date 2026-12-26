@@ -1,0 +1,1 @@
+In Go, a slice of an array of bytes or characters no longer halts the program if it does not begin at 0.

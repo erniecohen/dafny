@@ -2489,7 +2489,10 @@ namespace Microsoft.Dafny.Compilers {
         } else {
           var attributes = member.Attributes ??
                            (dtor.CorrespondingFormals.Count == 1 ? dtor.CorrespondingFormals[0].Attributes : null);
-          var compileName = GetExtractOverrideName(attributes, member.GetCompileName(Options));
+          // Use the name of the formal, like the declaration does. The name of the member has a prefix if it is also the name of
+          // the datatype.
+          var formalName = dtor.CorrespondingFormals[0].CompileName;
+          var compileName = GetExtractOverrideName(attributes, formalName);
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_Select(
             objExpr,
             Sequence<Rune>.UnicodeFromString(compileName),
@@ -2497,7 +2500,7 @@ namespace Microsoft.Dafny.Compilers {
             GetSelectContext(member.EnclosingClass), GenType(expectedType)
           ), (DAST.AssignLhs)DAST.AssignLhs.create_Select(
             objExpr,
-            Sequence<Rune>.UnicodeFromString(member.GetCompileName(Options)),
+            Sequence<Rune>.UnicodeFromString(formalName),
             member is ConstantField
           ), this);
         }

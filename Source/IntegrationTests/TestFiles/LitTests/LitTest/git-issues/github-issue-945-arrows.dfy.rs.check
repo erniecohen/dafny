@@ -1,0 +1,1 @@
+// CHECK: .*nondeterministic assignment forbidden by the --enforce-determinism option.*

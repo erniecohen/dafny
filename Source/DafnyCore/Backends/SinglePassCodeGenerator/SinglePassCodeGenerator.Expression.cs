@@ -1069,6 +1069,9 @@ namespace Microsoft.Dafny.Compilers {
         var e1 = reverseArguments ? binary.E0 : binary.E1;
 
         var left = Expr(e0, inLetExprBody, wStmts);
+        if (truncateResult) {
+          left = PreventConstantFolding(e0, e1, left);
+        }
         ConcreteSyntaxTree right;
         if (convertE1_to_int) {
           right = ExprAsNativeInt(e1, inLetExprBody, wStmts);
@@ -1081,6 +1084,14 @@ namespace Microsoft.Dafny.Compilers {
 
         EmitBinaryExprUsingConcreteSyntax(wr, binary.Type, preOpString, opString, left, right, callString, staticCallString, postOpString);
       }
+    }
+
+    /// <summary>
+    /// "left" is the target code of the first operand of a bit-vector operation whose result may have to be truncated.
+    /// Override this method if the target language rejects such an operation on constants "e0" and "e1".
+    /// </summary>
+    protected virtual ConcreteSyntaxTree PreventConstantFolding(Expression e0, Expression e1, ConcreteSyntaxTree left) {
+      return left;
     }
 
     protected void EmitBinaryExprUsingConcreteSyntax(ConcreteSyntaxTree wr, Type resultType, string preOpString,
