@@ -1,0 +1,10 @@
+the library builds
+
+Dafny program verifier finished with 3 verified, 0 errors
+a client with other options refuses it
+CLI: Error: cannot load github-issue-956.dfy.tmp.doo under --modular-termination: it was verified with legacy-boxed-newtype-obligations 'true', but this run uses 'false'; use the same value, or rebuild the library with it
+a client with one of the options refuses it
+CLI: Error: cannot load github-issue-956.dfy.tmp.doo under --modular-termination: it was verified with legacy-member-invariant-dependence 'true', but this run uses 'false'; use the same value, or rebuild the library with it
+control: a client with the same options accepts it
+
+Dafny program verifier finished with 1 verified, 0 errors

@@ -1,0 +1,2 @@
+# Command-line arguments for Z3 that do not select its int-blasting bit-vector solver are still accepted (https://github.com/erniecohen/dafny/issues/970).
+git-issues/github-issue-970-positive.dfy
