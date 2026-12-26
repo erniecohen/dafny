@@ -1958,9 +1958,19 @@ namespace Microsoft.Dafny.Compilers {
       var range = $"range({Expr(expr.N, inLetExprBody, wStmts)})";
       wr.Write(DafnySeqMakerFunction);
       if (expr.Initializer is LambdaExpr lam) {
-        valueExpression = Expr(lam.Body, inLetExprBody, wStmts);
+        var wBodyStmts = new ConcreteSyntaxTree();
+        valueExpression = Expr(lam.Body, inLetExprBody, wBodyStmts);
         var binder = IdProtect(lam.BoundVars[0].GetOrCreateCompileName(currentIdGenerator));
-        wr.Write($"([{valueExpression} for {binder} in {range}])");
+        if (!wBodyStmts.Nodes.Any()) {
+          wr.Write($"([{valueExpression} for {binder} in {range}])");
+        } else {
+          // The translation of the body needs statements, which can use the bound variable. So they have to be in its scope.
+          var functionName = ProtectedFreshId("_seqInit");
+          var wBody = wStmts.NewBlockPy($"def {functionName}({binder}):", close: BlockStyle.Newline);
+          wBody.Append(wBodyStmts);
+          EmitReturnExpr(wBody).Append(valueExpression);
+          wr.Write($"(tuple(map({functionName}, {range})))");
+        }
       } else {
         valueExpression = Expr(expr.Initializer, inLetExprBody, wStmts);
         wr.Write($"(tuple(map({valueExpression}, {range})))");
