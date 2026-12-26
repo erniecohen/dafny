@@ -22,12 +22,20 @@ public sealed record SolverOptions(TimeSpan CommandDeadline, long? ResourceLimit
 /// assertion of exactly <see cref="SubmittedAssertion"/> were acknowledged, the check-sat that followed was
 /// answered by the exact atom <c>unsat</c>, and the transcript was still aligned after the answer and the pop.
 /// </summary>
-public sealed record GoalResult(string GoalId, Outcome Outcome, string SubmittedAssertion, string? Reason);
+public sealed record GoalResult(string GoalId, Outcome Outcome, string? SubmittedAssertion, string? Reason) {
+  public bool Interrupted => Outcome is Outcome.Timeout or Outcome.ResourceLimit ||
+    Outcome == Outcome.Unknown && Reason?.Contains("canceled", StringComparison.OrdinalIgnoreCase) == true;
+}
 
 /// <summary>A session failure. <see cref="ResourceLimit"/> marks one where the solver reported the resource limit the
 /// session configured as exhausted, which also ends the session.</summary>
-public sealed class SolverException(string message, bool resourceLimit = false) : IOException(message) {
+public class SolverException(string message, bool resourceLimit = false) : IOException(message) {
   public bool ResourceLimit => resourceLimit;
+}
+
+/// <summary>Z3 explicitly rejected a command because it was in a canceled state.</summary>
+public sealed class SolverInterruptedException(Outcome outcome) : SolverException("Solver canceled") {
+  public Outcome Outcome { get; } = outcome;
 }
 
 /// <summary>
@@ -181,6 +189,7 @@ public sealed class SolverSession : IAsyncDisposable {
     var negated = $"(assert (not {Parse(goalTerm)}))";
     if (poisoned || closed) { throw Unusable(); }
     GoalResult result;
+    GoalResult? interrupted = null;
     try {
       result = await RunAsync(async token => {
         await SyncAsync(token);
@@ -195,17 +204,21 @@ public sealed class SolverSession : IAsyncDisposable {
           SAtom { Text: "unknown" } => await ReasonUnknownAsync(token),
           _ => throw Error(answer, "Unexpected check-sat response")
         };
+        var goal = new GoalResult(goalId, outcome, negated, reason);
+        if (goal.Interrupted) { interrupted = goal; }
         await SyncAsync(token);
         await CommandAsync("(pop 1)", token);
         await SyncAsync(token);
-        return new GoalResult(goalId, outcome, negated, reason);
+        return goal;
       }, cancellationToken);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       result = new GoalResult(goalId, Outcome.Cancelled, negated, "Cancelled");
     } catch (OperationCanceledException) {
-      result = new GoalResult(goalId, Outcome.Timeout, negated, "Solver exchange exceeded its deadline");
+      result = interrupted ?? new GoalResult(goalId, Outcome.Timeout, negated, "Solver exchange exceeded its deadline");
+    } catch (SolverInterruptedException error) {
+      result = interrupted ?? new GoalResult(goalId, error.Outcome, negated, "canceled");
     } catch (SolverException exhaustion) when (exhaustion.ResourceLimit) {
-      result = new GoalResult(goalId, Outcome.ResourceLimit, negated, exhaustion.Message);
+      result = interrupted ?? new GoalResult(goalId, Outcome.ResourceLimit, negated, exhaustion.Message);
     } catch (Exception) {
       result = new GoalResult(goalId, Outcome.ToolError, negated, "Solver session failed");
     }
@@ -354,11 +367,14 @@ public sealed class SolverSession : IAsyncDisposable {
       text.Contains("memout") || text.Contains("memory") || text.Contains("resource") || text.Contains("rlimit")
         ? Outcome.ResourceLimit :
       // Z3 reports an exhausted :rlimit as "canceled"; attribute it only to a limit this session configured.
-      text.Contains("canceled") && options.ResourceLimit != null ? Outcome.ResourceLimit :
-      text.Contains("canceled") && options.TimeoutMilliseconds != null ? Outcome.Timeout :
+      text.Contains("canceled") ? CanceledOutcome :
       Outcome.Unknown;
     return (outcome, reason.Length > 256 ? reason[..256] : reason);
   }
+
+  private Outcome CanceledOutcome =>
+    options.ResourceLimit != null ? Outcome.ResourceLimit :
+    options.TimeoutMilliseconds != null ? Outcome.Timeout : Outcome.Unknown;
 
   // Z3 answers a command that exhausts the :rlimit, a check-sat aside, with exactly
   // (error "<position>: max. resource limit exceeded"). A push can do so: it internalizes the pending assertions.
@@ -371,7 +387,17 @@ public sealed class SolverSession : IAsyncDisposable {
       exhausted = true;
       return new SolverException("Solver exhausted its resource limit", resourceLimit: true);
     }
-    return new(response is SList { Items: [SAtom { Text: "error" }, ..] } ? "Solver reported an error" : message);
+    if (response is SList { Items: [SAtom { Text: "error" }, SString { Text: var diagnostic }] }) {
+      // Z3 prefixes command errors with a source location (for example, "line 1330 column 7: ").
+      var separator = diagnostic.IndexOf(": ", StringComparison.Ordinal);
+      var detail = separator >= 0 && diagnostic.StartsWith("line ", StringComparison.Ordinal)
+        ? diagnostic[(separator + 2)..] : diagnostic;
+      if (detail is "canceled" or "push canceled" or "pop canceled") {
+        return new SolverInterruptedException(CanceledOutcome);
+      }
+    }
+    return new SolverException(response is SList { Items: [SAtom { Text: "error" }, ..] }
+      ? "Solver reported an error" : message);
   }
 
   // A session that ended at its resource limit still fails every later call, and says why.
