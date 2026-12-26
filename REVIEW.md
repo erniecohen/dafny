@@ -2070,10 +2070,11 @@ whose type rules out reads, such as `nat -> int`, needs no such check, as at an
 application; the check for a sequence with such a function, which could not fail, is
 dropped. This is a port of upstream pull request 6446, by Fabio Madge.
 
-It differs in one rule: upstream checks `for` loop bounds in proofs of functions, constants
-and subset types whatever the options are, and drops the redundant sequence check likewise.
-Here both need `--reads-clauses-on-methods`, so that a program without the option is
-translated as before. The well-formedness of an opaque block's `modifies` clause is checked
+The bounds of a `for` loop in a proof inside a function, constant or type are checked whatever
+the options are, as upstream does and as the other expressions in such a proof always were
+(issue 867). `github-issue-867.dfy` tests this. One rule differs: upstream also drops the
+redundant sequence check whatever the options are. Here that needs `--reads-clauses-on-methods`, so that a program without the
+option is translated as before. The well-formedness of an opaque block's `modifies` clause is checked
 whatever the options are, as upstream does (see issue 849 below).
 The hidden `--legacy-method-reads-checks` option restores the old checks.
 `git-issue-6410.dfy` and `git-issue-6410a.dfy` are the upstream tests; `git-issue-840.dfy`
