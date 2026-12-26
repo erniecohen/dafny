@@ -5486,11 +5486,21 @@ method Interest(a: Account) returns (x: int) {
   verifier checks the invariants of `P`.
 - A raw value reaches `P`, or a trait without invariants, or `object`, as a
   finished value of its own type: a `raw C` used where a `P` is expected checks
-  all the invariants of `C`, the inherited ones included. Through `raw P`, only
-  those of `P` are checked, so a `P` may hold a value that is a `raw C` and not
-  a `C`.
-- So, for a general trait `G` and a datatype `D` that extends it, `g is D` is
-  ghost, and `g is raw D` compiles. A class's objects satisfy its invariants,
+  all the invariants of `C`, the inherited ones included.
+- A value of a general trait `P` with invariants satisfies those of its own type
+  as well, since a member called through `P` may be an override that relies on
+  them. So a `raw P` used where a `P` is expected must satisfy the invariants of
+  `P` and also be known to be a value of a finished type that extends `P`. It is
+  known to be one if it is known to be in `P` or in such a type: from
+  `requires p is P`, from `p is D`, or because it was converted from a `raw D`
+  that satisfies the invariants of `D`. Otherwise, the error is "value might not
+  satisfy the invariants of its own type, which extends 'P'". This
+  can't be tested at run time, so `p is P` is ghost where `p` is a `raw P`.
+  A reference trait needs no such proof, since an object satisfies the
+  invariants of its class once it is constructed.
+- For a general trait `G` and a datatype `D` that extends it, `g is D` is
+  ghost, and `g is raw D` compiles. If `D` has no type parameters, a `G` that is
+  a `raw D` is a `D`. A class's objects satisfy its invariants,
   the inherited ones included, once they are constructed, so for a value that
   is not raw, a test against a class `C` or a reference trait `P` tests the
   dynamic type alone, and compiles. A test of a raw reference against `C` or

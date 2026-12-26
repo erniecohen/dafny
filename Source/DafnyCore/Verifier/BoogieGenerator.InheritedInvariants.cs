@@ -40,11 +40,13 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// The origin of a check, at "origin", of membership in "targetType" that is not split into the conjuncts of the
     /// types with invariants it involves, such as the conversion of a sequence of raw values to a sequence of finished
-    /// ones.  At an inherited site, it is checked if one of those types has a conjunct the base did not check.
+    /// ones.  At an inherited site, it is checked if one of those types has a conjunct the base did not check, or is a
+    /// general trait, whose values satisfy the invariants of their own types (issue 980), if an invariant was added.
     /// </summary>
     private IOrigin InheritedMembershipOrigin(IOrigin origin, Type targetType) {
       if (!origin.IsInherited(currentModule) || MustReverifyInheritedCode ||
           !InvariantOwners(targetType, []).Any(owner =>
+            RequiresFinishedValue(owner.InvariantTypeDecl) && AddsInvariantConjuncts(currentModule, options) ||
             ConstraintInvariants(owner).Any(invariant => !CheckedByRefinementBase(owner, invariant, currentModule, options)))) {
         return origin;
       }

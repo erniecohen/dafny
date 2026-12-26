@@ -1309,6 +1309,13 @@ public partial class BoogieGenerator {
         }
         condition = dd.Constraint ?? Expression.CreateBoolLiteral(dd.Origin, true);
       }
+      if (dd is InvariantTypeDecl invariantTypeDecl) {
+        var box = subjectIsBox ? subject : BoxIfNecessary(dd.Origin, o, baseType);
+        AddFinishedValueAxioms(invariantTypeDecl, vars, o, box, isPredicate);
+        if (RequiresFinishedValue(dd)) {
+          parentConstraint = BplAnd(parentConstraint, OfFinishedType(dd.Origin, box, typeTerm));
+        }
+      }
 
       var constraintCanCall = etran.CanCallAssumption(condition);
       if (ArrowType.IsPartialArrowTypeName(dd.Name)) {

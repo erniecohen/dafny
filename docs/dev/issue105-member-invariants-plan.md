@@ -2473,8 +2473,17 @@ section 7.2).**
   `object`, nor of a parent trait without invariants: it reaches them only as
   a finished value of its own type, so that conversion checks all the
   invariants of `C`, the inherited ones included.  Through `raw P`, only those
-  of `P` are checked, so a `P` may hold a value that is a `raw C` and not a
-  `C` (`AShapeThatIsNotASquare` in `git-issue-105-general-traits.dfy`).  The
+  of `P` were checked at this step, so a `P` could hold a value that is a
+  `raw C` and not a `C`.  That was unsound for a general trait, since a call
+  through `P` is dispatched to the members of `C`, which are verified for
+  finished receivers (https://github.com/erniecohen/dafny/issues/980).  A
+  conversion to a general trait `P` now also needs a proof that the value
+  satisfies the invariants of its own type.  An uninterpreted
+  `$OfFinishedType(v, P)` states it: it is part of `P`'s `$Is` axiom, it holds
+  for the finished values of each type that extends `P`, and for a raw value
+  of a datatype it implies the datatype's invariants.  A reference trait needs
+  no such condition, since every object satisfies the invariants of its class.
+  The
   Boogie parent axiom relates raw to raw (`raw C?` to `raw P?`, or `raw G`);
   relating the raw child to the finished parent would have been unsound.  The
   variance check of an extends clause uses the raw parent type.
