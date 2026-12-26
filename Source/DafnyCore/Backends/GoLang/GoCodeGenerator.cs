@@ -643,7 +643,7 @@ namespace Microsoft.Dafny.Compilers {
       if (includeString) {
         if (isNewtypeWithTraits) {
           var wString = w.NewNamedBlock("func (_this *{0}) String() string", name);
-          wString.WriteLine("return _dafny.String(_this._value)");
+          wString.WriteLine($"return _dafny.String(_this.{BoxedNewtypeValue})");
         } else {
           var wString = w.NewNamedBlock("func (*{0}) String() string", name);
           // Be consistent with other back ends, which don't fold _module into the main module
@@ -1364,7 +1364,7 @@ namespace Microsoft.Dafny.Compilers {
       GenerateIsMethod(nt, wr);
 
       if (nt.Traits.Count != 0) {
-        cw.InstanceFieldWriter.WriteLine($"_value {TypeName(udt, cw.InstanceFieldWriter, nt.Origin)}");
+        cw.InstanceFieldWriter.WriteLine($"{BoxedNewtypeValue} {TypeName(udt, cw.InstanceFieldWriter, nt.Origin)}");
       }
 
       return cw;
@@ -4137,10 +4137,15 @@ namespace Microsoft.Dafny.Compilers {
       return Type.SameHead(type1, type2) || (type1.IsArrayType && type1.IsArrayType);
     }
 
+    /// <summary>
+    /// The field that holds the value of a boxed newtype. Its name starts with a capital letter, because other modules use it.
+    /// </summary>
+    private const string BoxedNewtypeValue = "Value_";
+
     protected override ConcreteSyntaxTree FromFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
         var w = wr.ForkInParens();
-        wr.Write("._value");
+        wr.Write($".{BoxedNewtypeValue}");
         return w;
       } else {
         return wr;

@@ -2066,7 +2066,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override string ConvertUntypedSequence(SeqType to, string value, string converter, ConcreteSyntaxTree wr, IOrigin tok) {
-      return $"{DafnySeqMakerFunction}(map({converter}, {value}.Elements))";
+      return $"{DafnySeqMakerFunction}(map({converter}, ({value}).Elements))";
     }
 
     protected override void EmitUnaryExpr(ResolvedUnaryOp op, Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {

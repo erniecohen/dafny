@@ -757,7 +757,14 @@ namespace Microsoft.Dafny.Compilers {
         wr.Write(negated ? " != " : " == ");
         wr.Write(sign.ToString());
       } else {
-        CompileBinOp(binary.ResolvedOp, binary.E0.Type, binary.E1.Type, binary.Origin, GetRuntimeType(binary.Type),
+        var (operand0, operand1) = (binary.E0, binary.E1);
+        if (binary.ResolvedOp is BinaryExpr.ResolvedOpcode.Concat or BinaryExpr.ResolvedOpcode.MapMerge) {
+          // The elements of the operands become elements of the result
+          operand0 = WithIntegerRepresentation(operand0, binary.Type);
+          operand1 = WithIntegerRepresentation(operand1, binary.Type);
+        }
+
+        CompileBinOp(binary.ResolvedOp, operand0.Type, operand1.Type, binary.Origin, GetRuntimeType(binary.Type),
           out var opString,
           out var preOpString,
           out var postOpString,
@@ -773,8 +780,8 @@ namespace Microsoft.Dafny.Compilers {
           wr = EmitBitvectorTruncation(bitvectorType, binary.Type.AsNativeType(), true, wr);
         }
 
-        var e0 = reverseArguments ? binary.E1 : binary.E0;
-        var e1 = reverseArguments ? binary.E0 : binary.E1;
+        var e0 = reverseArguments ? operand1 : operand0;
+        var e1 = reverseArguments ? operand0 : operand1;
 
         var left = Expr(e0, inLetExprBody, wStmts);
         ConcreteSyntaxTree right;
