@@ -870,6 +870,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyIteratorNewSet,
     CommonOptionBag.LegacyTotalFunctionValues,
     CommonOptionBag.LegacyOpaqueDecreasesTo,
+    CommonOptionBag.LegacyRefinementState,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyUnverifiedRefiningIterators,
     CommonOptionBag.UncheckedInvariantExtension,

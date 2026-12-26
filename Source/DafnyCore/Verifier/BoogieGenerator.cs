@@ -2241,10 +2241,13 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Whether asserts at origins inherited from the refinement base are checked in the current code context, rather
     /// than assumed on the grounds that the base module already checked them.  Issue 105: a member that became raw
-    /// in the refining module is verified again in full (BecameRaw).
+    /// in the refining module is verified again in full (BecameRaw).  Issue 902: so is a body to which the refining
+    /// module adds a statement that may change the state of the inherited code (RefinementChangesState).
     /// </summary>
     bool MustReverifyInheritedCode => reverifyInheritedOverrideCheck || codeContext is { MustReverify: true } ||
-                                      codeContext is MemberDecl member && BecameRaw(member);
+                                      codeContext is MemberDecl member && BecameRaw(member) ||
+                                      RefinementChangesState(codeContext);
+
     ModuleDefinition forModule = null;  // the root module
     ICallable codeContext = null;  // the method/iterator whose implementation is currently being translated or the function whose specification is being checked for well-formedness
     Bpl.LocalVariable yieldCountVariable = null;  // non-null when an iterator body is being translated
