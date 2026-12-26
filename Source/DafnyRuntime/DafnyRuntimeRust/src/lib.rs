@@ -3321,9 +3321,10 @@ impl<T: ?Sized> Object<T> {
 macro_rules! cast_object {
     ($raw:expr, $id:ty) => {
         unsafe {
-            let res: $crate::Object<$id> = $crate::Object(Some($crate::Rc::from_raw(
-                $crate::Rc::into_raw($raw.0.unwrap()) as _,
-            )));
+            let res: $crate::Object<$id> = $crate::Object(match $raw.0 {
+                Some(rc) => Some($crate::Rc::from_raw($crate::Rc::into_raw(rc) as _)),
+                None => None,
+            });
             res
         }
     };

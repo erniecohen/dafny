@@ -4291,6 +4291,11 @@ namespace Microsoft.Dafny.Compilers {
           var w = wr.Fork();
           wr.Write(")");
           return w;
+        } else if (from != null && from.IsRefType && !from.IsNonNullRefType && to.IsRefType && !to.IsNonNullRefType) {
+          // The value may be null. In an interface type, null can be a nil interface, for which a Go type assertion panics.
+          wr.Write($"func (_n {TypeName(from, wr, tok)}) {TypeName(to, wr, tok)} {{ ");
+          wr.Write($"if {HelperModulePrefix}IsDafnyNull(_n) {{ return nil }}; return _n.({TypeName(to, wr, tok)}) }}");
+          return wr.ForkInParens();
         } else {
           var w = wr.Fork();
           wr.Write(".({0})", TypeName(to, wr, tok));

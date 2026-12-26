@@ -80,7 +80,7 @@ namespace Microsoft.Dafny.Compilers {
     private protected string ProtectedFreshNumericId(string prefix) => IdProtect(currentIdGenerator.FreshNumericId(prefix));
 
     Dictionary<Expression, int> uniqueAstNumbers = new Dictionary<Expression, int>();
-    int GetUniqueAstNumber(Expression expr) {
+    protected int GetUniqueAstNumber(Expression expr) {
       Contract.Requires(expr != null);
       if (!uniqueAstNumbers.TryGetValue(expr, out var n)) {
         n = uniqueAstNumbers.Count;
@@ -5086,9 +5086,30 @@ namespace Microsoft.Dafny.Compilers {
       return result;
     }
 
+    /// <summary>
+    /// If "type" is a subset type declared in the program, return the type obtained by removing the constraints of that subset type
+    /// and of any such subset type it is based on. For example, for "type S = c: C | P(c)" and "type R = s: S | Q(s)", where "C" is a
+    /// class, the result for "R" is "C". Note that "C" itself, which is a subset type of "C?", is kept.
+    /// If "type" is not such a subset type, return "null".
+    /// </summary>
+    [CanBeNull]
+    private static Type WithoutDeclaredConstraints(Type type) {
+      Type result = null;
+      while (type.NormalizeExpandKeepConstraints() is UserDefinedType {
+        ResolvedClass: SubsetTypeDecl and not (NonNullTypeDecl or InvariantTypeDecl) and var decl
+      } udt) {
+        type = ((SubsetTypeDecl)decl).RhsWithArgument(udt.TypeArgs);
+        result = type;
+      }
+      return result;
+    }
+
     private void CompileTypeTest(TypeTestExpr expr, bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts) {
       var fromType = expr.E.Type;
-      if (fromType.IsSubtypeOf(expr.ToType, false, false)) {
+      // For a subset type of "object", "IsSubtypeOf" does not take the constraint into account.
+      var isConstrainedObject = WithoutDeclaredConstraints(expr.ToType) is { IsObject: true } &&
+                                expr.ToType.NormalizeExpandKeepConstraints().AsRedirectingType is { ConstraintIsCompilable: true };
+      if (!isConstrainedObject && fromType.IsSubtypeOf(expr.ToType, false, false)) {
         // This is a special case; no checks need to be done
         EmitExpr(Expression.CreateBoolLiteral(expr.Origin, true), inLetExprBody, wr, wStmts);
         return;
@@ -5124,8 +5145,27 @@ namespace Microsoft.Dafny.Compilers {
       //      Notes:
       //        - The constraint of a non-null reference type can be omitted in some cases, see note (c) above.
       if (fromType.IsTraitType || fromType.IsRefType) {
-        EmitTypeTestExpr(expr.E, fromType, expr.ToType, expr.Origin, inLetExprBody, wr, ref wStmts);
-        return;
+        var unconstrainedToType = WithoutDeclaredConstraints(toType);
+        if (unconstrainedToType == null) {
+          // Step (0) is all there is to do.
+          EmitTypeTestExpr(expr.E, fromType, expr.ToType, expr.Origin, inLetExprBody, wr, ref wStmts);
+          return;
+        }
+        if (!fromType.IsSubtypeOf(unconstrainedToType, false, false)) {
+          // Do step (0) and step (1) separately, as in:
+          //     var x := from; x is B && (x as B) is ToType
+          // where "B" is "unconstrainedToType". The constraints are evaluated only if step (0) succeeds.
+          var boundVar = new BoundVar(from.Origin, $"_is_{GetUniqueAstNumber(from)}", fromType);
+          wr = CreateIIFE_ExprBody(IdName(boundVar), fromType, expr.Origin, from, inLetExprBody, Type.Bool, expr.Origin, wr, ref wStmts);
+          var x = new IdentifierExpr(boundVar.Origin, boundVar);
+          var xAsB = new ConversionExpr(from.Origin, x, unconstrainedToType) { Type = unconstrainedToType };
+          var typeTests = Expression.CreateAnd(
+            new TypeTestExpr(expr.Origin, x, unconstrainedToType) { Type = Type.Bool },
+            new TypeTestExpr(expr.Origin, xAsB, toType) { Type = Type.Bool });
+          EmitExpr(typeTests, inLetExprBody, wr, wStmts);
+          return;
+        }
+        // Every value of "fromType" is a value of "unconstrainedToType", so only step (1) remains. It is done at the end of this method.
       }
 
       var needsIntegralCheck = fromType.IsNumericBased(Type.NumericPersuasion.Real) && !toType.IsNumericBased(Type.NumericPersuasion.Real);
@@ -5339,8 +5379,10 @@ namespace Microsoft.Dafny.Compilers {
     /// It is assumed that the caller has declared an enclosing method body that includes a parameter "sourceFormal" and having the type
     /// "declWithConstraints" (with its type parameters as type arguments).
     /// It is also assumed that the type has a compilable constraint (otherwise, no "_Is" method should be generated).
+    /// If "typeArguments" is given, the body is for that instance of the type instead, and "sourceFormal" must have that type.
     /// </summary>
-    protected void GenerateIsMethodBody(RedirectingTypeDecl declWithConstraints, Formal sourceFormal, ConcreteSyntaxTree wr) {
+    protected void GenerateIsMethodBody(RedirectingTypeDecl declWithConstraints, Formal sourceFormal, ConcreteSyntaxTree wr,
+      [CanBeNull] List<Type> typeArguments = null) {
       Contract.Requires(declWithConstraints is SubsetTypeDecl or NewtypeDecl);
       Contract.Requires(declWithConstraints.ConstraintIsCompilable);
 
@@ -5355,6 +5397,7 @@ namespace Microsoft.Dafny.Compilers {
         return;
       }
 
+      var constraint = declWithConstraints.Constraint;
       IVariable baseTypeVarDecl;
       Type baseType;
       if (declWithConstraints.Var != null) {
@@ -5364,11 +5407,24 @@ namespace Microsoft.Dafny.Compilers {
         baseType = ((NewtypeDecl)declWithConstraints).BaseType;
         baseTypeVarDecl = new BoundVar(declWithConstraints.Origin, "_base", baseType);
       }
+      if (typeArguments is { Count: > 0 }) {
+        var typeMap = TypeParameter.SubstitutionMap(declWithConstraints.TypeArgs, typeArguments);
+        baseType = baseType.Subst(typeMap);
+        var instantiatedVar = new BoundVar(baseTypeVarDecl.Origin, baseTypeVarDecl.Name, baseType);
+        if (constraint != null) {
+          var substMap = new Dictionary<IVariable, Expression> {
+            { baseTypeVarDecl, new IdentifierExpr(declWithConstraints.Tok, instantiatedVar) }
+          };
+          constraint = new Substituter(null, substMap, typeMap).Substitute(constraint);
+        }
+        baseTypeVarDecl = instantiatedVar;
+      }
       baseType = baseType.NormalizeExpandKeepConstraints();
       var baseTypeVar = new IdentifierExpr(declWithConstraints.Tok, baseTypeVarDecl);
 
       // var _base = (BaseType)source;
-      var type = UserDefinedType.FromTopLevelDecl(declWithConstraints.Tok, (TopLevelDecl)declWithConstraints);
+      var type = UserDefinedType.FromTopLevelDecl(declWithConstraints.Tok, (TopLevelDecl)declWithConstraints,
+        typeArguments ?? declWithConstraints.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp)));
       var wStmts = wr.Fork();
       DeclareLocalVar(IdName(baseTypeVarDecl), baseType, declWithConstraints.Tok, true, null, wr);
       var wRhs = EmitAssignmentRhs(wr);
@@ -5392,7 +5448,7 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         var wStmtsReturn = wr.Fork();
         var wrReturn = EmitReturnExpr(wr);
-        EmitExpr(declWithConstraints.Constraint, false, wrReturn, wStmtsReturn);
+        EmitExpr(constraint, false, wrReturn, wStmtsReturn);
       }
     }
 

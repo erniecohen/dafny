@@ -1,0 +1,3 @@
+
+Dafny program verifier did not attempt verification
+github-issue-986-cpp.dfy(11,5): Error: Feature not supported for this compilation target: Type test expressions on subset types

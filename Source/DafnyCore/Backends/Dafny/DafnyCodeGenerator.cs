@@ -1897,7 +1897,20 @@ namespace Microsoft.Dafny.Compilers {
       switch (declWithConstraints) {
         case NonNullTypeDecl:
           // Non-null types don't have a special target class, so we just do the non-null constraint check here.
-          return EmitNullTest(false, wr);
+          if (!GetExprBuilder(wr, out var nullTestBuilder)) {
+            throw new InvalidOperationException();
+          }
+          var refType = GenType(UserDefinedType.FromTopLevelDecl(declWithConstraints.Tok, (TopLevelDecl)declWithConstraints, typeArguments));
+          var boolType = DAST.Type.create_Primitive(Primitive.create_Bool());
+          return new BuilderSyntaxTree<ExprContainer>(nullTestBuilder.Builder.Wrapper((DAST.Expression reference) =>
+            (DAST.Expression)DAST.Expression.create_UnOp(
+              DAST.UnaryOp.create_Not(),
+              DAST.Expression.create_BinOp(
+                TypedBinOp.create_TypedBinOp(DAST.BinOp.create_Eq(true), refType, refType, boolType),
+                reference,
+                DAST.Expression.create_Literal(DAST.Literal.create_Null(refType)),
+                new BinaryOpFormat_NoFormat()),
+              new UnaryOpFormat_CombineFormat())), this);
         case NewtypeDecl { TargetTypeCoversAllBitPatterns: true }: {
             EmitLiteralExpr(wr, Expression.CreateBoolLiteral(declWithConstraints.Tok, true));
             return new BuilderSyntaxTree<ExprContainer>(new ExprBuffer(null), this);
@@ -2935,19 +2948,13 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (declWithConstraints is SubsetTypeDecl subsetTypeDecl) {
-        // Since this type becomes a type synonym at run-time, we simply inline the condition
-        // We put it as a IIFE
-        var constraint = subsetTypeDecl.Constraint;
-
-        var statementBuf = new NoStatementBuffer();
-        ConcreteSyntaxTree sNoStmt = new BuilderSyntaxTree<StatementContainer>(statementBuf, this);
-        CreateIIFE(GetCompileNameNotProtected(subsetTypeDecl.Var), subsetTypeDecl.Var.Type, subsetTypeDecl.Var.Origin,
-        Type.Bool, constraint.Origin, wr, ref sNoStmt, out ConcreteSyntaxTree wrRhs, out ConcreteSyntaxTree wrBody);
-        if (!GetExprBuilder(wrBody, out var wrBodyBuilder)) {
-          throw new InvalidOperationException();
-        }
-        wrBodyBuilder.Builder.AddExpr(ConvertExpression(constraint, sNoStmt));
-        return wrRhs;
+        // This type becomes a type synonym at run time, so there is no _Is method to call. Instead, apply a lambda expression
+        // that has the body of that method. The body checks the constraints of the base type first.
+        var source = new Formal(subsetTypeDecl.Origin, "_source", type, true, false, null);
+        EmitLambdaApply(wr, out var wrLambda, out var wrArgument);
+        var wrBody = CreateLambda([type], subsetTypeDecl.Origin, [IdProtect(source.CompileNameShadowable)], Type.Bool, wrLambda, null);
+        GenerateIsMethodBody(subsetTypeDecl, source, wrBody, type.TypeArgs);
+        return wrArgument;
       }
 
       var parameters = Sequence<_IFormal>.FromArray([
@@ -3500,6 +3507,24 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitTypeTestExpr(Expression expr, Type fromType, Type toType, IOrigin tok,
       bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts) {
+      if (fromType.IsRefType && !fromType.IsNonNullRefType) {
+        // The run-time test must not be applied to null. So, emit one of
+        //     var x := expr; x == null || (x as FromType) is ToType
+        //     var x := expr; x != null && (x as FromType) is ToType
+        // where "FromType" is the non-null version of "fromType".
+        var boundVar = new BoundVar(expr.Origin, $"_is_{GetUniqueAstNumber(expr)}", fromType);
+        wr = CreateIIFE_ExprBody(IdName(boundVar), fromType, tok, expr, inLetExprBody, Type.Bool, tok, wr, ref wStmts);
+        var x = new IdentifierExpr(tok, boundVar);
+        var nonNullFromType = UserDefinedType.CreateNonNullType((UserDefinedType)fromType.NormalizeExpand());
+        var nonNullX = new ConversionExpr(tok, x, nonNullFromType) { Type = nonNullFromType };
+        var typeTest = new TypeTestExpr(tok, nonNullX, toType) { Type = Type.Bool };
+        var isNull = Expression.CreateEq(x, new LiteralExpr(tok) { Type = fromType }, fromType);
+        EmitExpr(toType.IsNonNullRefType
+            ? Expression.CreateAnd(Expression.CreateNot(tok, isNull), typeTest)
+            : Expression.CreateOr(isNull, typeTest),
+          inLetExprBody, wr, wStmts);
+        return;
+      }
       if (GetExprConverter(wr, wStmts, out var builder, out var convert)) {
         var exprDAST = convert(expr);
         EmitTypeTestDAST(fromType, toType, builder, exprDAST);
