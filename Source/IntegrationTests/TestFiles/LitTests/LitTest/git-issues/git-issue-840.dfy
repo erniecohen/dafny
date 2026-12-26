@@ -2,7 +2,7 @@
 // RUN: %exits-with 4 %verify --reads-clauses-on-methods --type-system-refresh=false --general-newtypes=false --general-traits=legacy "%s" >> "%t"
 // RUN: %exits-with 4 %verify --reads-clauses-on-methods --legacy-method-reads-checks "%s" >> "%t"
 // RUN: %verify --reads-clauses-on-methods --allow-warnings "%S/Inputs/git-issue-840-positive.dfy" >> "%t"
-// RUN: %verify --legacy-opaque-block-frames "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
+// RUN: %exits-with 4 %verify --legacy-opaque-block-frames "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
 // RUN: %exits-with 4 %verify --reads-clauses-on-methods "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
 // RUN: %verify --reads-clauses-on-methods --legacy-method-reads-checks --legacy-opaque-block-frames "%S/Inputs/git-issue-840-flag.dfy" >> "%t"
 // RUN: %diff "%s.expect" "%t"
@@ -10,7 +10,7 @@
 // parts of statements were not checked against the reads clause.  Each line marked "error" must be
 // rejected.  The hidden --legacy-method-reads-checks accepts them again; the methods marked "control"
 // fail with it too.  Inputs/git-issue-840-positive.dfy has the same statements under a sufficient
-// reads clause, and Inputs/git-issue-840-flag.dfy has the checks that only the flag turns on.
+// reads clause, and Inputs/git-issue-840-flag.dfy has two checks that are also made without the flag.
 // See also git-issue-6410.dfy and git-issue-6410a.dfy.
 
 class Cell {
