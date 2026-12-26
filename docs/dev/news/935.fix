@@ -1,0 +1,1 @@
+Rust backend: `+`, `-` and `*` on a type synonym, a subset type or a newtype of a bit-vector now wrap around instead of panicking (https://github.com/erniecohen/dafny/issues/935).

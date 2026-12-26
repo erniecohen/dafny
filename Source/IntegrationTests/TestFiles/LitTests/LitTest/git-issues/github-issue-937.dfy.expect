@@ -1,0 +1,30 @@
+
+Dafny program verifier finished with 22 verified, 0 errors
+6 7 6 5
+inner 4
+6 5
+s 5
+4 3
+6 5 s 6
+6 nobreak 5 s 6
+6 5 5
+11 1 5
+none 4
+1 q 4
+6 10 5
+e elif 5
+0 1 d1 d0 20 w 21 w 2 3 5 100
+0 1 42
+024 77
+6 7 ab 1true 58
+57642true5
+11 12
+6muhs0 52349i
+6 71
+6 572
+7
+3[1, 2] 16
+[1, 2, 3] [1, 2, 3]
+[1, 2, 3, 1, 2, 3]
+x [1]x [1, 2]
+tu tu tu tu 6
