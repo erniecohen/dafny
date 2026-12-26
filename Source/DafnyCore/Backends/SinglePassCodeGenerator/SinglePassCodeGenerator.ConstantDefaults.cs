@@ -27,6 +27,11 @@ namespace Microsoft.Dafny.Compilers {
     private bool typeDescriptorsHaveKeys;
 
     /// <summary>
+    /// The replaceable modules, each with the module that replaces it. Both name the same types.
+    /// </summary>
+    private Dictionary<ModuleDefinition, ModuleDefinition> moduleReplacements;
+
+    /// <summary>
     /// Says whether the backend implements "ConstantDefaultOnce", "WithTypeKey" and "TypeKeyOfDescriptor".
     /// </summary>
     protected virtual bool KeepsConstantDefaults => false;
@@ -67,6 +72,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void DetermineTypeDescriptorKeys(Program program) {
+      moduleReplacements = program.Replacements;
       typeDescriptorsHaveKeys = KeepsConstantDefaults && program.Modules()
         .SelectMany(module => module.TopLevelDecls.OfType<TopLevelDeclWithMembers>())
         .SelectMany(declaration => declaration.Members.OfType<ConstantField>())
@@ -74,7 +80,7 @@ namespace Microsoft.Dafny.Compilers {
                       field.EnclosingClass.TypeArgs.Count != 0 && MentionsTypeParameter(field.Type) && DefaultMayAllocate(field.Type));
 
       bool MentionsTypeParameter(Type type) {
-        type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+        type = type.NormalizeExpandKeepConstraints();
         return type.IsTypeParameter || type.TypeArgs.Any(MentionsTypeParameter);
       }
     }
@@ -98,7 +104,7 @@ namespace Microsoft.Dafny.Compilers {
       return ConstantDefaultOnce(enclosingType, type, key, value, wr, field.Origin);
 
       void CollectTypeParameters(Type part) {
-        part = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, part);
+        part = part.NormalizeExpandKeepConstraints();
         if (part.IsTypeParameter && !typeParameters.Contains(part.AsTypeParameter)) {
           typeParameters.Add(part.AsTypeParameter);
         }
@@ -122,10 +128,11 @@ namespace Microsoft.Dafny.Compilers {
 
     /// <summary>
     /// Returns an expression for "prefix" followed by the name of "type". Two types have the same name exactly if they are the
-    /// same type in the target program, except for type parameters without a type descriptor.
+    /// same type in Dafny, except for type parameters without a type descriptor. In particular, a datatype that is erased in the
+    /// target program differs from the type that it wraps, and the ghost components of a tuple type count.
     /// </summary>
     private string TypeKey(string prefix, Type type, ConcreteSyntaxTree wr, IOrigin tok) {
-      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      type = NormalizeForKey(type);
       string key;
       if (type.AsTypeParameter is { } typeParameter && type.IsTypeParameter) {
         if (thisContext != null && thisContext.ParentFormalTypeParametersToActuals.TryGetValue(typeParameter, out var actual)) {
@@ -136,7 +143,9 @@ namespace Microsoft.Dafny.Compilers {
           : TypeKeyWithoutDescriptor(typeParameter);
       } else {
         var name = type switch {
-          UserDefinedType udt => udt.ResolvedClass.FullDafnyName,
+          // a class "C" and its non-null type have the same name
+          UserDefinedType { ResolvedClass: ClassLikeDecl classLike } => FullNameForKey(classLike) + "?",
+          UserDefinedType udt => FullNameForKey(udt.ResolvedClass),
           SetType { Finite: false } => "iset",
           SetType => "set",
           MultiSetType => "multiset",
@@ -148,6 +157,40 @@ namespace Microsoft.Dafny.Compilers {
         key = TypeKeyOfInstance(name, type.TypeArgs, wr, tok);
       }
       return prefix == "" ? key : $"\"{prefix}\" + {key}".Replace("\" + \"", "");
+    }
+
+    /// <summary>
+    /// Expands type synonyms, also when an abstract type of a replaceable module is a synonym in the module that replaces it.
+    /// </summary>
+    private Type NormalizeForKey(Type type) {
+      type = type.NormalizeExpandKeepConstraints();
+      if (type is UserDefinedType { ResolvedClass: AbstractTypeDecl abstractType } udt) {
+        var replacement = Replacement(abstractType.EnclosingModuleDefinition).TopLevelDecls
+          .FirstOrDefault(declaration => declaration.Name == abstractType.Name);
+        if (replacement is TypeSynonymDecl and not SubsetTypeDecl) {
+          return NormalizeForKey(new UserDefinedType(udt.Origin, udt.Name, replacement, udt.TypeArgs));
+        }
+      }
+      return type;
+    }
+
+    private string FullNameForKey(TopLevelDecl declaration) {
+      var module = declaration.EnclosingModuleDefinition;
+      var replacement = Replacement(module);
+      return replacement == module ? declaration.FullDafnyName : $"{replacement.FullDafnyName}.{declaration.Name}";
+    }
+
+    /// <summary>
+    /// Returns the module that replaces "module", which can also be nested in a replaceable module, or "module" if there is none.
+    /// </summary>
+    private ModuleDefinition Replacement(ModuleDefinition module) {
+      if (moduleReplacements.GetValueOrDefault(module) is { } replacement) {
+        return replacement;
+      }
+      if (module.EnclosingModule is not { } enclosing || Replacement(enclosing) is var outer && outer == enclosing) {
+        return module;
+      }
+      return outer.TopLevelDecls.OfType<LiteralModuleDecl>().FirstOrDefault(nested => nested.Name == module.Name)?.ModuleDef ?? module;
     }
 
     /// <summary>

@@ -110,6 +110,11 @@ method Main() {
   Generics();
   Instantiations();
   Distinct();
+  ErasedTypes();
+  ErasedTypesDiffer();
+  ConcreteUnit.Test();
+  Client.Test();
+  ReplaceableClient.Test();
 }
 
 method Modules() {
@@ -197,4 +202,157 @@ method Distinct() {
   Check("different newtypes", !b);
   b := Generic<seq<int>>.Same<seq<bool>>();
   Check("different sequences", !b);
+}
+
+// The target programs erase the wrappers around one value and the ghost components of tuples, but these are types of their own.
+datatype IntWrapper = IntWrapper(x: int)
+datatype IntWrapper2 = IntWrapper2(x: int)
+datatype Wrapper<X> = Wrapper(x: X)
+datatype Phantom<X> = Phantom(x: int)
+type WrapperSynonym<X> = Wrapper<X>
+type GhostBool = (int, ghost bool)
+type GhostInt = (int, ghost int)
+class Item {}
+
+class Cell<T(0)> {
+  static const k: array<T>
+  static const ghostPart: array<(int, ghost T)>
+  static const phantomPart: array<Phantom<T>>
+  static method Same<U(0)>() returns (one: bool, sequence: bool, ghosts: bool, phantoms: bool) {
+    one := (Cell<T>.k as object) == (Cell<U>.k as object);
+    sequence := (Cell<seq<T>>.k as object) == (Cell<seq<U>>.k as object);
+    ghosts := (Cell<T>.ghostPart as object) == (Cell<U>.ghostPart as object);
+    phantoms := (Cell<T>.phantomPart as object) == (Cell<U>.phantomPart as object);
+  }
+  static method Get() returns (a: array<T>, b: array<seq<T>>)
+    ensures a == Cell<T>.k && b == Cell<seq<T>>.k
+  {
+    a, b := Cell<T>.k, Cell<seq<T>>.k;
+  }
+}
+
+method Pass<U(0)>() returns (a: array<U>, b: array<seq<U>>)
+  ensures a == Cell<U>.k && b == Cell<seq<U>>.k
+{
+  a, b := Cell<U>.k, Cell<seq<U>>.k;
+}
+
+method SameThroughGenerics<U(0)>(name: string) {
+  var a, b := Pass<U>();
+  var c, d := Cell<U>.Get();
+  var one, sequence, ghosts, phantoms := Cell<U>.Same<U>();
+  Check(name, a == c == Cell<U>.k && b == d == Cell<seq<U>>.k && one && sequence && ghosts && phantoms);
+}
+
+method DifferentThroughGenerics<T(0), U(0)>(name: string) {
+  var one, sequence, ghosts, phantoms := Cell<T>.Same<U>();
+  Check(name, !one && !sequence && !ghosts && !phantoms);
+}
+
+method ErasedTypes() {
+  SameThroughGenerics<IntWrapper>("same wrapper");
+  SameThroughGenerics<WrapperSynonym<IntWrapper>>("same nested wrapper");
+  SameThroughGenerics<Phantom<bool>>("same phantom");
+  SameThroughGenerics<GhostBool>("same ghost tuple");
+  SameThroughGenerics<nat>("same nat");
+  SameThroughGenerics<map<IntWrapper, seq<Item?>>>("same map of wrappers");
+  var a, b := Pass<IntWrapper>();
+  Check("wrapper", a == Cell<IntWrapper>.k && b == Cell<seq<IntWrapper>>.k);
+  var c, d := Pass<GhostBool>();
+  Check("ghost tuple", c == Cell<(int, ghost bool)>.k && d == Cell<seq<(int, ghost bool)>>.k);
+  var e, f := Pass<Wrapper<int>>();
+  Check("wrapper synonym", e == Cell<WrapperSynonym<int>>.k && f == Cell<seq<WrapperSynonym<int>>>.k);
+}
+
+method ErasedTypesDiffer() {
+  assert (Cell<IntWrapper>.k as object) != (Cell<int>.k as object);
+  assert (Cell<IntWrapper>.k as object) != (Cell<IntWrapper2>.k as object);
+  assert (Cell<seq<IntWrapper>>.k as object) != (Cell<seq<int>>.k as object);
+  assert (Cell<GhostBool>.k as object) != (Cell<GhostInt>.k as object);
+  assert (Cell<int>.ghostPart as object) != (Cell<bool>.ghostPart as object);
+  Check("wrapper and its content", (Cell<IntWrapper>.k as object) != (Cell<int>.k as object));
+  Check("two wrappers", (Cell<IntWrapper>.k as object) != (Cell<IntWrapper2>.k as object));
+  Check("sequences of wrappers", (Cell<seq<IntWrapper>>.k as object) != (Cell<seq<int>>.k as object));
+  Check("ghost components", (Cell<GhostBool>.k as object) != (Cell<GhostInt>.k as object));
+  Check("ghost part", (Cell<int>.ghostPart as object) != (Cell<bool>.ghostPart as object));
+  DifferentThroughGenerics<IntWrapper, int>("different wrapper");
+  DifferentThroughGenerics<IntWrapper, IntWrapper2>("different wrappers");
+  DifferentThroughGenerics<Wrapper<int>, Wrapper<nat>>("different contents");
+  DifferentThroughGenerics<Phantom<int>, Phantom<bool>>("different phantoms");
+  DifferentThroughGenerics<GhostBool, GhostInt>("different ghost components");
+  DifferentThroughGenerics<GhostBool, int>("different ghost tuple");
+  DifferentThroughGenerics<nat, int>("different subset type");
+  DifferentThroughGenerics<seq<Item>, seq<Item?>>("different nullness");
+  // a local variable whose type has the type argument
+  var x := Cell<int>.k;
+  var y := Cell<seq<int>>.k;
+  Check("local variables", x.Length == 0 && y.Length == 0 && x == Cell<int>.k && y == Cell<seq<int>>.k);
+}
+
+module Library {
+  class Lib<T(0)> {
+    static const k: array<T>
+  }
+}
+
+abstract module AbstractUnit {
+  import opened Library
+  type T(0)
+  method Get() returns (a: array<T>, b: array<seq<T>>)
+    ensures a == Lib<T>.k && b == Lib<seq<T>>.k
+  {
+    a, b := Lib<T>.k, Lib<seq<T>>.k;
+  }
+}
+
+module ConcreteUnit refines AbstractUnit {
+  datatype R = R(x: int)
+  type T = R
+  method Test() {
+    var a, b := Get();
+    print "refined type: ", a == Lib<R>.k && b == Lib<seq<R>>.k, "\n";
+  }
+}
+
+module Provider {
+  import opened Library
+  export provides T, Get, Library
+  datatype D = D(x: int)
+  type T(0) = D
+  method Get() returns (a: array<T>)
+    ensures a == Lib<T>.k
+  {
+    a := Lib<D>.k;
+  }
+}
+
+module Client {
+  import opened Library
+  import Provider
+  method Test() {
+    var a := Provider.Get();
+    print "opaque type: ", a == Lib<Provider.T>.k, "\n";
+  }
+}
+
+replaceable module Replaceable {
+  import opened Library
+  datatype E = E1 | E2(x: int)
+  method Get() returns (a: array<E>, b: array<seq<E>>)
+    ensures a == Lib<E>.k && b == Lib<seq<E>>.k
+}
+
+module Replacement replaces Replaceable {
+  method Get() returns (a: array<E>, b: array<seq<E>>) {
+    a, b := Lib<E>.k, Lib<seq<E>>.k;
+  }
+}
+
+module ReplaceableClient {
+  import opened Library
+  import Replaceable
+  method Test() {
+    var a, b := Replaceable.Get();
+    print "type of a replaced module: ", a == Lib<Replaceable.E>.k && b == Lib<seq<Replaceable.E>>.k, "\n";
+  }
 }
