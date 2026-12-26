@@ -1730,7 +1730,9 @@ The mutation run changes one site of the lowering, the names, the verdict, the
 selection or the option checks at a time. Each change must be killed by a failing test.
 `Scripts/b3-backend-mutations.py` applies the mutations, runs `B3LoweringTests`,
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
-tree. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+tree. The pattern of each mutation must occur exactly once in its source file, which
+`.github/review/test_b3_backend_mutations.py` checks without a build.
+P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
 control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
 dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
 replaced by native verification, the dependency's worker ignored or overriding the command line's,
