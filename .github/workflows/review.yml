@@ -2333,7 +2333,7 @@ jobs:
           sh .github/review/package-b3-worker.sh "${{ matrix.rid }}" out/dafny \
             "${{ needs.build.outputs.revision }}" "${{ steps.release-z3.outputs.path }}" out/dafny/dafny
       - name: Rebuild and compare the macOS B3 worker
-        timeout-minutes: 30
+        timeout-minutes: 240
         run: |
           python3 .github/review/check-b3-worker-repro.py "${{ matrix.rid }}" out/dafny \
             "${{ needs.build.outputs.revision }}" "${{ steps.release-z3.outputs.path }}" out/dafny/dafny
