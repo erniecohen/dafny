@@ -376,6 +376,11 @@ namespace Microsoft.Dafny {
             : MkIs(o, o_ty, ModeledAsBoxType(thisType)) // $Is(o, ..)
           : DType(o, o_ty)); // dtype(o) == o_ty
       ante = BplAnd(ante, is_o);
+      if (f is ConstantField { Rhs: not null } && RawMemberInference.HasRawCounterpart(f) && !RawMemberInference.IsRawMember(f)) {
+        // The initializer of a constant that is not a raw member is checked only for a receiver that satisfies the
+        // member invariants, while o_ty is the raw type (issue 982)
+        ante = BplAnd(ante, MkIs(o, thisType));
+      }
 
       ante = BplAnd(ante, indexBounds);
 

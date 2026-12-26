@@ -1738,3 +1738,4 @@ git-issues/github-issue-979.dfy	2		21,34,48,61,73,88,89,90,104,117,131,143
 git-issues/github-issue-981-controls.dfy	4	12 verified, 2 errors	56,58
 git-issues/github-issue-981-modules.dfy	2		16
 git-issues/github-issue-981.dfy	2		12,19,30,39,46,54,66,72,81,91
+git-issues/github-issue-982.dfy	4	23 verified, 14 errors	13,26,43,47,55,66,74,82,95,108,109,117,157,158

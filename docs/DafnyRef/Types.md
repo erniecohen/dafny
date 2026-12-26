@@ -5185,7 +5185,9 @@ method Widen(i: Interval) returns (j: Interval) {
   to a `raw D`. In every other instance member, `this` has type `D`. Raw
   members are inferred, not declared; `Ok` is one above, and `Width` is not.
   Where anything else applies a member that is not raw to a `raw D`, the
-  verifier checks that the value is a `D`.
+  verifier checks that the value is a `D`. A `const` with an initializer is
+  treated alike: if it is a raw member, its initializer is checked for every
+  `raw D`, and otherwise it is known to have its declared type only for a `D`.
 - Where `D` neither declares nor inherits an invariant, `raw D` is `D`.
 - Where `D` is exported by `provides` only, it is an abstract type, and `raw D`
   is not yet supported there.

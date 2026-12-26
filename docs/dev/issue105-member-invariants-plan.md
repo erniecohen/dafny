@@ -1240,7 +1240,11 @@ reverse, and every use of a raw value at type `T` is a checked conversion.
 The places to audit are the ones where the translator produces a type on its
 own account: the type of a constructor application, of an update, of `this`
 in an invariant and in a raw member, of a `match` scrutinee's bound
-variables, and the receiver guard of function axioms.
+variables, the receiver of the type axiom of a field or constant, and the
+receiver guard of function axioms.  The initializer of a constant that is a
+raw member is checked for raw receivers, so its type axiom may cover them; that
+of any other constant is checked for finished receivers only, so its type axiom
+has a finished receiver too (https://github.com/erniecohen/dafny/issues/982).
 
 **A raw reference escaping.**  A `raw C` must not reach `object`, a finished
 trait type, a `modifies` or `reads` frame element typed `object`, or a
