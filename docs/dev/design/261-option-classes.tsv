@@ -138,6 +138,7 @@ legacy-unchecked-import-binding	miss	miss	miss	false | true
 legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	
 legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservatively distinguish the legacy proof rule at every stage.
 legacy-unchecked-newtype-results	miss	miss	miss	false | true	
+legacy-unchecked-multiset-index	miss	miss	miss	false | true	
 legacy-unchecked-newtype-multiplicity	miss	miss	miss	false | true	
 legacy-unchecked-type-variance	miss	miss	miss	false | true	
 legacy-unguarded-char	miss	miss	miss	false | true	

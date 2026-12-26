@@ -848,6 +848,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyGenericFunctionStores,
     CommonOptionBag.LegacyInheritedTerminationChecks,
     CommonOptionBag.LegacyLambdaReadsSubstitution,
+    CommonOptionBag.LegacyUncheckedMultisetIndex,
     CommonOptionBag.LegacyUncheckedNewtypeMultiplicity,
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,
