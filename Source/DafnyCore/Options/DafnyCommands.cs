@@ -190,6 +190,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyUncheckedNewtypeMultiplicity,
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,
+    CommonOptionBag.LegacyUncheckedReplacementContracts,
     CommonOptionBag.LegacyUncheckedIteratorPostconditions,
     CommonOptionBag.LegacyStoredFunctionCallbacks,
     CommonOptionBag.LegacyAssumedInhabitants,
