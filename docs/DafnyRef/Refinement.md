@@ -316,7 +316,11 @@ An iterator declaration that refines an inherited iterator is verified in the re
 If the refining declaration gives a body and the inherited iterator has none, the body must
 establish the inherited `ensures` and `yield ensures` clauses in addition to any that the refining
 declaration adds. If the inherited iterator has a body, the inherited clauses were verified with
-that body, and only the added statements and clauses are checked.
+that body, and only the added statements and clauses are checked. There is one exception, for methods
+and iterators alike: if the refining module adds a statement to an inherited body that may allocate
+objects (`new`, or a call to a method that may allocate), or an assignment to the `_new` field of an
+iterator, the whole body and all its clauses are checked again. What the parent proved could depend
+on which objects are allocated or are in `_new`.
 
 With the option `--refinement-extends`, a class or trait declaration in a refining module may
 add parent traits to the declaration it refines, by writing an `extends` clause after the `...`.

@@ -150,10 +150,10 @@ public partial class BoogieGenerator {
           foreach (var p in iter.YieldEnsures) {
             var ss = options.Get(CommonOptionBag.ConsistentObligationChecks)
               ? LowerDeclaredProposition(p.E, builder, locals, yieldCheckEtran,
-                p.E.Origin.IsInherited(currentModule) ? Bpl.Expr.False : null).Pieces.ToList()
+                p.E.Origin.IsInherited(currentModule) && !MustReverifyInheritedCode ? Bpl.Expr.False : null).Pieces.ToList()
               : TrSplitExpr(builder.Context, p.E, yeEtran, true, out _);
             foreach (var split in ss) {
-              if (split.Tok.IsInherited(currentModule)) {
+              if (split.Tok.IsInherited(currentModule) && !MustReverifyInheritedCode) {
                 // this postcondition was inherited into this module, so just ignore it
               } else if (split.IsChecked) {
                 var yieldToken = new NestedOrigin(s.Origin, split.Tok, "this is the yield ensures that could not be proved");

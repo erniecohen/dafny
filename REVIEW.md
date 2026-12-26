@@ -2311,3 +2311,24 @@ Two facts are assumed so that most iterators still verify without new annotation
 The hidden `--legacy-iterator-new-set` option restores the old rule and drops these facts.
 `github-issue-889.dfy` has the programs that must fail, `github-issue-889-positive.dfy` those that
 must verify, and `github-issue-889-legacy.dfy` tests the option.
+
+## Inherited code after added allocations (issue 902)
+
+A refining module assumes the inherited assertions. That is right only if the statements that it
+adds leave alone everything that the inherited code depends on. The resolver sees to it for the
+inherited variables and fields: added code cannot assign to them, or call a method that modifies
+something. Two changes pass the resolver, and an inherited assertion can depend on both:
+
+- which objects are allocated: `new`, and calls to methods that may allocate;
+- the `_new` field of an iterator: the resolver sees it as a field of the refining module.
+
+`RefinementChangesAllocation` looks for such statements in the merged body, among those whose origin
+is not inherited. If there is one, the whole body is checked again, as for a member that became raw
+(`MustReverifyInheritedCode`), with its postconditions and `yield ensures` clauses. A new kind of
+statement that can allocate, or change `_new`, needs a case there.
+
+The change only adds checks: inherited assertions are asserted instead of assumed. The hidden
+`--legacy-refinement-allocation` option restores the old rule. `github-issue-902.dfy` has the
+programs, and its last run tests the option. Two older tests report one or two more verified
+assertion batches, for the bodies that are checked again: `dafny2/MonotonicHeapstate.dfy` (17 to 18)
+and `dafny3/CachedContainer.dfy` (27 to 29).

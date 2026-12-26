@@ -295,7 +295,7 @@ dafny2/Classics.dfy	0	4 verified, 0 errors
 dafny2/Intervals.dfy	0	5 verified, 0 errors	
 dafny2/MajorityVote.dfy	0	16 verified, 0 errors	
 dafny2/MinWindowMax.dfy	0	238 verified, 0 errors	
-dafny2/MonotonicHeapstate.dfy	0	17 verified, 0 errors	
+dafny2/MonotonicHeapstate.dfy	0	18 verified, 0 errors	
 dafny2/SegmentSum.dfy	0	3 verified, 0 errors	
 dafny2/SmallestMissingNumber-functional.dfy	4	53 verified, 0 errors, 7 out of resource; 8 out of resource	157,230,277,278,279,297
 dafny2/SmallestMissingNumber-imperative.dfy	0	8 verified, 0 errors	
@@ -307,7 +307,7 @@ dafny2/TuringFactorial.dfy	0	3 verified, 0 errors
 dafny2/pq-intrinsic-extrinsic.dfy	4	31 verified, 0 errors, 1 out of resource; 2 out of resource	222
 dafny3/Abstemious.dfy	4	21 verified, 5 errors	90,100,110,115
 dafny3/AbstemiousErrors.dfy	4	0 verified, 5 errors	39,47,53,60,68
-dafny3/CachedContainer.dfy	0	27 verified, 0 errors	
+dafny3/CachedContainer.dfy	0	29 verified, 0 errors	
 dafny3/CalcExample.dfy	0	2 verified, 0 errors	
 dafny3/Dijkstra.dfy	0	7 verified, 0 errors	
 dafny3/EWD-1062.dfy	0	7 verified, 0 errors	
@@ -1616,6 +1616,7 @@ git-issues/github-issue-872.dfy	0	19 verified, 0 errors
 git-issues/github-issue-889.dfy	4	16 verified, 48 errors	23,48,58,66,74,86,87,88,89,90,91,92,93,94,95,96,105,118,120,121,122,123,124,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,142,145,155,174,175
 git-issues/github-issue-889-legacy.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-889-positive.dfy	0	26 verified, 0 errors	
+git-issues/github-issue-902.dfy	4	23 verified, 7 errors	18,23,35,40,47,104,131
 git-issues/github-issue-88-89-interactions.dfy	4	5 verified, 3 errors	32,51,58
 git-issues/github-issue-88-inherited-bounds.dfy	4	9 verified, 1 error	27
 git-issues/github-issue-88-modular-termination.dfy	4	20 verified, 6 errors	45,77,93,124,175,209

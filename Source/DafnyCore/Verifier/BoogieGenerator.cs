@@ -2241,10 +2241,47 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Whether asserts at origins inherited from the refinement base are checked in the current code context, rather
     /// than assumed on the grounds that the base module already checked them.  Issue 105: a member that became raw
-    /// in the refining module is verified again in full (BecameRaw).
+    /// in the refining module is verified again in full (BecameRaw).  Issue 902: so is a body to which the refining
+    /// module adds allocations (RefinementChangesAllocation).
     /// </summary>
     bool MustReverifyInheritedCode => reverifyInheritedOverrideCheck || codeContext is { MustReverify: true } ||
-                                      codeContext is MemberDecl member && BecameRaw(member);
+                                      codeContext is MemberDecl member && BecameRaw(member) ||
+                                      RefinementChangesAllocation(codeContext);
+
+    /// <summary>
+    /// Issue 902: whether the module of "callable" adds a statement to an inherited body that may allocate objects or
+    /// change the _new field of an iterator.  The other statements that a refinement may add leave the state of the
+    /// inherited code alone.  These do not: an inherited assertion can depend on which objects are allocated, or are
+    /// in _new.
+    /// </summary>
+    bool RefinementChangesAllocation(ICallable callable) {
+      Statement body = callable switch {
+        MethodOrConstructor method => method.Body,
+        IteratorDecl iter => iter.Body,
+        _ => null
+      };
+      if (body == null || options.Get(CommonOptionBag.LegacyRefinementAllocation)) {
+        return false;
+      }
+      if (!refinementChangesAllocation.TryGetValue(body, out var result)) {
+        var module = callable.EnclosingModule;
+        var isRefinement = false;
+        var changesAllocation = false;
+        foreach (var statement in body.DescendantsAndSelf) {
+          if (statement.Origin.IsInherited(module)) {
+            isRefinement = true;
+          } else if (statement is SingleAssignStmt { Rhs: TypeRhs } or CallStmt { Method.AllowsAllocation: true } or
+                     SingleAssignStmt { Lhs.Resolved: MemberSelectExpr { Member: SpecialField { SpecialId: SpecialField.ID.New } } }) {
+            changesAllocation = true;
+          }
+        }
+        result = isRefinement && changesAllocation;
+        refinementChangesAllocation.Add(body, result);
+      }
+      return result;
+    }
+    private readonly Dictionary<Statement, bool> refinementChangesAllocation = new();
+
     ModuleDefinition forModule = null;  // the root module
     ICallable codeContext = null;  // the method/iterator whose implementation is currently being translated or the function whose specification is being checked for well-formedness
     Bpl.LocalVariable yieldCountVariable = null;  // non-null when an iterator body is being translated

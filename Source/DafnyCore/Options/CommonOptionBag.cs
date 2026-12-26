@@ -530,6 +530,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound substitution in the statements of an expression that drops 'for' loops, the variables changed by loops without bodies, and the 'ensures' and 'modifies' clauses of 'opaque' blocks, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyIteratorEnsuresState = new("--legacy-iterator-ensures-state", () => false,
     "Use the legacy, unsound rule that checks the 'ensures' clauses of an iterator with 'old' denoting the state at the start of the iterator, though a caller of MoveNext takes it to be the state before that call, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinementAllocation = new("--legacy-refinement-allocation", () => false,
+    "Use the legacy, unsound rule that assumes the assertions inherited from a refined module also in a body to which the refining module adds a statement that may allocate objects or change the '_new' field of an iterator, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyIteratorNewSet = new("--legacy-iterator-new-set", () => false,
     "Use the legacy, unsound rule that lets the body of an iterator update every object allocated since the iterator was created, even one that is no longer in '_new' and that the modifies clause of MoveNext therefore leaves out, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
@@ -1260,6 +1262,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyOldInNewHeap, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorEnsuresState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorNewSet, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinementAllocation, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
