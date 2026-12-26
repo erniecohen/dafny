@@ -702,12 +702,57 @@ namespace Microsoft.Dafny.Compilers {
       return wr.NewBlock("", open: BlockStyle.Brace);
     }
 
-    protected virtual ConcreteSyntaxTree EmitWhile(IOrigin tok, List<Statement> body, List<Label> labels, ConcreteSyntaxTree wr) {  // returns the guard writer
-      var wBody = CreateWhileLoop(out var guardWriter, wr);
-      wBody = EmitContinueLabel(labels, wBody);
+    /// <summary>
+    /// Says if the translation of an expression can copy local variables and parameters into temporary variables before the
+    /// expression is evaluated (see "copyInstrWriters").
+    /// </summary>
+    protected virtual bool LetBodiesCopyVariables => true;
+
+    /// <summary>
+    /// The operator, including any space after it, that negates a parenthesized boolean expression.
+    /// </summary>
+    protected virtual string BooleanNegationOperator => "!";
+
+    /// <summary>
+    /// Emit
+    ///     while (guard) { body }
+    /// or, if the guard needs copies of variables, which must be made anew for each evaluation of the guard,
+    ///     while (true) {
+    ///       copies
+    ///       if (!(guard)) { break; }
+    ///       body
+    ///     }
+    /// </summary>
+    protected virtual void EmitWhile(IOrigin tok, Expression guard, List<Statement> body, List<Label> labels, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      var wLoop = CreateWhileLoop(out var guardWriter, wr);
+      var wBeforeBody = LetBodiesCopyVariables ? wLoop.Fork() : null;
+      var wBody = EmitContinueLabel(labels, wLoop);
       Coverage.Instrument(tok, "while body", wBody);
       TrStmtList(body, wBody);
-      return guardWriter;
+
+      if (!LetBodiesCopyVariables) {
+        EmitExpr(guard, false, guardWriter, wStmts);
+        return;
+      }
+
+      var wCopies = new ConcreteSyntaxTree();
+      var wGuardStmts = new ConcreteSyntaxTree();
+      var wGuard = new ConcreteSyntaxTree();
+      copyInstrWriters.Push(wCopies);
+      EmitExpr(guard, false, wGuard, wGuardStmts);
+      copyInstrWriters.Pop();
+      if (!wCopies.Nodes.Any()) {
+        wStmts.Append(wGuardStmts);
+        guardWriter.Append(wGuard);
+      } else {
+        EmitExpr(Expression.CreateBoolLiteral(tok, true), false, guardWriter, wStmts);
+        wBeforeBody.Append(wCopies);
+        wBeforeBody.Append(wGuardStmts);
+        var wExit = EmitIf(out var exitGuardWriter, false, wBeforeBody);
+        exitGuardWriter.Write(BooleanNegationOperator);
+        exitGuardWriter.ForkInParens().Append(wGuard);
+        EmitBreak(null, wExit);
+      }
     }
 
     protected abstract ConcreteSyntaxTree EmitForStmt(IOrigin tok, IVariable loopIndex, bool goingUp,
@@ -3946,9 +3991,18 @@ namespace Microsoft.Dafny.Compilers {
           DeclareLocalVar(string.Format("{0}_{1}", iterLimit, i), null, null, false, iterLimit, currentBlock, Type.Int);
         }
         var tmpVar = ProtectedFreshId("_assign_such_that_");
+        // The bound of a variable can depend on the variables before it. If these are local variables, not bound variables,
+        // then copies of them must be made where the bound is evaluated.
+        var needCopiesHere = LetBodiesCopyVariables && 0 < i && lhss.Exists(v => v is not BoundVar);
+        if (needCopiesHere) {
+          copyInstrWriters.Push(currentBlock.Fork());
+        }
         var wStmts = currentBlock.Fork();
         var elementType = CompileCollection(bound, bv, inLetExprBody, true, null, out var collection, out var newtypeConversionsWereExplicit, wStmts);
         wr = CreateGuardedForeachLoop(tmpVar, elementType, bv, newtypeConversionsWereExplicit, false, inLetExprBody, bv.Origin, collection, wr);
+        if (needCopiesHere) {
+          copyInstrWriters.Pop();
+        }
         currentBlock = wr;
         if (needIterLimit) {
           var varName = $"{iterLimit}_{i}";

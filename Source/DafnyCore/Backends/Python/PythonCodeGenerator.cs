@@ -1481,6 +1481,8 @@ namespace Microsoft.Dafny.Compilers {
       return lowWr;
     }
 
+    protected override string BooleanNegationOperator => "not ";
+
     protected override ConcreteSyntaxTree CreateWhileLoop(out ConcreteSyntaxTree guardWriter, ConcreteSyntaxTree wr) {
       wr.Write("while ");
       guardWriter = wr.Fork();
