@@ -199,6 +199,24 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
+    /// The type arguments of the datatype value that "pat" takes apart, where "rhsType" is the type of that value. The resolver infers the
+    /// type arguments of the pattern from the types of its variables. If a variable is declared with a trait as its type and the value
+    /// contains a newtype there, then the type arguments are those of the value, and the variable converts the component that it gets.
+    /// </summary>
+    private List<Type> PatternTypeArguments<VT>(CasePattern<VT> pat, Type rhsType, out bool convertsComponents) where VT : class, IVariable {
+      var inferred = ((DatatypeValue)pat.Expr).InferredTypeArgs;
+      var valueType = rhsType.AsDatatype == null ? NewtypeOperationView.Get(rhsType).BaseType ?? rhsType : rhsType;
+      var actual = valueType.NormalizeExpand().TypeArgs;
+      convertsComponents = valueType.AsDatatype == pat.Ctor.EnclosingDatatype && actual.Count == inferred.Count &&
+                           actual.Zip(inferred).Any(pair => ConvertsPatternVariable(pair.First, pair.Second));
+      return convertsComponents ? actual : inferred;
+    }
+
+    private bool ConvertsPatternVariable(Type from, Type to) {
+      return (ConvertsTraitValues || ConvertsBoxedTypeArguments) && ConvertsTraitValue(from, to);
+    }
+
+    /// <summary>
     /// Emits the conversion from "from" to "to" if it converts values of a newtype below the top level of these types.
     /// </summary>
     protected bool EmitNestedNewtypeConversion(Type/*?*/ from, Type/*?*/ to, IOrigin tok, ref ConcreteSyntaxTree wr) {

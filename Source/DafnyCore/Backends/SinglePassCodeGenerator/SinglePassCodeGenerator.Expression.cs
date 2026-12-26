@@ -123,7 +123,8 @@ namespace Microsoft.Dafny.Compilers {
               } else {
                 void WriteObj(ConcreteSyntaxTree w) {
                   //Contract.Assert(!sf.IsStatic);
-                  w = EmitReceiverCoercion(e.Obj, e.Member, e.Origin, w);
+                  w = EmitCoercionIfNecessary(e.Obj.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Obj.Type, e.Member),
+                    e.Origin, w);
                   TrParenExpr(e.Obj, w, inLetExprBody, wStmts);
                 }
 

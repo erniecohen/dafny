@@ -8,6 +8,7 @@ method Main() {
   Reported.Test();
   Values.Test();
   Members.Test();
+  Patterns.Test();
 }
 
 module Reported {
@@ -240,5 +241,39 @@ module Members {
     var tup: ((A, N1), seq<(A, int)>) := ((a, 5), [(a, 1)]);
     var tt: ((Tr, Tr), seq<(Tr, int)>) := tup;
     print tt.0.1.f(), " ", tt.1[0].0.f(), " ", tt as ((A, N1), seq<(A, int)>), "\n";
+  }
+}
+
+// Patterns whose variables are declared with a trait as their type
+module Patterns {
+  trait Tr { function f(): int }
+  newtype A extends Tr = x: int | 0 <= x < 100 { function f(): int { 1000 + this as int } }
+  datatype Pair<+X, +Y> = Pair(a: X, b: Y)
+  codatatype Co<+X> = Co(h: X, t: int)
+  class Default<T(0)> { var x: T var s: (T, int) constructor() {} }
+  function Sequence<T extends Tr>(p: Pair<T, seq<T>>): int requires |p.b| > 0 {
+    var Pair(u: Tr, v: seq<Tr>) := p; var w: seq<Tr> := p.b; u.f() + v[0].f() + w[0].f()
+  }
+  function Tuple(p: (A, seq<A>)): int requires |p.1| > 0 { var (u: Tr, v: seq<Tr>) := p; u.f() + v[0].f() }
+  function Nested<T extends Tr>(p: Pair<Pair<A, T>, (T, int)>): int {
+    var Pair(Pair(u: Tr, w: Tr), (v: Tr, k)) := p; u.f() + v.f() + w.f() + k
+  }
+  function Codata(p: Co<A>): int { var Co(u: Tr, k) := p; u.f() + k }
+  function Down(p: Pair<Tr, seq<Tr>>): int requires p is Pair<A, seq<A>> && |p.b| > 0 {
+    var Pair(u: A, v: seq<A>) := p as Pair<A, seq<A>>; u.f() + v[0].f()
+  }
+  method Statement<T extends Tr>(p: Pair<Pair<A, T>, (T, seq<T>)>) requires |p.b.1| > 0 {
+    var Pair(Pair(u: Tr, w: Tr), (v: Tr, k: seq<Tr>)) := p;
+    print u.f() + v.f() + w.f() + k[0].f(), " ";
+    var g := (r: Pair<T, int>) => var Pair(t: Tr, z) := r; t.f() + z;
+    print g(Pair(p.a.b, 3)), "\n";
+  }
+  method Test() {
+    var a: A := 7;
+    Statement(Pair(Pair(a, a), (a, [a])));
+    print Sequence(Pair(a, [a])), " ", Tuple((a, [a])), " ", Nested(Pair(Pair(a, a), (a, 2))), " ";
+    print Codata(Co(a, 1)), " ", Down(Pair(a, [a])), "\n";
+    var d := new Default<A>(); var e := new Default<bool>();
+    print d.x, " ", d.s, " ", e.x, "\n";
   }
 }

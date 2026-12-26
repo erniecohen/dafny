@@ -3189,6 +3189,10 @@ namespace Microsoft.Dafny.Compilers {
             w = EmitDowncastIfNecessary(rhs.Type, bv.Type, rhsTok, w);
             EmitExpr(rhs, inLetExprBody, w, wStmts);
           } else {
+            if (ConvertsPatternVariable(rhsType, bv.Type)) {
+              w = EmitCoercionIfNecessary(rhsType, bv.Type, rhsTok, w);
+              w = EmitDowncastIfNecessary(rhsType, bv.Type, rhsTok, w);
+            }
             emitRhs(w);
           }
         }
@@ -3212,8 +3216,8 @@ namespace Microsoft.Dafny.Compilers {
           emitRhs(w);
         }
 
-        var dtv = (DatatypeValue)pat.Expr;
-        var substMap = TypeParameter.SubstitutionMap(ctor.EnclosingDatatype.TypeArgs, dtv.InferredTypeArgs);
+        var typeArguments = PatternTypeArguments(pat, rhsType, out var convertsComponents);
+        var substMap = TypeParameter.SubstitutionMap(ctor.EnclosingDatatype.TypeArgs, typeArguments);
         var k = 0;  // number of non-ghost formals processed
         for (int i = 0; i < pat.Arguments.Count; i++) {
           var arg = pat.Arguments[i];
@@ -3224,7 +3228,8 @@ namespace Microsoft.Dafny.Compilers {
           } else {
             Type targetType = formal.Type.Subst(substMap);
             TrCasePatternOpt(arg, null, sw =>
-              EmitDestructor(wr => EmitIdentifier(tmp_name, wr), formal, k, ctor, () => dtv.InferredTypeArgs, arg.Expr.Type, sw),
+              EmitDestructor(wr => EmitIdentifier(tmp_name, wr), formal, k, ctor, () => typeArguments,
+                convertsComponents ? targetType : arg.Expr.Type, sw),
               targetType, pat.Expr.Origin, wr, inLetExprBody);
             k++;
           }
@@ -4835,7 +4840,7 @@ namespace Microsoft.Dafny.Compilers {
           wr.Write("(");
           var wReceiver = wr;
           if (s.Method.EnclosingClass is TraitDecl traitDecl && s.Receiver.Type.AsTraitType != traitDecl) {
-            wReceiver = EmitReceiverCoercion(s.Receiver, s.Method, s.Origin, wr);
+            wReceiver = EmitCoercionIfNecessary(s.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(s.Receiver.Type, s.Method), s.Origin, wr);
           }
           EmitExpr(s.Receiver, false, wReceiver, wStmts);
           wr.Write($"){InstanceClassAccessorForType(s.Receiver.Type)}");
@@ -4861,7 +4866,8 @@ namespace Microsoft.Dafny.Compilers {
             // And we don't want to cast pointers to borrowed values, otherwise that would be undefined behavior.
             EmitIdentifier(IdProtect(receiverReplacement), wr);
           } else {
-            var w = EmitReceiverCoercion(s.Receiver, s.Method, s.Origin, wr);
+            var w = EmitCoercionIfNecessary(s.Receiver.Type,
+              UserDefinedType.UpcastToMemberEnclosingType(s.Receiver.Type, s.Method), s.Origin, wr);
             EmitExpr(s.Receiver, false, w, wStmts);
           }
 
@@ -5117,15 +5123,6 @@ namespace Microsoft.Dafny.Compilers {
         }
         EmitExpr(e, inLetExprBody, w, wStmts);
       });
-    }
-
-    /// <summary>
-    /// Coerces the receiver of a call to "member" to the type that declares "member".
-    /// </summary>
-    protected ConcreteSyntaxTree EmitReceiverCoercion(Expression receiver, MemberDecl member, IOrigin tok, ConcreteSyntaxTree wr) {
-      var toType = UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, member);
-      wr = EmitCoercionIfNecessary(receiver.Type, toType, tok, wr);
-      return EmitTypeParameterConversionIfNecessary(receiver.Type, toType, tok, wr);
     }
 
     protected virtual void WriteCast(string s, ConcreteSyntaxTree wr) { }
@@ -5581,7 +5578,7 @@ namespace Microsoft.Dafny.Compilers {
         var bv = pat.Var;
         if (!bv.IsGhost) {
           CreateIIFE(IdName(bv), bv.Type, bv.Origin, bodyType, pat.Origin, wr, ref wStmts, out var wrRhs, out var wrBody);
-          if (ConvertsTraitValues) {
+          if (ConvertsPatternVariable(rhsType, bv.Type)) {
             wrRhs = EmitCoercionIfNecessary(rhsType, bv.Type, bv.Origin, wrRhs);
           }
           wrRhs = EmitDowncastIfNecessary(rhsType, bv.Type, bv.Origin, wrRhs);
@@ -5599,6 +5596,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         Contract.Assert(ctor.EnclosingDatatype.TypeArgs.Count == rhsType.NormalizeExpand().TypeArgs.Count);
         var typeSubst = TypeParameter.SubstitutionMap(ctor.EnclosingDatatype.TypeArgs, rhsType.NormalizeExpand().TypeArgs);
+        var typeArguments = PatternTypeArguments(pat, rhsType, out var convertsComponents);
         var k = 0;  // number of non-ghost formals processed
         for (int i = 0; i < pat.Arguments.Count; i++) {
           var arg = pat.Arguments[i];
@@ -5607,9 +5605,10 @@ namespace Microsoft.Dafny.Compilers {
             // nothing to compile, but do a sanity check
             Contract.Assert(!Contract.Exists(arg.Vars, bv => !bv.IsGhost));
           } else {
+            var componentType = formal.Type.Subst(typeSubst);
             wr = TrCasePattern(arg, sw =>
-              EmitDestructor(rhs, formal, k, ctor, () => ((DatatypeValue)pat.Expr).InferredTypeArgs, arg.Expr.Type, sw),
-              formal.Type.Subst(typeSubst), bodyType, wr, ref wStmts);
+              EmitDestructor(rhs, formal, k, ctor, () => typeArguments, convertsComponents ? componentType : arg.Expr.Type, sw),
+              componentType, bodyType, wr, ref wStmts);
             k++;
           }
         }
@@ -5655,7 +5654,7 @@ namespace Microsoft.Dafny.Compilers {
         wr.Write("(");
         var wReceiver = wr;
         if (f.EnclosingClass is TraitDecl traitDecl && e.Receiver.Type.AsTraitType != traitDecl) {
-          wReceiver = EmitReceiverCoercion(e.Receiver, f, e.Origin, wr);
+          wReceiver = EmitCoercionIfNecessary(e.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, f), e.Origin, wr);
         }
         tr(e.Receiver, wReceiver, inLetExprBody, wStmts);
         wr.Write($"){InstanceClassAccessorForType(e.Receiver.Type)}");
@@ -5669,7 +5668,7 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, f.EnclosingClass, f, false), e.Origin, wr, ref sep);
       if (customReceiver) {
         wr.Write(sep);
-        var w = EmitReceiverCoercion(e.Receiver, e.Function, e.Origin, wr);
+        var w = EmitCoercionIfNecessary(e.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, e.Function), e.Origin, wr);
         EmitExpr(e.Receiver, inLetExprBody, w, wStmts);
         sep = ", ";
       }
