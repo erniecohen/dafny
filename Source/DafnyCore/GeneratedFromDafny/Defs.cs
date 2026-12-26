@@ -428,6 +428,41 @@ namespace Defs {
     public static bool IsNewtype(DAST._IType tpe) {
       return ((tpe).is_UserDefined) && ((((tpe).dtor_resolved).dtor_kind).is_Newtype);
     }
+    public static Std.Wrappers._IOption<DAST._IType> CollectionBaseType(DAST._IType tpe) {
+    TAIL_CALL_START: ;
+      DAST._IType _source0 = tpe;
+      {
+        if (_source0.is_UserDefined) {
+          DAST._IResolvedType resolved0 = _source0.dtor_resolved;
+          DAST._IResolvedTypeBase kind0 = resolved0.dtor_kind;
+          if (kind0.is_Newtype) {
+            DAST._IType _0_base = kind0.dtor_baseType;
+            DAST._IType _in0 = _0_base;
+            tpe = _in0;
+            goto TAIL_CALL_START;
+          }
+        }
+      }
+      {
+        if (_source0.is_UserDefined) {
+          DAST._IResolvedType resolved1 = _source0.dtor_resolved;
+          DAST._IResolvedTypeBase kind1 = resolved1.dtor_kind;
+          if (kind1.is_SynonymType) {
+            DAST._IType _1_base = kind1.dtor_baseType;
+            DAST._IType _in1 = _1_base;
+            tpe = _in1;
+            goto TAIL_CALL_START;
+          }
+        }
+      }
+      {
+        if ((((((tpe).is_Seq) || ((tpe).is_Set)) || ((tpe).is_Multiset)) || ((tpe).is_Map)) || (object.Equals(tpe, DAST.Type.create_Primitive(DAST.Primitive.create_String())))) {
+          return Std.Wrappers.Option<DAST._IType>.create_Some(tpe);
+        } else {
+          return Std.Wrappers.Option<DAST._IType>.create_None();
+        }
+      }
+    }
     public static bool IsNewtypeCopy(DAST._INewtypeRange range) {
       return ((Defs.__default.NewtypeRangeToRustType(range)).is_Some) && (((range).HasArithmeticOperations()) || ((range).is_Bool));
     }

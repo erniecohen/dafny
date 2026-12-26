@@ -1444,6 +1444,7 @@ git-issues/git-issue-847.dfy	2		48
 git-issues/git-issue-849.dfy	2		7
 git-issues/git-issue-849a.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-851.dfy	4	8 verified, 28 errors	17,37,55,62,70,127,145,151,157,163,169,175,181,187,193,199,211,218,224,230,236,242,248,254,260,266,272,278
+git-issues/git-issue-852-rust-collections.dfy	0	7 verified, 0 errors	
 git-issues/git-issue-852.dfy	2		11,18,24
 git-issues/git-issue-854.dfy	2		11
 git-issues/git-issue-856.dfy	0	1 verified, 0 errors	

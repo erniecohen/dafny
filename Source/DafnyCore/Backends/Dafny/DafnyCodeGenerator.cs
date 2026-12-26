@@ -2199,6 +2199,12 @@ namespace Microsoft.Dafny.Compilers {
         actualWr = EmitConversion(builder, expr.Type, new BoolType());
       }
 
+      // These expressions produce base collection values in DAST.
+      if (expr is (DisplayExpression or MapDisplayExpr or MultiSetFormingExpr or SeqConstructionExpr or SeqSelectExpr { SelectOne: false }) &&
+          expr.Type.AsNewtype != null && actualWr is BuilderSyntaxTree<ExprContainer> collectionBuilder) {
+        actualWr = EmitConversion(collectionBuilder, expr.Type.NormalizeToAncestorType(), expr.Type);
+      }
+
       if (expr is DatatypeValue) {
         ExprBuffer buffer = new(currentBuilder);
         var origBuilder = currentBuilder;
@@ -2616,6 +2622,13 @@ namespace Microsoft.Dafny.Compilers {
           builder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_MapUpdate(
             convert(source), convert(index), convert(value), GenType(resultCollectionType), GenType(source.Type)
           ));
+        } else if (resultCollectionType.AsMultiSetType is { }) {
+          var count = value.Type.AsNewtype == null
+            ? value
+            : new ConversionExpr(value.Origin, value, Type.Int) { Type = Type.Int };
+          builder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_MultisetUpdate(
+            convert(source), convert(index), convert(count), GenType(resultCollectionType), GenType(source.Type)
+          ));
         } else {
           AddUnsupported(source.Origin, "<i>EmitIndexCollectionUpdate for " + resultCollectionType.ToString() + "</i>");
         }
@@ -2627,12 +2640,19 @@ namespace Microsoft.Dafny.Compilers {
     protected override void EmitSeqSelectRange(Expression source, Expression lo, Expression hi, bool fromArray,
       bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var sourceBuf = new ExprBuffer(null);
+      Type sliceSourceType = null;
+      if (!fromArray && lo == null && hi == null && source.Type.AsNewtype != null) {
+        // A full slice clones the source. Clone the base sequence so all ranges return a base sequence.
+        sliceSourceType = source.Type.NormalizeToAncestorType();
+      } else if (!source.Type.IsNonNullRefType && source.Type.IsRefType) {
+        sliceSourceType = UserDefinedType.CreateNonNullType((UserDefinedType)source.Type.NormalizeExpand());
+      }
       EmitExpr(
         source,
         inLetExprBody,
         EmitCoercionIfNecessary(
           source.Type,
-          source.Type.IsNonNullRefType || !source.Type.IsRefType ? null : UserDefinedType.CreateNonNullType((UserDefinedType)source.Type.NormalizeExpand()),
+          sliceSourceType,
           null, new BuilderSyntaxTree<ExprContainer>(sourceBuf, this)
         ),
         wStmts
