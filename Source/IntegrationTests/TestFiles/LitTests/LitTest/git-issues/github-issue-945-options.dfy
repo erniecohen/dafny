@@ -1,4 +1,4 @@
-// RUN: %testDafnyForEachCompiler --refresh-exit-code=0 --compilers cs,java,js,go,py "%s" -- --type-system-refresh --general-newtypes --general-traits=datatype
+// RUN: %testDafnyForEachCompiler --compilers cs,java,js,go,py "%s" -- --type-system-refresh=true --general-newtypes=true --general-traits=datatype
 
 // Regression (https://github.com/erniecohen/dafny/issues/945): in Java, ">>" on a newtype of bv8 or bv16 extended the sign, and
 // a value of a newtype of char never was equal to a literal.

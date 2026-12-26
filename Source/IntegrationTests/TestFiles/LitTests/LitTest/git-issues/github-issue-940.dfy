@@ -17,7 +17,7 @@ method Main() {
   print chars[1..], " ", chars[1..3], " ", chars[4..], " ", chars[..2], "\n";
 
   var bytes := new bv8[4](i requires 0 <= i < 4 => i as bv8 * 10);
-  assert bytes[2..] == [20, 30] && bytes[1..3] == [10, 20] && bytes[4..] == [] && bytes[..2] == [0, 10];
+  assert bytes[2..] == [20 as bv8, 30] && bytes[1..3] == [10 as bv8, 20] && bytes[4..] == [] && bytes[..2] == [0 as bv8, 10];
   print bytes[2..], " ", bytes[1..3], " ", bytes[4..], " ", bytes[..2], "\n";
 
   // The same in generic code

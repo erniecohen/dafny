@@ -1,4 +1,4 @@
-// RUN: %testDafnyForEachCompiler --refresh-exit-code=0 "%s" -- --type-system-refresh --general-newtypes --general-traits=datatype
+// RUN: %testDafnyForEachCompiler "%s" -- --type-system-refresh=true --general-newtypes=true --general-traits=datatype
 
 // Regression (https://github.com/erniecohen/dafny/issues/946): faults of code compiled to Go that need the options above.
 

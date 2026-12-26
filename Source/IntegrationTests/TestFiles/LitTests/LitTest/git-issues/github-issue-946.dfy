@@ -36,7 +36,7 @@ method Comprehensions() {
     assert forall k | k in map[0 := 0, 1 := 1, 2 := 2] :: k == (2 * k) / 2;
   }
   print |halves|, " ", halves == map[0 := 0, 1 := 1, 2 := 2], "\n";
-  var pairs := map p | p in [(1, 'a'), (1, 'a'), (1, 'b')] :: p := p.0;
+  var pairs := map p: (int, char) | p in [(1, 'a'), (1, 'a'), (1, 'b')] :: p := p.0;
   assert pairs == map[(1, 'a') := 1, (1, 'b') := 1];
   print |pairs|, "\n";
 }

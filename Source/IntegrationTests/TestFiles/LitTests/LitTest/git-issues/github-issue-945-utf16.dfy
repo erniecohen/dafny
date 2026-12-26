@@ -1,4 +1,4 @@
-// RUN: %testDafnyForEachCompiler --refresh-exit-code=0 "%s" -- --unicode-char:false
+// RUN: %testDafnyForEachCompiler --refresh-exit-code=0 "%s" -- --allow-deprecation --unicode-char:false
 
 // Regression (https://github.com/erniecohen/dafny/issues/945): in Java, equal strings had different hash codes, so that a
 // string from an array was not found in a set or map with an equal string literal.
