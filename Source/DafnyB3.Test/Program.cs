@@ -51,10 +51,32 @@ if (Environment.GetEnvironmentVariable(B3BackendTests.ProverMarkerVariable) is {
 if (args.Length == 0) { return 2; }
 var mode = args[0];
 // As a stand-in for Dafny: one request through the client, to the given worker. The test kills it.
-if (mode == "client") {
-  await WorkerClient.VerifyAsync(new WorkerCommand(args[2], args[3..]),
-    new Request(Protocol.SourceVersion, "r", "P", ["P"], args[1], ReportProgress: true), TimeSpan.FromMinutes(10));
+if (mode is "client" or "reuse-client") {
+  var worker = new WorkerCommand(args[2], args[3..]);
+  var busyRequest = new Request(Protocol.SourceVersion, "r", "P", ["P"], args[1], ReportProgress: true);
+  var cap = TimeSpan.FromMinutes(10);
+  await using var client = new WorkerClient(worker, reuse: mode == "reuse-client");
+  if (mode == "reuse-client") {
+    var first = busyRequest with { RequestId = "first", Source = "procedure P() { check true }" };
+    if (!(await client.VerifyAsync(first, cap)).AllProved || client.WorkerProcessId == null) { return 3; }
+  }
+  await client.VerifyAsync(busyRequest, cap);
   return 0;
+}
+if (mode == "reuse-crash") {
+  var crashInput = Console.OpenStandardInput();
+  var first = await Protocol.ReadAsync<Request>(crashInput, CancellationToken.None);
+  if (first == null) { return 2; }
+  var crashOutput = Console.OpenStandardOutput();
+  await Protocol.WriteAsync(crashOutput, new Response(first.Version, first.RequestId, first.UnitId,
+    0, "result", first.UnitId, Outcome.Proved, 0), CancellationToken.None);
+  await Protocol.WriteAsync(crashOutput, new Response(first.Version, first.RequestId, first.UnitId,
+    1, Protocol.WorkerReady, null, Outcome.Proved, 1), CancellationToken.None);
+  var interrupted = await Protocol.ReadAsync<Request>(crashInput, CancellationToken.None);
+  if (interrupted == null) { return 0; }
+  await Protocol.WriteAsync(crashOutput, new Response(interrupted.Version, interrupted.RequestId, interrupted.UnitId,
+    0, "result", interrupted.UnitId, Outcome.Proved, 0), CancellationToken.None);
+  return 3;
 }
 if (mode == "hang-child") { await Task.Delay(Timeout.Infinite); return 2; }
 if (mode is "late-stderr-child" or "held-stderr-child") {

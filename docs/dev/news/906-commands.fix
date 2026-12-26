@@ -1,0 +1,1 @@
+Commands that never verify, such as `dafny resolve`, `format`, `doc` and `audit`, accept a project that selects the B3 backend.

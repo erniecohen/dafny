@@ -12,6 +12,19 @@ public class TransportTests {
   private static WorkerCommand DotnetPeer(string mode, params string[] rest) =>
     Peer(mode, rest) with { Executable = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet" };
 
+  [Fact]
+  public async Task AWorkerCrashDoesNotLoseThePreviousAnswerOrTheNextRequest() {
+    await using var client = new WorkerClient(DotnetPeer("reuse-crash"));
+    var request = new Request(Protocol.SourceVersion, "first", "P", ["P"], "procedure P() { check true }");
+    var deadline = TimeSpan.FromSeconds(10);
+    Assert.True((await client.VerifyAsync(request, deadline)).AllProved);
+    var pid = Assert.IsType<int>(client.WorkerProcessId);
+    await Assert.ThrowsAsync<ProtocolException>(() => client.VerifyAsync(request with { RequestId = "crash" }, deadline));
+    Assert.Null(client.WorkerProcessId);
+    Assert.True((await client.VerifyAsync(request with { RequestId = "after" }, deadline)).AllProved);
+    Assert.NotEqual(pid, Assert.IsType<int>(client.WorkerProcessId));
+  }
+
   [Theory]
   [InlineData("success")]
   [InlineData("stderr")]

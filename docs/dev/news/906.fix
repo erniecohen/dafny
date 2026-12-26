@@ -1,0 +1,1 @@
+The experimental B3 backend honors `{:timeLimit}`, `{:rlimit}`, `{:resource_limit}` and `{:timeLimitMultiplier}` on a declaration as native verification does, and refuses a time limit outside 1 to 600 seconds. It warns about attributes that split or select assertion batches, which it does not have.

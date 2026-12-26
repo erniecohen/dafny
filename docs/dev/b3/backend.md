@@ -955,8 +955,8 @@ Every Boogie attribute the lowering meets is looked up in one table
 (`Source/DafnyDriver/B3/B3Attributes.cs`, [P4](https://github.com/erniecohen/dafny/issues/121)
 M2). It lists each attribute that Dafny's translation and its prelude emit, and the
 ones Boogie interprets that they could carry. An attribute is *honored* (the lowering
-implements its meaning), *ignored* (it only names, reports, steers the search, splits
-or selects checks, or sets a limit, so ignoring it adds no fact), or *rejected*. An
+implements its meaning), *ignored* (it only names, reports, steers the search, or splits
+or selects checks, so ignoring it adds no fact), or *rejected*. An
 attribute that is not in the table is rejected, so an unknown one never passes
 silently.
 
@@ -989,6 +989,8 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:verify}` | honored | selects implementations exactly as natively |
 | `{:include_dep}` | honored | an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning |
 | `{:weight}` | honored | the solver gets a quantifier's weight, as natively; it only steers instantiation |
+| `{:timeLimit}` | honored | the wall-clock limit in seconds of each obligation of the implementation, in place of the run's, as natively; outside 1 to 600 the implementation is unsupported |
+| `{:rlimit}` | honored | the resource limit of each obligation of the implementation, in place of the run's, as natively; 0 is no limit |
 | `{:keep}` | ignored | forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens |
 | `{:id}` | ignored | names or reports a site; no fact depends on it |
 | `{:verboseName}` | ignored | names or reports a site; no fact depends on it |
@@ -1021,8 +1023,6 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:start_checking_here}` | ignored | splits, selects or focuses Boogie's checks; B3 checks every site of the implementation, so at most it checks more |
 | `{:testEntry}` | ignored | test generation only |
 | `{:testInline}` | ignored | test generation only |
-| `{:timeLimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
-| `{:rlimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
 | `{:builtin}` | rejected | a symbol with a solver interpretation that the lowering does not model |
 | `{:bvbuiltin}` | checked on function calls | the typed allowlist under “Bitvectors” interprets it at a matching signature |
 | `{:ignore}` | rejected | its effect on what Boogie includes is not modeled |
@@ -1676,7 +1676,12 @@ never goes through this broker.
 supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
-`LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+`LogFileName=<path>` after a semicolon. B3 requires a new file at that path, in an existing
+directory. An unknown format or key, an empty name, an existing file, a missing directory and
+two logs with one file name are refused with exit 1 before anything is verified. Other failures
+to write a log, such as a missing permission or a file created during the run, fail the run at
+its end, and an existing file is never overwritten. `TestRunDirectory` is accepted and has no
+effect: `LogFileName` gives the whole path.
 For a B3 invocation, the log includes implementations verified while building project dependencies, at any depth.
 These builds share the invocation's log files. Each row names its backend (`b3` or `boogie`).
 The top-level JSON `backend` remains `b3`.
@@ -1829,7 +1834,7 @@ different failing paths. An elided no-op conditional shares one goal across its 
   natively, and writes no library; a worker that fails every obligation stops the correct
   dependency, and an explicit command-line worker overrides the dependency's. The gate
   rejects native-only options from the command line, from the root project and from the
-  dependency's library options, a project key unavailable to the command and a missing
+  dependency's library options, an unknown project key and a missing
   worker, and the modular termination library is refused. The legacy CLI still refuses a B3
   dependency.
 
