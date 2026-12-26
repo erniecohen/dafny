@@ -717,7 +717,12 @@ final class StringDafnySequence extends NonLazyDafnySequence<Character> {
 
     @Override
     public int hashCode() {
-        return string.hashCode();
+        // This must be the hash code of an equal ArrayDafnySequence, which is that of a List
+        int hash = 1;
+        for (int i = 0; i < string.length(); i++) {
+            hash = 31 * hash + Character.hashCode(string.charAt(i));
+        }
+        return hash;
     }
 
     @Override

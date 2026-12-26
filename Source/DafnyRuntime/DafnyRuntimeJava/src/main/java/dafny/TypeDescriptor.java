@@ -163,10 +163,9 @@ public abstract class TypeDescriptor<T> {
         @SuppressWarnings("unchecked")
         Class<Function<A, R>> functionClass =
                 (Class<Function<A, R>>) (Class<?>) Function.class;
-        // XXX This seems to allow non-nullable types to have null values (since
-        // arrow types are allowed as "(0)"-constrained type arguments), but
-        // it's consistent with other backends.
-        return reference(functionClass);
+        // The default is a function that returns the default of the result type, which
+        // exists if the arrow type is a total one
+        return referenceWithInitializer(functionClass, () -> x -> returnType.defaultValue());
     }
 
     // TODO: Cache this somehow?
