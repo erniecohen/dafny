@@ -34,7 +34,7 @@ partial class GoCodeGenerator {
         Reporter.Error(MessageSource.Compiler, module.Origin, "members of a recursive group must agree on goGroupPackage");
       } else if (owners.TryGetValue(owner, out var other) && other != group ||
                  program.CompileModules.Any(m => m.RecursiveGroup == null && !m.IsExtern(Options, out _, out _) &&
-                   PublicModuleIdProtect(m.GetCompileName(Options)) == owner)) {
+                   PublicModuleIdProtect(m) == owner)) {
         Reporter.Error(MessageSource.Compiler, module.Origin, "goGroupPackage must not share its owner with another generated package or group");
       } else {
         GroupOwners[group] = owner;

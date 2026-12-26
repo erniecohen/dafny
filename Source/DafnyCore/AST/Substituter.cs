@@ -277,7 +277,9 @@ namespace Microsoft.Dafny {
               };
             } else if (e is TypeTestExpr) {
               var ee = (TypeTestExpr)e;
-              newExpr = new TypeTestExpr(expr.Origin, se, toType);
+              newExpr = new TypeTestExpr(expr.Origin, se, toType) {
+                LegacyUncheckedTypeArguments = ee.LegacyUncheckedTypeArguments
+              };
             } else {
               Contract.Assert(false); // unexpected UnaryExpr subtype
             }
@@ -561,7 +563,9 @@ namespace Microsoft.Dafny {
         return null;
       } else if (bound is ExactBoundedPool) {
         var b = (ExactBoundedPool)bound;
-        return new ExactBoundedPool(Substitute(b.E));
+        return new ExactBoundedPool(Substitute(b.E)) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is BoolBoundedPool) {
         return bound;  // nothing to substitute
       } else if (bound is CharBoundedPool) {
@@ -573,22 +577,32 @@ namespace Microsoft.Dafny {
           b.UpperBound == null ? null : Substitute(b.UpperBound));
       } else if (bound is SetBoundedPool) {
         var b = (SetBoundedPool)bound;
-        return new SetBoundedPool(Substitute(b.Set), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection);
+        return new SetBoundedPool(Substitute(b.Set), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is MultiSetBoundedPool) {
         var b = (MultiSetBoundedPool)bound;
-        return new MultiSetBoundedPool(Substitute(b.MultiSet), b.BoundVariableType, b.CollectionElementType);
+        return new MultiSetBoundedPool(Substitute(b.MultiSet), b.BoundVariableType, b.CollectionElementType) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is SubSetBoundedPool) {
         var b = (SubSetBoundedPool)bound;
-        return new SubSetBoundedPool(Substitute(b.UpperBound), b.IsFiniteCollection);
+        return new SubSetBoundedPool(Substitute(b.UpperBound), b.IsFiniteCollection) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is SuperSetBoundedPool) {
         var b = (SuperSetBoundedPool)bound;
         return new SuperSetBoundedPool(Substitute(b.LowerBound));
       } else if (bound is MapBoundedPool) {
         var b = (MapBoundedPool)bound;
-        return new MapBoundedPool(Substitute(b.Map), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection);
+        return new MapBoundedPool(Substitute(b.Map), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is SeqBoundedPool) {
         var b = (SeqBoundedPool)bound;
-        return new SeqBoundedPool(Substitute(b.Seq), b.BoundVariableType, b.CollectionElementType);
+        return new SeqBoundedPool(Substitute(b.Seq), b.BoundVariableType, b.CollectionElementType) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is DatatypeBoundedPool) {
         return bound;  // nothing to substitute
       } else if (bound is DatatypeInclusionBoundedPool) {

@@ -344,8 +344,7 @@ namespace Microsoft.Dafny.Compilers {
               EmitBreak(null, wBody);
               Coverage.UnusedInstrumentationPoint(s.Body.Origin, "while body");
             } else {
-              var guardWriter = EmitWhile(s.Body.Origin, s.Body.Body, s.Labels, wr);
-              EmitExpr(s.Guard, false, guardWriter, wStmts);
+              EmitWhile(s.Body.Origin, s.Guard, s.Body.Body, s.Labels, wr, wStmts);
             }
 
             break;
@@ -355,12 +354,15 @@ namespace Microsoft.Dafny.Compilers {
               var w = CreateWhileLoop(out var whileGuardWriter, wr);
               EmitExpr(Expression.CreateBoolLiteral(loopStmt.Origin, true), false, whileGuardWriter, wStmts);
               w = EmitContinueLabel(loopStmt.Labels, w);
+              // The guards are evaluated in each iteration, and so are the copies of variables that they need.
+              copyInstrWriters.Push(w.Fork());
               foreach (var alternative in loopStmt.Alternatives) {
                 var thn = EmitIf(out var guardWriter, true, w);
                 EmitExpr(alternative.Guard, false, guardWriter, wStmts);
                 Coverage.Instrument(alternative.Origin, "while-case branch", thn);
                 TrStmtList(alternative.Body, thn);
               }
+              copyInstrWriters.Pop();
               var wElse = EmitBlock(w);
               {
                 EmitBreak(null, wElse);

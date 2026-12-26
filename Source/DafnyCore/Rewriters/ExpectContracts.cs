@@ -129,6 +129,8 @@ public class ExpectContracts : IRewriter {
     newFunc.ByMethodBody = body;
     // We especially want to remove {:extern} from the wrapper, but also any other attributes.
     newFunc.Attributes = null;
+    // The type of the call that RegisterResolvedByMethod creates depends on attributes of the enclosing declarations
+    newFunc.EnclosingClass = parent;
     RegisterResolvedByMethod(resultVar, newFunc, parent);
 
     return newFunc;

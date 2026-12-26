@@ -1,0 +1,1 @@
+Programs compiled to JavaScript no longer crash on sequences of 200,000 elements, on comprehensions over the characters of a string with `--unicode-char:false`, or if generic code uses the default value of a total arrow type.

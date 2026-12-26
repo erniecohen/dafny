@@ -456,7 +456,7 @@ public partial class BoogieGenerator {
         // the out-parameter.
         Bpl.Cmd cmd = new Bpl.HavocCmd(bLhs.tok, [bLhs]);
         builder.Add(cmd);
-        cmd = TrAssumeCmd(bLhs.tok, Bpl.Expr.Eq(bLhs, FunctionCall(bLhs.tok, BuiltinFunction.Unbox, TrType(LhsTypes[i]), tmpVarIdE)));
+        cmd = TrAssumeCmd(bLhs.tok, Bpl.Expr.Eq(bLhs, UnboxValue(bLhs.tok, tmpVarIdE, LhsTypes[i])));
         builder.Add(cmd);
       }
     }

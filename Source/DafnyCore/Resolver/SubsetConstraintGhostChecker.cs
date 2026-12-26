@@ -4,7 +4,12 @@ namespace Microsoft.Dafny;
 
 /// <summary>
 /// Looks for every non-ghost comprehensions, and if they are using a subset type,
-/// check that the subset constraint is compilable. If it is not compilable, raises an error.
+/// check that the subset constraint is compilable. If it is not compilable, raises an error,
+/// unless the values of the bound variable come from a collection whose elements already have the subset type.
+/// This does not look at the members of classes, traits, and iterators. That is harmless, because the check
+/// of the bounds (ComprehensionExpr.UncompilableBoundVars) applies everywhere and has already rejected every
+/// compiled comprehension that would have to evaluate a ghost constraint
+/// (https://github.com/erniecohen/dafny/issues/888).
 /// </summary>
 public class SubsetConstraintGhostChecker : ProgramTraverser {
   private class FirstErrorCollector : ErrorReporter {
@@ -79,13 +84,20 @@ public class SubsetConstraintGhostChecker : ProgramTraverser {
       return base.Traverse(e, field, parent);
     }
 
-    foreach (var boundVar in e.BoundVars) {
+    for (var i = 0; i < e.BoundVars.Count; i++) {
+      var boundVar = e.BoundVars[i];
       if (boundVar.Type.NormalizeExpandKeepConstraints().AsRedirectingType is not ((SubsetTypeDecl or NewtypeDecl)
           and var declWithConstraints)) {
         continue;
       }
 
       if (declWithConstraints.ConstraintIsCompilable) {
+        continue;
+      }
+
+      if (e.Bounds?[i] is CollectionBoundedPool collectionPool && collectionPool.IsCompilable(boundVar.Type)) {
+        // Since the constraint is not compilable, this says that the elements of the collection already have the type of the
+        // bound variable. So, there is nothing to check at run time.
         continue;
       }
 

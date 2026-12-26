@@ -491,6 +491,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyBoxedNewtypeObligations = new("--legacy-boxed-newtype-obligations", () => false,
     "Use the legacy type obligation lowering that omits boxed base membership and does not unbox trait receivers in constraints or member invariants, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyNewtypeTraitBoxes = new("--legacy-newtype-trait-boxes", () => false,
+    "Use the legacy, unsound representation of a newtype value as a trait value under --general-traits=full, which forgets the newtype, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacySkeletonModifyingCalls = new("--legacy-skeleton-modifying-calls", () => false,
     "Use the legacy, unsound rule that lets a statement a refinement skeleton adds call a method with a nonempty modifies clause, for migration and comparison only.") { IsHidden = true };
 
@@ -544,6 +547,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that a 'decreases to' or 'nonincreases to' expression over a type parameter, an abstract type or an opaquely exported type compares its values only by equality, though the actual type can order them, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyTotalFunctionValues = new("--legacy-total-function-values", () => false,
     "Use the legacy, unsound rule that gives the value of a function a total arrow type if the function has no 'requires' or 'reads' clause, even if it is a two-state function whose parameters must be allocated in the previous state, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedTypeArguments = new("--legacy-unchecked-type-arguments", () => false,
+    "Use the legacy, unsound rule that compiles a type test, or a bound variable whose values come from a collection or an equality, although the values need not have the type arguments of the tested type, which cannot be checked at run time, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
     "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
@@ -562,7 +567,7 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyUncheckedNewtypeResults = new("--legacy-unchecked-newtype-results", () => false,
     "Use the legacy, unsound rule that does not check the constraint of a newtype for the results of 'seq(n, f)', collection updates, 'decreases to' and 'unchanged', for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyMethodReadsChecks = new("--legacy-method-reads-checks", () => false,
-    "Use the legacy, unsound rule that, with --reads-clauses-on-methods, does not check the reads of array allocations, for-loop bounds and the frames of modify statements, loops and opaque blocks, for migration and comparison only.") { IsHidden = true };
+    "Use the legacy, unsound rule that does not check the reads of for-loop bounds, nor, with --reads-clauses-on-methods, those of array allocations and the frames of modify statements, loops and opaque blocks, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyOpaqueBlockFrames = new("--legacy-opaque-block-frames", () => false,
     "Use the legacy, unsound rules that check an opaque block's modifies clause only in the state after the block and not for well-formedness, and that ignore the block's assignments to fields before a constructor's 'new;', for migration and comparison only.") { IsHidden = true };
@@ -654,7 +659,7 @@ true - Use an updated type-inference engine.".TrimStart()) {
     @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart()) {
     IsHidden = true
   };
@@ -908,7 +913,7 @@ features like traits or co-inductive types.".TrimStart(), "cs");
     DafnyOptions.RegisterLegacyUi(GeneralTraits, DafnyOptions.ParseGeneralTraitsOption, "Language feature selection", "generalTraits", @"
 legacy (default) - Every trait implicitly extends 'object', and thus is a reference type. Only traits and reference types can extend traits.
 datatype - A trait is a reference type only if it or one of its ancestor traits is 'object'. Any non-'newtype' type with members can extend traits.
-full - (don't use; not yet completely supported, and unsound: see https://github.com/erniecohen/dafny/issues/825) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
+full - (don't use; not yet completely supported) A trait is a reference type only if it or one of its ancestor traits is 'object'. Any type with members can extend traits.
 Value implementations must retain their type parameters in compatible parent positions and satisfy cardinality admissibility.".TrimStart(),
       defaultValue: GeneralTraitsOptions.Legacy);
     DafnyOptions.RegisterLegacyUi(GeneralNewtypes, DafnyOptions.ParseBoolean, "Language feature selection", "generalNewtypes", @"
@@ -1239,6 +1244,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyElidedOverrideChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInferredNewtypeBaseConversions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyBoxedNewtypeObligations, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyNewtypeTraitBoxes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacySkeletonModifyingCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedConstructorFields, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyCalcWellformedness, OptionScope.Cli);
@@ -1281,6 +1287,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyTotalFunctionValues, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOpaqueDecreasesTo, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinementState, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedTypeArguments, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);

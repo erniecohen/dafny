@@ -1,7 +1,7 @@
 // CHECK: byte SetCardinality\(
 // CHECK: return \(byte\) \(s\)\.cardinalityInt\(\);
 // CHECK: byte MultisetCardinality\(
-// CHECK: return \(byte\) \(s\)\.cardinalityInt\(\);
+// CHECK: return \(\(s\)\.cardinality\(\)\)\.byteValue\(\);
 // CHECK: byte Multiplicity\(
 // CHECK: return \(dafny\.DafnyMultiset\.<java\.math\.BigInteger>multiplicity\(\(s\), java\.math\.BigInteger\.valueOf\(7L\)\)\)\.byteValue\(\);
 // CHECK: byte Branches\(

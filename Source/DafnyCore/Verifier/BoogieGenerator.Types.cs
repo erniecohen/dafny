@@ -518,9 +518,11 @@ public partial class BoogieGenerator {
             ==> $Box($Unbox(bx): DatatypeType) == bx
              && $Is($Unbox(bx): DatatypeType, List(T)));
     */
-    if (!ModeledAsBoxType(UserDefinedType.FromTopLevelDecl(td.Origin, td))) {
+    // For a type whose boxes carry a newtype, see AddNewtypeBoxAxiom.
+    var tdType = UserDefinedType.FromTopLevelDecl(td.Origin, td);
+    if (!ModeledAsBoxType(tdType) && !CarriesNewtypeTag(tdType)) {
       var args = MkTyParamBinders(td.TypeArgs, out var argExprs);
-      var ty_repr = TrType(UserDefinedType.FromTopLevelDecl(td.Origin, td));
+      var ty_repr = TrType(tdType);
       var typeTerm = FunctionCall(tok, name, Predef.Ty, argExprs);
       AddBoxUnboxAxiom(tok, name, typeTerm, ty_repr, args);
     }
@@ -1255,10 +1257,21 @@ public partial class BoogieGenerator {
     var c = new BoundVar(dd.Origin, CurrentIdGenerator.FreshId("c"), baseType);
     var o = BplBoundVar((dd.Var ?? c).AssignUniqueName((dd.IdGenerator)), oBplType, vars);
 
+    // The predicates are stated on "o" itself, or on its box if the box is known to need a tag (see NewtypeTraitBoxes)
+    var subject = o;
+    var subjectIsBox = ModeledAsBoxType(baseType);
+    if (IsNominalNewtype(dd) || CarriesNewtypeTag(baseType)) {
+      subject = BoxIfNecessary(dd.Origin, o, baseType);
+      subjectIsBox = true;
+      if (IsNominalNewtype(dd)) {
+        subject = MkNewtypeBox(dd.Origin, typeTerm, subject);
+      }
+    }
+
     if (generateIsAlloc) {
       var h = BplBoundVar("$h", Predef.HeapType, vars);
       // $IsAlloc(o, ..)
-      var isAlloc = MkIsAlloc(o, typeTerm, h, ModeledAsBoxType(baseType));
+      var isAlloc = MkIsAlloc(subject, typeTerm, h, subjectIsBox);
       Bpl.Expr body;
       var trigger = BplTrigger(isAlloc);
       if (baseType.IsNumericBased() || baseType.IsBitVectorType || baseType.IsBoolType || baseType.IsCharType) {
@@ -1277,7 +1290,7 @@ public partial class BoogieGenerator {
 
     } else {
       // $Is(o, ..)
-      var isPredicate = MkIs(o, typeTerm, ModeledAsBoxType(baseType));
+      var isPredicate = MkIs(subject, typeTerm, subjectIsBox);
       var trigger = BplTrigger(isPredicate);
       var etran = new ExpressionTranslator(this, Predef, NewOneHeapExpr(dd.Origin), null);
       Bpl.Expr parentConstraint;
@@ -1369,6 +1382,10 @@ public partial class BoogieGenerator {
     Contract.Requires(r != null);
     Contract.Requires(fromType != null);
     Contract.Requires(toType != null);
+    if ((CarriesNewtypeTag(fromType) || CarriesNewtypeTag(toType)) && (ModeledAsBoxType(fromType) || ModeledAsBoxType(toType))) {
+      // The ancestor types do not show the newtypes
+      return ConvertNewtypeBox(r.tok, r, fromType, toType);
+    }
     toType = CachedAncestorType(toType);
     fromType = CachedAncestorType(fromType);
     if (fromType.IsTypeParameter) {
@@ -1785,7 +1802,10 @@ public partial class BoogieGenerator {
       // as at a conversion to the type. The value is one of "raw N<A>", which has the representation of the base type,
       // so that each invariant, applied to it, has the type arguments A.
       var typeMap = TypeParameter.SubstitutionMap(rdt.TypeArgs, udt.TypeArgs);
-      var rawValue = new BoogieWrapper(etran.TrExpr(boogieExpr), rdt.Var.Type.Subst(typeMap));
+      var rawType = rdt.Var.Type.Subst(typeMap);
+      var rawValue = new BoogieWrapper(CarriesNewtypeTag(rawType)
+        ? ConvertExpression(tok, etran.TrExpr(boogieExpr), boogieExpr.Type, rawType)
+        : etran.TrExpr(boogieExpr), rawType);
       var invariantConstraint = Substitute(rdt.Constraint, null, new() { { rdt.Var, rawValue } }, typeMap);
       CheckInvariantConjuncts(tok, invariantTypeDecl, invariantConstraint, toType, builder, etran, b => b, false, Bpl.Expr.True,
         errorMsgPrefix);
@@ -1814,6 +1834,11 @@ public partial class BoogieGenerator {
           // The existing handle is unchanged; no membership fact is assumed.
           constraintValue = new BoogieWrapper(wrapper.Expr, formalType);
         }
+      }
+      var variableType = rdt.Var.Type.Subst(typeMap);
+      if (CarriesNewtypeTag(variableType)) {
+        // "boogieExpr" has the ancestor type. The constraint may use the value as one of a trait of its newtype.
+        constraintValue = new BoogieWrapper(ConvertExpression(tok, etran.TrExpr(boogieExpr), boogieExpr.Type, variableType), variableType);
       }
       var dafnyConstraint = Substitute(rdt.Constraint, null, new() { { rdt.Var, origExpr } }, typeMap);
       var boogieConstraint = Substitute(rdt.Constraint, null, new() { { rdt.Var, constraintValue } }, typeMap);

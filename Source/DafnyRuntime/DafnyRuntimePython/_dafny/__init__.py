@@ -587,3 +587,10 @@ class defaults:
     real = staticmethod(BigRational)
     pointer = staticmethod(lambda: None)
     tuple = staticmethod(lambda *args: lambda: tuple(a() for a in args))
+    # The type descriptor of a total arrow type: the default is a function that always returns the same value
+    @staticmethod
+    def function(result):
+        def default():
+            value = result()
+            return lambda *args: value
+        return default
