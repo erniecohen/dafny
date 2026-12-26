@@ -5825,6 +5825,10 @@ namespace Microsoft.Dafny {
     static readonly List<Boolean> Bools = [false, true];
 
     public Expr GetRevealConstant(Function f) {
+      if (f is PrefixPredicate prefixPredicate) {
+        // "reveal P" reveals P#[k] as well
+        f = prefixPredicate.ExtremePred;
+      }
       this.CreateRevealableConstant(f);
       return this.functionReveals[f];
     }

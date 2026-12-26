@@ -4772,6 +4772,11 @@ Outside the module where the function is declared, the function is
   its declaring module. If the function is exported only with `provides` it is
   always hidden and is not permitted to be used in a reveal statement.
 
+An extreme predicate `P` can be opaque, too. Then, its prefix predicate `P#` is also opaque, and a `reveal` statement
+that mentions `P` makes the bodies of both available. What does not depend on the body of `P` holds without a `reveal`
+statement: how `P` and `P#` are related, and the meaning of `P#[k]` where `k` is `0` or a limit ordinal.
+The option `--default-function-opacity` does not apply to extreme predicates.
+
 More information about the Boogie implementation of opaquenes is [here](https://github.com/dafny-lang/dafny/blob/master/docs/Compilation/Boogie.md).
 
 ### 6.4.5. Extreme (Least or Greatest) Predicates and Lemmas
