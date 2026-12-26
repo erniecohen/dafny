@@ -259,6 +259,10 @@ parent `function` (or `predicate`) declaration or definition to
 * strengthen the postcondition of the parent function by adding one or more
   `ensures` clauses.
 
+If the child provides the body, it can also provide a `by method` body. If the
+parent has a body, the child inherits it, together with the parent's `by method`
+body, if any.
+
 The relation between the type signature of the parent and child function
 is the same as for methods and lemmas, as described in the previous section.
 
@@ -316,7 +320,15 @@ An iterator declaration that refines an inherited iterator is verified in the re
 If the refining declaration gives a body and the inherited iterator has none, the body must
 establish the inherited `ensures` and `yield ensures` clauses in addition to any that the refining
 declaration adds. If the inherited iterator has a body, the inherited clauses were verified with
-that body, and only the added statements and clauses are checked.
+that body, and only the added statements and clauses are checked. There is one exception, for methods
+and iterators alike: if the refining module adds a statement to an inherited body that may change
+something that the inherited code depends on, the whole body and all its clauses are checked again.
+These statements are
+- `new`, and a call to a method that may allocate objects,
+- an assignment to a field of an imported class, or to the `_new` field of an iterator,
+- an assignment to a field that the refining module adds, if the inherited code may observe that field
+  (for example, through a function to which the refining module gives a body),
+- a `modify` statement without a body, and a loop without a body.
 
 With the option `--refinement-extends`, a class or trait declaration in a refining module may
 add parent traits to the declaration it refines, by writing an `extends` clause after the `...`.

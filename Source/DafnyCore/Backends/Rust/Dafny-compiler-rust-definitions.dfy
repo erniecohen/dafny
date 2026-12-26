@@ -486,6 +486,16 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
     tpe.UserDefined? && tpe.resolved.kind.Newtype?
   }
 
+  function CollectionBaseType(tpe: Type): Option<Type> {
+    match tpe {
+      case UserDefined(ResolvedType(_, _, Newtype(base, _, _), _, _, _)) => CollectionBaseType(base)
+      case UserDefined(ResolvedType(_, _, SynonymType(base), _, _, _)) => CollectionBaseType(base)
+      case _ =>
+        if tpe.Seq? || tpe.Set? || tpe.Multiset? || tpe.Map? || tpe == Primitive(String)
+        then Some(tpe) else None
+    }
+  }
+
   lemma CoveredAllNewtypeCases(tpe: Type)
     requires GetUnwrappedBoundedRustType(tpe).None?
     requires !NeedsUnwrappingConversion(tpe)

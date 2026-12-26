@@ -409,6 +409,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> InlinedBodyCallPermissions = new("--inlined-body-call-permissions", () => false,
     "When a call to a function with a body is checked by inlining the body conjunct by conjunct, give each conjunct the call permissions of the body at its own fuel layer, an instance of the function's definition axiom. May change verification performance. Disabled by default.");
 
+  public static readonly Option<bool> IteratorBodyTriggers = new("--iterator-body-triggers", () => false,
+    "Prepare the quantifiers and forall statements in the body of an iterator for the verifier like those in the body of a method: split quantifiers, select triggers for them, and describe the effect of an aggregate assignment by the location that is assigned.");
+
   public static readonly Option<bool> StatementExpressionConclusions = new("--statement-expression-conclusions", () => false,
     "In the condition of an assert statement, use the conclusion of a statement expression (S; E), such as an assert or assume statement, as a fact for E also under quantifiers and logical connectives, and not only at the top. Not inside old, unchanged, fresh, lambdas, or set and map comprehensions. May change verification performance. Disabled by default.");
 
@@ -533,8 +536,14 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound substitution in the statements of an expression that drops 'for' loops, the variables changed by loops without bodies, and the 'ensures' and 'modifies' clauses of 'opaque' blocks, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyIteratorEnsuresState = new("--legacy-iterator-ensures-state", () => false,
     "Use the legacy, unsound rule that checks the 'ensures' clauses of an iterator with 'old' denoting the state at the start of the iterator, though a caller of MoveNext takes it to be the state before that call, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinementState = new("--legacy-refinement-state", () => false,
+    "Use the legacy, unsound rule that assumes the assertions inherited from a refined module also in a body to which the refining module adds a statement that may change what these assertions depend on (the heap, the allocated objects, or, for a loop without a body, a variable), for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyIteratorNewSet = new("--legacy-iterator-new-set", () => false,
     "Use the legacy, unsound rule that lets the body of an iterator update every object allocated since the iterator was created, even one that is no longer in '_new' and that the modifies clause of MoveNext therefore leaves out, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyOpaqueDecreasesTo = new("--legacy-opaque-decreases-to", () => false,
+    "Use the legacy, unsound rule that a 'decreases to' or 'nonincreases to' expression over a type parameter, an abstract type or an opaquely exported type compares its values only by equality, though the actual type can order them, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyTotalFunctionValues = new("--legacy-total-function-values", () => false,
+    "Use the legacy, unsound rule that gives the value of a function a total arrow type if the function has no 'requires' or 'reads' clause, even if it is a two-state function whose parameters must be allocated in the previous state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
     "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
@@ -563,6 +572,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
 
   public static readonly Option<bool> LegacyIteratorBodyChecks = new("--legacy-iterator-body-checks", () => false,
     "Use the legacy, unsound rules that compile a loop or forall statement without a body in an iterator, that ignore --test-assumptions for the calls in an iterator's body, and that do not recheck the uses of bounded callables in the body of an inherited iterator, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyUncheckedConstProofs = new("--legacy-unchecked-const-proofs", () => false,
+    "Use the legacy, unsound rule that does not check that the proofs in the value of a constant contain only ghost statements and no heap updates, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyTypeArgumentChecks = new("--legacy-type-argument-checks", () => false,
     "Use the legacy, unsound rule that does not check the constraints of the type arguments of a conversion's or witness's type, and ignores the argument types of function types when comparing type arguments, for migration and comparison only.") { IsHidden = true };
@@ -1156,6 +1168,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(FunctionExtensionalityAxiom, OptionScope.Cli);
     OptionRegistry.RegisterOption(InlinedBodyCallPermissions, OptionScope.Cli);
     OptionRegistry.RegisterOption(DetectWitnessMatchingLoops, OptionScope.Cli);
+    OptionRegistry.RegisterOption(IteratorBodyTriggers, OptionScope.Cli);
     OptionRegistry.RegisterOption(StatementExpressionConclusions, OptionScope.Cli);
     OptionRegistry.RegisterOption(QuantifiedCheckCallFacts, OptionScope.Cli);
     OptionRegistry.RegisterOption(TraitRankDecreases, OptionScope.Cli);
@@ -1235,6 +1248,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyOpaqueBlockFrames, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyYieldFrames, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorBodyChecks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedConstProofs, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedNewtypeResults, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDefaultValues, OptionScope.Cli);
@@ -1264,6 +1278,9 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyOldInNewHeap, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorEnsuresState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorNewSet, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyTotalFunctionValues, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyOpaqueDecreasesTo, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinementState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);

@@ -2150,6 +2150,37 @@ No verification condition is changed, and nothing new is assumed. `github-issue-
 controls.
 
 
+## Proofs in the value of a constant (issue 896)
+
+`ResolveClassMembers_Pass1` calls `CheckExpression` for the `SubExpressions` of each member. That
+rejects a proof that contains a compiled statement, `new`, a heap update or a call of a method that
+is not a lemma. `SubExpressions` leaves out the value of a constant, so such a proof was accepted there:
+`const k: nat := assert false by { expect false; } -1` verified, since the verifier assumes what
+`expect` tests while the compiler erases the proof. Other such proofs crashed the verifier. The value
+is now checked as a function body is. The change only rejects programs; it adds no assumption.
+The hidden `--legacy-unchecked-const-proofs` option restores the old rule.
+
+Default values, constraints, witnesses and specifications were already checked. The arguments of
+attributes of declarations are still not checked: they are neither verified nor compiled.
+`github-issue-896.dfy` has the controls.
+
+
+## Opt-in triggers in the bodies of iterators (issue 887)
+
+`ForallStmtRewriter`, `QuantifierSplittingRewriter` and `TriggerGeneratingRewriter` iterate over
+`AllCallables`, which has no iterators, and so skip the bodies of iterators. With
+`--iterator-body-triggers` (default false), each also visits those bodies, through
+`ModuleDefinition.IteratorBodiesForTriggers`. The specifications are shared with the
+generated members and were always visited.
+
+The part that assumes is `ForallStmtRewriter`: it fills in `EffectiveEnsuresClauses`, which the
+verifier assumes after an aggregate assignment or call. Without them, it assumes only the
+general description of the new heap. These clauses are the same as for a method. The other two passes only change how
+quantifiers are given to the solver. With the option off, nothing changes. It is opt-in because it
+changes the resource counts of existing programs and adds warnings about quantifiers without triggers.
+`github-issue-887.dfy` has the controls.
+
+
 ## Substitution in the `reads` clause of a lambda (issue 861)
 
 `Substituter` returned a lambda unchanged if its variables, precondition, body and attributes
@@ -2330,3 +2361,115 @@ checked before. The hidden `--legacy-unchecked-multiset-index` option restores t
 `github-issue-895.dfy` has a program for each kind of check and for each place where
 a selection can occur, `Inputs/github-issue-895-positive.dfy` has accepted uses, and
 `Inputs/github-issue-895-legacy.dfy` tests the option.
+
+## `decreases to` over unknown types (issue 913)
+
+A termination check may treat values of a type parameter as unordered, since that only makes the
+check harder to pass. `a decreases to b` was translated in the same way, but it can be negated:
+
+```dafny
+ghost predicate P<T>(a: T, b: T) { a decreases to b }
+lemma L<T>(a: T, b: T) ensures !P(a, b) {}
+lemma False() ensures false { L<int>(2, 1); assert P<int>(2, 1); }
+```
+
+The same holds for abstract types that a module refines, opaquely exported types, two different type
+parameters, a type parameter against a known type (these were "incompatible", hence false), and one
+trait that is not a reference type with different type arguments. In an expression, such a pair is
+now compared by two uninterpreted functions of the types and the values (`UndeterminedComponent` in
+`BoogieGenerator.Decreases.cs`), and the comparison goes on to the next component. There are no
+axioms about the functions. The two facts that are emitted, that a value does not decrease to itself
+and that it nonincreases to itself, hold for every order; docs/dev/decreases-order.md has the
+argument. This only removes facts. Termination checks call `ConsistentDecreasesCheck` without
+`expressionForm` and are unchanged. A new kind of type whose order is not known in every scope needs
+a case in `HasUndeterminedDecreasesOrder`.
+
+The hidden `--legacy-opaque-decreases-to` option restores the old rule. `github-issue-913.dfy` and
+`github-issue-913-traits.dfy` have the programs that must fail, `github-issue-913-positive.dfy` those
+that must verify, and `github-issue-913-legacy.dfy` tests the option.
+
+## The arrow type of a two-state function's value (issue 914)
+
+A function without `requires` and `reads` clauses has a total arrow type as a value, and a total arrow
+can be applied to every argument without a check. A two-state function also requires that each parameter
+that is not `new` is allocated in the previous state, which the clauses do not show, so applying its
+value to a new object proved `false`. `ModuleResolver.FunctionValueMayHavePrecondition` now decides for
+both resolvers whether the value is partial. It is, if such a parameter's type may show references.
+The receiver needs no rule, since selecting an instance two-state function checks it.
+
+The value's precondition is stated for a current heap that succeeds the previous one. Where the two are
+the same, as at the start of a method, this needs the reflexivity of heap succession, which is given
+only with `--additional-axioms` (issue 94). So an application of such a value there, which used to be
+accepted without a check, now needs that option (`github-issue-914-axioms.dfy`) or a direct call.
+
+The hidden `--legacy-total-function-values` option restores the old rule. A new precondition that a
+function's clauses do not show must be added to `FunctionValueMayHavePrecondition`. The tests are
+`github-issue-914.dfy`, `github-issue-914-positive.dfy` and `github-issue-914-legacy.dfy`.
+
+`{:autoReq}` adds `requires` clauses in `PostResolveIntermediate`, after the arrow types were chosen, with
+the same result (issue 920). The value of a function to which the attribute applies is partial for the
+same function and option. Whether a clause is added is not known then, so the verifier decides whether
+the value is total. The tests are `github-issue-920.dfy`, `-positive` and `-legacy`.
+
+## Inherited code after added statements (issue 902)
+
+A refining module assumes the inherited assertions and postconditions. That is right only if the
+statements that it adds leave alone everything that the inherited code depends on.
+`CheckIsOkayNewStatement` in `RefinementTransformer.cs` rejects some statements that do not.
+`MayChangeInheritedState` in `BoogieGenerator.RefinementState.cs` lists the others. If an added
+statement (one whose origin is not inherited) is on that list, or if it assigns to an added field that
+the inherited code may observe, `RefinementChangesState` has the whole body checked again, as for a
+member that became raw (`MustReverifyInheritedCode`), with its postconditions and `yield ensures`
+clauses. This holds for an inherited body without statements too, if there is an inherited
+postcondition.
+
+The list of all statement classes. A new class, or a new effect of an old one, needs a decision here.
+
+| Added statement | Decision |
+|---|---|
+| `SkeletonStatement` without a counterpart, `YieldStmt` | rejected |
+| `BreakOrContinueStmt` | rejected if it leaves the added code; otherwise it only changes the path through the added code |
+| assignment (`AssignStatement`, `AssignSuchThatStmt`, `AssignOrReturnStmt`, also under `var`) to an inherited local variable, a parameter, a field that the refined module declares, or an array element | rejected |
+| the same to a new local variable | harmless: inherited code cannot mention it (capture of a name is an error) |
+| the same to a field of an imported class, or to `_new` | rechecked: inherited code can mention it |
+| the same to a field that the refining module adds | rechecked only if the inherited code may observe the field, see below |
+| `CallStmt` (`:=`, `:-`, `var`) of a method with a `modifies` clause | rejected |
+| `CallStmt` of another method | rechecked, since it may allocate; harmless for a lemma, unless the result goes to a field |
+| `new` (`AllocateClass`, `AllocateArray`) | rechecked |
+| `ReturnStmt`, also the one in `:-` | its postconditions are checked (`ReverifyPost`); no other inherited code follows it, so its assignments to out-parameters matter only there |
+| `ModifyStmt` without a body | rechecked |
+| `WhileStmt`, `ForLoopStmt` without a body | rechecked: such a loop stands for any change to its `modifies` clause, and to all variables that its guard and specification mention, inherited local variables and out-parameters included |
+| `AlternativeLoopStmt` | always has a body |
+| `ModifyStmt`, loop, or `OpaqueBlock` with a body; `ForallStmt`, `IfStmt`, `AlternativeStmt`, `NestedMatchStmt`, `MatchStmt`, `BlockStmt`, `DividedBlockStmt`, `LabeledStatement`, `BlockByProofStmt` | no effect of their own: each statement in them is judged by itself. The verifier may forget more after such a statement than the body changes. That is not a fault: what is assumed then still holds in every execution |
+| `ForallStmt` without assignments (`ensures`, or a call) | harmless: the call can only be to a lemma |
+| `AssertStmt`, `CalcStmt`, `HideRevealStmt`, `PrintStmt` | harmless: no change of state |
+| `AssumeStmt`, `ExpectStmt`, `:\| assume` | harmless in the same sense: they only cut off executions. The assumption itself is the user's |
+| `TryRecoverStatement` | made only for the generated `Main` of `{:test}` methods |
+
+Inherited code cannot name an added field. `MayObserveAddedFields` looks for what may depend on one all the
+same: a function with a `reads` clause that has no body, or that the refining module declares or gives a body; the
+application of a function value that may read the heap (also in `seq(n, f)`, `f.requires` and `f.reads`); and
+`unchanged`. It follows the bodies and specifications of the functions, and the specifications of the methods, that
+the inherited code calls. In an iterator, and with `--member-invariants`, the answer is always yes. A new kind of
+expression that depends on more of the heap than its subexpressions show needs a case there. Without this
+distinction, all refinements that superpose new state would be checked twice; `dafny1/SchorrWaite-stages.dfy` ran
+out of resources in one more method.
+
+Statements that refine an inherited one have a new origin, and the same test applies to them:
+
+- `modify ... { S }` replaces the arbitrary change by `S`, whose statements are judged by themselves.
+  `modify ...;` keeps the arbitrary change, and is rechecked though it need not be.
+- `while ...` on a loop without a body, if it adds no body, is rechecked. It must be if it adds an
+  invariant that mentions more variables, since the loop then may change these. If it adds a body,
+  the statements in the body are judged by themselves.
+- `x := E` for `x := *` or `x :| P` picks one of the values that the refined module allows.
+
+The change only adds checks: inherited assertions are asserted instead of assumed. The hidden
+`--legacy-refinement-state` option restores the old rule. `github-issue-902.dfy` (allocation and
+`_new`) and `github-issue-902-state.dfy` (the rest) have the programs, and their last runs test the
+option. The recorded verdicts of five older
+programs change. `dafny2/MonotonicHeapstate.dfy` (18 to 19 verified), `dafny2/StoreAndRetrieve.dfy` (16 to 18),
+`dafny3/CachedContainer.dfy` (29 to 31) and `dafny4/ClassRefinement.dfy` (11 to 12) have bodies that are now checked
+again, and all are proved. In `dafny0/Refinement.dfy` (28 to 30, with the same 13 errors) the errors of two `assert
+...;` statements are now reported at the inherited assertions (lines 122 and 131) instead of at the refining
+statements (198 and 204), since the inherited assertions are themselves checked.
