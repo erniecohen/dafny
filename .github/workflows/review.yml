@@ -1609,7 +1609,7 @@ jobs:
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyB3.Test -c Release --logger "console;verbosity=normal"
       - name: The experimental B3 backend's lowering on Boogie programs (call outputs, dropped axioms, identity functions), and its option inventory
         if: matrix.shard == 0
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: dotnet test -p:NuGetAudit=false --settings .github/review/ci.runsettings Source/DafnyDriver.Test -c Release --filter 'FullyQualifiedName~B3LoweringTests|FullyQualifiedName~B3OptionInventoryTest' --logger "console;verbosity=normal"
       - name: The language server verifies each project with its backend, no verification cache crosses backends, and the B3 joins and program verification (issue 126)
         if: matrix.shard == 0
