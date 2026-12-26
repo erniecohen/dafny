@@ -180,12 +180,15 @@ module Members {
   datatype DB<T extends Tr> = DB(x: T) | DC {
     method B() returns (t: Tr) requires DB? { t := x; }
     function F(): Tr requires DB? { x }
+    function L(): T -> Tr { (y: T) => var t: Tr := y; t }
+    const K := (y: T) => var t: Tr := y; t
     static method S(y: T) returns (t: Tr) { t := y; }
   }
   class Kl<T extends Tr> {
     var x: T
     constructor(x: T) { this.x := x; }
     method B() returns (t: Tr) { t := x; }
+    method L() returns (g: T -> Tr) { g := (y: T) => var t: Tr := y; t; }
     method Bs() returns (t: seq<Tr>) ensures |t| == 2 { t := [x, x]; }
   }
   method Rt(t: Tr) {
@@ -227,7 +230,8 @@ module Members {
     t := tb.B(a); var ts := tb.L([a]); print t.f(), " ", tb.F(a).f(), " ", ts[0].f(), " ";
     var nb: NB := 1; t := nb.B(a); print t.f(), " ", nb.F(a).f(), "\n";
     var db := DB(a); t := db.B(); print t.f(), " ", db.F().f(), " "; t := DB.S(a); print t.f(), "\n";
-    var k := new Kl(a); t := k.B(); var ks := k.Bs(); print t.f(), " ", ks[1].f(), "\n";
+    var k := new Kl(a); t := k.B(); var ks := k.Bs(); print t.f(), " ", ks[1].f(), " ";
+    var kl := k.L(); print kl(a).f(), " ", db.L()(a).f(), " ", db.K(a).f(), "\n";
     var sub: Sub := a; t := sub; print t.f(), " "; var ss: seq<Sub> := [a]; var st: seq<Tr> := ss;
     print st[0].f(), " ", st as seq<A>, "\n";
     var ud := UpDown<A>([a, a], a); print ud, " "; print "\n";

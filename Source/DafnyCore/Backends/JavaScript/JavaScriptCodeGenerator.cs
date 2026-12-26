@@ -1212,7 +1212,10 @@ namespace Microsoft.Dafny.Compilers {
       } else if (xType is UserDefinedType) {
         var udt = (UserDefinedType)xType;
         if (udt.ResolvedClass is TypeParameter tp) {
-          var receiver = ReceiverHasTypeDescriptor(tp) ? "this." : "";
+          // A JavaScript function that is nested in a member has its own "this". The initial value of a field, however, is
+          // computed in the constructor of the class, which does not declare "_this".
+          var isInitialValue = enclosingDeclaration is Field and not ConstantField { Rhs: not null };
+          var receiver = !ReceiverHasTypeDescriptor(tp) ? "" : isInitialValue ? "this." : "_this.";
           return string.Format($"{receiver}rtd$_{tp.GetCompileName(Options)}");
         }
         var cl = udt.ResolvedClass;
