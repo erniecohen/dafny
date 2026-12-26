@@ -182,6 +182,28 @@ mod tests {
         assert_eq!(int!(42).to_usize(), Some(42));
     }
 
+    #[cfg(not(feature = "small-int"))]
+    #[test]
+    fn test_real_print() {
+        let print = |numer: i64, denom: i64| {
+            DafnyPrintWrapper(&BigRational::new(BigInt::from(numer), BigInt::from(denom)))
+                .to_string()
+        };
+        assert_eq!(print(0, 7), "0.0");
+        assert_eq!(print(-6, 3), "-2.0");
+        assert_eq!(print(3, 2), "1.5");
+        assert_eq!(print(1, 4), "0.25");
+        assert_eq!(print(-1, 8), "-0.125");
+        assert_eq!(print(1, 5), "0.2");
+        assert_eq!(print(51, 25), "2.04");
+        assert_eq!(print(1, 10), "0.1");
+        assert_eq!(print(1, 1000), "0.001");
+        assert_eq!(print(123, 80), "1.5375");
+        assert_eq!(print(7, 250), "0.028");
+        assert_eq!(print(1, 3), "(1.0 / 3.0)");
+        assert_eq!(print(-5, 6), "(-5.0 / 6.0)");
+    }
+
     #[test]
     fn test_dafny_sequence_print() {
         let hello: DafnyString = seq![
