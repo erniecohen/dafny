@@ -1358,7 +1358,7 @@ git-issues/git-issue-6366.dfy	4	4 verified, 2 errors	26
 git-issues/git-issue-6368.dfy	2		4,6,8,12,15,16,18,20,22,24,26,28,30,34,36
 git-issues/git-issue-6405.dfy	4	4 verified, 11 errors	11,15,24,29,34,40,47,53,56,65,97
 git-issues/git-issue-6410.dfy	4	1 verified, 10 errors	17,18,24,30,36,42,49,56,64,74
-git-issues/git-issue-6410a.dfy	0	1 verified, 0 errors	
+git-issues/git-issue-6410a.dfy	0	4 verified, 0 errors	
 git-issues/git-issue-643.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-643a.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-645-rprint-no-ghost.dfy	0	0 verified, 0 errors
@@ -1653,3 +1653,4 @@ hofs/Underspecified.dfy	2		6,7,8
 hofs/VectorUpdate.dfy	0	8 verified, 0 errors	
 hofs/WhileLoop.dfy	0	4 verified, 0 errors	
 git-issues/github-issue-895.dfy	4	5 verified, 48 errors	24,28,32,36,42,46,50,56,62,66,70,76,82,86,92,96,102,105,108,111,114,117,127,129,131,133,136,142,147,149,153,158,169,173,174,175,176,181,183,188,189,197,198
+git-issues/github-issue-905.dfy	4	6 verified, 14 errors	12,16,20,24,28,42,47,54,64,68,76,81,90,112
