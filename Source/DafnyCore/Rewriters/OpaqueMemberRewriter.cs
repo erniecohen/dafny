@@ -60,6 +60,15 @@ public class OpaqueMemberRewriter : IRewriter {
     }
   }
 
+  /// <summary>
+  /// Type arguments for the function that the "revealedFunction" attribute of a reveal lemma names.
+  /// It doesn't matter what they are, just so we have them to make the resolver happy when resolving
+  /// that attribute. This might not be needed after fixing codeplex issue #172.
+  /// </summary>
+  public static List<Type> PlaceholderTypeArguments(List<TypeParameter> parameters) {
+    return parameters.ConvertAll<Type>(_ => new IntType());
+  }
+
   protected void AnnotateRevealFunction(Method lemma, Function f) {
     Contract.Requires(lemma is Lemma || lemma is TwoStateLemma);
     Expression receiver;
@@ -69,19 +78,11 @@ public class OpaqueMemberRewriter : IRewriter {
       receiver = new ImplicitThisExpr(f.Origin);
       //receiver.Type = GetThisType(expr.Tok, (TopLevelDeclWithMembers)member.EnclosingClass);  // resolve here
     }
-    var typeApplication = new List<Type>();
-    var typeApplication_JustForMember = new List<Type>();
-    for (int i = 0; i < f.TypeArgs.Count; i++) {
-      // doesn't matter what type, just so we have it to make the resolver happy when resolving function member of
-      // the fuel attribute. This might not be needed after fixing codeplex issue #172.
-      typeApplication.Add(new IntType());
-      typeApplication_JustForMember.Add(new IntType());
-    }
-    var nameSegment = new NameSegment(f.Origin, f.Name, f.TypeArgs.Count == 0 ? null : typeApplication);
+    var nameSegment = new NameSegment(f.Origin, f.Name, f.TypeArgs.Count == 0 ? null : PlaceholderTypeArguments(f.TypeArgs));
     var rr = new MemberSelectExpr(f.Origin, receiver, f.NameNode);
     rr.Member = f;
-    rr.TypeApplicationAtEnclosingClass = typeApplication;
-    rr.TypeApplicationJustMember = typeApplication_JustForMember;
+    rr.TypeApplicationAtEnclosingClass = PlaceholderTypeArguments(f.EnclosingClass.TypeArgs);
+    rr.TypeApplicationJustMember = PlaceholderTypeArguments(f.TypeArgs);
     List<Type> args = [];
     for (int i = 0; i < f.Ins.Count; i++) {
       args.Add(new IntType());

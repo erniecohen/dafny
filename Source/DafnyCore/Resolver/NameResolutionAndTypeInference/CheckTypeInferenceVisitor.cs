@@ -161,16 +161,9 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
       if (e.Member is Function or MethodOrConstructor) {
         var i = 0;
         foreach (var p in Util.Concat(e.TypeApplicationAtEnclosingClass, e.TypeApplicationJustMember)) {
-          var tp = i < e.TypeApplicationAtEnclosingClass.Count ?
-              (e.Member.EnclosingClass is DefaultClassDecl ?
-                // In a "revealedFunction" attribute, the EnclosingClass is DefaultClassDecl
-                // and does not have type arguments
-                null :
-                e.Member.EnclosingClass.TypeArgs[i])
+          var tp = i < e.TypeApplicationAtEnclosingClass.Count
+            ? e.Member.EnclosingClass.TypeArgs[i]
             : ((ICallable)e.Member).TypeArgs[i - e.TypeApplicationAtEnclosingClass.Count];
-          if (tp == null) {
-            continue;
-          }
           if (!IsDetermined(p.Normalize())) {
             resolver.ReportError(ResolutionErrors.ErrorId.r_type_parameter_not_determined, e.Origin,
               $"type parameter '{tp.Name}' (inferred to be '{p}') to the {e.Member.WhatKind} '{e.Member.Name}' could not be determined");
