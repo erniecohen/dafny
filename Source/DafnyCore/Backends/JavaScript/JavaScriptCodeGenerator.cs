@@ -741,12 +741,14 @@ namespace Microsoft.Dafny.Compilers {
         }
         wr.Write(Util.Comma(argNames, nm => nm));
         var w = wr.NewBlock(")");
+        // A parameter with the name of the datatype hides the class
+        var classInCreate = argNames.Contains(DtT_protected) ? $"$module.{DtT_protected}" : DtT_protected;
         if (dt is CoDatatypeDecl) {
           var wThen = EmitIf("$dt === null", false, w);
-          wThen.WriteLine($"$dt = new {DtT_protected}({i}{typeDescriptorComma}{typeDescriptors});");
+          wThen.WriteLine($"$dt = new {classInCreate}({i}{typeDescriptorComma}{typeDescriptors});");
           wThen.WriteLine("$dt._d = $dt;");
         } else {
-          w.WriteLine($"let $dt = new {DtT_protected}({i}{typeDescriptorComma}{typeDescriptors});");
+          w.WriteLine($"let $dt = new {classInCreate}({i}{typeDescriptorComma}{typeDescriptors});");
         }
         foreach (var arg in argNames) {
           w.WriteLine("$dt.{0} = {0};", arg);

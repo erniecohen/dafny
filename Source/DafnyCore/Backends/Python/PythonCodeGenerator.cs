@@ -791,7 +791,7 @@ namespace Microsoft.Dafny.Compilers {
         var argListX = dt.TypeArgs.Where(NeedsTypeDescriptor)
           .Select(tp => $"('{IdProtect(tp.GetCompileName(Options))}', Any)");
         var argListY = ctor.Destructors.Where(d => !d.IsGhost)
-          .Select(d => $"('{IdProtect(d.GetCompileName(Options))}', Any)");
+          .Select(d => $"('{IdProtect(d.CorrespondingFormals[0].CompileName)}', Any)");
         var argList = argListX.Concat(argListY).Comma();
         var namedtuple = $"NamedTuple('{IdProtect(ctor.GetCompileName(Options))}', [{argList}])";
         var header = $"class {DtCtorDeclarationName(ctor)}({DtT}, {namedtuple}):";
@@ -1822,7 +1822,9 @@ namespace Microsoft.Dafny.Compilers {
         case DatatypeDestructor dd: {
             var dest = dd.EnclosingClass switch {
               TupleTypeDecl => $"[{dd.CorrespondingFormals[0].NameForCompilation}]",
-              _ => $".{IdProtect(dd.GetCompileName(Options))}"
+              // Use the name of the formal, like the declaration does. The name of the member has a prefix if it is also the name
+              // of the datatype.
+              _ => $".{IdProtect(dd.CorrespondingFormals[0].CompileName)}"
             };
             return SuffixLvalue(obj, dest);
           }

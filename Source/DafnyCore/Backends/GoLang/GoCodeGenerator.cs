@@ -3184,7 +3184,7 @@ namespace Microsoft.Dafny.Compilers {
             wr.Write(").IndexInt({0}))", formal.NameForCompilation);
           } else {
             obj(wr);
-            wr.Write(".{0}()", FormatDatatypeDestructorName(dtor.GetCompileName(Options)));
+            wr.Write(".{0}()", FormatDatatypeDestructorName(dtor.CorrespondingFormals[0].CompileName));
           }
         });
       } else if (member is SpecialField sf && sf.SpecialId != SpecialField.ID.UseIdParam) {
