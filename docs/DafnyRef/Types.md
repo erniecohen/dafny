@@ -5250,7 +5250,8 @@ component, a type argument, the base type of a subset type or newtype, or a
 parameter or result of an arrow. The invariants of `D`,
 and everything they reach (the specifications and bodies of the functions they
 call, the initializers of the constants they read, and the constraints of the
-types they use), must not:
+types they use; every clause of a specification counts, and so do the default
+values of parameters and the witness clauses of types), must not:
 
 1. quantify over a type that depends on `D` except through the elements of a
    collection: `forall k <- kids :: k.size < size` is allowed, and
@@ -5290,17 +5291,38 @@ bodies. In them, rules 1 to 5 apply, and moreover:
   is declared;
 - a `:|` or `forall` statement follows rule 1;
 - no lemma has an out-parameter of such a type, a bound lemma included;
-- no dynamically bound lemma is called, since its overrides are not all known.
+- no dynamically bound lemma is called, since its overrides are not all known;
+- no such variable is assigned `*`.
 
 Anywhere the check reaches, expressions and proofs alike, no field or array
 element of a type that depends on `D` is read from the heap, since the heap says
 that the value is in `D`: a function could pass it to another whose proof then
 learns `D`'s invariants. So the invariant of a class `C` may not read a field of
-type `C?`, although it may compare `null` with a value of that type.
+type `C?`, although it may compare `null` with a value of that type. Nor is a
+constant of a type that depends on `D` read if nothing gives it a value, that is,
+if it has no initializer and is static or belongs to a type that is not a
+reference type.
+
+The witness of `D` shows that `D` has a value, so it may not use that fact. The
+same check is made for the witness and everything it reaches: they must not
+choose a value from the set of values of `D`, as a quantifier, a `:|`, an
+uninitialized variable or constant, or a type argument that depends on `D` does. They
+may use the invariants of the values that they are given or construct: rules 3
+and 5, and the rule about the heap, do not apply.
+
+<!-- %no-check -->
+```dafny
+datatype D = D(f: int) {
+  invariant f > 0
+  ghost witness W()
+}
+ghost function W(): D { var d: D :| true; d }   // error: W needs D to have a value
+```
 
 The hidden `--legacy-unchecked-member-invariant-proofs` option restores the
 former, unsound check, which follows only the specifications of bound lemmas and
-none of the proofs above, for migration and comparison only.
+none of the proofs above, and which checks neither uninitialized constants nor
+the witness of `D`, for migration and comparison only.
 
 A bound
 variable whose type is inferred as `raw D` makes a test `k is D` a test of a raw

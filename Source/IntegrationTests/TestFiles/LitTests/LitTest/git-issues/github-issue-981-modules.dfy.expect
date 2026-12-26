@@ -1,0 +1,2 @@
+github-issue-981-modules.dfy(16,32): Error: 'W' is used by the witness of 'D' and refers to the set of values of 'A.D', which depends on 'D'
+1 resolution/type errors detected in github-issue-981-modules.dfy

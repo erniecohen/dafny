@@ -337,6 +337,14 @@ Remarks.
   5 is the correction.
 - The cone is closed under refinement by re-checking: a refinement that gives a
   body to a function in the cone is checked in the refining module.
+- (https://github.com/erniecohen/dafny/issues/976 and
+  https://github.com/erniecohen/dafny/issues/977)  A specification in the cone
+  is all of its clauses, `reads`, `modifies` and `decreases` included, and the
+  default values of the parameters: each is checked by a proof whose result
+  something in the cone assumes.  So is the witness clause of a type in the
+  cone, unless the type is `T`-dependent.  A constant that nothing gives a value
+  is a choice from the set of values of its type, as an uninitialized local
+  variable is, so its type must not be `T`-dependent.
 
 #### What Dafny already enforces
 
@@ -711,6 +719,10 @@ datatype Cert = Cert(ghost p: Proof) {
 
 - The witness is a closed expression, used at the type.  Checking it is the
   ordinary conversion check.
+- The witness is the proof that `T` has a value, so it must not use that `T` has
+  one (https://github.com/erniecohen/dafny/issues/981).  The extension condition
+  is applied to the cone of the witness as well, without clauses 3 and 5 and the
+  rule about the heap: that proof may use the invariants of a value it has.
 - With no witness, the type behaves as a subset type with `witness *` does.
   Variables need definite assignment, and the type cannot instantiate a `(0)`
   or `(00)` type parameter.  All of that machinery exists and is driven by

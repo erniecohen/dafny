@@ -1729,5 +1729,12 @@ git-issues/github-issue-947-options.dfy	0	4 verified, 0 errors
 git-issues/github-issue-947-utf16.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-947.dfy	0	4 verified, 0 errors	
 git-issues/github-issue-948.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-976-controls.dfy	4	8 verified, 2 errors	38,40
+git-issues/github-issue-976.dfy	2		14,24,35,47,59,73,74,86,98,110,122,131,146,147
+git-issues/github-issue-977-controls.dfy	4	4 verified, 1 error	19
+git-issues/github-issue-977.dfy	2		14,25,36,48,59,70,80
 git-issues/github-issue-979-invariants.dfy	2		15,27,36,44
 git-issues/github-issue-979.dfy	2		21,34,48,61,73,88,89,90,104,117,131,143
+git-issues/github-issue-981-controls.dfy	4	12 verified, 2 errors	56,58
+git-issues/github-issue-981-modules.dfy	2		16
+git-issues/github-issue-981.dfy	2		12,19,30,39,46,54,66,72,81,91
