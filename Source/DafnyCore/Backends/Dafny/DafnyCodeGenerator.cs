@@ -58,10 +58,40 @@ namespace Microsoft.Dafny.Compilers {
       this.preventShadowing = preventShadowing;
     }
 
+    // The variable that each target name of a member stands for, by the member's id generator. Null stands for a parameter.
+    private readonly Dictionary<CodeGenIdGenerator, Dictionary<string, IVariable>> variablesByTargetName = new();
+
+    /// <summary>
+    /// Without "preventShadowing", a variable keeps its source name unless the member already uses that name for another
+    /// variable. The scopes of the generated code don't match those of the source (a block or a "let" may have none of its
+    /// own), so with one name for two variables, one could replace the other.
+    /// </summary>
     protected override string GetCompileNameNotProtected(IVariable v) {
-      var canShadow = !preventShadowing &&
-                      !(enclosingMethod != null && enclosingMethod.Outs.Any(outVar => outVar.Name == v.Name));
-      return canShadow ? v.CompileNameShadowable : v.GetOrCreateCompileName(currentIdGenerator);
+      return !preventShadowing && OwnsTargetName(v) ? v.CompileNameShadowable : v.GetOrCreateCompileName(currentIdGenerator);
+    }
+
+    private bool OwnsTargetName(IVariable v) {
+      if (v is Formal) {
+        return !(enclosingMethod != null && enclosingMethod.Outs.Any(outVar => outVar.Name == v.Name));
+      }
+
+      // Different source names can have the same target name
+      string TargetName(IVariable variable) => Defs.__default.escapeVar(
+        Sequence<Rune>.UnicodeFromString(variable.CompileNameShadowable)).ToVerbatimString(false);
+
+      if (!variablesByTargetName.TryGetValue(currentIdGenerator, out var variables)) {
+        variables = new Dictionary<string, IVariable>();
+        variablesByTargetName[currentIdGenerator] = variables;
+        var formals = enclosingDeclaration switch {
+          Function function => function.Ins.Concat(function.ByMethodDecl?.Outs ?? []),
+          MethodOrConstructor method => method.Ins.Concat(method.Outs),
+          _ => []
+        };
+        foreach (var formal in formals) {
+          variables[TargetName(formal)] = null;
+        }
+      }
+      return variables.TryAdd(TargetName(v), v) || variables[TargetName(v)] == v;
     }
 
     public string TokenToString(IOrigin tok) {
@@ -1592,7 +1622,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree EmitForStmt(IOrigin tok, IVariable loopIndex, bool goingUp, string endVarName,
       List<Statement> body, List<Label> labels, ConcreteSyntaxTree wr) {
       if (GetStatementBuilder(wr, out var statementContainer)) {
-        var indexName = loopIndex.CompileNameShadowable;
+        var indexName = IdName(loopIndex);
         ForeachBuilder foreachBuilder = statementContainer.Builder.Foreach(
           indexName, GenType(loopIndex.Type));
         if (endVarName == null) {
