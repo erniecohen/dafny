@@ -19,6 +19,12 @@ public partial class BoogieGenerator {
 
     var typeMap = TypeParameter.SubstitutionMap(declaration.TypeArgs, udt.TypeArgs);
     var baseType = declaration.Var.Type.Subst(typeMap);
+    if (IsNominalNewtype(udt.ResolvedClass) && ModeledAsBoxType(sourceType) &&
+        !NormalizeToVerificationTypeRepresentation(sourceType).Equals(NormalizeToVerificationTypeRepresentation(targetType), true)) {
+      // The value is a trait value or one of a type parameter, and must have been boxed as this newtype. Membership in
+      // the base type does not say that.
+      return false;
+    }
     // The wrapper names the already translated value, never reevaluates the source
     // expression and retains its representation at this logical program state.
     var checkBoxedBase = !options.Get(CommonOptionBag.LegacyBoxedNewtypeObligations) && ModeledAsBoxType(sourceType);
@@ -31,7 +37,7 @@ public partial class BoogieGenerator {
         // A constraint on the unboxed value does not establish the box's type.
         // The combined predicate below already includes redirecting base constraints;
         // check only their primitive carrier here, without checking them twice.
-        CheckSubrange(origin, value, sourceType, baseType.NormalizeToAncestorType(), null, builder, etran: etran, close: close, forget: forget,
+        CheckSubrange(origin, value, sourceType, CarriesNewtypeTag(baseType) ? baseType : baseType.NormalizeToAncestorType(), null, builder, etran: etran, close: close, forget: forget,
           universalClosure: universalClosure, valueCanCall: valueCanCall);
       }
       // This is the authoritative combined predicate used by the numeric $Is axiom.
