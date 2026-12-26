@@ -843,8 +843,13 @@ namespace Microsoft.Dafny.Compilers {
       wr.NewBlockPy("def __eq__(self, __o: object) -> bool:")
         .WriteLine($"return isinstance(__o, {DtCtorDeclarationName(ctor)}){suffix}");
 
+      // The named tuple also contains the type descriptors, which are not part of the value. Equal type descriptors can be
+      // different objects, so they must not take part in the hash.
+      var hash = dt.TypeArgs.Any(NeedsTypeDescriptor)
+        ? $"hash(({string.Concat(ctor.Formals.Where(f => !f.IsGhost).Select(f => $"self.{IdProtect(f.CompileName)}, "))}))"
+        : "super().__hash__()";
       wr.NewBlockPy("def __hash__(self) -> int:")
-        .WriteLine("return super().__hash__()");
+        .WriteLine($"return {hash}");
     }
 
     private string DtCtorDeclarationName(DatatypeCtor ctor, bool full = false) {
@@ -1086,6 +1091,9 @@ namespace Microsoft.Dafny.Compilers {
 
       var simplifiedType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
       return simplifiedType switch {
+        // the default of a total arrow type is a function that returns the default of the result type
+        UserDefinedType { ResolvedClass: SubsetTypeDecl } arrow when ArrowType.IsTotalArrowTypeName(arrow.Name) =>
+          $"{DafnyDefaults}.function({TypeDescriptor(arrow.TypeArgs.Last(), wr, tok)})",
         var x when x.IsBuiltinArrowType => $"{DafnyDefaults}.pointer",
         // unresolved proxy; just treat as bool, since no particular type information is apparently needed for this type
         BoolType or TypeProxy => $"{DafnyDefaults}.bool",
@@ -1653,7 +1661,7 @@ namespace Microsoft.Dafny.Compilers {
       if (truncate) {
         wr = EmitBitvectorTruncation(bv, null, true, wr);
       }
-      tr(e0, wr, inLetExprBody, wStmts);
+      tr(e0, wr.ForkInParens(), inLetExprBody, wStmts);
       wr.Write($" {op} ");
       if (!firstOp) {
         wr = wr.ForkInParens().Write($"{bv.Width} - ");

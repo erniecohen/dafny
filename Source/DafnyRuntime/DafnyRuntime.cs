@@ -1444,6 +1444,11 @@ namespace Dafny {
       return new TypeDescriptor<T>(null);
     }
 
+    // The type descriptor of a total arrow type F with result type R. "constant" gives the function that always returns a given value.
+    public static TypeDescriptor<F> FUNCTION<R, F>(TypeDescriptor<R> result, Func<R, F> constant) {
+      return new TypeDescriptor<F>(constant(result.Default()));
+    }
+
     public static TypeDescriptor<A[]> ARRAY<A>() {
       return new TypeDescriptor<A[]>(new A[0]);
     }
