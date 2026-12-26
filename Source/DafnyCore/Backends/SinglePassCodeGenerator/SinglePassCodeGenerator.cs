@@ -3587,9 +3587,8 @@ namespace Microsoft.Dafny.Compilers {
       // if (range) {
       //   ingredients.Add(new L-Tuple( LHS0(w,x,y,z), LHS1(w,x,y,z), ..., RHS(w,x,y,z) ));
       // }
-      ConcreteSyntaxTree guardWriter = new ConcreteSyntaxTree();
-      var wStmts = guardWriter.Fork();
-      wr = EmitIf(out guardWriter, false, wr);
+      var wStmts = wr.Fork();
+      wr = EmitIf(out var guardWriter, false, wr);
       foreach (var bvConstraints in bvs.Select(bv => ModuleResolver.GetImpliedTypeConstraint(bv, bv.Type))) {
         guardWriter = EmitAnd((wr) => TrParenExpr(bvConstraints, wr, false, wStmts), guardWriter);
       }
