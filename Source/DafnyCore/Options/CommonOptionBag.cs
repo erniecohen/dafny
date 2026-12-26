@@ -409,6 +409,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> InlinedBodyCallPermissions = new("--inlined-body-call-permissions", () => false,
     "When a call to a function with a body is checked by inlining the body conjunct by conjunct, give each conjunct the call permissions of the body at its own fuel layer, an instance of the function's definition axiom. May change verification performance. Disabled by default.");
 
+  public static readonly Option<bool> IteratorBodyTriggers = new("--iterator-body-triggers", () => false,
+    "Prepare the quantifiers and forall statements in the body of an iterator for the verifier like those in the body of a method: split quantifiers, select triggers for them, and describe the effect of an aggregate assignment by the location that is assigned.");
+
   public static readonly Option<bool> StatementExpressionConclusions = new("--statement-expression-conclusions", () => false,
     "In the condition of an assert statement, use the conclusion of a statement expression (S; E), such as an assert or assume statement, as a fact for E also under quantifiers and logical connectives, and not only at the top. Not inside old, unchanged, fresh, lambdas, or set and map comprehensions. May change verification performance. Disabled by default.");
 
@@ -1154,6 +1157,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(FunctionExtensionalityAxiom, OptionScope.Cli);
     OptionRegistry.RegisterOption(InlinedBodyCallPermissions, OptionScope.Cli);
     OptionRegistry.RegisterOption(DetectWitnessMatchingLoops, OptionScope.Cli);
+    OptionRegistry.RegisterOption(IteratorBodyTriggers, OptionScope.Cli);
     OptionRegistry.RegisterOption(StatementExpressionConclusions, OptionScope.Cli);
     OptionRegistry.RegisterOption(QuantifiedCheckCallFacts, OptionScope.Cli);
     OptionRegistry.RegisterOption(TraitRankDecreases, OptionScope.Cli);

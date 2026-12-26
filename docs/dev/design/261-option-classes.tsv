@@ -78,6 +78,7 @@ input	n/a	n/a	n/a	-	not an option of verify
 input-format	miss	miss	miss	Source | Binary	
 integer-bitwise	miss	miss	miss	false | true	
 invariant-constructor-inference	miss	miss	miss	false | true	
+iterator-body-triggers	miss	miss	miss	false | true	
 isolate-assertions	miss	miss	miss	false | true	
 javadoclike-docstring-plugin	n/a	n/a	n/a	-	not an option of verify
 json-diagnostics	miss	miss	miss	false | true	

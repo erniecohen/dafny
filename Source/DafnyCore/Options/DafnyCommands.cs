@@ -60,6 +60,7 @@ public static class DafnyCommands {
     CommonOptionBag.FunctionExtensionalityAxiom,
     CommonOptionBag.InlinedBodyCallPermissions,
     CommonOptionBag.DetectWitnessMatchingLoops,
+    CommonOptionBag.IteratorBodyTriggers,
     CommonOptionBag.StatementExpressionConclusions,
     CommonOptionBag.QuantifiedCheckCallFacts,
     CommonOptionBag.TraitRankDecreases,
