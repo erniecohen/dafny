@@ -2331,23 +2331,65 @@ checked before. The hidden `--legacy-unchecked-multiset-index` option restores t
 a selection can occur, `Inputs/github-issue-895-positive.dfy` has accepted uses, and
 `Inputs/github-issue-895-legacy.dfy` tests the option.
 
-## Inherited code after added allocations (issue 902)
+## Inherited code after added statements (issue 902)
 
-A refining module assumes the inherited assertions. That is right only if the statements that it
-adds leave alone everything that the inherited code depends on. The resolver sees to it for the
-inherited variables and fields: added code cannot assign to them, or call a method that modifies
-something. Two changes pass the resolver, and an inherited assertion can depend on both:
+A refining module assumes the inherited assertions and postconditions. That is right only if the
+statements that it adds leave alone everything that the inherited code depends on.
+`CheckIsOkayNewStatement` in `RefinementTransformer.cs` rejects some statements that do not.
+`MayChangeInheritedState` in `BoogieGenerator.RefinementState.cs` lists the others. If an added
+statement (one whose origin is not inherited) is on that list, or if it assigns to an added field that
+the inherited code may observe, `RefinementChangesState` has the whole body checked again, as for a
+member that became raw (`MustReverifyInheritedCode`), with its postconditions and `yield ensures`
+clauses. This holds for an inherited body without statements too, if there is an inherited
+postcondition.
 
-- which objects are allocated: `new`, and calls to methods that may allocate;
-- the `_new` field of an iterator: the resolver sees it as a field of the refining module.
+The list of all statement classes. A new class, or a new effect of an old one, needs a decision here.
 
-`RefinementChangesAllocation` looks for such statements in the merged body, among those whose origin
-is not inherited. If there is one, the whole body is checked again, as for a member that became raw
-(`MustReverifyInheritedCode`), with its postconditions and `yield ensures` clauses. A new kind of
-statement that can allocate, or change `_new`, needs a case there.
+| Added statement | Decision |
+|---|---|
+| `SkeletonStatement` without a counterpart, `YieldStmt` | rejected |
+| `BreakOrContinueStmt` | rejected if it leaves the added code; otherwise it only changes the path through the added code |
+| assignment (`AssignStatement`, `AssignSuchThatStmt`, `AssignOrReturnStmt`, also under `var`) to an inherited local variable, a parameter, a field that the refined module declares, or an array element | rejected |
+| the same to a new local variable | harmless: inherited code cannot mention it (capture of a name is an error) |
+| the same to a field of an imported class, or to `_new` | rechecked: inherited code can mention it |
+| the same to a field that the refining module adds | rechecked only if the inherited code may observe the field, see below |
+| `CallStmt` (`:=`, `:-`, `var`) of a method with a `modifies` clause | rejected |
+| `CallStmt` of another method | rechecked, since it may allocate; harmless for a lemma, unless the result goes to a field |
+| `new` (`AllocateClass`, `AllocateArray`) | rechecked |
+| `ReturnStmt`, also the one in `:-` | its postconditions are checked (`ReverifyPost`); no other inherited code follows it, so its assignments to out-parameters matter only there |
+| `ModifyStmt` without a body | rechecked |
+| `WhileStmt`, `ForLoopStmt` without a body | rechecked: such a loop stands for any change to its `modifies` clause, and to all variables that its guard and specification mention, inherited local variables and out-parameters included |
+| `AlternativeLoopStmt` | always has a body |
+| `ModifyStmt`, loop, or `OpaqueBlock` with a body; `ForallStmt`, `IfStmt`, `AlternativeStmt`, `NestedMatchStmt`, `MatchStmt`, `BlockStmt`, `DividedBlockStmt`, `LabeledStatement`, `BlockByProofStmt` | no effect of their own: each statement in them is judged by itself. The verifier may forget more after such a statement than the body changes. That is not a fault: what is assumed then still holds in every execution |
+| `ForallStmt` without assignments (`ensures`, or a call) | harmless: the call can only be to a lemma |
+| `AssertStmt`, `CalcStmt`, `HideRevealStmt`, `PrintStmt` | harmless: no change of state |
+| `AssumeStmt`, `ExpectStmt`, `:\| assume` | harmless in the same sense: they only cut off executions. The assumption itself is the user's |
+| `TryRecoverStatement` | made only for the generated `Main` of `{:test}` methods |
+
+Inherited code cannot name an added field. `MayObserveAddedFields` looks for what may depend on one all the
+same: a function with a `reads` clause that has no body, or that the refining module declares or gives a body; the
+application of a function value that may read the heap (also in `seq(n, f)`, `f.requires` and `f.reads`); and
+`unchanged`. It follows the bodies and specifications of the functions, and the specifications of the methods, that
+the inherited code calls. In an iterator, and with `--member-invariants`, the answer is always yes. A new kind of
+expression that depends on more of the heap than its subexpressions show needs a case there. Without this
+distinction, all refinements that superpose new state would be checked twice; `dafny1/SchorrWaite-stages.dfy` ran
+out of resources in one more method.
+
+Statements that refine an inherited one have a new origin, and the same test applies to them:
+
+- `modify ... { S }` replaces the arbitrary change by `S`, whose statements are judged by themselves.
+  `modify ...;` keeps the arbitrary change, and is rechecked though it need not be.
+- `while ...` on a loop without a body, if it adds no body, is rechecked. It must be if it adds an
+  invariant that mentions more variables, since the loop then may change these. If it adds a body,
+  the statements in the body are judged by themselves.
+- `x := E` for `x := *` or `x :| P` picks one of the values that the refined module allows.
 
 The change only adds checks: inherited assertions are asserted instead of assumed. The hidden
-`--legacy-refinement-allocation` option restores the old rule. `github-issue-902.dfy` has the
-programs, and its last run tests the option. Two older tests report one or two more verified
-assertion batches, for the bodies that are checked again: `dafny2/MonotonicHeapstate.dfy` (17 to 18)
-and `dafny3/CachedContainer.dfy` (27 to 29).
+`--legacy-refinement-state` option restores the old rule. `github-issue-902.dfy` (allocation and
+`_new`) and `github-issue-902-state.dfy` (the rest) have the programs, and their last runs test the
+option. The recorded verdicts of five older
+programs change. `dafny2/MonotonicHeapstate.dfy` (18 to 19 verified), `dafny2/StoreAndRetrieve.dfy` (16 to 18),
+`dafny3/CachedContainer.dfy` (29 to 31) and `dafny4/ClassRefinement.dfy` (11 to 12) have bodies that are now checked
+again, and all are proved. In `dafny0/Refinement.dfy` (28 to 30, with the same 13 errors) the errors of two `assert
+...;` statements are now reported at the inherited assertions (lines 122 and 131) instead of at the refining
+statements (198 and 204), since the inherited assertions are themselves checked.

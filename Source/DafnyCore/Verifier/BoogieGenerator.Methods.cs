@@ -874,9 +874,9 @@ namespace Microsoft.Dafny {
 
       // $_reverifyPost := false;  Issue 105: true in a member that became raw (BecameRaw), whose inherited
       // postconditions the refinement base proved for a "this" that satisfied the invariants, and in a body to which
-      // the refining module adds allocations (RefinementChangesAllocation)
+      // the refining module adds a statement that may change the state of the inherited code (RefinementChangesState)
       builder.Add(Boogie.Cmd.SimpleAssign(m.Origin, new Boogie.IdentifierExpr(m.Origin, "$_reverifyPost", Boogie.Type.Bool),
-        BecameRaw(m) || RefinementChangesAllocation(m) ? Boogie.Expr.True : Boogie.Expr.False));
+        BecameRaw(m) || RefinementChangesState(m) ? Boogie.Expr.True : Boogie.Expr.False));
       // register output parameters with definite-assignment trackers
 
       var beforeOutTrackers = DefiniteAssignmentTrackers;

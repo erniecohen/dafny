@@ -1,6 +1,6 @@
 // RUN: %exits-with 4 %verify --allow-deprecation "%s" > "%t"
 // RUN: %exits-with 4 %verify --allow-deprecation --type-system-refresh=false --general-newtypes=false --general-traits=legacy "%s" >> "%t"
-// RUN: %verify --allow-deprecation --legacy-refinement-allocation "%s" >> "%t"
+// RUN: %verify --allow-deprecation --legacy-refinement-state "%s" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 
 // https://github.com/erniecohen/dafny/issues/902: a refining module may add statements that allocate objects, or that
