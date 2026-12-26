@@ -1,0 +1,1 @@
+Rust backend: the operations of a newtype over a bit-vector whose width is not that of a Rust type, such as `newtype N = bv7`, now reduce their results to the width of the bit-vector, and a newtype over a bit-vector that has members now supports all of its operators (https://github.com/erniecohen/dafny/issues/936).

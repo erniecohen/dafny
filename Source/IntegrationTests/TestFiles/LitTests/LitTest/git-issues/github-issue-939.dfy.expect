@@ -1,0 +1,8 @@
+
+Dafny program verifier finished with 12 verified, 0 errors
+7 (0, 7) ((7, 13), (false, (3, 0))) ([], [4]) (3, 0) 7 false
+(7, 7) (0, 7)
+0 (0, 0) 0
+[] ([], 0)
+(0, 0) ((0, 0), 0)
+0 0 9
