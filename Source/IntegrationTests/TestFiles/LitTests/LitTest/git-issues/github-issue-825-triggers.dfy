@@ -18,5 +18,5 @@ lemma Element(q: seq<Pos>, p: Pos)
 // The facts about the inner comprehension are triggered by the box that the elements of the set have
 // CHECK-L: { $NewtypeBox(Tag(Tclass._module.Pos()), $Box(x#0)) }
 ghost function Nested(n: Pos): set<Pos> {
-  set x: Pos | x < n && (map j: Pos | j == x :: 0 := j)[0] == x
+  set x: Pos | x < n && var m := map j: Pos | j == x :: 0 := j; 0 in m && m[0] == x
 }
