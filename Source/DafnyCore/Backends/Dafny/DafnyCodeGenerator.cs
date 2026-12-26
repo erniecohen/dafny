@@ -2019,24 +2019,37 @@ namespace Microsoft.Dafny.Compilers {
       AddUnsupported(Token.NoToken, "<i>EmitStringLiteral</i>");
     }
 
+    /// <summary>
+    /// CompileBinOp and EmitUnaryExpr truncate their results themselves, because they know whether a newtype over a
+    /// bit-vector is represented as a Rust struct.
+    /// </summary>
     protected override ConcreteSyntaxTree EmitBitvectorTruncation(BitvectorType bvType, [CanBeNull] NativeType nativeType,
       bool surroundByUnchecked, ConcreteSyntaxTree wr) {
-      if (nativeType != null && bvType.Width == nativeType.Bitwidth) {
-        return wr;
-      }
-
-      if (nativeType != null && bvType.Width < nativeType.Bitwidth && GetExprBuilder(wr, out var builder)) {
-        var type = GenType(bvType);
-        var mask = (DAST.Expression)DAST.Expression.create_Literal(DAST.Literal.create_IntLiteral(
-          Sequence<Rune>.UnicodeFromString(((BigInteger.One << bvType.Width) - 1).ToString()), type));
-        var masked = builder.Builder.Wrapper(value => (DAST.Expression)DAST.Expression.create_BinOp(
-          DAST.TypedBinOp.create_TypedBinOp(DAST.BinOp.create_BitwiseAnd(), type, type, type),
-          value, mask, new BinaryOpFormat_NoFormat()));
-        return new BuilderSyntaxTree<ExprContainer>(masked, this);
-      }
-
-      AddUnsupported(bvType.Origin, $"<i>EmitBitvectorTruncation from {bvType} to {nativeType}</i>");
       return wr;
+    }
+
+    private DAST.Expression TruncateToWidth(BitvectorType bvType, DAST.Expression value) {
+      if (bvType.NativeType == null) {
+        AddUnsupported(bvType.Origin, $"<i>Truncation to {bvType}</i>");
+        return value;
+      }
+      if (bvType.Width == bvType.NativeType.Bitwidth) {
+        return value;
+      }
+      var type = GenType(bvType);
+      var mask = (DAST.Expression)DAST.Expression.create_Literal(DAST.Literal.create_IntLiteral(
+        Sequence<Rune>.UnicodeFromString(((BigInteger.One << bvType.Width) - 1).ToString()), type));
+      return BinaryOp(TypedBinOp.create_TypedBinOp(DAST.BinOp.create_BitwiseAnd(), type, type, type), value, mask);
+    }
+
+    /// <summary>
+    /// The operations of a newtype over a bit-vector are those of the bit-vector: a newtype that is not erased is a Rust
+    /// struct, which has no bit-vector operations.
+    /// </summary>
+    private DAST.Expression ConvertBitvector(DAST.Expression value, Type fromType, Type toType) {
+      return fromType.IsBitVectorType && toType.IsBitVectorType
+        ? value
+        : (DAST.Expression)DAST.Expression.create_Convert(value, GenType(fromType), GenType(toType));
     }
 
     protected override void EmitRotate(Expression e0, Expression e1, bool isRotateLeft, ConcreteSyntaxTree wr,
@@ -3103,11 +3116,13 @@ namespace Microsoft.Dafny.Compilers {
               break;
             }
           case ResolvedUnaryOp.BitwiseNot: {
-              container.Builder.AddExpr((DAST.Expression)DAST.Expression.create_UnOp(
+              var bvType = expr.Type.NormalizeToAncestorType().AsBitVectorType;
+              var complement = (DAST.Expression)DAST.Expression.create_UnOp(
                 UnaryOp.create_BitwiseNot(),
-                dastExpr,
+                ConvertBitvector(dastExpr, expr.Type, bvType),
                 new UnaryOpFormat_NoFormat()
-              ));
+              );
+              container.Builder.AddExpr(ConvertBitvector(TruncateToWidth(bvType, complement), bvType, expr.Type));
               break;
             }
           case ResolvedUnaryOp.Cardinality: {
@@ -3217,17 +3232,28 @@ namespace Microsoft.Dafny.Compilers {
         var typeRight = GenType(e1Type);
         var typeResult = GenType(resultType);
 
-        object B(_IBinOp binOp, bool truncate = false) {
-          var target = truncate && e0Type.AsBitVectorType is { } bvType
-            ? EmitBitvectorTruncation(bvType, bvType.NativeType, true, builder)
-            : builder;
-          return ((BuilderSyntaxTree<ExprContainer>)target)
-            .Builder.BinOp((DAST.BinOp)binOp, typeLeft, typeRight, typeResult);
+        object B(_IBinOp binOp) {
+          return builder.Builder.BinOp((DAST.BinOp)binOp, typeLeft, typeRight, typeResult);
         }
 
         var opStringClosure = opString;
         object C(System.Func<DAST.Expression, DAST.Expression, DAST.Expression> callback) {
           return builder.Builder.BinOp(opStringClosure, callback);
+        }
+
+        var bitvectorType = e0Type.NormalizeToAncestorType().AsBitVectorType;
+        object BitvectorOp(_IBinOp binOp, bool truncate = false) {
+          if (bitvectorType == null) {
+            return B(binOp);
+          }
+          return C((left, right) => {
+            var isShift = binOp.is_BitwiseShiftLeft || binOp.is_BitwiseShiftRight;
+            var type = GenType(bitvectorType);
+            var result = BinaryOp(TypedBinOp.create_TypedBinOp(binOp, type, isShift ? typeRight : type, type),
+              ConvertBitvector(left, e0Type, bitvectorType),
+              isShift ? right : ConvertBitvector(right, e1Type, bitvectorType));
+            return ConvertBitvector(truncate ? TruncateToWidth(bitvectorType, result) : result, bitvectorType, resultType);
+          });
         }
 
         TypedBinOp TypeOp(_IBinOp binOp) {
@@ -3261,9 +3287,9 @@ namespace Microsoft.Dafny.Compilers {
             Not(BinaryOp(TypeOp(BinOp.create_Eq(false)), left, right))),
 
           BinaryExpr.ResolvedOpcode.Div =>
-            B(NeedsEuclideanDivision(resultType) ? BinOp.create_EuclidianDiv() : BinOp.create_Div(overflows)),
+            NeedsEuclideanDivision(resultType) ? B(BinOp.create_EuclidianDiv()) : BitvectorOp(BinOp.create_Div(overflows)),
           BinaryExpr.ResolvedOpcode.Mod =>
-            B(NeedsEuclideanDivision(resultType) ? BinOp.create_EuclidianMod() : BinOp.create_Mod()),
+            NeedsEuclideanDivision(resultType) ? B(BinOp.create_EuclidianMod()) : BitvectorOp(BinOp.create_Mod()),
           BinaryExpr.ResolvedOpcode.Imp =>
             C((left, right) =>
               BinaryOp(
@@ -3349,16 +3375,16 @@ namespace Microsoft.Dafny.Compilers {
           BinaryExpr.ResolvedOpcode.Concat => B(BinOp.create_Concat()),
           BinaryExpr.ResolvedOpcode.And => B(BinOp.create_And()),
           BinaryExpr.ResolvedOpcode.Or => B(BinOp.create_Or()),
-          // Unary minus arrives as 0 - x, and ! is masked through EmitBitvectorTruncation.
-          BinaryExpr.ResolvedOpcode.Add => B(BinOp.create_Plus(overflows), truncate: true),
-          BinaryExpr.ResolvedOpcode.Sub => B(BinOp.create_Minus(overflows), truncate: true),
-          BinaryExpr.ResolvedOpcode.Mul => B(BinOp.create_Times(overflows), truncate: true),
-          BinaryExpr.ResolvedOpcode.BitwiseAnd => B(BinOp.create_BitwiseAnd()),
-          BinaryExpr.ResolvedOpcode.BitwiseOr => B(BinOp.create_BitwiseOr()),
-          BinaryExpr.ResolvedOpcode.BitwiseXor => B(BinOp.create_BitwiseXor()),
+          // Unary minus arrives as 0 - x, and EmitUnaryExpr truncates the result of !.
+          BinaryExpr.ResolvedOpcode.Add => BitvectorOp(BinOp.create_Plus(overflows), truncate: true),
+          BinaryExpr.ResolvedOpcode.Sub => BitvectorOp(BinOp.create_Minus(overflows), truncate: true),
+          BinaryExpr.ResolvedOpcode.Mul => BitvectorOp(BinOp.create_Times(overflows), truncate: true),
+          BinaryExpr.ResolvedOpcode.BitwiseAnd => BitvectorOp(BinOp.create_BitwiseAnd()),
+          BinaryExpr.ResolvedOpcode.BitwiseOr => BitvectorOp(BinOp.create_BitwiseOr()),
+          BinaryExpr.ResolvedOpcode.BitwiseXor => BitvectorOp(BinOp.create_BitwiseXor()),
           // Shifting a native width by its full width is out of range in Rust.
-          BinaryExpr.ResolvedOpcode.LeftShift => B(BinOp.create_BitwiseShiftLeft(), truncate: true),
-          BinaryExpr.ResolvedOpcode.RightShift => B(BinOp.create_BitwiseShiftRight()),
+          BinaryExpr.ResolvedOpcode.LeftShift => BitvectorOp(BinOp.create_BitwiseShiftLeft(), truncate: true),
+          BinaryExpr.ResolvedOpcode.RightShift => BitvectorOp(BinOp.create_BitwiseShiftRight()),
           BinaryExpr.ResolvedOpcode.Lt =>
             B(BinOp.create_Lt()),
           BinaryExpr.ResolvedOpcode.LtChar =>
