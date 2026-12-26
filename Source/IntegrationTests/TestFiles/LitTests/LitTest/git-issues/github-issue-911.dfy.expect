@@ -1,0 +1,51 @@
+github-issue-911.dfy(11,19): Error: the argument 4294968 of {:timeLimit} is too large (the maximum is 4294967)
+github-issue-911.dfy(13,11): Error: the argument 99999999999 of {:timeLimit} is too large (the maximum is 4294967)
+github-issue-911.dfy(16,29): Error: the time limit that {:timeLimitMultiplier} results in, 4294970 seconds, is too large (the maximum is 4294967)
+github-issue-911.dfy(18,16): Error: the argument 2147484 of {:rlimit} is too large (the maximum is 2147483)
+github-issue-911.dfy(20,16): Error: the argument 5000000 of {:rlimit} is too large (the maximum is 2147483)
+github-issue-911.dfy(22,24): Error: the argument 2147483648 of {:resource_limit} is too large (the maximum is 2147483647)
+github-issue-911.dfy(24,24): Error: the argument 3000000000 of {:resource_limit} is too large (the maximum is 2147483647)
+github-issue-911.dfy(26,91): Error: the argument 2147483648 of {:vcs_max_keep_going_splits} is too large (the maximum is 2147483647)
+github-issue-911.dfy(26,51): Error: the argument 2147483648 of {:vcs_max_cost} is too large (the maximum is 2147483647)
+github-issue-911.dfy(26,24): Error: the argument 2147483648 of {:vcs_max_splits} is too large (the maximum is 2147483647)
+github-issue-911.dfy(28,20): Error: the argument 2147483648 of {:testInline} is too large (the maximum is 2147483647)
+github-issue-911.dfy(34,16): Error: the argument 2147483647 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(36,16): Error: the argument 99999999999 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(36,29): Error: the argument 100000000000 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(38,6): Error: the argument 99999999999 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(46,29): Error: the argument 2147483648 of {:weight} is too large (the maximum is 2147483647)
+github-issue-911.dfy(48,19): Error: the argument 99999999999 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(49,23): Error: the argument 2147483648 of {:subsumption} is too large (the maximum is 2147483647)
+github-issue-911.dfy(30,21): Error: the argument 281474976710655 of {:timeLimit} is too large (the maximum is 4294967)
+github-issue-911.dfy(32,20): Error: the argument 99999999999 of {:timeLimit} is too large (the maximum is 4294967)
+20 resolution/type errors detected in github-issue-911.dfy
+github-issue-911.dfy(11,19): Error: the argument 4294968 of {:timeLimit} is too large (the maximum is 4294967)
+github-issue-911.dfy(13,11): Error: the argument 99999999999 of {:timeLimit} is too large (the maximum is 4294967)
+github-issue-911.dfy(16,29): Error: the time limit that {:timeLimitMultiplier} results in, 4294970 seconds, is too large (the maximum is 4294967)
+github-issue-911.dfy(18,16): Error: the argument 2147484 of {:rlimit} is too large (the maximum is 2147483)
+github-issue-911.dfy(20,16): Error: the argument 5000000 of {:rlimit} is too large (the maximum is 2147483)
+github-issue-911.dfy(22,24): Error: the argument 2147483648 of {:resource_limit} is too large (the maximum is 2147483647)
+github-issue-911.dfy(24,24): Error: the argument 3000000000 of {:resource_limit} is too large (the maximum is 2147483647)
+github-issue-911.dfy(26,91): Error: the argument 2147483648 of {:vcs_max_keep_going_splits} is too large (the maximum is 2147483647)
+github-issue-911.dfy(26,51): Error: the argument 2147483648 of {:vcs_max_cost} is too large (the maximum is 2147483647)
+github-issue-911.dfy(26,24): Error: the argument 2147483648 of {:vcs_max_splits} is too large (the maximum is 2147483647)
+github-issue-911.dfy(28,20): Error: the argument 2147483648 of {:testInline} is too large (the maximum is 2147483647)
+github-issue-911.dfy(34,16): Error: the argument 2147483647 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(36,16): Error: the argument 99999999999 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(36,29): Error: the argument 100000000000 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(38,6): Error: the argument 99999999999 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(46,29): Error: the argument 2147483648 of {:weight} is too large (the maximum is 2147483647)
+github-issue-911.dfy(48,19): Error: the argument 99999999999 of {:fuel} is too large (the maximum is 2147483646)
+github-issue-911.dfy(49,23): Error: the argument 2147483648 of {:subsumption} is too large (the maximum is 2147483647)
+github-issue-911.dfy(30,21): Error: the argument 281474976710655 of {:timeLimit} is too large (the maximum is 4294967)
+github-issue-911.dfy(32,20): Error: the argument 99999999999 of {:timeLimit} is too large (the maximum is 4294967)
+20 resolution/type errors detected in github-issue-911.dfy
+github-issue-911-multiplier.dfy(3,29): Error: the resource limit that {:timeLimitMultiplier} results in, 4000000000, is too large (the maximum is 2147483647)
+1 resolution/type errors detected in github-issue-911-multiplier.dfy
+github-issue-911-real.dfy(1,15): Error: the exponent of this real literal is out of range
+github-issue-911-real.dfy(2,15): Error: the exponent of this real literal is out of range
+2 parse errors detected in github-issue-911-real.dfy
+
+Dafny program verifier finished with 8 verified, 0 errors
+
+Dafny program verifier finished with 8 verified, 0 errors
