@@ -204,6 +204,107 @@ method Arguments() {
   bt[0].M();
 }
 
+// Newtypes whose ancestor is a collection: their values are boxed, not converted element by element
+
+newtype Q extends Tr = s: seq<int> | |s| < 9 {
+  function f(): int { |this| }
+}
+
+newtype QSet extends Tr = set<int> {
+  function f(): int { 10 + |this| }
+}
+
+newtype QMap extends Tr = map<int, bool> {
+  function f(): int { 20 + |this| }
+}
+
+newtype QMultiset extends Tr = multiset<int> {
+  function f(): int { 30 + |this| }
+}
+
+newtype QString extends Tr = s: string | |s| < 9 {
+  function f(): int { 40 + |this| }
+}
+
+newtype Base = s: seq<int> | |s| < 9
+
+newtype OfNewtype extends Tr = s: Base | |s| < 5 {
+  function f(): int { 50 + |this| }
+}
+
+type SmallQ = q: Q | |q| < 3
+
+method Everywhere<T(==) extends Tr>(x: T) {
+  Cast(x);
+  var pair: (T, T) := (x, x);
+  var traitPair: (Tr, Tr) := pair;
+  print traitPair.1.f(), " ";
+  var s: seq<T> := [x];
+  Elements(s);
+  var m: map<T, T> := map[x := x];
+  var n: map<T, Tr> := m;
+  print n[x].f(), " ";
+  Lambda(x);
+  var initialized := new Tr[2](_ => x);
+  print initialized[1].f(), " ";
+  var listed := new Tr[] [x, x];
+  print listed[1].f(), " ";
+  var c := new K<T>(x);
+  c.M();
+  var t: Tr := x;
+  print t as T == x, "\n";
+}
+
+function AsTr(q: Q): Tr { q }
+
+function Both(q: Q, s: QSet): (Tr, Tr) {
+  var r := (q, s);
+  r
+}
+
+method Down(p: (Tr, Tr), s: seq<Tr>, m: map<int, Tr>)
+  requires p.0 is Q && p.1 is QSet
+  requires s is seq<Q>
+  requires forall k <- m :: m[k] is Q
+{
+  print p.0 as Q, " ", p as (Q, QSet), " ", s as seq<Q>, " ", m as map<int, Q>, "\n";
+}
+
+method Collections() {
+  var a: A := 3;
+  var q: Q := [9];
+  var o: (A, Q) := (a, q);
+  var ot: (Tr, Tr) := o;
+  print ot.0.f(), " ", ot.1.f(), "\n";
+
+  Everywhere<Q>([1, 2]);
+  Everywhere<QSet>({1});
+  Everywhere<QMap>(map[1 := true]);
+  Everywhere<QMultiset>(multiset{1, 1});
+  Everywhere<QString>("abc");
+  Everywhere<OfNewtype>([4]);
+  Everywhere<SmallQ>([5]);
+  Everywhere(a);
+
+  var qset: QSet := {1};
+  print AsTr(q).f(), " ", Both(q, qset).1.f(), " ";
+  var matrix := new Tr[1, 2]((_, _) => q);
+  print matrix[0, 1].f(), " ";
+  var listed := new Tr[] [q, qset, a];
+  print listed[0].f(), " ", listed[1].f(), " ", listed[2].f(), " ";
+  var nested := new seq<Tr>[] [[q], [qset, a]];
+  print nested[1][0].f(), " ";
+  var qs: seq<Q> := [q, q, q];
+  var initialized := new seq<Tr>[2](_ => qs);
+  print |initialized[1]|, " ", initialized[1][2].f(), " ";
+  var same := new Q[] [q, [1, 2]];
+  print same[1], "\n";
+
+  var t: Tr := q;
+  print t is Q, " ", t is QSet, " ", t as Q, "\n";
+  Down((q, qset), [q, q], map[1 := q]);
+}
+
 datatype E extends Tr = E {
   function f(): int { 11 }
 }
@@ -239,4 +340,5 @@ method Main() {
   Elements<A>([a, a + 1]); Elements<D>([D(1)]); print "\n";
   Lambda(n); print "\n";
   Arguments(); print "\n";
+  Collections();
 }

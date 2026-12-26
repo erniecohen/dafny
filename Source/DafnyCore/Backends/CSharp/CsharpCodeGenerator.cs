@@ -3224,6 +3224,15 @@ namespace Microsoft.Dafny.Compilers {
       if (IsTargetSupertype(from, to, true)) {
         return $"Dafny.Helpers.Id<{TypeName(to, errorWr, tok)}>";
       }
+      var simplifiedFrom = DatatypeWrapperEraser.SimplifyType(Options, from);
+      var simplifiedTo = DatatypeWrapperEraser.SimplifyType(Options, to);
+      // This comes before the test for collections, because a newtype can have a collection as its ancestor.
+      if (simplifiedFrom.HasFatPointer && simplifiedTo.IsTraitType) {
+        return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => ({TypeName(simplifiedTo, errorWr, tok)})new {BoxedNewtypeName(simplifiedFrom, errorWr, tok)}(x)";
+      }
+      if (simplifiedFrom.IsTraitType && simplifiedTo.HasFatPointer) {
+        return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => (({BoxedNewtypeName(simplifiedTo, errorWr, tok)})x)._value";
+      }
       if (from.NormalizeToAncestorType().AsCollectionType != null) {
         var sTo = TypeName(to, errorWr, tok);
         // (from x) => { return x.DowncastClone<A, B, ...>(aConverter, bConverter, ...); }
@@ -3234,14 +3243,8 @@ namespace Microsoft.Dafny.Compilers {
       if (NeedsNativeInteger(from, to)) {
         return $"({TypeName(from, errorWr, tok)} x) => ({TypeName(to, errorWr, tok)})x";
       }
-      from = DatatypeWrapperEraser.SimplifyType(Options, from);
-      to = DatatypeWrapperEraser.SimplifyType(Options, to);
-      if (from.HasFatPointer && to.IsTraitType) {
-        return $"({TypeName(from, errorWr, tok)} x) => ({TypeName(to, errorWr, tok)})new {BoxedNewtypeName(from, errorWr, tok)}(x)";
-      }
-      if (from.IsTraitType && to.HasFatPointer) {
-        return $"({TypeName(from, errorWr, tok)} x) => (({BoxedNewtypeName(to, errorWr, tok)})x)._value";
-      }
+      from = simplifiedFrom;
+      to = simplifiedTo;
       if (Type.SameHead(from, to) && Enumerable.Zip(from.TypeArgs, to.TypeArgs).Any(p => ChangesBoxingInside(p.First, p.Second))) {
         return $"({TypeName(from, errorWr, tok)} x) => {Downcast(from, to, tok, (LineSegment)"x")}";
       }

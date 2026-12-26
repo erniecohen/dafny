@@ -1,5 +1,5 @@
 
-Dafny program verifier finished with 32 verified, 0 errors
+Dafny program verifier finished with 47 verified, 0 errors
 
 Dafny program verifier did not attempt verification
 2
@@ -21,3 +21,15 @@ Dafny program verifier did not attempt verification
 5 6 1 
 106 
 5 6 5 5 5 5 5 
+3 1
+2 2 2 2 2 2 2 2 true
+11 11 11 11 11 11 11 11 true
+21 21 21 21 21 21 21 21 true
+32 32 32 32 32 32 32 32 true
+43 43 43 43 43 43 43 43 true
+51 51 51 51 51 51 51 51 true
+1 1 1 1 1 1 1 1 true
+3 3 3 3 3 3 3 3 true
+1 11 1 1 11 3 11 3 1 [1, 2]
+true false [9]
+[9] ([9], {1}) [[9], [9]] map[1 := [9]]

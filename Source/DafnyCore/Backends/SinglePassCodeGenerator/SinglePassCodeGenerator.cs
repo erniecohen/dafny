@@ -4329,7 +4329,7 @@ namespace Microsoft.Dafny.Compilers {
           // We use the first element of the array as an "example" for the array to be allocated
           nwElement0 = ProtectedFreshId("_nwElement0_");
           var wrElement0 = DeclareLocalVar(nwElement0, allocateArray.ElementType, allocateArray.InitDisplay[0].Origin, wStmts);
-          EmitExpr(allocateArray.InitDisplay[0], false, wrElement0, wStmts);
+          EmitExpr(allocateArray.InitDisplay[0], false, EmitArrayElementConversion(allocateArray.InitDisplay[0].Type, allocateArray, wrElement0), wStmts);
         } else {
           nwElement0 = null;
         }
@@ -4345,11 +4345,11 @@ namespace Microsoft.Dafny.Compilers {
             wIndex => EmitExprAsNativeInt(new LiteralExpr(null, ii) {
               Type = Type.Int
             }, false, wIndex, wStmts)
-          ], v.Type, wStmts);
+          ], ChangesBoxing(v.Type, allocateArray.ElementType) ? allocateArray.ElementType : v.Type, wStmts);
           if (ii == 0 && nwElement0 != null) {
             EmitIdentifier(nwElement0, wElement);
           } else {
-            EmitExpr(v, false, wElement, pwStmts);
+            EmitExpr(v, false, EmitArrayElementConversion(v.Type, allocateArray, wElement), pwStmts);
           }
           EmitIdentifier(nw, wArray);
           EndStmt(wStmts);
@@ -4511,9 +4511,9 @@ namespace Microsoft.Dafny.Compilers {
         }
         var (wArray, wrRhs) = EmitArrayUpdate(Util.Map<string, Action<ConcreteSyntaxTree>>(indices, i => wIndex => EmitIdentifier(i, wIndex)), allocateArray.ElementType, w);
         var initResultType = allocateArray.ElementInit.Type.NormalizeExpand().AsArrowType.Result;
-        if (initResultType.HasFatPointer && allocateArray.ElementType.IsTraitType) {
-          // The function returns the ordinary representation of the newtype, but the array stores a trait value
-          wrRhs = EmitCoercionIfNecessary(initResultType, allocateArray.ElementType, allocateArray.Origin, wrRhs);
+        if (ConvertsBoxedTypeArguments || ChangesBoxing(initResultType, allocateArray.ElementType)) {
+          // The function can return the ordinary representation of a newtype when the array stores trait values
+          wrRhs = EmitArrayElementConversion(initResultType, allocateArray, wrRhs);
           wrRhs = EmitCoercionIfNecessary(TypeForCoercion(initResultType), initResultType, allocateArray.Origin, wrRhs);
         } else {
           wrRhs = EmitCoercionIfNecessary(TypeForCoercion(allocateArray.ElementType), allocateArray.ElementType, allocateArray.Origin, wrRhs);
@@ -4531,6 +4531,21 @@ namespace Microsoft.Dafny.Compilers {
         EmitIdentifier(nw, wArray);
         EndStmt(w);
       }
+    }
+
+    /// <summary>
+    /// Converts a value of type "from" to an element of the array that "allocateArray" allocates, if the value may have
+    /// a different representation there (see ChangesBoxing).
+    /// </summary>
+    private ConcreteSyntaxTree EmitArrayElementConversion(Type from, AllocateArray allocateArray, ConcreteSyntaxTree wr) {
+      var to = allocateArray.ElementType;
+      if (ConvertsBoxedTypeArguments || ChangesBoxing(from, to)) {
+        wr = EmitCoercionIfNecessary(from, to, allocateArray.Origin, wr);
+      }
+      if (ConvertsBoxedTypeArguments) {
+        wr = EmitDowncastIfNecessary(from, to, allocateArray.Origin, wr);
+      }
+      return wr;
     }
 
     protected virtual void EmitArrayLength(Action<ConcreteSyntaxTree> arr, AllocateArray typeRhs, int d, bool native,

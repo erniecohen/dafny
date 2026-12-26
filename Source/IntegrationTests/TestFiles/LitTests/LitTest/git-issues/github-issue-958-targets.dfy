@@ -24,6 +24,8 @@ method Main() {
   var a: A := 5;
   var arr := new Tr[2](_ => a);
   print arr[0].f(), " ", arr[1].f(), "\n";
+  var listed := new Tr[] [a, 6 as A];
+  print listed[0].f(), " ", listed[1].f(), "\n";
   var b: B<int> := [1, 2, 3];
   print b.g(), "\n";
 }
