@@ -1,0 +1,1 @@
+In compiled C# and Java programs, equal real numbers now have equal hash codes, so sets, multisets and maps treat them as the same element. Before, two results of different computations of the same number, such as `0.5` and `1.0 / 2.0`, could be different elements.

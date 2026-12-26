@@ -247,15 +247,22 @@ class NativeTypeAnalysis {
           }
         }
 
+        // A bound that is not evaluated here still excludes values, so then the range that is detected is not the whole constraint.
         if (bound is IntBoundedPool range) {
-          if (range.LowerBound != null && ConstantFolder.TryFoldInteger(range.LowerBound) is not null and var lo) {
+          if (range.LowerBound != null) {
+            var lo = ConstantFolder.TryFoldInteger(range.LowerBound);
             UpdateBounds(lo, null);
+            constraintConsistsSolelyOfRangeConstraints &= lo != null;
           }
-          if (range.UpperBound != null && ConstantFolder.TryFoldInteger(range.UpperBound) is not null and var hi) {
+          if (range.UpperBound != null) {
+            var hi = ConstantFolder.TryFoldInteger(range.UpperBound);
             UpdateBounds(null, hi);
+            constraintConsistsSolelyOfRangeConstraints &= hi != null;
           }
-        } else if (bound is ExactBoundedPool exact && ConstantFolder.TryFoldInteger(exact.E) is not null and var value) {
+        } else if (bound is ExactBoundedPool exact) {
+          var value = ConstantFolder.TryFoldInteger(exact.E);
           UpdateBounds(value, value + 1);
+          constraintConsistsSolelyOfRangeConstraints &= value != null;
         }
       }
     }

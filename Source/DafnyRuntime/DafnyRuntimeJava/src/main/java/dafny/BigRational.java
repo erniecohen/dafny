@@ -196,7 +196,13 @@ public class BigRational {
 
     @Override
     public int hashCode() {
-        return num.hashCode() + 29 * den.hashCode();
+        // Equal values can be stored as different fractions, so hash the reduced fraction.
+        // As in the C# runtime, "den" is ignored when "num" is 0.
+        if (num.signum() == 0) {
+            return 0;
+        }
+        BigInteger gcd = num.gcd(den);
+        return num.divide(gcd).hashCode() + 29 * den.divide(gcd).hashCode();
     }
 
     @Override

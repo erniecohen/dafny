@@ -1584,6 +1584,8 @@ namespace Microsoft.Dafny.Compilers {
       throw new InvalidOperationException();
     }
 
+    protected override bool LetBodiesCopyVariables => false;
+
     protected override ConcreteSyntaxTree CreateWhileLoop(out ConcreteSyntaxTree guardWriter, ConcreteSyntaxTree wr) {
       if (wr is BuilderSyntaxTree<StatementContainer> statementContainer) {
         var whileBuilder = statementContainer.Builder.While();
