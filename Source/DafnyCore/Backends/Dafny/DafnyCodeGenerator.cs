@@ -412,6 +412,8 @@ namespace Microsoft.Dafny.Compilers {
           );
           witness = buf.Finish();
           witnessStmts = statementBuf.PopAll();
+        } else if (nt is { WitnessKind: SubsetTypeDecl.WKind.CompiledZero, HasDefaultOfBaseType: false } && DefaultsToNewtypeWitness(nt.BaseType)) {
+          witness = ConvertedZero(nt.BaseType);
         }
 
         Option<DAST.NewtypeConstraint> constraint;
@@ -968,7 +970,8 @@ namespace Microsoft.Dafny.Compilers {
           bufferedInitializationValue = Option<DAST._IExpression>.create_None();
           bufferedInitializationStmts = Option<List<DAST.Statement>>.create_None();
         } else {
-          if (type.AsNewtype is { WitnessKind: SubsetTypeDecl.WKind.Compiled } newType) {
+          var newtypeDecl = Options.Get(CommonOptionBag.LegacyDefaultValues) ? type.AsNewtype : (type as UserDefinedType)?.ResolvedClass as NewtypeDecl;
+          if (newtypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } newType) {
             var bufStmt = new StatementBuffer();
             bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
               DAST.Expression.create_Convert(
@@ -984,13 +987,39 @@ namespace Microsoft.Dafny.Compilers {
             bufferedInitializationStmts = Option<List<DAST.Statement>>.create_Some(bufStmt.PopAll());
           } else {
             bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
-              DAST.Expression.create_InitializationValue(GenType(type))
+              newtypeDecl is not { HasDefaultOfBaseType: true } && DefaultsToNewtypeWitness(type) ? ConvertedZero(type) : DAST.Expression.create_InitializationValue(GenType(type))
             );
             bufferedInitializationStmts = Option<List<DAST.Statement>>.create_None();
           }
         }
         return "BUFFERED"; // used by DeclareLocal(Out)Var
       }
+    }
+
+    /// <summary>
+    /// Whether the Rust default of "type" comes from the witness clause of the first non-erased newtype in its chain of
+    /// subset types and newtypes.
+    /// </summary>
+    private bool DefaultsToNewtypeWitness(Type type) {
+      if (Options.Get(CommonOptionBag.LegacyDefaultValues)) {
+        return false;
+      }
+      for (var t = type.NormalizeExpand(); t.AsNewtype is { } newtypeDecl; t = newtypeDecl.ConcreteBaseType(t.TypeArgs).NormalizeExpand()) {
+        if (!IsNewtypeErased(newtypeDecl) && !newtypeDecl.HasDefaultOfBaseType) {
+          return newtypeDecl.WitnessKind == SubsetTypeDecl.WKind.Compiled;
+        }
+      }
+      return false;
+    }
+
+    /// <summary>
+    /// The zero of the ancestor type of "type", which the verifier checks is a value of a type without a witness clause,
+    /// converted to "type".
+    /// </summary>
+    private DAST.Expression ConvertedZero(Type type) {
+      var ancestor = type.NormalizeToAncestorType();
+      return (DAST.Expression)DAST.Expression.create_Convert(
+        DAST.Expression.create_InitializationValue(GenType(ancestor)), GenType(ancestor), GenType(type));
     }
 
     protected override string TypeName_UDT(string fullCompileName, List<TypeParameter.TPVariance> variance,
