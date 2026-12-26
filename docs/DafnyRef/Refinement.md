@@ -259,6 +259,10 @@ parent `function` (or `predicate`) declaration or definition to
 * strengthen the postcondition of the parent function by adding one or more
   `ensures` clauses.
 
+If the child provides the body, it can also provide a `by method` body. If the
+parent has a body, the child inherits it, together with the parent's `by method`
+body, if any.
+
 The relation between the type signature of the parent and child function
 is the same as for methods and lemmas, as described in the previous section.
 

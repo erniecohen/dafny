@@ -1663,3 +1663,5 @@ git-issues/github-issue-914.dfy	4	1 verified, 15 errors	15,20,25,31,37,43,48,57,
 git-issues/github-issue-920-legacy.dfy	0	2 verified, 0 errors	
 git-issues/github-issue-920-positive.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-920.dfy	4	3 verified, 5 errors	11,15,24,33,41
+git-issues/github-issue-915-run.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-915.dfy	4	8 verified, 6 errors	13,14,15,16,21,34
