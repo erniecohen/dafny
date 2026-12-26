@@ -1,0 +1,1 @@
+A B3 project may contain options of other Dafny commands, which the invoked command ignores as it does natively; unknown options and options that only native verification supports are still refused.

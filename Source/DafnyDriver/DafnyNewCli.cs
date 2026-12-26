@@ -147,9 +147,9 @@ public static class DafnyNewCli {
       if (hasBackendOption) {
         ProcessOption(context, B3Options.VerificationBackend, dafnyOptions, !backendFromCli);
       } else if (dafnyOptions.DafnyProject?.Options.TryGetValue(B3Options.VerificationBackend.Name, out var projectBackend) == true &&
-                 Equals(projectBackend, "b3")) {
+                 Equals(projectBackend, "b3") && B3Options.ProjectSelectionConflict(command) is { } selectionConflict) {
         // Even commands without a backend selector can reach a verifier through a project file.
-        ReportBackendConflict($"dafny {command.Name} does not support --verification-backend b3");
+        ReportBackendConflict(selectionConflict);
         return;
       }
       var b3Selected = B3Options.Selected(dafnyOptions);
@@ -444,7 +444,8 @@ public static class DafnyNewCli {
     }
   }
 
-  private static IEnumerable<Option> AllOptions => AllSymbols.OfType<Option>();
+  /// <summary>The options of every command.</summary>
+  internal static IEnumerable<Option> AllOptions => AllSymbols.OfType<Option>();
 
   private static CommandLineBuilder AddDeveloperHelp(RootCommand rootCommand, CommandLineBuilder builder) {
     var languageDeveloperHelp = new Option<bool>(ToolchainDebuggingHelpName,

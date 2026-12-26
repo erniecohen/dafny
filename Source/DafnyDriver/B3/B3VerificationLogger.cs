@@ -28,13 +28,46 @@ internal sealed class B3VerificationLogger {
   }
 
   private readonly List<Row> rows = [];
-  private readonly List<(string Format, string? Path)> configurations = [];
+  private readonly IReadOnlyList<(string Format, string? Path)> configurations;
   private readonly IDafnyOutputWriter output;
   private readonly DafnyOptions options;
 
   public B3VerificationLogger(DafnyOptions options) {
     this.options = options;
     output = options.OutputWriter;
+    configurations = Configurations(options).ToList();
+  }
+
+  /// <summary>
+  /// Why the requested logs cannot be written, or null: an unknown format or key, an empty name, a file that exists, a
+  /// directory that does not, or two logs in one file. The gate asks before anything is verified. Nothing is created
+  /// here, so <see cref="Finish"/> still creates each file exclusively.
+  /// </summary>
+  public static string? ConfigurationConflict(DafnyOptions options) {
+    try {
+      var paths = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var (_, configuredPath) in Configurations(options)) {
+        if (configuredPath == null) {
+          continue;
+        }
+        var path = Path.GetFullPath(configuredPath);
+        if (File.Exists(path) || Directory.Exists(path)) {
+          return $"the B3 verification log '{configuredPath}' already exists, and is never overwritten";
+        }
+        if (!Directory.Exists(Path.GetDirectoryName(path))) {
+          return $"the directory of the B3 verification log '{configuredPath}' does not exist";
+        }
+        if (!paths.Add(path)) {
+          return $"two B3 verification logs have the same file '{configuredPath}'";
+        }
+      }
+      return null;
+    } catch (ArgumentException error) {
+      return error.Message;
+    }
+  }
+
+  private static IEnumerable<(string Format, string? Path)> Configurations(DafnyOptions options) {
     foreach (var configuration in options.Get(CommonOptionBag.VerificationLogFormat)) {
       VerificationResultLogger.ParseParametersAndLoggerName(configuration, out var parameters, out var format);
       if (format is not ("csv" or "trx" or "json" or "text") ||
@@ -45,7 +78,7 @@ internal sealed class B3VerificationLogger {
       if (path == "") {
         throw new ArgumentException("B3 verification LogFileName must be nonempty");
       }
-      configurations.Add((format, path));
+      yield return (format, path);
     }
   }
 

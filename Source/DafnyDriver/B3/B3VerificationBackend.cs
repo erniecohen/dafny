@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using DafnyB3;
 using DafnyCore;
 using Microsoft.Dafny;
+using Microsoft.Dafny.LanguageServer;
 using VCGeneration;
 using Bpl = Microsoft.Boogie;
 
@@ -31,6 +32,22 @@ public static class B3Options {
   /// before they compile (build, run, test and each translate target), and the language server.</summary>
   internal static bool VerifiesWithSelectedBackend(Command command) =>
     command.Name is "verify" or "build" or "run" or "test" or "server" || IsTranslateTarget(command);
+
+  /// <summary>
+  /// The commands that take a project file and never verify its program, so that its backend does not matter to them.
+  /// The project dependencies that doc, extract and format build do have to be verified; <see cref="B3Dependencies"/>
+  /// refuses there one that selects B3.
+  /// </summary>
+  internal static bool NeverVerifies(Command command) =>
+    command.Name is "audit" or "doc" or "extract" or "format" or "merge-coverage-reports" or "resolve" ||
+    CacheCommand.IsCacheCommand(command);
+
+  /// <summary>
+  /// Why a command without a backend option refuses a project that selects B3, or null. A command that is not known
+  /// never to verify is refused: it could otherwise verify the project natively.
+  /// </summary>
+  internal static string? ProjectSelectionConflict(Command command) =>
+    NeverVerifies(command) ? null : $"dafny {command.Name} does not support --verification-backend b3";
 
   internal static bool IsTranslateTarget(Command command) =>
     command.Parents.OfType<Command>().Any(parent => parent.Name == "translate");
@@ -64,6 +81,13 @@ public static class B3Options {
     VerifyCommand.PerformanceStatisticsOption
   ];
 
+  /// <summary>Whether a value of a native-only option is other than off or empty.</summary>
+  private static bool IsRequest(object? value) => value switch {
+    null or false => false,
+    System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
+    _ => true
+  };
+
   // Check effective options before binding them. Some native bindings parse flags, open files or load plugins.
   internal static string? CapabilityConflict(DafnyOptions options, Command command, Func<Option, bool> requested) {
     if (!Selected(options)) {
@@ -75,18 +99,28 @@ public static class B3Options {
     }
     var commandName = CommandName(command);
     if (options.DafnyProject is { } project) {
+      // The invoked command ignores an option of another command, as natively. The exceptions are an option of no
+      // command, and one that asks for something only native verification has.
       var commandOptions = command.Options.Select(option => option.Name).ToHashSet();
       var unavailable = project.Options.Keys.Where(name => !commandOptions.Contains(name)).Order().ToList();
-      if (unavailable.Count != 0) {
-        return $"--verification-backend b3 cannot use project options unavailable to dafny {commandName}: {string.Join(", ", unavailable)}";
+      var known = DafnyNewCli.AllOptions.Select(option => option.Name).ToHashSet();
+      var unknown = unavailable.Where(name => !known.Contains(name)).ToList();
+      if (unknown.Count != 0) {
+        return $"--verification-backend b3 cannot use unknown project options: {string.Join(", ", unknown)}";
+      }
+      // A value that does not parse counts as a request.
+      var native = unavailable.Where(name => NativeOnly.Any(option => option.Name == name &&
+        (!project.TryGetValue(option, out var value) || IsRequest(value))) ||
+        name == LanguageServer.VerifySnapshots.Name &&
+        (!project.TryGetValue(LanguageServer.VerifySnapshots, out var level) || level is not 0u)).ToList();
+      if (native.Count != 0) {
+        return $"--verification-backend b3 cannot use project options that only native verification supports: {string.Join(", ", native)}";
       }
     }
 
-    var unsupported = NativeOnly.Where(option => requested(option) && options.Get(option) switch {
-      null or false => false,
-      System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
-      _ => true
-    }).Select(option => $"--{option.Name}").ToList();
+    var unsupported = NativeOnly.Where(option =>
+        command.Options.Contains(option) && requested(option) && IsRequest(options.Get(option)))
+      .Select(option => $"--{option.Name}").ToList();
     if (unsupported.Count != 0) {
       return $"--verification-backend b3 cannot be combined with {string.Join(", ", unsupported)}";
     }
@@ -102,11 +136,14 @@ public static class B3Options {
       // The language server accepts the option of dafny verify, but writes no verification log.
       return "--verification-backend b3 cannot be combined with --log-format on dafny server, which writes no verification logs";
     }
-    if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > 600) {
+    if (options.Get(BoogieOptionBag.VerificationTimeLimit) is 0 or > B3Configuration.MaxTimeLimitSeconds) {
       return "--verification-backend b3 requires --verification-time-limit between 1 and 600 seconds";
     }
     if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {
       return "--verification-backend b3 requires --cores to fit in a signed 32-bit integer";
+    }
+    if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict) {
+      return $"--verification-backend b3 cannot write the logs of --log-format: {logConflict}";
     }
     return null;
   }
@@ -138,7 +175,10 @@ public static class B3Options {
 }
 
 /// <summary>How to run the worker, fixed for a run.</summary>
-public sealed record B3Configuration(WorkerCommand Worker, int GoalDeadlineSeconds, long? ResourceLimit) {
+public sealed record B3Configuration(WorkerCommand Worker) {
+  /// <summary>The longest wall-clock limit of an obligation. B3 always runs with one.</summary>
+  public const int MaxTimeLimitSeconds = 600;
+
   internal SemaphoreSlim? Capacity { get; init; }
 
   public static string? SolverPath(DafnyOptions options) =>
@@ -147,8 +187,6 @@ public sealed record B3Configuration(WorkerCommand Worker, int GoalDeadlineSecon
 
   public static B3Configuration For(DafnyOptions options) {
     var worker = options.Get(B3Options.Worker)!.FullName;
-    var goalDeadline = (int)options.TimeLimit;
-    long? rlimit = options.ResourceLimit > 0 ? (long)options.ResourceLimit : null;
     var arguments = new List<string>();
     string executable;
     if (worker.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) {
@@ -157,16 +195,18 @@ public sealed record B3Configuration(WorkerCommand Worker, int GoalDeadlineSecon
     } else {
       executable = worker;
     }
-    arguments.AddRange(["--protocol-v2", "--solver", SolverPath(options)!, "--goal-deadline-seconds", $"{goalDeadline}"]);
-    if (rlimit is { } limit) { arguments.AddRange(["--rlimit", $"{limit}"]); }
-    return new B3Configuration(new WorkerCommand(executable, arguments), goalDeadline, rlimit) {
+    arguments.AddRange(["--protocol-v2", "--solver", SolverPath(options)!]);
+    return new B3Configuration(new WorkerCommand(executable, arguments)) {
       Capacity = new SemaphoreSlim(options.VcsCores, options.VcsCores)
     };
   }
 
   // The translator attaches the effective settings to each implementation, including module overrides.
-  internal WorkerCommand ForImplementation(Bpl.Implementation implementation) {
-    var arguments = new List<string>(Worker.Arguments) { "--solver-arg", "-in" };
+  internal WorkerCommand ForImplementation(Bpl.Implementation implementation, B3Limits limits) {
+    var arguments = new List<string>(Worker.Arguments) {
+      "--goal-deadline-seconds", $"{limits.TimeLimitSeconds}", "--solver-arg", "-in"
+    };
+    if (limits.ResourceLimit != 0) { arguments.AddRange(["--rlimit", $"{limits.ResourceLimit}"]); }
     for (var attribute = implementation.Attributes; attribute != null; attribute = attribute.Next) {
       if (attribute.Key != "smt_option" || attribute.Params.Count != 2 ||
           attribute.Params[0] is not string name || attribute.Params[1] is not string value) {
@@ -186,6 +226,27 @@ public sealed record B3Configuration(WorkerCommand Worker, int GoalDeadlineSecon
     var process = Environment.ProcessPath;
     return process != null && Path.GetFileNameWithoutExtension(process) == "dotnet" ? process : "dotnet";
   }
+}
+
+/// <summary>
+/// The limits of each obligation of an implementation: a wall-clock limit, and a limit in the solver's resource units,
+/// where 0 is none.
+/// </summary>
+internal readonly record struct B3Limits(uint TimeLimitSeconds, uint ResourceLimit) {
+  /// <summary>
+  /// The limits the native backend applies. Boogie itself reads them, so an attribute of the declaration wins over the
+  /// option, whichever is larger. The translation has already turned Dafny's units into Boogie's: <c>{:rlimit N}</c> is
+  /// N thousand resource units, and <c>{:resource_limit N}</c> is N.
+  /// </summary>
+  public static B3Limits For(DafnyOptions options, Bpl.Implementation implementation) =>
+    new(implementation.GetTimeLimit(options), implementation.GetResourceLimit(options));
+
+  /// <summary>
+  /// Why B3 cannot apply the limits, or null. The options pass the gate, so only an attribute can be out of range.
+  /// </summary>
+  public string? Unsupported => TimeLimitSeconds is >= 1 and <= B3Configuration.MaxTimeLimitSeconds ? null
+    : $"its {{:timeLimit}} or {{:timeLimitMultiplier}} gives a time limit of {TimeLimitSeconds} seconds, and B3 " +
+      $"requires one between 1 and {B3Configuration.MaxTimeLimitSeconds} seconds";
 }
 
 /// <summary>
@@ -429,6 +490,11 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
   public const int LoweringStackBytes = 256 << 20;
 
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
+    var name = implementation.VerboseName;
+    var limits = B3Limits.For(options, implementation);
+    if (limits.Unsupported is { } unsupportedLimit) {
+      return new B3VerificationResult(name, implementation.tok, unsupportedLimit, []);
+    }
     var lowering = await DeepStack.RunAsync(() => new B3Lowering(program, implementation,
       options.ExpandLambdas && !options.FreeVarLambdaLifting,
       NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges,
@@ -437,11 +503,11 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
         options.RemoveEmptyBlocks),
       options.Get(VerificationBackendOptions.LegacyB3CheckVisibility),
       options.Get(VerificationBackendOptions.B3JoinThreshold)), LoweringStackBytes, cancellationToken);
-    var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
     }
-    var worker = configuration.ForImplementation(implementation);
+    var worker = configuration.ForImplementation(implementation, limits);
+    var deadline = WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(limits.TimeLimitSeconds));
     var results = new List<B3ObligationResult>();
     foreach (var obligation in lowering.Obligations) {
       cancellationToken.ThrowIfCancellationRequested();
@@ -451,7 +517,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
         results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, lowered.Unsupported));
         continue;
       }
-      results.Add(await ProveAsync(worker, obligation, lowering, lowered, cancellationToken));
+      results.Add(await ProveAsync(worker, deadline, obligation, lowering, lowered, cancellationToken));
     }
     return new B3VerificationResult(name, implementation.tok, null, results);
   }
@@ -471,8 +537,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     return set.Count == 0 ? null : $"the B3 backend does not model {string.Join(", ", set)}";
   }
 
-  private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, B3Obligation obligation, B3Lowering lowering,
-    B3LoweredObligation lowered, CancellationToken cancellationToken) {
+  private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, TimeSpan deadline, B3Obligation obligation,
+    B3Lowering lowering, B3LoweredObligation lowered, CancellationToken cancellationToken) {
     var request = new Request(Protocol.SourceVersion, Guid.NewGuid().ToString("N"), B3Lowering.UnitName,
       [B3Lowering.UnitName], lowered.Program, ReportProgress: true);
     var bytes = Protocol.FrameBytes(request);
@@ -491,7 +557,6 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     if (configuration.Capacity is { } capacity) {
       await capacity.WaitAsync(cancellationToken);
     }
-    var deadline = WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(configuration.GoalDeadlineSeconds));
     try {
       var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];

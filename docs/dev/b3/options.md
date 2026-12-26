@@ -26,6 +26,27 @@ excludes waiting for a worker slot and lowering to B3. The native backend applie
 its own limits to native assertion batches. The B3 result remains a non-success
 when any obligation exhausts its budget.
 
+An attribute of a declaration replaces the option for that declaration, larger or
+smaller, exactly as natively: `{:timeLimit N}` is N seconds, `{:rlimit N}` is N thousand
+resource units, `{:resource_limit N}` is N resource units, and 0 is no resource limit.
+`{:timeLimitMultiplier N}` multiplies the resource limit of the run if there is one, and
+its time limit otherwise. A declaration can have several implementations, such as its
+well-formedness and its correctness: the limit applies to each obligation of each of
+them, and declarations never share a budget. B3 does not store results, so a changed
+limit always takes effect. A time limit outside 1 through 600 seconds makes the
+declaration's implementations unsupported, with a message that names the attribute.
+
+B3 checks each assertion separately, so the attributes that split or select native
+assertion batches have nothing to act on: `{:split_here}`, `{:split}`, `{:focus}`,
+`{:isolate}`, `{:isolate_assertions}`, `{:vcs_split_on_every_assert}`,
+`{:selective_checking}`, `{:start_checking_here}`, `{:vcs_max_splits}`,
+`{:vcs_max_keep_going_splits}` and `{:vcs_max_cost}`. B3 accepts them and warns once for
+each declaration to verify that has any, on itself, in its specification or in its body.
+Like every warning, this one makes the command fail unless `--allow-warnings` is given.
+The attributes still take part in choosing which
+[definitions a check may use](backend.md#definition-visibility), so that B3 never uses
+one that native verification hides.
+
 B3 starts the configured Z3 with the translator's arithmetic settings for the
 implementation, including module overrides in the documented range and the fork's
 injectivity setting.
@@ -43,8 +64,15 @@ With `verify`, an explicit CLI scalar overrides the corresponding project value,
 and list values are combined project-first. This also applies to a project found by
 `--find-project`. An explicit CLI `--verification-backend boogie` overrides a B3
 project and leaves its worker settings dormant. A worker or B3 solver supplied
-directly on the CLI requires B3. Unknown or inapplicable project keys in a B3 verify
-invocation fail before proving.
+directly on the CLI requires B3.
+
+A project file can also hold options that the invoked command does not have. As natively, the
+command ignores an option of another command, such as `target` or `no-verify` with `verify`.
+B3 refuses the project before proving if such a key is an option of no command (natively a
+warning), or if it asks for something that only native verification has: an option listed
+below as "Rejected with B3", with a value other than off or empty. The same rule holds for
+`build`, `run`, `test`, `translate` and `server`, and for the project file of a dependency
+that B3 verifies.
 
 `build`, `run`, `test` and each `translate` target honor the effective selection
 in the same way. They verify the shared translation of the resolved program they then
@@ -78,8 +106,12 @@ backend arrives after the change. A server built without the B3 backend rejects 
 that selects it.
 
 The effective B3 selection is rejected with exit 1 on `measure-complexity`,
-`generate-tests` and `find-dead-code`, and by every other command that has no backend
-option.
+`generate-tests` and `find-dead-code`, which verify natively. The other commands, `resolve`,
+`format`, `doc`, `audit`, `extract`, `merge-coverage-reports` and the `cache` commands, have no
+backend option and never verify the program, so they take a project that selects B3 as they
+take any other. They need no worker or solver for it. `format`, `doc` and `extract`
+still build the project dependencies of the program (see below), and refuse a dependency
+that selects B3. A command added later is refused until it is classified.
 
 ### Project dependencies
 

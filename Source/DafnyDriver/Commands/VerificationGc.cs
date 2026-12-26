@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 [assembly: InternalsVisibleTo("IntegrationTests")]
+[assembly: InternalsVisibleTo("DafnyDriver.Test")]
 
 namespace Microsoft.Dafny;
 
