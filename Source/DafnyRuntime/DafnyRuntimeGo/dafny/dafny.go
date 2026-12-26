@@ -1116,7 +1116,7 @@ func (_this arrayForByte) anySlice(lo, hi Int) []interface{} {
 	iHi := hi.Int()
 	anyArray := make([]interface{}, iHi-iLo)
 	for i := iLo; i < iHi; i++ {
-		anyArray[i] = _this.contents[i]
+		anyArray[i-iLo] = _this.contents[i]
 	}
 	return anyArray
 }
@@ -1188,7 +1188,7 @@ func (_this arrayForChar) anySlice(lo, hi Int) []interface{} {
 	iHi := hi.Int()
 	anyArray := make([]interface{}, iHi-iLo)
 	for i := iLo; i < iHi; i++ {
-		anyArray[i] = _this.contents[i]
+		anyArray[i-iLo] = _this.contents[i]
 	}
 	return anyArray
 }
@@ -1260,7 +1260,7 @@ func (_this arrayForCodePoint) anySlice(lo, hi Int) []interface{} {
 	iHi := hi.Int()
 	anyArray := make([]interface{}, iHi-iLo)
 	for i := iLo; i < iHi; i++ {
-		anyArray[i] = _this.contents[i]
+		anyArray[i-iLo] = _this.contents[i]
 	}
 	return anyArray
 }
