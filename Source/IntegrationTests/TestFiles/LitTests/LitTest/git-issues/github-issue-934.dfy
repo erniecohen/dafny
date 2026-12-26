@@ -75,11 +75,12 @@ method Constants(a: bv8, b: bv64) returns (r: seq<bv8>, s: seq<bv64>)
   s := [b << 64, b >> 64, b << 63, b >> 63];
 }
 
-method LiteralOperand(n: nat) returns (r: bv8)
+method LiteralOperand(n: nat) returns (r: bv8, s: bv8)
   requires n == 8
-  ensures r == 0
+  ensures r == 0 && s == 0
 {
   r := 255 << n;
+  s := (255 as bv8) >> n;
 }
 
 method Main() {
@@ -112,6 +113,6 @@ method Main() {
   print " ", shifts.0 as int, " ", shifts.1 as int, " ", shifts.2 as int, " ", shifts.3 as int, "\n";
   var s, t := Constants(255, 0xFFFF_FFFF_FFFF_FFFF);
   print s, " ", t, "\n";
-  var x := LiteralOperand(8);
-  print x, " ", Shifted, " ", ShiftedLess, "\n";
+  var x, y := LiteralOperand(8);
+  print x, " ", y, " ", Shifted, " ", ShiftedLess, "\n";
 }

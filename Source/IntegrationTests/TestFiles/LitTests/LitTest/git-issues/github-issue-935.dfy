@@ -90,12 +90,13 @@ method TestWide(a: S32, b: S64, c: N128) returns (r: S32, s: S64, t: N128)
 }
 
 // A literal as the left operand
-method TestLiteral(a: Synonym, b: Newtype) returns (r: Synonym, s: Newtype)
+method TestLiteral(a: Synonym, b: Newtype) returns (r: Synonym, s: Newtype, t: bv8)
   requires a == 200 && b == 200
-  ensures r == 199 && s == 56
+  ensures r == 199 && s == 56 && t == 3
 {
   r := 255 + a;
   s := 0 - b;
+  t := (255 as bv8) + 4;
 }
 
 method Main() {
@@ -117,6 +118,6 @@ method Main() {
   print n7, "\n";
   var s, t, u := TestWide(0xFFFF_FFFF, 0, 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF);
   print s, " ", t, " ", u, "\n";
-  var v, w := TestLiteral(200, 200);
-  print v, " ", w, "\n";
+  var v, w, x := TestLiteral(200, 200);
+  print v, " ", w, " ", x, "\n";
 }
