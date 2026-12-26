@@ -1,0 +1,1 @@
+The old resolver (`--type-system-refresh:false`) no longer crashes on a module that refines one with an opaque function that has type parameters and is declared in a class or another type (https://github.com/erniecohen/dafny/issues/921).
