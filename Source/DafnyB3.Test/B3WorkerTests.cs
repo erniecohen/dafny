@@ -80,13 +80,20 @@ public class UnitVerdictTests {
   [Fact]
   public void ABrokenSessionIsNeverAProof() {
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, true)), [Goal(0, Outcome.Proved)], "poisoned").Outcome);
-    Assert.Equal(Outcome.Timeout, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Timeout)], "poisoned").Outcome);
+    Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Timeout)], "poisoned").Outcome);
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Timeout), Goal(1, Outcome.Proved)], "poisoned").Outcome);
     Assert.Equal(Outcome.ToolError, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.ToolError)], null).Outcome);
     Assert.Equal(Outcome.Cancelled, UnitVerdict.Decide(Report((false, false)), [Goal(0, Outcome.Cancelled)], null).Outcome);
     // A session the solver ended at its resource limit is out of resource, whatever B3 reported before it.
     Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report((false, true)), [Goal(0, Outcome.Proved)], "limit", true).Outcome);
     Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report(), [], "limit", true).Outcome);
+  }
+
+  [Fact]
+  public void AnInterruptionAlsoBlocksProofWhenNoFurtherGoalsWereRequested() {
+    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report((false, true)),
+      [Goal(0, Outcome.Proved)], null, interruption: Outcome.ResourceLimit).Outcome);
+    Assert.Equal(Outcome.ResourceLimit, UnitVerdict.Decide(Report(), [], null, interruption: Outcome.ResourceLimit).Outcome);
   }
 }
 
@@ -136,6 +143,47 @@ public class SolverBrokerTests {
     Assert.Equal(0, broker.Session.Depth);
     await broker.Session.CloseAsync();
   }
+
+  [Theory]
+  [InlineData("limit-then-canceled-push", 1000L, Outcome.ResourceLimit)]
+  [InlineData("limit-then-canceled-push", null, Outcome.Unknown)]
+  [InlineData("limit-then-canceled-pop", 1000L, Outcome.Timeout)]
+  [InlineData("canceled-push", 1000L, Outcome.ResourceLimit)]
+  public async Task AnInterruptedSolverLeavesTheRemainingGoalsInconclusive(string mode, long? limit, Outcome expected) {
+    await using var session = await SolverSession.StartAsync(Fake(mode),
+      new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: limit));
+    var broker = new SolverBroker(session, CancellationToken.None);
+    Startup(broker);
+
+    Assert.Equal("unknown", Prove(broker, "true"));
+    var firstOutcome = mode == "canceled-push" ? Outcome.Unknown : expected;
+    Assert.Equal(firstOutcome, Assert.Single(broker.Goals).Outcome);
+    Assert.Equal(expected, broker.Interruption);
+    Assert.Equal("unknown", Prove(broker, "false"));
+    Assert.Equal([firstOutcome, Outcome.Unknown], broker.Goals.Select(g => g.Outcome));
+    Assert.Null(broker.Goals[1].SubmittedAssertion);
+    if (mode == "limit-then-canceled-push") {
+      // This peer poisons the session if it receives another push after the limit.
+      Assert.False(session.Poisoned);
+    }
+    Assert.Null(broker.Failure);
+  }
+
+  [Fact]
+  public async Task AnIncompleteCheckCanBeFollowedByAProof() {
+    await using var session = await SolverSession.StartAsync(Fake("incomplete-then-unsat"),
+      new SolverOptions(TimeSpan.FromSeconds(5), ResourceLimit: 1000));
+    var broker = new SolverBroker(session, CancellationToken.None);
+    Startup(broker);
+
+    Assert.Equal("unknown", Prove(broker, "false"));
+    Assert.Equal("unsat", Prove(broker, "true"));
+    Assert.Equal([Outcome.Unknown, Outcome.Proved], broker.Goals.Select(g => g.Outcome));
+    await session.CloseAsync();
+  }
+
+  private static SolverCommand Fake(string mode) =>
+    new(B3Fixtures.Dotnet, [B3Fixtures.TestDll, "smt-" + mode]);
 
   [Theory]
   [InlineData("(check-sat)")]                 // a check outside a goal scope
@@ -491,6 +539,12 @@ public class B3WorkerTests {
     Assert.Equal(expected, outcome);
   }
 
+  [Fact]
+  public async Task ASolverLimitDoesNotBecomeAWorkerError() {
+    var command = Worker(["--rlimit", "1000"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-limit-then-canceled-push");
+    Assert.Equal(Outcome.ResourceLimit, await Verify("P", "procedure P() { check true check false }", command));
+  }
+
   // A limit exhausted at a push ends the session: before a check, at a push of the axioms, and at the goal's own
   // push. Through the worker that is out of resource, with the limit configured; without it, or with a truncated
   // reply, a tool error.
@@ -505,21 +559,25 @@ public class B3WorkerTests {
     Assert.Equal(expected, await Verify("P", source, command));
   }
 
+  // Goals that each take most of the goal deadline, or a little more to return the answer and finish the exchange,
+  // can together exceed the original request budget. A goal the solver reports as timed out retires the session
+  // (issue 756), so the remaining goals are not submitted and the unit is a timeout.
   [Theory]
-  [InlineData("650")]
-  [InlineData("1250")] // Includes time to return the timeout and finish the exchange.
-  public async Task GoalTimeoutsCanExceedTheOriginalRequestBudget(string delay) {
+  [InlineData("paced-incomplete", "650", Outcome.Unknown, 5)]
+  [InlineData("paced-incomplete", "1250", Outcome.Unknown, 5)] // Includes time to return the answer and finish the exchange.
+  [InlineData("paced-timeout", "1250", Outcome.Timeout, 1)]
+  public async Task SlowGoalsCanExceedTheOriginalRequestBudget(string mode, string delay, Outcome expected, int submitted) {
     var checks = Path.GetTempFileName();
     try {
       var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
-        "smt-paced-timeout", delay, checks);
+        "smt-" + mode, delay, checks);
       var request = Request("P", "procedure P() { check true check true check true check true check true }")
         with { ReportProgress = true };
       // Five exchanges exceed one watchdog interval, even at the shorter delay.
       var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(2800));
-      Assert.Equal(Outcome.Timeout, report.Outcomes["P"]);
+      Assert.Equal(expected, report.Outcomes["P"]);
       Assert.False(report.AllProved);
-      Assert.Equal(5, File.ReadAllLines(checks).Length);
+      Assert.Equal(submitted, File.ReadAllLines(checks).Length);
     } finally {
       File.Delete(checks);
     }

@@ -590,8 +590,8 @@ LOG_MUTATIONS = [
   ('logs-counter-wrong-key', 'Source/DafnyB3.Solver/SolverSession.cs', 'Text: ":rlimit-count"', 'Text: ":memory"', LOG_METRIC_CONTROL),
   ('logs-counter-zero-accepted', 'Source/DafnyB3.Solver/SolverSession.cs', 'out var count) && count > 0',
    'out var count)', LOG_METRIC_CONTROL),
-  ('logs-worker-skips-counter', 'Source/DafnyB3.Worker/B3Runner.cs', 'brokers is [{ Session.Poisoned: false } broker]',
-   'brokers is [{ Session.Poisoned: true } broker]', LOG_FORMAT_CONTROL),
+  ('logs-worker-skips-counter', 'Source/DafnyB3.Worker/B3Runner.cs', 'brokers is [{ Interruption: null, Session.Poisoned: false } broker]',
+   'brokers is [{ Interruption: null, Session.Poisoned: true } broker]', LOG_FORMAT_CONTROL),
   ('logs-worker-drops-counter', 'Source/DafnyB3.Worker/Program.cs', 'result.Outcome, 0, result.ResourceCount',
    'result.Outcome, 0', LOG_FORMAT_CONTROL),
   ('logs-client-drops-counter', 'Source/DafnyB3.Protocol/WorkerClient.cs', 'outcomes, receipt, ledger.ResourceCount',
@@ -812,6 +812,31 @@ PROPAGATION_MUTATIONS += DEPENDENCY_MUTATIONS
 M += [mutation[:4] for mutation in PROPAGATION_MUTATIONS]
 PROPAGATION_CONTROLS = {name: control for name, _, _, _, control in PROPAGATION_MUTATIONS}
 
+SESSION = 'Source/DafnyB3.Solver/SolverSession.cs'
+BROKER = 'Source/DafnyB3.Worker/SolverBroker.cs'
+VERDICT = 'Source/DafnyB3.Worker/UnitVerdict.cs'
+INTERRUPTED = 'SolverBrokerTests.AnInterruptedSolverLeavesTheRemainingGoalsInconclusive'
+INCOMPLETE = 'SolverBrokerTests.AnIncompleteCheckCanBeFollowedByAProof'
+INTERRUPTED_UNIT = 'UnitVerdictTests.AnInterruptionAlsoBlocksProofWhenNoFurtherGoalsWereRequested'
+RECOVERY_MUTATIONS = [
+  ('solver-continues-after-limit', BROKER, '        if (result.Interrupted) { Interruption = result.Outcome; }', '', INTERRUPTED),
+  ('solver-forwards-after-interruption', BROKER, '    if (Interruption != null) { return; }', '', INTERRUPTED),
+  ('solver-skipped-goal-proved', BROKER, 'new GoalResult(goalId, Outcome.Unknown, null,',
+   'new GoalResult(goalId, Outcome.Proved, null,', INTERRUPTED),
+  ('solver-limit-lost-during-cleanup', SESSION, 'result = interrupted ?? new GoalResult(goalId, error.Outcome,',
+   'result = new GoalResult(goalId, error.Outcome,', INTERRUPTED),
+  ('solver-canceled-is-tool-error', SESSION, 'return new SolverInterruptedException(CanceledOutcome);',
+   'return new SolverException("Solver reported an error");', INTERRUPTED),
+  ('solver-retires-on-any-unknown', BROKER, 'if (result.Interrupted) { Interruption = result.Outcome; }',
+   'if (result.Interrupted || result.Outcome == Outcome.Unknown) { Interruption = result.Outcome; }', INCOMPLETE),
+  ('solver-unit-ignores-interruption', VERDICT, 'if ((interruption ?? inconclusive) is { } other)',
+   'if (inconclusive is { } other)', INTERRUPTED_UNIT),
+]
+M += [mutation[:4] for mutation in RECOVERY_MUTATIONS]
+RECOVERY_CONTROLS = {name: [('Source/DafnyB3.Test', test)] for name, _, _, _, test in RECOVERY_MUTATIONS}
+RECOVERY_TESTS = [('Source/DafnyB3.Test', test) for test in
+                  (INTERRUPTED, INCOMPLETE, INTERRUPTED_UNIT, 'B3WorkerTests.ASolverLimitDoesNotBecomeAWorkerError')]
+
 # Issue 741: no binder in a binding's right-hand side, a resource limit exhausted before the check, and the
 # native return token where control falls off the end. Each mutant has its narrowest control.
 SS = 'Source/DafnyB3.Solver/SolverSession.cs'
@@ -842,13 +867,13 @@ ISSUE741_MUTATIONS = [
   ('limit-verdict-tool-error', 'Source/DafnyB3.Worker/UnitVerdict.cs',
    '      if (brokerFailedAtResourceLimit) { return new(Outcome.ResourceLimit, brokerFailure); }\n', '',
    ('Source/DafnyB3.Test', 'UnitVerdictTests.ABrokenSessionIsNeverAProof')),
-  ('limit-runner-drops-flag', 'Source/DafnyB3.Worker/B3Runner.cs', 'brokers[0].Failure, brokers[0].FailedAtResourceLimit);',
-   'brokers[0].Failure);', LIMIT_WORKER),
+  ('limit-runner-drops-flag', 'Source/DafnyB3.Worker/B3Runner.cs', 'broker.Failure, broker.FailedAtResourceLimit, broker.Interruption);',
+   'broker.Failure, interruption: broker.Interruption);', LIMIT_WORKER),
   ('fall-off-at-end-curly', L, 'Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));',
    'Return(new ReturnCmd(owner.fallOffToken));', FALL_OFF),
   ('fall-off-every-block-ends', L, 'falls = Block(blocks[i], ends && i == blocks.Count - 1, list.EndCurly);',
    'falls = Block(blocks[i], ends, list.EndCurly);', FALL_OFF),
-  ('fall-off-loop-dropped', L, '      if (ends && exits) { fallOffs.Add(loop.tok); }\n', '', FALL_OFF),
+  ('fall-off-loop-dropped', L, '      if (ends && guardExits) { fallOffs.Add(loop.tok); }\n', '', FALL_OFF),
   ('fall-off-break-dropped', L, '          if (innermost.Ends) { fallOffs.Add(breakCmd.tok); }\n', '', FALL_OFF),
   ('fall-off-if-dropped', L, '      if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) { fallOffs.Add(ifCmd.tok); }\n', '',
    FALL_OFF),
@@ -914,12 +939,12 @@ DEADLINE_CONTROLS = {
   'worker-progress-not-requested': 'B3BackendTests.WorkerLimitsAndArgumentsAreApplied',
   'worker-progress-no-overhead': 'TransportTests.WorkerProgressBudgetIncludesTheGoalAndOverhead',
   'worker-watchdog-not-armed': 'TransportTests.WorkerThatStopsMakingGoalProgressIsKilledAsAToolError',
-  'worker-watchdog-fixed': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
+  'worker-watchdog-fixed': 'B3WorkerTests.SlowGoalsCanExceedTheOriginalRequestBudget',
   'worker-watchdog-disarmed': 'TransportTests.WorkerThatStopsMakingGoalProgressIsKilledAsAToolError',
   'worker-watchdog-misreported': 'TransportTests.WorkerThatStopsMakingGoalProgressIsKilledAsAToolError',
-  'worker-fixed-request-cap': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
-  'worker-no-solver-timeout': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
-  'worker-no-exchange-grace': 'B3WorkerTests.GoalTimeoutsCanExceedTheOriginalRequestBudget',
+  'worker-fixed-request-cap': 'B3WorkerTests.SlowGoalsCanExceedTheOriginalRequestBudget',
+  'worker-no-solver-timeout': 'B3WorkerTests.SlowGoalsCanExceedTheOriginalRequestBudget',
+  'worker-no-exchange-grace': 'B3WorkerTests.SlowGoalsCanExceedTheOriginalRequestBudget',
   'worker-no-exchange-cap': 'B3WorkerTests.UnresponsiveSolverIsACompletedGoalTimeout',
 }
 
@@ -969,9 +994,11 @@ def test(complete=False, suites=TESTS):
 
 def main():
   only = set(sys.argv[1:])
-  restored_suites = TESTS
-  if only and only <= DEADLINE_CONTROLS.keys():
-    restored_suites = [('Source/DafnyB3.Test', name) for name in sorted({DEADLINE_CONTROLS[m] for m in only})]
+  # A run of only the recovery and deadline families builds and checks only their narrow controls, before and after.
+  narrow = list(dict.fromkeys(
+    (RECOVERY_TESTS if only & RECOVERY_CONTROLS.keys() else []) +
+    [('Source/DafnyB3.Test', DEADLINE_CONTROLS[m]) for m in sorted(only & DEADLINE_CONTROLS.keys())]))
+  restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() else TESTS + narrow
   assert build(restored_suites), 'the unmutated tree does not build'
   results = []
   for name, relative, original, mutated in M:
@@ -999,6 +1026,8 @@ def main():
       suites = [('Source/DafnyB3.Test', LOG_CONTROLS[name])]
     if name in PROPAGATION_CONTROLS:
       suites = [PROPAGATION_CONTROLS[name]]
+    if name in RECOVERY_CONTROLS:
+      suites = RECOVERY_CONTROLS[name]
     if name in ISSUE741_CONTROLS:
       suites = [ISSUE741_CONTROLS[name]]
     if name.startswith('bv-'):

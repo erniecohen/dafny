@@ -11,6 +11,7 @@ public static class FakeSolver {
     var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     StreamWriter? record = mode is "record" or "slow-record" ? new StreamWriter(rest[0]) { AutoFlush = true } : null;
     var echoes = 0;
+    var checks = 0;
     string? lastNonce = null;
     string? firstNonce = null;
     var timeoutConfigured = false;
@@ -55,8 +56,11 @@ public static class FakeSolver {
         continue;
       }
       if (command == "(check-sat)") {
+        checks++;
         switch (mode) {
-          case "paced-timeout":
+          // A check that takes the given time; paced-timeout then reports a timeout, paced-incomplete an incomplete
+          // search, which leaves the session usable.
+          case "paced-timeout": case "paced-incomplete":
             if (!timeoutConfigured) { return 2; }
             await Task.Delay(int.Parse(rest[0]));
             await File.AppendAllTextAsync(rest[1], "timeout\n");
@@ -75,7 +79,8 @@ public static class FakeSolver {
         }
         var answer = mode switch {
           "sat" => "sat",
-          "unknown-incomplete" or "unknown-timeout" or "paced-timeout" or "unknown-canceled" => "unknown",
+          "limit-then-canceled-push" or "limit-then-canceled-pop" or "incomplete-then-unsat" when checks == 1 => "unknown",
+          "unknown-incomplete" or "unknown-timeout" or "paced-timeout" or "paced-incomplete" or "unknown-canceled" => "unknown",
           "unknown-memout" => "unknown", "malformed-reason" => "unknown", "unknown-error" => "unknown",
           "unsat-string" => "\"unsat\"", "unsat-quoted" => "|unsat|", "unsat-upper" => "UNSAT", "unsat-list" => "(unsat)",
           "unsat-paren" => "unsat)", "unsat-adjacent" => "unsat|x|", "control" => "\u0001",
@@ -92,9 +97,12 @@ public static class FakeSolver {
       }
       if (command == "(get-info :reason-unknown)") {
         await Line(mode switch {
-          "unknown-incomplete" => "(:reason-unknown \"(incomplete quantifiers)\")",
+          "unknown-incomplete" or "paced-incomplete" => "(:reason-unknown \"(incomplete quantifiers)\")",
           "unknown-timeout" or "paced-timeout" => "(:reason-unknown \"timeout\")",
           "unknown-canceled" => "(:reason-unknown |canceled|)",
+          "limit-then-canceled-push" => "(:reason-unknown \"canceled\")",
+          "limit-then-canceled-pop" => "(:reason-unknown \"timeout\")",
+          "incomplete-then-unsat" => "(:reason-unknown \"(incomplete quantifiers)\")",
           "unknown-memout" => "(:reason-unknown memout)",
           "unknown-error" => "(error \"no reason\")",
           _ => "(:reason-unknown)"
@@ -117,6 +125,9 @@ public static class FakeSolver {
         if (mode == "error-goal") { response = "(error \"goal rejected\")"; }
         if (mode == "rlimit-goal") { response = "(error \"line 4 column 0: max. resource limit exceeded\")"; }
       } else if (command == "(push 1)") {
+        if (mode == "canceled-push" || mode == "limit-then-canceled-push" && checks != 0) {
+          response = "(error \"line 1330 column 7: push canceled\")";
+        }
         if (mode == "error-push") { response = "(error \"push\")"; }
         if (mode == "rlimit-push") { response = "(error \"line 3 column 7: max. resource limit exceeded\")"; }
         if (mode == "rlimit-push-extra") { response = "(error \"line 3 column 7: max. resource limit exceeded\" x)"; }
@@ -125,6 +136,9 @@ public static class FakeSolver {
         if (mode == "stale-push") { response = "success\nunsat"; }
         if (mode == "omit-push-ack") { continue; }
       } else if (command == "(pop 1)") {
+        if (mode == "limit-then-canceled-pop" && checks != 0) {
+          response = "(error \"line 1330 column 7: pop canceled\")";
+        }
         if (mode == "error-pop") { response = "(error \"pop\")"; }
         if (mode == "omit-pop-ack") { continue; }
       } else if (command.StartsWith("(declare-")) {
