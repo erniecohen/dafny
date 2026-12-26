@@ -16,7 +16,7 @@ function nativeDefaults() {
           this.Members.length === 0 && this.Mapping.length === 0 &&
           _dafny.areEqual(this.Token, B.Token.Default()) && this.Witness.isEqualTo(7) &&
           this.Array === null && this.Reference === null &&
-          this.Factory().length === 0 && this.Factory() !== this.Factory() &&
+          this.Factory().length === 0 && this.Factory() === this.Factory() &&
           _dafny.areEqual(this.Small, B.Small.Witness) &&
           _dafny.areEqual(this.Fraction, _dafny.BigRational.ZERO) && _dafny.areEqual(this.Bits, _dafny.ZERO) &&
           (this.Character === 'D' || this.Character.value === 68) &&
@@ -25,12 +25,18 @@ function nativeDefaults() {
         if (!this.SawDefaults) throw new Error('native constructor read incorrect defaults');
         for (const field of ['_Fixed', 'ReadDefault', 'Written', '_Inherited', 'Number',
                              'Items', 'Members', 'Mapping', 'Token', 'Witness', 'Array', 'Reference',
-                             'Factory', 'Small', 'Fraction', 'Bits', 'Character', 'Nested', 'Chain']) {
+                             'Small', 'Fraction', 'Bits', 'Character', 'Nested', 'Chain']) {
           const descriptor = Object.getOwnPropertyDescriptor(prototype, field);
           if (!descriptor || !descriptor.writable || !descriptor.configurable || descriptor.enumerable) {
             throw new Error('missing or incorrect prototype default: ' + field);
           }
           if (Object.prototype.hasOwnProperty.call(this, field)) throw new Error('premature instance field: ' + field);
+        }
+        // The function returns one array, which another receiver must not share.
+        const factory = Object.getOwnPropertyDescriptor(prototype, 'Factory');
+        if (!factory || !factory.get || !factory.set || !factory.configurable || factory.enumerable ||
+            Object.prototype.hasOwnProperty.call(this, 'Factory') || prototype.Factory() === this.Factory()) {
+          throw new Error('missing or shared default function');
         }
         this._Fixed = value;
         this.Written = value;
