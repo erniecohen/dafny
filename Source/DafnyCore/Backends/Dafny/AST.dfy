@@ -464,7 +464,7 @@ module {:extern "DAST"} DAST {
     LtChar() |
     Plus(overflow: bool) | Minus(overflow: bool) | Times(overflow: bool) |
     BitwiseAnd() | BitwiseOr() | BitwiseXor() |
-    BitwiseShiftRight() | BitwiseShiftLeft() |
+    BitwiseShiftRight() | BitwiseShiftLeft() | // the right operand is a u32, up to and including the width
     And() | Or() |
     In() |
     SeqProperPrefix() | SeqPrefix() |

@@ -1,0 +1,9 @@
+github-issue-867.dfy(14,20): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
+github-issue-867.dfy(21,19): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
+github-issue-867.dfy(28,19): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
+github-issue-867.dfy(35,24): Error: insufficient reads clause to invoke function
+github-issue-867.dfy(42,49): Error: insufficient reads clause to read field; Mutable fields cannot be accessed within certain scopes, such as default values, the right-hand side of constants, or co-recursive calls
+github-issue-867.dfy(48,15): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
+github-issue-867.dfy(55,9): Error: insufficient reads clause to read field; Consider adding 'reads c' or 'reads c`data' in the enclosing function specification for resolution
+
+Dafny program verifier finished with 7 verified, 7 errors

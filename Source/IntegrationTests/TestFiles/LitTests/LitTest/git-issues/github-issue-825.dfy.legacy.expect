@@ -1,0 +1,23 @@
+github-issue-825.dfy(42,26): Error: assertion might not hold
+github-issue-825.dfy(42,49): Error: assertion might not hold
+github-issue-825.dfy(61,2): Error: a postcondition could not be proved on this return path
+github-issue-825.dfy(60,18): Related location: this is the postcondition that could not be proved
+github-issue-825.dfy(61,2): Error: a postcondition could not be proved on this return path
+github-issue-825.dfy(60,27): Related location: this is the postcondition that could not be proved
+github-issue-825.dfy(67,26): Error: assertion might not hold
+github-issue-825.dfy(68,4): Error: assertion might not hold
+github-issue-825.dfy(78,15): Error: value does not satisfy the subset constraints of 'Pos'
+github-issue-825.dfy(88,23): Error: value of expression (of type 'Tr') is not known to be an instance of type 'Any'
+github-issue-825.dfy(95,22): Error: result of operation might violate newtype constraint for 'Pos'
+github-issue-825.dfy(101,4): Error: assertion might not hold
+github-issue-825.dfy(104,18): Error: value does not satisfy the subset constraints of 'Pos'
+github-issue-825.dfy(119,46): Error: assertion might not hold
+github-issue-825.dfy(135,4): Error: assertion might not hold
+github-issue-825.dfy(158,17): Error: assertion might not hold
+github-issue-825.dfy(158,31): Error: assertion might not hold
+github-issue-825.dfy(158,45): Error: assertion might not hold
+github-issue-825.dfy(158,77): Error: assertion might not hold
+github-issue-825.dfy(163,4): Error: assertion might not hold
+github-issue-825.dfy(179,4): Error: assertion might not hold
+
+Dafny program verifier finished with 20 verified, 19 errors

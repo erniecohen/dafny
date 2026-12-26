@@ -419,7 +419,7 @@ module BitvectorForRuntimeChecks2 {
     se0 := set x | x in aa;
     se1 := set x | x in bb;
     se2 := set x | x in cc;
-    se3 := set x | x in dd; // error: GhostBits is not compilable
+    se3 := set x | x in dd; // the elements of dd already are GhostBits, so nothing needs to be checked at run time (issue 888)
   }
 }
 

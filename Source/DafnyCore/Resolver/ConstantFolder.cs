@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using System.Diagnostics.Contracts;
 using JetBrains.Annotations;
 using static Microsoft.Dafny.ResolutionErrors;
@@ -78,14 +79,14 @@ namespace Microsoft.Dafny {
       e = e.Resolved;
 
       if (e is LiteralExpr l) {
-        return l.Value;
+        return l.Value is string text ? UnescapeText(text, l is StringLiteralExpr { IsVerbatim: true }) : l.Value;
 
       } else if (e is UnaryOpExpr un) {
         if (un.ResolvedOp == UnaryOpExpr.ResolvedOpcode.BoolNot && GetAnyConst(un.E, constants) is bool b) {
           return !b;
         }
-        if (un.ResolvedOp == UnaryOpExpr.ResolvedOpcode.BVNot && GetAnyConst(un.E, constants) is BigInteger i) {
-          return ((BigInteger.One << un.Type.AsBitVectorType.Width) - 1) ^ i;
+        if (un.ResolvedOp == UnaryOpExpr.ResolvedOpcode.BVNot && un.Type.IsBitVectorType && GetAnyConst(un.E, constants) is BigInteger i) {
+          return MaxBv(un.Type) ^ i;
         }
         // TODO: This only handles strings; generalize to other collections?
         if (un.ResolvedOp == UnaryOpExpr.ResolvedOpcode.SeqLength && GetAnyConst(un.E, constants) is string ss) {
@@ -157,6 +158,31 @@ namespace Microsoft.Dafny {
       }
 
       return null;
+    }
+
+    /// <summary>
+    /// Returns the characters that the text of a character or string literal denotes. The literal stores the text as it is
+    /// written, with its escape sequences.
+    /// Returns "null" if one of the characters is a surrogate or needs a pair of them, because then the number of characters
+    /// depends on --unicode-char. This way, each "char" of a folded string is one Dafny character.
+    /// </summary>
+    [CanBeNull]
+    private static string UnescapeText(string text, bool isVerbatim) {
+      var result = new StringBuilder();
+      foreach (var ch in Util.UnescapedCharacters(false, text, isVerbatim)) {
+        if (!IsSingleCharacter(ch)) {
+          return null;
+        }
+        result.Append((char)ch);
+      }
+      return result.ToString();
+    }
+
+    /// <summary>
+    /// Says if "code" is the code of a character that is one "char" in C#, and is a character with and without --unicode-char.
+    /// </summary>
+    private static bool IsSingleCharacter(BigInteger code) {
+      return 0 <= code && code <= char.MaxValue && !char.IsSurrogate((char)(int)code);
     }
 
     private static bool? FoldBoolean(BinaryExpr bin, bool e0, bool? e1) {
@@ -231,7 +257,7 @@ namespace Microsoft.Dafny {
             // use Euclidean modulo
             var a = BigInteger.Abs(e1);
             var d = e0 % a;
-            return 0 <= e0 ? d : d + a;
+            return 0 <= d ? d : d + a;
           }
           break;
         case BinaryExpr.ResolvedOpcode.Gt:
@@ -363,9 +389,9 @@ namespace Microsoft.Dafny {
           Contract.Assert(bin.E0.Type.IsCharType);
           return e0[0] <= e1[0];
         case BinaryExpr.ResolvedOpcode.ProperPrefix:
-          return e1.StartsWith(e0) && e0 != e1; ;
+          return e1.StartsWith(e0, StringComparison.Ordinal) && e0 != e1;
         case BinaryExpr.ResolvedOpcode.Prefix:
-          return e1.StartsWith(e0);
+          return e1.StartsWith(e0, StringComparison.Ordinal);
         case BinaryExpr.ResolvedOpcode.EqCommon:
           Contract.Assert(bin.E0.Type.IsCharType); // the string case is handled in SeqEq
           return e0[0] == e1[0];
@@ -460,8 +486,8 @@ namespace Microsoft.Dafny {
 
       if ((fromType.IsNumericBased(Type.NumericPersuasion.Int) || fromType.IsBitVectorType) && toType.IsCharType) {
         var b = (BigInteger)value;
-        if (b < BigInteger.Zero || b > new BigInteger(65535)) {
-          return null; // Argument out of range
+        if (!IsSingleCharacter(b)) {
+          return null; // Argument out of range, or not a character in all modes
         }
         return ((char)(int)b).ToString();
       }
@@ -475,8 +501,8 @@ namespace Microsoft.Dafny {
         if (((BaseTypes.BigDec)value) != BaseTypes.BigDec.FromBigInt(ff)) {
           return null; // Argument not an integer
         }
-        if (ff < BigInteger.Zero || ff > new BigInteger(65535)) {
-          return null; // Argument out of range
+        if (!IsSingleCharacter(ff)) {
+          return null; // Argument out of range, or not a character in all modes
         }
         return ((char)(int)ff).ToString();
       }

@@ -1,0 +1,1 @@
+In compiled C# programs, equal collections that were created with unrelated element types, such as an empty `seq<T1>` and an empty `seq<T2>`, are now equal after a conversion to a common type, such as `seq<object>`. Lookups in sets, multisets, maps and sequences find such elements, too.

@@ -421,9 +421,7 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
       Times(overflow := false) := "*",
       BitwiseAnd() := "&",
       BitwiseOr() := "|",
-      BitwiseXor() := "^",
-      BitwiseShiftRight() := ">>",
-      BitwiseShiftLeft() := "<<"
+      BitwiseXor() := "^"
     ]
 
   function AddOverflow(tpe: R.Type, overflow: bool): R.Type {

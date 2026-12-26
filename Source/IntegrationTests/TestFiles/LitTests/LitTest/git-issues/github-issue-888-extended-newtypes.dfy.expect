@@ -1,0 +1,6 @@
+github-issue-888-extended-newtypes.dfy(11,9): Error: an expression of type 'Option<int>' is not run-time checkable to be a 'Optional<nat>'
+github-issue-888-extended-newtypes.dfy(12,9): Error: an expression of type 'Optional<int>' is not run-time checkable to be a 'Option<nat>'
+github-issue-888-extended-newtypes.dfy(13,9): Error: an expression of type 'Optional<int>' is not run-time checkable to be a 'Optional<nat>'
+github-issue-888-extended-newtypes.dfy(14,9): Error: an expression of type 'Optional<int>' is not run-time checkable to be a 'Present<nat>'
+github-issue-888-extended-newtypes.dfy(15,9): Error: an expression of type 'Present<int>' is not run-time checkable to be a 'Optional<nat>'
+5 resolution/type errors detected in github-issue-888-extended-newtypes.dfy

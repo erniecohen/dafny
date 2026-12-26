@@ -54,7 +54,7 @@ public partial class BoogieGenerator {
       var name = indexVarName + "#lo";
       locals.GetOrCreate(name, () => new Bpl.LocalVariable(lo.Origin, new Bpl.TypedIdent(lo.Origin, name, Bpl.Type.Int)));
       bLo = new Bpl.IdentifierExpr(lo.Origin, name);
-      CheckWellformed(lo, StatementPartWFOptions(etran), locals, builder, etran);
+      CheckWellformed(lo, ForLoopBoundWFOptions(etran), locals, builder, etran);
       builder.Add(Bpl.Cmd.SimpleAssign(lo.Origin, bLo, etran.TrExpr(lo)));
       dLo = new BoogieWrapper(bLo, lo.Type);
     }
@@ -62,7 +62,7 @@ public partial class BoogieGenerator {
       var name = indexVarName + "#hi";
       locals.GetOrCreate(name, () => new Bpl.LocalVariable(hi.Origin, new Bpl.TypedIdent(hi.Origin, name, Bpl.Type.Int)));
       bHi = new Bpl.IdentifierExpr(hi.Origin, name);
-      CheckWellformed(hi, StatementPartWFOptions(etran), locals, builder, etran);
+      CheckWellformed(hi, ForLoopBoundWFOptions(etran), locals, builder, etran);
       builder.Add(Bpl.Cmd.SimpleAssign(hi.Origin, bHi, etran.TrExpr(hi)));
       dHi = new BoogieWrapper(bHi, hi.Type);
     }

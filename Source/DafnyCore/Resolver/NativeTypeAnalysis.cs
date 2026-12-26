@@ -76,6 +76,26 @@ class NativeTypeAnalysis {
   }
 
   /// <summary>
+  /// A newtype without a native type of its own (because of {:nativeType false}) is compiled to the same target type as
+  /// its base type. If that is a native type, record it, so that the literals and operators of the newtype use it, too.
+  /// To be called when all newtypes of the module have been given to FigureOutNativeType.
+  /// </summary>
+  public static void InheritNativeTypeOfBase(NewtypeDecl newtypeDecl) {
+    if (newtypeDecl.NativeType != null) {
+      return;
+    }
+    var visited = new HashSet<NewtypeDecl> { newtypeDecl };
+    var baseType = newtypeDecl.BaseType;
+    while (baseType?.AsNewtype is { NativeType: null } baseDecl) {
+      if (!visited.Add(baseDecl)) {
+        return; // a cycle, which has been reported as an error
+      }
+      baseType = baseDecl.BaseType;
+    }
+    newtypeDecl.NativeType = baseType?.AsNativeType();
+  }
+
+  /// <summary>
   /// Return the native types that are big enough to hold values of for "newtypeDecl". If "nativeTypeChoices" is given, then the
   /// search is restricted to those native types.
   ///
@@ -247,15 +267,22 @@ class NativeTypeAnalysis {
           }
         }
 
+        // A bound that is not evaluated here still excludes values, so then the range that is detected is not the whole constraint.
         if (bound is IntBoundedPool range) {
-          if (range.LowerBound != null && ConstantFolder.TryFoldInteger(range.LowerBound) is not null and var lo) {
+          if (range.LowerBound != null) {
+            var lo = ConstantFolder.TryFoldInteger(range.LowerBound);
             UpdateBounds(lo, null);
+            constraintConsistsSolelyOfRangeConstraints &= lo != null;
           }
-          if (range.UpperBound != null && ConstantFolder.TryFoldInteger(range.UpperBound) is not null and var hi) {
+          if (range.UpperBound != null) {
+            var hi = ConstantFolder.TryFoldInteger(range.UpperBound);
             UpdateBounds(null, hi);
+            constraintConsistsSolelyOfRangeConstraints &= hi != null;
           }
-        } else if (bound is ExactBoundedPool exact && ConstantFolder.TryFoldInteger(exact.E) is not null and var value) {
+        } else if (bound is ExactBoundedPool exact) {
+          var value = ConstantFolder.TryFoldInteger(exact.E);
           UpdateBounds(value, value + 1);
+          constraintConsistsSolelyOfRangeConstraints &= value != null;
         }
       }
     }

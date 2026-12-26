@@ -31,6 +31,7 @@ IteratorResolution.dfy(220,27): Error: type parameter 0 (A) passed to type MyIte
 IteratorResolution.dfy(221,27): Error: type parameter 1 (B) passed to type MyIter must support auto-initialization (got Six)
 IteratorResolution.dfy(223,16): Error: type parameter 0 (A) passed to type MyIter must support equality (got Stream)
 IteratorResolution.dfy(226,19): Error: type parameter 0 (A) passed to type MyIter must support equality (got Stream)
+IteratorResolution.dfy(226,19): Error: type parameter 0 (A) passed to type MyIter must support equality (got Stream)
 IteratorResolution.dfy(230,35): Error: type parameter 0 (A) passed to type MyIter must support equality (got Stream)
 IteratorResolution.dfy(230,35): Error: type parameter 0 (A) passed to type MyIter must support equality (got Stream)
 IteratorResolution.dfy(235,20): Error: type parameter 0 (A) passed to type MyIter must support auto-initialization (got Five)
@@ -50,4 +51,4 @@ IteratorResolution.dfy(328,23): Error: type of yield-parameter must support auto
 IteratorResolution.dfy(334,29): Error: type of yield-parameter must support auto-initialization (got 'MaybeEmpty')
 IteratorResolution.dfy(349,39): Error: when allocating an object of type 'GenericIteratorResult', one of its constructor methods must be called
 IteratorResolution.dfy(351,32): Error: when allocating an object of type 'GenericIterator', one of its constructor methods must be called
-52 resolution/type errors detected in IteratorResolution.dfy
+53 resolution/type errors detected in IteratorResolution.dfy

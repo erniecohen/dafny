@@ -2070,10 +2070,11 @@ whose type rules out reads, such as `nat -> int`, needs no such check, as at an
 application; the check for a sequence with such a function, which could not fail, is
 dropped. This is a port of upstream pull request 6446, by Fabio Madge.
 
-It differs in one rule: upstream checks `for` loop bounds in proofs of functions, constants
-and subset types whatever the options are, and drops the redundant sequence check likewise.
-Here both need `--reads-clauses-on-methods`, so that a program without the option is
-translated as before. The well-formedness of an opaque block's `modifies` clause is checked
+The bounds of a `for` loop in a proof inside a function, constant or type are checked whatever
+the options are, as upstream does and as the other expressions in such a proof always were
+(issue 867). `github-issue-867.dfy` tests this. One rule differs: upstream also drops the
+redundant sequence check whatever the options are. Here that needs `--reads-clauses-on-methods`, so that a program without the
+option is translated as before. The well-formedness of an opaque block's `modifies` clause is checked
 whatever the options are, as upstream does (see issue 849 below).
 The hidden `--legacy-method-reads-checks` option restores the old checks.
 `git-issue-6410.dfy` and `git-issue-6410a.dfy` are the upstream tests; `git-issue-840.dfy`
@@ -2473,3 +2474,108 @@ programs change. `dafny2/MonotonicHeapstate.dfy` (18 to 19 verified), `dafny2/St
 again, and all are proved. In `dafny0/Refinement.dfy` (28 to 30, with the same 13 errors) the errors of two `assert
 ...;` statements are now reported at the inherited assertions (lines 122 and 131) instead of at the refining
 statements (198 and 204), since the inherited assertions are themselves checked.
+
+## Type arguments and ghost constraints in compiled comprehensions (issue 888)
+
+A compiled quantifier, comprehension, forall statement or such-that enumerates candidate values and
+tests at run time whether each one has the type of the bound variable. `IsTypeTestCompilable`
+decides whether that test, or a compiled `is`, can be made. It looked at the constraint of the tested
+type itself, and it checked that the type arguments of the tested type are determined by those
+of the type of the candidates. It did not check that they are the ones so determined. No target language can
+tell a `set<nat>` from a `set<int>`, so no test was made, and the value of a compiled expression
+could contradict what the verifier proves:
+
+```dafny
+method M(s: set<int>) requires s == {-1} {
+  var b := exists x: set<nat> :: x == s;  // "false" for the verifier, "true" at run time
+}
+```
+
+This does not depend on the constraint being ghost, nor on where the comprehension is. There are two parts.
+
+- `IsTypeTestCompilable` moves the tested type up to the parent type that the candidates have, and now
+  requires that the type arguments make the type of the candidates a subtype of the result.
+- The bounds `x == E` and `x <= E` were taken to enumerate values of the parent type of the type of `x`.
+  For `x: set<nat>`, that is `set<nat>` itself. They now also consider the type of `E`.
+  This also rejects `exists x: Cell<nat> :: x == o` for a generic class `Cell` and an `o` of type `object`,
+  which was true at run time for a `Cell<int>`. A bound `x in S` already was rejected in this case.
+  `IteratorResolution.dfy` had a compiled forall statement of this form, and now uses another bound there.
+
+A bound may still be used if the type arguments can be tested element by element (issue 931).
+`NestedConstraintTest` makes that test, as an ordinary resolved expression, if the two types differ just by
+subset types with compilable constraints inside finite sets, multisets, sequences, maps, and tuples. For
+`x: set<Pos>`, where `Pos` is `x: int | x > 0`, it is `forall e: int :: e in x ==> e > 0`. `BoundedPool.IsCompilable`
+asks whether the test exists, and `MaybeInjectSubsetConstraint` emits it, before the constraint of the
+type of the bound variable itself, which may rely on it. There is no such test for `is`, for type arguments of
+other datatypes (they can be recursive), classes, traits, and newtypes, for arrow types, for infinite collections,
+or for a non-null type inside a collection: `seq<C>` is not reachable from `seq<C?>`.
+
+A comprehension that fails both checks is an error if it is compiled, and has no restriction in ghost code. A
+such-that is rejected by the compiler, as for other such-thats without usable bounds.
+
+The issue asked whether the check of ghost constraints in `SubsetConstraintGhostChecker`, which does not
+visit the members of classes, traits and iterators, is needed there. It is not, by a case split on the
+bound of a variable whose own type has a ghost constraint:
+
+- a collection: if its elements have the type of the variable, there is nothing to test. Otherwise
+  `IsTypeTestCompilable` finds the ghost constraint, and the comprehension is rejected;
+- an integer range, `x == E`, `x <= E` for sets, all values of `bool`, `char` or a datatype: the test starts
+  from the parent type, so the ghost constraint is found, and the comprehension is rejected;
+- the other bounds cannot be enumerated, and are rejected in compiled code.
+
+This check is made for every compiled comprehension, wherever it is. So, for module-level members, the
+error was a false alarm if the elements of a collection already have the type, and it is no longer
+reported there. This removes an error from `GeneralNewtypeResolution.dfy`. For such a bound the code
+generator called the run-time test of the constraint, which does not exist for a ghost constraint
+(the C# code did not compile); it no longer does.
+
+The hidden `--legacy-unchecked-type-arguments` option restores the old rule for type arguments.
+`github-issue-888.dfy`, `github-issue-888-is.dfy`, `github-issue-888-extended-newtypes.dfy` and
+`github-issue-888-such-that.dfy` have the programs that must be rejected, `github-issue-888-positive.dfy` those that must compile, with their output, and
+`github-issue-888-legacy.dfy` tests the option. `github-issue-931.dfy` runs programs that need the element tests.
+
+## Newtype values as trait values (issue 825)
+
+Under `--general-traits=full` a newtype can extend a trait. The verifier represented a trait value made
+from a newtype value by the box of its base value, so `5 as Pos` and `5 as Any` were one trait value.
+The override axioms of both newtypes applied to it, and proved `false` if the overrides disagreed:
+
+```dafny
+trait Tr { function f(): int }
+newtype Pos extends Tr = x: int | x > 0 witness 1 { function f(): int { 1 } }
+newtype Any extends Tr = int { function f(): int { 2 } }
+```
+
+Now the box of a value of a newtype that extends a trait is `$NewtypeBox(tag of the newtype, box of the
+base value)`. Every box that holds such a value has this form: trait values, values of type parameters,
+heap locations, and elements of collections. The verifier now agrees with compiled code, in which
+`5 as Pos as Tr` is a `Pos` and not an `Any`. The two trait values are therefore different. (Compiled code
+cannot compare trait values with `==`, which is ghost.)
+
+New axioms, declared only in a program that uses `$NewtypeBox`: its two projections, the rank of such a
+box, which is that of the base value's box, and `$Unbox(bx) == $Unbox($NewtypeBoxPayload(bx))` for datatype
+values, so that the rank axioms of the prelude apply to the elements of collections. For the newtypes concerned, the
+axiom `$IsBox(bx, N) ==> $Box($Unbox(bx)) == bx` is replaced by one that says `bx` is the tagged box of its
+payload, and `$Is` and `$IsAlloc` are stated on the tagged box. The comment at the top of
+`BoogieGenerator.NewtypeTraitBoxes.cs` has the soundness argument. Whoever adds a place that boxes or
+unboxes a value must pass the type of the value (`BoxIfNecessary`, `UnboxUnlessInherentlyBoxed`,
+`ConvertExpression`), and not apply `$Box` or `$Unbox` directly.
+
+The override axioms of such a newtype without type parameters are triggered by the tagged box alone. They used
+to need a term `$Is(this, N)` too, which a newtype without a constraint may lack.
+
+A conversion from a type parameter to such a newtype now also checks that the value belongs to it.
+Without `--general-traits=full`, or without a newtype that extends a trait, the translation is unchanged.
+The hidden `--legacy-newtype-trait-boxes` option restores the old rule.
+
+Under `--consistent-obligation-checks`, a conversion from a trait to such a newtype now has one check, that the
+trait value was made from this newtype. It replaces the separate checks of the base type and of each part of
+the constraint, so it reports one error where there could be several, without the location of the constraint.
+`--legacy-boxed-newtype-obligations` now has an effect on such a conversion only together with
+`--legacy-newtype-trait-boxes`.
+
+`github-issue-825.dfy` has the programs that must fail, with a vacuity control for each kind of newtype,
+`github-issue-825-datatypes.dfy` has newtypes that are based on a datatype,
+`github-issue-825-dispatch.dfy` has the uses that must verify, and compares them with a compiled run,
+`github-issue-825-obligations.dfy` has the uses that need `--member-invariants`, with and without
+`--consistent-obligation-checks`, and `github-issue-825-triggers.dfy` checks the shape of two triggers.

@@ -1,0 +1,1 @@
+Programs compiled to C#, Java, JavaScript or Python no longer crash if generic code uses the default value of a non-null array type. It was null, and is now an empty array.
