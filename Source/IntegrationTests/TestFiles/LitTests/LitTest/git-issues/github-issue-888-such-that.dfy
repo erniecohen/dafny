@@ -3,22 +3,24 @@
 
 // The compiler rejects a such-that whose witness it cannot check to have the type of the variable.
 
-method Let(t: set<seq<int>>) returns (r: seq<nat>)
-  requires [5] in t && forall s: seq<nat> | s in t && |s| == 1 :: s == [5]
+datatype Option<+T> = None | Some(value: T)
+
+method Let(t: set<Option<int>>) returns (r: Option<nat>)
+  requires Some(5) in t && forall s: Option<nat> | s in t && s.Some? :: s == Some(5)
 {
-  r := var s: seq<nat> :| s in t && |s| == 1; s; // error
+  r := var s: Option<nat> :| s in t && s.Some?; s; // error
 }
 
-method Assign(t: set<seq<int>>) returns (r: seq<nat>)
-  requires [5] in t
+method Assign(t: set<Option<int>>) returns (r: Option<nat>)
+  requires Some(5) in t
 {
-  var s: seq<nat> :| s in t && |s| == 1; // error
+  var s: Option<nat> :| s in t && s.Some?; // error
   r := s;
 }
 
 method Main() {
-  var r := Let({[5], [-1]});
+  var r := Let({Some(5), Some(-1)});
   print r, "\n";
-  r := Assign({[5], [-1]});
+  r := Assign({Some(5), Some(-1)});
   print r, "\n";
 }

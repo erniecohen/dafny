@@ -25,3 +25,9 @@ method M(o: Option<int>, s: set<int>, q: seq<Option<int>>, n: Option<nat>, t: se
   ghost var g := o is Option<nat>;
   assert s is set<nat> ==> forall x <- s :: 0 <= x;
 }
+
+// The same holds for a bound variable whose type is a newtype with type arguments
+method Elements(w: set<Wrapped<int>>) returns (r: bool) {
+  r := exists x: Wrapped<nat> :: x in w; // error
+  r := exists x: Wrapped<int> :: x in w;
+}

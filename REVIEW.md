@@ -2357,7 +2357,16 @@ This does not depend on the constraint being ghost, nor on where the comprehensi
   which was true at run time for a `Cell<int>`. A bound `x in S` already was rejected in this case.
   `IteratorResolution.dfy` had a compiled forall statement of this form, and now uses another bound there.
 
-A comprehension that fails the check is an error if it is compiled, and has no restriction in ghost code. A
+A bound may still be used if the type arguments can be tested element by element (issue 931).
+`NestedConstraintTest` makes that test, as an ordinary resolved expression, if the two types differ just by
+subset types with compilable constraints inside finite sets, multisets, sequences, maps, and tuples. For
+`x: set<Pos>`, where `Pos` is `x: int | x > 0`, it is `forall e: int :: e in x ==> e > 0`. `BoundedPool.IsCompilable`
+asks whether the test exists, and `MaybeInjectSubsetConstraint` emits it, before the constraint of the
+type of the bound variable itself, which may rely on it. There is no such test for `is`, for type arguments of
+other datatypes (they can be recursive), classes, traits, and newtypes, for arrow types, for infinite collections,
+or for a non-null type inside a collection: `seq<C>` is not reachable from `seq<C?>`.
+
+A comprehension that fails both checks is an error if it is compiled, and has no restriction in ghost code. A
 such-that is rejected by the compiler, as for other such-thats without usable bounds.
 
 The issue asked whether the check of ghost constraints in `SubsetConstraintGhostChecker`, which does not
@@ -2379,4 +2388,4 @@ generator called the run-time test of the constraint, which does not exist for a
 The hidden `--legacy-unchecked-type-arguments` option restores the old rule for type arguments.
 `github-issue-888.dfy`, `github-issue-888-is.dfy`, `github-issue-888-extended-newtypes.dfy` and
 `github-issue-888-such-that.dfy` have the programs that must be rejected, `github-issue-888-positive.dfy` those that must compile, with their output, and
-`github-issue-888-legacy.dfy` tests the option.
+`github-issue-888-legacy.dfy` tests the option. `github-issue-931.dfy` runs programs that need the element tests.

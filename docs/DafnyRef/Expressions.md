@@ -387,8 +387,11 @@ it can be used in ghost contexts, but not in compiled contexts.
 The same holds if the type of the LHS gives other type arguments than the RHS, unless they make the
 RHS a supertype. For example, for an expression `s` of type `set<int>`, the expression `s is set<nat>`
 is a ghost expression, since nothing at run time distinguishes the two types. For the same
-reason, a compiled quantifier or comprehension cannot have a bound variable of type `set<nat>` whose values
-come from a collection of type `set<set<int>>`, or from an equality with an expression of type `set<int>`.
+reason, a compiled quantifier or comprehension cannot have a bound variable of type `Option<nat>` whose values
+come from a collection of type `set<Option<int>>`, or from an equality with an expression of type `Option<int>`.
+There is an exception for finite sets, multisets, sequences, maps, and tuples whose type arguments
+differ only by subset types with compilable constraints: the program then tests the elements of each value, for
+example those of the values of `s` in `set x: set<nat> | x in s`, where `s` has type `set<set<int>>`.
 
 For an expression `e` and type `t`, `e is t` is the condition determining whether
 `e as t` is well-defined (but, as noted above, is not always a legal expression).

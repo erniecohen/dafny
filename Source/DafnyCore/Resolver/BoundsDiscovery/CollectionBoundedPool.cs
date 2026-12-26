@@ -35,7 +35,7 @@ public abstract class CollectionBoundedPool : BoundedPool {
   public override int Preference() => 10;
   public override bool IsCompilable(Type boundVariableType) {
     Contract.Assert(boundVariableType.Equals(BoundVariableType));
-    return ExpressionTester.IsTypeTestCompilable(CollectionElementType, BoundVariableType, LegacyUncheckedTypeArguments);
+    return IsCompilable(CollectionElementType, BoundVariableType);
   }
 
 }

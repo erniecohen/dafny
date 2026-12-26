@@ -157,5 +157,13 @@ public abstract class BoundedPool : ICloneable<BoundedPool> {
   public virtual bool IsCompilable(Type boundVariableType) =>
     ExpressionTester.IsTypeTestCompilable(boundVariableType.NormalizeToAncestorType(), boundVariableType, LegacyUncheckedTypeArguments);
 
+  /// <summary>
+  /// Returns whether or not it can be checked, at run time, that a value of type "sourceType" has type "boundVariableType". This
+  /// is so if there is a type test, or if the code generator can test the constraints in the type arguments.
+  /// </summary>
+  protected bool IsCompilable(Type sourceType, Type boundVariableType) =>
+    ExpressionTester.IsTypeTestCompilable(sourceType, boundVariableType, LegacyUncheckedTypeArguments) ||
+    NestedConstraintTest.Exists(sourceType, boundVariableType);
+
   public abstract BoundedPool Clone(Cloner cloner);
 }

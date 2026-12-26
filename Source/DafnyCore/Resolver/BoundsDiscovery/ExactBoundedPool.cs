@@ -21,7 +21,7 @@ public class ExactBoundedPool : BoundedPool {
 
   public override bool IsCompilable(Type boundVariableType) =>
     base.IsCompilable(boundVariableType) &&
-    (LegacyUncheckedTypeArguments || ExpressionTester.IsTypeTestCompilable(E.Type, boundVariableType));
+    (LegacyUncheckedTypeArguments || IsCompilable(E.Type, boundVariableType));
 
   public override BoundedPool Clone(Cloner cloner) {
     return new ExactBoundedPool(cloner.CloneExpr(E)) {

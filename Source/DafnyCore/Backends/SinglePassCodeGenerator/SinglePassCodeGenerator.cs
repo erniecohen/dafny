@@ -5148,7 +5148,7 @@ namespace Microsoft.Dafny.Compilers {
 
     /// <summary>
     /// If needed, emit an if-statement wrapper that checks that the value stored in "boundVar" satisfies any (subset-type or newtype) constraints
-    /// of "boundVarType".
+    /// of "boundVarType", and any subset-type constraints in its type arguments that "collectionElementType" does not guarantee.
     ///
     /// If the constraint is not compilable, there is no run-time check to call. The resolver accepts such a bound variable only if
     /// every value of "collectionElementType" is already a value of "boundVarType", so no check is needed.
@@ -5156,6 +5156,21 @@ namespace Microsoft.Dafny.Compilers {
     private ConcreteSyntaxTree MaybeInjectSubsetConstraint(IVariable boundVar, Type boundVarType, Type collectionElementType,
       bool inLetExprBody, IOrigin tok, ConcreteSyntaxTree wr, bool newtypeConversionsWereExplicit,
       bool isReturning = false, bool elseReturnValue = false) {
+
+      // First, test the constraints in the type arguments, because the constraint of "boundVarType" itself may rely on them.
+      if (!Options.Get(CommonOptionBag.LegacyUncheckedTypeArguments) &&
+          NestedConstraintTest.OfTypeArguments(boundVar, collectionElementType, boundVarType) is { } typeArgumentTest) {
+        var wStmtsTest = wr.Fork();
+        var thenWriter = EmitIf(out var guardWriter, hasElse: isReturning, wr);
+        EmitExpr(typeArgumentTest, inLetExprBody, guardWriter, wStmtsTest);
+        if (isReturning) {
+          var elseBranch = EmitBlock(wr);
+          var wStmts = elseBranch.Fork();
+          elseBranch = EmitReturnExpr(elseBranch);
+          EmitExpr(Expression.CreateBoolLiteral(tok, elseReturnValue), inLetExprBody, elseBranch, wStmts);
+        }
+        wr = thenWriter;
+      }
 
       if (boundVarType.NormalizeExpandKeepConstraints() is UserDefinedType { ResolvedClass: (SubsetTypeDecl or NewtypeDecl) } udt) {
         var declWithConstraints = (RedirectingTypeDecl)udt.ResolvedClass;
