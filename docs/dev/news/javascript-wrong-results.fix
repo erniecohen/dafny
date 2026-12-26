@@ -1,0 +1,1 @@
+Programs compiled to JavaScript no longer give wrong results for a map comprehension that gives a key more than once (such a map was built with duplicates; building it now takes time quadratic in its size, like a set comprehension), for quantifiers and comprehensions over the characters U+E000 to U+DFFFF, and for a test whether a value has an indirect parent trait.

@@ -457,11 +457,18 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (superClasses != null) {
         superClasses = superClasses.Where(trait => !trait.IsObject).ToList();
-        var parentTraitsWriter = w.NewBlock("_parentTraits()");
-        parentTraitsWriter.WriteLine("return [{0}];", Util.Comma(superClasses, parent => TypeName(parent, parentTraitsWriter, tok)));
+        EmitParentTraits(superClasses, tok, w);
       }
       var methodWriter = w;
       return new ClassWriter(this, methodWriter, fieldWriter, UsesPrototypeDefaults(cls) ? GeneratedClassName(cls) : null);
+    }
+
+    /// <summary>
+    /// Emit the method that the runtime uses to test if a value has a given trait.
+    /// </summary>
+    private void EmitParentTraits(List<Type> parentTraits, IOrigin tok, ConcreteSyntaxTree wr) {
+      var w = wr.NewBlock("_parentTraits()");
+      w.WriteLine("return [{0}];", Util.Comma(parentTraits, parent => TypeName(parent, w, tok)));
     }
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
@@ -925,6 +932,11 @@ namespace Microsoft.Dafny.Compilers {
         wDefault.WriteLine($"return {DtT_protected}.Default({typeDescriptors}{typeDescriptorComma}{arguments});");
       }
 
+      var parentTraits = dt.ParentTypeInformation.UniqueParentTraits().Where(trait => !trait.IsObject).ToList();
+      if (parentTraits.Count != 0) {
+        EmitParentTraits(parentTraits, dt.Origin, wr);
+      }
+
       return new ClassWriter(this, btw, btw);
     }
 
@@ -1207,6 +1219,9 @@ namespace Microsoft.Dafny.Compilers {
         return DafnySeqClass;
       } else if (xType is MapType) {
         return DafnyMapClass;
+      } else if (xType is UserDefinedType { ResolvedClass: SubsetTypeDecl } arrow && ArrowType.IsTotalArrowTypeName(arrow.Name)) {
+        // the default is a function that returns the default of the result type
+        return $"_dafny.Rtd_function({TypeDescriptor(arrow.TypeArgs.Last(), wr, tok)})";
       } else if (xType.IsBuiltinArrowType) {
         return "_dafny.Rtd_ref";  // null suffices as a default value, since the function will never be called
       } else if (xType is UserDefinedType) {
@@ -2301,7 +2316,8 @@ namespace Microsoft.Dafny.Compilers {
     protected override void EmitSeqSelectRange(Expression source, Expression lo /*?*/, Expression hi /*?*/,
         bool fromArray, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       if (fromArray) {
-        wr.Write($"{DafnySeqClass}.of(...");
+        // Not "of(...elements)", because the number of arguments of a call is limited
+        wr.Write($"{DafnySeqClass}.from(");
       }
       TrParenExpr(source, wr, inLetExprBody, wStmts);
       if (lo != null) {
@@ -2989,13 +3005,26 @@ namespace Microsoft.Dafny.Compilers {
       wr.WriteLine(");");
     }
 
+    protected override void EmitSeqBoundedPool(Expression of, bool includeDuplicates, string propertySuffix, bool inLetExprBody,
+        ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      if (UnicodeCharEnabled) {
+        base.EmitSeqBoundedPool(of, includeDuplicates, propertySuffix, inLetExprBody, wr, wStmts);
+      } else {
+        // The sequence may be a string of JavaScript
+        wr.Write($"{DafnySeqClass}.{(includeDuplicates ? "ElementsOf" : "UniqueElementsOf")}(");
+        wr.Append(Expr(of, inLetExprBody, wStmts));
+        wr.Write($"){propertySuffix}");
+      }
+    }
+
     protected override ConcreteSyntaxTree EmitMapBuilder_Add(MapType mt, IOrigin tok, string collName, Expression term, bool inLetExprBody, ConcreteSyntaxTree wr) {
       var wStmts = wr.Fork();
-      wr.Write("{0}.push([", collName);
+      // The term may give the same key more than once
+      wr.Write("{0}.updateUnsafe(", collName);
       var termLeftWriter = wr.Fork();
       wr.Write(",");
       wr.Append(Expr(term, inLetExprBody, wStmts));
-      wr.WriteLine("]);");
+      wr.WriteLine(");");
       return termLeftWriter;
     }
 
