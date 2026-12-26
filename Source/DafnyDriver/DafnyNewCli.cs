@@ -444,7 +444,8 @@ public static class DafnyNewCli {
     }
   }
 
-  private static IEnumerable<Option> AllOptions => AllSymbols.OfType<Option>();
+  /// <summary>The options of every command.</summary>
+  internal static IEnumerable<Option> AllOptions => AllSymbols.OfType<Option>();
 
   private static CommandLineBuilder AddDeveloperHelp(RootCommand rootCommand, CommandLineBuilder builder) {
     var languageDeveloperHelp = new Option<bool>(ToolchainDebuggingHelpName,

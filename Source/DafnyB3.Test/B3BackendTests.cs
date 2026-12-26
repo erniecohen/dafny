@@ -910,10 +910,48 @@ public class B3BackendTests {
     Assert.Equal(0, disabled.ExitCode);
     Assert.EndsWith("1 verified, 0 errors", disabled.Output.Trim());
 
-    files.WriteProject("b3", "no-verify = true");
-    var wrongCommand = await Run(["verify", "dfyconfig.toml"], files.Path);
-    Assert.Equal(1, wrongCommand.ExitCode);
-    Assert.Contains("project options unavailable to dafny verify: no-verify", wrongCommand.Output);
+  }
+
+  /// <summary>
+  /// A project option of another command is ignored, as natively: the invoked command verifies as without it. An off
+  /// value of a native-only option of another command is ignored too.
+  /// </summary>
+  [Theory]
+  [InlineData("verify", "no-verify = true")]
+  [InlineData("verify", "target = \"js\"\ncoverage-report = \"coverage\"\nverify-on = \"Never\"")]
+  [InlineData("verify", "cache-verification = 0")]
+  [InlineData("build", "filter-symbol = \"Absent\"")]
+  [InlineData("build", "persistent-translation = false")]
+  public async Task AProjectOptionOfAnotherCommandIsIgnoredAsNatively(string command, string option) {
+    using var files = new ProjectFixture(Runnable);
+    string[] arguments = [command, "dfyconfig.toml"];
+    files.WriteProject("b3");
+    var without = await Run(arguments, files.Path);
+    Assert.Equal(0, without.ExitCode);
+    Assert.Contains("verified, 0 errors", without.Output);
+    files.WriteProject("b3", option);
+    Assert.Equal(without, await Run(arguments, files.Path));
+    var native = await Run([.. arguments, "--verification-backend", "boogie"], files.Path);
+    Assert.Equal(without, native);
+    // Vacuity: the program is still verified, and a false one still fails.
+    File.WriteAllText(Path.Combine(files.Path, "input.dfy"), Runnable.Replace("ensures y == x + 1", "ensures y == x + 2"));
+    Assert.Equal(4, (await Run(arguments, files.Path)).ExitCode);
+  }
+
+  /// <summary>An option of no command, and one that only native verification supports, are refused before verification.</summary>
+  [Theory]
+  [InlineData("verify", "nonsense = true", "unknown project options: nonsense")]
+  [InlineData("build", "nonsense = true", "unknown project options: nonsense")]
+  [InlineData("verify", "cache-verification = 2", "only native verification supports: cache-verification")]
+  [InlineData("build", "persistent-translation = true", "only native verification supports: persistent-translation")]
+  [InlineData("build", "filter-position = \"input.dfy:1\"", "only native verification supports: filter-position")]
+  public async Task AnUnknownOrNativeOnlyProjectOptionIsRefused(string command, string option, string diagnostic) {
+    using var files = new ProjectFixture(Runnable);
+    files.WriteProject("b3", option);
+    var run = await Run([command, "dfyconfig.toml"], files.Path);
+    Assert.Equal(1, run.ExitCode);
+    Assert.Contains(diagnostic, run.Output);
+    Assert.DoesNotContain("verified,", run.Output);
   }
 
   [Fact]
@@ -1174,7 +1212,8 @@ public class B3BackendTests {
   [InlineData("", "isolate-assertions = true", null, "cannot be combined with --isolate-assertions")]
   [InlineData("boogie = [\"/normalizeDeclarationOrder:1\"]", "", null, "cannot be combined with --boogie")]
   [InlineData("b3-worker = \"absent-worker.dll\"", "", null, "requires --b3-worker")]
-  [InlineData("no-verify = true", "", null, "project options unavailable to dafny verify: no-verify")]
+  [InlineData("nonsense = true", "", null, "unknown project options: nonsense")]
+  [InlineData("cache-verification = 2", "", null, "only native verification supports: cache-verification")]
   [InlineData("", "", "--bprint", "cannot be combined with --bprint")]
   [InlineData("", "", "--modular-termination", "cannot build a library with a modular termination record")]
   public async Task AProjectDependencyIsGatedForB3(string dependencyExtra, string rootExtra, string? cliOption,

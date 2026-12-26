@@ -1829,7 +1829,7 @@ different failing paths. An elided no-op conditional shares one goal across its 
   natively, and writes no library; a worker that fails every obligation stops the correct
   dependency, and an explicit command-line worker overrides the dependency's. The gate
   rejects native-only options from the command line, from the root project and from the
-  dependency's library options, a project key unavailable to the command and a missing
+  dependency's library options, an unknown project key and a missing
   worker, and the modular termination library is refused. The legacy CLI still refuses a B3
   dependency.
 

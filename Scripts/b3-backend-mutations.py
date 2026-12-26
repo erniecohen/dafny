@@ -192,7 +192,7 @@ M = [
   ('options-project-worker-leaks-into-boogie', CLI,
    'var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);',
    'var useProjectValue = !scalarOverride;'),
-  ('options-unavailable-project-key-ignored', B, 'if (unavailable.Count != 0) {', 'if (false) {'),
+  ('options-unavailable-project-key-ignored', B, 'if (unknown.Count != 0) {', 'if (false) {'),
   ('options-project-choice-ignored', CLI,
    'bool Requested(Option option) => FromCli(option) || dafnyOptions.DafnyProject?.Options.ContainsKey(option.Name) == true;',
    'bool Requested(Option option) => FromCli(option);'),
@@ -1189,6 +1189,7 @@ E2E = 'Source/DafnyB3.Test'
 LIMITS = (E2E, 'B3BackendTests.ADeclarationsLimitsReachTheWorker')
 LIMIT_RANGE = (E2E, 'B3BackendTests.ATimeLimitOutsideTheRangeOfB3IsUnsupported')
 SPLITTING = (E2E, 'B3BackendTests.SplittingAttributesAreReportedOncePerDeclaration')
+OTHER_COMMAND = (E2E, 'B3BackendTests.AnUnknownOrNativeOnlyProjectOptionIsRefused')
 ISSUE906_MUTATIONS = [
   ('limit-time-attribute-ignored', B, 'new(implementation.GetTimeLimit(options),', 'new(options.TimeLimit,', LIMITS),
   ('limit-resource-attribute-ignored', B, 'implementation.GetResourceLimit(options));', 'options.ResourceLimit);', LIMITS),
@@ -1206,6 +1207,14 @@ ISSUE906_MUTATIONS = [
   ('splitting-unverified-warned', W, 'if (!verify || ', 'if (', SPLITTING),
   ('splitting-name-forgotten', W, '    ["focus"] = [0],\n', '',
    ('Source/DafnyDriver.Test', 'B3LoweringTests.DafnyWarnsAboutTheSplittingAttributes')),
+  ('project-option-of-another-command-refused', B, 'unavailable.Where(name => !known.Contains(name))', 'unavailable',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('project-native-only-option-ignored', B, 'if (native.Count != 0) {', 'if (false) {', OTHER_COMMAND),
+  ('project-server-cache-ignored', B, 'level is not 0u)', 'false)', OTHER_COMMAND),
+  ('project-option-of-another-command-read', B, 'command.Options.Contains(option) && requested(option)', 'requested(option)',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('project-native-only-off-refused', B, 'out var value) || IsRequest(value)))', 'out var value) || true))',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
 ]
 M += [mutation[:4] for mutation in ISSUE906_MUTATIONS]
 ISSUE906_CONTROLS = {name: control for name, _, _, _, control in ISSUE906_MUTATIONS}
@@ -1297,7 +1306,7 @@ OPTION_CONTROLS = {
   'options-native-invocation-accepted': 'UnsupportedCommandsRejectDirectAndProjectSelection',
   'options-unregistered-command-accepted': 'ProjectSelectionIsRejectedOnACommandWithoutABackendOption',
   'options-project-worker-leaks-into-boogie': 'ProjectSelectionAndScalarOverridesAreEffective',
-  'options-unavailable-project-key-ignored': 'ProjectOptionsAreGatedAfterMerging',
+  'options-unavailable-project-key-ignored': 'AnUnknownOrNativeOnlyProjectOptionIsRefused',
   'options-project-choice-ignored': 'ProjectOptionsAreGatedAfterMerging',
   'options-effective-false-rejected': 'ProjectOptionsAreGatedAfterMerging',
   'options-raw-boogie-accepted': 'UnsupportedOptionsFailBeforeVerification',

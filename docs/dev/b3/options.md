@@ -64,8 +64,15 @@ With `verify`, an explicit CLI scalar overrides the corresponding project value,
 and list values are combined project-first. This also applies to a project found by
 `--find-project`. An explicit CLI `--verification-backend boogie` overrides a B3
 project and leaves its worker settings dormant. A worker or B3 solver supplied
-directly on the CLI requires B3. Unknown or inapplicable project keys in a B3 verify
-invocation fail before proving.
+directly on the CLI requires B3.
+
+A project file can also hold options that the invoked command does not have. As natively, the
+command ignores an option of another command, such as `target` or `no-verify` with `verify`.
+B3 refuses the project before proving if such a key is an option of no command (natively a
+warning), or if it asks for something that only native verification has: an option listed
+below as "Rejected with B3", with a value other than off or empty. The same rule holds for
+`build`, `run`, `test`, `translate` and `server`, and for the project file of a dependency
+that B3 verifies.
 
 `build`, `run`, `test` and each `translate` target honor the effective selection
 in the same way. They verify the shared translation of the resolved program they then

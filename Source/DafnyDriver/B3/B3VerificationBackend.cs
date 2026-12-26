@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using DafnyB3;
 using DafnyCore;
 using Microsoft.Dafny;
+using Microsoft.Dafny.LanguageServer;
 using VCGeneration;
 using Bpl = Microsoft.Boogie;
 
@@ -64,6 +65,13 @@ public static class B3Options {
     VerifyCommand.PerformanceStatisticsOption
   ];
 
+  /// <summary>Whether a value of a native-only option is other than off or empty.</summary>
+  private static bool IsRequest(object? value) => value switch {
+    null or false => false,
+    System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
+    _ => true
+  };
+
   // Check effective options before binding them. Some native bindings parse flags, open files or load plugins.
   internal static string? CapabilityConflict(DafnyOptions options, Command command, Func<Option, bool> requested) {
     if (!Selected(options)) {
@@ -75,18 +83,28 @@ public static class B3Options {
     }
     var commandName = CommandName(command);
     if (options.DafnyProject is { } project) {
+      // The invoked command ignores an option of another command, as natively. The exceptions are an option of no
+      // command, and one that asks for something only native verification has.
       var commandOptions = command.Options.Select(option => option.Name).ToHashSet();
       var unavailable = project.Options.Keys.Where(name => !commandOptions.Contains(name)).Order().ToList();
-      if (unavailable.Count != 0) {
-        return $"--verification-backend b3 cannot use project options unavailable to dafny {commandName}: {string.Join(", ", unavailable)}";
+      var known = DafnyNewCli.AllOptions.Select(option => option.Name).ToHashSet();
+      var unknown = unavailable.Where(name => !known.Contains(name)).ToList();
+      if (unknown.Count != 0) {
+        return $"--verification-backend b3 cannot use unknown project options: {string.Join(", ", unknown)}";
+      }
+      // A value that does not parse counts as a request.
+      var native = unavailable.Where(name => NativeOnly.Any(option => option.Name == name &&
+        (!project.TryGetValue(option, out var value) || IsRequest(value))) ||
+        name == LanguageServer.VerifySnapshots.Name &&
+        (!project.TryGetValue(LanguageServer.VerifySnapshots, out var level) || level is not 0u)).ToList();
+      if (native.Count != 0) {
+        return $"--verification-backend b3 cannot use project options that only native verification supports: {string.Join(", ", native)}";
       }
     }
 
-    var unsupported = NativeOnly.Where(option => requested(option) && options.Get(option) switch {
-      null or false => false,
-      System.Collections.IEnumerable sequence when sequence is not string => sequence.Cast<object>().Any(),
-      _ => true
-    }).Select(option => $"--{option.Name}").ToList();
+    var unsupported = NativeOnly.Where(option =>
+        command.Options.Contains(option) && requested(option) && IsRequest(options.Get(option)))
+      .Select(option => $"--{option.Name}").ToList();
     if (unsupported.Count != 0) {
       return $"--verification-backend b3 cannot be combined with {string.Join(", ", unsupported)}";
     }
