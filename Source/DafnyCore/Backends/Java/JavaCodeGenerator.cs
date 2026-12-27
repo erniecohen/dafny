@@ -1534,6 +1534,10 @@ namespace Microsoft.Dafny.Compilers {
           });
         } else if (internalAccess && (member is ConstantField || member.EnclosingClass is TraitDecl)) {
           lvalue = SuffixLvalue(obj, $".{InternalFieldPrefix}{member.GetCompileName(Options)}");
+          if (member.EnclosingClass is TraitDecl) {
+            // the class that extends the trait stores the field with the type that it has in that class
+            return lvalue;
+          }
         } else if (internalAccess) {
           lvalue = SuffixLvalue(obj, $".{IdName(member)}");
         } else if (member is ConstantField) {
@@ -2918,6 +2922,17 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// If both operands of "==" are boxed, for example because they are results of a generic method, then Java compares the
+    /// references. A cast of the first operand to the primitive type makes it compare the values.
+    /// </summary>
+    private string UnboxOperand(Type type) {
+      if (AsNativeType(type) is { } nativeType) {
+        return $"({GetNativeTypeName(nativeType)}) ";
+      }
+      return type.NormalizeToAncestorType().IsCharType && !UnicodeCharEnabled ? "(char) " : "";
+    }
+
     // Find the class with static methods like "divideUnsigned" for the type
     private string HelperClass(NativeType nt) {
       return AsJavaNativeType(nt) == JavaNativeType.Long ? "java.lang.Long" : "java.lang.Integer";
@@ -2987,6 +3002,7 @@ namespace Microsoft.Dafny.Compilers {
             if (eqType.IsRefType) {
               opString = "== (Object) ";
             } else if (IsDirectlyComparable(eqType)) {
+              preOpString = UnboxOperand(eqType);
               opString = "==";
             } else {
               staticCallString = "java.util.Objects.equals";
@@ -2998,6 +3014,7 @@ namespace Microsoft.Dafny.Compilers {
             if (eqType.IsRefType) {
               opString = "!= (Object) ";
             } else if (IsDirectlyComparable(eqType)) {
+              preOpString = UnboxOperand(eqType);
               opString = "!=";
             } else {
               preOpString = "!";
@@ -3506,6 +3523,10 @@ namespace Microsoft.Dafny.Compilers {
         wr = EmitCoercionIfNecessary(NativeObjectType, bvType, dtor.Origin, wr);
       } else {
         dtorName = FieldName(dtor, formalNonGhostIndex);
+        if (bvType != NativeObjectType && !bvType.IsTypeParameter && IsCoercionNecessary(dtor.Type, bvType)) {
+          // For example, a field of type T holds a CodePoint if T is instantiated with "char"
+          wr = EmitCoercionIfNecessary(dtor.Type, bvType, dtor.Origin, wr);
+        }
       }
       wr.Write("(({0})", DtCtorName(ctor, getTypeArgs(), wr));
       source(wr);
@@ -3967,6 +3988,9 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree EmitBetaRedex(List<string> boundVars, List<Expression> arguments,
       List<Type> boundTypes, Type resultType, IOrigin resultTok, bool inLetExprBody, ConcreteSyntaxTree wr,
       ref ConcreteSyntaxTree wStmts) {
+      if (BoxesResultOfAppliedLambda(resultType)) {
+        wr = EmitCoercionIfNecessary(NativeObjectType, resultType, resultTok, wr);
+      }
       wr.Write("(({0}<{1}{2}>)", DafnyFunctionIface(boundTypes.Count), Util.Comma("", boundTypes, t => BoxedTypeName(t, wr, resultTok) + ", "), BoxedTypeName(resultType, wr, resultTok));
       var unboxStatements = new ConcreteSyntaxTree();
       var realBoundVars = boundVars.Zip(boundTypes,
@@ -3987,7 +4011,7 @@ namespace Microsoft.Dafny.Compilers {
       var w = wr.Fork();
       wr.Write(";}).apply");
       TrExprList(arguments, wr, inLetExprBody, wStmts, i => NativeObjectType);
-      return w;
+      return BoxesResultOfAppliedLambda(resultType) ? EmitCoercionIfNecessary(resultType, NativeObjectType, resultTok, w) : w;
     }
 
     protected override ConcreteSyntaxTree CreateForLoop(string indexVar, Action<ConcreteSyntaxTree> boundAction, ConcreteSyntaxTree wr, string start = null) {
@@ -4276,6 +4300,10 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
+      if (from != null && IsCodePoint(from) && IsNativeObjectType(to)) {
+        // EmitCoercionIfNecessary boxes the character
+        return wr;
+      }
       var w = new ConcreteSyntaxTree();
       if (from != null && to != null && from.IsTraitType && to.AsNewtype != null) {
         wr.Format($"(({to.AsNewtype.GetFullCompileName(Options)})({w}))");
@@ -4317,6 +4345,8 @@ namespace Microsoft.Dafny.Compilers {
       EmitCoercionIfNecessary(e.Type, NativeObjectType, e.Origin, wr).Append(Expr(e, inLetExprBody, wStmts));
       wr.Write(")");
     }
+
+    protected override bool BoxesResultOfAppliedLambda(Type resultType) => IsCodePoint(resultType);
 
     protected override ConcreteSyntaxTree CreateIIFE1(int source, Type resultType, IOrigin resultTok, string bvName,
         ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {

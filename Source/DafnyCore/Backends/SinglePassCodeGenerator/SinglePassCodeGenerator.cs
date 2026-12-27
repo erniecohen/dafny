@@ -4416,7 +4416,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       public ConcreteSyntaxTree EmitWrite(ConcreteSyntaxTree wr) {
-        return lvalue.EmitWrite(wr);
+        return codeGenerator.EmitCoercionIfNecessary(to, from, Token.NoToken, lvalue.EmitWrite(wr));
       }
     }
 
