@@ -2589,18 +2589,29 @@ graph has an edge for each type that is written for a variable, but it had none 
 type that instantiates a generic declaration:
 
 ```dafny
-lemma Get<X(00)>() returns (x: X) { x := *; }
-type S = x: int | false ghost witness W()
-ghost function W(): int ensures false { assert false by { var s := Get<S>(); } 0 }
+type S = x: int | x > 5 && x < 5 ghost witness W()
+
+ghost function W(): int
+  ensures W() > 5 && W() < 5
+{ NonEmpty<S>(); 0 }
+
+lemma NonEmpty<X(00)>()
+  ensures exists x: X :: Id(x) == x
+{ var x: X :| true; assert Id(x) == x; }
+
+function Id<X>(x: X): X { x }
+
+lemma Bad() ensures false { var s: S :| true; }
 ```
 
-The proof of `W` uses that `S` has a value, which is what `W` is there to show. A
-function call and a selected member (which includes the callee of a method call) now
-give an edge for each of their type arguments, and inferred types are followed to the
-types they stand for. A program is newly rejected only if the constraint or witness of
-a type reaches that type in this way. The hidden `--legacy-type-argument-dependencies`
-option restores the old call graph. The type arguments of a datatype value give no
-edge: the construction uses no other value of those types.
+`S` is empty, and the proof of `W` uses that `S` has a value, which is what `W` is there
+to show. A function call and a selected member (which includes the callee of a method
+call) now give an edge for each of their type arguments, and inferred types are followed
+to the types they stand for. A program is newly rejected only if the constraint or
+witness of a type reaches that type in this way. The hidden
+`--legacy-type-argument-dependencies` option restores the old call graph. The type
+arguments of a datatype value give no edge: the construction uses no other value of
+those types.
 
 ## Selective checking in the audit (issue 1016)
 
