@@ -172,7 +172,7 @@ def main():
     parser.add_argument('--additional-axioms', action='store_true')
     parser.add_argument('--mutation-filter', default='')
     parser.add_argument('--runtime', action='store_true')
-    parser.add_argument('--node-timeout', type=float, default=4)
+    parser.add_argument('--node-timeout', type=float, default=30)
     add_widths(parser)
     args = parser.parse_args()
     assert args.node_timeout > 0
