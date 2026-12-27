@@ -188,8 +188,8 @@ public static class DafnyNewCli {
         }
       }
 
-      if (dafnyOptions.RejectedLimit) {
-        // --boogie wrote the error, and would otherwise verify with another limit
+      if (dafnyOptions.RejectedBoogieArguments) {
+        // --boogie wrote the error, and would otherwise verify without what the argument asks for
         context.ExitCode = (int)ExitValue.PREPROCESSING_ERROR;
         return;
       }

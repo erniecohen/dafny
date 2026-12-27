@@ -289,6 +289,6 @@ warn-shadowing	miss	miss	miss	false | true
 warn-unchecked-termination	miss	miss	miss	false | true	
 worst-amount	n/a	n/a	n/a	-	not an option of verify
 boogie:/cacheUsedTypes	miss	miss	miss	(none) | /cacheUsedTypes	
-boogie:/normalizeDeclarationOrder	miss	miss	miss	(none) | /normalizeDeclarationOrder	
+boogie:/normalizeDeclarationOrder	miss	miss	miss	(none) | /normalizeDeclarationOrder:0	
 boogie:/structuralLiterals	miss	miss	miss	(none) | /structuralLiterals	
 persistent-ide-reports	hit	hit	hit	false | true	controls eligibility of complete IDE reports without changing solver inputs
