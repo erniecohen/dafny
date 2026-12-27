@@ -3185,10 +3185,7 @@ namespace Microsoft.Dafny.Compilers {
       foreach (var decl in overrides.Where(decl => HasCapitalizationConflict(((MemberDecl)(Declaration)decl).OverriddenMember))) {
         MarkCapitalizationConflict(decl);
       }
-      // A declaration that is marked already does not use its capitalized name
-      ISet<string> fixedNames = new HashSet<string>(from decl in cantChange.Concat(overrides)
-                                                    where !HasCapitalizationConflict(decl)
-                                                    select Capitalize(decl.GetCompileName(Options)));
+      ISet<string> fixedNames = new HashSet<string>(from decl in cantChange.Concat(overrides) select Capitalize(decl.GetCompileName(Options)));
 
       foreach (var decl in canChange.Where(decl => !overrides.Contains(decl))) {
         var name = decl.GetCompileName(Options);

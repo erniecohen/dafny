@@ -35,6 +35,15 @@ class Plain extends Getter<u8> {
   function Get(x: u8): u8 { x }
 }
 
+trait WithDescriptor<X> {
+  function Make<T(0)>(x: X): X
+}
+
+class ExtendsWithDescriptor extends WithDescriptor<u8> {
+  constructor() {}
+  function Make<T(0)>(x: u8): u8 { x }
+}
+
 class Functions extends Getter<u8 -> u8> {
   constructor() {}
   function Get(f: u8 -> u8): u8 -> u8 { f } by method { return f; }
@@ -55,6 +64,10 @@ method Overrides() {
   var p := new Plain();
   f := p.Get;
   print f(5), "\n";
+
+  var d := new ExtendsWithDescriptor();
+  f := d.Make<int>;
+  print f(6), "\n";
 
   var e := new Functions();
   var ge: Getter<u8 -> u8> := e;

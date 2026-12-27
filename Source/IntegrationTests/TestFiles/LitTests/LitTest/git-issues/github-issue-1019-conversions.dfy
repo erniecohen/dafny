@@ -37,5 +37,6 @@ newtype u8 = x: int | 0 <= x < 256
 method Main() {
   Tuples();
   var o: ORDINAL := 200;
-  print o as u8, "\n";
+  var b: u8 := o as u8;
+  print b, "\n";
 }
