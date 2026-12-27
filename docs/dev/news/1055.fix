@@ -1,0 +1,1 @@
+A constant whose value declares a variable, such as `const x := var y := 3; y + 1`, can now be refined by a `ghost const` and still be compiled (https://github.com/erniecohen/dafny/issues/1055). Before, the C# code used a variable that it did not declare.
