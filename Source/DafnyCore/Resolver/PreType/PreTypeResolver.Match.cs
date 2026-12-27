@@ -188,7 +188,7 @@ namespace Microsoft.Dafny {
 
       var subst = PreType.PreTypeSubstMap(dtd.TypeArgs, dpreType.Arguments);
       for (var i = 0; i < idPattern.Arguments.Count; i++) {
-        var argumentPreType = ctor.Formals[i].PreType.Substitute(subst);
+        var argumentPreType = DeclaredPreType(ctor.Formals[i]).Substitute(subst);
         ResolveExtendedPattern(sourceExprToken, idPattern.Arguments[i], argumentPreType, true, inDisjunctivePattern, resolutionContext);
       }
     }
