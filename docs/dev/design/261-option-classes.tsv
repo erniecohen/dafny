@@ -144,6 +144,7 @@ legacy-unchecked-const-proofs	miss	miss	miss	false | true
 legacy-unchecked-declared-witnesses	miss	miss	miss	false | true	
 legacy-unchecked-import-binding	miss	miss	miss	false | true	
 legacy-unchecked-replacement-contracts	miss	miss	miss	false | true	
+legacy-unchecked-refined-auto-req	miss	miss	miss	false | true	
 legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	
 legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservatively distinguish the legacy proof rule at every stage.
 legacy-unchecked-newtype-results	miss	miss	miss	false | true	

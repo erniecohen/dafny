@@ -1152,7 +1152,7 @@ namespace Microsoft.Dafny {
     /// The member of the refinement base that a refining module copied as "member".  A member of a declaration that
     /// the refining module merges records it as RefinementBase; a declaration copied whole records only its own base.
     /// </summary>
-    private static MemberDecl RefinementBaseCounterpart(MemberDecl member) {
+    internal static MemberDecl RefinementBaseCounterpart(MemberDecl member) {
       return member.RefinementBase ??
              (member.EnclosingClass is TopLevelDeclWithMembers { CardinalityRefinementBase: TopLevelDeclWithMembers baseDeclaration }
                ? baseDeclaration.Members.Find(baseMember => baseMember.Name == member.Name)
