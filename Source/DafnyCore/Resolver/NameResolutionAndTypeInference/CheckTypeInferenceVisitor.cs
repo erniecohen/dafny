@@ -20,6 +20,15 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
     this.resolver = resolver;
   }
 
+  /// <summary>
+  /// Returns "true" if both types are reference types and at least one of them is "object" or a subset type of "object". Although neither
+  /// type need be a subtype of the other, they may have values in common.
+  /// </summary>
+  private static bool MayShareObjects(Type a, Type b) {
+    return (a.IsObject || b.IsObject) && a.IsRefType && b.IsRefType &&
+           !InvariantTypeDecl.IsRawReferenceType(a) && !InvariantTypeDecl.IsRawReferenceType(b);
+  }
+
   public override TypeInferenceCheckingContext GetContext(IASTVisitorContext astVisitorContext, bool inFunctionPostcondition) {
     return new TypeInferenceCheckingContext(astVisitorContext);
   }
@@ -220,7 +229,8 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
         if (e.ToType.IsRefType) {
           var fromType = e.E.Type;
           Contract.Assert(resolver.Options.Get(CommonOptionBag.GeneralTraits) != CommonOptionBag.GeneralTraitsOptions.Legacy || fromType.IsRefType);
-          if (fromType.IsSubtypeOf(e.ToType, false, true) || e.ToType.IsSubtypeOf(fromType, false, true)) {
+          if (fromType.IsSubtypeOf(e.ToType, false, true) || e.ToType.IsSubtypeOf(fromType, false, true) ||
+              MayShareObjects(fromType, e.ToType)) {
             // looks good
           } else {
             resolver.ReportError(ResolutionErrors.ErrorId.r_never_succeeding_type_cast, e.Origin,
@@ -239,6 +249,8 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
         var fromType = e.E.Type;
         if (fromType.IsSubtypeOf(e.ToType, false, true)) {
           // This test is allowed and it always returns true
+        } else if (MayShareObjects(fromType, e.ToType)) {
+          // it's fine
         } else if (!e.ToType.IsSubtypeOf(fromType, false, true)) {
           resolver.ReportError(ResolutionErrors.ErrorId.r_never_succeeding_type_test, e.Origin,
             "a type test to '{0}' must be from a compatible type (got '{1}')", e.ToType, fromType);

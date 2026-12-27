@@ -5111,10 +5111,7 @@ namespace Microsoft.Dafny.Compilers {
 
     private void CompileTypeTest(TypeTestExpr expr, bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts) {
       var fromType = expr.E.Type;
-      // For a subset type of "object", "IsSubtypeOf" does not take the constraint into account.
-      var isConstrainedObject = WithoutDeclaredConstraints(expr.ToType) is { IsObject: true } &&
-                                expr.ToType.NormalizeExpandKeepConstraints().AsRedirectingType is { ConstraintIsCompilable: true };
-      if (!isConstrainedObject && fromType.IsSubtypeOf(expr.ToType, false, false)) {
+      if (fromType.IsSubtypeOf(expr.ToType, false, false)) {
         // This is a special case; no checks need to be done
         EmitExpr(Expression.CreateBoolLiteral(expr.Origin, true), inLetExprBody, wr, wStmts);
         return;
