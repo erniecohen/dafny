@@ -292,7 +292,11 @@ public class Function : MethodOrFunction, TypeParameter.ParentType, ICallable, I
   bool ICodeContext.MustReverify { get { return false; } }
 
   [Pure]
-  public bool IsFuelAware() { return IsRecursive || IsFueled || (OverriddenFunction != null && OverriddenFunction.IsFuelAware()); }
+  public bool IsFuelAware() {
+    return IsRecursive || IsFueled || (OverriddenFunction != null && OverriddenFunction.IsFuelAware()) ||
+           // The axioms that connect an extreme predicate and its prefix predicate give both the same layer.
+           (this is PrefixPredicate prefixPredicate && prefixPredicate.ExtremePred.IsFuelAware());
+  }
   public virtual bool ReadsHeap { get { return Reads.Expressions!.Count != 0; } }
 
   public static Option<string> FunctionSyntaxOption = new("--function-syntax",
