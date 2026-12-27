@@ -1,0 +1,6 @@
+method: true false
+datatype: true false
+function: true false
+class: true false
+deep: true
+node: true

@@ -355,6 +355,11 @@ public abstract class Type : NodeWithOrigin {
       if (rtd != null) {
         var udt = (UserDefinedType)type;
 
+        if (rtd is AbstractTypeDecl { CompiledReplacement: { } replacement } && expandMode != ExpandMode.DontExpandJustAdjustForScopes) {
+          type = UserDefinedType.FromTopLevelDecl(udt.Origin, (replacement as ClassLikeDecl)?.NonNullTypeDecl ?? replacement, udt.TypeArgs);
+          continue;
+        }
+
         // Export checking and inferred types in imported specifications can refer to declarations
         // that are not visible in this scope. Only revelation controls whether their definitions
         // may be expanded; an invisible type must retain its opaque self-synonym.

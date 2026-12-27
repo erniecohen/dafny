@@ -1,0 +1,6 @@
+github-issue-983-rejected.dfy(22,33): Error: the recursive call to 'G' is not tail recursive because the actual type argument is not the formal type parameter 'T'
+github-issue-983-rejected.dfy(53,36): Error: the recursive call to 'Bounded' is not tail recursive because the actual type argument is not the formal type parameter 'T'
+github-issue-983-rejected.dfy(10,9): Error: the recursive call to 'M' is not tail recursive because the actual type argument is not the formal type parameter 'T'
+github-issue-983-rejected.dfy(17,32): Error: the recursive call to 'F' is not tail recursive because the actual type argument is not the formal type parameter 'T'
+github-issue-983-rejected.dfy(30,40): Error: the recursive call to 'H' is not tail recursive because the actual type argument 1 is not the formal type parameter 'T'
+5 resolution/type errors detected in github-issue-983-rejected.dfy

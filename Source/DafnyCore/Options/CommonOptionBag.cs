@@ -222,7 +222,7 @@ true - In the compiled target code, transform any non-extern
     is transformed into just 'int' in the target code.".TrimStart());
 
   public static readonly Option<bool> CsReplacementTypes = new("--cs-replacement-types",
-    "Use replacement modules' concrete representations for abstract types when compiling C#. Defaults to false.");
+    "Has no effect. The C# compiler always uses the types of a replacement module for the abstract types of the module it replaces.");
 
   public static readonly Option<bool> LegacyCsDatatypeEquality = new("--legacy-cs-datatype-equality", () => false,
     "Compile == on C# datatype values with the legacy, unsound test that also compares the type arguments the values were built with, for migration and comparison only.") { IsHidden = true };

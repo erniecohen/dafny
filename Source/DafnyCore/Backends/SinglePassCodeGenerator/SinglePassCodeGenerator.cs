@@ -1735,16 +1735,32 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Requires(program != null);
 
       systemModuleManager = program.SystemModuleManager;
-      DetermineTypeDescriptorKeys(program);
-      EmitHeader(program, wrx);
-      EmitBuiltInDecls(program.SystemModuleManager, wrx);
-      OrganizeModules(program, out var temp);
-      foreach (var m in temp) {
-        EmitModule(program, wrx, m);
+      SetReplacementTypes(program, true);
+      try {
+        DetermineTypeDescriptorKeys(program);
+        EmitHeader(program, wrx);
+        EmitBuiltInDecls(program.SystemModuleManager, wrx);
+        OrganizeModules(program, out var temp);
+        foreach (var m in temp) {
+          EmitModule(program, wrx, m);
+        }
+        EmitFooter(program, wrx);
+      } finally {
+        SetReplacementTypes(program, false);
       }
-      EmitFooter(program, wrx);
     }
 
+    /// <summary>
+    /// The target program has no type for an abstract type of a replaceable module, only for the type in the module that replaces
+    /// it. So, while code is being generated, the former is a synonym of the latter.
+    /// </summary>
+    private static void SetReplacementTypes(Program program, bool compiling) {
+      foreach (var (original, replacement) in program.Replacements) {
+        foreach (var abstractType in original.TopLevelDecls.OfType<AbstractTypeDecl>()) {
+          abstractType.CompiledReplacement = compiling ? replacement.TopLevelDecls.First(d => d.Name == abstractType.Name) : null;
+        }
+      }
+    }
 
     public bool IsExternallyImported(IAttributeBearingDeclaration me) {
       if (me is Function function) {
@@ -2373,6 +2389,12 @@ namespace Microsoft.Dafny.Compilers {
     /// a formal parameter. A member with a custom receiver is a static member of the target class. Its receiver need not have
     /// a field for the descriptor (an erased datatype wrapper is just the wrapped value), so the descriptor comes in as a
     /// formal (see "ForTypeDescriptors").
+    ///
+    /// The descriptor also comes in as a formal if "typeParameter" belongs to a datatype. A datatype value keeps the descriptors
+    /// that it was constructed with when it is converted to a type with other type arguments, whereas the caller passes the
+    /// descriptors of the static type of the receiver, which is the type that the verifier uses.
+    /// An override of a trait member has no such formals. It finds the descriptors in its receiver, whose type arguments never
+    /// change: a type parameter of a datatype that extends a trait must be a type argument of the trait, and thus be non-variant.
     /// </summary>
     protected bool TypeDescriptorIsInReceiver(TypeParameter typeParameter) {
       if (thisContext == null || typeParameter.Parent is not TopLevelDeclWithMembers or TraitDecl) {
@@ -2380,7 +2402,8 @@ namespace Microsoft.Dafny.Compilers {
       }
       return !(enclosingDeclaration is MemberDecl member && (member.OverriddenMember == null || NeedsInstanceForwarder(member)) &&
                !compilingInstanceForwarder &&
-               member.EnclosingClass == typeParameter.Parent && NeedsCustomReceiverNotTrait(member));
+               member.EnclosingClass == typeParameter.Parent &&
+               (typeParameter.Parent is DatatypeDecl || NeedsCustomReceiverNotTrait(member)));
     }
 
     /// <summary>

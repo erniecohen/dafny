@@ -34,6 +34,13 @@ public class AbstractTypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl, ICa
   [FilledInDuringResolution, JsonIgnore]
   internal TopLevelDecl ProvidedOnlyViewOf;
 
+  /// <summary>
+  /// While code is being generated: for an abstract type of a replaceable module, the type in the module that replaces it.
+  /// Otherwise null, because only the compiled program knows the replacement.
+  /// </summary>
+  [JsonIgnore]
+  internal TopLevelDecl CompiledReplacement;
+
   public TopLevelDecl AsTopLevelDecl => this;
   public TypeDeclSynonymInfo SynonymInfo { get; set; }
   public override bool AcceptThis => true;
