@@ -1734,3 +1734,4 @@ git-issues/github-issue-986-rust-null.dfy	0	6 verified, 0 errors
 git-issues/github-issue-986-rust.dfy	0	21 verified, 0 errors	
 git-issues/github-issue-986-traits.dfy	0	14 verified, 0 errors	
 git-issues/github-issue-986.dfy	0	29 verified, 0 errors	
+git-issues/github-issue-988.dfy	4	3 verified, 14 errors	25,26,27,28,29,30,31,32,33,34,35,37,38,62

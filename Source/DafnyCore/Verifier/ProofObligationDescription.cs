@@ -1905,7 +1905,8 @@ internal class Utils {
       var frameObjType = isSetFrame ? frame.E.Type.AsSetType.Arg : frame.E.Type;
       var isTypeRelated =
         objType.IsSubtypeOf(frameObjType, false, false) ||
-        frameObjType.IsSubtypeOf(objType, false, false);
+        frameObjType.IsSubtypeOf(objType, false, false) ||
+        frameObjType.IsObject || objType.IsObject; // an object of any type may satisfy the constraint of a subset type of "object"
       var isFieldRelated = field == null || frame.Field == null || field.Name.Equals(frame.Field.Name);
       if (!(isTypeRelated && isFieldRelated)) {
         continue;

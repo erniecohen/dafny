@@ -523,6 +523,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that lets a lambda expression depend on the set of allocated references through 'allocated', for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyForallCallConclusions = new("--legacy-forall-call-conclusions", () => false,
     "Use the legacy, unsound translation of what a forall statement that calls a lemma, or automatic induction on a lemma, concludes: 'old' always denotes the state before the statement, and the bound variables need not be allocated, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyObjectSubsetTypes = new("--legacy-object-subset-types", () => false,
+    "Use the legacy, unsound rule that every non-null reference is a value of every subset type of 'object', whatever its constraint, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldStateDomains = new("--legacy-old-state-domains", () => false,
     "Use the legacy, unsound rule that inside 'old', the bound variables of a comprehension or quantifier with bounds, and the witness of a let-such-that expression, need not be allocated in the old state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyInheritedNameCapture = new("--legacy-inherited-name-capture", () => false,
@@ -1240,6 +1242,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyFirstPhaseConstReads, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyAllocatedInLambdas, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyForallCallConclusions, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyObjectSubsetTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOldStateDomains, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyElidedOverrideChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInferredNewtypeBaseConversions, OptionScope.Cli);
