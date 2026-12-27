@@ -4230,8 +4230,8 @@ namespace Microsoft.Dafny.Compilers {
     /// The class of a type with member invariants (issue 105), which the compiled types erase to, is not a subtype of
     /// "object" among Dafny's types, but in the target it is an ordinary class.
     /// </summary>
-    private static bool IsTargetSubtypeOf(Type sub, Type super) {
-      return sub.IsSubtypeOf(super, true, true) ||
+    private bool IsTargetSubtypeOf(Type sub, Type super) {
+      return sub.IsSubtypeOf(super, true, true) || ExtendsReplacedTrait(sub, super) ||
              ((super.IsObjectQ || super.IsObject) && InvariantTypeDecl.IsRawReferenceType(sub));
     }
 
