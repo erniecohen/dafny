@@ -3264,6 +3264,12 @@ namespace Microsoft.Dafny.Compilers {
           (TypeParameterWithTraitValueConversion(to) != null && from.IsTraitType)) {
         return $"({TypeName(from, errorWr, tok)} x) => {Downcast(from, to, tok, (LineSegment)"x")}";
       }
+      if (Type.SameHead(from, to) && (from.IsDatatype || from.IsArrowType) && !IsTargetSupertype(to, from)) {
+        // A value such as "D<object>.create_N()" does not have the type "_ID<P>", so a cast can fail. Convert only such a value.
+        var x = idGenerator.FreshId("_x");
+        var toName = TypeName(to, errorWr, tok);
+        return $"({TypeName(from, errorWr, tok)} {x}) => {x} is {toName} ? ({toName}){x} : {Downcast(from, to, tok, (LineSegment)x)}";
+      }
       // use a type
       return $"Dafny.Helpers.CastConverter<{TypeName(from, errorWr, tok)}, {TypeName(to, errorWr, tok)}>";
     }
@@ -3713,18 +3719,35 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write(" && ");
     }
 
+    protected override ConcreteSyntaxTree OperandInTargetType(BinaryExpr binary, Expression operand, ConcreteSyntaxTree code) {
+      if (binary.ResolvedOp is not (BinaryExpr.ResolvedOpcode.Union or BinaryExpr.ResolvedOpcode.MultiSetUnion or
+          BinaryExpr.ResolvedOpcode.MapMerge or BinaryExpr.ResolvedOpcode.Concat)) {
+        return code;
+      }
+      var from = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, operand.Type);
+      var to = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, binary.Type);
+      if (!Type.SameHead(from, to) || IsTargetSupertype(to, from)) {
+        return code;
+      }
+      // Each element of the operand is also an element of the result, so it can be converted
+      var result = new ConcreteSyntaxTree();
+      EmitDowncast(from, to, operand.Origin, result).Append(code);
+      return result;
+    }
+
     protected override void EmitCollectionDisplay(CollectionType ct, IOrigin tok, List<Expression> elements,
         bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      // The inferred element type need not be a supertype of the types of the elements, for example for a variant datatype
       wr.Write("{0}.FromElements", TypeHelperName(ct, wr, tok));
-      TrExprList(elements, wr, inLetExprBody, wStmts, typeAt: _ => ct.Arg);
+      wr.Append(ParensList(elements.Select(e => CoercedExpr(e, ct.Arg, inLetExprBody, wStmts)).ToArray<ICanRender>()));
     }
 
     protected override void EmitMapDisplay(MapType mt, IOrigin tok, List<MapDisplayEntry> elements,
         bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var arguments = elements.Select(p => {
         var result = new ConcreteSyntaxTree();
-        result.Format($"new Dafny.Pair{BracketList((LineSegment)TypeName(p.A.Type, result, p.A.Origin), (LineSegment)TypeName(p.B.Type, result, p.B.Origin))}");
-        result.Append(ParensList(Expr(p.A, inLetExprBody, wStmts), Expr(p.B, inLetExprBody, wStmts)));
+        result.Format($"new Dafny.Pair{BracketList((LineSegment)TypeName(mt.Domain, result, p.A.Origin), (LineSegment)TypeName(mt.Range, result, p.B.Origin))}");
+        result.Append(ParensList(CoercedExpr(p.A, mt.Domain, inLetExprBody, wStmts), CoercedExpr(p.B, mt.Range, inLetExprBody, wStmts)));
         return result;
       }).ToArray<ICanRender>();
       wr.Write($"{TypeHelperName(mt, wr, tok)}.FromElements{ParensList(arguments)}");

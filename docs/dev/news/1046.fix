@@ -1,0 +1,1 @@
+Compiled Go programs no longer halt with "interface conversion: interface is nil" or a reflection error when they read a null of a trait type, of `object?` or of an array type from a sequence, map or tuple, or pass such a null to a quantifier or comprehension; the same holds for an element whose type is a type parameter (https://github.com/erniecohen/dafny/issues/1046).

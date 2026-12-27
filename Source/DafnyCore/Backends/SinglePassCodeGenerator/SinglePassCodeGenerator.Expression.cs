@@ -317,6 +317,7 @@ namespace Microsoft.Dafny.Compilers {
                 var argument = WithIntegerRepresentation(dtv.Arguments[i], formalType);
                 var w = EmitCoercionIfNecessary(from: argument.Type, to: formalType,
                   toOrig: dtv.Ctor.Formals[i].Type, tok: dtv.Origin, wr: wrArgumentList);
+                w = EmitDowncastIfNecessary(argument.Type, formalType, dtv.Origin, w);
                 EmitExpr(argument, inLetExprBody, w, wStmts);
                 sep = ", ";
               }
