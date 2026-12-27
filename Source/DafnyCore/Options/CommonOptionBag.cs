@@ -616,6 +616,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that assumes the termination check of every recursive call a refining module inherits, even when the module closes a new cycle through it, for example by giving a body to a member without one, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyStoredFunctionCallbacks = new("--legacy-stored-function-callbacks", () => false,
     "Use the legacy, unsound rule that, when a constructor stores a function in a field, looks for the type of the object only in the type of the function and its type arguments, not inside the declarations of datatypes, classes, newtypes and subset types, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedFunctionStores = new("--legacy-unchecked-function-stores", () => false,
+    "Use the legacy, unsound rule that, when a value is stored in memory, does not look for functions in it that an export set hides, that a trait type or a replaced type may stand for, that a type parameter of a constant field stands for, or that an iterator or the initializer of an array stores, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyAssumedInhabitants = new("--legacy-assumed-inhabitants", () => false,
     "Use the legacy, unsound rule that assumes that a variable whose type may have no values has one, where a 'forall' expression, a pattern declaration, a default value, a binding guard or the specification of a method with such an out-parameter is checked, for migration and comparison only.") { IsHidden = true };
@@ -1288,6 +1290,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedRefinedAutoReq, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedIteratorPostconditions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedFunctionStores, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnguardedNullaryCanCall, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRewrittenQuantifierCanCalls, OptionScope.Cli);

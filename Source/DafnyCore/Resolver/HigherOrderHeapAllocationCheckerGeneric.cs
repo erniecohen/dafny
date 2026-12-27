@@ -29,7 +29,7 @@ namespace Microsoft.Dafny;
 /// code that makes it.  Type parameters of other modules were inferred when those modules were
 /// resolved.  The hidden --legacy-generic-function-stores turns the checker off.
 /// </summary>
-class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
+class HigherOrderHeapAllocationCheckerGeneric : TypeInstantiationVisitor {
   private const string Prefix = "To prevent the creation of non-terminating functions, ";
 
   private readonly ErrorReporter reporter;
@@ -39,10 +39,6 @@ class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
 
   public HigherOrderHeapAllocationCheckerGeneric(ErrorReporter reporter) {
     this.reporter = reporter;
-  }
-
-  public override IASTVisitorContext GetContext(IASTVisitorContext astVisitorContext, bool inFunctionPostcondition) {
-    return astVisitorContext;
   }
 
   public void Check(List<TopLevelDecl> declarations) {
@@ -86,6 +82,10 @@ class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
     };
   }
 
+  protected override void Instantiate(TypeParameter formal, Type actual, IOrigin origin, object context) {
+    instantiations.Add((formal, actual, origin, context));
+  }
+
   private void MarkStored(TypeParameter tp, string reason) {
     if (local.Contains(tp) && tp.StoredInMemoryReason == null) {
       tp.StoredInMemoryReason = reason;
@@ -115,39 +115,6 @@ class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
   }
 
   /// <summary>
-  /// Records, for every user-defined type in "type", that its type arguments instantiate the type
-  /// parameters of its declaration.  The type is not expanded: a type synonym or a subset type is an
-  /// instantiation of its own type parameters, whose right-hand side is checked where it is declared.
-  /// </summary>
-  private void Instantiations(Type type, IOrigin origin, object context) {
-    var normalized = type?.Normalize();
-    if (normalized == null) {
-      return;
-    }
-    if (normalized is UserDefinedType { ResolvedClass: { } resolved } udt) {
-      var decl = resolved is NonNullTypeDecl nonNull ? nonNull.Class : resolved;
-      if (decl.TypeArgs.Count == udt.TypeArgs.Count) {
-        for (var i = 0; i < udt.TypeArgs.Count; i++) {
-          instantiations.Add((decl.TypeArgs[i], udt.TypeArgs[i], origin ?? udt.Origin, context));
-        }
-      }
-    }
-    foreach (var typeArg in normalized.TypeArgs) {
-      Instantiations(typeArg, origin, context);
-    }
-  }
-
-  private void Instantiations(List<TypeParameter> formals, List<Type> actuals, IOrigin origin, object context) {
-    if (formals == null || actuals == null || formals.Count != actuals.Count) {
-      return;
-    }
-    for (var i = 0; i < formals.Count; i++) {
-      instantiations.Add((formals[i], actuals[i], origin, context));
-      Instantiations(actuals[i], origin, context);
-    }
-  }
-
-  /// <summary>
   /// The type parameters a declaration introduces, the parent types it extends, the arguments of its
   /// datatype constructors, and its mutable fields, which the AST visitor does not show as such.
   /// </summary>
@@ -158,9 +125,6 @@ class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
         "the type characteristic (!reads) is allowed only on a type parameter");
     }
     if (decl is TopLevelDeclWithMembers withMembers) {
-      foreach (var parent in withMembers.Traits ?? []) {
-        Instantiations(parent, null, decl);
-      }
       foreach (var member in withMembers.Members) {
         switch (member) {
           case Function function:
@@ -184,11 +148,7 @@ class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
         MarkStored(field.Type, $"the mutable field '{field.Name}' of '{decl.Name}' has a type that mentions it");
       }
     }
-    if (decl is DatatypeDecl datatype) {
-      foreach (var formal in datatype.Ctors.SelectMany(ctor => ctor.Formals)) {
-        Instantiations(formal.Type, null, decl);
-      }
-    }
+    HeaderInstantiations(decl);
   }
 
   private static TypeParameterCharacteristics CharacteristicsOf(TopLevelDecl decl) {
@@ -251,30 +211,6 @@ class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
     return components.Any(component => ContainsRead(component, visited));
   }
 
-  protected override void VisitUserProvidedType(Type type, IASTVisitorContext context) {
-    Instantiations(type, null, context);
-  }
-
-  protected override bool VisitOneExpression(Expression expr, IASTVisitorContext context) {
-    if (expr.Type != null) {
-      Instantiations(expr.Type, expr.Origin, context);
-    }
-    switch (expr) {
-      case MemberSelectExpr memberSelect:
-        var memberTypeArgs = memberSelect.Member switch {
-          Function function => function.TypeArgs,
-          MethodOrConstructor method => method.TypeArgs,
-          _ => null
-        };
-        Instantiations(memberTypeArgs, memberSelect.TypeApplicationJustMember, expr.Origin, context);
-        break;
-      case FunctionCallExpr { Function: { } function } call:
-        Instantiations(function.TypeArgs, call.TypeApplication_JustFunction, expr.Origin, context);
-        break;
-    }
-    return base.VisitOneExpression(expr, context);
-  }
-
   private static bool IsMemoryLocation(Expression lhs) {
     return lhs?.Resolved is MemberSelectExpr { Member: Field { IsMutable: true } } or SeqSelectExpr or MultiSelectExpr;
   }
@@ -282,18 +218,10 @@ class HigherOrderHeapAllocationCheckerGeneric : ASTVisitor<IASTVisitorContext> {
   protected override bool VisitOneStatement(Statement stmt, IASTVisitorContext context) {
     var reason = $"a value whose type mentions it is stored in memory in '{ContextName(context)}'";
     switch (stmt) {
-      case VarDeclStmt varDecl:
-        foreach (var localVariable in varDecl.Locals) {
-          Instantiations(localVariable.Type, localVariable.Origin, context);
-        }
-        break;
       case SingleAssignStmt assign:
-        if (assign.Rhs is TypeRhs typeRhs) {
-          Instantiations(typeRhs.Type, stmt.Origin, context);
-          if (typeRhs is AllocateArray { ElementType: { } elementType } allocate &&
-              (allocate.ElementInit != null || allocate.InitDisplay != null)) {
-            MarkStored(elementType, reason);
-          }
+        if (assign.Rhs is AllocateArray { ElementType: { } elementType } allocate &&
+            (allocate.ElementInit != null || allocate.InitDisplay != null)) {
+          MarkStored(elementType, reason);
         }
         if (IsMemoryLocation(assign.Lhs)) {
           MarkStored(assign.Lhs.Type, reason);

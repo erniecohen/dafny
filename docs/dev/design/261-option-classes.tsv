@@ -139,6 +139,7 @@ legacy-rewritten-quantifier-can-calls	miss	miss	miss	false | true
 legacy-skeleton-modifying-calls	miss	miss	miss	false | true	
 legacy-statement-substitution	miss	miss	miss	false | true	
 legacy-stored-function-callbacks	miss	miss	miss	false | true	
+legacy-unchecked-function-stores	miss	miss	miss	false | true	
 legacy-type-argument-checks	miss	miss	miss	false | true	
 legacy-type-argument-dependencies	miss	miss	miss	false | true	
 legacy-unchecked-const-proofs	miss	miss	miss	false | true	
