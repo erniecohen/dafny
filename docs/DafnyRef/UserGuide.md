@@ -152,6 +152,11 @@ in this case relevant to translation rather than verification.
 These files can be provided to future calls to `dafny translate` using the `--translation-record` option,
 in order to provide the details of how various libraries provided with the `--library` flag were translated.
 
+For Go, a `.dtr` file also lists the members of traits that were renamed.
+Go capitalizes the names of members, so if a type inherits a constant `c` from one trait and a function `C` from another,
+the constant is named `Go__c` in both the trait and the type.
+A program that uses such a library must be translated with the `.dtr` file of the library.
+
 Currently `--outer-module` is the only option recorded in `.dtr` files,
 but more relevant options will be added in the future.
 A later version of Dafny will also require `.dtr` files that cover all modules

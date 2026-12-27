@@ -363,3 +363,13 @@ type {:extern "class" } T
 
 <!-- TODO - may not be feasible -->
 <!-- INSERT-TEXT -->
+
+## **Error: '_type_' has members with the same name in Go, '_name_', and neither name can be changed, because each member is extern or in a module that is not translated here** {#c_Go_member_name_clash}
+
+<!-- TODO: needs a checked example -->
+<!-- INSERT-TEXT -->
+
+## **Error: the names in Go of these members of '_type_' were chosen when module '_module_' was translated; use --translation-record with the record of that translation** {#c_Go_unknown_member_names}
+
+<!-- TODO: needs a checked example -->
+<!-- INSERT-TEXT -->

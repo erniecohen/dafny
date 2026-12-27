@@ -502,3 +502,19 @@ _Documentation of the Go compiler errors is in progress._
 
 <!-- TODO - may not be feasible -->
 _Documentation of the Go compiler errors is in progress._
+
+## **Error: '_type_' has members with the same name in Go, '_name_', and neither name can be changed, because each member is extern or in a module that is not translated here** {#c_Go_member_name_clash}
+
+<!-- TODO: needs a checked example -->
+Go exports a name only if it begins with a capital letter, so Dafny capitalizes the names of members.
+If a type inherits a member `c` from one trait and a member `C` from another, one of them is renamed.
+That is not possible if both are declared with `{:extern}`, or in modules that are translated separately,
+because existing Go code uses these names. Rename one of the members in Dafny.
+
+## **Error: the names in Go of these members of '_type_' were chosen when module '_module_' was translated; use --translation-record with the record of that translation** {#c_Go_unknown_member_names}
+
+<!-- TODO: needs a checked example -->
+Go exports a name only if it begins with a capital letter, so Dafny capitalizes the names of members.
+If a type of a library inherits a member `c` from one trait and a member `C` from another, one of them was renamed
+when the library was translated. The translation record (`.dtr` file) of the library says which one.
+Provide it with the option `--translation-record`.

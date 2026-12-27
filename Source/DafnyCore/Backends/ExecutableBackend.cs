@@ -136,7 +136,7 @@ public abstract class ExecutableBackend : IExecutableBackend {
     codeGenerator = CreateCodeGenerator();
   }
 
-  SinglePassCodeGenerator CodeGenerator {
+  protected SinglePassCodeGenerator CodeGenerator {
     get {
       if (codeGenerator == null) {
         codeGenerator = CreateCodeGenerator();
