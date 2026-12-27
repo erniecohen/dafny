@@ -92,3 +92,14 @@ method WrongOutParameters(a: array<T>)
   a[1] := MakeE();
   assert a[0] == a[1]; // error
 }
+
+// Issue 1007: this verified and then divided by zero, since a[0] == a[1] was provable
+method MakeBoth() returns (d: D, e: E) ensures d == 0 && e == 0 { d, e := 0, 0; }
+method DivisionByZero() {
+  var z := 0;
+  var a := new T[2](_ => 0 as D as T);
+  a[0], a[1] := MakeBoth();
+  if a[0] is D && !(a[1] is D) {
+    print 1 / z; // error
+  }
+}

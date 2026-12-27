@@ -9,4 +9,4 @@ github-issue-995-newtypes.dfy(45,27): Error: assertion might not hold
 github-issue-995-newtypes.dfy(47,2): Error: assertion might not hold
 github-issue-995-newtypes.dfy(84,45): Error: assertion might not hold
 
-Dafny program verifier finished with 15 verified, 7 errors
+Dafny program verifier finished with 17 verified, 7 errors

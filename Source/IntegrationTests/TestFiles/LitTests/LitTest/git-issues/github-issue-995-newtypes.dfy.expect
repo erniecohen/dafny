@@ -11,5 +11,6 @@ github-issue-995-newtypes.dfy(61,2): Error: assertion might not hold
 github-issue-995-newtypes.dfy(69,30): Error: element might not be in domain
 github-issue-995-newtypes.dfy(72,2): Error: assertion might not hold
 github-issue-995-newtypes.dfy(93,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(103,12): Error: possible division by zero
 
-Dafny program verifier finished with 9 verified, 10 errors
+Dafny program verifier finished with 10 verified, 11 errors
