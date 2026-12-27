@@ -2,8 +2,9 @@
 """Mutation run for the experimental B3 backend (docs/dev/b3/backend.md).
 
 Each mutation changes a backend or worker site, rebuilds its test project, and runs the tests for
-that site. The general mutations run the Boogie lowering, end-to-end, and transport tests. The native
-real and bitvector mutations run the focused lowering or worker tests. A failing test kills the mutation, and a build
+that site. The general mutations run the Boogie lowering, end-to-end, and transport tests. The worker
+stack mutations run the lit test of issue 766. The native real and bitvector mutations run the
+focused lowering or worker tests. A failing test kills the mutation, and a build
 failure makes it invalid. Every file is restored after each mutation, and the restored tree must pass.
 
     Z3=Binaries/z3/bin/z3-5.1.0 python3 Scripts/b3-backend-mutations.py [name ...]
@@ -29,10 +30,14 @@ A = 'Source/DafnyDriver/B3/B3Attributes.cs'
 C = 'Source/DafnyDriver/B3/B3LoopCuts.cs'
 V = 'Source/DafnyDriver/B3/B3BitVectors.cs'
 H = 'Source/DafnyDriver/B3/B3Availability.cs'
+R = 'Source/DafnyB3.Worker/B3Runner.cs'
 D = 'ThirdParty/B3/src/'
 WC = 'Source/DafnyB3.Protocol/WorkerClient.cs'
 WP = 'Source/DafnyB3.Worker/Program.cs'
 M = [
+  ('worker-stack-thread-pool', R, 'await RunOnLargeStack(source, unit, cancellationToken);',
+   'await Task.Run(() => Run(source, unit), cancellationToken);'),
+  ('worker-stack-small', R, 'StackBytes = 256 * 1024 * 1024;', 'StackBytes = 1024 * 1024;'),
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
   ('early-return-skips-ensures', L, '          Return(returnCmd);\n          Line("return");', '          Line("return");'),
@@ -60,6 +65,9 @@ M = [
   ('identity-any-axiom', L, 'StatesIdentity(axiom.Expr, function)))',
    'axiom.Expr.ToString().Contains(function.Name)))'),
   ('identity-never', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&', 'return false &&'),
+  # Issues 764 and 765: Boogie's declaration graph bounds the axioms, so a witness's type axiom is not
+  # admitted through a mention of $Is. This restores the mention-based admission.
+  ('witness-axioms-by-mention', L, 'restrictAxioms = prune && !legacyAxiomSelection;', 'restrictAxioms = false;'),
   # P8: availability and scope.
   ('visibility-commands-ignored', L, 'usesVisibilityCommands = blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));',
    'usesVisibilityCommands = false;'),
@@ -931,6 +939,7 @@ ISSUE741_CONTROLS = {name: control for name, _, _, _, control in ISSUE741_MUTATI
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
          ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
+STACK_DEPTH_TESTS = [('Source/IntegrationTests', 'git-issue-766.dfy')]
 REAL_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.AReal')]
 REAL_WORKER_TESTS = [('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal')]
 BITVECTOR_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.ABitVector')]
@@ -1024,8 +1033,9 @@ def test(complete=False, suites=TESTS):
   for project, name in suites:
     if (failed or errors) and not complete:
       break
+    property_name = 'DisplayName' if project == 'Source/IntegrationTests' else 'FullyQualifiedName'
     result = run(['dotnet', 'test', project, '-c', 'Release', '--no-build'] + FLAGS +
-                 ['--filter', f'FullyQualifiedName~{name}', '--', 'xUnit.MaxParallelThreads=3'])
+                 ['--filter', f'{property_name}~{name}', '--', 'xUnit.MaxParallelThreads=3'])
     if complete:
       for line in result.stdout.splitlines():
         if line.startswith(('Passed!', 'Failed!')):
@@ -1045,6 +1055,8 @@ def main():
     (RECOVERY_TESTS if only & RECOVERY_CONTROLS.keys() else []) +
     [('Source/DafnyB3.Test', DEADLINE_CONTROLS[m]) for m in sorted(only & DEADLINE_CONTROLS.keys())]))
   restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() else TESTS + narrow
+  if not only or any(name.startswith('worker-stack-') for name in only):
+    restored_suites = restored_suites + STACK_DEPTH_TESTS
   assert build(restored_suites), 'the unmutated tree does not build'
   results = []
   for name, relative, original, mutated in M:
@@ -1052,6 +1064,8 @@ def main():
       continue
     path = os.path.join(ROOT, relative)
     suites = TESTS
+    if name.startswith('worker-stack-'):
+      suites = STACK_DEPTH_TESTS
     if name == 'unexpressed-value-kept':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.AnUnexpressedValueLeavesItsTargetArbitrary')]
     if name.startswith('real-'):
@@ -1064,6 +1078,8 @@ def main():
       suites = CAST_TESTS
     if name.startswith('map-'):
       suites = MAP_TESTS
+    if name == 'witness-axioms-by-mention':
+      suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.AWitnessCheckDoesNotAdmitTheWitnessAxioms')]
     if name == 'identity-any-axiom':
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.TheIdentityAttributeAloneIsNotTrusted')]
     if name in OPTION_CONTROLS:
@@ -1098,6 +1114,7 @@ def main():
       driver_only |= name in PROPAGATION_CONTROLS
       driver_only |= name in DEADLINE_CONTROLS and relative == B
       driver_only |= name in ISSUE741_CONTROLS and relative == L
+      driver_only |= name == 'witness-axioms-by-mention'
       if not build(suites, driver_only=driver_only):
         verdict = 'INVALID (build)'
       else:
