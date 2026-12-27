@@ -3197,6 +3197,9 @@ impl<T: ?Sized> Object<T> {
 }
 impl<T: ?Sized + 'static + UpcastObject<DynAny>> Object<T> {
     pub fn is_instance_of<U: 'static>(self) -> bool {
+        if self.is_null() {
+            return false;
+        }
         // safety: Dafny won't call this function unless it can guarantee the object is still allocated
         rd!(UpcastObject::<DynAny>::upcast(rd!(self)))
             .downcast_ref::<U>()
@@ -3321,9 +3324,10 @@ impl<T: ?Sized> Object<T> {
 macro_rules! cast_object {
     ($raw:expr, $id:ty) => {
         unsafe {
-            let res: $crate::Object<$id> = $crate::Object(Some($crate::Rc::from_raw(
-                $crate::Rc::into_raw($raw.0.unwrap()) as _,
-            )));
+            let res: $crate::Object<$id> = $crate::Object(match $raw.0 {
+                Some(rc) => Some($crate::Rc::from_raw($crate::Rc::into_raw(rc) as _)),
+                None => None,
+            });
             res
         }
     };

@@ -1470,11 +1470,28 @@ namespace Dafny {
 
   public class TypeDescriptor<T> {
     private readonly T initValue;
-    public TypeDescriptor(T initValue) {
+    // The name of the Dafny type, if the program needs it to tell instantiations of a generic constant apart
+    internal readonly string TypeKey;
+    public TypeDescriptor(T initValue) : this(initValue, "?") {
+    }
+    internal TypeDescriptor(T initValue, string typeKey) {
       this.initValue = initValue;
+      this.TypeKey = typeKey;
     }
     public T Default() {
       return initValue;
+    }
+  }
+
+  // Describes a newtype that is represented by T, but whose values are boxed when they are used as values of a trait
+  public class BoxedNewtypeDescriptor<T> : TypeDescriptor<T> {
+    public readonly Func<T, object> Box;
+    public readonly Func<object, T> Unbox;
+    public BoxedNewtypeDescriptor(T initValue, Func<T, object> box, Func<object, T> unbox) : this(initValue, box, unbox, "?") {
+    }
+    internal BoxedNewtypeDescriptor(T initValue, Func<T, object> box, Func<object, T> unbox, string typeKey) : base(initValue, typeKey) {
+      Box = box;
+      Unbox = unbox;
     }
   }
 
@@ -1557,6 +1574,27 @@ namespace Dafny {
 
     public static TypeDescriptor<A[]> ARRAY<A>() {
       return new TypeDescriptor<A[]>(new A[0]);
+    }
+
+    // "descriptor" is null if T has neither a default value nor boxed values
+    public static TypeDescriptor<T> WithTypeKey<T>(TypeDescriptor<T> descriptor, string typeKey) {
+      if (descriptor is BoxedNewtypeDescriptor<T> boxed) {
+        return new BoxedNewtypeDescriptor<T>(boxed.Default(), boxed.Box, boxed.Unbox, typeKey);
+      }
+      return new TypeDescriptor<T>(descriptor == null ? default(T) : descriptor.Default(), typeKey);
+    }
+
+    public static string TypeKey<T>(TypeDescriptor<T> descriptor) {
+      return descriptor.TypeKey;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.Assembly, string), object> constantDefaults =
+      new System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.Assembly, string), object>();
+
+    // The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is kept.
+    // "key" identifies the constant, and its type arguments if there are any, in "program".
+    public static T ConstantDefault<T>(System.Reflection.Assembly program, string key, Func<T> compute) {
+      return (T)constantDefaults.GetOrAdd((program, key), _ => compute());
     }
 
     public static bool Quantifier<T>(IEnumerable<T> vals, bool frall, System.Predicate<T> pred) {
@@ -1720,6 +1758,15 @@ namespace Dafny {
         var c = BigInteger.Remainder(BigInteger.Negate(a), bp);
         return c.IsZero ? c : BigInteger.Subtract(bp, c);
       }
+    }
+
+    // In the following two methods, "descriptor" may be null if the values of T are not boxed when used as trait values
+    public static object ToTraitValue<T>(TypeDescriptor<T> descriptor, T t) {
+      return descriptor is BoxedNewtypeDescriptor<T> boxed ? boxed.Box(t) : t;
+    }
+
+    public static T FromTraitValue<T>(TypeDescriptor<T> descriptor, object value) {
+      return descriptor is BoxedNewtypeDescriptor<T> boxed ? boxed.Unbox(value) : (T)value;
     }
 
     public static U CastConverter<T, U>(T t) {

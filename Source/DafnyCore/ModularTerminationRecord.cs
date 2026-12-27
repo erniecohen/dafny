@@ -815,6 +815,8 @@ public static class ModularTerminationRecords {
   /// The options that change how a retained program is parsed, resolved or translated into proof
   /// obligations, or which axioms the obligations may use.  A library and its client must agree on
   /// all of them exactly.
+  /// ModularTerminationOptionDecisionTest requires this list, or its own table of the options that need no
+  /// record, to name every option.
   /// </summary>
   public static IEnumerable<Option> SemanticOptionList => [
     CommonOptionBag.DecreasesOrders,
@@ -827,6 +829,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyFirstPhaseConstReads,
     CommonOptionBag.LegacyAllocatedInLambdas,
     CommonOptionBag.LegacyForallCallConclusions,
+    CommonOptionBag.LegacyObjectSubsetTypes,
     CommonOptionBag.LegacyOldStateDomains,
     CommonOptionBag.LegacyElidedOverrideChecks,
     CommonOptionBag.LegacyInferredNewtypeBaseConversions,
@@ -854,6 +857,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyUncheckedNewtypeMultiplicity,
     CommonOptionBag.LegacyUncheckedTypeVariance,
     CommonOptionBag.LegacyUncheckedImportBinding,
+    CommonOptionBag.LegacyUncheckedReplacementContracts,
     CommonOptionBag.LegacyUncheckedIteratorPostconditions,
     CommonOptionBag.LegacyStoredFunctionCallbacks,
     CommonOptionBag.LegacyAssumedInhabitants,
@@ -875,6 +879,10 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyUncheckedTypeArguments,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyUnverifiedRefiningIterators,
+    CommonOptionBag.LegacyBoxedNewtypeObligations,
+    CommonOptionBag.LegacyMemberInvariantDependence,
+    CommonOptionBag.LegacyUncheckedMemberInvariantProofs,
+    CommonOptionBag.LegacyRecursiveModuleInvariants,
     CommonOptionBag.UncheckedInvariantExtension,
     CommonOptionBag.TypeSystemRefresh,
     CommonOptionBag.GeneralTraits,
@@ -927,6 +935,10 @@ public static class ModularTerminationRecords {
     MethodOrFunction.AllowExternalContracts,
     PrintStmt.TrackPrintEffectsOption,
     BoogieOptionBag.BoogieArguments,
+    // An unsound solver option needs --legacy-allow-unsound-bv-solver; the solver options are recorded too.
+    BoogieOptionBag.LegacyAllowUnsoundBvSolver,
+    BoogieOptionBag.SolverOption,
+    DeveloperOptionBag.Bootstrapping,
   ];
 
   /// <summary>
@@ -938,6 +950,9 @@ public static class ModularTerminationRecords {
     }
     if (OptionValue(options, CommonOptionBag.PluginOption) is IEnumerable plugins && plugins.Cast<object>().Any()) {
       return "plugins are not part of the recorded verifier build";
+    }
+    if (OptionValue(options, BoogieOptionBag.SolverPlugin) != null) {
+      return "a custom --solver-plugin is not part of the recorded verifier build";
     }
     if (!options.IsUsingZ3()) {
       return "only Z3 is supported as the recorded solver";

@@ -486,6 +486,10 @@ public class ExpressionTester {
       var B_T = UserDefinedType.FromTopLevelDecl(B.Origin, B);
 
       var A = fromType.NormalizeExpand(); // important to NOT keep constraints here, since they won't be evident at run time
+      if (toType.IsObject && A.IsRefType) {
+        // "object" is not a declared parent of "fromType", but every reference can be tested against a subset type of "object"
+        A = toType.NormalizeExpand();
+      }
       Type A_U;
       var operationB = NewtypeOperationView.Get(B_T);
       var usesExtendedNewtype = operationB.Path.OfType<NewtypeDecl>().Any(n => n.UseBaseReferenceCharacteristics) ||

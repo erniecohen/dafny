@@ -48,6 +48,29 @@ namespace Microsoft.Dafny;
 /// Clause 6 for out-parameters also applies to the bound lemmas themselves: a result of a T-dependent type is chosen
 /// from the set of values of its type (section 6.3 of docs/dev/issue199-lemma-results-plan.md).
 ///
+/// A proof is wherever the verifier checks something whose result the axioms or the other proofs of the cone assume,
+/// and a value of a type is wherever the verifier takes one without being given it (issues 976 and 977).  So the cone
+/// also contains
+///  - every clause that is checked with the body of a function or lemma in the cone: its reads, modifies and decreases
+///    clauses and the default values of its parameters, besides its requires and ensures clauses;
+///  - the witness clause of a subset type or newtype in the cone, and the witness member of a type with invariants there,
+///    since a proof in the cone may choose a value of the type.  A T-dependent type is left out: nothing in the cone
+///    chooses a value of one;
+///  - the types given as type arguments, since the callee may choose a value of its type parameter;
+///  - the constraint in the header of a newtype with invariants, which is one of its conjuncts.
+/// And, as a variable without a value (clause 6),
+///  9. no constant of a T-dependent type is read that has no initializer and that no constructor assigns, such as a
+///     static one, and no local variable of a T-dependent type is assigned "*".
+/// The by-method body of a function is not in the cone: it is checked on its own, and no axiom assumes what it proves.
+/// Neither is the default value of a datatype constructor's parameter, which is analysed where a constructor
+/// application uses it.
+///
+/// The witness of T itself is a second cone, analysed on its own.  It shows that T has a value, so its proof may rely
+/// on the invariants of T, but not on T having a value.  Such a proof may therefore apply function values and convert raw
+/// values to T (clauses 3, 5 and 7 do not apply), and the other clauses keep it from choosing a value of T.  Clause 1 is
+/// one of them, since the verifier assumes that the body of a quantifier over a nonempty type is well formed for some
+/// value.
+///
 /// The plan notes that, where T may involve references, the existing restriction on function bodies discharges
 /// clauses 1 to 4 and accepts dynamically bound calls.  Clause 5 is not discharged that way: an override, or a
 /// stored function value, may test a constructor application, which is raw, against T.  So this first form applies
@@ -82,10 +105,17 @@ public class InvariantExtensionCondition {
   /// </summary>
   private readonly bool checkProofs;
 
-  private InvariantExtensionCondition(TopLevelDeclWithMembers owner, ErrorReporter reporter, HashSet<(string?, int)> reported) {
+  /// <summary>
+  /// Whether the cone is that of the witness of T, rather than that of its invariants.
+  /// </summary>
+  private readonly bool ofWitness;
+
+  private InvariantExtensionCondition(TopLevelDeclWithMembers owner, ErrorReporter reporter, HashSet<(string?, int)> reported,
+    bool ofWitness = false) {
     this.owner = owner;
     this.reporter = reporter;
     this.reported = reported;
+    this.ofWitness = ofWitness;
     checkProofs = !reporter.Options.Get(CommonOptionBag.LegacyUncheckedMemberInvariantProofs);
   }
 
@@ -98,6 +128,12 @@ public class InvariantExtensionCondition {
     foreach (var decl in declarations.OfType<TopLevelDeclWithMembers>()) {
       if (decl.Members.OfType<MemberInvariant>().Any() || decl.InvariantTypeDecl != null) {
         new InvariantExtensionCondition(decl, reporter, reported).Run();
+        if (decl.InvariantTypeDecl?.Witness != null) {
+          var witnessCondition = new InvariantExtensionCondition(decl, reporter, reported, true);
+          if (witnessCondition.checkProofs) {
+            witnessCondition.Run();
+          }
+        }
       }
     }
   }
@@ -123,13 +159,22 @@ public class InvariantExtensionCondition {
 
   private void Run() {
     var none = new HashSet<TypeParameter>();
-    foreach (var invariant in decl.Members.OfType<MemberInvariant>()) {
-      Enqueue(invariant);
-    }
-    EnqueueInheritedInvariants(decl, none);
-    if (owner is DatatypeDecl datatype) {
-      // The values of raw T are built from values of the types of its components.
-      EnqueueType(datatype, datatype.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp)), none);
+    if (ofWitness) {
+      current = new Node(null, owner.InvariantTypeDecl, none);
+      Visit(owner.InvariantTypeDecl!.Witness);
+    } else {
+      foreach (var invariant in decl.Members.OfType<MemberInvariant>()) {
+        Enqueue(invariant);
+      }
+      EnqueueInheritedInvariants(decl, none);
+      if (owner is DatatypeDecl datatype) {
+        // The values of raw T are built from values of the types of its components.
+        EnqueueType(datatype, datatype.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp)), none);
+      }
+      if (checkProofs && owner.InvariantTypeDecl?.HeaderConjunct is { } headerConjunct) {
+        current = new Node(null, owner.InvariantTypeDecl, none);
+        Visit(headerConjunct);
+      }
     }
     while (worklist.Count != 0) {
       current = worklist.Dequeue();
@@ -138,7 +183,10 @@ public class InvariantExtensionCondition {
           ReachType(formal.Type, formal.Origin);
         }
         ReachType(function.ResultType, function.Result?.Origin ?? function.NameNode.Origin);
+        VisitDefaultValues(function.Ins);
         function.Req.ForEach(req => Visit(req.E));
+        VisitFrame(function.Reads);
+        VisitDecreases(function.Decreases);
         function.Ens.ForEach(ens => Visit(ens.E));
         if (function.Body != null) {
           CheckSlot(function.Body, function.ResultType);
@@ -161,7 +209,11 @@ public class InvariantExtensionCondition {
                                  $"whose value is chosen from the set of values of '{formal.Type}'");
           }
         }
+        VisitDefaultValues(method.Ins);
         method.Req.ForEach(req => Visit(req.E));
+        VisitFrame(method.Reads);
+        VisitFrame(method.Mod);
+        VisitDecreases(method.Decreases);
         method.Ens.ForEach(ens => Visit(ens.E));
         if (method.Body != null) {
           VisitStatement(method.Body);
@@ -183,6 +235,10 @@ public class InvariantExtensionCondition {
               Enqueue(invariant, dependentOwnerParameters);
             }
             EnqueueInheritedInvariants(invariantTypeDecl.Owner, dependentOwnerParameters);
+            if (checkProofs && invariantTypeDecl.HeaderConjunct != null) {
+              Visit(invariantTypeDecl.HeaderConjunct);
+            }
+            VisitWitness(invariantTypeDecl, invariantTypeDecl.Witness);
             break;
           case SubsetTypeDecl subsetTypeDecl: // including NonNullTypeDecl
             if (IsConstrainedArrowTypeDecl(subsetTypeDecl)) {
@@ -192,12 +248,14 @@ public class InvariantExtensionCondition {
             }
             ReachType(subsetTypeDecl.Var.Type, subsetTypeDecl.Var.Origin);
             Visit(subsetTypeDecl.Constraint);
+            VisitWitness(subsetTypeDecl, subsetTypeDecl.Witness);
             break;
           case NewtypeDecl newtypeDecl:
             ReachType(newtypeDecl.BaseType, newtypeDecl.NameNode.Origin);
             if (newtypeDecl.Constraint != null) {
               Visit(newtypeDecl.Constraint);
             }
+            VisitWitness(newtypeDecl, newtypeDecl.Witness);
             break;
           case DatatypeDecl datatypeDecl:
             foreach (var formal in datatypeDecl.Ctors.SelectMany(ctor => ctor.Formals)) {
@@ -210,6 +268,44 @@ public class InvariantExtensionCondition {
   }
 
   private TopLevelDeclWithMembers decl => owner;
+
+  /// <summary>
+  /// The default values of parameters are checked with the specification that declares them, which assumes afterwards
+  /// what the checks prove.
+  /// </summary>
+  private void VisitDefaultValues(List<Formal> formals) {
+    if (!checkProofs) {
+      return;
+    }
+    foreach (var formal in formals) {
+      if (formal.DefaultValue != null) {
+        CheckSlot(formal.DefaultValue, formal.Type);
+        Visit(formal.DefaultValue);
+      }
+    }
+  }
+
+  private void VisitFrame(Specification<FrameExpression> frame) {
+    if (checkProofs) {
+      frame.Expressions?.ForEach(frameExpression => Visit(frameExpression.E));
+    }
+  }
+
+  private void VisitDecreases(Specification<Expression> decreases) {
+    if (checkProofs) {
+      decreases.Expressions?.ForEach(Visit);
+    }
+  }
+
+  /// <summary>
+  /// The witness of "typeDecl" shows that the type has a value, which the proofs of the cone may rely on, unless the
+  /// type, as instantiated, is T-dependent: the cone chooses no value of such a type.
+  /// </summary>
+  private void VisitWitness(TopLevelDecl typeDecl, Expression? witness) {
+    if (checkProofs && witness != null && current.DependentParameters.Count == 0 && !DeclDependsOnOwner(typeDecl)) {
+      Visit(witness);
+    }
+  }
 
   /// <summary>
   /// Put into the cone the invariants that "withInvariants" inherits from the traits it extends, where the type
@@ -261,7 +357,7 @@ public class InvariantExtensionCondition {
   /// </summary>
   private void ReachType(Type type, IOrigin origin) {
     type = type.NormalizeExpandKeepConstraints();
-    if (type is UserDefinedType { ResolvedClass: SubsetTypeDecl arrowTypeDecl } && IsConstrainedArrowTypeDecl(arrowTypeDecl) &&
+    if (!ofWitness && type is UserDefinedType { ResolvedClass: SubsetTypeDecl arrowTypeDecl } && IsConstrainedArrowTypeDecl(arrowTypeDecl) &&
         type.TypeArgs.SkipLast(1).FirstOrDefault(DependsOnOwner) is { } parameterType) {
       Error(origin, $"refers to the set of values of '{parameterType}'{DependsOnOwnerNote(parameterType)}, " +
                     $"in the constraint of the arrow type '{type}'");
@@ -271,6 +367,17 @@ public class InvariantExtensionCondition {
     }
     if (type is UserDefinedType { ResolvedClass: SubsetTypeDecl or NewtypeDecl or DatatypeDecl } udt) {
       EnqueueType(udt.ResolvedClass, udt.TypeArgs, current.DependentParameters);
+    }
+  }
+
+  /// <summary>
+  /// Put into the cone the types given as type arguments: the declaration they instantiate may choose a value of one.
+  /// </summary>
+  private void ReachTypeArguments(IEnumerable<Type>? typeArguments, IOrigin origin) {
+    if (checkProofs) {
+      foreach (var typeArgument in typeArguments ?? []) {
+        ReachType(typeArgument, origin);
+      }
     }
   }
 
@@ -344,7 +451,7 @@ public class InvariantExtensionCondition {
   /// collections, arrows or instances of one generic type whose arguments are so converted.
   /// </summary>
   private bool ConvertsRawValue(Type source, Type target) {
-    if (source.Equals(target, true)) {
+    if (ofWitness || source.Equals(target, true)) {
       return false;
     }
     if (RawOwner(source) != null) {
@@ -365,16 +472,17 @@ public class InvariantExtensionCondition {
 
   private string Subject {
     get {
-      if ((current.Member is MemberInvariant own && own.EnclosingClass == owner) ||
+      if ((current.Member is MemberInvariant or MemberWitness && current.Member.EnclosingClass == owner) ||
           (current.Type is InvariantTypeDecl ownType && ownType.Owner == owner)) {
-        return $"the invariant of '{owner.Name}'";
+        return ofWitness ? $"the witness of '{owner.Name}'" : $"the invariant of '{owner.Name}'";
       }
       var what = current.Member switch {
+        MemberWitness witness => $"the witness of '{witness.EnclosingClass.Name}'",
         MemberInvariant invariant => $"the invariant of '{invariant.EnclosingClass.Name}'",
         { } member => $"'{member.Name}'",
         _ => current.Type is InvariantTypeDecl invariantTypeDecl ? $"the invariant of '{invariantTypeDecl.Owner.Name}'" : $"'{current.Type!.Name}'"
       };
-      return $"{what} is used by the invariant of '{owner.Name}' and";
+      return $"{what} is used by the {(ofWitness ? "witness" : "invariant")} of '{owner.Name}' and";
     }
   }
 
@@ -406,6 +514,8 @@ public class InvariantExtensionCondition {
       ReachType(type, origin);
       return;
     }
+    // In the cone of T's witness, too, a value that is chosen from a collection or equal to a given one is not
+    // chosen from the set of values of T.
     var elementType = bound switch {
       CollectionBoundedPool collection => collection.CollectionElementType,
       ExactBoundedPool exact => exact.E.Type,
@@ -441,7 +551,7 @@ public class InvariantExtensionCondition {
   private void CheckReceiver(Expression? receiver, MemberDecl member) {
     if (receiver?.Type == null || member is { IsStatic: true } or SpecialField || RawMemberInference.IsStoredField(member) ||
         (RawMemberInference.HasRawCounterpart(member) && RawMemberInference.IsRawMember(member)) ||
-        RawOwner(receiver.Type) is not { InvariantTypeDecl: { } invariantTypeDecl }) {
+        ofWitness || RawOwner(receiver.Type) is not { InvariantTypeDecl: { } invariantTypeDecl }) {
       return;
     }
     var target = new UserDefinedType(receiver.Origin, invariantTypeDecl.Name, invariantTypeDecl, receiver.Type.NormalizeExpand().TypeArgs);
@@ -476,6 +586,9 @@ public class InvariantExtensionCondition {
   /// body that the cone can see.
   /// </summary>
   private void CheckApplied(Expression fn) {
+    if (ofWitness) {
+      return;
+    }
     switch (fn.Resolved) {
       case LambdaExpr:
       case MemberSelectExpr { Member: Function { EnclosingClass: not ArrowTypeDecl } }:
@@ -502,6 +615,8 @@ public class InvariantExtensionCondition {
     var dependent = DependentFormals(method.EnclosingClass.TypeArgs, call.MethodSelect.TypeApplicationAtEnclosingClass);
     dependent.UnionWith(DependentFormals(method.TypeArgs, call.MethodSelect.TypeApplicationJustMember));
     Enqueue(method, dependent);
+    ReachTypeArguments(call.MethodSelect.TypeApplicationAtEnclosingClass, call.Origin);
+    ReachTypeArguments(call.MethodSelect.TypeApplicationJustMember, call.Origin);
     var typeMap = call.MethodSelect.TypeArgumentSubstitutionsWithParents();
     for (var i = 0; i < call.Args.Count && i < method.Ins.Count; i++) {
       CheckSlot(call.Args[i], method.Ins[i].Type.Subst(typeMap));
@@ -519,6 +634,11 @@ public class InvariantExtensionCondition {
         break;
       case SingleAssignStmt { Rhs: ExprRhs rhs } assign when assign.Lhs.Type != null:
         CheckSlot(rhs.Expr, assign.Lhs.Type);
+        break;
+      case SingleAssignStmt { Rhs: HavocRhs } havoc when havoc.Lhs.Type != null && DependsOnOwner(havoc.Lhs.Type):
+        // clause 9
+        Error(havoc.Origin, $"assigns '*' to a variable of type '{havoc.Lhs.Type}'{DependsOnOwnerNote(havoc.Lhs.Type)}, " +
+                            $"so its value is chosen from the set of values of '{havoc.Lhs.Type}'");
         break;
       case VarDeclStmt varDecl:
         foreach (var local in varDecl.Locals) {
@@ -555,8 +675,23 @@ public class InvariantExtensionCondition {
   /// Clause 7: a read of a field or an array element of a T-dependent type.
   /// </summary>
   private void CheckHeapRead(Expression read) {
-    if (checkProofs && read.Type != null && DependsOnOwner(read.Type)) {
+    if (checkProofs && !ofWitness && read.Type != null && DependsOnOwner(read.Type)) {
       Error(read.Origin, $"reads a location of type '{read.Type}'{DependsOnOwnerNote(read.Type)} from the heap");
+    }
+  }
+
+  /// <summary>
+  /// Clause 9: a constant that has no initializer and that no constructor assigns, because it is static or belongs to a
+  /// type that is not a reference type, has some value of its type.  Where the type is not T-dependent, its witness is
+  /// what shows that there is one.
+  /// </summary>
+  private void CheckConstantWithoutInitializer(MemberSelectExpr select) {
+    if (!checkProofs || select.Type == null) {
+      return;
+    }
+    if (DependsOnOwner(select.Type)) {
+      Error(select.Origin, $"uses the constant '{select.Member.Name}', which has no initializer, " +
+                           $"so its value is chosen from the set of values of '{select.Type}'{DependsOnOwnerNote(select.Type)}");
     }
   }
 
@@ -618,6 +753,8 @@ public class InvariantExtensionCondition {
         } else {
           CheckFunctionUse(call.Function, call.TypeApplication_AtEnclosingClass, call.TypeApplication_JustFunction, call.Origin);
           CheckReceiver(call.Receiver, call.Function);
+          ReachTypeArguments(call.TypeApplication_AtEnclosingClass, call.Origin);
+          ReachTypeArguments(call.TypeApplication_JustFunction, call.Origin);
         }
         var typeMap = call.GetTypeArgumentSubstitutions();
         for (var i = 0; i < call.Args.Count && i < call.Function.Ins.Count; i++) {
@@ -628,6 +765,13 @@ public class InvariantExtensionCondition {
         if (select.Member is Field { IsStatic: false } and not ConstantField { Rhs: not null } && select.Obj?.Type != null &&
             select.Obj.Type.IsRefType) {
           CheckHeapRead(select);
+        } else if (select.Member is ConstantField { Rhs: null }) {
+          CheckConstantWithoutInitializer(select);
+        }
+        ReachTypeArguments(select.TypeApplicationAtEnclosingClass, select.Origin);
+        ReachTypeArguments(select.TypeApplicationJustMember, select.Origin);
+        if (checkProofs && select is { Type: not null, Member: Field and not SpecialField }) {
+          ReachType(select.Type, select.Origin);
         }
         if (select.Member is Function function) {
           CheckFunctionUse(function, select.TypeApplicationAtEnclosingClass, select.TypeApplicationJustMember, select.Origin);
@@ -683,7 +827,7 @@ public class InvariantExtensionCondition {
             break;
         }
         break;
-      case LiteralExpr { Value: not null } literal when literal.Type != null && RawOwner(literal.Type) == null &&
+      case LiteralExpr { Value: not null } literal when !ofWitness && literal.Type != null && RawOwner(literal.Type) == null &&
                                                          DependsOnOwner(literal.Type):
         // A literal of a newtype with invariants (or of a type built from one, such as a string of a newtype of
         // characters) is a value of the base type, checked against the invariants: a conversion of a raw value.

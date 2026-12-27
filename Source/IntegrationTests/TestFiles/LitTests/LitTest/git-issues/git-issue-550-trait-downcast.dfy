@@ -12,13 +12,21 @@ datatype E extends G = E(k: int) {
   invariant k < 0
 }
 
-// The reproducer: a raw value that breaks the invariant of D reaches G, and is cast down to D
+// The reproducer: a raw value that breaks the invariant of D reached G, and was cast down to D.  It does not become
+// a G any more (https://github.com/erniecohen/dafny/issues/980).
 lemma False() ensures false {
   var r: raw D := D(0);
   var rg: raw G := r;
-  var g: G := rg as G;
-  var d := g as D; // error: invariant might not hold
-} // error: postcondition
+  var g: G := rg as G; // error: rg might break the invariants of its own type
+  var d := g as D;
+}
+
+// The downcast from raw G checks that rg satisfies the invariants of its own type
+method FromRaw() {
+  var r: raw D := D(0);
+  var rg: raw G := r;
+  var d := rg as D; // error: rg might break the invariants of its own type
+}
 
 // A value of another type that extends G is not a D
 method Other(e: E) {

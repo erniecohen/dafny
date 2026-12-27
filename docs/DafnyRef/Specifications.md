@@ -990,7 +990,8 @@ that are not part of the library's contracts, so a change to them would not be d
 For a modular certificate, `--boogie` arguments are refused, both when a library is built and when one is loaded:
 many of them (such as `/loopUnroll`, `/noVerify`, `/proc` and some `/proverOpt` settings) can make a
 program verify that is not proved. Only arguments on a reviewed list of ones that cannot weaken a proof
-are allowed, and that list is empty for now. The options are recorded with their values as given. Two libraries that both declare
+are allowed, and that list is empty for now. A `--solver-plugin` is refused in the same way, and each `--solver-option`
+is recorded. The options are recorded with their values as given. Two libraries that both declare
 top-level members outside any module, in the default module, cannot be loaded together, since both
 provide the module `_default`.
 

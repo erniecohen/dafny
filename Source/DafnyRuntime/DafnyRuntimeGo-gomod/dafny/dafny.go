@@ -10,6 +10,7 @@ import (
 	refl "reflect"
 	"runtime"
 	"slices"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -164,6 +165,105 @@ type standardTypeDescriptor struct {
 
 func (rtd standardTypeDescriptor) Default() interface{} {
 	return rtd.defaultValue
+}
+
+type keyedTypeDescriptor struct {
+	TypeDescriptor
+	key string
+}
+
+// WithTypeKey adds the name of the Dafny type to a type descriptor, which may be nil. A program needs it to
+// tell instantiations of a generic constant apart.
+func WithTypeKey(rtd TypeDescriptor, key string) TypeDescriptor {
+	return keyedTypeDescriptor{rtd, key}
+}
+
+// TypeKey returns the name given by WithTypeKey.
+func TypeKey(rtd TypeDescriptor) string {
+	if keyed, ok := rtd.(keyedTypeDescriptor); ok {
+		return keyed.key
+	}
+	return "?"
+}
+
+var constantDefaults sync.Map
+
+// ConstantDefault returns the value of a constant that is declared without an initializer.
+// "compute" may allocate, so its first result is kept. "key" identifies the constant, and
+// its type arguments if there are any.
+func ConstantDefault(key string, compute func() interface{}) interface{} {
+	if value, ok := constantDefaults.Load(key); ok {
+		return value
+	}
+	value, _ := constantDefaults.LoadOrStore(key, compute())
+	return value
+}
+
+// boxedNewtypeDescriptor is the descriptor of a newtype that extends a trait. Its functions
+// convert between the representation of the newtype and the boxed one of the trait. The
+// embedded descriptor is nil if there is no default value.
+type boxedNewtypeDescriptor struct {
+	TypeDescriptor
+	box   func(interface{}) interface{}
+	unbox func(interface{}) interface{}
+}
+
+// BoxedNewtypeDescriptor returns a type descriptor for a newtype that extends a trait.
+func BoxedNewtypeDescriptor(rtd TypeDescriptor, box, unbox func(interface{}) interface{}) TypeDescriptor {
+	return boxedNewtypeDescriptor{rtd, box, unbox}
+}
+
+// asBoxedNewtypeDescriptor looks for the functions of a boxedNewtypeDescriptor, also behind a type key.
+func asBoxedNewtypeDescriptor(rtd TypeDescriptor) (boxedNewtypeDescriptor, bool) {
+	if keyed, ok := rtd.(keyedTypeDescriptor); ok {
+		rtd = keyed.TypeDescriptor
+	}
+	boxed, ok := rtd.(boxedNewtypeDescriptor)
+	return boxed, ok
+}
+
+// ToTraitValue converts a value of the described type to a value of the trait that bounds it.
+func ToTraitValue(rtd TypeDescriptor, x interface{}) interface{} {
+	if boxed, ok := asBoxedNewtypeDescriptor(rtd); ok {
+		return boxed.box(x)
+	}
+	return x
+}
+
+// FromTraitValue is the inverse of ToTraitValue.
+func FromTraitValue(rtd TypeDescriptor, x interface{}) interface{} {
+	if boxed, ok := asBoxedNewtypeDescriptor(rtd); ok {
+		return boxed.unbox(x)
+	}
+	return x
+}
+
+// ConvertSequence converts the elements of a sequence.
+func ConvertSequence(x interface{}, f func(interface{}) interface{}) interface{} {
+	values := []interface{}{}
+	for i := Iterate(x.(Sequence)); ; {
+		value, ok := i()
+		if !ok {
+			return SeqOf(values...)
+		}
+		values = append(values, f(value))
+	}
+}
+
+// ConvertMapValues converts the values of a map.
+func ConvertMapValues(x interface{}, f func(interface{}) interface{}) interface{} {
+	result := x.(Map).clone()
+	for i := range result.elts {
+		result.elts[i].value = f(result.elts[i].value)
+	}
+	return result
+}
+
+// RecursiveConversion returns the conversion "convert" that is equal to f(convert).
+func RecursiveConversion(f func(func(interface{}) interface{}) func(interface{}) interface{}) func(interface{}) interface{} {
+	var convert func(interface{}) interface{}
+	convert = func(x interface{}) interface{} { return f(convert)(x) }
+	return convert
 }
 
 // IntType is the RTD for int

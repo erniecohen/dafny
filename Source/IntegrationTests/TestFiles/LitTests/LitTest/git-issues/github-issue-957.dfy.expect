@@ -1,0 +1,10 @@
+github-issue-957.dfy(18,4): Error: assertion might not hold
+github-issue-957.dfy(69,4): Error: assertion might not hold
+github-issue-957.dfy(73,7): Error: a precondition for this call could not be proved
+github-issue-957.dfy(33,24): Related location: this is the precondition that could not be proved
+github-issue-957.dfy(78,4): Error: assertion might not hold
+github-issue-957.dfy(85,4): Error: assertion might not hold
+github-issue-957.dfy(120,4): Error: assertion might not hold
+github-issue-957.dfy(124,4): Error: assertion might not hold
+
+Dafny program verifier finished with 18 verified, 7 errors

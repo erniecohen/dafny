@@ -5,6 +5,7 @@ namespace Microsoft.Dafny;
 
 /// <summary>
 /// An PrefixPredicate is the inductive unrolling P# implicitly declared for every extreme predicate P.
+/// Its body is that of P, so it is opaque if P is, and is revealed together with P.
 /// </summary>
 public class PrefixPredicate : Function {
   public override string WhatKind => "prefix predicate";
@@ -15,7 +16,7 @@ public class PrefixPredicate : Function {
     List<TypeParameter> typeArgs, Formal k, List<Formal> ins,
     List<AttributedExpression> req, Specification<FrameExpression> reads, List<AttributedExpression> ens, Specification<Expression> decreases,
     Expression body, Attributes attributes, ExtremePredicate extremePred)
-    : base(rangeOrigin, nameNode, hasStaticKeyword, true, false, typeArgs, ins, null, Type.Bool, req, reads, ens, decreases, body, null, null, attributes, null) {
+    : base(rangeOrigin, nameNode, hasStaticKeyword, true, extremePred.IsOpaque, typeArgs, ins, null, Type.Bool, req, reads, ens, decreases, body, null, null, attributes, null) {
     Contract.Requires(k != null);
     Contract.Requires(extremePred != null);
     Contract.Requires(ins != null && 1 <= ins.Count && ins[0] == k);

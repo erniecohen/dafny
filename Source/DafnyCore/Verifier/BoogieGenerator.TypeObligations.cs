@@ -86,7 +86,8 @@ public partial class BoogieGenerator {
   /// a type and its invariants are visible here; the caller then checks membership in the target as a whole.
   ///
   /// For a class C, the target is "C?" (C? &lt;- raw C?), whose invariants are checked of a value that is not null, or
-  /// C (C &lt;- raw C?), for which the value must be in "raw C" before its invariants are checked.
+  /// C (C &lt;- raw C?), for which the value must be in "raw C" before its invariants are checked. For a general trait,
+  /// the value must also satisfy the invariants of its own type (see BoogieGenerator.FinishedValues.cs).
   /// </summary>
   private bool CheckInvariantTypeMembership(IOrigin origin, Bpl.Expr value, Type sourceType, Type targetType,
     BoogieStmtListBuilder builder, ExpressionTranslator etran,
@@ -120,6 +121,15 @@ public partial class BoogieGenerator {
     }
     CheckInvariantConjuncts(origin, declaration, constraint, targetType, builder, etran, close, forget,
       BplAnd(valueCanCall ?? Bpl.Expr.True, notNull ?? Bpl.Expr.True));
+    if (RequiresFinishedValue(declaration)) {
+      // Issue 980: the value must satisfy the invariants of its own type, too, which extends this trait
+      var check = close(BplImp(valueCanCall ?? Bpl.Expr.True, OfFinishedType(origin, wrapper.Expr, TypeToTy(udt))));
+      var description = new FinishedValueCheck(targetType.ToString());
+      var refinesToken = InheritedMembershipOrigin(origin, targetType);
+      builder.Add(forget
+        ? AssertAndForget(builder.Context, origin, check, description, refinesToken, null)
+        : Assert(origin, check, description, refinesToken, builder.Context));
+    }
     return true;
   }
 

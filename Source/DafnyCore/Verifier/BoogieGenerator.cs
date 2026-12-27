@@ -1877,9 +1877,11 @@ namespace Microsoft.Dafny {
 
     private Implementation AddImplementationWithAttributes(CanVerifyOrigin tok, Procedure proc, List<Variable> inParams,
       List<Variable> outParams, Variables localVariables, StmtList stmts, QKeyValue kv) {
-      if (addedInvariantChecks != 0 || codeContext is MemberDecl member && BecameRaw(member)) {
+      if (addedInvariantChecks != 0 || codeContext is MemberDecl member && BecameRaw(member) ||
+          ProofDependsOnAddedInvariants(codeContext, options)) {
         // Issue 105: the implementation checks a conjunct that the refining module added, at an inherited site, or
-        // verifies again a member that became raw, so the pipeline verifies it even where it belongs to a copy
+        // verifies again a member that became raw or whose proof depends on an added invariant, so the pipeline
+        // verifies it even where it belongs to a copy
         tok = new CanVerifyOrigin(tok.CanVerify) { IsReverifiedInheritedCheck = true };
       }
       addedInvariantChecks = 0;
@@ -2242,11 +2244,13 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Whether asserts at origins inherited from the refinement base are checked in the current code context, rather
     /// than assumed on the grounds that the base module already checked them.  Issue 105: a member that became raw
-    /// in the refining module is verified again in full (BecameRaw).  Issue 902: so is a body to which the refining
+    /// in the refining module is verified again in full (BecameRaw), and so is a proof that depends on which values a
+    /// type with an added invariant has (ProofDependsOnAddedInvariants).  Issue 902: so is a body to which the refining
     /// module adds a statement that may change the state of the inherited code (RefinementChangesState).
     /// </summary>
     bool MustReverifyInheritedCode => reverifyInheritedOverrideCheck || codeContext is { MustReverify: true } ||
                                       codeContext is MemberDecl member && BecameRaw(member) ||
+                                      ProofDependsOnAddedInvariants(codeContext, options) ||
                                       RefinementChangesState(codeContext);
 
     ModuleDefinition forModule = null;  // the root module
@@ -3894,7 +3898,15 @@ namespace Microsoft.Dafny {
       return FunctionCall(tok, BuiltinFunction.Unbox, ty, e);
     }
 
+    /// <summary>
+    /// Boxes "obj", the receiver of "member", if the parameter "this" of "member" is a box and "obj" isn't.
+    /// </summary>
     public Boogie.Expr BoxifyForTraitParent(Bpl.IToken tok, Boogie.Expr obj, MemberDecl member, Type fromType) {
+      if (member.EnclosingClass is NewtypeDecl newtypeDecl &&
+          ModeledAsBoxType(UserDefinedType.FromTopLevelDecl(member.Origin, newtypeDecl))) {
+        // The newtype is based on a type parameter, and the type argument need not be a box
+        return BoxIfNecessary(tok, obj, fromType);
+      }
       return BoxifyForTraitParent(tok, obj, member.EnclosingClass, fromType);
     }
 
@@ -5000,6 +5012,9 @@ namespace Microsoft.Dafny {
       if (cre != null) {
         CheckTypeMembership(tok, cre, bSource, sourceType, targetType, desc, builder, etran, close, forget, universalClosure, valueCanCall);
       }
+      if (close == null && !forget && valueCanCall == null) {
+        AssumeNewtypeOfBox(tok, () => bSource, sourceType, targetType, builder);
+      }
     }
 
     void Check_NewRestrictions(IOrigin tok, Expression dObj, Bpl.Expr obj, Field f, Bpl.Expr rhs, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
@@ -5865,6 +5880,10 @@ namespace Microsoft.Dafny {
     static readonly List<Boolean> Bools = [false, true];
 
     public Expr GetRevealConstant(Function f) {
+      if (f is PrefixPredicate prefixPredicate) {
+        // "reveal P" reveals P#[k] as well
+        f = prefixPredicate.ExtremePred;
+      }
       this.CreateRevealableConstant(f);
       return this.functionReveals[f];
     }

@@ -68,12 +68,17 @@ namespace Microsoft.Dafny.Compilers {
       cls.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost &&
         constructor.Body == null && IsExternallyImported(constructor));
 
-    // Only a direct non-null array has a descriptor-free, fresh runtime default.
+    // A direct non-null array has a descriptor-free, fresh runtime default.
     // Preserve subset/witness and datatype boundaries here: their defaults need
     // not be fresh arrays, even when their representation erases to an array.
+    // A total-arrow default constructs its result once, so it needs its own
+    // storage too when that result can contain an array.
     internal bool UsesPerReceiverPrototypeDefault(Type type) =>
-      type.NormalizeExpandKeepConstraints() is UserDefinedType {
-        ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl }
+      type.NormalizeExpandKeepConstraints() switch {
+        UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl } } => true,
+        UserDefinedType { ResolvedClass: SubsetTypeDecl arrow } udt when ArrowType.IsTotalArrowTypeName(arrow.Name) =>
+          PrototypeDefaultProblem(udt.TypeArgs.Last(), false, new HashSet<DatatypeDecl>()) != null,
+        _ => false
       };
 
     // Follow the value actually constructed by DefaultValue. Empty collections and
@@ -81,8 +86,9 @@ namespace Microsoft.Dafny.Compilers {
     // A compiled witness may choose any value of its representation, rather than
     // just that representation's default, so inspect its contents as well.
     internal string PrototypeDefaultProblem(Type type) =>
-      UsesPerReceiverPrototypeDefault(type) ? null :
-        PrototypeDefaultProblem(type, false, new HashSet<DatatypeDecl>());
+      type.NormalizeExpandKeepConstraints() is UserDefinedType {
+        ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl }
+      } ? null : PrototypeDefaultProblem(type, false, new HashSet<DatatypeDecl>());
 
     private string PrototypeDefaultProblem(Type type, bool arbitraryValue, HashSet<DatatypeDecl> visiting, bool deferred = false) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
@@ -122,8 +128,8 @@ namespace Microsoft.Dafny.Compilers {
           if (arbitraryValue && !deferred) {
             return "the witness may capture mutable reference storage";
           }
-          // A total-arrow default is an immutable closure. Its result is
-          // constructed on each call, so even an array result is not shared.
+          // A total-arrow default is an immutable closure. Its result may
+          // contain an array: see UsesPerReceiverPrototypeDefault.
           return ArrowType.IsTotalArrowTypeName(subset.Name)
             ? PrototypeDefaultProblem(udt.TypeArgs.Last(), false, visiting, true) : null;
         }
@@ -340,13 +346,16 @@ namespace Microsoft.Dafny.Compilers {
 
     public override void EmitCallToMain(Method mainMethod, string baseName, ConcreteSyntaxTree wr) {
       Coverage.EmitSetup(wr);
-      wr.WriteLine($"_dafny.HandleHaltExceptions(() => {FullDeclarationName(mainMethod.EnclosingClass)}.{(mainMethod.IsStatic ? IdName(mainMethod) : "Main")}(_dafny.{CharMethodQualifier}FromMainArguments(require('process').argv)));");
+      wr.WriteLine($"_dafny.HandleHaltExceptions(() => {FullDeclarationName(mainMethod.EnclosingClass)}.{(IssueCreateStaticMain(mainMethod) ? StaticMainName : IdName(mainMethod))}(_dafny.{CharMethodQualifier}FromMainArguments(require('process').argv)));");
       Coverage.EmitTearDown(wr);
     }
 
+    // The method that this one calls can also be static in JavaScript, so the names must differ
+    private const string StaticMainName = "_StaticMain";
+
     protected override ConcreteSyntaxTree CreateStaticMain(IClassWriter cw, string argsParameterName) {
       var wr = (cw as JavaScriptCodeGenerator.ClassWriter).MethodWriter;
-      return wr.NewBlock($"static Main({argsParameterName})");
+      return wr.NewBlock($"static {StaticMainName}({argsParameterName})");
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
@@ -901,7 +910,9 @@ namespace Microsoft.Dafny.Compilers {
         wDefault.Write("return ");
         var groundingCtor = dt.GetGroundingCtor();
         if (groundingCtor.IsGhost) {
-          wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin));
+          // If "dt" is an erased wrapper around a type parameter, then the placebo is one for that type parameter. The formals include
+          // its type descriptor, but not its default, since the grounding constructor does not use it.
+          wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin, true));
         } else if (DatatypeWrapperEraser.GetInnerTypeOfErasableDatatypeWrapper(Options, dt, out var innerType)) {
           wDefault.Write(DefaultValue(innerType, wDefault, dt.Origin));
         } else {
@@ -1177,7 +1188,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
-      if (cl is DatatypeDecl) {
+      if (cl is DatatypeDecl or NewtypeDecl) {
         needsTypeParameter = false;
         needsTypeDescriptor = true;
       } else if (cl is TraitDecl) {
@@ -1190,7 +1201,16 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"_dafny.ConstantDefault({key}, () => {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"_dafny.WithTypeKey({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"_dafny.TypeKey({descriptor})";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
@@ -1229,7 +1249,10 @@ namespace Microsoft.Dafny.Compilers {
       } else if (xType is UserDefinedType) {
         var udt = (UserDefinedType)xType;
         if (udt.ResolvedClass is TypeParameter tp) {
-          var receiver = thisContext != null && tp.Parent is TopLevelDeclWithMembers and not TraitDecl ? "this." : "";
+          // A JavaScript function that is nested in a member has its own "this". The initial value of a field, however, is
+          // computed in the constructor of the class, which does not declare "_this".
+          var isInitialValue = enclosingDeclaration is Field and not ConstantField { Rhs: not null };
+          var receiver = !TypeDescriptorIsInReceiver(tp) ? "" : isInitialValue ? "this." : "_this.";
           return string.Format($"{receiver}rtd$_{tp.GetCompileName(Options)}");
         }
         var cl = udt.ResolvedClass;
@@ -1256,7 +1279,7 @@ namespace Microsoft.Dafny.Compilers {
           var name = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin);
           if (cl is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases) && cl.TypeArgs.Count != 0) {
             var arguments = TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs)
-              .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
+              .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
             return $"{name}.Rtd({arguments})";
           }
           return name;
@@ -1411,7 +1434,7 @@ namespace Microsoft.Dafny.Compilers {
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
-            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})"
+            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok))})"
             : witness;
         } else {
           return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
@@ -1427,8 +1450,10 @@ namespace Microsoft.Dafny.Compilers {
             return "null";
           } else if (ArrowType.IsTotalArrowTypeName(td.Name)) {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
-            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) => rangeDefaultValue)
-            return string.Format("function () {{ return {0}; }}", rangeDefaultValue);
+            // Return a function that ignores its arguments and returns rangeDefaultValue. Evaluate that value once, outside
+            // the function, because it can allocate and a function gives equal results for equal arguments. It can also
+            // mention "this", which means something else inside the function.
+            return $"((_result) => function () {{ return _result; }})({rangeDefaultValue})";
           } else if (((NonNullTypeDecl)td).Class is ArrayClassDecl) {
             // non-null array type; we know how to initialize them
             var arrayClass = (ArrayClassDecl)((NonNullTypeDecl)td).Class;
@@ -2206,9 +2231,12 @@ namespace Microsoft.Dafny.Compilers {
             }
           });
         } else if (NeedsCustomReceiverNotTrait(member)) {
-          // instance const in a newtype
+          // instance const in a newtype or datatype
           return SimpleLvalue(w => {
             w.Write("{0}.{1}(", TypeName_Companion(objType, w, member.Origin, member), IdName(member));
+            var sep = "";
+            EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), member.Origin, w, ref sep);
+            w.Write(sep);
             obj(w);
             w.Write(")");
           });
@@ -2451,6 +2479,20 @@ namespace Microsoft.Dafny.Compilers {
         return wr;
       }
 
+    }
+
+    protected override bool ConvertsTraitValues => true;
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"(({parameter}) => {body})";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      return UntypedLambda(parameter, string.Concat(cases.Select(c => c.Test == "" ? c.Result : $"{c.Test} ? {c.Result} : ")));
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(({parameters.Comma()}) => {body})";
     }
 
     protected override void EmitUnaryExpr(ResolvedUnaryOp op, Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {

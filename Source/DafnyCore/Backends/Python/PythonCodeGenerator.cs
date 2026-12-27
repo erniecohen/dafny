@@ -993,7 +993,8 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override string CompanionMemberIdName(MemberDecl member) {
-      if (member.EnclosingClass is NewtypeDecl && member.OverriddenMember != null) {
+      if (member is { OverriddenMember: not null, EnclosingClass: NewtypeDecl } || NeedsInstanceForwarder(member)) {
+        // The type also has an instance member with the ordinary name
         return "_Companion_" + IdName(member);
       }
       return base.CompanionMemberIdName(member);
@@ -1084,7 +1085,16 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     // Unlike the other compilers, we use lambdas to model type descriptors here.
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{DafnyRuntimeModule}.constant_default({key}, lambda: {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"{DafnyRuntimeModule}.KeyedTypeDescriptor({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"{DafnyRuntimeModule}.type_key({descriptor})";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
@@ -1114,7 +1124,7 @@ namespace Microsoft.Dafny.Compilers {
       };
 
       string TypeParameterDescriptor(TypeParameter typeParameter) {
-        if ((thisContext != null && typeParameter.Parent is TopLevelDeclWithMembers and not TraitDecl) || typeParameter.Parent is IteratorDecl) {
+        if (TypeDescriptorIsInReceiver(typeParameter) || typeParameter.Parent is IteratorDecl) {
           return $"self.{typeParameter.GetCompileName(Options)}";
         }
         if (thisContext != null && thisContext.ParentFormalTypeParametersToActuals.TryGetValue(typeParameter, out var instantiatedTypeParameter)) {
@@ -1128,7 +1138,7 @@ namespace Microsoft.Dafny.Compilers {
         if (userDefinedType.ResolvedClass is NewtypeDecl declaration &&
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && declaration.TypeArgs.Count != 0) {
           var arguments = TypeArgumentInstantiation.ListFromClass(declaration, userDefinedType.TypeArgs)
-            .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
+            .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
           return $"{descriptor}({arguments})";
         }
         return descriptor;
@@ -1281,7 +1291,10 @@ namespace Microsoft.Dafny.Compilers {
                       constructTypeParameterDefaultsFromTypeDescriptors);
                     // The final TypeArg contains the result type
                     var arguments = udt.TypeArgs.SkipLast(1).Comma((_, i) => idGenerator.FreshId("x"));
-                    return $"(lambda {arguments}: {rangeDefaultValue})";
+                    // Evaluate the default result once, outside the function, because it can allocate and a function gives
+                    // equal results for equal arguments.
+                    var result = idGenerator.FreshId("_result");
+                    return $"(lambda {result}: lambda {arguments}: {result})({rangeDefaultValue})";
                   default:
                     return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
                 }
@@ -1291,7 +1304,7 @@ namespace Microsoft.Dafny.Compilers {
                   var name = TypeName_UDT(FullName(cl), udt, wr, udt.Origin);
                   if (Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0) {
                     var arguments = TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs)
-                      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
+                      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
                     return $"{name}.default({arguments})()";
                   }
                   return name + ".default()";
@@ -1348,7 +1361,7 @@ namespace Microsoft.Dafny.Compilers {
       needsTypeDescriptor = false;
       needsTypeParameter = false;
       switch (cl) {
-        case DatatypeDecl:
+        case DatatypeDecl or NewtypeDecl:
           needsTypeDescriptor = true;
           break;
         case TraitDecl:
@@ -1860,7 +1873,7 @@ namespace Microsoft.Dafny.Compilers {
                 .Comma();
               w.Write($"lambda {args}: ");
               obj(w);
-              w.Write($".{IdName(fn)}(");
+              w.Write($".{(additionalCustomParameter != null ? CompanionMemberIdName(fn) : IdName(fn))}(");
               var sep = "";
               EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), fn.Origin, w, ref sep);
               if (additionalCustomParameter != null) {
@@ -2071,6 +2084,26 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         return wr;
       }
+    }
+
+    protected override bool ConvertsTraitValues => true;
+
+    protected override string NoTypeDescriptor => "None";
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"(lambda {parameter}: {body})";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      return UntypedLambda(parameter, string.Concat(cases.Select(c => c.Test == "" ? c.Result : $"{c.Result} if {c.Test} else ")));
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(lambda {parameters.Comma()}: {body})";
+    }
+
+    protected override string ConvertUntypedSequence(SeqType to, string value, string converter, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{DafnySeqMakerFunction}(map({converter}, ({value}).Elements))";
     }
 
     protected override void EmitUnaryExpr(ResolvedUnaryOp op, Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {

@@ -50,13 +50,17 @@ public class JavaScriptPrototypeDefaultTests {
   [InlineData("array2<int>", true, null)]
   [InlineData("array3<T>", true, null)]
   [InlineData("Alias<T>", true, null)]
+  [InlineData("() -> array<int>", true, null)]
+  [InlineData("int -> Box<array<int>>", true, null)]
+  [InlineData("int -> seq<array<int>>", false, null)]
+  [InlineData("() -> int", false, null)]
   [InlineData("array?<T>", false, null)]
   [InlineData("int", false, null)]
   [InlineData("T", false, "the default requires a per-instance type descriptor")]
   [InlineData("Box<array<int>>", false, "the default may contain mutable reference storage")]
   [InlineData("Shared", false, "the witness may return mutable reference storage")]
   [InlineData("Selected", false, "the default may contain mutable reference storage")]
-  public async Task OnlyDirectFreshArraysUseReceiverLocalDefaults(string type, bool perReceiver, string? diagnostic) {
+  public async Task OnlyFreshArraysUseReceiverLocalDefaults(string type, bool perReceiver, string? diagnostic) {
     var (generator, fieldType) = await FieldDefault($$"""
       module {:extern "Native"} Owner {
         type Alias<T> = array<T>

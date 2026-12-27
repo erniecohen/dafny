@@ -1,0 +1,1 @@
+The C# code for a `match` expression that is part of another expression, or of the guard of an `if`, `while` or `case`, now compiles if the `match` expression uses an out-parameter (it was error CS1628).

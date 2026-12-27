@@ -434,6 +434,7 @@ public partial class BoogieGenerator {
             CheckTypeMembership(result.Origin, cre, bRhs, e.Expr.Type, rhsTypeConstraint,
               desc, returnBuilder, etran);
           }
+          AssumeNewtypeOfBox(result.Origin, () => bRhs, e.Expr.Type, rhsTypeConstraint, returnBuilder);
         });
 
       if (bGivenLhs != null) {
@@ -508,7 +509,7 @@ public partial class BoogieGenerator {
           zeroSize = BplOr(zeroSize, Bpl.Expr.Eq(Bpl.Expr.Literal(0), etran.TrExpr(dim)));
         }
         var desc = new ArrayInitEmpty(allocateArray.ElementType.ToString(), allocateArray.ArrayDimensions);
-        builder.Add(Assert(allocateArray.Origin, zeroSize, desc, builder.Context));
+        builder.Add(Assert(InheritedInhabitanceOrigin(allocateArray.Origin, allocateArray.ElementType), zeroSize, desc, builder.Context));
       }
 
       Bpl.IdentifierExpr nw = GetNewVar_IdExpr(tok, locals);

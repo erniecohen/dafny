@@ -14,6 +14,11 @@ public class SubsetTypeDecl : TypeSynonymDecl, RedirectingTypeDecl, ICanAutoReve
   public WKind WitnessKind;
   public Expression? Witness;  // non-null iff WitnessKind is Compiled or Ghost
 
+  /// <summary>
+  /// Set under --legacy-object-subset-types. See Type.IncludesEveryObject.
+  /// </summary>
+  [FilledInDuringResolution] public bool LegacyObjectSubsetType;
+
   private bool? constraintIsCompilable = null;
   [FilledInDuringResolution]
   bool RedirectingTypeDecl.ConstraintIsCompilable {

@@ -376,6 +376,11 @@ namespace Microsoft.Dafny {
             : MkIs(o, o_ty, ModeledAsBoxType(thisType)) // $Is(o, ..)
           : DType(o, o_ty)); // dtype(o) == o_ty
       ante = BplAnd(ante, is_o);
+      if (f is ConstantField { Rhs: not null } && RawMemberInference.HasRawCounterpart(f) && !RawMemberInference.IsRawMember(f)) {
+        // The initializer of a constant that is not a raw member is checked only for a receiver that satisfies the
+        // member invariants, while o_ty is the raw type (issue 982)
+        ante = BplAnd(ante, MkIs(o, thisType));
+      }
 
       ante = BplAnd(ante, indexBounds);
 
@@ -876,10 +881,11 @@ namespace Microsoft.Dafny {
       Contract.Assert(m.Body != null);  // follows from method precondition and the if guard
 
       // $_reverifyPost := false;  Issue 105: true in a member that became raw (BecameRaw), whose inherited
-      // postconditions the refinement base proved for a "this" that satisfied the invariants, and in a body to which
+      // postconditions the refinement base proved for a "this" that satisfied the invariants, in a member whose proof
+      // depends on an added invariant (ProofDependsOnAddedInvariants), and in a body to which
       // the refining module adds a statement that may change the state of the inherited code (RefinementChangesState)
       builder.Add(Boogie.Cmd.SimpleAssign(m.Origin, new Boogie.IdentifierExpr(m.Origin, "$_reverifyPost", Boogie.Type.Bool),
-        BecameRaw(m) || RefinementChangesState(m) ? Boogie.Expr.True : Boogie.Expr.False));
+        BecameRaw(m) || ProofDependsOnAddedInvariants(m, options) || RefinementChangesState(m) ? Boogie.Expr.True : Boogie.Expr.False));
       // register output parameters with definite-assignment trackers
 
       var beforeOutTrackers = DefiniteAssignmentTrackers;

@@ -1,0 +1,1 @@
+The Java code for a `var x :| P; E` expression now compiles if the expression uses a local variable that is assigned more than once, or if a `var` or `match` expression in `P` or `E` uses `x`. The C# code for it now compiles if it uses an out-parameter.

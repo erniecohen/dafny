@@ -578,7 +578,7 @@ public class UserDefinedType : NonProxyType, IHasReferences {
     // it can't be returned in ParentTypes().
     if (super.IsObjectQ) {
       return IsRefType && !InvariantTypeDecl.IsRawReferenceType(this);
-    } else if (super.IsObject) {
+    } else if (super.IncludesEveryObject) {
       return (ignoreNullity ? IsRefType : IsNonNullRefType) && !InvariantTypeDecl.IsRawReferenceType(this);
     }
 
