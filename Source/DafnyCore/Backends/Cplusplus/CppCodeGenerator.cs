@@ -1071,7 +1071,7 @@ namespace Microsoft.Dafny.Compilers {
       needsTypeDescriptor = RecursiveCompilation && (isStatic || cl is DatatypeDecl);
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);

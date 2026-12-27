@@ -579,6 +579,27 @@ class Doubler:
             yield i
             i *= 2
 
+class KeyedTypeDescriptor:
+    """A type descriptor with the name of the Dafny type. A program needs the name to tell instantiations of a generic constant apart."""
+    def __init__(self, descriptor, type_key):
+        self.descriptor = descriptor
+        self.type_key = type_key
+
+    def __call__(self):
+        return self.descriptor()
+
+def type_key(descriptor):
+    return descriptor.type_key if isinstance(descriptor, KeyedTypeDescriptor) else "?"
+
+_constant_defaults = {}
+
+def constant_default(key, compute):
+    """The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is kept.
+    "key" identifies the constant, and its type arguments if there are any."""
+    if key not in _constant_defaults:
+        _constant_defaults.setdefault(key, compute())
+    return _constant_defaults[key]
+
 class defaults:
     bool = staticmethod(lambda: False)
     char = staticmethod(lambda: 'D')

@@ -1,0 +1,1 @@
+Datatypes with a ghost constructor compile to C#, Go, Java, JavaScript and Python if they extend a trait and override its members, if a generic one declares constants, if a program uses the default value of a generic one, or if one declares the `Main` method. Members of a generic newtype can use the default value of the newtype's type parameter.
