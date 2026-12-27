@@ -75,9 +75,9 @@ public final class Array14<T> {
     fill(z);
     return this;
   }
-  @SuppressWarnings({"unchecked", "deprecation"})
+  @java.lang.SuppressWarnings({"unchecked", "deprecation"})
   private static final dafny.TypeDescriptor<Array14<?>> TYPE = (dafny.TypeDescriptor<Array14<?>>) (dafny.TypeDescriptor<?>) dafny.TypeDescriptor.reference(Array14.class);
-  @SuppressWarnings({"unchecked", "deprecation"})
+  @java.lang.SuppressWarnings({"unchecked", "deprecation"})
   public static <T> dafny.TypeDescriptor<Array14<T>> _typeDescriptor() {
     return (dafny.TypeDescriptor<Array14<T>>) (dafny.TypeDescriptor<?>) TYPE;
   }

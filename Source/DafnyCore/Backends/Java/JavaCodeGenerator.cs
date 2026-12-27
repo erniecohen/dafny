@@ -269,9 +269,9 @@ namespace Microsoft.Dafny.Compilers {
         // LHS type via Object, which is redundant 99% of the time but not
         // harmful.
         if (lhsTypes[i] == null) {
-          wr.Write($"(Object) ");
+          wr.Write($"(java.lang.Object) ");
         } else {
-          wr.Write($"({TypeName(lhsTypes[i], wr, Token.NoToken)}) (Object) ");
+          wr.Write($"({TypeName(lhsTypes[i], wr, Token.NoToken)}) (java.lang.Object) ");
         }
 
         if (lhsNames.Count == 1) {
@@ -427,7 +427,7 @@ namespace Microsoft.Dafny.Compilers {
       wr = wr.NewBlock($"public class {className}");
 
       var companion = TypeName_Companion(UserDefinedType.FromTopLevelDeclWithAllBooleanTypeParameters(mainMethod.EnclosingClass), wr, mainMethod.Origin, mainMethod);
-      var wBody = wr.NewNamedBlock("public static void main(String[] args)");
+      var wBody = wr.NewNamedBlock("public static void main(java.lang.String[] args)");
       var modName = mainMethod.EnclosingClass.EnclosingModuleDefinition.GetCompileName(Options) == "_module" ? "_System." : "";
       companion = modName + companion;
       Coverage.EmitSetup(wBody);
@@ -764,7 +764,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void EmitSuppression(ConcreteSyntaxTree wr) {
-      wr.WriteLine("@SuppressWarnings({\"unchecked\", \"deprecation\"})");
+      wr.WriteLine("@java.lang.SuppressWarnings({\"unchecked\", \"deprecation\"})");
     }
 
     string TypeParameters(List<TypeParameter>/*?*/ targs, string suffix = "") {
@@ -816,7 +816,7 @@ namespace Microsoft.Dafny.Compilers {
       if (UnicodeCharEnabled) {
         return boxed ? "dafny.CodePoint" : "int";
       } else {
-        return boxed ? "Character" : "char";
+        return boxed ? "java.lang.Character" : "char";
       }
     }
 
@@ -826,7 +826,7 @@ namespace Microsoft.Dafny.Compilers {
 
       var xType = DatatypeWrapperEraser.SimplifyType(Options, type);
       if (xType is BoolType) {
-        return boxed ? "Boolean" : "boolean";
+        return boxed ? "java.lang.Boolean" : "boolean";
       } else if (xType is CharType) {
         return CharTypeName(boxed);
       } else if (xType is IntType or BigOrdinalType) {
@@ -843,7 +843,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         return TypeName(newtypeDecl.ConcreteBaseType(xType.TypeArgs), wr, tok, boxed, erased);
       } else if (xType.IsObjectQ) {
-        return "Object";
+        return "java.lang.Object";
       } else if (xType.IsArrayType) {
         ArrayClassDecl at = xType.AsArrayType;
         Contract.Assert(at != null);  // follows from type.IsArrayType
@@ -857,7 +857,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         var s = FullTypeName(udt, member);
         if (s.Equals("string")) {
-          return "String";
+          return "java.lang.String";
         }
         var cl = udt.ResolvedClass;
         if (cl is TupleTypeDecl tupleDecl) {
@@ -1129,7 +1129,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void EmitToString(string fullPrintName, ConcreteSyntaxTree wr) {
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       wr.NewBlock("public java.lang.String toString()")
         .WriteLine($"return \"{fullPrintName}\";");
     }
@@ -1419,7 +1419,7 @@ namespace Microsoft.Dafny.Compilers {
       if (type is { IsTypeParameter: true }) {
         EmitSuppression(wr);
       }
-      wr.Write("{0} {1}", type != null ? TypeName(type, wr, tok) : "Object", name);
+      wr.Write("{0} {1}", type != null ? TypeName(type, wr, tok) : "java.lang.Object", name);
       if (leaveRoomForRhs) {
         Contract.Assert(rhs == null); // follows from precondition
       } else if (rhs != null) {
@@ -2106,7 +2106,7 @@ namespace Microsoft.Dafny.Compilers {
         w.WriteLine(";");
 
         if (Options.Get(JavaBackend.LegacyDataConstructors)) {
-          wr.WriteLine("@Deprecated()");
+          wr.WriteLine("@java.lang.Deprecated()");
           w = wr.NewBlock($"public static{justTypeArgs} {simplifiedTypeName} Default({typeParameters})");
           foreach (var typeParameter in dt.TypeArgs) {
             w.WriteLine(TypeDescriptorVariableDeclaration(typeParameter) + " = null;");
@@ -2150,7 +2150,7 @@ namespace Microsoft.Dafny.Compilers {
           .WriteLine($"return new {DtCtorDeclarationName(ctor, dt.TypeArgs)}({wCallArguments}{sep}{ctor.Formals.Where(f => !f.IsGhost).Comma(FormalName)});");
 
         if (dt.TypeArgs.Any() && Options.Get(JavaBackend.LegacyDataConstructors)) {
-          wr.WriteLine("@Deprecated()");
+          wr.WriteLine("@java.lang.Deprecated()");
           wr.Write($"public static{justTypeArgs} {DtT_protected} {DtCreateName(ctor)}(");
           var nullTypeDescriptorArgs = Enumerable.Repeat("null", typeDescriptorCount).Comma();
           WriteFormals("", ctor.Formals, wr);
@@ -2175,7 +2175,7 @@ namespace Microsoft.Dafny.Compilers {
           .WriteLine($"return create({wCallArguments}{sep}{ctor.Formals.Where(f => !f.IsGhost).Comma(FormalName)});");
 
         if (dt.TypeArgs.Any() && Options.Get(JavaBackend.LegacyDataConstructors)) {
-          wr.WriteLine("@Deprecated()");
+          wr.WriteLine("@java.lang.Deprecated()");
           wr.Write($"public static{justTypeArgs} {DtT_protected} create_{ctor.GetCompileName(Options)}(");
           var nullTypeDescriptorArgs = Enumerable.Repeat("null", typeDescriptorCount).Comma();
           WriteFormals("", ctor.Formals, wr);
@@ -2294,7 +2294,7 @@ namespace Microsoft.Dafny.Compilers {
         wCtorBody.WriteLine($"super({wBaseCallArguments});");
         wCtorBody.WriteLine("this.c = c;");
         w.WriteLine($"public {dt.GetCompileName(Options)}{typeParams} Get() {{ if (c != null) {{ d = c.run(); c = null; }} return d; }}");
-        w.WriteLine("public String toString() { return Get().toString(); }");
+        w.WriteLine("public java.lang.String toString() { return Get().toString(); }");
       }
     }
 
@@ -2339,9 +2339,9 @@ namespace Microsoft.Dafny.Compilers {
       }
       // Equals method
       wr.WriteLine();
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       {
-        var w = wr.NewBlock("public boolean equals(Object other)");
+        var w = wr.NewBlock("public boolean equals(java.lang.Object other)");
         w.WriteLine("if (this == other) return true;");
         w.WriteLine("if (other == null) return false;");
         w.WriteLine("if (getClass() != other.getClass()) return false;");
@@ -2364,7 +2364,7 @@ namespace Microsoft.Dafny.Compilers {
         w.WriteLine(";");
       }
       // GetHashCode method (Uses the djb2 algorithm)
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       {
         var w = wr.NewBlock("public int hashCode()");
         w.WriteLine("long hash = 5381;");
@@ -2386,9 +2386,9 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       wr.WriteLine();
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       {
-        var w = wr.NewBlock("public String toString()");
+        var w = wr.NewBlock("public java.lang.String toString()");
         string nm;
         if (dt is TupleTypeDecl) {
           nm = "";
@@ -2402,7 +2402,7 @@ namespace Microsoft.Dafny.Compilers {
           w.WriteLine($"return \"{nm}\";");
         } else {
           var tempVar = GenVarName("s", ctor.Formals);
-          w.WriteLine($"StringBuilder {tempVar} = new StringBuilder();");
+          w.WriteLine($"java.lang.StringBuilder {tempVar} = new java.lang.StringBuilder();");
           w.WriteLine($"{tempVar}.append(\"{nm}\");");
           if (ctor.Formals.Count != 0) {
             w.WriteLine($"{tempVar}.append(\"(\");");
@@ -2486,7 +2486,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitPrintStmt(ConcreteSyntaxTree wr, Expression arg) {
       var wStmts = wr.Fork();
-      wr.Write("System.out.print(");
+      wr.Write("java.lang.System.out.print(");
       EmitToString(wr, arg, wStmts);
       wr.WriteLine(");");
     }
@@ -3114,7 +3114,7 @@ namespace Microsoft.Dafny.Compilers {
         case BinaryExpr.ResolvedOpcode.EqCommon: {
             var eqType = DatatypeWrapperEraser.SimplifyType(Options, e0Type);
             if (eqType.IsRefType) {
-              opString = "== (Object) ";
+              opString = "== (java.lang.Object) ";
             } else if (IsDirectlyComparable(eqType)) {
               preOpString = UnboxOperand(eqType);
               opString = "==";
@@ -3126,7 +3126,7 @@ namespace Microsoft.Dafny.Compilers {
         case BinaryExpr.ResolvedOpcode.NeqCommon: {
             var eqType = DatatypeWrapperEraser.SimplifyType(Options, e0Type);
             if (eqType.IsRefType) {
-              opString = "!= (Object) ";
+              opString = "!= (java.lang.Object) ";
             } else if (IsDirectlyComparable(eqType)) {
               preOpString = UnboxOperand(eqType);
               opString = "!=";
@@ -3977,7 +3977,7 @@ namespace Microsoft.Dafny.Compilers {
       // public java.lang.String toString() {
       //   return java.lang.String.valueOf(_value);
       // }
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       var wBody = wr.NewNamedBlock("public java.lang.String toString()");
       wBody.Write("return ");
       EmitToString(wBody, UserDefinedType.FromTopLevelDecl(nt.Origin, nt), nt.TypeArgs.Count == 0)
@@ -4087,7 +4087,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (dimensions.Count > 1) {
-        wBareArray.Write($"(Object{Repeat("[]", dimensions.Count - 1)}) ");
+        wBareArray.Write($"(java.lang.Object{Repeat("[]", dimensions.Count - 1)}) ");
       }
       wBareArray.Write($"{TypeDescriptor(elementType, wr, tok)}.newArray(");
       var sep = "";
@@ -4689,7 +4689,7 @@ namespace Microsoft.Dafny.Compilers {
         wr = wr.Write($"{localName} == null || ").ForkInParens();
       }
 
-      var typeName = toType.IsObject ? "Object" : FullTypeName((UserDefinedType)toType.NormalizeExpand());
+      var typeName = toType.IsObject ? "java.lang.Object" : FullTypeName((UserDefinedType)toType.NormalizeExpand());
       wr.Write($"{localName} instanceof {typeName}");
     }
 
@@ -4765,7 +4765,7 @@ namespace Microsoft.Dafny.Compilers {
       var tryBlock = wr.NewBlock("try");
       TrStmt(body, tryBlock);
       var catchBlock = wr.NewBlock("catch (dafny.DafnyHaltException e)");
-      catchBlock.WriteLine($"dafny.DafnySequence<Character> {haltMessageVarName} = dafny.DafnySequence.asString(e.getMessage());");
+      catchBlock.WriteLine($"dafny.DafnySequence<java.lang.Character> {haltMessageVarName} = dafny.DafnySequence.asString(e.getMessage());");
       TrStmt(recoveryBody, catchBlock);
     }
 

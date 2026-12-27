@@ -1,6 +1,6 @@
 package dafny;
 
-@SuppressWarnings({"unchecked", "deprecation"})
+@java.lang.SuppressWarnings({"unchecked", "deprecation"})
 public class Tuple3<T0, T1, T2> {
   private T0 _0;
   private T1 _1;
