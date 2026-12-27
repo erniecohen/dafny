@@ -65,11 +65,11 @@ module ExampleParsers.Polynomial {
 /** An abstract module to parse polynomials */
 abstract module ExampleParsers.TestPolynomialParser {
   import opened Polynomial
-  type UnderlyingParser<T>
+  type UnderlyingParser<T(!reads)>
   type ParseResult<T>
   function PolynomialParser(): UnderlyingParser<Expr>
 
-  function Parse<T>(parser: UnderlyingParser<T>, input: string): ParseResult<T>
+  function Parse<T(!reads)>(parser: UnderlyingParser<T>, input: string): ParseResult<T>
   predicate IsSuccess<T>(p: ParseResult<T>)
   function Extract<T>(p: ParseResult<T>): T
     requires IsSuccess(p)
