@@ -357,62 +357,12 @@ namespace Microsoft.Dafny.Compilers {
         return;
       }
 
-      var available = modules.ToHashSet();
-      var ordered = new List<ModuleDefinition>();
-      var visited = new HashSet<ModuleDefinition>();
-      var active = new HashSet<ModuleDefinition>();
-      var cyclic = false;
-
-      void Visit(ModuleDefinition module) {
-        if (!module.CanCompile() || !available.Contains(module) || visited.Contains(module)) {
-          return;
-        }
-        var unit = module.RecursiveGroup is { } group
-          ? GroupMembers(group).Where(available.Contains).ToList()
-          : new List<ModuleDefinition> { module };
-        if (unit.Any(active.Contains)) {
-          Reporter.Error(MessageSource.Compiler, module.Origin,
-            "Python compilation dependencies contain a cycle through module '{0}' after applying replacements", module.Name);
-          cyclic = true;
-          return;
-        }
-        foreach (var member in unit) {
-          active.Add(member);
-        }
-
-        void VisitDependency(ModuleDefinition dependency) {
-          if (dependency != null) {
-            dependency = program.Replacements.GetValueOrDefault(dependency, dependency);
-            if (module.RecursiveGroup == null || module.RecursiveGroup != dependency.RecursiveGroup) {
-              Visit(dependency);
-            }
-          }
-        }
-
-        foreach (var member in unit) {
-          foreach (var declaration in member.TopLevelDecls) {
-            if (declaration is AliasModuleDecl alias) {
-              VisitDependency(alias.Dereference());
-            } else if (declaration is LiteralModuleDecl literal) {
-              VisitDependency(literal.ModuleDef);
-            }
-          }
-          // A replacement's implementation edge points back to its own compiled module.
-          if (member.Implements is { Kind: ImplementationKind.Refinement } refinement) {
-            VisitDependency(refinement.Target.Def);
-          }
-        }
-        foreach (var member in unit) {
-          active.Remove(member);
-          visited.Add(member);
-          ordered.Add(member);
-        }
+      if (OrderReplacementsBeforeClients(program, modules, out var ordered) is { } moduleOnCycle) {
+        Reporter.Error(MessageSource.Compiler, moduleOnCycle.Origin,
+          "Python compilation dependencies contain a cycle through module '{0}' after applying replacements", moduleOnCycle.Name);
+        ordered = new List<ModuleDefinition>();
       }
-
-      foreach (var module in modules) {
-        Visit(module);
-      }
-      modules = cyclic ? new List<ModuleDefinition>() : ordered;
+      modules = ordered;
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
@@ -866,15 +816,16 @@ namespace Microsoft.Dafny.Compilers {
       var w = cw.MethodWriter;
       var udt = UserDefinedType.FromTopLevelDecl(d.Origin, d);
       var genericNewtype = d is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases) && d.TypeArgs.Count != 0;
-      var parameters = genericNewtype ? d.TypeArgs.Where(NeedsTypeDescriptor).Comma(FormatDefaultTypeParameterValue) : "";
+      var hasDescriptors = genericNewtype || (d is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType));
+      var parameters = hasDescriptors ? d.TypeArgs.Where(NeedsTypeDescriptor).Comma(FormatDefaultTypeParameterValue) : "";
       w.WriteLine("@staticmethod");
       var block = w.NewBlockPy($"def default({parameters}):");
       var wStmts = block.Fork();
-      block.Write(genericNewtype ? "return lambda: " : "return ");
+      block.Write(hasDescriptors ? "return lambda: " : "return ");
       if (witnessKind == SubsetTypeDecl.WKind.Compiled) {
         block.Append(Expr(witness, false, wStmts));
       } else {
-        block.Write(TypeInitializationValue(udt, block, d.Origin, false, genericNewtype));
+        block.Write(TypeInitializationValue(udt, block, d.Origin, false, hasDescriptors));
       }
       block.WriteLine();
 
@@ -993,6 +944,10 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override string CompanionMemberIdName(MemberDecl member) {
+      if (member is Method { FunctionFromWhichThisIsByMethodDecl: { } function }) {
+        // This is the body of the function, so callers use the name of the function
+        return CompanionMemberIdName(function);
+      }
       if (member is { OverriddenMember: not null, EnclosingClass: NewtypeDecl } || NeedsInstanceForwarder(member)) {
         // The type also has an instance member with the ordinary name
         return "_Companion_" + IdName(member);
@@ -1141,7 +1096,9 @@ namespace Microsoft.Dafny.Compilers {
             .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
           return $"{descriptor}({arguments})";
         }
-        return descriptor;
+        return userDefinedType.ResolvedClass is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType)
+          ? $"{descriptor}({DefaultTypeDescriptorArguments(userDefinedType, wr, tok)})"
+          : descriptor;
       }
 
       string DatatypeDescriptor(UserDefinedType udt, List<Type> typeArgs, IOrigin tok) {
@@ -1275,7 +1232,8 @@ namespace Microsoft.Dafny.Compilers {
               case SubsetTypeDecl td:
                 switch (td.WitnessKind) {
                   case SubsetTypeDecl.WKind.Compiled:
-                    return TypeName_UDT(FullName(cl), udt, wr, udt.Origin) + ".default()";
+                    return TypeName_UDT(FullName(cl), udt, wr, udt.Origin) +
+                           (DefaultHasTypeDescriptors(td) ? $".default({DefaultTypeDescriptorArguments(udt, wr, tok)})()" : ".default()");
                   case SubsetTypeDecl.WKind.Special:
                     if (ArrowType.IsPartialArrowTypeName(td.Name)) {
                       return "None";

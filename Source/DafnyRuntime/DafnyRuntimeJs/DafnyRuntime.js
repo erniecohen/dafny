@@ -652,6 +652,11 @@ let _dafny = (function() {
     static JoinIfPossible(x) {
       try { return x.join(""); } catch(_error) { return x; }
     }
+    // For a sequence whose static element type is a type parameter. A character is a JavaScript string of length 1, so a
+    // sequence of strings of length 1 is taken for a string.
+    static JoinIfChars(x) {
+      return x instanceof Array && 0 < x.length && x.every(c => typeof c === "string" && c.length === 1) ? x.join("") : x;
+    }
     static IsPrefixOf(a, b) {
       if (b.length < a.length) {
         return false;

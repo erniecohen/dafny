@@ -1,0 +1,1 @@
+Fix compiled code that does not build: in Java, a generic newtype that extends a generic trait, and a type test for an array type; in all languages, a newtype with a function by method that overrides a function of a trait (https://github.com/erniecohen/dafny/issues/1020).

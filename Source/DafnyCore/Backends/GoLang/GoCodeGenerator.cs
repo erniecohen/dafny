@@ -441,6 +441,14 @@ namespace Microsoft.Dafny.Compilers {
       return w;
     }
 
+    protected override void OrganizeModules(Program program, out List<ModuleDefinition> modules) {
+      base.OrganizeModules(program, out modules);
+      // A package can refer only to packages that were emitted before it. The replacement of a module can come after a client.
+      if (program.Replacements.Count != 0 && OrderReplacementsBeforeClients(program, modules, out var ordered) == null) {
+        modules = ordered;
+      }
+    }
+
     protected override void DependOnModule(Program program, ModuleDefinition module, ModuleDefinition externModule,
       string libraryName) {
 
@@ -696,7 +704,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
       TraitDecl trait, List<Type> superClasses /*?*/, IOrigin tok, ConcreteSyntaxTree wr) {
-      if (trait.EnclosingModuleDefinition.RecursiveGroup != null) {
+      if (trait.EnclosingModuleDefinition.RecursiveGroup != null || !isExtern) {
         name = IdName(trait);
       }
       //
@@ -1013,7 +1021,7 @@ namespace Microsoft.Dafny.Compilers {
         return null;
       }
 
-      string name = dt.EnclosingModuleDefinition.RecursiveGroup == null
+      string name = dt.EnclosingModuleDefinition.RecursiveGroup == null && dt.IsExtern(Options, out _, out _)
         ? Capitalize(dt.GetCompileName(Options)) : IdName(dt);
       string companionTypeName = FormatCompanionTypeName(name);
       string dataName = FormatDatatypeInterfaceName(name);
@@ -1391,7 +1399,13 @@ namespace Microsoft.Dafny.Compilers {
         var witness = new ConcreteSyntaxTree(w.RelativeIndentLevel);
         var wStmts = w.Fork();
         witness.Append(Expr(sst.Witness, false, wStmts));
-        DeclareField("Witness", false, true, true, sst.Rhs, sst.Origin, witness.ToString(), cw.ClassName, cw.StaticFieldWriter, cw.StaticFieldInitWriter, cw.ConcreteMethodWriter);
+        if (DefaultHasTypeDescriptors(sst)) {
+          WriteRuntimeTypeDescriptorsFormals(sst.TypeArgs, false, out var formals, out _);
+          w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(sst))}) Witness({formals}) {TypeName(sst.Rhs, w, sst.Origin)}")
+            .WriteLine($"return {witness}");
+        } else {
+          DeclareField("Witness", false, true, true, sst.Rhs, sst.Origin, witness.ToString(), cw.ClassName, cw.StaticFieldWriter, cw.StaticFieldInitWriter, cw.ConcreteMethodWriter);
+        }
       }
       // RTD
       {
@@ -1562,11 +1576,26 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override void EmitCallToInheritedMethod(MethodOrConstructor method, TopLevelDeclWithMembers/*?*/ heir, ConcreteSyntaxTree wr,
+      ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall, Expression/*?*/ receiver = null) {
+      if (method is Method { FunctionFromWhichThisIsByMethodDecl: { OverriddenFunction: not null } function }) {
+        // The caller has the signature of the overridden function, see "CreateMethod"
+        EmitCallToInheritedFunction(function, heir, EmitReturnExpr(wr), receiver);
+      } else {
+        base.EmitCallToInheritedMethod(method, heir, wr, wStmts, wStmtsAfterCall, receiver);
+      }
+    }
+
     protected ConcreteSyntaxTree/*?*/ CreateMethod(MethodOrConstructor m, List<TypeArgumentInstantiation> typeArgs, bool createBody,
       TopLevelDecl ownerContext, string ownerName,
       ConcreteSyntaxTree abstractWriter, ConcreteSyntaxTree concreteWriter, bool forBodyInheritance, bool lookasideBody) {
       var overriddenIns = m.EnclosingClass is TraitDecl && !forBodyInheritance ? null : m.OverriddenMethod?.Original.Ins;
       var overriddenOuts = m.EnclosingClass is TraitDecl && !forBodyInheritance ? null : m.OverriddenMethod?.Original.Outs;
+      if (m is Method { FunctionFromWhichThisIsByMethodDecl: { OverriddenFunction: { Original: var original } } }) {
+        // The body of a function by method has the signature that "CreateFunction" would give to the function
+        overriddenIns = original.Ins;
+        overriddenOuts = [new Formal(m.Outs[0].Origin, m.Outs[0].Name, original.ResultType, false, false, null)];
+      }
       return CreateSubroutine(IdName(m), typeArgs, m.Ins, m.Outs, null,
         overriddenIns, overriddenOuts, null,
         m.Origin, m.IsStatic, createBody, ownerContext, ownerName, m, abstractWriter, concreteWriter, forBodyInheritance, lookasideBody);
@@ -2015,7 +2044,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          return TypeName_Companion(cl, wr, tok) + ".Witness()";
+          return TypeName_Companion(cl, wr, tok) + $".Witness({DefaultTypeDescriptorArguments(udt, wr, tok)})";
         } else if (td.WitnessKind == SubsetTypeDecl.WKind.Special) {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);
@@ -3228,7 +3257,8 @@ namespace Microsoft.Dafny.Compilers {
         typeArgs = typeArgs.Where(ta => NeedsTypeDescriptor(ta.Formal)).ToList();
         if (typeArgs.Count == 0 && additionalCustomParameter == null) {
           var lvalue = SuffixLvalue(obj, LocalGroupPackage != null && fn.IsStatic && TypeName_Companion(objType, new ConcreteSyntaxTree(), fn.Origin, fn) == "" ? "{0}" : ".{0}", IdName(member));
-          return CoercedLvalue(lvalue, fn.GetMemberType((ArrowTypeDecl)expectedType.AsArrowType.ResolvedClass), expectedType);
+          // An overriding function has the signature of the function that it overrides
+          return CoercedLvalue(lvalue, fn.Original.GetMemberType((ArrowTypeDecl)expectedType.AsArrowType.ResolvedClass), expectedType);
         } else {
           // We need an eta conversion to adjust for the difference in arity.
           // func (a0 T0, a1 T1, ...) ResultType { return obj.F(rtd0, rtd1, ..., a0, a1, ...); }
@@ -3263,7 +3293,7 @@ namespace Microsoft.Dafny.Compilers {
           return EnclosedLvalue(
             prefixWr.ToString(),
             wr => {
-              var wCall = EmitCoercionIfNecessary(fn.ResultType, resultType, Token.NoToken, wr: wr);
+              var wCall = EmitCoercionIfNecessary(fn.Original.ResultType, resultType, Token.NoToken, wr: wr);
               obj(wCall);
               if (LocalGroupPackage == null || !fn.IsStatic || TypeName_Companion(objType, wCall, fn.Origin, fn) != "") { wCall.Write("."); }
               wCall.Write(suffix);

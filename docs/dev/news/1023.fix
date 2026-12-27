@@ -1,0 +1,1 @@
+Fix a crash of the Go code generator for a program that uses a module whose replacement comes after the use (https://github.com/erniecohen/dafny/issues/1023)

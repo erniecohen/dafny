@@ -1,0 +1,1 @@
+Fix C#, JavaScript, Go and Python code that does not build or crashes for the default value of a generic subset type whose witness needs a type descriptor of a type parameter (https://github.com/erniecohen/dafny/issues/1022).

@@ -1501,6 +1501,15 @@ git-issues/git-issue-Main2.dfy	0	0 verified, 0 errors
 git-issues/git-issue-Main3.dfy	0	0 verified, 0 errors	
 git-issues/git-issue1495.dfy	0	8 verified, 0 errors	
 git-issues/git-issue5822.dfy	4	1 verified, 1 error	7
+git-issues/github-issue-1017-arrays.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-1017.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-1018-newtypes.dfy	0	15 verified, 0 errors	
+git-issues/github-issue-1018.dfy	0	17 verified, 0 errors	
+git-issues/github-issue-1019-conversions.dfy	0	4 verified, 0 errors	
+git-issues/github-issue-1019.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-1020.dfy	0	8 verified, 0 errors	
+git-issues/github-issue-1022.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-1023.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-106.dfy	0	26 verified, 0 errors	
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
