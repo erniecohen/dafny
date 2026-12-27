@@ -1,0 +1,5 @@
+text.dfy(8,42): Error: function precondition could not be proved
+text.dfy(2,39): Related location: this proposition could not be proved
+text.dfy(7,7): Related location: refining module
+
+Dafny program verifier finished with 2 verified, 1 error

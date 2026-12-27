@@ -133,15 +133,3 @@ module Chain3 replaces Chain2 {
 module ChainClient { import Chain1
   class K extends Chain1.T { constructor() {} method m() returns (r: int) { r := 0; } }
 }
-
-// A precondition that {:autoReq} infers from the body.
-replaceable module Pre {
-  function Div(x: int): int requires x != 0 { 10 / x }
-  function {:autoReq} f(x: int): int
-}
-module PreImpl replaces Pre {
-  function {:autoReq} f(x: int): int { Div(x) } // error
-}
-module PreClient { import Pre
-  method M() { print Pre.f(0), "\n"; }
-}

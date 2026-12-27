@@ -20,8 +20,7 @@ github-issue-979.dfy(117,33): Error: module 'ParentImpl' replaces 'Parent' and a
 github-issue-979.dfy(122,8): Related location: the type that extends the trait
 github-issue-979.dfy(131,23): Error: module 'Chain3' replaces 'Chain1' and adds a postcondition to method 'm' of trait 'T', but 'ChainClient.K', which extends 'Chain1.T', was verified without that
 github-issue-979.dfy(134,8): Related location: the type that extends the trait
-github-issue-979.dfy(143,22): Error: module 'PreImpl' replaces 'Pre', but {:autoReq} adds a precondition to function 'f', and the modules that use the replaced module were verified without it
-12 resolution/type errors detected in github-issue-979.dfy
+11 resolution/type errors detected in github-issue-979.dfy
 github-issue-979.dfy(21,23): Error: module 'PostImpl' replaces 'Post' and adds a postcondition to method 'm' of trait 'T', but 'PostClient.K', which extends 'Post.T', was verified without that
 github-issue-979.dfy(25,8): Related location: the type that extends the trait
 github-issue-979.dfy(34,25): Error: module 'FunPostImpl' replaces 'FunPost' and adds a postcondition to function 'f' of trait 'T', but 'FunPostClient.K', which extends 'FunPost.T', was verified without that
@@ -44,10 +43,9 @@ github-issue-979.dfy(117,33): Error: module 'ParentImpl' replaces 'Parent' and a
 github-issue-979.dfy(122,8): Related location: the type that extends the trait
 github-issue-979.dfy(131,23): Error: module 'Chain3' replaces 'Chain1' and adds a postcondition to method 'm' of trait 'T', but 'ChainClient.K', which extends 'Chain1.T', was verified without that
 github-issue-979.dfy(134,8): Related location: the type that extends the trait
-github-issue-979.dfy(143,22): Error: module 'PreImpl' replaces 'Pre', but {:autoReq} adds a precondition to function 'f', and the modules that use the replaced module were verified without it
-12 resolution/type errors detected in github-issue-979.dfy
+11 resolution/type errors detected in github-issue-979.dfy
 
-Dafny program verifier finished with 18 verified, 0 errors
+Dafny program verifier finished with 16 verified, 0 errors
 
 Dafny program verifier finished with 22 verified, 0 errors
 
