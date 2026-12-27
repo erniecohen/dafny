@@ -1,0 +1,2 @@
+# The auditor did not report {:selective_checking}, which assumes assertions, and a library with it got a termination record (https://github.com/erniecohen/dafny/issues/1016).
+git-issues/github-issue-1016.dfy

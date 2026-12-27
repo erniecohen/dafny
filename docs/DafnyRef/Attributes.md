@@ -528,6 +528,9 @@ Thus, `assume {:start_checking_here} something;` becomes an inverse
 of `assume false;`: the first one disables all verification before
 it, and the second one disables all verification after.
 
+`dafny audit` lists the declarations with this attribute, since the assertions
+that it turns into assumptions are not proved.
+
 ### 11.2.17. `{:tailrecursion}`
 This attribute is used on method or function declarations. It has a boolean argument.
 
