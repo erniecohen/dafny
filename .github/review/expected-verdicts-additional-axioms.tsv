@@ -1757,6 +1757,7 @@ git-issues/github-issue-986-rust.dfy	0	21 verified, 0 errors
 git-issues/github-issue-986-traits.dfy	0	14 verified, 0 errors	
 git-issues/github-issue-986.dfy	0	29 verified, 0 errors	
 git-issues/github-issue-988.dfy	4	3 verified, 14 errors	25,26,27,28,29,30,31,32,33,34,35,37,38,62
+git-issues/github-issue-991.dfy	4	49 verified, 14 errors	29,45,55,66,77,87,97,109,111,124,136,146,154,175
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-962-forall.dfy	0	14 verified, 0 errors	
 git-issues/github-issue-962-wrappers.dfy	0	21 verified, 0 errors	
@@ -1776,4 +1777,4 @@ git-issues/github-issue-970-positive.dfy	0	2 verified, 0 errors
 git-issues/github-issue-970.dfy	4		
 git-issues/github-issue-973-constants.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-973-modules.dfy	0	29 verified, 0 errors	
-git-issues/github-issue-973.dfy	0	70 verified, 0 errors	
+git-issues/github-issue-973.dfy	0	78 verified, 0 errors	

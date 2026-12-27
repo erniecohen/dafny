@@ -195,9 +195,8 @@ public partial class BoogieGenerator {
       substMap.Add(parent.Ins[i], Expression.CreateIdentExpr(callable.Ins[i]));
     }
     var typeMap = GetTypeArgumentSubstitutionMap((MemberDecl)parent, member);
-    var sub = new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)((MemberDecl)parent).EnclosingClass,
-      (TopLevelDeclWithMembers)member.EnclosingClass);
-    return parentBound.ConvertAll(sub.Substitute);
+    var sub = OverrideSubstituter(substMap, typeMap, ((MemberDecl)parent).EnclosingClass, member.EnclosingClass);
+    return parentBound.ConvertAll(sub.SubstituteDecreases);
   }
 
   /// <summary>
@@ -469,9 +468,8 @@ public partial class BoogieGenerator {
       substMap.Add(parent.Ins[i], Expression.CreateIdentExpr(callable.Ins[i]));
     }
     var typeMap = GetTypeArgumentSubstitutionMap((MemberDecl)parent, member);
-    var sub = new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)((MemberDecl)parent).EnclosingClass,
-      (TopLevelDeclWithMembers)member.EnclosingClass);
-    return parentBound.ConvertAll(sub.Substitute);
+    var sub = OverrideSubstituter(substMap, typeMap, ((MemberDecl)parent).EnclosingClass, member.EnclosingClass);
+    return parentBound.ConvertAll(sub.SubstituteDecreases);
   }
 
   /// <summary>

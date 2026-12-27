@@ -103,6 +103,13 @@ internal sealed class ReachableDeclarations {
         if (!Prunable(member)) { Reach(member); }
       }
     }
+    if (declaration is NewtypeDecl newtype) {
+      // The override checks of the members that the newtype inherits use both members.
+      foreach (var inherited in newtype.InheritedOverrides) {
+        Reach(inherited.Overriding);
+        Reach(inherited.Overridden);
+      }
+    }
     if (declaration is MemberDecl overridden && overrides.TryGetValue(overridden, out var overriding)) {
       overriding.ForEach(Reach);
     }

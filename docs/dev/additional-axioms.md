@@ -627,6 +627,49 @@ moves.
 cast with the option off (1 error) and on (verifies, in both resolvers), and the
 same program with `assert false` after the proof, which must still fail.
 
+## Functions that a newtype inherits from its base newtype (#991)
+
+[Issue 991](https://github.com/erniecohen/dafny/issues/991): under `--general-traits=full`, `QQ` inherits `Q.F` as its
+implementation of `Tr.F`:
+
+```dafny
+trait Tr { function F(): int }
+newtype Q extends Tr = x: int | 0 <= x < 100 { function F(): int { this as int } }
+newtype QQ extends Tr = q: Q | q < 50
+lemma Plain(q: QQ) { assert (q as Tr).F() == q as int; }
+```
+
+The override axiom of `Q.F` is about trait values made from a `Q`, and no axiom is about those made from a `QQ`, so
+the assertion fails. With the option, the override axiom is emitted for `QQ` too, with the inherited function applied
+to the converted receiver:
+
+```boogie
+forall $fuel, this :: { Tr.F($fuel, $Box(this as QQ)) }
+  Tr.F#canCall($Box(this as QQ)) && $Is(this, QQ)
+  ==> (Tr.F#canCall(...) ==> Q.F#canCall(this as Q)) && Tr.F($fuel, $Box(this as QQ)) == Q.F($fuel, this as Q)
+```
+
+It is the axiom of a declared override (if `QQ` has type parameters, `$Is(this, QQ)` is in the trigger too), with two
+differences. `Q.F#canCall` is not an alternative antecedent, because
+it says nothing about membership in `QQ`. There is no trigger on the term `Q.F`, because that term does not mention
+`QQ`: it would create the trait terms of every derived newtype. If `Tr.F` has no fuel parameter and `Q.F` does, the
+second instance of #103 is emitted too.
+
+**Derivation.** `Tr.F` on a value of `QQ` runs `Q.F` on its base value: compiled code dispatches so, and the
+override check of issue 991 establishes the contract of `Tr.F` from that of `Q.F` under this reading. The trait value
+of a `QQ` is tagged with `QQ` (issue 825), so it is not the trait value of a `Q` or of another newtype, and no other
+override axiom is about it. In a model without this axiom, `Tr.F` can be redefined at those values as the right-hand
+side says; the redefinition keeps every other axiom, because `Tr.F` is constrained there only by its contract, which
+the check has proved. Termination of the definition follows from the `decreases` part of that check.
+
+**Cost.** One more quantifier for each inherited function of a newtype that extends a trait of its base newtype. A
+program without one is not changed. The three positive lemmas of the regression test cost 11,316, 15,610 and 11,736
+resource units with the axiom (Z3 5.1.0); without it they fail, at 10,773, 15,188 and 11,247.
+
+**Controls.** `git-issues/github-issue-991.dfy` runs `Inputs/github-issue-991-axiom.dfy` with the option off (each
+lemma fails) and on (a plain, a heap-reading and an opaque function verify), and in both cases `assert false` after a
+use of each axiom must fail.
+
 ## Call permissions of the checked conjuncts of an inlined body (#198)
 
 https://github.com/erniecohen/dafny/issues/198. With

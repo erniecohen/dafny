@@ -1,0 +1,2 @@
+# A newtype that inherits an override from its base newtype checks it against the contract of the trait for its own values, for every clause and shape of declaration; the check of the base newtype alone proved false (https://github.com/erniecohen/dafny/issues/991).
+git-issues/github-issue-991.dfy

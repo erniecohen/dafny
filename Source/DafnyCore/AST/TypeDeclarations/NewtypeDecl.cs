@@ -45,6 +45,13 @@ public class NewtypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl, Redirect
   /// </summary>
   public bool HasDefaultOfBaseType => Constraint == null && (InheritsBaseDefault || MovedHeaderClauses != null);
 
+  /// <summary>
+  /// The members that this newtype inherits from its base types as implementations of members of its parent traits.
+  /// The verifier checks each against the trait's contract for the values of this newtype.  Empty under the hidden
+  /// --legacy-newtype-override-checks.
+  /// </summary>
+  [FilledInDuringResolution] public List<InheritedNewtypeOverride> InheritedOverrides { get; set; } = [];
+
   [FilledInDuringResolution] public bool TargetTypeCoversAllBitPatterns; // "target complete" -- indicates that any bit pattern that can fill the target type is a value of the newtype
 
   public NewtypeDecl(IOrigin origin, Name nameNode, List<TypeParameter> typeParameters, ModuleDefinition enclosingModule,

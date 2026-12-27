@@ -2579,3 +2579,48 @@ the constraint, so it reports one error where there could be several, without th
 `github-issue-825-dispatch.dfy` has the uses that must verify, and compares them with a compiled run,
 `github-issue-825-obligations.dfy` has the uses that need `--member-invariants`, with and without
 `--consistent-obligation-checks`, and `github-issue-825-triggers.dfy` checks the shape of two triggers.
+
+## Members that a newtype inherits from its base newtype (issue 991)
+
+Under `--general-traits=full`, `QQ` inherits the members of `Q` here, also as its implementations of the
+members of `Tr`:
+
+```dafny
+trait Tr { lemma L() ensures this is Q }
+newtype Q extends Tr = x: int | 0 <= x < 100 { lemma L() {} }
+newtype QQ extends Tr = q: Q | q < 50
+```
+
+The override check of `Q.L` is about trait values made from a `Q`. The trait value of a `QQ` is another value
+(issue 825), for which `this is Q` is false. No check was made for it, so `(a as Tr).L()` proved `false` for an `a`
+of type `QQ`. This held for every kind of member and every clause: `requires`, `ensures`, `reads`, `modifies`,
+`decreases`, and the bounds of `--modular-termination`.
+
+- **The inherited members.** `ComputeInheritedNewtypeOverrides` records, for each newtype, the pairs of an
+  inherited member and the member of a parent trait that it implements. For each pair,
+  `BoogieGenerator.InheritedNewtypeOverrides.cs` makes the member that `QQ` would declare to call the inherited
+  one: its specification is that of `Q.L` for the receiver `this as Q`. The existing override check is then made
+  for that member, and reported at `QQ`. A check per pair is needed: `Q` may be in another module, which knows
+  nothing of `QQ`.
+- **Type tests of `this`.** The override check of a declared member translated the trait's `this` as the value of
+  the newtype, so `lemma L() ensures this is QQ` in `Tr` was accepted for `Q.L`, although a `Q` is not a `QQ` as a
+  trait value. `FunctionCallSubstituter` now converts `this` to the trait, except where it is the receiver of a
+  member, or a component of a decreases clause (`decreases this`), which is compared with the value of the newtype
+  as before. For the types whose trait value is the value itself this changes nothing, and it is not done.
+- **Two new errors in the resolver**, where the check cannot be stated: `QQ` gives other type arguments to the
+  trait than `Q` does, so that the inherited member does not have the type of the trait member; or one of the two
+  members is not visible in the module of `QQ`.
+- **Refinement.** A refining module makes the check for its copy of `QQ` if it changes either member, as for
+  declared members (issue 404), and `--legacy-elided-override-checks` turns that off here too.
+
+`{:verify false}` on `QQ` suppresses the check, and on `Q.L` it does not. A derived newtype cannot redeclare an
+inherited member, so a program that is now rejected must change the contract, or not let `QQ` extend the trait.
+
+That `Tr.F` applied to a `QQ` is `Q.F` was not known, which is only incomplete. The axiom that says so is emitted under
+`--additional-axioms` (`docs/dev/additional-axioms.md`).
+
+Its kind is **asserts more**: it adds checks and strengthens the declared members' checks, and adds no assumption
+without `--additional-axioms`. The hidden `--legacy-newtype-override-checks` restores the old rule.
+`github-issue-991.dfy` has a program per clause and per shape of declaration, and its inputs have the positive
+controls, the resolver errors, refinement, the bounds, and the axiom with its vacuity controls. The release note is
+`docs/dev/news/991.fix`.
