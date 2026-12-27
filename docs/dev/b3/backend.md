@@ -1395,9 +1395,10 @@ return Boogie's structured translation synthesizes for the path
 ([GotoSuccessor](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/StructuredBoogie/BigBlocksResolutionContext.cs#L594)):
 after a last loop, the loop; after a `break` out of a last loop, the `break`; after a
 last `if` without an `else`, the `if`; after a last simple block, the closing token of
-its statement list. One remaining difference: when paths that fall off at different
-tokens all reach the end, the slice checks the postcondition once, at the first of
-them, while native Boogie reports the return of the path in its counterexample.
+its statement list. When paths that fall off at different tokens all reach the end, the
+slice checks the postcondition once, and a failure is reported at the return of a path
+that failed it (see "Postcondition diagnostics" below). Without that information, as
+when the labels do not fit in the request, it is reported at the first of them.
 
 B3 runs Z3 with model-based quantifier instantiation off. A counterexample whose goal
 mentions a quantified axiom therefore comes back `unknown`, not `sat`. Boogie reports
@@ -1531,6 +1532,13 @@ cache stores translations, not verdicts, and is shared.
   program, with the axioms relevant to it, does not fit is reported unsupported. It is
   never truncated or split.
 
+**Postcondition diagnostics** use the original Boogie return transfer. When several
+implicit returns share a B3 check, empty labeled blocks identify the corresponding
+paths. The worker associates the label with the existing solver goal and returns
+the ID of a failed path. This leaves the postcondition checks and their solver
+contexts intact. When several paths fail the same check, the backends can select
+different failing paths. An elided no-op conditional shares one goal across its arms.
+
 ## Tests
 
 `Source/DafnyB3.Test/B3BackendTests.cs` runs the built driver out of process:
@@ -1543,7 +1551,7 @@ cache stores translations, not verdicts, and is shared.
   its related location. A reachable false assertion fails. Failures through an early
   return, a call's havocked output, `x := *` and a havocked `nat` are also caught.
 - **Vacuity:** `assert false` fails, and is proved only after `assume false`.
-- **Agreement:** inside the fragment, the report is the native report, byte for byte.
+- **Agreement:** native and B3 share a golden diagnostic for tests with the same failing return path.
 - **Unsupported:** a loop that ends a branch of an `if` that ends a loop body with no
   termination checks (see "Gotos") is explicit non-success, and a break out of a labeled
   block, a `goto`, verifies; beside them, a heap update and its frame check verify (P5 M2). A broken worker is a tool error.

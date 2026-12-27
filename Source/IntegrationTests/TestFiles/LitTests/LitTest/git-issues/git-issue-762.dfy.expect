@@ -1,0 +1,18 @@
+git-issue-762.dfy(11,7): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(7,12): Related location: this is the postcondition that could not be proved
+git-issue-762.dfy(21,9): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(17,12): Related location: this is the postcondition that could not be proved
+git-issue-762.dfy(28,0): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(27,12): Related location: this is the postcondition that could not be proved
+git-issue-762.dfy(39,4): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(33,12): Related location: this is the postcondition that could not be proved
+git-issue-762.dfy(48,4): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(45,12): Related location: this is the postcondition that could not be proved
+git-issue-762.dfy(55,0): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(54,12): Related location: this is the postcondition that could not be proved
+git-issue-762.dfy(73,2): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(64,12): Related location: this is the postcondition that could not be proved
+git-issue-762.dfy(81,9): Error: a postcondition could not be proved on this return path
+git-issue-762.dfy(77,12): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 0 verified, 8 errors

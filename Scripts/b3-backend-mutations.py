@@ -36,7 +36,12 @@ M = [
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
   ('early-return-skips-ensures', L, '          Return(returnCmd);\n          Line("return");', '          Line("return");'),
-  ('fall-off-skips-ensures', L, '        Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));', ''),
+  ('fall-off-skips-ensures', L, '        Return(owner.fallOffReturn);', ''),
+  ('return-path-opening-brace', L, 'implicitReturns.Length == 1 ? implicitReturns[0] : null',
+   'new ReturnCmd(implementation.StructuredStmts?.EndCurly ?? implementation.tok)'),
+  ('return-path-markers-dropped', L, '        Line($"{Protocol.ReturnPathLabelPrefix}{index}: {{}}");', ''),
+  ('return-path-first-token', B, 'Site = lowered.ReturnPaths[path]', 'Site = lowered.ReturnPaths[0]'),
+  ('return-path-explicit-token-lost', L, '          Return(returnCmd);', '          Return(owner.fallOffReturn!);'),
   ('free-ensures-checked', L, '        if (!ensures.Free) {\n          Site(B3ObligationKind.Postcondition',
    '        if (true) {\n          Site(B3ObligationKind.Postcondition'),
   ('requires-not-assumed', L, 'foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }', ''),
@@ -56,7 +61,7 @@ M = [
    'axiom.Expr.ToString().Contains(function.Name)))'),
   ('identity-never', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&', 'return false &&'),
   # P8: availability and scope.
-  ('visibility-commands-ignored', L, 'usesVisibilityCommands = implementation.Blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));',
+  ('visibility-commands-ignored', L, 'usesVisibilityCommands = blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));',
    'usesVisibilityCommands = false;'),
   ('visibility-mask-discarded', L, 'Reachable(emitter.TargetRoots, availability[index])',
    'Reachable(emitter.TargetRoots, B3Availability.AllRevealed)'),
@@ -106,7 +111,7 @@ M = [
   ('visibility-join-drops-later-roots', L, '(roots, path) => roots.Union(path.Roots)', '(roots, path) => roots'),
   ('visibility-empty-branch-skips-scopes', L, 'if (!TracksVisibility && ifCmd.ElseIf == null', 'if (ifCmd.ElseIf == null'),
   ('visibility-root-pop-accepted', L, 'throw new UnsupportedException("the implementation pops the root hide/reveal scope");', 'break;'),
-  ('visibility-scope-only-undetected', L, 'implementation.Blocks.Any(block => block.Cmds.Any(command => command is ChangeScope));',
+  ('visibility-scope-only-undetected', L, 'blocks.Any(block => block.Cmds.Any(command => command is ChangeScope));',
    'false;'),
   ('visibility-scope-only-untracked', L, 'target < 0 && (owner.usesVisibilityCommands || owner.checksVisibilityScopes)',
    'target < 0 && owner.usesVisibilityCommands'),
@@ -168,7 +173,7 @@ M = [
   ('options-arithmetic-ignored', B, 'var worker = configuration.ForImplementation(implementation);',
    'var worker = configuration.Worker;'),
   ('options-resource-limit-ignored', B, 'if (rlimit is { } limit) { arguments.AddRange(["--rlimit", $"{limit}"]); }', ''),
-  ('worker-progress-not-requested', B, ', text, ReportProgress: true);', ', text);'),
+  ('worker-progress-not-requested', B, ', lowered.Program, ReportProgress: true);', ', lowered.Program);'),
   ('worker-progress-no-overhead', WC, 'goalLimit + TimeSpan.FromSeconds(30)', 'goalLimit'),
   ('worker-watchdog-not-armed', WC, '\n    timeout.CancelAfter(deadline);',
    '\n    if (!request.ReportProgress) { timeout.CancelAfter(deadline); }'),
@@ -196,8 +201,8 @@ M = [
   ('sorts-merged', L, 'var name = B3Names.Type(decl.Name);', 'var name = B3Names.Type("Any");'),
   ('constructor-arguments-ignored', L, 'CtorType { Arguments.Count: 0, Decl: { } decl }', 'CtorType { Decl: { } decl }'),
   ('builtin-type-modeled', L, 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected) {', 'if (B3Attributes.Rejection(decl.Attributes) is { } rejected && false) {'),
-  ('oversized-program-sent', B, 'if (Protocol.FrameBytes(request) is var bytes && bytes > Protocol.MaxFrameBytes) {',
-   'if (Protocol.FrameBytes(request) is var bytes && false) {'),
+  ('oversized-program-sent', B, 'if (bytes > Protocol.MaxFrameBytes) {',
+   'if (false) {'),
   # M2: typed expressions, the attribute and builtin table, recorded losses.
   ('builtin-as-identity', L, ' ||\n          B3Attributes.Rejection(function.Attributes) != null) {\n        continue;', ') {\n        continue;'),
   ('builtin-function-uninterpreted', L,
@@ -853,7 +858,7 @@ RECOVERY_TESTS = [('Source/DafnyB3.Test', test) for test in
 # native return token where control falls off the end. Each mutant has its narrowest control.
 SS = 'Source/DafnyB3.Solver/SolverSession.cs'
 BINDINGS = ('Source/DafnyDriver.Test', 'B3LoweringTests.ABindingHoldsNoBinderInItsRightHandSide')
-FALL_OFF = ('Source/DafnyDriver.Test', 'B3LoweringTests.AFallOffPostconditionIsReportedAtTheNativeReturn')
+FALL_OFF = ('Source/DafnyDriver.Test', 'B3LoweringTests.AFallOff')
 LIMIT_SESSION = ('Source/DafnyB3.Test', 'SolverSessionTests.AnExhaustedLimit')
 LIMIT_WORKER = ('Source/DafnyB3.Test', 'B3WorkerTests.AnExhaustedLimitIsOutOfResourceThroughTheWorker')
 ISSUE741_MUTATIONS = [
@@ -881,13 +886,13 @@ ISSUE741_MUTATIONS = [
    ('Source/DafnyB3.Test', 'UnitVerdictTests.ABrokenSessionIsNeverAProof')),
   ('limit-runner-drops-flag', 'Source/DafnyB3.Worker/B3Runner.cs', 'broker.Failure, broker.FailedAtResourceLimit, broker.Interruption);',
    'broker.Failure, interruption: broker.Interruption);', LIMIT_WORKER),
-  ('fall-off-at-end-curly', L, 'Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));',
-   'Return(new ReturnCmd(owner.fallOffToken));', FALL_OFF),
+  ('fall-off-at-end-curly', L, 'new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken);',
+   'new ReturnCmd(owner.fallOffToken);', FALL_OFF),
   ('fall-off-every-block-ends', L, 'falls = Block(blocks[i], ends && i == blocks.Count - 1, list.EndCurly);',
    'falls = Block(blocks[i], ends, list.EndCurly);', FALL_OFF),
   ('fall-off-loop-dropped', L, '      if (ends && guardExits) { fallOffs.Add(loop.tok); }\n', '', FALL_OFF),
   ('fall-off-break-dropped', L, '          if (innermost.Ends) { fallOffs.Add(breakCmd.tok); }\n', '', FALL_OFF),
-  ('fall-off-if-dropped', L, '      if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) { fallOffs.Add(ifCmd.tok); }\n', '',
+  ('fall-off-if-dropped', L, '        fallOffs.Add(ifCmd.tok);\n        MarkReturnPath', '        MarkReturnPath',
    FALL_OFF),
   ('fall-off-empty-if-dropped', L, '          fallOffs.Add(ifCmd.Thn.EndCurly);\n', '', FALL_OFF),
 ]
@@ -1024,6 +1029,8 @@ def main():
       suites = REAL_LOWERING_TESTS if relative == L else REAL_WORKER_TESTS
     if name.startswith('visibility-'):
       suites = [('Source/DafnyDriver.Test', 'B3LoweringTests.Visibility')]
+    if name.startswith('return-path-'):
+      suites = [('Source/DafnyB3.Test', 'B3BackendTests.APostconditionFailureUsesTheFailingReturnToken')]
     if name.startswith('cast-'):
       suites = CAST_TESTS
     if name.startswith('map-'):
@@ -1057,7 +1064,7 @@ def main():
     try:
       with open(path, 'w') as file:
         file.write(saved.replace(original, mutated))
-      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-')) or name.startswith('bv-') and relative in (L, V)
+      driver_only = name in OPTION_CONTROLS or name.startswith(('visibility-', 'cast-', 'map-', 'return-path-')) or name.startswith('bv-') and relative in (L, V)
       driver_only |= name in LOG_CONTROLS and relative.startswith('Source/DafnyDriver/')
       driver_only |= name in PROPAGATION_CONTROLS
       driver_only |= name in DEADLINE_CONTROLS and relative == B

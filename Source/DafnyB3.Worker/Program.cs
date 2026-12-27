@@ -37,10 +37,11 @@ try {
   // The client owns the process watchdog during verification. Keep request admission bounded,
   // then let each solver exchange use its own cap without a competing whole-request timer.
   var sequenceV2 = 0;
-  async Task SendV2(string kind, string? obligation, Outcome outcome, int completed, long? resources = null) {
+  async Task SendV2(string kind, string? obligation, Outcome outcome, int completed, long? resources = null,
+    int? returnPath = null) {
     using var outputDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
     await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
-      sequenceV2++, kind, obligation, outcome, completed, resources), outputDeadline.Token);
+      sequenceV2++, kind, obligation, outcome, completed, resources, returnPath), outputDeadline.Token);
   }
   var (result, diagnostics) = await B3Runner.VerifyAsync(request.Source!, request.UnitId, v2!.Value.Solver,
     v2.Value.Options, CancellationToken.None, request.ReportProgress
@@ -49,7 +50,7 @@ try {
   // Diagnostics go to standard error, which the client bounds. They are never parsed for a result.
   Console.Error.WriteLine($"B3 unit {request.UnitId}: {result.Outcome}: {result.Reason}");
   if (diagnostics.Length != 0) { Console.Error.Write(diagnostics); }
-  await SendV2("result", request.UnitId, result.Outcome, 0, result.ResourceCount);
+  await SendV2("result", request.UnitId, result.Outcome, 0, result.ResourceCount, result.ReturnPath);
   await SendV2("complete", null, result.Outcome, 1);
   return result.Outcome == Outcome.Proved ? 0 : 1;
 } catch (Exception) {

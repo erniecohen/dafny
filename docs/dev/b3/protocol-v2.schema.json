@@ -124,6 +124,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9223372036854775807
+        },
+        "ReturnPath": {
+          "description": "Index of a marked implicit return for a failed or unknown goal, when available.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
         }
       },
       "oneOf": [
@@ -161,7 +167,10 @@
         },
         {
           "not": {
-            "required": ["ResourceCount"]
+            "anyOf": [
+              {"required": ["ResourceCount"]},
+              {"required": ["ReturnPath"]}
+            ]
           },
           "properties": {
             "Kind": {

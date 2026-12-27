@@ -17,11 +17,13 @@ public sealed record Request(int Version, string RequestId, string UnitId, strin
   [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ReportProgress = false);
 public sealed record Response(int Version, string RequestId, string UnitId, int Sequence,
   string Kind, string? ObligationId, Outcome Outcome, int Completed,
-  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ResourceCount = null);
+  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ResourceCount = null,
+  [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ReturnPath = null);
 
 public sealed class ProtocolException(string message) : IOException(message);
 
 public static class Protocol {
+  public const string ReturnPathLabelPrefix = "G.returnpath";
   public const int Version = 1;
   public const int SourceVersion = 2;
   /// <summary>
@@ -127,6 +129,7 @@ public sealed class ResponseLedger {
   private bool poisoned;
 
   public long? ResourceCount { get; private set; }
+  public int? ReturnPath { get; private set; }
 
   public ResponseLedger(Request request) {
     Protocol.Validate(request);
@@ -158,6 +161,9 @@ public sealed class ResponseLedger {
           throw new ProtocolException("Foreign, duplicate or malformed result");
         }
         ResourceCount = response.ResourceCount;
+        if (request.Version == Protocol.SourceVersion && response.Outcome is Outcome.Failed or Outcome.Unknown) {
+          ReturnPath = response.ReturnPath;
+        }
         allProved &= response.Outcome == Outcome.Proved;
         outcomes[response.ObligationId] = response.Outcome;
       } else if (response.Kind == "complete") {
