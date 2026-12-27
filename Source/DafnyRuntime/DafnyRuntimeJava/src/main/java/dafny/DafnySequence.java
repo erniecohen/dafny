@@ -153,9 +153,20 @@ public abstract class DafnySequence<T> implements Iterable<T> {
 
     @SuppressWarnings("unchecked")
     public static <T> TypeDescriptor<DafnySequence<? extends T>> _typeDescriptor(TypeDescriptor<T> elementType) {
-        return TypeDescriptor.referenceWithDefault(
-                (Class<DafnySequence<? extends T>>) (Class<?>) DafnySequence.class,
-                DafnySequence.empty(elementType));
+        // "elementType" is null in a datatype value that a deprecated constructor without type descriptors created
+        return TypeDescriptor.<DafnySequence<? extends T>>referenceWithInitializer(
+                DafnySequence.class, () -> DafnySequence.<T>empty(elementType))
+            .withPrinterFor(new TypeDescriptor<?>[]{elementType}, x -> ((DafnySequence<?>) x).toString(elementType));
+    }
+
+    private String toString(TypeDescriptor<?> elementType) {
+        StringBuilder builder = new StringBuilder("[");
+        String sep = "";
+        for (T elem : this) {
+            builder.append(sep).append(Helpers.toString(elem, elementType));
+            sep = ", ";
+        }
+        return builder.append("]").toString();
     }
 
     public Array<T> toArray() {

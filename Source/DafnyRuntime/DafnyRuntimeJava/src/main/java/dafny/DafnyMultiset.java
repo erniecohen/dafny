@@ -76,7 +76,8 @@ public class DafnyMultiset<T> {
         // (for now) type descriptors are only used for default values
         return TypeDescriptor.referenceWithDefault(
                 (Class<DafnyMultiset<? extends T>>) (Class<?>) DafnyMultiset.class,
-                DafnyMultiset.empty());
+                DafnyMultiset.<T>empty())
+            .withPrinterFor(new TypeDescriptor<?>[]{elementType}, x -> ((DafnyMultiset<?>) x).toString(elementType));
     }
 
     public BigInteger cardinality() {
@@ -239,10 +240,14 @@ public class DafnyMultiset<T> {
 
     @Override
     public String toString() {
+        return toString(null);
+    }
+
+    private String toString(TypeDescriptor<?> elementType) {
         String s = "multiset{";
         String sep = "";
         for (Map.Entry<T, BigInteger> entry : innerMap.entrySet()) {
-            String t = Helpers.toString(entry.getKey());
+            String t = Helpers.toString(entry.getKey(), elementType);
             BigInteger n = entry.getValue();
             for (BigInteger i = BigInteger.ZERO; i.compareTo(n) < 0; i = i.add(BigInteger.ONE)) {
                 s += sep + t;

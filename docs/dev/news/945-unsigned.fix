@@ -1,0 +1,1 @@
+In Java, a value of an unsigned native type is printed as an unsigned number when it is in a collection, tuple or datatype, or has the type of a type parameter. For example, `[200 as bv8]` was printed as `[-56]` (https://github.com/erniecohen/dafny/issues/945).

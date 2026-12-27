@@ -1722,6 +1722,8 @@ git-issues/github-issue-945-boxes.dfy	0	9 verified, 0 errors
 git-issues/github-issue-945-multisets.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-945-options.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-945-shifts.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-945-unsigned-utf16.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-945-unsigned.dfy	0	15 verified, 0 errors	
 git-issues/github-issue-945-utf16.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-945.dfy	0	8 verified, 0 errors	
 git-issues/github-issue-946-arrays.dfy	0	1 verified, 0 errors	

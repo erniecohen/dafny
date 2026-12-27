@@ -1141,14 +1141,15 @@ namespace Microsoft.Dafny.Compilers {
     /// If "enclosingType" is non-null, then "targetTypeName" is expected to be null.
     /// </summary>
     private void EmitTypeDescriptorMethod([CanBeNull] TopLevelDecl enclosingTypeDecl, List<TypeParameter> typeParams, string targetTypeName,
-      [CanBeNull] string initializer, ConcreteSyntaxTree wr) {
+      [CanBeNull] string initializer, ConcreteSyntaxTree wr, [CanBeNull] string tupleComponents = null) {
       Contract.Requires((enclosingTypeDecl != null) != (targetTypeName != null));
 
       string typeDescriptorExpr;
       if (enclosingTypeDecl == null) {
         Contract.Assert(targetTypeName != null);
         // use reference type
-        typeDescriptorExpr = $"{DafnyTypeDescriptor}.referenceWithInitializer({StripTypeParameters(targetTypeName)}.class, () -> {initializer ?? "null"})";
+        var method = tupleComponents == null ? "referenceWithInitializer" : "tuple";
+        typeDescriptorExpr = $"{DafnyTypeDescriptor}.{method}({StripTypeParameters(targetTypeName)}.class, () -> {initializer ?? "null"}{tupleComponents})";
       } else {
         Contract.Assert(targetTypeName == null);
         var enclosingTypeWithItsOwnTypeArguments = UserDefinedType.FromTopLevelDecl(enclosingTypeDecl.Origin, enclosingTypeDecl);
@@ -1162,18 +1163,19 @@ namespace Microsoft.Dafny.Compilers {
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && typeParams.Count != 0) {
           w += $"({typeParams.Where(NeedsTypeDescriptor).Comma(tp => FormatTypeDescriptorVariable(tp.GetCompileName(Options)))})";
         }
+        var isUnsigned = AsNativeType(targetType) is { LowerBound: var lowerBound } && lowerBound >= 0;
         switch (AsJavaNativeType(targetType)) {
           case JavaNativeType.Byte:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.byteWithDefault({w ?? "(byte)0"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedByte" : "byte")}WithDefault({w ?? "(byte)0"})";
             break;
           case JavaNativeType.Short:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.shortWithDefault({w ?? "(short)0"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedShort" : "short")}WithDefault({w ?? "(short)0"})";
             break;
           case JavaNativeType.Int:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.intWithDefault({w ?? "0"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedInt" : "int")}WithDefault({w ?? "0"})";
             break;
           case JavaNativeType.Long:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.longWithDefault({w ?? "0L"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedLong" : "long")}WithDefault({w ?? "0L"})";
             break;
           case null:
             if (targetTypeIgnoringConstraints.IsBoolType) {
@@ -1193,6 +1195,9 @@ namespace Microsoft.Dafny.Compilers {
               var tp = targetTypeIgnoringConstraints.AsTypeParameter;
               if (tp == null) {
                 typeDescriptorExpr = $"{DafnyTypeDescriptor}.<{targetTypeName}>referenceWithInitializer({StripTypeParameters(targetTypeName)}.class, () -> {d})";
+                if (PrintsWithTypeDescriptor(targetTypeIgnoringConstraints)) {
+                  typeDescriptorExpr += $".withPrinterOf({TypeDescriptor(targetTypeIgnoringConstraints, wr, enclosingTypeDecl.Origin)})";
+                }
               } else {
                 var td = FormatTypeDescriptorVariable(tp.GetCompileName(Options));
                 typeDescriptorExpr = $"{DafnyTypeDescriptor}.<{targetTypeName}>referenceWithInitializerAndTypeDescriptor({td}, () -> {d})";
@@ -2414,9 +2419,10 @@ namespace Microsoft.Dafny.Compilers {
                 } else if (UnicodeCharEnabled && arg.Type.IsStringType) {
                   w.Write($"{DafnyHelpersClass}.ToStringLiteral(this.{memberName})");
                 } else if (IsJavaPrimitiveType(arg.Type)) {
-                  w.Write($"this.{memberName}");
+                  EmitToString(w, arg.Type).Write($"this.{memberName}");
                 } else {
-                  w.Write($"{DafnyHelpersClass}.toString(this.{memberName})");
+                  var descriptor = PrintsWithTypeDescriptor(arg.Type) ? $", {TypeDescriptorWithoutKey(arg.Type, w, arg.Origin)}" : "";
+                  w.Write($"{DafnyHelpersClass}.toString(this.{memberName}{descriptor})");
                 }
                 w.WriteLine(");");
                 i++;
@@ -2499,7 +2505,22 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    private ConcreteSyntaxTree EmitToString(ConcreteSyntaxTree wr, Type type) {
+    /// <summary>
+    /// Whether toString() may give the wrong text for a boxed value of type "type", because the type is an unsigned native one or
+    /// has a component, other than a field of a datatype, of such a type or of a type parameter that it may instantiate.
+    /// A datatype value has the type descriptors for its type arguments, so its toString() is right.
+    /// </summary>
+    private bool PrintsWithTypeDescriptor(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, type);
+      return type.IsTypeParameter ||
+             AsNativeType(type) is { LowerBound: var lowerBound } && lowerBound >= 0 ||
+             (type is CollectionType || type.AsDatatype is TupleTypeDecl) && type.TypeArgs.Any(PrintsWithTypeDescriptor);
+    }
+
+    /// <summary>
+    /// If "type" has type parameters, their type descriptors must be in scope unless "hasTypeDescriptors" is "false".
+    /// </summary>
+    private ConcreteSyntaxTree EmitToString(ConcreteSyntaxTree wr, Type type, bool hasTypeDescriptors = true) {
       Contract.Requires(!type.IsArrayType);
       ConcreteSyntaxTree argumentWriter;
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, type);
@@ -2541,9 +2562,16 @@ namespace Microsoft.Dafny.Compilers {
           argumentWriter = wr.Fork();
           wr.Write(")");
         } else if (isGeneric && !UnicodeCharEnabled) {
-          wr.Write($"((java.util.function.Function<{DafnySeqClass}<?>,String>)(_s -> (_s.elementType().defaultValue().getClass() == java.lang.Character.class ? _s.verbatimString() : String.valueOf(_s)))).apply(");
+          var valueOf = hasTypeDescriptors
+            ? $"{DafnyHelpersClass}.toString(_s, {TypeDescriptorWithoutKey(type, wr, type.Origin)})"
+            : "java.lang.String.valueOf(_s)";
+          wr.Write($"((java.util.function.Function<{DafnySeqClass}<?>,java.lang.String>)(_s -> (_s.elementType().defaultValue().getClass() == java.lang.Character.class ? _s.verbatimString() : {valueOf}))).apply(");
           argumentWriter = wr.Fork();
           wr.Write(")");
+        } else if (hasTypeDescriptors && PrintsWithTypeDescriptor(type)) {
+          wr.Write($"{DafnyHelpersClass}.toString(");
+          argumentWriter = wr.Fork();
+          wr.Write($", {TypeDescriptorWithoutKey(type, wr, type.Origin)})");
         } else {
           wr.Write("java.lang.String.valueOf(");
           argumentWriter = wr.Fork();
@@ -2856,11 +2884,12 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private string GetNativeTypeDescriptor(NativeType nt) {
+      var unsigned = nt.LowerBound >= 0 ? "UNSIGNED_" : "";
       switch (AsJavaNativeType(nt)) {
-        case JavaNativeType.Byte: return $"{DafnyTypeDescriptor}.BYTE";
-        case JavaNativeType.Short: return $"{DafnyTypeDescriptor}.SHORT";
-        case JavaNativeType.Int: return $"{DafnyTypeDescriptor}.INT";
-        case JavaNativeType.Long: return $"{DafnyTypeDescriptor}.LONG";
+        case JavaNativeType.Byte: return $"{DafnyTypeDescriptor}.{unsigned}BYTE";
+        case JavaNativeType.Short: return $"{DafnyTypeDescriptor}.{unsigned}SHORT";
+        case JavaNativeType.Int: return $"{DafnyTypeDescriptor}.{unsigned}INT";
+        case JavaNativeType.Long: return $"{DafnyTypeDescriptor}.{unsigned}LONG";
         default: Contract.Assert(false); throw new Cce.UnreachableException();
       }
     }
@@ -3331,7 +3360,9 @@ namespace Microsoft.Dafny.Compilers {
       }
       var typeParamString = TypeParameters(typeParams);
       var initializer = string.Format("Default({0})", Util.Comma(i, j => $"_td_T{j}.defaultValue()"));
-      EmitTypeDescriptorMethod(null, typeParams, $"Tuple{i}{typeParamString}", initializer, wr);
+      var tupleComponents = i == 0 ? null :
+        $", (Tuple{i}{typeParamString} t) -> new Object[]{{{Util.Comma(i, j => $"t._{j}")}}}, {Util.Comma(i, j => $"_td_T{j}")}";
+      EmitTypeDescriptorMethod(null, typeParams, $"Tuple{i}{typeParamString}", initializer, wr, tupleComponents);
 
       // public static Tuple4<T0, T1, T2, T3> Default(dafny.TypeDescriptor<T0> _td_T0, dafny.TypeDescriptor<T1> _td_T1, dafny.TypeDescriptor<T2> _td_T2, dafny.TypeDescriptor<T3> _td_T3) {
       //   return new Tuple4<>(_td_T0.defaultValue(), _td_T1.defaultValue(), _td_T2.defaultValue(), _td_T3.defaultValue());
@@ -3949,7 +3980,7 @@ namespace Microsoft.Dafny.Compilers {
       wr.WriteLine("@Override");
       var wBody = wr.NewNamedBlock("public java.lang.String toString()");
       wBody.Write("return ");
-      EmitToString(wBody, UserDefinedType.FromTopLevelDecl(nt.Origin, nt))
+      EmitToString(wBody, UserDefinedType.FromTopLevelDecl(nt.Origin, nt), nt.TypeArgs.Count == 0)
         .Write("_value");
       wBody.WriteLine(";");
     }
