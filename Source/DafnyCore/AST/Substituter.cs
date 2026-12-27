@@ -264,6 +264,13 @@ namespace Microsoft.Dafny {
         if (se != e.E || fromType != e.FromType || toType != e.ToType) {
           newExpr = new BoxingCastExpr(se, fromType, toType);
         }
+      } else if (expr is UnboxingCastExpr unboxingCast) {
+        var se = Substitute(unboxingCast.E);
+        var fromType = unboxingCast.FromType.Subst(typeMap);
+        var toType = unboxingCast.ToType.Subst(typeMap);
+        if (se != unboxingCast.E || fromType != unboxingCast.FromType || toType != unboxingCast.ToType) {
+          newExpr = new UnboxingCastExpr(se, fromType, toType);
+        }
       } else if (expr is UnaryExpr) {
         var e = (UnaryExpr)expr;
         var se = Substitute(e.E);
@@ -454,7 +461,8 @@ namespace Microsoft.Dafny {
           newArgs.Add(newArg);
         }
         if (anythingChanged) {
-          newExpr = new BoogieGenerator.BoogieFunctionCall(e.Origin, e.FunctionName, e.UsesHeap, e.UsesOldHeap, e.HeapAtLabels, newArgs, newTyArgs);
+          newExpr = new BoogieGenerator.BoogieFunctionCall(e.Origin, e.FunctionName, e.UsesHeap, e.UsesOldHeap, e.HeapAtLabels, newArgs, newTyArgs,
+            e.DeclaredArgTypes, e.DeclaredResultType);
         }
 
       } else if (expr is DecreasesToExpr decreasesToExpr) {

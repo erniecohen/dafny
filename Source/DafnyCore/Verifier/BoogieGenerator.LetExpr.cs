@@ -30,10 +30,7 @@ namespace Microsoft.Dafny {
           Dictionary<IVariable, Expression> substMap = new Dictionary<IVariable, Expression>();
           foreach (var bv in expr.BoundVars) {
             // create a call to $let$x(g)
-            var args = info.SkolemFunctionArgs(bv, BoogieGenerator, this);
-            var call = new BoogieFunctionCall(bv.Origin, info.SkolemFunctionName(bv), info.UsesHeap, info.UsesOldHeap, info.UsesHeapAt, args.Item1, args.Item2);
-            call.Type = bv.Type;
-            substMap.Add(bv, call);
+            substMap.Add(bv, info.SkolemFunctionCall(bv));
           }
           var p = Substitute(expr.Body, null, substMap);
           var bodyFacts = CanCallAssumption(p, cco);
@@ -186,7 +183,8 @@ namespace Microsoft.Dafny {
 
               ComputeFreeTypeVariables(e.RHSs[0], FTVs);
               info = new LetSuchThatExprInfo(e.Origin, BoogieGenerator.letSuchThatExprInfo.Count, FVs.ToList(), FTVs.ToList(), usesHeap,
-                usesOldHeap, FVsHeapAt, usesThis, inOld, BoogieGenerator.CurrentDeclaration);
+                usesOldHeap, FVsHeapAt, usesThis, inOld, e.BoundVars.ToDictionary(bv => bv.Name, bv => bv.Type),
+                BoogieGenerator.CurrentDeclaration);
               BoogieGenerator.letSuchThatExprInfo.Add(e, info);
             }
 
@@ -209,16 +207,7 @@ namespace Microsoft.Dafny {
 
             // now that we've declared the functions and axioms, let's prepare the let-such-that desugaring
             {
-              var etran = new ExpressionTranslator(BoogieGenerator, Predef, e.Origin, null);
-              var rhss = new List<Expression>();
-              foreach (var bv in e.BoundVars) {
-                var args = info.SkolemFunctionArgs(bv, BoogieGenerator, etran);
-                var rhs = new BoogieFunctionCall(bv.Origin, info.SkolemFunctionName(bv), info.UsesHeap, info.UsesOldHeap,
-                  info.UsesHeapAt, args.Item1, args.Item2);
-                rhs.Type = bv.Type;
-                rhss.Add(rhs);
-              }
-
+              var rhss = e.BoundVars.Select(bv => (Expression)info.SkolemFunctionCall(bv)).ToList();
               var expr = new LetExpr(e.Origin, e.LHSs, rhss, e.Body, true);
               expr.Type = e.Type; // resolve here
               e.SetTranslationDesugaring(BoogieGenerator, expr);
@@ -327,10 +316,12 @@ namespace Microsoft.Dafny {
       public readonly List<Label> UsesHeapAt;
       public readonly Type ThisType; // null if 'this' is not used
       public readonly bool InOld; // the heap is that of a previous state
+      private readonly Dictionary<string, Type> resultTypes; // the declared result types of the $let functions
 
       public LetSuchThatExprInfo(IOrigin tok, int uniqueLetId,
         List<IVariable> freeVariables, List<TypeParameter> freeTypeVars,
-        bool usesHeap, bool usesOldHeap, ISet<Label> usesHeapAt, Type thisType, bool inOld, Declaration currentDeclaration) {
+        bool usesHeap, bool usesOldHeap, ISet<Label> usesHeapAt, Type thisType, bool inOld,
+        Dictionary<string, Type> resultTypes, Declaration currentDeclaration) {
         Tok = tok;
         LetId = uniqueLetId;
         FTVs = freeTypeVars;
@@ -350,6 +341,7 @@ namespace Microsoft.Dafny {
         UsesHeapAt = [.. usesHeapAt];
         ThisType = thisType;
         InOld = inOld;
+        this.resultTypes = resultTypes;
       }
 
       public LetSuchThatExprInfo(LetSuchThatExprInfo template, BoogieGenerator boogieGenerator,
@@ -369,22 +361,29 @@ namespace Microsoft.Dafny {
         UsesHeapAt = template.UsesHeapAt;
         ThisType = template.ThisType;
         InOld = template.InOld;
+        resultTypes = template.resultTypes;
       }
 
-      public Tuple<List<Expression>, List<Type>> SkolemFunctionArgs(BoundVar bv, BoogieGenerator boogieGenerator,
-        ExpressionTranslator etran) {
+      /// <summary>
+      /// The call $let$x(g), where "x" is "bv".
+      /// </summary>
+      internal BoogieFunctionCall SkolemFunctionCall(BoundVar bv) {
         Contract.Requires(bv != null);
-        Contract.Requires(boogieGenerator != null);
-        Contract.Requires(etran != null);
         var args = new List<Expression>();
+        var declaredArgTypes = new List<Type>();
         if (ThisType != null) {
           var th = new ThisExpr(bv.Origin);
           th.Type = ThisType;
           args.Add(th);
+          declaredArgTypes.Add(ThisType);
         }
 
         args.AddRange(FV_Exprs);
-        return Tuple.Create(args, new List<Type>(FTV_Types));
+        declaredArgTypes.AddRange(FVs.Select(v => v.Type));
+        return new BoogieFunctionCall(bv.Origin, SkolemFunctionName(bv), UsesHeap, UsesOldHeap, UsesHeapAt, args, [.. FTV_Types],
+          declaredArgTypes, resultTypes[bv.Name]) {
+          Type = bv.Type
+        };
       }
 
       public string SkolemFunctionName(BoundVar bv) {
@@ -417,8 +416,9 @@ namespace Microsoft.Dafny {
           gExprs.Add(th);
         }
 
-        foreach (var v in FV_Exprs) {
-          gExprs.Add(etran.TrExpr(v));
+        for (var i = 0; i < FVs.Count; i++) {
+          var argument = FV_Exprs[i];
+          gExprs.Add(boogieGenerator.ConvertRepresentation(Tok, etran.TrExpr(argument), argument.Type, FVs[i].Type));
         }
 
         return FunctionCall(Tok, CanCallFunctionName(), Bpl.Type.Bool, gExprs);

@@ -498,6 +498,10 @@ namespace Microsoft.Dafny {
             return TranslateIfThenElseExpr(iteExpr);
           case MatchExpr matchExpr:
             return TrExpr(DesugarMatchExpr(matchExpr));
+          case DefaultValueExpression defaultValue:
+            // The type of the wrapper is that of the formal parameter
+            return BoogieGenerator.ConvertRepresentation(GetToken(defaultValue), TrExpr(defaultValue.ResolvedExpression),
+              defaultValue.ResolvedExpression.Type, defaultValue.Type);
           case ConcreteSyntaxExpression expression:
             return TrExpr(expression.ResolvedExpression);
           case NestedMatchExpr nestedMatchExpr:
@@ -1344,10 +1348,13 @@ namespace Microsoft.Dafny {
         Boogie.Expr e0 = e.E0 == null ? null : TrExpr(e.E0);
         // Sequence and array positions are integers; map keys and multiset elements retain
         // their declared type, as in updates, displays and membership.
+        var e0Type = domainType;
         if (e0 != null && (seqType is MapType or MultiSetType
               ? e.E0.Type.IsBitVectorType && !options.Get(CommonOptionBag.BitvectorMapKeys)
               : BoogieGenerator.CachedAncestorType(e.E0.Type).IsBitVectorType)) {
           e0 = BoogieGenerator.ConvertExpression(GetToken(e.E0), e0, e.E0.Type, Type.Int);
+        } else if (e0 != null && seqType is (MapType or MultiSetType)) {
+          e0Type = e.E0.Type;
         }
         Boogie.Expr e1 = e.E1 == null ? null : TrExpr(e.E1);
         if (e1 != null && BoogieGenerator.CachedAncestorType(e.E1.Type).IsBitVectorType) {
@@ -1365,9 +1372,9 @@ namespace Microsoft.Dafny {
             bool finite = ((MapType)seqType).Finite;
             var f = finite ? BuiltinFunction.MapElements : BuiltinFunction.IMapElements;
             x = BoogieGenerator.FunctionCall(GetToken(selectExpr), f, finite ? Predef.MapType : Predef.IMapType, seq);
-            x = Boogie.Expr.Select(x, BoxIfNecessary(GetToken(e), e0, domainType));
+            x = Boogie.Expr.Select(x, BoxIfNecessary(GetToken(e), e0, e0Type));
           } else if (seqType is MultiSetType) {
-            x = BoogieGenerator.MultisetMultiplicity(GetToken(selectExpr), TrExpr(e.Seq), BoxIfNecessary(GetToken(selectExpr), e0, domainType));
+            x = BoogieGenerator.MultisetMultiplicity(GetToken(selectExpr), TrExpr(e.Seq), BoxIfNecessary(GetToken(selectExpr), e0, e0Type));
           } else { Contract.Assert(false); x = null; }
           if (!ModeledAsBoxType(elmtType) && !(seqType is MultiSetType)) {
             x = BoogieGenerator.UnboxValue(GetToken(selectExpr), x, elmtType);
@@ -1407,12 +1414,11 @@ namespace Microsoft.Dafny {
         } else if (seqType is MapType) {
           MapType mt = (MapType)seqType;
           Boogie.Type maptype = mt.Finite ? Predef.MapType : Predef.IMapType;
-          Boogie.Expr index = BoxIfNecessary(GetToken(updateExpr), TrExpr(e.Index), mt.Domain);
-          Boogie.Expr val = BoxIfNecessary(GetToken(updateExpr), TrExpr(e.Value), mt.Range);
+          Boogie.Expr index = BoxIfNecessary(GetToken(updateExpr), TrExpr(e.Index), e.Index.Type);
+          Boogie.Expr val = BoxIfNecessary(GetToken(updateExpr), TrExpr(e.Value), e.Value.Type);
           return FunctionCall(GetToken(updateExpr), mt.Finite ? "Map#Build" : "IMap#Build", maptype, seq, index, val);
         } else if (seqType is MultiSetType) {
-          Type elmtType = Cce.NonNull((MultiSetType)seqType).Arg;
-          Boogie.Expr index = BoxIfNecessary(GetToken(updateExpr), TrExpr(e.Index), elmtType);
+          Boogie.Expr index = BoxIfNecessary(GetToken(updateExpr), TrExpr(e.Index), e.Index.Type);
           Boogie.Expr val = TrExpr(e.Value);
           return BoogieGenerator.UpdateMultisetMultiplicity(GetToken(updateExpr), seq, index, val);
         } else {
@@ -1546,7 +1552,7 @@ namespace Microsoft.Dafny {
       }
 
       private Expr TranslateBoogieFunctionCall(BoogieFunctionCall call) {
-        var id = new Boogie.IdentifierExpr(GetToken(call), call.FunctionName, BoogieGenerator.TrType(call.Type));
+        var id = new Boogie.IdentifierExpr(GetToken(call), call.FunctionName, BoogieGenerator.TrType(call.DeclaredResultType));
         var args = new List<Boogie.Expr>();
         foreach (var arg in call.TyArgs) {
           args.Add(BoogieGenerator.TypeToTy(arg));
@@ -1561,10 +1567,12 @@ namespace Microsoft.Dafny {
           var bv = BplBoundVar("$Heap_at_" + heapAtLabel.AssignUniqueId(BoogieGenerator.CurrentIdGenerator), BoogieGenerator.Predef.HeapType, out var ve);
           args.Add(ve);
         }
-        foreach (var arg in call.Args) {
-          args.Add(TrExpr(arg));
+        for (var i = 0; i < call.Args.Count; i++) {
+          var arg = call.Args[i];
+          args.Add(BoogieGenerator.ConvertRepresentation(GetToken(arg), TrExpr(arg), arg.Type, call.DeclaredArgTypes[i]));
         }
-        return new Boogie.NAryExpr(GetToken(call), new Boogie.FunctionCall(id), args);
+        var result = new Boogie.NAryExpr(GetToken(call), new Boogie.FunctionCall(id), args);
+        return BoogieGenerator.ConvertRepresentation(GetToken(call), result, call.DeclaredResultType, call.Type);
       }
 
       private Expr TranslateSetDisplayExpr(SetDisplayExpr displayExpr) {
