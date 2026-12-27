@@ -1,0 +1,1 @@
+The verifier now infers a `decreases` clause for a `while` loop without one in a proof in the body of a function, the value of a constant, a specification, or any other expression outside of the body of a method or an iterator, as it already did in those bodies (https://github.com/erniecohen/dafny/issues/897).

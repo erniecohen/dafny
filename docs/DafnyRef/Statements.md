@@ -2089,6 +2089,11 @@ At the point of the `reveal` statement, the labeled assertion is made visible an
 In this example there is no point to labeling an assertion and then immediately revealing it. More useful are the cases where
 the reveal is in an assert-by block or much later in the method body.
 
+A label can be revealed only where its assertion [dominates](#sec-labeled-statement) the `reveal` statement, that is, where the assertion
+has been encountered on every path to it. So the label is not in scope in the assertion itself or in its `by` block. A label declared in the body
+of a `forall` statement, in a `by` block or in an expression is not in scope after that body, block or expression,
+and a label that a `break` skips is not in scope after the statement that the `break` leaves.
+
 ### 8.20.2. Revealing preconditions
 
 In the same way as assertions, preconditions can be labeled.
@@ -2499,4 +2504,4 @@ method OpaqueBlockUser() returns (x: int)
 }
 ```
 
-By default, the modifies clause of an opaque block is the same as that of the enclosing context. Opaque blocks may be nested.
+By default, the modifies clause of an opaque block is the same as that of the enclosing context. Opaque blocks may be nested. An opaque block outside of a method, for example in the proof of an assertion in a function, cannot have a modifies clause, since a proof there cannot change the heap.

@@ -1,0 +1,5 @@
+
+Dafny program verifier finished with 3 verified, 0 errors
+github-issue-888-such-that.dfy(11,7): Error: this let-such-that expression is too advanced for the current compiler; Dafny's heuristics cannot find any bound for variable 's'
+github-issue-888-such-that.dfy(17,21): Error: this assign-such-that statement is too advanced for the current compiler; Dafny's heuristics cannot find any bound for variable 's'
+Translation was aborted because errors were found

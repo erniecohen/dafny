@@ -1,0 +1,1 @@
+The index `e` of a multiset selection `m[e]` is now checked for well-formedness, including termination, preconditions and division by zero (https://github.com/erniecohen/dafny/issues/895). Before, `false` was provable. The hidden option `--legacy-unchecked-multiset-index` restores the old, unsound rule.

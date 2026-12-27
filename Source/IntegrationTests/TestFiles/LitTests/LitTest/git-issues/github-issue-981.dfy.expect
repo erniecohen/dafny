@@ -1,0 +1,11 @@
+github-issue-981.dfy(12,30): Error: 'W' is used by the witness of 'D' and refers to the set of values of 'D'
+github-issue-981.dfy(19,18): Error: the witness of 'D' uses the constant 'c', which has no initializer, so its value is chosen from the set of values of 'D'
+github-issue-981.dfy(30,39): Error: 'Any' is used by the witness of 'D' and refers to the set of values of 'X', which depends on 'D'
+github-issue-981.dfy(39,32): Error: 'L' is used by the witness of 'D' and declares a variable of type 'D' without a value, so its value is chosen from the set of values of 'D'
+github-issue-981.dfy(46,33): Error: the witness of 'D' refers to the set of values of 'D'
+github-issue-981.dfy(54,23): Error: the witness of 'D' refers to the set of values of 'O<D>', which depends on 'D'
+github-issue-981.dfy(72,33): Error: 'LD' is used by the witness of 'D' and refers to the set of values of 'D'
+github-issue-981.dfy(66,33): Error: 'LE' is used by the witness of 'E' and refers to the set of values of 'E'
+github-issue-981.dfy(81,30): Error: 'W' is used by the witness of 'N' and refers to the set of values of 'N'
+github-issue-981.dfy(91,20): Error: 'W' is used by the witness of 'D' and uses the constant 'c', which has no initializer, so its value is chosen from the set of values of 'D'
+10 resolution/type errors detected in github-issue-981.dfy

@@ -87,7 +87,7 @@ public class DafnyMultiset<T> {
         return sum;
     }
 
-    // cardinalityInt should be called only if the cardinality is known to fit in an "int"
+    // cardinalityInt should be called only if the cardinality is known to fit in an "int". Otherwise, the result is truncated
     public int cardinalityInt() {
         int sum = 0;
         for (BigInteger m : innerMap.values()) {

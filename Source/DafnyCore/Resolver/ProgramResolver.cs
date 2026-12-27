@@ -163,6 +163,7 @@ public class ProgramResolver {
     if (!Options.Get(CommonOptionBag.LegacyReplacementCycles)) {
       ReplacementDependencyChecker.Check(Program, Reporter);
     }
+    ReplacementContractChecker.Check(Program, Reporter);
     CheckDuplicateModuleNames(Program);
     profile?.FrontEnd("resolve.global.replaceable", profileStart!.Value);
 

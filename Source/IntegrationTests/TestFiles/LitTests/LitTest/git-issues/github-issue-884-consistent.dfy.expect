@@ -1,0 +1,4 @@
+github-issue-884-consistent.dfy(7,9): Error: this is the postcondition that could not be proved
+github-issue-884-consistent.dfy(11,19): Related location
+
+Dafny program verifier finished with 6 verified, 1 error

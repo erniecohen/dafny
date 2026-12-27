@@ -190,7 +190,8 @@ namespace Microsoft.Dafny {
       // parameters of the procedure
       List<Variable> inParams = MkTyParamFormals(GetTypeParams(decl.EnclosingClass), true);
       if (!decl.IsStatic) {
-        var receiverType = ModuleResolver.GetThisType(decl.Origin, (TopLevelDeclWithMembers)decl.EnclosingClass);
+        // A constant that is a raw member is read from raw receivers, so its initializer is checked for them (issue 982)
+        var receiverType = ModuleResolver.GetReceiverType(decl.Origin, decl);
         Contract.Assert(VisibleInScope(receiverType));
 
         var th = new Bpl.IdentifierExpr(decl.Origin, "this", TrReceiverType(decl));
