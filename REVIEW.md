@@ -2618,4 +2618,5 @@ those types.
 `{:selective_checking}` assumes every assertion that no `{:start_checking_here}`
 reaches, so a lemma with it can prove `false`. `dafny audit` did not list it, and a
 library that contains it could get a modular-termination record. Both now treat it like
-`{:verify false}`. `dafny verify` still gives no warning for either attribute.
+`{:verify false}`. `dafny verify` still gives no warning for `{:selective_checking}`, nor for
+`{:verify false}` on a constant, a type or an iterator.
