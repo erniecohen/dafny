@@ -449,6 +449,9 @@ namespace Microsoft.Dafny.Compilers {
                 var bounds = su.SubstituteBoundedPoolList(e.Constraint_Bounds);
                 var body = su.Substitute(e.Body);
 
+                if (BoxesResultOfAppliedLambda(e.Body.Type)) {
+                  wr = EmitCoercionIfNecessary(TypeForCoercion(e.Body.Type), e.Body.Type, e.Origin, wr);
+                }
                 var w = CreateIIFE1(0, e.Body.Type, e.Body.Origin, "_let_dummy_" + GetUniqueAstNumber(e), wr, wStmts);
                 var variables = e.BoundVars.ToList<IVariable>();
                 var assignedVariables = variables.ConvertAll<IVariable>(bv =>
@@ -475,7 +478,7 @@ namespace Microsoft.Dafny.Compilers {
                 if (copyVariables) {
                   copyInstrWriters.Push(w.Fork());
                 }
-                EmitReturnExpr(body, e.Body.Type, !copyVariables, w);
+                EmitReturnExprOfAppliedLambda(body, e.Body.Type, !copyVariables, w);
                 if (copyVariables) {
                   copyInstrWriters.Pop();
                 }
@@ -1177,6 +1180,9 @@ namespace Microsoft.Dafny.Compilers {
       //   }
       // }))(src)
 
+      if (BoxesResultOfAppliedLambda(e.Type)) {
+        wr = EmitCoercionIfNecessary(TypeForCoercion(e.Type), e.Type, e.Origin, wr);
+      }
       EmitLambdaApply(wr, out var wLambda, out var wArg);
 
       string source = ProtectedFreshId("_source");
@@ -1192,7 +1198,7 @@ namespace Microsoft.Dafny.Compilers {
         var sourceType = (UserDefinedType)e.Source.Type.NormalizeExpand();
         foreach (MatchCaseExpr mc in e.Cases) {
           var wCase = MatchCasePrelude(source, sourceType, mc.Ctor, mc.Arguments, i, e.Cases.Count, w);
-          var continuation = new OptimizedExpressionContinuation(EmitReturnExpr, false);
+          var continuation = new OptimizedExpressionContinuation(EmitReturnExprOfAppliedLambda, false);
           TrExprOpt(mc.Body, CaseResultType(mc.Body, e.Type), wCase, wStmts, inLetExprBody: true, accumulatorVar: null, continuation);
           i++;
         }
@@ -1200,6 +1206,22 @@ namespace Microsoft.Dafny.Compilers {
 
       // We end with applying the source expression to the delegate we just built
       EmitExpr(e.Source, inLetExprBody, wArg, wStmts);
+    }
+
+    /// <summary>
+    /// Says whether a lambda expression that the compiler generates and applies at once returns a value of type "resultType" in
+    /// another representation, so that the call needs a coercion back to "resultType".
+    /// </summary>
+    protected virtual bool BoxesResultOfAppliedLambda(Type resultType) => false;
+
+    private void EmitReturnExprOfAppliedLambda(Expression expr, Type resultType, bool inLetExprBody, ConcreteSyntaxTree wr) {
+      if (BoxesResultOfAppliedLambda(resultType)) {
+        var wStmts = wr.Fork();
+        wr = EmitCoercionIfNecessary(resultType, TypeForCoercion(resultType), expr.Origin, EmitReturnExpr(wr));
+        EmitExpr(expr, inLetExprBody, wr, wStmts);
+      } else {
+        EmitReturnExpr(expr, resultType, inLetExprBody, wr);
+      }
     }
 
     protected virtual void EmitNestedMatchExpr(NestedMatchExpr match, bool inLetExprBody, ConcreteSyntaxTree output, ConcreteSyntaxTree wStmts) {

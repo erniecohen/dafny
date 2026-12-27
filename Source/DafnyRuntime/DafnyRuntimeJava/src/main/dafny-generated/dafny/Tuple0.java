@@ -1,6 +1,6 @@
 package dafny;
 
-@SuppressWarnings({"unchecked", "deprecation"})
+@java.lang.SuppressWarnings({"unchecked", "deprecation"})
 public class Tuple0 {
 
   public Tuple0() {

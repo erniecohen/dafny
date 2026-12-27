@@ -2431,8 +2431,29 @@ namespace Microsoft.Dafny.Compilers {
     /// Returns the type that the callee of the call in an instance forwarder has for a formal.
     /// </summary>
     private Type FormalTypeInCall(MemberDecl callee, Type declaredType, Type originalType) {
+      return CalleeHasOriginalSignature(callee) ? originalType : declaredType;
+    }
+
+    /// <summary>
+    /// Says whether "callee", which is called to implement the member being compiled, has the types of the member that it overrides.
+    /// </summary>
+    protected virtual bool CalleeHasOriginalSignature(MemberDecl callee) {
       // the body of a function by method is compiled as a method of its own, which overrides nothing
-      return OverridesHaveOriginalSignature && compilingInstanceForwarder && callee is not Function { ByMethodDecl: not null } ? originalType : declaredType;
+      return OverridesHaveOriginalSignature && compilingInstanceForwarder && callee is not Function { ByMethodDecl: not null };
+    }
+
+    /// <summary>
+    /// Returns the type that an in-parameter has in the member that "member" overrides, or just its type if there is no such member.
+    /// </summary>
+    protected virtual Type OriginalInType(MemberDecl member, int index) {
+      return member is Function function ? function.Original.Ins[index].Type : ((MethodOrConstructor)member).Original.Ins[index].Type;
+    }
+
+    /// <summary>
+    /// Does for an out-parameter of a method, or for the result of a function, what "OriginalInType" does for an in-parameter.
+    /// </summary>
+    protected virtual Type OriginalOutType(MemberDecl member, int index) {
+      return member is Function function ? function.Original.ResultType : ((MethodOrConstructor)member).Original.Outs[index].Type;
     }
 
     /// <summary>
@@ -2894,7 +2915,7 @@ namespace Microsoft.Dafny.Compilers {
 
       // In a target language that requires type coercions, the function declared in "thisContext" has
       // the same signature as in "f.Original.EnclosingClass".
-      wr = EmitCoercionIfNecessary(FormalTypeInCall(f, f.ResultType, f.Original.ResultType), f.Original.ResultType, f.Origin, wr);
+      wr = EmitCoercionIfNecessary(FormalTypeInCall(f, f.ResultType, OriginalOutType(f, 0)), OriginalOutType(f, 0), f.Origin, wr);
 
       wr = StartCall(f, wr);
 
@@ -2922,7 +2943,7 @@ namespace Microsoft.Dafny.Compilers {
         var p = f.Ins[j];
         if (!p.IsGhost) {
           wr.Write(sep);
-          w = EmitCoercionIfNecessary(f.Original.Ins[j].Type, FormalTypeInCall(f, f.Ins[j].Type, f.Original.Ins[j].Type), f.Origin, wr);
+          w = EmitCoercionIfNecessary(OriginalInType(f, j), FormalTypeInCall(f, f.Ins[j].Type, OriginalInType(f, j)), f.Origin, wr);
           EmitIdentifier(IdName(p), w);
           sep = ", ";
           l++;
@@ -2977,7 +2998,7 @@ namespace Microsoft.Dafny.Compilers {
         if (!p.IsGhost) {
           var target = returnStyleOutCollector != null ? IdName(p) : ProtectedFreshId("_out");
           outTmps.Add(target);
-          var outType = FormalTypeInCall(method, p.Type, method.Original.Outs[i].Type);
+          var outType = FormalTypeInCall(method, p.Type, OriginalOutType(method, i));
           outTypes.Add(outType);
           DeclareLocalVar(target, outType, p.Origin, false, null, wStmts);
         }
@@ -3015,7 +3036,7 @@ namespace Microsoft.Dafny.Compilers {
         var p = method.Ins[j];
         if (!p.IsGhost) {
           wr.Write(sep);
-          w = EmitCoercionIfNecessary(method.Original.Ins[j].Type, FormalTypeInCall(method, method.Ins[j].Type, method.Original.Ins[j].Type), method.Origin, wr);
+          w = EmitCoercionIfNecessary(OriginalInType(method, j), FormalTypeInCall(method, method.Ins[j].Type, OriginalInType(method, j)), method.Origin, wr);
           EmitIdentifier(IdName(p), w);
           sep = ", ";
           l++;
@@ -3044,7 +3065,7 @@ namespace Microsoft.Dafny.Compilers {
           }
         }
       } else {
-        EmitMultiReturnTuple(OverridesHaveOriginalSignature && compilingInstanceForwarder ? method.Original.Outs : method.Outs, outTypes, outTmps, method.Origin, wStmtsAfterCall);
+        EmitMultiReturnTuple(CalleeHasOriginalSignature(method) ? method.Original.Outs : method.Outs, outTypes, outTmps, method.Origin, wStmtsAfterCall);
       }
     }
 
@@ -4439,7 +4460,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       public ConcreteSyntaxTree EmitWrite(ConcreteSyntaxTree wr) {
-        return lvalue.EmitWrite(wr);
+        return codeGenerator.EmitCoercionIfNecessary(to, from, Token.NoToken, lvalue.EmitWrite(wr));
       }
     }
 

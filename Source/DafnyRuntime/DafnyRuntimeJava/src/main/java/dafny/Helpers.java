@@ -248,6 +248,14 @@ public class Helpers {
         }
     }
 
+    /**
+     * The text that "print" writes for a value of the type that "type" describes. It differs from the result of
+     * toString() if the type has a component of an unsigned native type, which Java represents by a signed one.
+     */
+    public static String toString(Object x, TypeDescriptor<?> type) {
+        return x == null || type == null || !type.hasPrinter() ? toString(x) : type.print(x);
+    }
+
     public static int toInt(BigInteger i) {
         return i.intValue();
     }

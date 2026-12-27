@@ -112,12 +112,12 @@ public class Function : MethodOrFunction, TypeParameter.ParentType, ICallable, I
       return ResultType;
     }
 
-    Contract.Assert(TypeArgs.Count == OverriddenFunction.TypeArgs.Count);
+    Contract.Assert(TypeArgs.Count == Original.TypeArgs.Count);
     var renamings = new Dictionary<TypeParameter, Type>();
     for (var i = 0; i < TypeArgs.Count; i++) {
-      renamings.Add(OverriddenFunction.TypeArgs[i], new UserDefinedType(Origin, TypeArgs[i]));
+      renamings.Add(Original.TypeArgs[i], new UserDefinedType(Origin, TypeArgs[i]));
     }
-    return OverriddenFunction.ResultType.Subst(renamings);
+    return Original.ResultType.Subst(renamings);
 
   }
   public Expression? Body; // an extended expression; Body is after construction, except for any kind of rewrite that may take place around the time of resolution

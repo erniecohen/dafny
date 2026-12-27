@@ -1721,9 +1721,12 @@ git-issues/github-issue-941.dfy	0	4 verified, 0 errors
 git-issues/github-issue-942.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-943.dfy	0	9 verified, 0 errors	
 git-issues/github-issue-945-arrows.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-945-boxes.dfy	0	9 verified, 0 errors	
 git-issues/github-issue-945-multisets.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-945-options.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-945-shifts.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-945-unsigned-utf16.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-945-unsigned.dfy	0	15 verified, 0 errors	
 git-issues/github-issue-945-utf16.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-945.dfy	0	8 verified, 0 errors	
 git-issues/github-issue-946-arrays.dfy	0	1 verified, 0 errors	
@@ -1758,6 +1761,7 @@ git-issues/github-issue-983-rejected.dfy	2		10,17,22,30,53
 git-issues/github-issue-983-tail.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-983.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-985.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-984.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-986-rust-datatypes.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-986-rust-null.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-986-rust.dfy	0	21 verified, 0 errors	
@@ -1770,6 +1774,8 @@ git-issues/github-issue-995-newtypes.dfy	4	10 verified, 11 errors	24,27,37,40,53
 git-issues/github-issue-995.dfy	4	30 verified, 25 errors	50,53,57,76,79,83,93,112,115,124,137,141,156,160,167,185,189,214,218,223,238,241,244,265,266
 git-issues/github-issue-991.dfy	4	49 verified, 14 errors	31,47,57,68,79,89,99,111,113,126,138,148,156,177
 git-issues/github-issue-1013.dfy	4	30 verified, 19 errors	28,43,44,56,57,58,70,71,82,95,96,110,121,122,137,138,139,151,152
+git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
+git-issues/github-issue-992.dfy	0	176 verified, 0 errors	
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-962-forall.dfy	0	14 verified, 0 errors	
 git-issues/github-issue-962-wrappers.dfy	0	21 verified, 0 errors	

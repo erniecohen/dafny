@@ -269,9 +269,9 @@ namespace Microsoft.Dafny.Compilers {
         // LHS type via Object, which is redundant 99% of the time but not
         // harmful.
         if (lhsTypes[i] == null) {
-          wr.Write($"(Object) ");
+          wr.Write($"(java.lang.Object) ");
         } else {
-          wr.Write($"({TypeName(lhsTypes[i], wr, Token.NoToken)}) (Object) ");
+          wr.Write($"({TypeName(lhsTypes[i], wr, Token.NoToken)}) (java.lang.Object) ");
         }
 
         if (lhsNames.Count == 1) {
@@ -427,7 +427,7 @@ namespace Microsoft.Dafny.Compilers {
       wr = wr.NewBlock($"public class {className}");
 
       var companion = TypeName_Companion(UserDefinedType.FromTopLevelDeclWithAllBooleanTypeParameters(mainMethod.EnclosingClass), wr, mainMethod.Origin, mainMethod);
-      var wBody = wr.NewNamedBlock("public static void main(String[] args)");
+      var wBody = wr.NewNamedBlock("public static void main(java.lang.String[] args)");
       var modName = mainMethod.EnclosingClass.EnclosingModuleDefinition.GetCompileName(Options) == "_module" ? "_System." : "";
       companion = modName + companion;
       Coverage.EmitSetup(wBody);
@@ -437,7 +437,8 @@ namespace Microsoft.Dafny.Compilers {
 
 
     string IdProtectModule(string moduleName) {
-      return string.Join(".", moduleName.Split(".").Select(IdProtect));
+      // A package named "java" hides nothing, and an extern module can be one like "java.util"
+      return string.Join(".", moduleName.Split(".").Select(name => name == "java" ? name : IdProtect(name)));
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
@@ -595,8 +596,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (nonGhostOuts == 1) {
         // If a primitive type is used for a type parameter, it has to be boxed
-        var boxed = OutFormalOverridesTypeParameter(m, nonGhostIndex);
-        targetReturnTypeReplacement = TypeName(m.Outs[nonGhostIndex].Type, wr, m.Outs[nonGhostIndex].Origin, boxed);
+        targetReturnTypeReplacement = TypeName(OriginalOutType(m, nonGhostIndex), wr, m.Outs[nonGhostIndex].Origin, m.Outs[nonGhostIndex].Type.IsTypeParameter);
       } else if (nonGhostOuts > 1) {
         targetReturnTypeReplacement = DafnyTupleClass(nonGhostOuts);
       }
@@ -616,24 +616,82 @@ namespace Microsoft.Dafny.Compilers {
         DeclareFormal(sep, "_this", receiverType, m.Origin, true, wr);
         sep = ", ";
       }
-      WriteFormals(sep, m.Ins, wr);
+      WriteFormalsOfMember(sep, m, m.Ins, createBody && !forBodyInheritance, wr, out var wUnboxed);
       if (!createBody) {
         wr.WriteLine(");");
         return null; // We do not want to write a function body, so instead of returning a BTW, we return null.
       } else {
-        return wr.NewBlock(")", null, BlockStyle.NewlineBrace, BlockStyle.NewlineBrace);
+        var w = wr.NewBlock(")", null, BlockStyle.NewlineBrace, BlockStyle.NewlineBrace);
+        w.Append(wUnboxed);
+        return w;
       }
     }
 
-    private bool OutFormalOverridesTypeParameter(MethodOrConstructor m, int outIndex) {
-      if (m.Outs[outIndex].Type.IsTypeParameter) {
-        return true;
-      }
-      if (m.OverriddenMethod == null) {
-        return false;
-      }
+    // In Java, a member that overrides a member of a trait must have the signature that the trait prescribes, where each type
+    // parameter of the trait is replaced by a reference type. For example, if a trait G<X> declares "function F(x: X): X", then
+    // the override "function F(x: bv8): bv8" in a class that extends G<bv8> is "Byte F(Byte x)", not "byte F(byte x)". The types
+    // of the original declaration give that signature, since "TypeName" instantiates the type parameters of the ancestors of
+    // "thisContext".
 
-      return OutFormalOverridesTypeParameter(m.OverriddenMethod, outIndex);
+    protected override bool CalleeHasOriginalSignature(MemberDecl callee) => true;
+
+    protected override Type OriginalInType(MemberDecl member, int index) {
+      var originalType = OverridingFunction(member) is { } function
+        ? function.Original.Ins[index].Type
+        : ((MethodOrConstructor)member).Original.Ins[index].Type;
+      return RenameToTypeParametersOf(member, originalType);
+    }
+
+    protected override Type OriginalOutType(MemberDecl member, int index) {
+      var originalType = OverridingFunction(member) is { } function
+        ? function.Original.ResultType
+        : ((MethodOrConstructor)member).Original.Outs[index].Type;
+      return RenameToTypeParametersOf(member, originalType);
+    }
+
+    private static Function/*?*/ OverridingFunction(MemberDecl member) {
+      return member as Function ?? (member as Method)?.FunctionFromWhichThisIsByMethodDecl;
+    }
+
+    private static Type RenameToTypeParametersOf(MemberDecl member, Type type) {
+      var typeParameters = ((ICallable)member).TypeArgs;
+      var originalTypeParameters = OverridingFunction(member)?.Original.TypeArgs ?? ((MethodOrConstructor)member).Original.TypeArgs;
+      if (typeParameters.Count == 0 || typeParameters == originalTypeParameters) {
+        return type;
+      }
+      var renamings = new Dictionary<TypeParameter, Type>();
+      for (var i = 0; i < typeParameters.Count; i++) {
+        renamings[originalTypeParameters[i]] = new UserDefinedType(typeParameters[i]);
+      }
+      return type.Subst(renamings);
+    }
+
+    /// <summary>
+    /// Writes the in-parameters of a function or method. If "unbox", then a parameter whose type in the signature differs from
+    /// the type that the body uses gets another name, and "wUnboxed" declares a local variable for it.
+    /// </summary>
+    private int WriteFormalsOfMember(string sep, MemberDecl member, List<Formal> formals, bool unbox, ConcreteSyntaxTree wr, out ConcreteSyntaxTree wUnboxed) {
+      wUnboxed = new ConcreteSyntaxTree();
+      var count = 0;
+      for (var i = 0; i < formals.Count; i++) {
+        var formal = formals[i];
+        if (formal.IsGhost) {
+          continue;
+        }
+        var name = FormalName(formal, count);
+        var signatureType = OriginalInType(member, i);
+        if (unbox && TypeName(signatureType, wr, formal.Origin) != TypeName(formal.Type, wr, formal.Origin)) {
+          var boxedName = ProtectedFreshId("_boxed");
+          DeclareFormal(sep, boxedName, signatureType, formal.Origin, true, wr);
+          var wRhs = DeclareLocalVar(name, formal.Type, formal.Origin, wUnboxed);
+          EmitCoercionIfNecessary(signatureType, formal.Type, formal.Origin, wRhs).Write(boxedName);
+        } else {
+          DeclareFormal(sep, name, signatureType, formal.Origin, true, wr);
+        }
+        sep = ", ";
+        count++;
+      }
+      return count;
     }
 
     protected override ConcreteSyntaxTree EmitMethodReturns(MethodOrConstructor m, ConcreteSyntaxTree wr) {
@@ -648,7 +706,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (!m.Body.Body.OfType<ReturnStmt>().Any() && (nonGhostOuts > 0 || m.IsTailRecursive)) { // If method has out parameters or is tail-recursive but no explicit return statement in Dafny
         var beforeReturn = wr.NewBlock("if(true)"); // Ensure no unreachable error is thrown for the return statement
-        EmitReturn(m.Outs, wr);
+        EmitReturn(m, m.Outs, wr);
         return beforeReturn;
       }
       return wr;
@@ -665,7 +723,7 @@ namespace Microsoft.Dafny.Compilers {
       var receiverType = UserDefinedType.FromTopLevelDecl(member.Origin, member.EnclosingClass);
       wr.Write("public {0}{1}", !createBody && !(member.EnclosingClass is TraitDecl) ? "abstract " : "", isStatic || customReceiver ? "static " : "");
       wr.Write(TypeParameters(TypeArgumentInstantiation.ToFormals(ForTypeParameters(typeArgs, member, lookasideBody)), " "));
-      wr.Write($"{TypeName(resultType, wr, tok)} {name}(");
+      wr.Write($"{TypeName(member is Function ? OriginalOutType(member, 0) : resultType, wr, tok)} {name}(");
       var sep = "";
       var argCount = WriteRuntimeTypeDescriptorsFormals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, lookasideBody), wr, ref sep, TypeDescriptorVariableDeclaration);
       if (customReceiver) {
@@ -673,7 +731,7 @@ namespace Microsoft.Dafny.Compilers {
         sep = ", ";
         argCount++;
       }
-      argCount += WriteFormals(sep, formals, wr);
+      argCount += WriteFormalsOfMember(sep, member, formals, createBody && !forBodyInheritance, wr, out var wUnboxed);
       if (!createBody) {
         wr.WriteLine(");");
         return null; // We do not want to write a function body, so instead of returning a BTW, we return null.
@@ -684,6 +742,7 @@ namespace Microsoft.Dafny.Compilers {
         } else {
           w = wr.NewBlock(")");
         }
+        w.Append(wUnboxed);
         return w;
       }
     }
@@ -706,7 +765,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void EmitSuppression(ConcreteSyntaxTree wr) {
-      wr.WriteLine("@SuppressWarnings({\"unchecked\", \"deprecation\"})");
+      wr.WriteLine("@java.lang.SuppressWarnings({\"unchecked\", \"deprecation\"})");
     }
 
     string TypeParameters(List<TypeParameter>/*?*/ targs, string suffix = "") {
@@ -758,7 +817,7 @@ namespace Microsoft.Dafny.Compilers {
       if (UnicodeCharEnabled) {
         return boxed ? "dafny.CodePoint" : "int";
       } else {
-        return boxed ? "Character" : "char";
+        return boxed ? "java.lang.Character" : "char";
       }
     }
 
@@ -768,7 +827,7 @@ namespace Microsoft.Dafny.Compilers {
 
       var xType = DatatypeWrapperEraser.SimplifyType(Options, type);
       if (xType is BoolType) {
-        return boxed ? "Boolean" : "boolean";
+        return boxed ? "java.lang.Boolean" : "boolean";
       } else if (xType is CharType) {
         return CharTypeName(boxed);
       } else if (xType is IntType or BigOrdinalType) {
@@ -785,7 +844,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         return TypeName(newtypeDecl.ConcreteBaseType(xType.TypeArgs), wr, tok, boxed, erased);
       } else if (xType.IsObjectQ) {
-        return "Object";
+        return "java.lang.Object";
       } else if (xType.IsArrayType) {
         ArrayClassDecl at = xType.AsArrayType;
         Contract.Assert(at != null);  // follows from type.IsArrayType
@@ -799,7 +858,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         var s = FullTypeName(udt, member);
         if (s.Equals("string")) {
-          return "String";
+          return "java.lang.String";
         }
         var cl = udt.ResolvedClass;
         if (cl is TupleTypeDecl tupleDecl) {
@@ -1071,7 +1130,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void EmitToString(string fullPrintName, ConcreteSyntaxTree wr) {
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       wr.NewBlock("public java.lang.String toString()")
         .WriteLine($"return \"{fullPrintName}\";");
     }
@@ -1083,14 +1142,15 @@ namespace Microsoft.Dafny.Compilers {
     /// If "enclosingType" is non-null, then "targetTypeName" is expected to be null.
     /// </summary>
     private void EmitTypeDescriptorMethod([CanBeNull] TopLevelDecl enclosingTypeDecl, List<TypeParameter> typeParams, string targetTypeName,
-      [CanBeNull] string initializer, ConcreteSyntaxTree wr) {
+      [CanBeNull] string initializer, ConcreteSyntaxTree wr, [CanBeNull] string tupleComponents = null) {
       Contract.Requires((enclosingTypeDecl != null) != (targetTypeName != null));
 
       string typeDescriptorExpr;
       if (enclosingTypeDecl == null) {
         Contract.Assert(targetTypeName != null);
         // use reference type
-        typeDescriptorExpr = $"{DafnyTypeDescriptor}.referenceWithInitializer({StripTypeParameters(targetTypeName)}.class, () -> {initializer ?? "null"})";
+        var method = tupleComponents == null ? "referenceWithInitializer" : "tuple";
+        typeDescriptorExpr = $"{DafnyTypeDescriptor}.{method}({StripTypeParameters(targetTypeName)}.class, () -> {initializer ?? "null"}{tupleComponents})";
       } else {
         Contract.Assert(targetTypeName == null);
         var enclosingTypeWithItsOwnTypeArguments = UserDefinedType.FromTopLevelDecl(enclosingTypeDecl.Origin, enclosingTypeDecl);
@@ -1104,18 +1164,19 @@ namespace Microsoft.Dafny.Compilers {
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && typeParams.Count != 0) {
           w += $"({typeParams.Where(NeedsTypeDescriptor).Comma(tp => FormatTypeDescriptorVariable(tp.GetCompileName(Options)))})";
         }
+        var isUnsigned = AsNativeType(targetType) is { LowerBound: var lowerBound } && lowerBound >= 0;
         switch (AsJavaNativeType(targetType)) {
           case JavaNativeType.Byte:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.byteWithDefault({w ?? "(byte)0"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedByte" : "byte")}WithDefault({w ?? "(byte)0"})";
             break;
           case JavaNativeType.Short:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.shortWithDefault({w ?? "(short)0"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedShort" : "short")}WithDefault({w ?? "(short)0"})";
             break;
           case JavaNativeType.Int:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.intWithDefault({w ?? "0"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedInt" : "int")}WithDefault({w ?? "0"})";
             break;
           case JavaNativeType.Long:
-            typeDescriptorExpr = $"{DafnyTypeDescriptor}.longWithDefault({w ?? "0L"})";
+            typeDescriptorExpr = $"{DafnyTypeDescriptor}.{(isUnsigned ? "unsignedLong" : "long")}WithDefault({w ?? "0L"})";
             break;
           case null:
             if (targetTypeIgnoringConstraints.IsBoolType) {
@@ -1135,6 +1196,9 @@ namespace Microsoft.Dafny.Compilers {
               var tp = targetTypeIgnoringConstraints.AsTypeParameter;
               if (tp == null) {
                 typeDescriptorExpr = $"{DafnyTypeDescriptor}.<{targetTypeName}>referenceWithInitializer({StripTypeParameters(targetTypeName)}.class, () -> {d})";
+                if (PrintsWithTypeDescriptor(targetTypeIgnoringConstraints)) {
+                  typeDescriptorExpr += $".withPrinterOf({TypeDescriptor(targetTypeIgnoringConstraints, wr, enclosingTypeDecl.Origin)})";
+                }
               } else {
                 var td = FormatTypeDescriptorVariable(tp.GetCompileName(Options));
                 typeDescriptorExpr = $"{DafnyTypeDescriptor}.<{targetTypeName}>referenceWithInitializerAndTypeDescriptor({td}, () -> {d})";
@@ -1356,7 +1420,7 @@ namespace Microsoft.Dafny.Compilers {
       if (type is { IsTypeParameter: true }) {
         EmitSuppression(wr);
       }
-      wr.Write("{0} {1}", type != null ? TypeName(type, wr, tok) : "Object", name);
+      wr.Write("{0} {1}", type != null ? TypeName(type, wr, tok) : "java.lang.Object", name);
       if (leaveRoomForRhs) {
         Contract.Assert(rhs == null); // follows from precondition
       } else if (rhs != null) {
@@ -1534,6 +1598,10 @@ namespace Microsoft.Dafny.Compilers {
           });
         } else if (internalAccess && (member is ConstantField || member.EnclosingClass is TraitDecl)) {
           lvalue = SuffixLvalue(obj, $".{InternalFieldPrefix}{member.GetCompileName(Options)}");
+          if (member.EnclosingClass is TraitDecl) {
+            // the class that extends the trait stores the field with the type that it has in that class
+            return lvalue;
+          }
         } else if (internalAccess) {
           lvalue = SuffixLvalue(obj, $".{IdName(member)}");
         } else if (member is ConstantField) {
@@ -1559,8 +1627,8 @@ namespace Microsoft.Dafny.Compilers {
         member.Origin, null, false, wr);
       var needsEtaConversion = typeArgs.Any()
                                || additionalCustomParameter != null
-                               || (UnicodeCharEnabled &&
-                                   (fn.ResultType.IsCharType || fn.Ins.Any(f => f.Type.IsCharType)));
+                               || IsUnboxedCodePoint(fn.ResultType, OriginalOutType(fn, 0))
+                               || fn.Ins.Where((f, i) => !f.IsGhost && IsUnboxedCodePoint(f.Type, OriginalInType(fn, i))).Any();
       if (!needsEtaConversion) {
         var nameAndTypeArgs = wr.ToString();
         return SuffixLvalue(obj, $"::{nameAndTypeArgs}");
@@ -1577,13 +1645,16 @@ namespace Microsoft.Dafny.Compilers {
         var prefixWr = new ConcreteSyntaxTree();
         var prefixSep = "";
         prefixWr.Write("(");
-        foreach (var arg in fn.Ins) {
+        for (var i = 0; i < fn.Ins.Count; i++) {
+          var arg = fn.Ins[i];
           if (!arg.IsGhost) {
             var name = idGenerator.FreshId("_eta");
             var ty = arg.Type.Subst(typeMap);
             prefixWr.Write($"{prefixSep}{BoxedTypeName(ty, prefixWr, arg.Origin)} {name}");
             wr.Write(sep);
-            var coercedWr = EmitCoercionIfNecessary(NativeObjectType, ty, arg.Origin, wr);
+            // The type of the target parameter is boxed if the function declares it as a type parameter
+            var isBoxed = IsCodePoint(ty) && !IsUnboxedCodePoint(arg.Type, OriginalInType(fn, i));
+            var coercedWr = isBoxed ? wr : EmitCoercionIfNecessary(NativeObjectType, ty, arg.Origin, wr);
             coercedWr.Write(name);
             sep = ", ";
             prefixSep = ", ";
@@ -1592,13 +1663,21 @@ namespace Microsoft.Dafny.Compilers {
         prefixWr.Write(") -> ");
         wr.Write(")");
 
-        if (fn.ResultType.IsCharType && UnicodeCharEnabled) {
+        if (IsUnboxedCodePoint(fn.ResultType, OriginalOutType(fn, 0))) {
           prefixWr.Write("dafny.CodePoint.valueOf(");
           wr.Write(")");
         }
 
         return EnclosedLvalue(prefixWr.ToString(), obj, $".{wr}");
       }
+    }
+
+    /// <summary>
+    /// Whether a character is an "int" in the target signature of a function that declares it with "type", and where the member
+    /// that the function overrides, if any, declares it with "originalType".
+    /// </summary>
+    private bool IsUnboxedCodePoint(Type type, Type originalType) {
+      return IsCodePoint(type) && !originalType.IsTypeParameter;
     }
 
     protected override void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
@@ -2028,7 +2107,7 @@ namespace Microsoft.Dafny.Compilers {
         w.WriteLine(";");
 
         if (Options.Get(JavaBackend.LegacyDataConstructors)) {
-          wr.WriteLine("@Deprecated()");
+          wr.WriteLine("@java.lang.Deprecated()");
           w = wr.NewBlock($"public static{justTypeArgs} {simplifiedTypeName} Default({typeParameters})");
           foreach (var typeParameter in dt.TypeArgs) {
             w.WriteLine(TypeDescriptorVariableDeclaration(typeParameter) + " = null;");
@@ -2072,7 +2151,7 @@ namespace Microsoft.Dafny.Compilers {
           .WriteLine($"return new {DtCtorDeclarationName(ctor, dt.TypeArgs)}({wCallArguments}{sep}{ctor.Formals.Where(f => !f.IsGhost).Comma(FormalName)});");
 
         if (dt.TypeArgs.Any() && Options.Get(JavaBackend.LegacyDataConstructors)) {
-          wr.WriteLine("@Deprecated()");
+          wr.WriteLine("@java.lang.Deprecated()");
           wr.Write($"public static{justTypeArgs} {DtT_protected} {DtCreateName(ctor)}(");
           var nullTypeDescriptorArgs = Enumerable.Repeat("null", typeDescriptorCount).Comma();
           WriteFormals("", ctor.Formals, wr);
@@ -2097,7 +2176,7 @@ namespace Microsoft.Dafny.Compilers {
           .WriteLine($"return create({wCallArguments}{sep}{ctor.Formals.Where(f => !f.IsGhost).Comma(FormalName)});");
 
         if (dt.TypeArgs.Any() && Options.Get(JavaBackend.LegacyDataConstructors)) {
-          wr.WriteLine("@Deprecated()");
+          wr.WriteLine("@java.lang.Deprecated()");
           wr.Write($"public static{justTypeArgs} {DtT_protected} create_{ctor.GetCompileName(Options)}(");
           var nullTypeDescriptorArgs = Enumerable.Repeat("null", typeDescriptorCount).Comma();
           WriteFormals("", ctor.Formals, wr);
@@ -2216,7 +2295,7 @@ namespace Microsoft.Dafny.Compilers {
         wCtorBody.WriteLine($"super({wBaseCallArguments});");
         wCtorBody.WriteLine("this.c = c;");
         w.WriteLine($"public {dt.GetCompileName(Options)}{typeParams} Get() {{ if (c != null) {{ d = c.run(); c = null; }} return d; }}");
-        w.WriteLine("public String toString() { return Get().toString(); }");
+        w.WriteLine("public java.lang.String toString() { return Get().toString(); }");
       }
     }
 
@@ -2261,9 +2340,9 @@ namespace Microsoft.Dafny.Compilers {
       }
       // Equals method
       wr.WriteLine();
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       {
-        var w = wr.NewBlock("public boolean equals(Object other)");
+        var w = wr.NewBlock("public boolean equals(java.lang.Object other)");
         w.WriteLine("if (this == other) return true;");
         w.WriteLine("if (other == null) return false;");
         w.WriteLine("if (getClass() != other.getClass()) return false;");
@@ -2286,7 +2365,7 @@ namespace Microsoft.Dafny.Compilers {
         w.WriteLine(";");
       }
       // GetHashCode method (Uses the djb2 algorithm)
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       {
         var w = wr.NewBlock("public int hashCode()");
         w.WriteLine("long hash = 5381;");
@@ -2308,9 +2387,9 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       wr.WriteLine();
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       {
-        var w = wr.NewBlock("public String toString()");
+        var w = wr.NewBlock("public java.lang.String toString()");
         string nm;
         if (dt is TupleTypeDecl) {
           nm = "";
@@ -2324,7 +2403,7 @@ namespace Microsoft.Dafny.Compilers {
           w.WriteLine($"return \"{nm}\";");
         } else {
           var tempVar = GenVarName("s", ctor.Formals);
-          w.WriteLine($"StringBuilder {tempVar} = new StringBuilder();");
+          w.WriteLine($"java.lang.StringBuilder {tempVar} = new java.lang.StringBuilder();");
           w.WriteLine($"{tempVar}.append(\"{nm}\");");
           if (ctor.Formals.Count != 0) {
             w.WriteLine($"{tempVar}.append(\"(\");");
@@ -2341,9 +2420,10 @@ namespace Microsoft.Dafny.Compilers {
                 } else if (UnicodeCharEnabled && arg.Type.IsStringType) {
                   w.Write($"{DafnyHelpersClass}.ToStringLiteral(this.{memberName})");
                 } else if (IsJavaPrimitiveType(arg.Type)) {
-                  w.Write($"this.{memberName}");
+                  EmitToString(w, arg.Type).Write($"this.{memberName}");
                 } else {
-                  w.Write($"{DafnyHelpersClass}.toString(this.{memberName})");
+                  var descriptor = PrintsWithTypeDescriptor(arg.Type) ? $", {TypeDescriptorWithoutKey(arg.Type, w, arg.Origin)}" : "";
+                  w.Write($"{DafnyHelpersClass}.toString(this.{memberName}{descriptor})");
                 }
                 w.WriteLine(");");
                 i++;
@@ -2407,7 +2487,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitPrintStmt(ConcreteSyntaxTree wr, Expression arg) {
       var wStmts = wr.Fork();
-      wr.Write("System.out.print(");
+      wr.Write("java.lang.System.out.print(");
       EmitToString(wr, arg, wStmts);
       wr.WriteLine(");");
     }
@@ -2426,7 +2506,22 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    private ConcreteSyntaxTree EmitToString(ConcreteSyntaxTree wr, Type type) {
+    /// <summary>
+    /// Whether toString() may give the wrong text for a boxed value of type "type", because the type is an unsigned native one or
+    /// has a component, other than a field of a datatype, of such a type or of a type parameter that it may instantiate.
+    /// A datatype value has the type descriptors for its type arguments, so its toString() is right.
+    /// </summary>
+    private bool PrintsWithTypeDescriptor(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, type);
+      return type.IsTypeParameter ||
+             AsNativeType(type) is { LowerBound: var lowerBound } && lowerBound >= 0 ||
+             (type is CollectionType || type.AsDatatype is TupleTypeDecl) && type.TypeArgs.Any(PrintsWithTypeDescriptor);
+    }
+
+    /// <summary>
+    /// If "type" has type parameters, their type descriptors must be in scope unless "hasTypeDescriptors" is "false".
+    /// </summary>
+    private ConcreteSyntaxTree EmitToString(ConcreteSyntaxTree wr, Type type, bool hasTypeDescriptors = true) {
       Contract.Requires(!type.IsArrayType);
       ConcreteSyntaxTree argumentWriter;
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, type);
@@ -2468,9 +2563,16 @@ namespace Microsoft.Dafny.Compilers {
           argumentWriter = wr.Fork();
           wr.Write(")");
         } else if (isGeneric && !UnicodeCharEnabled) {
-          wr.Write($"((java.util.function.Function<{DafnySeqClass}<?>,String>)(_s -> (_s.elementType().defaultValue().getClass() == java.lang.Character.class ? _s.verbatimString() : String.valueOf(_s)))).apply(");
+          var valueOf = hasTypeDescriptors
+            ? $"{DafnyHelpersClass}.toString(_s, {TypeDescriptorWithoutKey(type, wr, type.Origin)})"
+            : "java.lang.String.valueOf(_s)";
+          wr.Write($"((java.util.function.Function<{DafnySeqClass}<?>,java.lang.String>)(_s -> (_s.elementType().defaultValue().getClass() == java.lang.Character.class ? _s.verbatimString() : {valueOf}))).apply(");
           argumentWriter = wr.Fork();
           wr.Write(")");
+        } else if (hasTypeDescriptors && PrintsWithTypeDescriptor(type)) {
+          wr.Write($"{DafnyHelpersClass}.toString(");
+          argumentWriter = wr.Fork();
+          wr.Write($", {TypeDescriptorWithoutKey(type, wr, type.Origin)})");
         } else {
           wr.Write("java.lang.String.valueOf(");
           argumentWriter = wr.Fork();
@@ -2560,6 +2662,8 @@ namespace Microsoft.Dafny.Compilers {
         case "toString":
         case "equals":
         case "hashCode":
+        // the generated code refers to classes by names like "java.lang.String", which a declaration named "java" would hide
+        case "java":
         case "Default":
           return name + "_"; // TODO: figure out what to do here (C# uses @, Go uses _, JS uses _$$_)
         default:
@@ -2568,13 +2672,29 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitReturn(List<Formal> outParams, ConcreteSyntaxTree wr) {
-      outParams = outParams.Where(f => !f.IsGhost).ToList();
-      if (outParams.Count == 0) {
+      EmitReturn(enclosingMethod, outParams, wr);
+    }
+
+    /// <summary>
+    /// "method" is the method whose body is being compiled. It is "null" in a method that calls an inherited body, where the
+    /// out-parameters already have the types of the signature.
+    /// </summary>
+    private void EmitReturn(MethodOrConstructor/*?*/ method, List<Formal> outParams, ConcreteSyntaxTree wr) {
+      var values = new List<ConcreteSyntaxTree>();
+      for (var i = 0; i < outParams.Count; i++) {
+        if (!outParams[i].IsGhost) {
+          var value = new ConcreteSyntaxTree();
+          var w = method == null ? value : EmitCoercionIfNecessary(outParams[i].Type, OriginalOutType(method, i), outParams[i].Origin, value);
+          w.Write(IdName(outParams[i]));
+          values.Add(value);
+        }
+      }
+      if (values.Count == 0) {
         wr.WriteLine("return;");
-      } else if (outParams.Count == 1) {
-        wr.WriteLine($"return {IdName(outParams[0])};");
+      } else if (values.Count == 1) {
+        wr.WriteLine($"return {values[0]};");
       } else {
-        wr.WriteLine($"return new {DafnyTupleClass(outParams.Count)}<>({Util.Comma(outParams, IdName)});");
+        wr.WriteLine($"return new {DafnyTupleClass(values.Count)}<>({Util.Comma(values, value => value.ToString())});");
       }
     }
 
@@ -2767,11 +2887,12 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private string GetNativeTypeDescriptor(NativeType nt) {
+      var unsigned = nt.LowerBound >= 0 ? "UNSIGNED_" : "";
       switch (AsJavaNativeType(nt)) {
-        case JavaNativeType.Byte: return $"{DafnyTypeDescriptor}.BYTE";
-        case JavaNativeType.Short: return $"{DafnyTypeDescriptor}.SHORT";
-        case JavaNativeType.Int: return $"{DafnyTypeDescriptor}.INT";
-        case JavaNativeType.Long: return $"{DafnyTypeDescriptor}.LONG";
+        case JavaNativeType.Byte: return $"{DafnyTypeDescriptor}.{unsigned}BYTE";
+        case JavaNativeType.Short: return $"{DafnyTypeDescriptor}.{unsigned}SHORT";
+        case JavaNativeType.Int: return $"{DafnyTypeDescriptor}.{unsigned}INT";
+        case JavaNativeType.Long: return $"{DafnyTypeDescriptor}.{unsigned}LONG";
         default: Contract.Assert(false); throw new Cce.UnreachableException();
       }
     }
@@ -2918,6 +3039,17 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// If both operands of "==" are boxed, for example because they are results of a generic method, then Java compares the
+    /// references. A cast of the first operand to the primitive type makes it compare the values.
+    /// </summary>
+    private string UnboxOperand(Type type) {
+      if (AsNativeType(type) is { } nativeType) {
+        return $"({GetNativeTypeName(nativeType)}) ";
+      }
+      return type.NormalizeToAncestorType().IsCharType && !UnicodeCharEnabled ? "(char) " : "";
+    }
+
     // Find the class with static methods like "divideUnsigned" for the type
     private string HelperClass(NativeType nt) {
       return AsJavaNativeType(nt) == JavaNativeType.Long ? "java.lang.Long" : "java.lang.Integer";
@@ -2985,8 +3117,9 @@ namespace Microsoft.Dafny.Compilers {
         case BinaryExpr.ResolvedOpcode.EqCommon: {
             var eqType = DatatypeWrapperEraser.SimplifyType(Options, e0Type);
             if (eqType.IsRefType) {
-              opString = "== (Object) ";
+              opString = "== (java.lang.Object) ";
             } else if (IsDirectlyComparable(eqType)) {
+              preOpString = UnboxOperand(eqType);
               opString = "==";
             } else {
               staticCallString = "java.util.Objects.equals";
@@ -2996,8 +3129,9 @@ namespace Microsoft.Dafny.Compilers {
         case BinaryExpr.ResolvedOpcode.NeqCommon: {
             var eqType = DatatypeWrapperEraser.SimplifyType(Options, e0Type);
             if (eqType.IsRefType) {
-              opString = "!= (Object) ";
+              opString = "!= (java.lang.Object) ";
             } else if (IsDirectlyComparable(eqType)) {
+              preOpString = UnboxOperand(eqType);
               opString = "!=";
             } else {
               preOpString = "!";
@@ -3229,7 +3363,9 @@ namespace Microsoft.Dafny.Compilers {
       }
       var typeParamString = TypeParameters(typeParams);
       var initializer = string.Format("Default({0})", Util.Comma(i, j => $"_td_T{j}.defaultValue()"));
-      EmitTypeDescriptorMethod(null, typeParams, $"Tuple{i}{typeParamString}", initializer, wr);
+      var tupleComponents = i == 0 ? null :
+        $", (Tuple{i}{typeParamString} t) -> new Object[]{{{Util.Comma(i, j => $"t._{j}")}}}, {Util.Comma(i, j => $"_td_T{j}")}";
+      EmitTypeDescriptorMethod(null, typeParams, $"Tuple{i}{typeParamString}", initializer, wr, tupleComponents);
 
       // public static Tuple4<T0, T1, T2, T3> Default(dafny.TypeDescriptor<T0> _td_T0, dafny.TypeDescriptor<T1> _td_T1, dafny.TypeDescriptor<T2> _td_T2, dafny.TypeDescriptor<T3> _td_T3) {
       //   return new Tuple4<>(_td_T0.defaultValue(), _td_T1.defaultValue(), _td_T2.defaultValue(), _td_T3.defaultValue());
@@ -3506,6 +3642,10 @@ namespace Microsoft.Dafny.Compilers {
         wr = EmitCoercionIfNecessary(NativeObjectType, bvType, dtor.Origin, wr);
       } else {
         dtorName = FieldName(dtor, formalNonGhostIndex);
+        if (bvType != NativeObjectType && !bvType.IsTypeParameter && IsCoercionNecessary(dtor.Type, bvType)) {
+          // For example, a field of type T holds a CodePoint if T is instantiated with "char"
+          wr = EmitCoercionIfNecessary(dtor.Type, bvType, dtor.Origin, wr);
+        }
       }
       wr.Write("(({0})", DtCtorName(ctor, getTypeArgs(), wr));
       source(wr);
@@ -3840,10 +3980,10 @@ namespace Microsoft.Dafny.Compilers {
       // public java.lang.String toString() {
       //   return java.lang.String.valueOf(_value);
       // }
-      wr.WriteLine("@Override");
+      wr.WriteLine("@java.lang.Override");
       var wBody = wr.NewNamedBlock("public java.lang.String toString()");
       wBody.Write("return ");
-      EmitToString(wBody, UserDefinedType.FromTopLevelDecl(nt.Origin, nt))
+      EmitToString(wBody, UserDefinedType.FromTopLevelDecl(nt.Origin, nt), nt.TypeArgs.Count == 0)
         .Write("_value");
       wBody.WriteLine(";");
     }
@@ -3950,7 +4090,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (dimensions.Count > 1) {
-        wBareArray.Write($"(Object{Repeat("[]", dimensions.Count - 1)}) ");
+        wBareArray.Write($"(java.lang.Object{Repeat("[]", dimensions.Count - 1)}) ");
       }
       wBareArray.Write($"{TypeDescriptor(elementType, wr, tok)}.newArray(");
       var sep = "";
@@ -3967,6 +4107,9 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree EmitBetaRedex(List<string> boundVars, List<Expression> arguments,
       List<Type> boundTypes, Type resultType, IOrigin resultTok, bool inLetExprBody, ConcreteSyntaxTree wr,
       ref ConcreteSyntaxTree wStmts) {
+      if (BoxesResultOfAppliedLambda(resultType)) {
+        wr = EmitCoercionIfNecessary(NativeObjectType, resultType, resultTok, wr);
+      }
       wr.Write("(({0}<{1}{2}>)", DafnyFunctionIface(boundTypes.Count), Util.Comma("", boundTypes, t => BoxedTypeName(t, wr, resultTok) + ", "), BoxedTypeName(resultType, wr, resultTok));
       var unboxStatements = new ConcreteSyntaxTree();
       var realBoundVars = boundVars.Zip(boundTypes,
@@ -3987,7 +4130,7 @@ namespace Microsoft.Dafny.Compilers {
       var w = wr.Fork();
       wr.Write(";}).apply");
       TrExprList(arguments, wr, inLetExprBody, wStmts, i => NativeObjectType);
-      return w;
+      return BoxesResultOfAppliedLambda(resultType) ? EmitCoercionIfNecessary(resultType, NativeObjectType, resultTok, w) : w;
     }
 
     protected override ConcreteSyntaxTree CreateForLoop(string indexVar, Action<ConcreteSyntaxTree> boundAction, ConcreteSyntaxTree wr, string start = null) {
@@ -4276,6 +4419,10 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
+      if (from != null && IsCodePoint(from) && IsNativeObjectType(to)) {
+        // EmitCoercionIfNecessary boxes the character
+        return wr;
+      }
       var w = new ConcreteSyntaxTree();
       if (from != null && to != null && from.IsTraitType && to.AsNewtype != null) {
         wr.Format($"(({to.AsNewtype.GetFullCompileName(Options)})({w}))");
@@ -4317,6 +4464,8 @@ namespace Microsoft.Dafny.Compilers {
       EmitCoercionIfNecessary(e.Type, NativeObjectType, e.Origin, wr).Append(Expr(e, inLetExprBody, wStmts));
       wr.Write(")");
     }
+
+    protected override bool BoxesResultOfAppliedLambda(Type resultType) => IsCodePoint(resultType);
 
     protected override ConcreteSyntaxTree CreateIIFE1(int source, Type resultType, IOrigin resultTok, string bvName,
         ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
@@ -4543,7 +4692,7 @@ namespace Microsoft.Dafny.Compilers {
         wr = wr.Write($"{localName} == null || ").ForkInParens();
       }
 
-      var typeName = toType.IsObject ? "Object" : FullTypeName((UserDefinedType)toType.NormalizeExpand());
+      var typeName = toType.IsObject ? "java.lang.Object" : FullTypeName((UserDefinedType)toType.NormalizeExpand());
       wr.Write($"{localName} instanceof {typeName}");
     }
 
@@ -4619,7 +4768,7 @@ namespace Microsoft.Dafny.Compilers {
       var tryBlock = wr.NewBlock("try");
       TrStmt(body, tryBlock);
       var catchBlock = wr.NewBlock("catch (dafny.DafnyHaltException e)");
-      catchBlock.WriteLine($"dafny.DafnySequence<Character> {haltMessageVarName} = dafny.DafnySequence.asString(e.getMessage());");
+      catchBlock.WriteLine($"dafny.DafnySequence<java.lang.Character> {haltMessageVarName} = dafny.DafnySequence.asString(e.getMessage());");
       TrStmt(recoveryBody, catchBlock);
     }
 
