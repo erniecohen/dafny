@@ -1588,13 +1588,13 @@ namespace Dafny {
       return descriptor.TypeKey;
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.Assembly, string), object> constantDefaults =
-      new System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.Assembly, string), object>();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Tuple<System.Reflection.Assembly, string>, object> constantDefaults =
+      new System.Collections.Concurrent.ConcurrentDictionary<Tuple<System.Reflection.Assembly, string>, object>();
 
     // The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is kept.
     // "key" identifies the constant, and its type arguments if there are any, in "program".
     public static T ConstantDefault<T>(System.Reflection.Assembly program, string key, Func<T> compute) {
-      return (T)constantDefaults.GetOrAdd((program, key), _ => compute());
+      return (T)constantDefaults.GetOrAdd(Tuple.Create(program, key), _ => compute());
     }
 
     public static bool Quantifier<T>(IEnumerable<T> vals, bool frall, System.Predicate<T> pred) {
