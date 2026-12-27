@@ -5,7 +5,9 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using DafnyB3;
 using Microsoft.Boogie;
+using VCGeneration;
 
 namespace DafnyB3.Backend;
 
@@ -29,7 +31,9 @@ public sealed record B3Obligation(int Index, B3ObligationKind Kind, Absy Site, A
 /// One obligation's B3 program, or why its own condition cannot be lowered, and what the program leaves out
 /// (<see cref="B3Lowering.Symbols.Losses"/>).
 /// </summary>
-public sealed record B3LoweredObligation(string? Program, string? Unsupported, IReadOnlyList<string> Losses);
+public sealed record B3LoweredObligation(string? Program, string? Unsupported, IReadOnlyList<string> Losses) {
+  public IReadOnlyList<ReturnCmd> ReturnPaths { get; init; } = [];
+}
 
 /// <summary>
 /// Lowers one Boogie implementation of the shared pre-VC translation, and the declarations and axioms
@@ -65,6 +69,10 @@ public sealed class B3Lowering {
   private readonly IReadOnlyList<GlobalVariable> globals;
   private readonly B3LambdaTemplates? lambdaTemplates;
   private readonly IToken fallOffToken;
+  // Set once: here with a single implicit return, otherwise by the traversal that collects the obligations.
+  private ReturnCmd? fallOffReturn;
+  private readonly ReturnCmd[] implicitReturns;
+  private readonly Dictionary<IToken, int> implicitReturnPaths = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<Variable> deadLocals;
   private readonly string? nonstandardLoops;
   private readonly B3LoopCuts? loopCuts;
@@ -95,6 +103,16 @@ public sealed class B3Lowering {
     identities = ProvenIdentities(program, axioms);
     globals = program.GlobalVariables.ToList();
     lambdaTemplates = shareLambdaTemplates ? new B3LambdaTemplates() : null;
+    var blocks = implementation.Blocks ?? [];
+    implicitReturns = blocks.Select(block => block.TransferCmd)
+      .OfType<ReturnCmd>().Where(command => command.tok is ImplicitJump).ToArray();
+    // Boogie's DesugarReturns preserves the original ReturnCmd when unifying the exit.
+    fallOffReturn = implicitReturns.Length == 1 ? implicitReturns[0] : null;
+    if (implicitReturns.Length > 1) {
+      for (var i = 0; i < implicitReturns.Length; i++) {
+        implicitReturnPaths.TryAdd(((ImplicitJump)implicitReturns[i].tok).Inner, i);
+      }
+    }
     fallOffToken = implementation.StructuredStmts?.EndCurly ?? implementation.tok;
     deadLocals = DeadLocals(implementation);
     if (implementation.StructuredStmts == null) {
@@ -116,12 +134,12 @@ public sealed class B3Lowering {
       return;
     }
     jumpTargets = JumpTargets(implementation.StructuredStmts);
-    usesVisibilityCommands = implementation.Blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));
+    usesVisibilityCommands = blocks.Any(block => block.Cmds.Any(command => command is HideRevealCmd));
     // With pruning on, the pinned pruner runs its reveal-state analysis on every split, so it also fails on
     // unbalanced push and pop commands when no named or wildcard visibility command occurs.
     this.pruneInfeasibleEdges = pruneInfeasibleEdges;
     checksVisibilityScopes = prune &&
-      implementation.Blocks.Any(block => block.Cmds.Any(command => command is ChangeScope));
+      blocks.Any(block => block.Cmds.Any(command => command is ChangeScope));
     if (usesVisibilityCommands) {
       if (!prune) {
         Unsupported = "the implementation uses hide/reveal with Boogie's pruning disabled";
@@ -186,9 +204,9 @@ public sealed class B3Lowering {
   /// obligation's own condition cannot be lowered, and every assumption, axiom and definition the program
   /// leaves out.
   /// </summary>
-  public B3LoweredObligation Lower(int index) {
+  public B3LoweredObligation Lower(int index, bool includeReturnPaths = true) {
     if (Unsupported != null) { return new B3LoweredObligation(null, Unsupported, []); }
-    var emitter = new Emitter(this, index);
+    var emitter = new Emitter(this, index, includeReturnPaths);
     emitter.Procedure();
     if (emitter.TargetUnsupported != null) {
       return new B3LoweredObligation(null, emitter.TargetUnsupported, emitter.Symbols.Losses);
@@ -217,7 +235,9 @@ public sealed class B3Lowering {
     text.AppendLine($"procedure {UnitName}() {{");
     text.Append(emitter.Body);
     text.AppendLine("}");
-    return new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses);
+    return new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses) {
+      ReturnPaths = emitter.TracksReturnPaths ? implicitReturns : []
+    };
   }
 
   private sealed class UnsupportedException(string reason) : Exception(reason);
@@ -1529,7 +1549,7 @@ public sealed class B3Lowering {
   /// One traversal of the implementation. With a negative target it only collects the obligations; with
   /// target k it emits the body of the program that checks obligation k. Both use the same order.
   /// </summary>
-  private sealed class Emitter(B3Lowering owner, int target) {
+  private sealed class Emitter(B3Lowering owner, int target, bool includeReturnPaths = true) {
     public readonly Symbols Symbols = new(owner.identities, owner.lambdaTemplates);
     public readonly List<B3Obligation> Collected = [];
     public readonly List<B3Availability> Masks = [];
@@ -1588,7 +1608,18 @@ public sealed class B3Lowering {
 
     private Implementation Implementation => owner.implementation;
 
+    public bool TracksReturnPaths => includeReturnPaths && target >= 0 && owner.implicitReturnPaths.Count != 0 &&
+                                     ReferenceEquals(owner.Obligations[target].Site, owner.fallOffReturn);
+
     private void Line(string text) => Body.Append(new string(' ', 2 * indent)).AppendLine(text);
+
+    // These are the sources given to Boogie's GotoSuccessor. The marker records which original
+    // ReturnCmd this path reaches. It leaves both the shared check and its solver context intact.
+    private void MarkReturnPath(IToken source) {
+      if (TracksReturnPaths && owner.implicitReturnPaths.TryGetValue(source, out var index)) {
+        Line($"{Protocol.ReturnPathLabelPrefix}{index}: {{}}");
+      }
+    }
 
     private string? Lower(Expr expr, Dictionary<Variable, string>? environment = null) =>
       Lower(expr, environment, out _);
@@ -1666,8 +1697,10 @@ public sealed class B3Lowering {
       foreach (var requires in procedure.Requires) { Assume(requires.Condition, procedureEnvironment, requires.Attributes); }
       if (Statements(implementation.StructuredStmts, true)) {
         // Native Boogie reports a postcondition at the return of the failing path. Paths that fall off at different
-        // tokens share this one site, at the first of them (backend.md, "Verdicts and reports").
-        Return(new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken));
+        // tokens share this one site. The worker reports which path failed (MarkReturnPath); without that, the
+        // site is at the first of them (backend.md, "Verdicts and reports").
+        owner.fallOffReturn ??= new ReturnCmd(fallOffs.FirstOrDefault() ?? owner.fallOffToken);
+        Return(owner.fallOffReturn);
       }
     }
 
@@ -1795,6 +1828,7 @@ public sealed class B3Lowering {
           innermost.Exited = true;
           if (innermost.Ends) { fallOffs.Add(breakCmd.tok); }
           innermost.Exits.Add(Visibility);
+          MarkReturnPath(breakCmd.tok);
           Line($"exit {innermost.Label}");
           return false;
         case BreakCmd { Label: not null }:
@@ -1804,7 +1838,10 @@ public sealed class B3Lowering {
       }
       switch (block.tc) {
         case null:
-          if (ends) { fallOffs.Add(endCurly); }
+          if (ends) {
+            fallOffs.Add(endCurly);
+            MarkReturnPath(endCurly);
+          }
           return true;
         case ReturnCmd returnCmd:
           Return(returnCmd);
@@ -1876,6 +1913,9 @@ public sealed class B3Lowering {
         if (ends) {
           fallOffs.Add(ifCmd.Thn.EndCurly);
           fallOffs.Add(ifCmd.ElseBlock?.EndCurly ?? ifCmd.tok);
+          // An elided conditional has no solver goal per arm. Both arms leave the same state.
+          MarkReturnPath(ifCmd.Guard is LiteralExpr { IsFalse: true }
+            ? ifCmd.ElseBlock?.EndCurly ?? ifCmd.tok : ifCmd.Thn.EndCurly);
         }
         return true;
       }
@@ -1895,7 +1935,10 @@ public sealed class B3Lowering {
       indent--;
       Line(guard == null ? "} or {" : "} else {");
       indent++;
-      if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) { fallOffs.Add(ifCmd.tok); }
+      if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) {
+        fallOffs.Add(ifCmd.tok);
+        MarkReturnPath(ifCmd.tok);
+      }
       var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)
         : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock, ends);
       if ((owner.usesVisibilityCommands || TracksVisibility) && owner.pruneInfeasibleEdges && ifCmd.Guard is { } sourceGuard) {
@@ -1975,6 +2018,9 @@ public sealed class B3Lowering {
       }
       indent--;
       Line(loopGuard == null ? "} or {" : "} else {");
+      indent++;
+      if (ends) { MarkReturnPath(loop.tok); }
+      indent--;
       Line("}");
       indent--;
       Line("}");

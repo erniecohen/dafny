@@ -382,6 +382,26 @@ public class B3BackendTests {
     Assert.EndsWith("0 verified, 1 error", run.Output.Trim());
   }
 
+  [Theory]
+  [InlineData("if c { z := 1; } else { z := 0; }")]
+  [InlineData("if c { z := 0; } else { z := 1; }")]
+  [InlineData("if c { return 0; } else { z := 1; }")]
+  [InlineData("if c { return 1; } else { z := 0; }")]
+  public async Task APostconditionFailureUsesTheFailingReturnToken(string body) {
+    var source = $$"""
+      method M(c: bool) returns (z: int)
+        ensures z == 0
+      {
+        {{body}}
+      }
+      """;
+    string[] options = ["--relax-definite-assignment", "--standard-libraries:false", "--show-snippets:false", "--cores:1"];
+    var native = await Verify(source, null, options);
+    Assert.Equal(4, native.ExitCode);
+    Assert.Contains("a postcondition could not be proved on this return path", native.Output);
+    Assert.Equal(native, await Verify(source, "b3", options));
+  }
+
   [Fact]
   public async Task AFailingPreconditionPointsAtTheCallAndTheRequires() {
     var run = await Verify(FailingPrecondition, "b3");
