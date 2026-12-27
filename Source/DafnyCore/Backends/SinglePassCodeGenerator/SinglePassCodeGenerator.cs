@@ -1811,6 +1811,7 @@ namespace Microsoft.Dafny.Compilers {
       systemModuleManager = program.SystemModuleManager;
       SetReplacementTypes(program, true);
       try {
+        ChooseTargetNames(program);
         MarkCapitalizationConflicts(program);
         DetermineTypeDescriptorKeys(program);
         EmitHeader(program, wrx);

@@ -2687,6 +2687,8 @@ namespace Microsoft.Dafny.Compilers {
       return d.IsExtern(Options, out _, out _) ? ProtectKeyword(d.GetCompileName(Options)) : base.IdName(d);
     }
 
+    protected override bool TypesCannotHaveMembersOfTheSameName => true;
+
     protected override string IdName(MemberDecl member) {
       return member.IsExtern(Options, out _, out _) ? ProtectKeyword(member.GetCompileName(Options)) : base.IdName(member);
     }

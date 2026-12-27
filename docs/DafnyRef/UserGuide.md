@@ -152,7 +152,10 @@ in this case relevant to translation rather than verification.
 These files can be provided to future calls to `dafny translate` using the `--translation-record` option,
 in order to provide the details of how various libraries provided with the `--library` flag were translated.
 
-For Go, a `.dtr` file also lists the members of traits that were renamed.
+A `.dtr` file also lists the members that were renamed.
+If a class `K` implements a trait that has a member `K`, then the member is named `__K` (`K__` in Go and Python) in the class,
+since some target languages do not allow a class to have a member with its own name, and also in the trait.
+In Go there is another reason to rename members.
 Go capitalizes the names of members, so if a type inherits a constant `c` from one trait and a function `C` from another,
 the constant is named `Go__c` in both the trait and the type.
 A program that uses such a library must be translated with the `.dtr` file of the library.
