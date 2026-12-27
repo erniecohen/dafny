@@ -517,6 +517,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that ignores subset-type and newtype constraints when checking declared variance, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedImportBinding = new("--legacy-unchecked-import-binding", () => false,
     "Use the legacy, unsound rule that lets a refining module bind an inherited abstract import to a module that does not refine the import's target, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedReplacementContracts = new("--legacy-unchecked-replacement-contracts", () => false,
+    "Use the legacy, unsound rule that lets a module that replaces another strengthen the contract of a trait that a client of the replaced module extends, or the precondition of a function, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedIteratorPostconditions = new("--legacy-unchecked-iterator-postconditions", () => false,
     "Use the legacy, unsound rule that does not check the postconditions of an iterator whose body has no other proof obligation, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyAllocatedInLambdas = new("--legacy-allocated-in-lambdas", () => false,
@@ -1270,6 +1272,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedNewtypeMultiplicity, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedTypeVariance, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedImportBinding, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedReplacementContracts, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedIteratorPostconditions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);

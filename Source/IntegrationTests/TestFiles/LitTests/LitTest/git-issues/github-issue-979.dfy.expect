@@ -1,0 +1,66 @@
+github-issue-979.dfy(21,23): Error: module 'PostImpl' replaces 'Post' and adds a postcondition to method 'm' of trait 'T', but 'PostClient.K', which extends 'Post.T', was verified without that
+github-issue-979.dfy(25,8): Related location: the type that extends the trait
+github-issue-979.dfy(34,25): Error: module 'FunPostImpl' replaces 'FunPost' and adds a postcondition to function 'f' of trait 'T', but 'FunPostClient.K', which extends 'FunPost.T', was verified without that
+github-issue-979.dfy(39,8): Related location: the type that extends the trait
+github-issue-979.dfy(48,25): Error: module 'BodyImpl' replaces 'Body' and gives a body to function 'f' of trait 'T', but 'BodyClient.K', which extends 'Body.T', was verified without that
+github-issue-979.dfy(52,8): Related location: the type that extends the trait
+github-issue-979.dfy(61,22): Error: module 'ConstImpl' replaces 'Const' and gives a value to const field 'c' of trait 'T', but 'ConstClient.K', which extends 'Const.T', was verified without that
+github-issue-979.dfy(65,8): Related location: the type that extends the trait
+github-issue-979.dfy(73,23): Error: module 'StarImpl' replaces 'Star' and removes 'decreases *' from method 'm' of trait 'T', but 'StarClient.K', which extends 'Star.T', was verified without that
+github-issue-979.dfy(77,8): Related location: the type that extends the trait
+github-issue-979.dfy(88,10): Error: module 'AddedImpl' replaces 'Added' and adds the lemma 'No' to trait 'T', but 'AddedClient.K', which extends 'Added.T', was verified without that
+github-issue-979.dfy(95,8): Related location: the type that extends the trait
+github-issue-979.dfy(89,14): Error: module 'AddedImpl' replaces 'Added' and adds the field 'e' to trait 'T', but 'AddedClient.K', which extends 'Added.T', was verified without that
+github-issue-979.dfy(95,8): Related location: the type that extends the trait
+github-issue-979.dfy(90,8): Error: module 'AddedImpl' replaces 'Added' and adds the field 'x' to trait 'T', but 'AddedClient.K', which extends 'Added.T', was verified without that
+github-issue-979.dfy(95,8): Related location: the type that extends the trait
+github-issue-979.dfy(104,25): Error: module 'ClashImpl' replaces 'Clash' and adds the function 'p' to trait 'T', but 'ClashClient.K', which extends 'Clash.T', was verified without that
+github-issue-979.dfy(108,8): Related location: the type that extends the trait
+github-issue-979.dfy(117,33): Error: module 'ParentImpl' replaces 'Parent' and adds the lemma 'No' to trait 'U', which 'T' now extends, but 'ParentClient.K', which extends 'Parent.T', was verified without that
+github-issue-979.dfy(122,8): Related location: the type that extends the trait
+github-issue-979.dfy(131,23): Error: module 'Chain3' replaces 'Chain1' and adds a postcondition to method 'm' of trait 'T', but 'ChainClient.K', which extends 'Chain1.T', was verified without that
+github-issue-979.dfy(134,8): Related location: the type that extends the trait
+github-issue-979.dfy(143,22): Error: module 'PreImpl' replaces 'Pre', but {:autoReq} adds a precondition to function 'f', and the modules that use the replaced module were verified without it
+12 resolution/type errors detected in github-issue-979.dfy
+github-issue-979.dfy(21,23): Error: module 'PostImpl' replaces 'Post' and adds a postcondition to method 'm' of trait 'T', but 'PostClient.K', which extends 'Post.T', was verified without that
+github-issue-979.dfy(25,8): Related location: the type that extends the trait
+github-issue-979.dfy(34,25): Error: module 'FunPostImpl' replaces 'FunPost' and adds a postcondition to function 'f' of trait 'T', but 'FunPostClient.K', which extends 'FunPost.T', was verified without that
+github-issue-979.dfy(39,8): Related location: the type that extends the trait
+github-issue-979.dfy(48,25): Error: module 'BodyImpl' replaces 'Body' and gives a body to function 'f' of trait 'T', but 'BodyClient.K', which extends 'Body.T', was verified without that
+github-issue-979.dfy(52,8): Related location: the type that extends the trait
+github-issue-979.dfy(61,22): Error: module 'ConstImpl' replaces 'Const' and gives a value to const field 'c' of trait 'T', but 'ConstClient.K', which extends 'Const.T', was verified without that
+github-issue-979.dfy(65,8): Related location: the type that extends the trait
+github-issue-979.dfy(73,23): Error: module 'StarImpl' replaces 'Star' and removes 'decreases *' from method 'm' of trait 'T', but 'StarClient.K', which extends 'Star.T', was verified without that
+github-issue-979.dfy(77,8): Related location: the type that extends the trait
+github-issue-979.dfy(88,10): Error: module 'AddedImpl' replaces 'Added' and adds the lemma 'No' to trait 'T', but 'AddedClient.K', which extends 'Added.T', was verified without that
+github-issue-979.dfy(95,8): Related location: the type that extends the trait
+github-issue-979.dfy(89,14): Error: module 'AddedImpl' replaces 'Added' and adds the field 'e' to trait 'T', but 'AddedClient.K', which extends 'Added.T', was verified without that
+github-issue-979.dfy(95,8): Related location: the type that extends the trait
+github-issue-979.dfy(90,8): Error: module 'AddedImpl' replaces 'Added' and adds the field 'x' to trait 'T', but 'AddedClient.K', which extends 'Added.T', was verified without that
+github-issue-979.dfy(95,8): Related location: the type that extends the trait
+github-issue-979.dfy(104,25): Error: module 'ClashImpl' replaces 'Clash' and adds the function 'p' to trait 'T', but 'ClashClient.K', which extends 'Clash.T', was verified without that
+github-issue-979.dfy(108,8): Related location: the type that extends the trait
+github-issue-979.dfy(117,33): Error: module 'ParentImpl' replaces 'Parent' and adds the lemma 'No' to trait 'U', which 'T' now extends, but 'ParentClient.K', which extends 'Parent.T', was verified without that
+github-issue-979.dfy(122,8): Related location: the type that extends the trait
+github-issue-979.dfy(131,23): Error: module 'Chain3' replaces 'Chain1' and adds a postcondition to method 'm' of trait 'T', but 'ChainClient.K', which extends 'Chain1.T', was verified without that
+github-issue-979.dfy(134,8): Related location: the type that extends the trait
+github-issue-979.dfy(143,22): Error: module 'PreImpl' replaces 'Pre', but {:autoReq} adds a precondition to function 'f', and the modules that use the replaced module were verified without it
+12 resolution/type errors detected in github-issue-979.dfy
+
+Dafny program verifier finished with 18 verified, 0 errors
+
+Dafny program verifier finished with 22 verified, 0 errors
+
+Dafny program verifier finished with 22 verified, 0 errors
+1
+1 2
+10 7 7 11
+2
+github-issue-979-copy.dfy(8,23): Error: module 'CopyImpl.N' replaces 'Copy.N' and adds a postcondition to method 'm' of trait 'T', but 'CopyClient.K', which extends 'Copy.N.T', was verified without that
+github-issue-979-copy.dfy(13,8): Related location: the type that extends the trait
+github-issue-979-copy.dfy(11,39): Error: modules 'N' and 'N' both have CompileName 'Copy.N'
+2 resolution/type errors detected in github-issue-979-copy.dfy
+github-issue-979-control.dfy(8,66): Error: assertion might not hold
+github-issue-979-control.dfy(12,59): Error: assertion might not hold
+
+Dafny program verifier finished with 5 verified, 2 errors

@@ -2285,6 +2285,32 @@ module FooImpl replaces Foo {
 
 A replacement may import any module that does not depend on the module it replaces, and it may use what the replaceable module itself imports.
 
+A client of a replaceable module is verified against that module, not against its replacement. So a replacement may promise more to the client than the module it replaces, but it may not ask more of it. This matters for a trait of the replaceable module that a type of the client extends. If a type outside the replaced module extends the trait, directly or not, then the replacement may not
+
+* add a postcondition to a method or function of the trait that such a type implements, or replace its `decreases *` by a clause that promises termination;
+* give a body to a function of the trait that such a type implements, or a value to a constant of the trait;
+* add a method, function or lemma without a body to the trait, or a field or constant without a value (a ghost one is allowed if its type is known to be nonempty);
+* add any other instance member to the trait whose name is that of a member of such a type.
+
+The same holds for the members of a parent that the replacement adds to the trait. In the following program, `Use` would divide by zero:
+
+<!-- %no-check -->
+```dafny
+replaceable module Shapes {
+  trait Shape extends object { method Area() returns (r: int) }
+  method Use(s: Shape)
+}
+module Client { import Shapes
+  class Point extends Shapes.Shape { constructor () {} method Area() returns (r: int) { r := 0; } }
+}
+module ShapesImpl replaces Shapes {
+  trait Shape ... { method Area() returns (r: int) ensures r > 0 } // error: Point was verified without this
+  method Use(s: Shape) { var r := s.Area(); print 10 / r; }
+}
+```
+
+To rely on such a contract, write it in the replaceable module. For the same reason, a replacement may not give a function a body from which `{:autoReq}` infers a precondition, and, with `--member-invariants`, it may not add an invariant to a type of the module it replaces, unless that type is an abstract type without invariants.
+
 Replaceable modules are particularly useful for defining behavior that depends on which target language Dafny is translated to.
 
 ### 13.8.4. C\#

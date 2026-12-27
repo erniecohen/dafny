@@ -91,6 +91,11 @@ public class Function : MethodOrFunction, TypeParameter.ParentType, ICallable, I
 
   [FilledInDuringResolution] public bool IsRecursive;
 
+  /// <summary>
+  /// Whether {:autoReq} has added a precondition that comes from the body, rather than from a written precondition.
+  /// </summary>
+  [FilledInDuringResolution] public bool HasPreconditionFromBody;
+
   [FilledInDuringResolution]
   public TailStatus
     TailRecursion =

@@ -1734,3 +1734,5 @@ git-issues/github-issue-947.dfy	0	4 verified, 0 errors
 git-issues/github-issue-948.dfy	0	10 verified, 0 errors	
 git-issues/github-issue-989-run.dfy	0	2 verified, 0 errors	
 git-issues/github-issue-989.dfy	4	20 verified, 12 errors	21,45,57,65,74,84,92,101,116,121,132,157
+git-issues/github-issue-979-invariants.dfy	2		15,27,36,44
+git-issues/github-issue-979.dfy	2		21,34,48,61,73,88,89,90,104,117,131,143
