@@ -10,6 +10,8 @@
 // RUN: %exits-with 4 %verify --type-system-refresh --general-newtypes --general-traits=full --modular-termination "%S/Inputs/github-issue-991-bounds.dfy" >> "%t"
 // RUN: %exits-with 4 %verify --type-system-refresh --general-newtypes --general-traits=full "%S/Inputs/github-issue-991-axiom.dfy" >> "%t"
 // RUN: %exits-with 4 %verify --type-system-refresh --general-newtypes --general-traits=full --additional-axioms --allow-warnings "%S/Inputs/github-issue-991-axiom.dfy" >> "%t"
+// RUN: %exits-with 4 %verify --type-system-refresh --general-newtypes --general-traits=full --allow-warnings --library "%S/Inputs/github-issue-991-refinement.dfy" "%S/Inputs/github-issue-991-library.dfy" >> "%t"
+// RUN: %exits-with 4 %verify --type-system-refresh --general-newtypes --general-traits=full --legacy-no-modular-termination --prune-unreachable-declarations "%S/Inputs/github-issue-991-pruned.dfy" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 // Regression (https://github.com/erniecohen/dafny/issues/991): a newtype inherits the members of its base newtype, also
 // as the implementations of the members of a trait that both extend.  The override check of such a member was made for

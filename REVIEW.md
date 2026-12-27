@@ -2619,8 +2619,9 @@ inherited member, so a program that is now rejected must change the contract, or
 That `Tr.F` applied to a `QQ` is `Q.F` was not known, which is only incomplete. The axiom that says so is emitted under
 `--additional-axioms` (`docs/dev/additional-axioms.md`).
 
-Its kind is **asserts more**: it adds checks and strengthens the declared members' checks, and adds no assumption
-without `--additional-axioms`. The hidden `--legacy-newtype-override-checks` restores the old rule.
+Its kind is **asserts more**: it adds checks and strengthens the declared members' checks. Without
+`--additional-axioms`, the only new assumption is inside the added checks of functions: the result is that of the
+inherited function on the same value, as the check of a declared function assumes for its own result. The hidden `--legacy-newtype-override-checks` restores the old rule.
 `github-issue-991.dfy` has a program per clause and per shape of declaration, and its inputs have the positive
 controls, the resolver errors, refinement, the bounds, and the axiom with its vacuity controls. The release note is
 `docs/dev/news/991.fix`.

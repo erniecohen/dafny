@@ -56,6 +56,19 @@ module DecreasesThis {
   newtype QQ extends Tr = q: Q | q < 50
 }
 
+// The trait names the result, and the inherited function says the same about its own call (F) or only by its body (G).
+module NamedResult {
+  trait Tr {
+    function F(x: int): (r: int) ensures r > 0
+    function G(): (r: int) ensures this is QQ ==> r == 2
+  }
+  newtype Q extends Tr = x: int | 0 <= x < 100 {
+    function F(x: int): int ensures F(x) > 0 { 1 }
+    function G(): int { 2 }
+  }
+  newtype QQ extends Tr = q: Q | q < 50
+}
+
 module NotVerified {
   trait Tr {
     lemma L() ensures this is Q
