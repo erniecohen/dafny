@@ -1729,3 +1729,5 @@ git-issues/github-issue-947-options.dfy	0	4 verified, 0 errors
 git-issues/github-issue-947-utf16.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-947.dfy	0	4 verified, 0 errors	
 git-issues/github-issue-948.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-989-run.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-989.dfy	4	20 verified, 12 errors	21,45,57,65,74,84,92,101,116,121,132,157

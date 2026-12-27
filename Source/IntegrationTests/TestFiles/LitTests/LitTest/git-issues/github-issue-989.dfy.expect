@@ -1,0 +1,44 @@
+github-issue-989.dfy(42,4): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-989.dfy(47,4): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-989.dfy(57,4): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-989.dfy(21,71): Error: a postcondition could not be proved on this return path
+github-issue-989.dfy(21,65): Related location: this is the postcondition that could not be proved
+github-issue-989.dfy(45,51): Error: a postcondition could not be proved on this return path
+github-issue-989.dfy(45,46): Related location: this is the postcondition that could not be proved
+github-issue-989.dfy(57,30): Error: left-hand sides for different forall-statement bound variables might refer to the same location (and right-hand sides might not be equivalent)
+github-issue-989.dfy(65,4): Error: assertion might not hold
+github-issue-989.dfy(74,4): Error: assertion might not hold
+github-issue-989.dfy(84,48): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-989.dfy(92,4): Error: assertion might not hold
+github-issue-989.dfy(101,29): Error: assignment might update an array element not in the enclosing context's modifies clause
+github-issue-989.dfy(116,2): Error: field 'c', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-989.dfy(121,2): Error: field 'c', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-989.dfy(132,2): Error: field 'e', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-989.dfy(157,37): Error: a postcondition could not be proved on this return path
+github-issue-989.dfy(157,32): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 20 verified, 12 errors
+github-issue-989.dfy(42,4): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-989.dfy(47,4): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-989.dfy(57,4): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-989.dfy(21,71): Error: a postcondition could not be proved on this return path
+github-issue-989.dfy(21,65): Related location: this is the postcondition that could not be proved
+github-issue-989.dfy(45,51): Error: a postcondition could not be proved on this return path
+github-issue-989.dfy(45,46): Related location: this is the postcondition that could not be proved
+github-issue-989.dfy(57,30): Error: left-hand sides for different forall-statement bound variables might refer to the same location (and right-hand sides might not be equivalent)
+github-issue-989.dfy(65,4): Error: assertion might not hold
+github-issue-989.dfy(74,4): Error: assertion might not hold
+github-issue-989.dfy(84,48): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-989.dfy(92,4): Error: assertion might not hold
+github-issue-989.dfy(101,29): Error: assignment might update an array element not in the enclosing context's modifies clause
+github-issue-989.dfy(116,2): Error: field 'c', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-989.dfy(121,2): Error: field 'c', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-989.dfy(132,2): Error: field 'e', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-989.dfy(157,37): Error: a postcondition could not be proved on this return path
+github-issue-989.dfy(157,32): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 20 verified, 12 errors
+github-issue-989-unresolved.dfy(1,53): Error: unresolved identifier: undefined
+1 resolution/type errors detected in github-issue-989-unresolved.dfy
+github-issue-989-unresolved.dfy(1,53): Error: unresolved identifier: undefined
+1 resolution/type errors detected in github-issue-989-unresolved.dfy
