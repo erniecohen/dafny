@@ -42,6 +42,12 @@ replaceable module A {
     constructor () {}
     function F(): int { 21 }
   }
+
+  // The module that replaces this one also has a class "Late"
+  class late {
+    constructor () {}
+    function F(): int { 22 }
+  }
 }
 
 module Low {
@@ -98,7 +104,8 @@ module Client {
     print A.pair(1, 2).y, " ", A.Pair(3).z, "\n";
     var box := new A.box();
     var Box := new A.Box();
-    print box.F(), " ", Box.F(), "\n";
+    var late := new A.late();
+    print box.F(), " ", Box.F(), " ", late.F(), "\n";
   }
 }
 
@@ -113,6 +120,10 @@ module B replaces A {
     function Q(): int { 10 }
   }
   datatype H = H(i: int) | NoH
+  class Late {
+    constructor () {}
+    function F(): int { 23 }
+  }
   method MakeT ... { t := T(7); }
   method MakeG ... { g := G(7); }
   method MakeP ... { p := P(7); }

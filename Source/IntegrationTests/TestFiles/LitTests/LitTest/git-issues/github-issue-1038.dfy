@@ -30,7 +30,7 @@ class K extends Library.U {
 
 class M extends Library.T {
   constructor () {}
-  function K(): int { 55 }
+  function K(): int { 55 } by method { return 55; }
   method M(x: int) returns (r: int) { r := x + 3; }
 }
 
