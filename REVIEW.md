@@ -2163,6 +2163,7 @@ The hidden `--legacy-unchecked-const-proofs` option restores the old rule.
 
 Default values, constraints, witnesses and specifications were already checked. The arguments of
 attributes of declarations are still not checked: they are neither verified nor compiled.
+`github-issue-896.dfy` has the controls.
 
 ## The value of a constant that a refining module makes ghost (issue 1055)
 
@@ -2180,7 +2181,6 @@ wrong proof that verifies under the option.
 The value of a ghost constant is also checked in a non-ghost context now, since a ghost context makes the variables in it
 ghost, also where the value is compiled. This rejects the same programs and has no option. `github-issue-1055.dfy` has
 the controls.
-`github-issue-896.dfy` has the controls.
 
 
 ## Opt-in triggers in the bodies of iterators (issue 887)
