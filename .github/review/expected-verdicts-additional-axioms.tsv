@@ -1754,6 +1754,10 @@ git-issues/github-issue-981-controls.dfy	4	12 verified, 2 errors	56,58
 git-issues/github-issue-981-modules.dfy	2		16
 git-issues/github-issue-981.dfy	2		12,19,30,39,46,54,66,72,81,91
 git-issues/github-issue-982.dfy	4	23 verified, 14 errors	13,26,43,47,55,66,74,82,95,108,109,117,157,158
+git-issues/github-issue-983-rejected.dfy	2		10,17,22,30,53
+git-issues/github-issue-983-tail.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-983.dfy	0	11 verified, 0 errors	
+git-issues/github-issue-985.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-986-rust-datatypes.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-986-rust-null.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-986-rust.dfy	0	21 verified, 0 errors	

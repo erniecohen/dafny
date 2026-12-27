@@ -1,9 +1,7 @@
-// RUN: %run --target js "%s" > "%t"
-// RUN: %diff "%s.expect" "%t"
+// RUN: %testDafnyForEachCompiler --refresh-exit-code=0 "%s"
 
 // The type arguments of a constant (https://github.com/erniecohen/dafny/issues/967) are the same type inside and outside of
-// a replaceable module, also if its abstract types are replaced by other types. This runs only on JavaScript, because most of
-// the other compilers do not find the target type of such an abstract type.
+// a replaceable module, also if its abstract types are replaced by other types.
 
 module Library {
   class Lib<T(0)> {
