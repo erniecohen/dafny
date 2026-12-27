@@ -883,6 +883,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyUncheckedTypeArguments,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyRefinedAssignOrReturn,
+    CommonOptionBag.LegacyRefinedVariableAssignment,
     CommonOptionBag.LegacyUnverifiedRefiningIterators,
     CommonOptionBag.LegacyBoxedNewtypeObligations,
     CommonOptionBag.LegacyMemberInvariantDependence,

@@ -217,6 +217,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyUncheckedTypeArguments,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyRefinedAssignOrReturn,
+    CommonOptionBag.LegacyRefinedVariableAssignment,
     CommonOptionBag.LegacyUnverifiedRefiningIterators,
     CommonOptionBag.LegacyRecursiveModuleInvariants,
     CommonOptionBag.UncheckedInvariantExtension,

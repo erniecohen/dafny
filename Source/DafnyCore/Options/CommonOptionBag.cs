@@ -561,6 +561,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that lets a refining method change the type of an inherited local variable, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedAssignOrReturn = new("--legacy-refined-assign-or-return", () => false,
     "Use the legacy, unsound rule that does not check the inherited postconditions where a ':-' statement that a refining module adds returns a failure, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinedVariableAssignment = new("--legacy-refined-variable-assignment", () => false,
+    "Use the legacy, unsound rule that lets a refining module assign to an inherited local variable or field that it declares again, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
     "Use the legacy, unsound rule that does not verify an iterator that refines an inherited one, or does not check it against the inherited postconditions, for migration and comparison only.") { IsHidden = true };
 
@@ -1313,6 +1315,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedAssignOrReturn, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinedVariableAssignment, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);

@@ -2430,7 +2430,7 @@ The list of all statement classes. A new class, or a new effect of an old one, n
 |---|---|
 | `SkeletonStatement` without a counterpart, `YieldStmt` | rejected |
 | `BreakOrContinueStmt` | rejected if it leaves the added code; otherwise it only changes the path through the added code |
-| assignment (`AssignStatement`, `AssignSuchThatStmt`, `AssignOrReturnStmt`, also under `var`) to an inherited local variable, a parameter, a field that the refined module declares, or an array element | rejected |
+| assignment (`AssignStatement`, `AssignSuchThatStmt`, `AssignOrReturnStmt`, also under `var`) to an inherited local variable, a parameter, a field that the refined module declares, or an array element | rejected, also if the refining module declares the variable or field again (issue 1045, below) |
 | the same to a new local variable | harmless: inherited code cannot mention it (capture of a name is an error) |
 | the same to a field of an imported class, or to `_new` | rechecked: inherited code can mention it |
 | the same to a field that the refining module adds | rechecked only if the inherited code may observe the field, see below |
@@ -2487,6 +2487,24 @@ postconditions there again, as it does for `return`.
 Its kind is **asserts more**: it adds checks and adds no fact or axiom. The forms `:- expect`, `:- assume` and
 `:- assert` contain no `return`, and need nothing. The hidden `--legacy-refined-assign-or-return` option restores the
 old rule. The regression is `git-issues/github-issue-1031.dfy`; the release note is `docs/dev/news/1031.fix`.
+
+## Assignments to a variable that the refining module declares again (issue 1045)
+
+A refining module cannot assign to the variables of the refined module, since the inherited code after the
+assignment is not checked again. `CheckIsOkayUpdateStmt` recognized them by the origin of their declaration. But
+the origin is new if the refining module declares the variable again to refine it: a local variable, to give it a value
+(`var x := E;` for the inherited `var x;`, `var x := *;` or `var x :| P;`), or a field, to make it ghost. Such a
+variable is now treated like the others. Local variables are found in `RefinedLocals`, where the merge of the two
+declarations records them, and fields by their `RefinementBase`. A constant that gets a value cannot be assigned to
+in any case, and one that becomes ghost is found like a field.
+
+The value `E` itself is allowed, since it is checked against `P`, and so is `x := E` in place of an inherited
+`x := *` or `x :| P`: these merge with an inherited statement, and are not added statements. In a second refinement
+the declaration is inherited, with an inherited origin.
+
+Its kind is **rejects more**: no obligation, fact or axiom changes. The hidden `--legacy-refined-variable-assignment`
+option restores the old rule. The regression is `git-issues/github-issue-1045.dfy` with its two inputs; the release
+note is `docs/dev/news/1045.fix`.
 
 ## Type arguments and ghost constraints in compiled comprehensions (issue 888)
 
