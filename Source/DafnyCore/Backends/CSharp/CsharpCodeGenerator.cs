@@ -1492,12 +1492,15 @@ namespace Microsoft.Dafny.Compilers {
       // instance field:  public TargetRepresentation _value;
       var targetTypeName = nt.NativeType == null ? TypeName(nt.BaseType, wr, nt.Origin) : GetNativeTypeName(nt.NativeType);
       wr.WriteLine($"public {targetTypeName} _value;");
+      var descriptorCount = EmitTypeDescriptorsForClass(nt.TypeArgs, nt, out var wTypeFields, out var wCtorParams, out _, out var wCtorBody);
+      wr.Append(wTypeFields);
 
-      // constructor:
+      // constructor, whose parameters start with any type descriptors:
       // public NewType(TargetRepresentation value) {
       //   _value = value;
       // }
-      var wBody = wr.NewNamedBlock($"public {IdName(nt)}({targetTypeName} value)");
+      var wBody = wr.NewNamedBlock($"public {IdName(nt)}({wCtorParams}{(descriptorCount == 0 ? "" : ", ")}{targetTypeName} value)");
+      wBody.Append(wCtorBody);
       wBody.WriteLine("_value = value;");
 
       // public override string ToString() {
@@ -2026,8 +2029,9 @@ namespace Microsoft.Dafny.Compilers {
     protected override string BoxedNewtypeDescriptor(Type type, bool hasDefault, ConcreteSyntaxTree wr, IOrigin tok) {
       var typeName = TypeName(type, wr, tok);
       var boxTypeName = BoxedNewtypeName(type, wr, tok);
+      var box = UntypedToFatPointer(type, "x", wr, tok);
       var initializer = hasDefault ? $"{TypeDescriptorWithoutKey(type, wr, tok)}.Default()" : $"default({typeName})";
-      return $"new Dafny.BoxedNewtypeDescriptor<{typeName}>({initializer}, x => new {boxTypeName}(x), x => (({boxTypeName})x)._value)";
+      return $"new Dafny.BoxedNewtypeDescriptor<{typeName}>({initializer}, x => {box}, x => (({boxTypeName})x)._value)";
     }
 
     private string BoxedNewtypeName(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
@@ -3132,7 +3136,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
         wr.Write($"new {BoxedNewtypeName(type, wr, Token.NoToken)}");
-        return wr.ForkInParens();
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }
@@ -3239,7 +3243,7 @@ namespace Microsoft.Dafny.Compilers {
       var simplifiedTo = DatatypeWrapperEraser.SimplifyType(Options, to);
       // This comes before the test for collections, because a newtype can have a collection as its ancestor.
       if (simplifiedFrom.HasFatPointer && simplifiedTo.IsTraitType) {
-        return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => ({TypeName(simplifiedTo, errorWr, tok)})new {BoxedNewtypeName(simplifiedFrom, errorWr, tok)}(x)";
+        return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => ({TypeName(simplifiedTo, errorWr, tok)}){UntypedToFatPointer(simplifiedFrom, "x", errorWr, tok)}";
       }
       if (simplifiedFrom.IsTraitType && simplifiedTo.HasFatPointer) {
         return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => (({BoxedNewtypeName(simplifiedTo, errorWr, tok)})x)._value";

@@ -2493,13 +2493,13 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
-    /// A datatype member that needs a custom receiver is a static member of the target class. If it overrides a member of a trait,
+    /// A member of a datatype or newtype that needs a custom receiver is a static member of the target class. If it overrides a member of a trait,
     /// then the target class also needs an instance member with the signature that the trait prescribes, which calls the static one.
     /// </summary>
     protected bool NeedsInstanceForwarder(MemberDecl member) {
       var overriddenMember = (member as Method)?.FunctionFromWhichThisIsByMethodDecl?.OverriddenMember ?? member.OverriddenMember;
       return !InstanceMethodsCanOnlyCallOverridenTraitMethods && overriddenMember != null &&
-             member.EnclosingClass is DatatypeDecl && NeedsCustomReceiverNotTrait(member);
+             member.EnclosingClass is DatatypeDecl or NewtypeDecl && NeedsCustomReceiverNotTrait(member);
     }
 
     /// <summary>

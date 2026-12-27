@@ -630,7 +630,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (isNewtypeWithTraits) {
         var udt = UserDefinedType.FromTopLevelDecl(classContext.Origin, classContext);
-        rtdParamWriter.Write($"value {TypeName(udt, rtdParamWriter, classContext.Origin)}");
+        rtdParamWriter.Write($"{(rtdCount == 0 ? "" : ", ")}value {TypeName(udt, rtdParamWriter, classContext.Origin)}");
       }
 
       w.WriteLine();
@@ -767,7 +767,7 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write("func {0}(", FormatInitializerName(name));
       rtdParamWriter = wr.Fork();
       var w = wr.NewNamedBlock(") *{0}", name);
-      var parameters = classContext is NewtypeDecl { Traits: { Count: > 0 } } ? "value" : "";
+      var parameters = classContext is NewtypeDecl { Traits: { Count: > 0 } } ? $"{BoxedNewtypeValue}: value" : "";
       w.WriteLine($"_this := {name}{{{parameters}}}");
 
       w.WriteLine();
@@ -4257,7 +4257,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
         wr.Write(TypeName_Initializer(type.NormalizeExpand(), wr, type.AsNewtype.Origin));
-        return wr.ForkInParens();
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }

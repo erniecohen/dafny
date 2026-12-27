@@ -3968,13 +3968,17 @@ namespace Microsoft.Dafny.Compilers {
       // instance field:  public TargetRepresentation _value;
       var targetTypeName = nt.NativeType == null ? TypeName(nt.BaseType, wr, nt.Origin) : GetNativeTypeName(nt.NativeType);
       wr.WriteLine($"public {targetTypeName} _value;");
+      var wCtorParams = new ConcreteSyntaxTree();
+      var wCtorBody = new ConcreteSyntaxTree();
+      var descriptorCount = EmitTypeDescriptorsForClass(nt.TypeArgs, nt, null, wCtorParams, null, wCtorBody);
 
-      // constructor:
+      // constructor, whose parameters start with any type descriptors:
       // public NewType(TargetRepresentation value) {
       //   _value = value;
       // }
-      wr.NewNamedBlock($"public {IdName(nt)}({targetTypeName} value)")
-        .WriteLine("_value = value;");
+      var wConstructor = wr.NewNamedBlock($"public {IdName(nt)}({wCtorParams}{(descriptorCount == 0 ? "" : ", ")}{targetTypeName} value)");
+      wConstructor.Append(wCtorBody);
+      wConstructor.WriteLine("_value = value;");
 
       // @Override
       // public java.lang.String toString() {
@@ -4290,8 +4294,10 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
-        wr.Write($"new {type.AsNewtype.GetFullCompileName(Options)}");
-        return wr.ForkInParens();
+        // The type arguments are explicit, because the result of a member of a raw type has the type Object.
+        var udt = (UserDefinedType)type.NormalizeExpand();
+        wr.Write($"new {TypeName_UDT(udt.ResolvedClass.GetFullCompileName(Options), udt, wr, udt.Origin)}");
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }
