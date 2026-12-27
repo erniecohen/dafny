@@ -1758,6 +1758,7 @@ git-issues/github-issue-986-traits.dfy	0	14 verified, 0 errors
 git-issues/github-issue-986.dfy	0	29 verified, 0 errors	
 git-issues/github-issue-988.dfy	4	3 verified, 14 errors	25,26,27,28,29,30,31,32,33,34,35,37,38,62
 git-issues/github-issue-991.dfy	4	49 verified, 14 errors	31,47,57,68,79,89,99,111,113,126,138,148,156,177
+git-issues/github-issue-1013.dfy	4	30 verified, 19 errors	28,43,44,56,57,58,70,71,82,95,96,110,121,122,137,138,139,151,152
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-962-forall.dfy	0	14 verified, 0 errors	
 git-issues/github-issue-962-wrappers.dfy	0	21 verified, 0 errors	

@@ -29,6 +29,62 @@ namespace Microsoft.Dafny {
       this.oldHeapLabel = oldHeapLabel;
       this.SystemModuleManager = systemModuleManager;
     }
+
+    /// <summary>
+    /// Substitute in the receiver of a member selection or call.  A receiver "this" is not converted to the trait (see
+    /// TraitTypeOfThis): the translation of the selection makes the conversion that the selected member needs.
+    /// </summary>
+    protected Expression SubstituteReceiver(Expression receiver) {
+      return receiver.Resolved is ThisExpr thisExpr && receiverReplacement != null ? ReplaceThis(thisExpr) : Substitute(receiver);
+    }
+
+    /// <summary>
+    /// Substitute in a component of a decreases clause.  As a component of its own, "this" is not converted to the trait
+    /// (see TraitTypeOfThis): it is compared with the "this" of the caller or of the implementation, and the conversion
+    /// would only make the two incomparable, since a value of a newtype is ordered as its base type, and a trait value by
+    /// its rank.  It is not needed: a component of the one order never decreases to a component of the other, and the
+    /// trait value and the value it was made from determine each other.  "this by O" is not such a component: Substitute
+    /// keeps its order, and the elements of an order are never trait values, so there is nothing to convert.
+    /// </summary>
+    public Expression SubstituteDecreases(Expression component) {
+      return DecreasesByExpr.OrderOf(component) == null ? SubstituteReceiver(component) : Substitute(component);
+    }
+
+    private Expression ReplaceThis(Expression thisExpr) {
+      return new ParensExpression(thisExpr.Origin, receiverReplacement) {
+        ResolvedExpression = receiverReplacement,
+        Type = receiverReplacement.Type
+      };
+    }
+
+    /// <summary>
+    /// If "thisExpr" is the "this" of a trait and is replaced by a value whose representation is not that of a trait
+    /// value, the trait type to convert the replacement to; otherwise null.
+    /// A trait value records which newtype it was converted from, so in the body or the contract of a member of the trait,
+    /// "this is N" must be evaluated on that value, not on the replacement, whose representation a newtype shares with its
+    /// base type and with other newtypes.  See https://github.com/erniecohen/dafny/issues/991 and
+    /// https://github.com/erniecohen/dafny/issues/1013.
+    /// </summary>
+    private Type TraitTypeOfThis(Expression thisExpr) {
+      if (thisExpr.Type?.NormalizeExpand() is not UserDefinedType { ResolvedClass: TraitDecl { ValuesRecordNewtype: true } trait }) {
+        return null;
+      }
+      var type = receiverReplacement.Type?.NormalizeExpand() as UserDefinedType;
+      if (type is not { ResolvedClass: NewtypeDecl or DatatypeDecl }) {
+        return null;
+      }
+      // The type arguments come from the replacement, since not every caller gives those of the trait in "typeMap".
+      // A newtype that does not extend the trait inherits the member from a base type that does.
+      while (!((TopLevelDeclWithMembers)type.ResolvedClass).TraitAncestors().Contains(trait)) {
+        if (type.ResolvedClass is not NewtypeDecl newtype ||
+            newtype.ConcreteBaseType(type.TypeArgs).NormalizeExpand() is not UserDefinedType { ResolvedClass: TopLevelDeclWithMembers } baseType) {
+          return thisExpr.Type.Subst(typeMap);
+        }
+        type = baseType;
+      }
+      return type.AsParentType(trait);
+    }
+
     public virtual Expression Substitute(Expression expr) {
       Contract.Requires(expr != null);
       Contract.Ensures(Contract.Result<Expression>() != null);
@@ -64,12 +120,11 @@ namespace Microsoft.Dafny {
       } else if (expr is ThisExpr) {
         if (receiverReplacement == null) {
           return expr;
-        } else {
-          return new ParensExpression(expr.Origin, receiverReplacement) {
-            ResolvedExpression = receiverReplacement,
-            Type = receiverReplacement.Type
-          };
         }
+        var replacement = ReplaceThis(expr);
+        return TraitTypeOfThis(expr) is { } traitType
+          ? new ConversionExpr(expr.Origin, replacement, traitType) { Type = traitType }
+          : replacement;
       } else if (expr is IdentifierExpr) {
         IdentifierExpr e = (IdentifierExpr)expr;
         if (substMap.TryGetValue(e.Var, out var substExpr)) {
@@ -121,7 +176,7 @@ namespace Microsoft.Dafny {
         }
       } else if (expr is MemberSelectExpr) {
         var mse = (MemberSelectExpr)expr;
-        var newObj = Substitute(mse.Obj);
+        var newObj = SubstituteReceiver(mse.Obj);
         var newTypeApplicationAtEnclosingClass = SubstituteTypeList(mse.TypeApplicationAtEnclosingClass);
         var newTypeApplicationJustMember = SubstituteTypeList(mse.TypeApplicationJustMember);
         if (newObj != mse.Obj ||
@@ -162,7 +217,7 @@ namespace Microsoft.Dafny {
 
       } else if (expr is FunctionCallExpr) {
         var e = (FunctionCallExpr)expr;
-        Expression receiver = Substitute(e.Receiver);
+        Expression receiver = SubstituteReceiver(e.Receiver);
         List<Expression> newArgs = SubstituteExprList(e.Args);
         var newTypeApplicationAtEnclosingClass = SubstituteTypeList(e.TypeApplication_AtEnclosingClass);
         var newTypeApplicationJustFunction = SubstituteTypeList(e.TypeApplication_JustFunction);
@@ -187,7 +242,7 @@ namespace Microsoft.Dafny {
         }
 
       } else if (expr is LemmaResultExpr lemmaResultExpr) {
-        var receiver = Substitute(lemmaResultExpr.Receiver);
+        var receiver = SubstituteReceiver(lemmaResultExpr.Receiver);
         var newArgs = SubstituteExprList(lemmaResultExpr.Args);
         var newTypeApplicationAtEnclosingClass = SubstituteTypeList(lemmaResultExpr.TypeApplicationAtEnclosingClass);
         var newTypeApplicationJustMember = SubstituteTypeList(lemmaResultExpr.TypeApplicationJustMember);

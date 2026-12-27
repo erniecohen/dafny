@@ -5728,6 +5728,14 @@ namespace Microsoft.Dafny {
       return s.Substitute(expr);
     }
 
+    /// <summary>
+    /// Like Substitute, for a component of a decreases clause (see Substituter.SubstituteDecreases).
+    /// </summary>
+    public static Expression SubstituteDecreases(Expression component, Expression receiverReplacement,
+      Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap) {
+      return new Substituter(receiverReplacement, substMap, typeMap).SubstituteDecreases(component);
+    }
+
     public static Attributes SubstituteAttributes(Attributes attributes, Dictionary<IVariable, Expression> substMap) {
       var s = new Substituter(null, substMap, new Dictionary<TypeParameter, Type>());
       return s.SubstAttributes(attributes);

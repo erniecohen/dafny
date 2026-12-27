@@ -36,8 +36,7 @@ namespace Microsoft.Dafny {
 
     private FunctionCallSubstituter OverrideSubstituter(Dictionary<IVariable, Expression> substMap,
       Dictionary<TypeParameter, Type> typeMap, TopLevelDecl trait, TopLevelDecl implementation) {
-      return new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)trait, (TopLevelDeclWithMembers)implementation,
-        IsNominalNewtype(implementation) && !options.Get(CommonOptionBag.LegacyNewtypeOverrideChecks));
+      return new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)trait, (TopLevelDeclWithMembers)implementation);
     }
 
     private void AddInheritedNewtypeOverrides(NewtypeDecl newtype) {
