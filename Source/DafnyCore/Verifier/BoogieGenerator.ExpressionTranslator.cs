@@ -1470,7 +1470,10 @@ namespace Microsoft.Dafny {
             var useSurrogateLocal = BoogieGenerator.inBodyInitContext && Expression.AsThis(selectExpr.Obj) != null && !field.IsInstanceIndependentConstant;
             var fType = BoogieGenerator.TrType(field.Type);
             if (useSurrogateLocal) {
-              return new Boogie.IdentifierExpr(GetToken(selectExpr), BoogieGenerator.SurrogateName(field), fType);
+              // The stand-in has the type of the field's declaration, which may be a type parameter of a parent trait.
+              var tok = GetToken(selectExpr);
+              return BoogieGenerator.CondApplyUnbox(tok, new Boogie.IdentifierExpr(tok, BoogieGenerator.SurrogateName(field), fType),
+                field.Type, selectExpr.Type);
             } else if (field is ConstantField) {
               var typeMap = selectExpr.TypeArgumentSubstitutionsWithParents();
               var args = GetTypeParams(field.EnclosingClass).ConvertAll(tp => BoogieGenerator.TypeToTy(typeMap[tp]));

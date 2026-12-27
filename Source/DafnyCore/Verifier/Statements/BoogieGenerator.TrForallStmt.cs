@@ -431,7 +431,13 @@ public partial class BoogieGenerator {
     definedness.Add(TrAssumeCmd(s.Range.Origin, etran.TrExpr(range)));
 
     var lhs = Substitute(s0.Lhs.Resolved, null, substMap);
-    TrStmt_CheckWellformed(lhs, definedness, locals, etran, false);
+    // Before "new;", a field of "this" is in its stand-in, not in the heap.  Like a single assignment (see
+    // ProcessLhss), an assignment to it needs neither a check of the left-hand side nor a modifies clause.
+    var assignsSurrogate = inBodyInitContext && lhs is MemberSelectExpr { Member: Field } fieldLhs &&
+      Expression.AsThis(fieldLhs.Obj) != null;
+    if (!assignsSurrogate) {
+      TrStmt_CheckWellformed(lhs, definedness, locals, etran, false);
+    }
     string description = GetObjFieldDetails(lhs, etran, out var obj, out var F);
     var (lhsObj, lhsField) = lhs switch {
       MemberSelectExpr e => (e.Obj, e.Member as Field),
@@ -439,10 +445,12 @@ public partial class BoogieGenerator {
       MultiSelectExpr e => (e.Array, null),
       _ => throw new Cce.UnreachableException()
     };
-    var desc = new Modifiable(description, GetContextModifiesFrames(), lhsObj, lhsField);
-    definedness.Add(Assert(lhs.Origin, Bpl.Expr.SelectTok(lhs.Origin, etran.ModifiesFrame(lhs.Origin), obj, F),
-      desc, definedness.Context));
-    CheckIteratorWrite(lhs.Origin, lhsObj, obj, definedness, etran);
+    if (!assignsSurrogate) {
+      var desc = new Modifiable(description, GetContextModifiesFrames(), lhsObj, lhsField);
+      definedness.Add(Assert(lhs.Origin, Bpl.Expr.SelectTok(lhs.Origin, etran.ModifiesFrame(lhs.Origin), obj, F),
+        desc, definedness.Context));
+      CheckIteratorWrite(lhs.Origin, lhsObj, obj, definedness, etran);
+    }
     if (s0.Rhs is HavocRhs && lhsField != null && ChecksIteratorNewSet(out _)) {
       // the assigned value is arbitrary, like that of a fresh variable
       var arbitrary = locals.GetOrAdd(new Bpl.LocalVariable(s0.Origin,
@@ -508,6 +516,11 @@ public partial class BoogieGenerator {
 
     // Now for the translation of the update itself
 
+    if (assignsSurrogate) {
+      TrForallAssignSurrogate(s, s0, (MemberSelectExpr)s0.Lhs.Resolved, updater, locals, etran);
+      return;
+    }
+
     Bpl.IdentifierExpr prevHeap = GetPrevHeapVar_IdExpr(s.Origin, locals);
     var prevEtran = options.Get(CommonOptionBag.LegacyOldInNewHeap)
       ? new ExpressionTranslator(this, Predef, prevHeap, etran.scope)
@@ -552,6 +565,59 @@ public partial class BoogieGenerator {
         updater.Add(TrAssumeCmd(s.Origin, qq));
       }
     }
+  }
+
+  /// <summary>
+  /// Translate the update of a forall statement that assigns a field of "this" before "new;":
+  ///   if (*) {
+  ///     havoc x,y;
+  ///     assume Range(x,y);
+  ///     defass#this.f := true;
+  ///     this.f := G(x,y);
+  ///   } else {
+  ///     assume (forall x,y :: !Range(x,y));
+  ///   }
+  /// where this.f is the stand-in of the field. All values of x,y in the range give the same G(x,y), because that has
+  /// been checked.
+  /// </summary>
+  private void TrForallAssignSurrogate(ForallStmt s, SingleAssignStmt s0, MemberSelectExpr lhs,
+    BoogieStmtListBuilder updater, Variables locals, ExpressionTranslator etran) {
+    var tok = s.Origin;
+    var field = (Field)lhs.Member;
+    var name = SurrogateName(field);
+    var surrogate = new Bpl.IdentifierExpr(lhs.Origin, name, TrType(field.Type));
+
+    var assigned = new BoogieStmtListBuilder(this, options, updater.Context);
+    var substMap = SetupBoundVarsAsLocals(s.BoundVars, assigned, locals, etran);
+    var range = Substitute(s.Range, null, substMap);
+    assigned.Add(TrAssumeCmd(tok, etran.CanCallAssumptionForVerification(range)));
+    assigned.Add(TrAssumeCmd(tok, etran.TrExpr(range)));
+    if (s0.Rhs is ExprRhs exprRhs) {
+      var rhs = Substitute(exprRhs.Expr, null, substMap);
+      assigned.Add(TrAssumeCmd(tok, etran.CanCallAssumptionForVerification(rhs)));
+      var value = AdaptBoxing(rhs.Origin, etran.TrExpr(rhs), rhs.Type, lhs.Type);
+      assigned.Add(Bpl.Cmd.SimpleAssign(tok, surrogate, CondApplyBox(rhs.Origin, value, lhs.Type, field.Type)));
+    } else {
+      assigned.Add(new Bpl.HavocCmd(tok, [surrogate]));
+      // As for a single assignment, an arbitrary value has the type of the field if that type has any values.
+      if (lhs.Type.IsNonempty &&
+          GetWhereClause(tok, CondApplyUnbox(tok, surrogate, field.Type, lhs.Type), lhs.Type, etran, NOALLOC) is { } hasType) {
+        assigned.Add(TrAssumeCmd(tok, hasType));
+      }
+    }
+    if (DefiniteAssignmentTrackers.TryGetValue(name, out var tracker) &&
+        (s0.Rhs is not HavocRhs || field.Type.HavocCountsAsDefiniteAssignment(field.IsGhost))) {
+      assigned.Add(Bpl.Cmd.SimpleAssign(tok, tracker, Bpl.Expr.True));
+    }
+
+    var unchanged = new BoogieStmtListBuilder(this, options, updater.Context);
+    List<Variable> bvars = [];
+    var typeAntecedent = etran.TrBoundVariables(s.BoundVars, bvars);
+    var emptyRange = BplAnd(etran.CanCallAssumptionForVerification(s.Range), Bpl.Expr.Not(etran.TrExpr(s.Range)));
+    unchanged.Add(TrAssumeCmd(tok,
+      new Bpl.ForallExpr(tok, bvars, TrTrigger(etran, s.Attributes, tok), BplImp(typeAntecedent, emptyRange))));
+
+    updater.Add(new Bpl.IfCmd(tok, null, assigned.Collect(tok), null, unchanged.Collect(tok)));
   }
 
   /// <summary>
