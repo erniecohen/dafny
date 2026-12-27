@@ -1179,6 +1179,15 @@
     "FileHash": "FC6BAF0EE9867629C1DC0078FBC7A49B5D9B1C819C79C74A5E8562970C2AC9E2"
   },
   {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.InheritedNewtypeOverrides.cs",
+    "Member": "AssumeResultOfInheritedFunction/4",
+    "Producer": "CanCallAssumptionForVerification",
+    "Family": "method-override-contracts",
+    "Count": 1,
+    "Hash": "13CF4BA6B3DF0EB58F4E92BBA0FE15C6B0DF93A487623869D63EE317B587FEA5",
+    "FileHash": "AD5F6FB66C891A76B5902CA988EC41BA53E84BE4FC6ED29001A4EA6DAADB82EB"
+  },
+  {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.Iterators.cs",
     "Member": "AddIteratorProc/2",
     "Producer": "CanCallAssumptionForVerification",
@@ -1347,6 +1356,42 @@
     "Family": "method-override-contracts",
     "Count": 1,
     "Hash": "52A5A7127002124763FB7AA1F54DCCA1D5A2A3581341F6DE8D72DFEE0BE05CAF",
+    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
+    "Member": "AddFunctionOverrideEnsChk/8",
+    "Producer": "Assert",
+    "Family": "method-override-contracts",
+    "Count": 1,
+    "Hash": "25B80E9703A85F5D5AE27C5E37A2C41CED9B600FCC9C3AE532EA090061D4A014",
+    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
+    "Member": "AddFunctionOverrideEnsChk/8",
+    "Producer": "CanCallAssumptionForVerification",
+    "Family": "method-override-contracts",
+    "Count": 2,
+    "Hash": "9E6194224D80DF473FEED4C2CA424E43262EC3C7E8DEA02FBCC8504B43A7E432",
+    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
+    "Member": "AddFunctionOverrideEnsChk/8",
+    "Producer": "LowerProposition",
+    "Family": "method-override-contracts",
+    "Count": 1,
+    "Hash": "AB4EF12B5F4A4C9A3469D6707C6F1A67C7006F1CB341336584980E8A9CEFED1D",
+    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
+    "Member": "AddFunctionOverrideEnsChk/8",
+    "Producer": "TrSplitExpr",
+    "Family": "method-override-contracts",
+    "Count": 1,
+    "Hash": "BCC17B34D10707AADD3AFA8C08F352616ABABA40C6E692ECA33C5394B2775D4C",
     "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
   },
   {
@@ -1558,6 +1603,24 @@
   },
   {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
+    "Member": "AddOverrideTerminationChk/10",
+    "Producer": "Assert",
+    "Family": "method-override-contracts",
+    "Count": 1,
+    "Hash": "D184EA50A321482EB8F34EBDAE059BFBB44BF3EC3770629E158AF7671F0A88CB",
+    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
+    "Member": "AddOverrideTerminationChk/10",
+    "Producer": "CanCallAssumptionForVerification",
+    "Family": "method-override-contracts",
+    "Count": 2,
+    "Hash": "48B862B6D6090326F5D3DF16F0EFCB6F6A3264003E6387687EE6198E3A1A2D48",
+    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
     "Member": "TrMethodBody/4",
     "Producer": "CanCallAssumptionForVerification",
     "Family": "method-override-contracts",
@@ -1608,60 +1671,6 @@
     "Family": "method-override-contracts",
     "Count": 4,
     "Hash": "38D874DEB398FE5D3AF2EC8028926C1DC92F5E6B88D397FBEAF84A5719A6046F",
-    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
-    "Member": "AddFunctionOverrideEnsChk/8",
-    "Producer": "Assert",
-    "Family": "method-override-contracts",
-    "Count": 1,
-    "Hash": "25B80E9703A85F5D5AE27C5E37A2C41CED9B600FCC9C3AE532EA090061D4A014",
-    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
-    "Member": "AddFunctionOverrideEnsChk/8",
-    "Producer": "CanCallAssumptionForVerification",
-    "Family": "method-override-contracts",
-    "Count": 2,
-    "Hash": "9E6194224D80DF473FEED4C2CA424E43262EC3C7E8DEA02FBCC8504B43A7E432",
-    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
-    "Member": "AddFunctionOverrideEnsChk/8",
-    "Producer": "LowerProposition",
-    "Family": "method-override-contracts",
-    "Count": 1,
-    "Hash": "AB4EF12B5F4A4C9A3469D6707C6F1A67C7006F1CB341336584980E8A9CEFED1D",
-    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
-    "Member": "AddFunctionOverrideEnsChk/8",
-    "Producer": "TrSplitExpr",
-    "Family": "method-override-contracts",
-    "Count": 1,
-    "Hash": "BCC17B34D10707AADD3AFA8C08F352616ABABA40C6E692ECA33C5394B2775D4C",
-    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
-    "Member": "AddOverrideTerminationChk/10",
-    "Producer": "Assert",
-    "Family": "method-override-contracts",
-    "Count": 1,
-    "Hash": "D184EA50A321482EB8F34EBDAE059BFBB44BF3EC3770629E158AF7671F0A88CB",
-    "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.Methods.cs",
-    "Member": "AddOverrideTerminationChk/10",
-    "Producer": "CanCallAssumptionForVerification",
-    "Family": "method-override-contracts",
-    "Count": 2,
-    "Hash": "48B862B6D6090326F5D3DF16F0EFCB6F6A3264003E6387687EE6198E3A1A2D48",
     "FileHash": "71D99B9C17731C906FC6B4B4124AB829BC36F432BE3137696CE42BD10D661728"
   },
   {
@@ -2923,14 +2932,5 @@
     "Count": 1,
     "Hash": "B7979E9E559B83A4982005547A03BB5E95EF09CEE392E048C5DF6D0719078E3E",
     "FileHash": "1045B2835685B35CE9701FF29DAB6D2126980B04F24F28398A88B981EDE06703"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.InheritedNewtypeOverrides.cs",
-    "Member": "AssumeResultOfInheritedFunction/4",
-    "Producer": "CanCallAssumptionForVerification",
-    "Family": "method-override-contracts",
-    "Count": 1,
-    "Hash": "13CF4BA6B3DF0EB58F4E92BBA0FE15C6B0DF93A487623869D63EE317B587FEA5",
-    "FileHash": "AD5F6FB66C891A76B5902CA988EC41BA53E84BE4FC6ED29001A4EA6DAADB82EB"
   }
 ]
