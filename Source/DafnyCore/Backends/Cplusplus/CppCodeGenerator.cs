@@ -2654,6 +2654,11 @@ namespace Microsoft.Dafny.Compilers {
       throw new UnsupportedFeatureException(tok, Feature.TypeTests);
     }
 
+    protected override ConcreteSyntaxTree EmitCallToIsMethod(RedirectingTypeDecl declWithConstraints, Type type, ConcreteSyntaxTree wr) {
+      // This compiler does not generate _Is methods.
+      throw new UnsupportedFeatureException(declWithConstraints.Tok, Feature.SubsetTypeTests);
+    }
+
     protected override void EmitIsIntegerTest(Expression source, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       throw new UnsupportedFeatureException(source.Origin, Feature.TypeTests);
     }
