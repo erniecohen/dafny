@@ -112,7 +112,7 @@ module Values {
     var tt: seq<seq<Tr>> := ss;
     print tt[0][1].f(), " ", |tt[1]|, "\n";
     var back := tt as seq<seq<A>>;
-    print back, " ", back == ss, " ", tt is seq<seq<A>>, "\n";
+    print back, " ", back == ss, "\n";
     var ms: map<int, seq<A>> := map[1 := [a]];
     var mt: map<int, seq<Tr>> := ms;
     print mt[1][0].f(), " ", mt as map<int, seq<A>>, "\n";

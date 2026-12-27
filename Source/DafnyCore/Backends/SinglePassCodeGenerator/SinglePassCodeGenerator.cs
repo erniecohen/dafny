@@ -4857,7 +4857,7 @@ namespace Microsoft.Dafny.Compilers {
           }, w);
         }
         var (wArray, wrRhs) = EmitArrayUpdate(Util.Map<string, Action<ConcreteSyntaxTree>>(indices, i => wIndex => EmitIdentifier(i, wIndex)), allocateArray.ElementType, w);
-        var initResultType = allocateArray.ElementInit.Type.NormalizeExpand().AsArrowType.Result;
+        var initResultType = initializer.Type.NormalizeExpand().AsArrowType.Result;
         if (NeedsArrayElementConversion(initResultType, allocateArray.ElementType)) {
           // The function can return the ordinary representation of a newtype when the array stores trait values
           wrRhs = EmitArrayElementConversion(initResultType, allocateArray, wrRhs);

@@ -1874,6 +1874,24 @@
   {
     "File": "Source/DafnyCore/Verifier/BoogieGenerator.TypeObligations.cs",
     "Member": "CheckInvariantTypeMembership/10",
+    "Producer": "Assert",
+    "Family": "guarded-type-introduction",
+    "Count": 1,
+    "Hash": "DFC7FD60B2DBFABF701D2720B5BFE96E89AA697335E3289A857EB25E4F3A7A4E",
+    "FileHash": "53B62017D43BE555BAE2A1B4EF9F70B316A892C7C1F4C05C6D768AE1BC44054A"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.TypeObligations.cs",
+    "Member": "CheckInvariantTypeMembership/10",
+    "Producer": "AssertAndForget",
+    "Family": "guarded-type-introduction",
+    "Count": 1,
+    "Hash": "A1910040EBC2610A9D75D43585B27ED366E280DF9F0E919021CAA71E8EC238FF",
+    "FileHash": "53B62017D43BE555BAE2A1B4EF9F70B316A892C7C1F4C05C6D768AE1BC44054A"
+  },
+  {
+    "File": "Source/DafnyCore/Verifier/BoogieGenerator.TypeObligations.cs",
+    "Member": "CheckInvariantTypeMembership/10",
     "Producer": "CheckSubrange",
     "Family": "guarded-type-introduction",
     "Count": 2,
@@ -1995,24 +2013,6 @@
     "Family": "guarded-type-introduction",
     "Count": 2,
     "Hash": "D168CA5E43B0C40988F578DBC1F5635D5ACF3C5AD410D833AFFF6F54623AE3C7",
-    "FileHash": "53B62017D43BE555BAE2A1B4EF9F70B316A892C7C1F4C05C6D768AE1BC44054A"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.TypeObligations.cs",
-    "Member": "CheckInvariantTypeMembership/10",
-    "Producer": "Assert",
-    "Family": "guarded-type-introduction",
-    "Count": 1,
-    "Hash": "DFC7FD60B2DBFABF701D2720B5BFE96E89AA697335E3289A857EB25E4F3A7A4E",
-    "FileHash": "53B62017D43BE555BAE2A1B4EF9F70B316A892C7C1F4C05C6D768AE1BC44054A"
-  },
-  {
-    "File": "Source/DafnyCore/Verifier/BoogieGenerator.TypeObligations.cs",
-    "Member": "CheckInvariantTypeMembership/10",
-    "Producer": "AssertAndForget",
-    "Family": "guarded-type-introduction",
-    "Count": 1,
-    "Hash": "A1910040EBC2610A9D75D43585B27ED366E280DF9F0E919021CAA71E8EC238FF",
     "FileHash": "53B62017D43BE555BAE2A1B4EF9F70B316A892C7C1F4C05C6D768AE1BC44054A"
   },
   {

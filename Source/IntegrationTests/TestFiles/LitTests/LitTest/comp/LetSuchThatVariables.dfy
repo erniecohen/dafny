@@ -19,6 +19,7 @@ method Main() {
   print t, "\n";
 
   // the introduced variables in "var" and "match" expressions, in the constraint and in the body
+  assert n in {1, n} && n - 1 in {n - 1, n} && (var k := n; k == n - 1 + 1);
   t := var c, d :| c in {1, n} && d in {n - 1, n} && (var k := c; k == d + 1); (var k := d; k + c);
   assert t == 7;
   print t, "\n";

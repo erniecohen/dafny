@@ -100,7 +100,8 @@ let _dafny = (function() {
   $module.TypeKey = function(rtd) {
     return rtd._typeKey === undefined ? "?" : rtd._typeKey;
   }
-  const constantDefaults = new Map();
+  // This runs before the modules of the program are defined, and one of them may be called "Map"
+  const constantDefaults = new globalThis.Map();
   // The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is kept.
   // "key" identifies the constant, and its type arguments if there are any.
   $module.ConstantDefault = function(key, compute) {
