@@ -38,3 +38,11 @@ lemma Uses(s: S)
 function Sum(xs: seq<Small>): int {
   if xs == [] then 0 else Id<Small>(xs[0]) + Sum(Id<seq<Small>>(xs[1..]))
 }
+
+// An iterator may use its own type, written or inferred, as a class may.
+iterator Self() yields (y: int)
+{
+  ghost var written: set<Self> := {this};
+  ghost var inferred := Id(this);
+  assert inferred in written;
+}

@@ -88,7 +88,11 @@ namespace Microsoft.Dafny {
           // which is checked separately.
           decl = invariantTypeDecl.Owner;
         }
-        if (decl is ICallable cl && ModuleDefinition.InSameRecursiveGroup(caller.EnclosingModule, cl.EnclosingModule)) {
+        // An iterator is a callable, but the use of its type is no call of it: calls go through its members.  As for any
+        // other class, the type does not depend on the body.  (With that edge, an iterator that mentions its own type
+        // would make the constraint of its non-null type look recursive.)
+        var isIteratorType = !legacy && decl is IteratorDecl;
+        if (!isIteratorType && decl is ICallable cl && ModuleDefinition.InSameRecursiveGroup(caller.EnclosingModule, cl.EnclosingModule)) {
           caller.EnclosingModule.CallGraph.AddEdge(caller, cl);
         }
         type.TypeArgs.ForEach(typeArgument => AddTypeDependencyEdges(context, typeArgument, legacy));
