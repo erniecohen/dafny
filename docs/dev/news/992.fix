@@ -1,0 +1,1 @@
+The Java code for a class that extends a generic trait at a type with a primitive representation, such as `class C extends G<bv8>`, now compiles: its members have the types that the trait declares (https://github.com/erniecohen/dafny/issues/992).

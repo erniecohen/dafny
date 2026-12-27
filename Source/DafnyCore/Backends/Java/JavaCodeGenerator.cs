@@ -595,8 +595,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (nonGhostOuts == 1) {
         // If a primitive type is used for a type parameter, it has to be boxed
-        var boxed = OutFormalOverridesTypeParameter(m, nonGhostIndex);
-        targetReturnTypeReplacement = TypeName(m.Outs[nonGhostIndex].Type, wr, m.Outs[nonGhostIndex].Origin, boxed);
+        targetReturnTypeReplacement = TypeName(OriginalOutType(m, nonGhostIndex), wr, m.Outs[nonGhostIndex].Origin, m.Outs[nonGhostIndex].Type.IsTypeParameter);
       } else if (nonGhostOuts > 1) {
         targetReturnTypeReplacement = DafnyTupleClass(nonGhostOuts);
       }
@@ -616,24 +615,82 @@ namespace Microsoft.Dafny.Compilers {
         DeclareFormal(sep, "_this", receiverType, m.Origin, true, wr);
         sep = ", ";
       }
-      WriteFormals(sep, m.Ins, wr);
+      WriteFormalsOfMember(sep, m, m.Ins, createBody && !forBodyInheritance, wr, out var wUnboxed);
       if (!createBody) {
         wr.WriteLine(");");
         return null; // We do not want to write a function body, so instead of returning a BTW, we return null.
       } else {
-        return wr.NewBlock(")", null, BlockStyle.NewlineBrace, BlockStyle.NewlineBrace);
+        var w = wr.NewBlock(")", null, BlockStyle.NewlineBrace, BlockStyle.NewlineBrace);
+        w.Append(wUnboxed);
+        return w;
       }
     }
 
-    private bool OutFormalOverridesTypeParameter(MethodOrConstructor m, int outIndex) {
-      if (m.Outs[outIndex].Type.IsTypeParameter) {
-        return true;
-      }
-      if (m.OverriddenMethod == null) {
-        return false;
-      }
+    // In Java, a member that overrides a member of a trait must have the signature that the trait prescribes, where each type
+    // parameter of the trait is replaced by a reference type. For example, if a trait G<X> declares "function F(x: X): X", then
+    // the override "function F(x: bv8): bv8" in a class that extends G<bv8> is "Byte F(Byte x)", not "byte F(byte x)". The types
+    // of the original declaration give that signature, since "TypeName" instantiates the type parameters of the ancestors of
+    // "thisContext".
 
-      return OutFormalOverridesTypeParameter(m.OverriddenMethod, outIndex);
+    protected override bool CalleeHasOriginalSignature(MemberDecl callee) => true;
+
+    protected override Type OriginalInType(MemberDecl member, int index) {
+      var originalType = OverridingFunction(member) is { } function
+        ? function.Original.Ins[index].Type
+        : ((MethodOrConstructor)member).Original.Ins[index].Type;
+      return RenameToTypeParametersOf(member, originalType);
+    }
+
+    protected override Type OriginalOutType(MemberDecl member, int index) {
+      var originalType = OverridingFunction(member) is { } function
+        ? function.Original.ResultType
+        : ((MethodOrConstructor)member).Original.Outs[index].Type;
+      return RenameToTypeParametersOf(member, originalType);
+    }
+
+    private static Function/*?*/ OverridingFunction(MemberDecl member) {
+      return member as Function ?? (member as Method)?.FunctionFromWhichThisIsByMethodDecl;
+    }
+
+    private static Type RenameToTypeParametersOf(MemberDecl member, Type type) {
+      var typeParameters = ((ICallable)member).TypeArgs;
+      var originalTypeParameters = OverridingFunction(member)?.Original.TypeArgs ?? ((MethodOrConstructor)member).Original.TypeArgs;
+      if (typeParameters.Count == 0 || typeParameters == originalTypeParameters) {
+        return type;
+      }
+      var renamings = new Dictionary<TypeParameter, Type>();
+      for (var i = 0; i < typeParameters.Count; i++) {
+        renamings[originalTypeParameters[i]] = new UserDefinedType(typeParameters[i]);
+      }
+      return type.Subst(renamings);
+    }
+
+    /// <summary>
+    /// Writes the in-parameters of a function or method. If "unbox", then a parameter whose type in the signature differs from
+    /// the type that the body uses gets another name, and "wUnboxed" declares a local variable for it.
+    /// </summary>
+    private int WriteFormalsOfMember(string sep, MemberDecl member, List<Formal> formals, bool unbox, ConcreteSyntaxTree wr, out ConcreteSyntaxTree wUnboxed) {
+      wUnboxed = new ConcreteSyntaxTree();
+      var count = 0;
+      for (var i = 0; i < formals.Count; i++) {
+        var formal = formals[i];
+        if (formal.IsGhost) {
+          continue;
+        }
+        var name = FormalName(formal, count);
+        var signatureType = OriginalInType(member, i);
+        if (unbox && TypeName(signatureType, wr, formal.Origin) != TypeName(formal.Type, wr, formal.Origin)) {
+          var boxedName = ProtectedFreshId("_boxed");
+          DeclareFormal(sep, boxedName, signatureType, formal.Origin, true, wr);
+          var wRhs = DeclareLocalVar(name, formal.Type, formal.Origin, wUnboxed);
+          EmitCoercionIfNecessary(signatureType, formal.Type, formal.Origin, wRhs).Write(boxedName);
+        } else {
+          DeclareFormal(sep, name, signatureType, formal.Origin, true, wr);
+        }
+        sep = ", ";
+        count++;
+      }
+      return count;
     }
 
     protected override ConcreteSyntaxTree EmitMethodReturns(MethodOrConstructor m, ConcreteSyntaxTree wr) {
@@ -648,7 +705,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (!m.Body.Body.OfType<ReturnStmt>().Any() && (nonGhostOuts > 0 || m.IsTailRecursive)) { // If method has out parameters or is tail-recursive but no explicit return statement in Dafny
         var beforeReturn = wr.NewBlock("if(true)"); // Ensure no unreachable error is thrown for the return statement
-        EmitReturn(m.Outs, wr);
+        EmitReturn(m, m.Outs, wr);
         return beforeReturn;
       }
       return wr;
@@ -665,7 +722,7 @@ namespace Microsoft.Dafny.Compilers {
       var receiverType = UserDefinedType.FromTopLevelDecl(member.Origin, member.EnclosingClass);
       wr.Write("public {0}{1}", !createBody && !(member.EnclosingClass is TraitDecl) ? "abstract " : "", isStatic || customReceiver ? "static " : "");
       wr.Write(TypeParameters(TypeArgumentInstantiation.ToFormals(ForTypeParameters(typeArgs, member, lookasideBody)), " "));
-      wr.Write($"{TypeName(resultType, wr, tok)} {name}(");
+      wr.Write($"{TypeName(member is Function ? OriginalOutType(member, 0) : resultType, wr, tok)} {name}(");
       var sep = "";
       var argCount = WriteRuntimeTypeDescriptorsFormals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, lookasideBody), wr, ref sep, TypeDescriptorVariableDeclaration);
       if (customReceiver) {
@@ -673,7 +730,7 @@ namespace Microsoft.Dafny.Compilers {
         sep = ", ";
         argCount++;
       }
-      argCount += WriteFormals(sep, formals, wr);
+      argCount += WriteFormalsOfMember(sep, member, formals, createBody && !forBodyInheritance, wr, out var wUnboxed);
       if (!createBody) {
         wr.WriteLine(");");
         return null; // We do not want to write a function body, so instead of returning a BTW, we return null.
@@ -684,6 +741,7 @@ namespace Microsoft.Dafny.Compilers {
         } else {
           w = wr.NewBlock(")");
         }
+        w.Append(wUnboxed);
         return w;
       }
     }
@@ -1563,8 +1621,8 @@ namespace Microsoft.Dafny.Compilers {
         member.Origin, null, false, wr);
       var needsEtaConversion = typeArgs.Any()
                                || additionalCustomParameter != null
-                               || (UnicodeCharEnabled &&
-                                   (fn.ResultType.IsCharType || fn.Ins.Any(f => f.Type.IsCharType)));
+                               || IsUnboxedCodePoint(fn.ResultType, OriginalOutType(fn, 0))
+                               || fn.Ins.Where((f, i) => !f.IsGhost && IsUnboxedCodePoint(f.Type, OriginalInType(fn, i))).Any();
       if (!needsEtaConversion) {
         var nameAndTypeArgs = wr.ToString();
         return SuffixLvalue(obj, $"::{nameAndTypeArgs}");
@@ -1581,13 +1639,16 @@ namespace Microsoft.Dafny.Compilers {
         var prefixWr = new ConcreteSyntaxTree();
         var prefixSep = "";
         prefixWr.Write("(");
-        foreach (var arg in fn.Ins) {
+        for (var i = 0; i < fn.Ins.Count; i++) {
+          var arg = fn.Ins[i];
           if (!arg.IsGhost) {
             var name = idGenerator.FreshId("_eta");
             var ty = arg.Type.Subst(typeMap);
             prefixWr.Write($"{prefixSep}{BoxedTypeName(ty, prefixWr, arg.Origin)} {name}");
             wr.Write(sep);
-            var coercedWr = EmitCoercionIfNecessary(NativeObjectType, ty, arg.Origin, wr);
+            // The type of the target parameter is boxed if the function declares it as a type parameter
+            var isBoxed = IsCodePoint(ty) && !IsUnboxedCodePoint(arg.Type, OriginalInType(fn, i));
+            var coercedWr = isBoxed ? wr : EmitCoercionIfNecessary(NativeObjectType, ty, arg.Origin, wr);
             coercedWr.Write(name);
             sep = ", ";
             prefixSep = ", ";
@@ -1596,13 +1657,21 @@ namespace Microsoft.Dafny.Compilers {
         prefixWr.Write(") -> ");
         wr.Write(")");
 
-        if (fn.ResultType.IsCharType && UnicodeCharEnabled) {
+        if (IsUnboxedCodePoint(fn.ResultType, OriginalOutType(fn, 0))) {
           prefixWr.Write("dafny.CodePoint.valueOf(");
           wr.Write(")");
         }
 
         return EnclosedLvalue(prefixWr.ToString(), obj, $".{wr}");
       }
+    }
+
+    /// <summary>
+    /// Whether a character is an "int" in the target signature of a function that declares it with "type", and where the member
+    /// that the function overrides, if any, declares it with "originalType".
+    /// </summary>
+    private bool IsUnboxedCodePoint(Type type, Type originalType) {
+      return IsCodePoint(type) && !originalType.IsTypeParameter;
     }
 
     protected override void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
@@ -2572,13 +2641,29 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitReturn(List<Formal> outParams, ConcreteSyntaxTree wr) {
-      outParams = outParams.Where(f => !f.IsGhost).ToList();
-      if (outParams.Count == 0) {
+      EmitReturn(enclosingMethod, outParams, wr);
+    }
+
+    /// <summary>
+    /// "method" is the method whose body is being compiled. It is "null" in a method that calls an inherited body, where the
+    /// out-parameters already have the types of the signature.
+    /// </summary>
+    private void EmitReturn(MethodOrConstructor/*?*/ method, List<Formal> outParams, ConcreteSyntaxTree wr) {
+      var values = new List<ConcreteSyntaxTree>();
+      for (var i = 0; i < outParams.Count; i++) {
+        if (!outParams[i].IsGhost) {
+          var value = new ConcreteSyntaxTree();
+          var w = method == null ? value : EmitCoercionIfNecessary(outParams[i].Type, OriginalOutType(method, i), outParams[i].Origin, value);
+          w.Write(IdName(outParams[i]));
+          values.Add(value);
+        }
+      }
+      if (values.Count == 0) {
         wr.WriteLine("return;");
-      } else if (outParams.Count == 1) {
-        wr.WriteLine($"return {IdName(outParams[0])};");
+      } else if (values.Count == 1) {
+        wr.WriteLine($"return {values[0]};");
       } else {
-        wr.WriteLine($"return new {DafnyTupleClass(outParams.Count)}<>({Util.Comma(outParams, IdName)});");
+        wr.WriteLine($"return new {DafnyTupleClass(values.Count)}<>({Util.Comma(values, value => value.ToString())});");
       }
     }
 
