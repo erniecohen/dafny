@@ -1,0 +1,1 @@
+With `--member-invariants`, the proof of an invariant could take a value of its own type from a constant without an initializer, such as `ghost const c: D`, or from an assignment of `*`, and so learn the invariant that it was meant to justify. This proved `false`. Both are now errors (https://github.com/erniecohen/dafny/issues/977).

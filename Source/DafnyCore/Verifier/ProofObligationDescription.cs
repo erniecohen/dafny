@@ -1266,6 +1266,16 @@ public class InvariantCheck : ProofObligationDescription {
   }
 }
 
+public class FinishedValueCheck(string traitType) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"value of trait '{traitType}' satisfies the invariants of its own type";
+
+  public override string FailureDescription =>
+    $"value might not satisfy the invariants of its own type, which extends '{traitType}'";
+
+  public override string ShortDescription => "invariants of own type";
+}
+
 public class WitnessCheck : ProofObligationDescription {
   public override string SuccessDescription =>
     "type is inhabited";

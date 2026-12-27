@@ -1,0 +1,4 @@
+github-issue-977-controls.dfy(19,32): Error: a postcondition could not be proved on this return path
+github-issue-977-controls.dfy(19,26): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 4 verified, 1 error

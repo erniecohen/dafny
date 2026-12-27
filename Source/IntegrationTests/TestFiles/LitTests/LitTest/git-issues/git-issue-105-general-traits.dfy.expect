@@ -3,21 +3,23 @@ git-issue-105-general-traits.dfy(36,10): Error: invariant might not hold
 git-issue-105-general-traits.dfy(16,16): Related location: this is the invariant that might not hold
 git-issue-105-general-traits.dfy(39,10): Error: invariant might not hold
 git-issue-105-general-traits.dfy(16,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(77,9): Error: invariant might not hold
-git-issue-105-general-traits.dfy(65,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(103,9): Error: invariant might not hold
-git-issue-105-general-traits.dfy(93,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(103,9): Error: invariant might not hold
-git-issue-105-general-traits.dfy(96,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(115,13): Error: invariant might not hold
-git-issue-105-general-traits.dfy(112,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(126,19): Error: invariant might not hold
-git-issue-105-general-traits.dfy(125,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(147,29): Error: invariant might not hold
-git-issue-105-general-traits.dfy(139,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(153,9): Error: invariant might not hold
-git-issue-105-general-traits.dfy(139,16): Related location: this is the invariant that might not hold
-git-issue-105-general-traits.dfy(153,9): Error: invariant might not hold
-git-issue-105-general-traits.dfy(143,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(46,10): Error: value might not satisfy the invariants of its own type, which extends 'Shape'
+git-issue-105-general-traits.dfy(75,9): Error: invariant might not hold
+git-issue-105-general-traits.dfy(63,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(79,9): Error: value might not satisfy the invariants of its own type, which extends 'G'
+git-issue-105-general-traits.dfy(105,9): Error: invariant might not hold
+git-issue-105-general-traits.dfy(95,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(105,9): Error: invariant might not hold
+git-issue-105-general-traits.dfy(98,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(117,13): Error: invariant might not hold
+git-issue-105-general-traits.dfy(114,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(128,19): Error: invariant might not hold
+git-issue-105-general-traits.dfy(127,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(149,29): Error: invariant might not hold
+git-issue-105-general-traits.dfy(141,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(155,9): Error: invariant might not hold
+git-issue-105-general-traits.dfy(141,16): Related location: this is the invariant that might not hold
+git-issue-105-general-traits.dfy(155,9): Error: invariant might not hold
+git-issue-105-general-traits.dfy(145,16): Related location: this is the invariant that might not hold
 
-Dafny program verifier finished with 14 verified, 11 errors
+Dafny program verifier finished with 13 verified, 13 errors
