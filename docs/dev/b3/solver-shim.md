@@ -73,6 +73,18 @@ output (`push`, `pop`, `check-sat`, `echo`, `set-option`, `reset`, `exit`) are n
 accepted from the caller. Background assertions are premises: the shim does not
 check that they are consistent, and a caller that asserts `false` proves every goal.
 
+## Replay after an interruption
+
+The B3 broker uses a fresh process after an interruption so a canceled solver
+cannot contribute state or unread responses to a later check. The shim records
+the bytes it sends for startup options and persistent commands, including
+client pushes and pops. The replacement acknowledges a replay in the original
+order and must match those bytes, including the startup limits. Goal scopes,
+queries and nonce echoes are local to each process. If a persistent command was
+rejected as canceled, the replacement must acknowledge it too. The same
+lock-step proof checks apply to every new goal. See [worker.md](worker.md) for
+the restart budget and unit verdict.
+
 ## Response parsing
 
 `SmtReader` reads one complete S-expression at a time from the solver's output.

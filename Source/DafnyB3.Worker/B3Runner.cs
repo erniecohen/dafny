@@ -16,13 +16,13 @@ public static class B3Runner {
     var previous = Console.Out;
     Console.SetOut(printed);
     OSProcessHandle.OpenBroker = () => new SolverBroker(
-      SolverSession.StartAsync(solver, options, cancellationToken).GetAwaiter().GetResult(), cancellationToken, goalCompleted);
+      () => SolverSession.StartAsync(solver, options, cancellationToken), cancellationToken, goalCompleted);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
     try {
       var result = await Task.Run(() => Run(source, unit), cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
-      // There is exactly one session in a worker unit. An interrupted, poisoned or missing session has no final count.
+      // A unit with an interruption cannot report the cumulative count from just its last process.
       if (brokers is [{ Interruption: null, Session.Poisoned: false } broker]) {
         try {
           result = result with { ResourceCount = await broker.Session.GetResourceCountAsync(cancellationToken) };
@@ -46,7 +46,7 @@ public static class B3Runner {
       OSProcessHandle.OpenBroker = null;
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); OSProcessHandle.Opened.Clear(); }
-      foreach (var broker in brokers) { await broker.Session.DisposeAsync(); }
+      foreach (var broker in brokers) { await broker.DisposeAsync(); }
     }
   }
 
