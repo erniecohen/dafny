@@ -17,3 +17,7 @@ method {:selective_checking} M(x: int) {
 
 lemma Checked() ensures 1 + 1 == 2 { }
 const d: nat := 1
+
+// Listed once: the prefix lemma that Dafny generates copies the attribute.
+least predicate Least(x: int) { x == 0 || Least(x - 1) }
+least lemma {:selective_checking} OnLeast(x: int) requires Least(x) ensures x < 0 { }
