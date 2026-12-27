@@ -1,0 +1,2 @@
+# The constraint or the witness of a subset type or newtype could depend on the type itself through a type argument, which the call graph left out, so each module here proved false (https://github.com/erniecohen/dafny/issues/1015).
+git-issues/github-issue-1015.dfy

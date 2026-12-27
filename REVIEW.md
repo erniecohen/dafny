@@ -2579,3 +2579,44 @@ the constraint, so it reports one error where there could be several, without th
 `github-issue-825-dispatch.dfy` has the uses that must verify, and compares them with a compiled run,
 `github-issue-825-obligations.dfy` has the uses that need `--member-invariants`, with and without
 `--consistent-obligation-checks`, and `github-issue-825-triggers.dfy` checks the shape of two triggers.
+
+## Types that depend on themselves through a type argument (issue 1015)
+
+The constraint and the witness of a subset type or newtype must not depend on the type
+itself, since the values of the type are known only after both are. The resolver
+enforces this with the call graph: a cycle through such a type is an error. The call
+graph has an edge for each type that is written for a variable, but it had none for a
+type that instantiates a generic declaration:
+
+```dafny
+type S = x: int | x > 5 && x < 5 ghost witness W()
+
+ghost function W(): int
+  ensures W() > 5 && W() < 5
+{ NonEmpty<S>(); 0 }
+
+lemma NonEmpty<X(00)>()
+  ensures exists x: X :: Id(x) == x
+{ var x: X :| true; assert Id(x) == x; }
+
+function Id<X>(x: X): X { x }
+
+lemma Bad() ensures false { var s: S :| true; }
+```
+
+`S` is empty, and the proof of `W` uses that `S` has a value, which is what `W` is there
+to show. A function call and a selected member (which includes the callee of a method
+call) now give an edge for each of their type arguments, and inferred types are followed
+to the types they stand for. A program is newly rejected only if the constraint or
+witness of a type reaches that type in this way. The hidden
+`--legacy-type-argument-dependencies` option restores the old call graph. The type
+arguments of a datatype value give no edge: the construction uses no other value of
+those types.
+
+## Selective checking in the audit (issue 1016)
+
+`{:selective_checking}` assumes every assertion that no `{:start_checking_here}`
+reaches, so a lemma with it can prove `false`. `dafny audit` did not list it, and a
+library that contains it could get a modular-termination record. Both now treat it like
+`{:verify false}`. `dafny verify` still gives no warning for `{:selective_checking}`, nor for
+`{:verify false}` on a constant, a type or an iterator.

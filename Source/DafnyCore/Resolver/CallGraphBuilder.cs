@@ -71,23 +71,27 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Add edges to the call graph.
     /// See comment about AddCallGraphEdgeForField.
+    /// The type may have been inferred, so its components may be proxies, which are followed to the types they stand
+    /// for, except under "legacy" (issue 1015).
     /// </summary>
-    private static void AddTypeDependencyEdges(IASTVisitorContext context, Type type) {
+    private static void AddTypeDependencyEdges(IASTVisitorContext context, Type type, bool legacy) {
       Contract.Requires(type != null);
       Contract.Requires(context != null);
+      if (!legacy) {
+        type = type.Normalize();
+      }
       if (context is ICallable caller && type is NonProxyType) {
-        type.ForeachTypeComponent(ty => {
-          var decl = (ty as UserDefinedType)?.ResolvedClass;
-          if (decl is InvariantTypeDecl invariantTypeDecl) {
-            // Issue 105: a use of the type that the name of a type with member invariants denotes is a use of that
-            // type. Whether the invariants refer to the set of values of their own type is the extension condition,
-            // which is checked separately.
-            decl = invariantTypeDecl.Owner;
-          }
-          if (decl is ICallable cl && ModuleDefinition.InSameRecursiveGroup(caller.EnclosingModule, cl.EnclosingModule)) {
-            caller.EnclosingModule.CallGraph.AddEdge(caller, cl);
-          }
-        });
+        var decl = (type as UserDefinedType)?.ResolvedClass;
+        if (decl is InvariantTypeDecl invariantTypeDecl) {
+          // Issue 105: a use of the type that the name of a type with member invariants denotes is a use of that
+          // type. Whether the invariants refer to the set of values of their own type is the extension condition,
+          // which is checked separately.
+          decl = invariantTypeDecl.Owner;
+        }
+        if (decl is ICallable cl && ModuleDefinition.InSameRecursiveGroup(caller.EnclosingModule, cl.EnclosingModule)) {
+          caller.EnclosingModule.CallGraph.AddEdge(caller, cl);
+        }
+        type.TypeArgs.ForEach(typeArgument => AddTypeDependencyEdges(context, typeArgument, legacy));
       }
     }
 
@@ -106,8 +110,15 @@ namespace Microsoft.Dafny {
     private class CallGraphASTVisitor : ASTVisitor<CallGraphBuilderContext> {
       private readonly ErrorReporter reporter;
 
+      /// <summary>
+      /// The hidden --legacy-type-argument-dependencies restores the former, unsound call graph, which has no edges
+      /// for the types that a declaration mentions only as type arguments of a call or a member.
+      /// </summary>
+      private readonly bool legacyTypeArguments;
+
       public CallGraphASTVisitor(ErrorReporter reporter) {
         this.reporter = reporter;
+        legacyTypeArguments = reporter.Options.Get(CommonOptionBag.LegacyTypeArgumentDependencies);
       }
 
       public override CallGraphBuilderContext GetContext(IASTVisitorContext astVisitorContext, bool inFunctionPostcondition) {
@@ -118,7 +129,7 @@ namespace Microsoft.Dafny {
         if (decl is DatatypeDecl datatypeDecl) {
           foreach (var ctor in datatypeDecl.Ctors) {
             foreach (var formal in ctor.Formals) {
-              AddTypeDependencyEdges(datatypeDecl, formal.Type);
+              AddTypeDependencyEdges(datatypeDecl, formal.Type, legacyTypeArguments);
             }
           }
         }
@@ -155,7 +166,25 @@ namespace Microsoft.Dafny {
       }
 
       protected override void VisitUserProvidedType(Type type, CallGraphBuilderContext context) {
-        AddTypeDependencyEdges(context.CodeContext, type);
+        AddTypeDependencyEdges(context.CodeContext, type, legacyTypeArguments);
+      }
+
+      /// <summary>
+      /// A declaration depends on the types with which it instantiates the declarations it uses, as it does on the
+      /// types of its variables: a generic callee may quantify over the values of its type parameter, or assume that
+      /// there is one.  Without these edges, the constraint or the witness of a type could rely on the type itself
+      /// (issue 1015).  A call of a method is reached through its member selection.  The type arguments of a datatype
+      /// value need no edges, since constructing a value uses no other value of its type arguments.
+      /// </summary>
+      private void AddTypeArgumentEdges(Expression expr, CallGraphBuilderContext context) {
+        if (legacyTypeArguments) {
+          return;
+        }
+        if (expr is FunctionCallExpr or MemberSelectExpr) {
+          foreach (var typeArgument in expr.ComponentTypes) {
+            AddTypeDependencyEdges(context.CodeContext, typeArgument, false);
+          }
+        }
       }
 
       protected override bool VisitOneExpression(Expression expr, CallGraphBuilderContext context) {
@@ -165,6 +194,8 @@ namespace Microsoft.Dafny {
           // call graph edges when processing the callee's declaration.
           return false;
         }
+
+        AddTypeArgumentEdges(expr, context);
 
         if (expr is DatatypeValue dtv) {
           var dt = dtv.Type.AsDatatype;
