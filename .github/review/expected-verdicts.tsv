@@ -114,7 +114,7 @@ dafny0/Includee.dfy	4	1 verified, 3 errors	6,21,24
 dafny0/IndexIntoUpdate.dfy	4	0 verified, 1 error	7
 dafny0/InductivePredicates.dfy	4	32 verified, 2 errors	80,92
 dafny0/InitialValues.dfy	0	2 verified, 0 errors	
-dafny0/Inverses.dfy	4	31 verified, 3 errors	68,80,192
+dafny0/Inverses.dfy	4	35 verified, 3 errors	68,80,192
 dafny0/IteratorResolution.dfy	2		22,24,64,69,81,84,129,130,131,138,143,157,158,165,166,173,174,179,180,185,186,213,216,220,221,223,226,230,235,260,262,292,298,325,328,334,349,351
 dafny0/Iterators.dfy	4	35 verified, 30 errors	40,89,103,106,119,150,155,177,208,212,234,251,274,284,296,317,326,343,353,370,413,414,415,436,437,438,459,460,461,470
 dafny0/JustWarnings.dfy	0	1 verified, 0 errors	
@@ -1514,6 +1514,7 @@ git-issues/github-issue-1020.dfy	0	8 verified, 0 errors
 git-issues/github-issue-1022.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-1023.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-106.dfy	0	26 verified, 0 errors	
+git-issues/github-issue-1033-forall-index.dfy	4	17 verified, 1 error	30
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19
