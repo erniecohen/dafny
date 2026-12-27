@@ -7,3 +7,4 @@ Data.Data(1, 2, 'c', "s")falsetrue{Data.Data(1, 2, 'c', "s")}Data.Data(true, 2, 
 (1, true)'w'
 [1, 2]map[1 := true]multiset{'a'}1.5
 'c'
+java.MakeJava("j", 1)j

@@ -29,6 +29,7 @@ newtype Record = x: int | 0 <= x < 200
 class AssertionError { }
 datatype RuntimeException<T> = MakeRuntimeException(x: T) | OtherRuntimeException(b: bv16)
 newtype SuppressWarnings = x: int | 0 <= x < 200
+datatype java = MakeJava(java: string, n: int)
 
 datatype Data<T> = Data(x: T, y: bv8, c: char, s: string) | Empty
 
@@ -69,5 +70,7 @@ method Main() {
   print f(1, true), g('w'), "\n";
   print [1, 2], map[1 := true], multiset{'a'}, 1.5, "\n";
   print match d case Empty => 'e' case Data(_, _, c, _) => c, "\n";
+  var java := MakeJava("j", 1);
+  print java, java.java, "\n";
   expect a.Length == 1, "the length is 1";
 }

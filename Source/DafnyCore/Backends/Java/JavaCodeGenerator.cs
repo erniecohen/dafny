@@ -437,7 +437,8 @@ namespace Microsoft.Dafny.Compilers {
 
 
     string IdProtectModule(string moduleName) {
-      return string.Join(".", moduleName.Split(".").Select(IdProtect));
+      // A package named "java" hides nothing, and an extern module can be one like "java.util"
+      return string.Join(".", moduleName.Split(".").Select(name => name == "java" ? name : IdProtect(name)));
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
@@ -2661,6 +2662,8 @@ namespace Microsoft.Dafny.Compilers {
         case "toString":
         case "equals":
         case "hashCode":
+        // the generated code refers to classes by names like "java.lang.String", which a declaration named "java" would hide
+        case "java":
         case "Default":
           return name + "_"; // TODO: figure out what to do here (C# uses @, Go uses _, JS uses _$$_)
         default:
