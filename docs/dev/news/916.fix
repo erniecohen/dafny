@@ -1,0 +1,1 @@
+A module can again refine an `opaque` member of the module that it refines, for example to add a postcondition to a function. This used to be rejected with a "duplicate member name" error for the generated reveal lemma (https://github.com/erniecohen/dafny/issues/916).

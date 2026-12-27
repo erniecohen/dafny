@@ -7,7 +7,7 @@ public interface INewOrOldResolver {
   DafnyOptions Options { get; }
   ErrorReporter Reporter { get; }
   Scope<IVariable> Scope { get; }
-  Scope<Label> DominatingStatementLabels { get; }
+  DominatingLabels DominatingStatementLabels { get; }
   Scope<LabeledStatement> EnclosingStatementLabels { get; set; }
   List<LabeledStatement> LoopStack { get; set; }
   void ResolveAttributes(IAttributeBearingDeclaration attributedToken, ResolutionContext resolutionContext, bool solveConstraints = false);

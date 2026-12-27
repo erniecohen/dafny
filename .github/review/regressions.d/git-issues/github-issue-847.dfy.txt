@@ -1,0 +1,2 @@
+# The can-call facts of a quantifier in which trigger selection had named a term left out the guard of the calls in it, so they allowed F(0) where F requires 0 < i (https://github.com/erniecohen/dafny/issues/847).
+git-issues/github-issue-847.dfy

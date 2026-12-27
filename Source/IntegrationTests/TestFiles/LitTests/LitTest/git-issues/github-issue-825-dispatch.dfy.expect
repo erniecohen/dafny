@@ -1,0 +1,17 @@
+
+Dafny program verifier finished with 17 verified, 0 errors
+
+Dafny program verifier did not attempt verification
+dispatch: 2121 3322
+methods: 12 11
+is: true false true false
+as: 5 5 6
+subset: true true 1 5
+generic: 32
+results: 5 5 5
+seq: 21
+elements: 7 1 true 2
+datatypes: 5 11
+fields: 7 6 1 8
+arrays: 333 21 613
+functions: 6 1 21

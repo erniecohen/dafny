@@ -7029,6 +7029,7 @@ namespace DAST {
     bool is_IntRange { get; }
     bool is_UnboundedIntRange { get; }
     bool is_Quantifier { get; }
+    bool is_MultisetUpdate { get; }
     DAST._ILiteral dtor_Literal_a0 { get; }
     Dafny.ISequence<Dafny.Rune> dtor_name { get; }
     Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> dtor_Companion_a0 { get; }
@@ -7272,6 +7273,9 @@ namespace DAST {
     public static _IExpression create_Quantifier(DAST._IType elemType, DAST._IExpression collection, bool is__forall, DAST._IExpression lambda) {
       return new Expression_Quantifier(elemType, collection, is__forall, lambda);
     }
+    public static _IExpression create_MultisetUpdate(DAST._IExpression expr, DAST._IExpression indexExpr, DAST._IExpression @value, DAST._IType collectionType, DAST._IType exprType) {
+      return new Expression_MultisetUpdate(expr, indexExpr, @value, collectionType, exprType);
+    }
     public bool is_Literal { get { return this is Expression_Literal; } }
     public bool is_Ident { get { return this is Expression_Ident; } }
     public bool is_Companion { get { return this is Expression_Companion; } }
@@ -7323,6 +7327,7 @@ namespace DAST {
     public bool is_IntRange { get { return this is Expression_IntRange; } }
     public bool is_UnboundedIntRange { get { return this is Expression_UnboundedIntRange; } }
     public bool is_Quantifier { get { return this is Expression_Quantifier; } }
+    public bool is_MultisetUpdate { get { return this is Expression_MultisetUpdate; } }
     public DAST._ILiteral dtor_Literal_a0 {
       get {
         var d = this;
@@ -7401,7 +7406,8 @@ namespace DAST {
         if (d is Expression_Convert) { return ((Expression_Convert)d)._value; }
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._value; }
         if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._value; }
-        return ((Expression_IIFE)d)._value;
+        if (d is Expression_IIFE) { return ((Expression_IIFE)d)._value; }
+        return ((Expression_MultisetUpdate)d)._value;
       }
     }
     public DAST._IResolvedType dtor_datatypeType {
@@ -7502,21 +7508,24 @@ namespace DAST {
         if (d is Expression_TupleSelect) { return ((Expression_TupleSelect)d)._expr; }
         if (d is Expression_BetaRedex) { return ((Expression_BetaRedex)d)._expr; }
         if (d is Expression_Apply) { return ((Expression_Apply)d)._expr; }
-        return ((Expression_Is)d)._expr;
+        if (d is Expression_Is) { return ((Expression_Is)d)._expr; }
+        return ((Expression_MultisetUpdate)d)._expr;
       }
     }
     public DAST._IExpression dtor_indexExpr {
       get {
         var d = this;
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._indexExpr; }
-        return ((Expression_MapUpdate)d)._indexExpr;
+        if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._indexExpr; }
+        return ((Expression_MultisetUpdate)d)._indexExpr;
       }
     }
     public DAST._IType dtor_collectionType {
       get {
         var d = this;
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._collectionType; }
-        return ((Expression_MapUpdate)d)._collectionType;
+        if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._collectionType; }
+        return ((Expression_MultisetUpdate)d)._collectionType;
       }
     }
     public DAST._IType dtor_exprType {
@@ -7524,7 +7533,8 @@ namespace DAST {
         var d = this;
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._exprType; }
         if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._exprType; }
-        return ((Expression_ArrayLen)d)._exprType;
+        if (d is Expression_ArrayLen) { return ((Expression_ArrayLen)d)._exprType; }
+        return ((Expression_MultisetUpdate)d)._exprType;
       }
     }
     public DAST._IType dtor_elemType {
@@ -9562,6 +9572,53 @@ namespace DAST {
       s += Dafny.Helpers.ToString(this._is__forall);
       s += ", ";
       s += Dafny.Helpers.ToString(this._lambda);
+      s += ")";
+      return s;
+    }
+  }
+  public class Expression_MultisetUpdate : Expression {
+    public readonly DAST._IExpression _expr;
+    public readonly DAST._IExpression _indexExpr;
+    public readonly DAST._IExpression _value;
+    public readonly DAST._IType _collectionType;
+    public readonly DAST._IType _exprType;
+    public Expression_MultisetUpdate(DAST._IExpression expr, DAST._IExpression indexExpr, DAST._IExpression @value, DAST._IType collectionType, DAST._IType exprType) : base() {
+      this._expr = expr;
+      this._indexExpr = indexExpr;
+      this._value = @value;
+      this._collectionType = collectionType;
+      this._exprType = exprType;
+    }
+    public override _IExpression DowncastClone() {
+      if (this is _IExpression dt) { return dt; }
+      return new Expression_MultisetUpdate(_expr, _indexExpr, _value, _collectionType, _exprType);
+    }
+    public override bool Equals(object other) {
+      var oth = other as DAST.Expression_MultisetUpdate;
+      return oth != null && object.Equals(this._expr, oth._expr) && object.Equals(this._indexExpr, oth._indexExpr) && object.Equals(this._value, oth._value) && object.Equals(this._collectionType, oth._collectionType) && object.Equals(this._exprType, oth._exprType);
+    }
+    public override int GetHashCode() {
+      ulong hash = 5381;
+      hash = ((hash << 5) + hash) + 51;
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._expr));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._indexExpr));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._value));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._collectionType));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._exprType));
+      return (int) hash;
+    }
+    public override string ToString() {
+      string s = "DAST.Expression.MultisetUpdate";
+      s += "(";
+      s += Dafny.Helpers.ToString(this._expr);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._indexExpr);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._value);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._collectionType);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._exprType);
       s += ")";
       return s;
     }

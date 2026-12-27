@@ -1,0 +1,14 @@
+github-issue-897.dfy(88,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(96,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(104,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(109,57): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(116,4): Error: decreases expression might not decrease
+
+Dafny program verifier finished with 16 verified, 5 errors
+github-issue-897.dfy(88,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(96,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(104,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(109,57): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-897.dfy(116,4): Error: decreases expression might not decrease
+
+Dafny program verifier finished with 16 verified, 5 errors

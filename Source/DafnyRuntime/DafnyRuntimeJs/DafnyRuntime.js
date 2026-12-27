@@ -76,6 +76,15 @@ let _dafny = (function() {
   $module.Rtd_ref = class {
     static get Default() { return null; }
   }
+  $module.Rtd_function = function(rtdResult) {
+    // The default of a total arrow type: a function that always returns the same value
+    return class {
+      static get Default() {
+        const result = rtdResult.Default;
+        return function() { return result; };
+      }
+    };
+  }
   $module.Rtd_array = class {
     static get Default() { return []; }
   }
@@ -167,7 +176,7 @@ let _dafny = (function() {
       } else if (that.length === 0) {
         return this;
       } else {
-        let s = Set.of(...this);
+        let s = this.slice();
         for (let k of that) {
           s.add(k);
         }
@@ -304,7 +313,7 @@ let _dafny = (function() {
     }
     static FromArray(arr) {
       let s = new MultiSet();
-      for (let e of arr) {
+      for (let e of _dafny.Seq.ElementsOf(arr)) {
         s.add(e, _dafny.ONE);
       }
       return s;
@@ -505,7 +514,7 @@ let _dafny = (function() {
       return Seq.from({length: n}, (_, i) => init(new BigNumber(i)));
     }
     static UnicodeFromString(s) {
-      return new Seq(...([...s].map(c => new _dafny.CodePoint(c.codePointAt(0)))))
+      return Seq.from(s, c => new _dafny.CodePoint(c.codePointAt(0)));
     }
     toString() {
       return "[" + arrayElementsToString(this) + "]";
@@ -557,7 +566,19 @@ let _dafny = (function() {
       return this;
     }
     get UniqueElements() {
-      return _dafny.Set.fromElements(...this);
+      return Seq.UniqueElementsOf(this);
+    }
+    // With --unicode-char:false, a sequence of characters may be a string of JavaScript. Its elements are UTF-16 code
+    // units, whereas the iterator of a string yields code points.
+    static ElementsOf(s) {
+      return typeof s === "string" ? s.split("") : s;
+    }
+    static UniqueElementsOf(s) {
+      let r = new _dafny.Set();
+      for (let x of Seq.ElementsOf(s)) {
+        r.add(x);
+      }
+      return r;
     }
     static Concat(a, b) {
       if (typeof a === "string" || typeof b === "string") {
@@ -573,9 +594,8 @@ let _dafny = (function() {
         return a + b;
       } else {
         // ordinary concatenation
-        let r = Seq.of(...a);
-        r.push(...b);
-        return r;
+        // (a and b are not spread into the arguments of a call, because the number of those is limited)
+        return Seq.of().concat(a, b);
       }
     }
     static JoinIfPossible(x) {
@@ -1041,7 +1061,7 @@ let _dafny = (function() {
     for (let i = 0; i < 0xD800; i++) {
       yield new _dafny.CodePoint(i);
     }
-    for (let i = 0xE0000; i < 0x110000; i++) {
+    for (let i = 0xE000; i < 0x110000; i++) {
       yield new _dafny.CodePoint(i);
     }
   }

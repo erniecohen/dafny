@@ -9,7 +9,7 @@ using DafnyCore.Generic;
 
 namespace Microsoft.Dafny.Triggers {
 
-  record QuantifierGroup(SplitPartTriggerWriter Quantifier, List<ComprehensionExpr> Expressions);
+  record QuantifierGroup(SplitPartTriggerWriter Quantifier, List<ComprehensionExpr> Expressions, List<int> Indices);
 
   /// <summary>
   /// For a comprehension that has been split into parts, determine triggers for each part.
@@ -26,7 +26,8 @@ namespace Microsoft.Dafny.Triggers {
       Contract.Requires(quantifiers.All(q => !(q is QuantifierExpr) || ((QuantifierExpr)q).SplitQuantifier == null));
       this.reporter = reporter;
       this.comprehension = comprehension;
-      partWriters = quantifiers.Select(q => new SplitPartTriggerWriter(q)).ToList();
+      var outerVariables = FreeVariablesUtil.ComputeFreeVariables(reporter.Options, comprehension);
+      partWriters = quantifiers.Select(q => new SplitPartTriggerWriter(q, outerVariables)).ToList();
     }
 
     internal void ComputeTriggers(TriggersCollector triggersCollector) {
@@ -156,26 +157,28 @@ namespace Microsoft.Dafny.Triggers {
     private void CombineSplitQuantifier() {
       if (partWriters.Count > 1) {
         var groups = new List<QuantifierGroup>();
-        groups.Add(new QuantifierGroup(partWriters[0], [partWriters[0].Comprehension]));
+        groups.Add(new QuantifierGroup(partWriters[0], [partWriters[0].Comprehension], [0]));
         for (int i = 1; i < partWriters.Count; i++) {
           bool found = false;
           for (int j = 0; j < groups.Count; j++) {
             if (HasSameTriggers(partWriters[i], groups[j].Quantifier)) {
               // belong to the same group
               groups[j].Expressions.Add(partWriters[i].Comprehension);
+              groups[j].Indices.Add(i);
               found = true;
               break;
             }
           }
           if (!found) {
             // start a new group
-            groups.Add(new QuantifierGroup(partWriters[i], [partWriters[i].Comprehension]));
+            groups.Add(new QuantifierGroup(partWriters[i], [partWriters[i].Comprehension], [i]));
           }
         }
         if (groups.Count == partWriters.Count) {
           // have the same number of splits, so no splits are combined.
           return;
         }
+        var parts = partWriters.ConvertAll(writer => (QuantifierExpr)writer.Comprehension);
         // merge expressions in each group back to one quantifier.
         List<SplitPartTriggerWriter> list = [];
         List<Expression> splits = [];
@@ -184,11 +187,11 @@ namespace Microsoft.Dafny.Triggers {
           if (q.Comprehension is ForallExpr forallExpr) {
             IOrigin tok = forallExpr.Origin is NestedOrigin nestedToken ? nestedToken.Outer : forallExpr.Origin;
             Expression expr = QuantifiersToExpression(tok, BinaryExpr.ResolvedOpcode.And, group.Expressions);
-            q.Comprehension = new ForallExpr(tok, forallExpr.BoundVars, forallExpr.Range, expr, TriggerUtils.CopyAttributes(forallExpr.Attributes)) { Type = forallExpr.Type, Bounds = forallExpr.Bounds };
+            q.Comprehension = new ForallExpr(tok, forallExpr.BoundVars, forallExpr.Range, expr, TriggerUtils.CopyAttributes(forallExpr.Attributes)) { Type = forallExpr.Type, Bounds = forallExpr.Bounds, Source = MergedSource(tok, BinaryExpr.ResolvedOpcode.And, parts, group) };
           } else if (q.Comprehension is ExistsExpr existsExpr) {
             IOrigin tok = existsExpr.Origin is NestedOrigin nestedToken ? nestedToken.Outer : existsExpr.Origin;
             Expression expr = QuantifiersToExpression(tok, BinaryExpr.ResolvedOpcode.Or, group.Expressions);
-            q.Comprehension = new ExistsExpr(tok, existsExpr.BoundVars, existsExpr.Range, expr, TriggerUtils.CopyAttributes(existsExpr.Attributes)) { Type = existsExpr.Type, Bounds = existsExpr.Bounds };
+            q.Comprehension = new ExistsExpr(tok, existsExpr.BoundVars, existsExpr.Range, expr, TriggerUtils.CopyAttributes(existsExpr.Attributes)) { Type = existsExpr.Type, Bounds = existsExpr.Bounds, Source = MergedSource(tok, BinaryExpr.ResolvedOpcode.Or, parts, group) };
           }
           list.Add(q);
           splits.Add(q.Comprehension);
@@ -198,6 +201,28 @@ namespace Microsoft.Dafny.Triggers {
         Contract.Assert(this.comprehension is QuantifierExpr); // only QuantifierExpr has SplitQuantifier
         ((QuantifierExpr)this.comprehension).SplitQuantifier = splits;
       }
+    }
+
+    /// <summary>
+    /// The source of the quantifier that merges the parts of "group", or null if the merged quantifier itself will do.
+    /// A part may be well-formed only where the parts before it hold (or, for an exists, do not hold).  A group is
+    /// placed where its first part was, so a part that comes later can be moved ahead of one it depends on.  Then the
+    /// source has the parts in between as well.
+    /// </summary>
+    private static QuantifierSource MergedSource(IOrigin tok, BinaryExpr.ResolvedOpcode op, List<QuantifierExpr> parts, QuantifierGroup group) {
+      var first = group.Indices[0];
+      var last = group.Indices[^1];
+      var reordered = last - first + 1 != group.Indices.Count;
+      if (!reordered && group.Indices.All(i => parts[i].Source == null)) {
+        return null;
+      }
+      var leader = parts[first];
+      // All parts have the range of the quantifier they are parts of.
+      var range = leader.Source == null ? leader.Range : leader.Source.Range;
+      var term = parts.GetRange(first, last - first + 1)
+        .Select(part => part.Source == null ? part.Term : part.Source.Term)
+        .Aggregate((left, right) => new BinaryExpr(tok, op, left, right));
+      return new QuantifierSource(leader.Source?.Definitions, range, term, reordered);
     }
 
     private bool HasSameTriggers(SplitPartTriggerWriter one, SplitPartTriggerWriter other) {
@@ -234,7 +259,7 @@ namespace Microsoft.Dafny.Triggers {
     public List<List<Expression>> GetTriggers(bool includeTriggersThatRequireNamedExpressions) {
       var triggers = new List<List<Expression>>();
       foreach (var triggerWriter in partWriters) {
-        if (includeTriggersThatRequireNamedExpressions || triggerWriter.NamedExpressions.Count == 0) {
+        if (includeTriggersThatRequireNamedExpressions || !triggerWriter.NeedsNames) {
           foreach (var triggerCandidate in triggerWriter.Candidates) {
             var trigger = triggerCandidate.Terms.ConvertAll(t => t.Expr);
             triggers.Add(trigger);

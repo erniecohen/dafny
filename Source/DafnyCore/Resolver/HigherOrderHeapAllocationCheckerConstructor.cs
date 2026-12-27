@@ -77,7 +77,8 @@ class HigherOrderHeapAllocationCheckerConstructor : ASTVisitor<IASTVisitorContex
         var order = BoundedCallables.ArgumentOrderResult(t.TypeArgs[0]) ?? t.TypeArgs[0];
         return Occurs(obj, order, left) || components.Exists(typeArg => Occurs(obj, typeArg, left));
       }
-      if (left && Type.Equal_Improved(obj, t)) {
+      // Types that differ only inside a function type count as the same, which only makes this check stricter
+      if (left && Type.Equal_Improved(obj, t, legacyArrowArguments: true)) {
         return true;
       }
       if (left && t.IsTraitType) {

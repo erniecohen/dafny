@@ -384,6 +384,15 @@ are always allowed in compiled (and ghost) contexts.
 For an expression `a` of type `A`, the expression `a is F<int>` is a ghost expression;
 it can be used in ghost contexts, but not in compiled contexts.
 
+The same holds if the type of the LHS gives other type arguments than the RHS, unless they make the
+RHS a supertype. For example, for an expression `s` of type `set<int>`, the expression `s is set<nat>`
+is a ghost expression, since nothing at run time distinguishes the two types. For the same
+reason, a compiled quantifier or comprehension cannot have a bound variable of type `Option<nat>` whose values
+come from a collection of type `set<Option<int>>`, or from an equality with an expression of type `Option<int>`.
+There is an exception for finite sets, multisets, sequences, maps, and tuples whose type arguments
+differ only by subset types with compilable constraints: the program then tests the elements of each value, for
+example those of the values of `s` in `set x: set<nat> | x in s`, where `s` has type `set<set<int>>`.
+
 For an expression `e` and type `t`, `e is t` is the condition determining whether
 `e as t` is well-defined (but, as noted above, is not always a legal expression).
 
@@ -720,6 +729,12 @@ particular point in the method body is needed later on in the method body,
 the clearest means is to declare a ghost variable, initializing it to the
 expression in question.
 If the argument of `old` is a local variable or out-parameter. Dafny issues a warning.
+
+Inside `old`, the bound variables of quantifiers and of set and map comprehensions, and
+the witnesses of assign-such-that expressions, range over the objects that are allocated
+in the old state.
+For example, if the set `s` contains an object that was allocated after entry to the method,
+then `old(set o | o in s)` does not contain that object.
 
 [^Old]: The semantics of `old` in Dafny differs from similar constructs in other specification languages like ACSL or JML.
 
@@ -2043,6 +2058,9 @@ assigned(x)
 For any variable, constant, out-parameter, or object field `x`,
 the expression `assigned(x)` evaluates to `true` in a state
 if `x` is definitely assigned in that state.
+So `assigned(x)` always holds if `x` is an in-parameter, a bound variable, or a variable
+initialized at its declaration. With `--relax-definite-assignment`, it also holds for a variable
+of an auto-initializable type (or, if it is ghost, of a nonempty type) before it is assigned.
 
 See [Section 12.6](#sec-definite-assignment) for more details on definite assignment.
 
@@ -2088,6 +2106,12 @@ For example, `0 decreases to -1` holds, while `-1 decreases to -2` and
 `-1 nonincreases to -2` do not. This is a behavior change from the legacy
 ordering expressions, which omitted the numeric lower bound. A tuple's
 earlier strict decrease can still allow a later component to increase.
+
+How values of a type parameter, an abstract type or an opaquely exported type compare depends on
+the actual type, so where that type is not known, neither is the result. Only what holds for every
+type can be proved: for example, that `a decreases to a` is false and `a nonincreases to a` is true.
+In a `decreases` clause, a component of such a type can stay unchanged, but nothing shows that it
+decreases.
 
 ## 9.39. Compile-Time Constants {#sec-compile-time-constants}
 

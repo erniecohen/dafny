@@ -1,0 +1,68 @@
+github-issue-896.dfy(48,64): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(49,44): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(50,56): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(51,54): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(52,72): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(19,51): Error: a by block is not allowed to perform an aggregate heap update
+github-issue-896.dfy(20,37): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(21,38): Error: expect statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(22,44): Error: a by block is not allowed to use 'new'
+github-issue-896.dfy(23,61): Error: in a by block, calls are allowed only to lemmas
+github-issue-896.dfy(24,33): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(25,52): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(26,48): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(27,51): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(47,49): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(31,63): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-896.dfy(32,66): Error: a by block is not allowed to make heap updates
+github-issue-896.dfy(33,68): Error: in a by block, calls are allowed only to lemmas
+github-issue-896.dfy(35,69): Error: a loop in a by block is not allowed to use 'modifies' clauses
+github-issue-896.dfy(38,42): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(39,47): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(41,53): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(42,73): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(43,65): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+24 resolution/type errors detected in github-issue-896.dfy
+github-issue-896.dfy(48,64): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(49,44): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(50,56): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(51,54): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(52,72): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(19,51): Error: a by block is not allowed to perform an aggregate heap update
+github-issue-896.dfy(20,37): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(21,38): Error: expect statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(22,44): Error: a by block is not allowed to use 'new'
+github-issue-896.dfy(23,61): Error: in a by block, calls are allowed only to lemmas
+github-issue-896.dfy(24,33): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(25,52): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(26,48): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(27,51): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(47,49): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(31,63): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-896.dfy(32,66): Error: a by block is not allowed to make heap updates
+github-issue-896.dfy(33,68): Error: in a by block, calls are allowed only to lemmas
+github-issue-896.dfy(35,69): Error: a loop in a by block is not allowed to use 'modifies' clauses
+github-issue-896.dfy(38,42): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(39,47): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(41,53): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(42,73): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896.dfy(43,65): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+24 resolution/type errors detected in github-issue-896.dfy
+github-issue-896-diverge.dfy(4,65): Error: a possibly infinite loop is allowed only if the enclosing method is declared (with 'decreases *') to be possibly non-terminating
+github-issue-896-diverge.dfy(5,61): Error: a call to a possibly non-terminating method is allowed only if the calling method is also declared (with 'decreases *') to be possibly non-terminating
+2 resolution/type errors detected in github-issue-896-diverge.dfy
+github-issue-896-diverge.dfy(4,65): Error: a possibly infinite loop is allowed only if the enclosing method is declared (with 'decreases *') to be possibly non-terminating
+github-issue-896-diverge.dfy(5,61): Error: a call to a possibly non-terminating method is allowed only if the calling method is also declared (with 'decreases *') to be possibly non-terminating
+2 resolution/type errors detected in github-issue-896-diverge.dfy
+github-issue-896-valid.dfy(18,58): Error: assertion might not hold
+github-issue-896-valid.dfy(19,30): Error: assertion might not hold
+github-issue-896-valid.dfy(20,53): Error: decreases expression might not decrease
+
+Dafny program verifier finished with 10 verified, 3 errors
+github-issue-896-false.dfy(5,17): Warning: when a method is imported, meaning it has no body and an {:extern} annotation, Dafny can not guarantee that its implementation satisfies its post-conditions (its ensures clauses and outputs that are subset types). To silence this warning, please add an {:axiom} attribute or use the option '--allow-external-contracts'.
+
+Dafny program verifier finished with 3 verified, 0 errors
+github-issue-896-false.dfy(5,17): Warning: when a method is imported, meaning it has no body and an {:extern} annotation, Dafny can not guarantee that its implementation satisfies its post-conditions (its ensures clauses and outputs that are subset types). To silence this warning, please add an {:axiom} attribute or use the option '--allow-external-contracts'.
+github-issue-896-false.dfy(3,41): Error: expect statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-896-false.dfy(6,56): Error: in a by block, calls are allowed only to lemmas
+2 resolution/type errors detected in github-issue-896-false.dfy

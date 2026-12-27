@@ -12,6 +12,12 @@ public class LambdaExpr : ComprehensionExpr, ICloneable<LambdaExpr>, IFrameScope
 
   public Specification<FrameExpression> Reads;
 
+  /// <summary>
+  /// Whether a substitution leaves this lambda unchanged if it changes only the reads clause. This is the unsound rule of
+  /// --legacy-lambda-reads-substitution. The resolver records the option here, since a Substituter has no options.
+  /// </summary>
+  internal bool LegacyReadsSubstitution;
+
   [SyntaxConstructor]
   public LambdaExpr(IOrigin origin, List<BoundVar> boundVars, Expression? range, Specification<FrameExpression> reads, Expression term, Attributes? attributes = null)
     : base(origin, boundVars, range, term, attributes) {
@@ -35,6 +41,7 @@ public class LambdaExpr : ComprehensionExpr, ICloneable<LambdaExpr>, IFrameScope
 
   public LambdaExpr(Cloner cloner, LambdaExpr original) : base(cloner, original) {
     Reads = cloner.CloneSpecFrameExpr(original.Reads);
+    LegacyReadsSubstitution = original.LegacyReadsSubstitution;
   }
 
   public LambdaExpr Clone(Cloner cloner) {

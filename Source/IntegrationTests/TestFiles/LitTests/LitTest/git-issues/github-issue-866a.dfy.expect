@@ -1,0 +1,7 @@
+github-issue-866a.dfy(12,20): Error: an opaque block outside of a method is not allowed to use 'modifies' clauses
+github-issue-866a.dfy(20,22): Error: an opaque block outside of a method is not allowed to use 'modifies' clauses
+github-issue-866a.dfy(27,44): Error: an opaque block outside of a method is not allowed to use 'modifies' clauses
+github-issue-866a.dfy(32,80): Error: an opaque block outside of a method is not allowed to use 'modifies' clauses
+github-issue-866a.dfy(33,96): Error: an opaque block outside of a method is not allowed to use 'modifies' clauses
+github-issue-866a.dfy(34,84): Error: an opaque block outside of a method is not allowed to use 'modifies' clauses
+6 resolution/type errors detected in github-issue-866a.dfy

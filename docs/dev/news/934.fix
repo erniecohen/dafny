@@ -1,0 +1,1 @@
+Rust backend: a shift of a bit-vector by its full width now gives 0 instead of panicking, or leaving the operand unchanged in release mode, and a shift of a newtype or of a constant by an integer now compiles (https://github.com/erniecohen/dafny/issues/934).

@@ -1,0 +1,3 @@
+github-issue-885-legacy.dfy(16,4): Warning: this loop has no body (loop frame: j)
+
+Dafny program verifier finished with 3 verified, 0 errors

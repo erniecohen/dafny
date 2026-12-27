@@ -1,16 +1,12 @@
-// RUN: %verify "%s" > "%t"
+// RUN: %exits-with 4 %verify "%s" > "%t"
+// RUN: %exits-with 4 %verify --legacy-rewritten-quantifier-can-calls "%s" >> "%t"
 // RUN: %diff "%s.expect" "%t"
-
-// WISH: The following example should NOT verify.
-
-// The following program shows an unsoundness in the Dafny 4.10 / Boogie / Z3 4.12.1 tool stack.
-// Trouble-shooting investigations point fingers at Z3 4.12.1, because minute changes to the
-// generated Boogie or changing to newer versions of Z3 no longer show signs of problems.
-
-// The example is added to test suite for now, so we can keep track of it. It lives in the
-// Test/wishlist folder to indicate that something is wrong. If a change to Dafny (e.g., a
-// change to a newer version of Z3) causes this example to verify, then we should move this
-// file to the Test/git-issues folder and indicate that we expect an error.
+// Upstream issue 6158: with Dafny 4.10 and Z3 4.12.1, the invariant "i > 0 ==> false" below was proved.
+// The invariant before it calls "lsb(j)" under the guard "0 < j < i".  Trigger selection names "j + lsb(j)" there,
+// and the fact that says which calls in the invariant are allowed then had "lsb(j)" outside the guard, also for j == 0
+// (https://github.com/erniecohen/dafny/issues/847).  Whether that gave a proof of false depended on the terms that the
+// solver happened to have: with Z3 5.1.0 it does not here, with or without the fact.
+// github-issue-847.dfy and RewrittenQuantifierCanCallTests check the fact itself.
 
 function lsb(i: nat): nat
   requires i > 0

@@ -281,6 +281,7 @@ public class ExpressionTester {
         var constraint = letExpr.RHSs[0];
         if (resolver != null) {
           letExpr.Constraint_Bounds = ModuleResolver.DiscoverBestBounds_MultipleVars(letExpr.BoundVars.ToList<IVariable>(), constraint, true);
+          ModuleResolver.RecordLegacyUncheckedTypeArguments(letExpr.Constraint_Bounds, resolver.Options);
         }
       }
       return isCompilable;
@@ -391,7 +392,7 @@ public class ExpressionTester {
   }
 
   public static bool IsTypeTestCompilable(TypeTestExpr tte) {
-    return IsTypeTestCompilable(tte.E.Type, tte.ToType);
+    return IsTypeTestCompilable(tte.E.Type, tte.ToType, tte.LegacyUncheckedTypeArguments);
   }
 
   /// <summary>
@@ -430,8 +431,14 @@ public class ExpressionTester {
   /// the target code. In fact, some of our target languages either don't support type parameters at all (like in Go) or don't give us
   /// a way to check them at run time (like in Java). So, even without the lofty goal of parametric polymorphism, we'd be out of luck
   /// trying to distinguish B<Y> from B<Z> at run time.
+  ///
+  /// 3. Injectivity says that Y is determined by X, but not that the given B<Y> is the one that X determines. For example, if
+  /// "fromType" is Option<int> and "toType" is Option<nat>, then a value of "fromType" need not have type "toType", and the run-time
+  /// check, which knows nothing about type arguments, does not notice. The same goes for the built-in collection types, say, set<int>
+  /// and set<nat>. So, when "toType", moved up to the parent type A, is A<X'>, then A<X> must be a subtype of A<X'>.
+  /// (See https://github.com/erniecohen/dafny/issues/888. If "legacyUncheckedTypeArguments" is "true", this part is omitted.)
   /// </summary>
-  public static bool IsTypeTestCompilable(Type fromType, Type toType) {
+  public static bool IsTypeTestCompilable(Type fromType, Type toType, bool legacyUncheckedTypeArguments = false) {
     // part 0
     if (fromType.IsSubtypeOf(toType, false, true)) {
       // this requires no run-time work or a simple null comparison, so it can trivially be compiled
@@ -458,7 +465,7 @@ public class ExpressionTester {
             invariants.RawType(udtToClass.Origin, udtToClass.TypeArgs),
           _ => null
         } is { } rawToType) {
-      return !InvariantTypeDecl.IsRawReferenceType(fromType) && IsTypeTestCompilable(fromType, rawToType);
+      return !InvariantTypeDecl.IsRawReferenceType(fromType) && IsTypeTestCompilable(fromType, rawToType, legacyUncheckedTypeArguments);
     }
 
     // part 1
@@ -515,10 +522,28 @@ public class ExpressionTester {
         // type test cannot be performed at run time, so this is a ghost operation
         return false;
       }
+
+      // part 3, for a user-defined type
+      if (!legacyUncheckedTypeArguments) {
+        var instantiatedParent = A_U.Subst(TypeParameter.SubstitutionMap(B.TypeArgs, udtTo.TypeArgs));
+        return HasTypeArgumentsOf(A, instantiatedParent) &&
+               (!usesExtendedNewtype || HasTypeArgumentsOf(operationA.BaseType, instantiatedParent));
+      }
+    } else if (!legacyUncheckedTypeArguments) {
+      // part 3, for a built-in type
+      return HasTypeArgumentsOf(fromType.NormalizeToAncestorType(), toType);
     }
 
     // type test can be performed at run time
     return true;
+  }
+
+  /// <summary>
+  /// If "fromType" and "toType" are the same type constructor, return whether or not the type arguments make every value of
+  /// "fromType" a value of "toType". If they are different type constructors, there are no type arguments to compare.
+  /// </summary>
+  private static bool HasTypeArgumentsOf(Type fromType, Type toType) {
+    return !Type.SameHead(fromType, toType) || fromType.IsSubtypeOf(toType, false, true);
   }
 
   /// <summary>

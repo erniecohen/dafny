@@ -22,7 +22,7 @@ using Microsoft.Dafny.Plugins;
 namespace Microsoft.Dafny {
   public partial class ModuleResolver {
     public List<LabeledStatement> loopStack = [];  // the enclosing loops (from which it is possible to break out)
-    public Scope<Label>/*!*/ DominatingStatementLabels { get; private set; }
+    public DominatingLabels/*!*/ DominatingStatementLabels { get; private set; }
 
     public Scope<LabeledStatement> EnclosingStatementLabels {
       get => enclosingStatementLabels;
@@ -49,6 +49,8 @@ namespace Microsoft.Dafny {
         label = DominatingStatementLabels.Find(labelName);
         if (label == null) {
           reporter.Error(MessageSource.Resolver, tok, $"no label '{labelName}' in scope at this time");
+        } else if (expressionDescription != "old" && label.WhyNoState is { } reason) { // for "old", see OldAtPreconditionVisitor
+          reporter.Error(MessageSource.Resolver, tok, reason);
         }
       }
       return label;
@@ -330,6 +332,7 @@ namespace Microsoft.Dafny {
         } else if (attr is UserSuppliedAttributes usa) {
           usa.Recognized = IsRecognizedAttribute(usa, attributeHost);
         }
+        IntegerAttributeRanges.Check(reporter, attr);
         if (attr.Args != null) {
           foreach (var arg in attr.Args) {
             Contract.Assert(arg != null);
@@ -1018,6 +1021,7 @@ namespace Microsoft.Dafny {
 
       } else if (expr is LetExpr) {
         var e = (LetExpr)expr;
+        e.InOld = resolutionContext.InOld;
         if (e.Exact) {
           foreach (var rhs in e.RHSs) {
             ResolveExpression(rhs, resolutionContext);
@@ -1142,6 +1146,7 @@ namespace Microsoft.Dafny {
 
       } else if (expr is LambdaExpr) {
         var e = (LambdaExpr)expr;
+        e.LegacyReadsSubstitution = Options.Get(CommonOptionBag.LegacyLambdaReadsSubstitution);
         int prevErrorCount = reporter.Count(ErrorLevel.Error);
         scope.PushMarker();
         foreach (BoundVar v in e.BoundVars) {
@@ -1168,6 +1173,7 @@ namespace Microsoft.Dafny {
         int prevErrorCount = reporter.Count(ErrorLevel.Error);
 
         ResolveStatement(e.S, resolutionContext);
+        AssertStmt.PushLabel(this, e.S);
         if (reporter.Count(ErrorLevel.Error) == prevErrorCount) {
           var r = e.S as AssignStatement;
           if (r != null && r.ResolvedStatements.Count == 1) {
@@ -3158,7 +3164,10 @@ namespace Microsoft.Dafny {
           }
         }
       }
+      DominatingStatementLabels.Enter(stmt);
       ResolveStatement(stmt, resolutionContext);
+      DominatingStatementLabels.Leave(stmt);
+      AssertStmt.PushLabel(this, stmt);
       EnclosingStatementLabels.PopMarker();
     }
 
@@ -3569,6 +3578,9 @@ namespace Microsoft.Dafny {
             reporter.Error(MessageSource.Resolver, s.TargetLabel, $"continue label must designate a loop: {s.TargetLabel.Value}");
           } else {
             s.TargetStmt = target;
+            if (!s.IsContinue) {
+              DominatingStatementLabels.BreakOutOf(target);
+            }
           }
         } else {
           Contract.Assert(1 <= s.BreakAndContinueCount); // follows from BreakStmt class invariant and the guard for this "else" branch
@@ -3782,6 +3794,7 @@ namespace Microsoft.Dafny {
         s.Resolve(this, resolutionContext);
       } else if (stmt is OneBodyLoopStmt) {
         var s = (OneBodyLoopStmt)stmt;
+        s.LegacySubstitution = Options.Get(CommonOptionBag.LegacyStatementSubstitution);
         if (s is WhileStmt whileS) {
           if (whileS.Guard != null) {
             ResolveExpression(whileS.Guard, resolutionContext);
@@ -3864,6 +3877,7 @@ namespace Microsoft.Dafny {
         }
         // Since the range and postconditions are more likely to infer the types of the bound variables, resolve them
         // first (above) and only then resolve the attributes (below).
+        s.Ens.ForEach(ens => ResolveAttributes(ens, resolutionContext));
         ResolveAttributes(s, resolutionContext);
 
         if (s.Body != null) {
@@ -3872,7 +3886,9 @@ namespace Microsoft.Dafny {
           var prevLoopStack = LoopStack;
           EnclosingStatementLabels = new Scope<LabeledStatement>(Options);
           LoopStack = [];
+          DominatingStatementLabels.PushProofMarker();
           ResolveStatement(s.Body, resolutionContext);
+          DominatingStatementLabels.PopProofMarker();
           EnclosingStatementLabels = prevLblStmts;
           LoopStack = prevLoopStack;
         }
@@ -6007,6 +6023,8 @@ namespace Microsoft.Dafny {
         atLabel = DominatingStatementLabels.Find(e.AtTok.val);
         if (atLabel == null) {
           reporter.Error(MessageSource.Resolver, e.AtTok, "no label '{0}' in scope at this time", e.AtTok.val);
+        } else if (atLabel.WhyNoState is { } reason) {
+          reporter.Error(MessageSource.Resolver, e.AtTok, reason);
         }
       }
       if (r == null) {

@@ -373,7 +373,7 @@ class CheckTypeCharacteristicsVisitor : ResolverTopDownVisitor<bool> {
       VisitType(tok, actual, inGhostContext);
       foreach (var typeBound in formal.TypeBounds) {
         var bound = typeBound.Subst(typeMap);
-        if (!Type.IsSupertype(bound, actual) || (actual.IsRefType && !actual.IsNonNullRefType && !bound.IsRefType)) {
+        if (!Type.IsSupertype(bound, actual, reporter.Options.Get(CommonOptionBag.LegacyTypeArgumentChecks)) || (actual.IsRefType && !actual.IsNonNullRefType && !bound.IsRefType)) {
           var index = actualTypeArgs.Count == 1 ? "" : " " + i;
           reporter.Error(MessageSource.Resolver, tok,
             $"type parameter{index} ('{formal.Name}') passed to {what} '{className}' must meet type bound '{bound}' (got '{actual}')");

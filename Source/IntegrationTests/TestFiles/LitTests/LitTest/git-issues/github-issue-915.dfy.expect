@@ -1,0 +1,13 @@
+github-issue-915.dfy(13,38): Error: a postcondition could not be proved on this return path
+github-issue-915.dfy(13,26): Related location: this is the postcondition that could not be proved
+github-issue-915.dfy(14,44): Error: a postcondition could not be proved on this return path
+github-issue-915.dfy(14,32): Related location: this is the postcondition that could not be proved
+github-issue-915.dfy(15,58): Error: a postcondition could not be proved on this return path
+github-issue-915.dfy(15,48): Related location: this is the postcondition that could not be proved
+github-issue-915.dfy(16,38): Error: a postcondition could not be proved on this return path
+github-issue-915.dfy(16,26): Related location: this is the postcondition that could not be proved
+github-issue-915.dfy(21,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-915.dfy(34,38): Error: a postcondition could not be proved on this return path
+github-issue-915.dfy(34,26): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 8 verified, 6 errors

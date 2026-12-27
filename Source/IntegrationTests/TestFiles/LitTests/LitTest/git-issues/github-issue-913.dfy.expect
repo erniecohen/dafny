@@ -1,0 +1,43 @@
+github-issue-913.dfy(10,49): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(10,40): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(14,65): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(14,56): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(18,70): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(18,63): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(9,39): Related location: this proposition could not be proved
+github-issue-913.dfy(19,63): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(19,52): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(25,53): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(25,44): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(29,54): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(29,45): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(33,54): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(33,45): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(37,67): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(37,49): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(43,53): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(43,44): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(47,64): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(47,52): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(51,55): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(51,46): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(55,78): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(55,58): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(56,72): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(56,52): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(63,47): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(63,37): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(77,57): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(77,37): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(84,46): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(84,37): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(99,57): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(99,37): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(104,44): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(104,24): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(105,81): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(105,63): Related location: this is the postcondition that could not be proved
+github-issue-913.dfy(106,72): Error: a postcondition could not be proved on this return path
+github-issue-913.dfy(106,66): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 12 verified, 20 errors

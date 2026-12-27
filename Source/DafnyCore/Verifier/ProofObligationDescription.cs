@@ -1735,6 +1735,27 @@ public class AssignmentShrinks : ProofObligationDescription {
   }
 }
 
+public class IteratorWriteAllowed(string whatKind) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"every object that the {whatKind} might update is one that a caller of MoveNext expects to be updated";
+
+  public override string FailureDescription =>
+    $"{whatKind} might update an object that the iterator allocated before its last yield and that is no longer in _new; " +
+    "a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)";
+
+  public override string ShortDescription => "iterator updates only objects in _new";
+}
+
+public class IteratorNewSetGrowth(string whatKind) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"the {whatKind} adds no object to _new that was allocated before the last yield";
+
+  public override string FailureDescription =>
+    $"{whatKind} might add an object to _new that was allocated before the last yield";
+
+  public override string ShortDescription => "iterator _new growth";
+}
+
 public class ConcurrentFrameEmpty : ProofObligationDescription {
   public override string SuccessDescription =>
     $"{frameName} clause is empty ({{:concurrent}} restriction)";

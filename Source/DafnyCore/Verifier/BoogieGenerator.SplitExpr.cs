@@ -65,15 +65,12 @@ namespace Microsoft.Dafny {
       // Translating an exists in an assert statement adjusts the fuel once (TranslateQuantifierExpr); these
       // extra translations must leave that adjustment to the condition itself.
       var savedAdjustFuelForExists = adjustFuelForExists;
-      var canCall = etran.CanCallAssumption(forall.Term);
-      if (forall.Range != null) {
-        canCall = BplAnd(etran.CanCallAssumption(forall.Range), BplImp(etran.TrExpr(forall.Range), canCall));
-      }
+      var canCall = etran.ComprehensionBodyCanCalls(forall);
       adjustFuelForExists = savedAdjustFuelForExists;
       if (canCall is Bpl.LiteralExpr { IsTrue: true }) {
         return null;
       }
-      var boundVariables = etran.TrBoundVariables_SeparateWhereClauses(forall.BoundVars);
+      var boundVariables = etran.TrBoundVariables_SeparateWhereClauses(forall.BoundVars, etran.RestrictsOldDomains);
       var antecedent = boundVariables
         .Where(pair => pair.Item2 != null)
         .Aggregate((Bpl.Expr)Bpl.Expr.True, (conjunction, pair) => BplAnd(conjunction, pair.Item2));
@@ -418,10 +415,14 @@ namespace Microsoft.Dafny {
                 if (!position) {
                   ihBody = Bpl.Expr.Not(ihBody);
                 }
-                ihBody = BplAnd(etran.CanCallAssumption(bodyK), ihBody);
+                var sourceK = etran.SourceToUseForCanCalls(e)?.Map(part => Substitute(part, null, substMap));
+                ihBody = BplAnd(sourceK == null ? etran.CanCallAssumption(bodyK) : etran.SourceCanCalls(sourceK), ihBody);
                 ihBody = BplImp(less, ihBody);
                 List<Variable> bvars = [];
-                Bpl.Expr typeAntecedent = etran.TrBoundVariables(kvars, bvars);  // no need to use allocation antecedent here, because the well-founded less-than ordering assures kk are allocated
+                // In the state of evaluation, there is no need to use allocation antecedents here, because the well-founded
+                // less-than ordering assures kk are allocated.  In a previous state, it does not.
+                Bpl.Expr typeAntecedent = etran.TrBoundVariables(kvars, bvars, false,
+                  etran.RestrictsOldDomains ? kvars.ConvertAll(kv => !kv.Type.MayShowReferences) : null);
                 Bpl.Expr ih;
                 var tr = TrTrigger(etran, e.Attributes, expr.Origin, substMap);
                 ih = new Bpl.ForallExpr(expr.Origin, bvars, tr, BplImp(typeAntecedent, ihBody));
@@ -452,7 +453,7 @@ namespace Microsoft.Dafny {
                   caseProduct = newCases;
                   i++;
                 }
-                List<bool> freeOfAlloc = BoundedPool.HasBounds(e.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+                List<bool> freeOfAlloc = etran.FreeOfAlloc(e.BoundVars, e.Bounds);
                 bvars = [];
                 typeAntecedent = etran.TrBoundVariables(e.BoundVars, bvars, false, freeOfAlloc);
                 foreach (var kase in caseProduct) {

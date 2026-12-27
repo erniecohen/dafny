@@ -98,8 +98,10 @@ namespace Microsoft.Dafny {
           var heapReference = new Bpl.IdentifierExpr(stmt.Origin, heapAt);
           b.Add(Bpl.Cmd.SimpleAssign(stmt.Origin, heapReference, etran.HeapExpr));
           var substMap = new Dictionary<IVariable, Expression>();
+          var copiesAllMutableState = !options.Get(CommonOptionBag.LegacyLabelState);
+          var previousTrackers = DefiniteAssignmentTrackers;
           foreach (var v in FreeVariablesUtil.ComputeFreeVariables(options, assertStmt.Expr)) {
-            if (v is LocalVariable) {
+            if (copiesAllMutableState ? v.IsMutable : v is LocalVariable) {
               var vcopy = new LocalVariable(stmt.Origin, string.Format("##{0}#{1}", name, v.Name), v.Type,
                 v.IsGhost);
               vcopy.type = vcopy.SafeSyntacticType; // resolve local here
@@ -112,12 +114,22 @@ namespace Microsoft.Dafny {
                 new Bpl.TypedIdent(vcopy.Origin, vcopy.AssignUniqueName(CurrentDeclaration.IdGenerator),
                   TrType(vcopy.Type))));
               b.Add(Bpl.Cmd.SimpleAssign(stmt.Origin, TrVar(stmt.Origin, vcopy), TrVar(stmt.Origin, v)));
+              if (GetDefiniteAssignmentTracker(v) is { } tracker) {
+                // For assigned(v), in which v is replaced by its copy
+                DefiniteAssignmentTrackers = DefiniteAssignmentTrackers.Add(vcopy.UniqueName, tracker);
+              }
             }
           }
 
           var exprToBeRevealed = Substitute(assertStmt.Expr, null, substMap);
           var etr = new ExpressionTranslator(etran, heapReference);
+          if (copiesAllMutableState) {
+            CopyAssignedTrackers(exprToBeRevealed, etr, name, b, locals);
+            // "old" does not refer to the copy of the heap
+            etr = etr.WithOld(etran.Old);
+          }
           assertStmt.Label.E = etr.TrExpr(exprToBeRevealed);
+          DefiniteAssignmentTrackers = previousTrackers;
         } else if (!defineFuel) {
           // Adding the assume stmt, resetting the stmtContext
           stmtContext = StmtType.ASSUME;
@@ -140,6 +152,36 @@ namespace Microsoft.Dafny {
 
       if (options.TestGenOptions.Mode != TestGenerationOptions.Modes.None) {
         builder.AddCaptureState(stmt);
+      }
+    }
+
+    /// <summary>
+    /// For each "assigned(...)" in "expr", make a copy, for the label "heapName", of the definite-assignment tracker that
+    /// it denotes, and let it denote the copy from here on.
+    /// </summary>
+    private void CopyAssignedTrackers(Expression expr, ExpressionTranslator etran, string heapName,
+      BoogieStmtListBuilder builder, Variables locals) {
+      var collector = new AssignedExprCollector();
+      collector.Visit(expr);
+      var trackers = collector.AssignedExprs.Select(etran.TrExpr).OfType<Bpl.IdentifierExpr>()
+        .DistinctBy(tracker => tracker.Name).ToList();
+      foreach (var tracker in trackers) {
+        var copy = new Bpl.IdentifierExpr(tracker.tok, locals.GetOrAdd(new Bpl.LocalVariable(tracker.tok,
+          new Bpl.TypedIdent(tracker.tok, $"##{heapName}#{tracker.Name}", Bpl.Type.Bool))));
+        builder.Add(Bpl.Cmd.SimpleAssign(tracker.tok, copy, tracker));
+        DefiniteAssignmentTrackers = DefiniteAssignmentTrackers.SetItems(DefiniteAssignmentTrackers
+          .Where(entry => entry.Value.Name == tracker.Name)
+          .Select(entry => KeyValuePair.Create(entry.Key, copy)));
+      }
+    }
+
+    private class AssignedExprCollector : BottomUpVisitor {
+      public List<Expression> AssignedExprs { get; } = [];
+
+      protected override void VisitOneExpr(Expression expr) {
+        if (expr is UnaryOpExpr { ResolvedOp: UnaryOpExpr.ResolvedOpcode.Assigned }) {
+          AssignedExprs.Add(expr);
+        }
       }
     }
 
