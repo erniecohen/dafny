@@ -5265,6 +5265,11 @@ namespace Microsoft.Dafny {
     private Expression DesugarDatatypeUpdate(IOrigin tok, Expression root, DatatypeDecl dt, List<DatatypeCtor> candidateResultCtors,
       Dictionary<string, Tuple<BoundVar, IdentifierExpr, Expression>> rhsBindings, ResolutionContext resolutionContext) {
 
+      // A constructor whose name is a duplicate or ends with '?' has no query field, and its name may not denote it, so the
+      // desugaring leaves it out. Registration reported the error.
+      if (candidateResultCtors.Exists(ctor => ctor.QueryField == null)) {
+        candidateResultCtors = candidateResultCtors.Where(ctor => ctor.QueryField != null).ToList();
+      }
       if (candidateResultCtors.Count == 0) {
         return root;
       }

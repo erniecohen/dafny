@@ -505,8 +505,8 @@ namespace Microsoft.Dafny {
     }
 
     public static bool IsBitvectorName(string name, out int width) {
-      Contract.Requires(name != null);
-      if (name.StartsWith(PreType.TypeNameBvPrefix)) {
+      // the name is null if it comes from AncestorName for a pre-type whose ancestor is not determined
+      if (name != null && name.StartsWith(PreType.TypeNameBvPrefix)) {
         var bits = name.Substring(2);
         width = 0; // set to 0, in case the first disjunct of the next line evaluates to true
         return bits == "0" || (bits.Length != 0 && bits[0] != '0' && int.TryParse(bits, out width));
@@ -905,6 +905,12 @@ namespace Microsoft.Dafny {
     }
 
     void ResolvePreTypeSignature(Declaration d) {
+      // the pre-types of a prefix predicate or prefix lemma are filled in with those of its extreme predicate or lemma
+      d = d switch {
+        PrefixPredicate prefixPredicate => prefixPredicate.ExtremePred,
+        PrefixLemma prefixLemma => prefixLemma.ExtremeLemma,
+        _ => d
+      };
       ResolvePreTypeSignature(d, preTypeInferenceModuleState, resolver);
     }
 
@@ -1011,7 +1017,6 @@ namespace Microsoft.Dafny {
       }
 
       void ComputePreTypeField(Field field) {
-        Contract.Assume(field.PreType == null); // precondition
         field.PreType = CreateTemporaryPreTypeProxy();
         field.PreType = Type2PreType(field.Type);
         if (field is ConstantField cfield) {
@@ -1027,13 +1032,19 @@ namespace Microsoft.Dafny {
       }
 
       void ComputePreTypeFormal(Formal formal) {
-        Contract.Assume(formal.PreType == null); // precondition
         formal.PreType = CreateTemporaryPreTypeProxy();
         formal.PreType = Type2PreType(formal.Type);
       }
 
+      // Through a cycle, computing one of these pre-types can read those of all the others (a call reads those of all
+      // the parameters), so they all get a proxy first.
+      void ComputePreTypeFormals(List<Formal> formals) {
+        formals.ForEach(formal => formal.PreType = CreateTemporaryPreTypeProxy());
+        formals.ForEach(ComputePreTypeFormal);
+      }
+
       void ComputePreTypeFunction(Function function) {
-        function.Ins.ForEach(ComputePreTypeFormal);
+        ComputePreTypeFormals(function.Ins);
         if (function.Result != null) {
           ComputePreTypeFormal(function.Result);
         } else if (function.ByMethodDecl != null) {
@@ -1046,8 +1057,7 @@ namespace Microsoft.Dafny {
       }
 
       void ComputePreTypeMethod(MethodOrConstructor method) {
-        method.Ins.ForEach(ComputePreTypeFormal);
-        method.Outs.ForEach(ComputePreTypeFormal);
+        ComputePreTypeFormals(method.Ins.Concat(method.Outs).ToList());
       }
 
       if (declaration is SubsetTypeDecl std) {
@@ -1069,8 +1079,12 @@ namespace Microsoft.Dafny {
           variable.PreType = nd.BasePreType;
         }
         var onProxyAction = () => {
-          resolver.ReportError(ResolutionErrors.ErrorId.r_newtype_base_undetermined, nd.Origin,
-            $"base type of {nd.WhatKindAndName} is not fully determined; add an explicit type for bound variable '{nd.WrittenVar.Name}'");
+          // Without a bound variable, the base type is a named type, whose declaration gets the error if its type is not
+          // determined, as in the legacy resolver.
+          if (nd.WrittenVar != null) {
+            resolver.ReportError(ResolutionErrors.ErrorId.r_newtype_base_undetermined, nd.Origin,
+              $"base type of {nd.WhatKindAndName} is not fully determined; add an explicit type for bound variable '{nd.WrittenVar.Name}'");
+          }
         };
         if (resolver.Options.Get(CommonOptionBag.ExtendedNewtypeBases) &&
             (AncestorName(nd.BasePreType) == PreType.TypeNameORDINAL ||
@@ -1096,17 +1110,13 @@ namespace Microsoft.Dafny {
         // the _ctor Method and for each Field of the iterator class.
         iter.Outs.ForEach(ComputePreTypeFormal);
       } else if (declaration is DatatypeDecl dtd) {
-        foreach (var ctor in dtd.Ctors) {
-          ctor.Formals.ForEach(ComputePreTypeFormal);
-          ComputePreTypeField(ctor.QueryField);
-          foreach (var dtor in ctor.Destructors) {
-            // The following "if" condition makes sure ComputePreTypeField is called just once (since a destructor
-            // can be shared among several constructors).
-            if (dtor.EnclosingCtors[0] == ctor) {
-              ComputePreTypeField(dtor);
-            }
-          }
-        }
+        // A destructor can be shared among several constructors. A constructor whose name is a duplicate or ends with '?'
+        // has no query field; registration reported the error.
+        var fields = dtd.Ctors.SelectMany(ctor => ctor.Destructors.Prepend<Field>(ctor.QueryField))
+          .Where(field => field != null).Distinct().ToList();
+        fields.ForEach(field => field.PreType = CreateTemporaryPreTypeProxy());
+        ComputePreTypeFormals(dtd.Ctors.SelectMany(ctor => ctor.Formals).ToList());
+        fields.ForEach(ComputePreTypeField);
       } else if (declaration is TopLevelDeclWithMembers or ValuetypeDecl or TypeSynonymDecl or ModuleDecl) {
         // nothing to do
       } else if (declaration is Field field) {
@@ -1116,14 +1126,18 @@ namespace Microsoft.Dafny {
           // This is a special case that, with the legacy type inference, handled the .Rotate{Left, Right} method of
           // bitvector types. That's now handled in a different way, which does not use SelfType.
         } else {
+          var prefixPredicate = (function as ExtremePredicate)?.PrefixPredicate;
+          prefixPredicate?.Ins.ForEach(formal => formal.PreType = CreateTemporaryPreTypeProxy());
           ComputePreTypeFunction(function);
-          if (function is ExtremePredicate { PrefixPredicate: { } prefixPredicate }) {
+          if (prefixPredicate != null) {
             ComputePreTypeFunction(prefixPredicate);
           }
         }
       } else if (declaration is MethodOrConstructor method) {
+        var prefixLemma = (method as ExtremeLemma)?.PrefixLemma;
+        prefixLemma?.Ins.ForEach(formal => formal.PreType = CreateTemporaryPreTypeProxy());
         ComputePreTypeMethod(method);
-        if (method is ExtremeLemma { PrefixLemma: { } prefixLemma }) {
+        if (prefixLemma != null) {
           ComputePreTypeMethod(prefixLemma);
         }
       } else {
