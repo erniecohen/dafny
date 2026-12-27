@@ -3031,6 +3031,13 @@ namespace Microsoft.Dafny {
         }
       }
 
+      // A newtype also inherits the members that its base type inherits
+      foreach (var entry in baseTypeDecl?.ParentFormalTypeParametersToActuals ?? []) {
+        if (!cl.ParentFormalTypeParametersToActuals.ContainsKey(entry.Key)) {
+          cl.ParentFormalTypeParametersToActuals.Add(entry.Key, entry.Value.Subst(cl.ParentFormalTypeParametersToActuals));
+        }
+      }
+
       // Check that every (transitive) parent trait is instantiated with the same type parameters
       foreach (var group in cl.ParentTypeInformation.GetTypeInstantiationGroups()) {
         Contract.Assert(1 <= group.Count);

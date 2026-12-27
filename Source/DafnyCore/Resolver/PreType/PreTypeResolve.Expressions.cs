@@ -1463,7 +1463,7 @@ namespace Microsoft.Dafny {
         while (dReceiver.DeclWithMembersBypassInternalSynonym() is NewtypeDecl nominal) {
           var nominalMembers = resolver.GetClassMembers(nominal);
           if (nominalMembers != null && nominalMembers.TryGetValue(memberName, out var declaredMember) &&
-              (declaredMember.EnclosingClass == nominal || declaredMember.EnclosingClass is TraitDecl trait && nominal.ParentTraitHeads.Contains(trait))) {
+              (declaredMember.EnclosingClass == nominal || declaredMember.EnclosingClass is TraitDecl trait && nominal.TraitAncestors().Contains(trait))) {
             break;
           }
           if (dReceiver.Decl is not NewtypeDecl || !nominal.IsRevealedInScope(Type.GetScope()) ||

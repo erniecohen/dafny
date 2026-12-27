@@ -2579,6 +2579,8 @@ namespace Microsoft.Dafny.Compilers {
             // skip
           } else if (c is TraitDecl) {
             RedeclareInheritedMember(member, classWriter);
+          } else if (c is NewtypeDecl && !c.TraitAncestors().Contains(member.EnclosingClass)) {
+            // The member comes from a trait of the base newtype. It is called on a value of that newtype (see WithTypeOfInheritedMember).
           } else if (member is ConstantField) {
             if (canRedeclareMemberDefinedInTrait ||
                 SupportsTraitInstanceStorage && member is ConstantField { Rhs: null } && c is ClassDecl) {
@@ -5206,10 +5208,11 @@ namespace Microsoft.Dafny.Compilers {
         } else if (!s.Method.IsStatic) {
           wr.Write("(");
           var wReceiver = wr;
-          if (s.Method.EnclosingClass is TraitDecl traitDecl && s.Receiver.Type.AsTraitType != traitDecl) {
-            wReceiver = EmitCoercionIfNecessary(s.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(s.Receiver.Type, s.Method), s.Origin, wr);
+          var receiver = WithTypeOfInheritedMember(s.Receiver, s.Method);
+          if (s.Method.EnclosingClass is TraitDecl traitDecl && receiver.Type.AsTraitType != traitDecl) {
+            wReceiver = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, s.Method), s.Origin, wr);
           }
-          EmitExpr(s.Receiver, false, wReceiver, wStmts);
+          EmitExpr(receiver, false, wReceiver, wStmts);
           wr.Write($"){InstanceClassAccessorForType(s.Receiver.Type)}");
         } else if (s.Method.IsExtern(Options, out var qual, out var compileName) && qual != null) {
           EmitExternPrefix(qual, StaticClassAccessor, wr);
@@ -5233,7 +5236,7 @@ namespace Microsoft.Dafny.Compilers {
             // And we don't want to cast pointers to borrowed values, otherwise that would be undefined behavior.
             EmitIdentifier(IdProtect(receiverReplacement), wr);
           } else {
-            var receiver = WithRepresentationOfEnclosingNewtype(s.Receiver, s.Method);
+            var receiver = WithTypeOfInheritedMember(s.Receiver, s.Method);
             var w = EmitCoercionIfNecessary(receiver.Type,
               UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, s.Method), s.Origin, wr);
             EmitExpr(receiver, false, w, wStmts);
@@ -6111,10 +6114,11 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         wr.Write("(");
         var wReceiver = wr;
-        if (f.EnclosingClass is TraitDecl traitDecl && e.Receiver.Type.AsTraitType != traitDecl) {
-          wReceiver = EmitCoercionIfNecessary(e.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, f), e.Origin, wr);
+        var receiver = WithTypeOfInheritedMember(e.Receiver, f);
+        if (f.EnclosingClass is TraitDecl traitDecl && receiver.Type.AsTraitType != traitDecl) {
+          wReceiver = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, f), e.Origin, wr);
         }
-        tr(e.Receiver, wReceiver, inLetExprBody, wStmts);
+        tr(receiver, wReceiver, inLetExprBody, wStmts);
         wr.Write($"){InstanceClassAccessorForType(e.Receiver.Type)}");
         compileName = IdName(f);
       }
@@ -6126,7 +6130,7 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, f.EnclosingClass, f, false), e.Origin, wr, ref sep);
       if (customReceiver) {
         wr.Write(sep);
-        var receiver = WithRepresentationOfEnclosingNewtype(e.Receiver, f);
+        var receiver = WithTypeOfInheritedMember(e.Receiver, f);
         var w = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, f), e.Origin, wr);
         EmitExpr(receiver, inLetExprBody, w, wStmts);
         sep = ", ";
