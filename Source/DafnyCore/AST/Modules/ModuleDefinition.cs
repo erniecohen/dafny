@@ -1290,6 +1290,10 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
     }
 
     traitDecl.SetUpAsReferenceType(resolver.Options.Get(CommonOptionBag.GeneralTraits) == CommonOptionBag.GeneralTraitsOptions.Legacy || inheritsFromObject);
+    traitDecl.ValuesRecordNewtype = !traitDecl.IsReferenceTypeDecl &&
+      resolver.Options.Get(CommonOptionBag.GeneralTraits) == CommonOptionBag.GeneralTraitsOptions.Full &&
+      !resolver.Options.Get(CommonOptionBag.LegacyNewtypeTraitBoxes) &&
+      !resolver.Options.Get(CommonOptionBag.LegacyNewtypeOverrideChecks);
     traitsProgress[traitDecl] = true; // indicate that traitDecl.IsReferenceTypeDecl can now be called
     return inheritsFromObject;
   }

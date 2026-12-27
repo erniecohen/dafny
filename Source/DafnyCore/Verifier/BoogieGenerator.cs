@@ -46,7 +46,8 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Whether this is a check of a member that a refining module copied from its refinement base and must make
     /// itself (see BoogieGenerator.MustVerifyCopy): an override check
-    /// (BoogieGenerator.MustReverifyInheritedOverrideCheck), the body of a constructor of a class to which the
+    /// (BoogieGenerator.MustReverifyInheritedOverrideCheck, and for the members that a newtype inherits from its base
+    /// type, BoogieGenerator.MustReverifyInheritedNewtypeOverride), the body of a constructor of a class to which the
     /// module added fields (BoogieGenerator.MustCheckInheritedConstructorFields), a check of the termination of
     /// calls in an SCC the module changed (BoogieGenerator.MustCheckInheritedTermination), or, under
     /// --member-invariants, a check that converts to a type with an invariant the module added, or of a member that
@@ -4017,6 +4018,7 @@ namespace Microsoft.Dafny {
       Contract.Ensures(Contract.Result<Bpl.PredicateCmd>() != null);
 
       Bpl.PredicateCmd cmd;
+      description = DescribeInheritedOverride(description);
       if (context.AssertMode == AssertMode.Assume
           || (assertionOnlyFilter != null && !assertionOnlyFilter(tok.ReportingRange.StartToken))
           || (refinesToken.IsInherited(currentModule) && !MustReverifyInheritedCode)) {
@@ -5764,6 +5766,14 @@ namespace Microsoft.Dafny {
       Contract.Ensures(Contract.Result<Expression>() != null);
       var s = new Substituter(receiverReplacement, substMap, typeMap ?? new Dictionary<TypeParameter, Type>(), oldLabel);
       return s.Substitute(expr);
+    }
+
+    /// <summary>
+    /// Like Substitute, for a component of a decreases clause (see Substituter.SubstituteDecreases).
+    /// </summary>
+    public static Expression SubstituteDecreases(Expression component, Expression receiverReplacement,
+      Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap) {
+      return new Substituter(receiverReplacement, substMap, typeMap).SubstituteDecreases(component);
     }
 
     public static Attributes SubstituteAttributes(Attributes attributes, Dictionary<IVariable, Expression> substMap) {

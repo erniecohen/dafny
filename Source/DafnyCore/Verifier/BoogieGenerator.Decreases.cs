@@ -122,8 +122,8 @@ public partial class BoogieGenerator {
       tok = new ForceCheckOrigin(tok);
     }
     for (int i = 0; i < N; i++) {
-      Expression e0 = Substitute(calleeDecreases[i], receiverReplacement, substMap, typeMap);
-      Expression e0direct = Substitute(calleeDecreases[i], receiverReplacement, directSubstMap, typeMap);
+      Expression e0 = SubstituteDecreases(calleeDecreases[i], receiverReplacement, substMap, typeMap);
+      Expression e0direct = SubstituteDecreases(calleeDecreases[i], receiverReplacement, directSubstMap, typeMap);
       Expression e1 = contextDecreases[i];
       if (oldCaller) {
         e1 = new OldExpr(e1.Origin, e1) {
@@ -163,7 +163,7 @@ public partial class BoogieGenerator {
       // prefix used by the legacy diagnostic adapter.
       oldExpressions = contextDecreases.ConvertAll(e => oldCaller
         ? (Expression)new OldExpr(e.Origin, e) { Type = e.Type } : e);
-      newExpressions = calleeDecreases.ConvertAll(e => Substitute(e, receiverReplacement, directSubstMap, typeMap));
+      newExpressions = calleeDecreases.ConvertAll(e => SubstituteDecreases(e, receiverReplacement, directSubstMap, typeMap));
     }
     builder.Add(Assert(tok, decrExpr, new
       Terminates(inferredDecreases, null, allowance,
@@ -195,9 +195,8 @@ public partial class BoogieGenerator {
       substMap.Add(parent.Ins[i], Expression.CreateIdentExpr(callable.Ins[i]));
     }
     var typeMap = GetTypeArgumentSubstitutionMap((MemberDecl)parent, member);
-    var sub = new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)((MemberDecl)parent).EnclosingClass,
-      (TopLevelDeclWithMembers)member.EnclosingClass);
-    return parentBound.ConvertAll(sub.Substitute);
+    var sub = OverrideSubstituter(substMap, typeMap, ((MemberDecl)parent).EnclosingClass, member.EnclosingClass);
+    return parentBound.ConvertAll(sub.SubstituteDecreases);
   }
 
   /// <summary>
@@ -469,9 +468,8 @@ public partial class BoogieGenerator {
       substMap.Add(parent.Ins[i], Expression.CreateIdentExpr(callable.Ins[i]));
     }
     var typeMap = GetTypeArgumentSubstitutionMap((MemberDecl)parent, member);
-    var sub = new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)((MemberDecl)parent).EnclosingClass,
-      (TopLevelDeclWithMembers)member.EnclosingClass);
-    return parentBound.ConvertAll(sub.Substitute);
+    var sub = OverrideSubstituter(substMap, typeMap, ((MemberDecl)parent).EnclosingClass, member.EnclosingClass);
+    return parentBound.ConvertAll(sub.SubstituteDecreases);
   }
 
   /// <summary>
@@ -506,7 +504,7 @@ public partial class BoogieGenerator {
             Token.NoToken) { Type = result };
           return DecreasesOrders.WithTypeOrder(apply, result);
         }
-        var actual = DecreasesOrders.WithTypeOrder(Substitute(e, receiver, directSubstMap, typeMap), e.Type.Subst(typeMap));
+        var actual = DecreasesOrders.WithTypeOrder(SubstituteDecreases(e, receiver, directSubstMap, typeMap), e.Type.Subst(typeMap));
         return DecreasesByExpr.WithOrderOf(actual, new BoogieWrapper(etran.TrExpr(actual), actual.Type));
       });
     }
@@ -537,7 +535,7 @@ public partial class BoogieGenerator {
       }
       // Both sides in the caller's terms: the callee's bound at the call's arguments, in the current state; the
       // caller's on entry.
-      var upper = calleeBound.ConvertAll(e => DecreasesOrders.WithTypeOrder(Substitute(e, receiverReplacement, substMap, typeMap), e.Type.Subst(typeMap)));
+      var upper = calleeBound.ConvertAll(e => DecreasesOrders.WithTypeOrder(SubstituteDecreases(e, receiverReplacement, substMap, typeMap), e.Type.Subst(typeMap)));
       var contextBound = upper;
       var comparedBound = lower;
       if (!UseConsistentDecreasesOrder) {

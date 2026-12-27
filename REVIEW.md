@@ -2620,3 +2620,79 @@ reaches, so a lemma with it can prove `false`. `dafny audit` did not list it, an
 library that contains it could get a modular-termination record. Both now treat it like
 `{:verify false}`. `dafny verify` still gives no warning for `{:selective_checking}`, nor for
 `{:verify false}` on a constant, a type or an iterator.
+
+## Members that a newtype inherits from its base newtype (issue 991)
+
+Under `--general-traits=full`, `QQ` inherits the members of `Q` here, also as its implementations of the
+members of `Tr`:
+
+```dafny
+trait Tr { lemma L() ensures this is Q }
+newtype Q extends Tr = x: int | 0 <= x < 100 { lemma L() {} }
+newtype QQ extends Tr = q: Q | q < 50
+```
+
+The override check of `Q.L` is about trait values made from a `Q`. The trait value of a `QQ` is another value
+(issue 825), for which `this is Q` is false. No check was made for it, so `(a as Tr).L()` proved `false` for an `a`
+of type `QQ`. This held for every kind of member and every clause: `requires`, `ensures`, `reads`, `modifies`,
+`decreases`, and the bounds of `--modular-termination`.
+
+- **The inherited members.** `ComputeInheritedNewtypeOverrides` records, for each newtype, the pairs of an
+  inherited member and the member of a parent trait that it implements. For each pair,
+  `BoogieGenerator.InheritedNewtypeOverrides.cs` makes the member that `QQ` would declare to call the inherited
+  one: its specification is that of `Q.L` for the receiver `this as Q`. The existing override check is then made
+  for that member, and reported at `QQ`. A check per pair is needed: `Q` may be in another module, which knows
+  nothing of `QQ`.
+- **Type tests of `this`.** The override check of a declared member translated the trait's `this` as the value of
+  the newtype, so `lemma L() ensures this is QQ` in `Tr` was accepted for `Q.L`, although a `Q` is not a `QQ` as a
+  trait value. The next section has the fix, which is not specific to override checks.
+- **Two new errors in the resolver**, where the check cannot be stated: `QQ` gives other type arguments to the
+  trait than `Q` does, so that the inherited member does not have the type of the trait member; or one of the two
+  members is not visible in the module of `QQ`.
+- **Refinement.** A refining module makes the check for its copy of `QQ` if it changes either member, as for
+  declared members (issue 404), and `--legacy-elided-override-checks` turns that off here too.
+
+`{:verify false}` on `QQ` suppresses the check, and on `Q.L` it does not. A derived newtype cannot redeclare an
+inherited member, so a program that is now rejected must change the contract, or not let `QQ` extend the trait.
+
+That `Tr.F` applied to a `QQ` is `Q.F` was not known, which is only incomplete. The axiom that says so is emitted under
+`--additional-axioms` (`docs/dev/additional-axioms.md`).
+
+Its kind is **asserts more**: it adds checks and strengthens the declared members' checks. Without
+`--additional-axioms`, the only new assumption is inside the added checks of functions: the result is that of the
+inherited function on the same value, as the check of a declared function assumes for its own result. The hidden `--legacy-newtype-override-checks` restores the old rule.
+`github-issue-991.dfy` has a program per clause and per shape of declaration, and its inputs have the positive
+controls, the resolver errors, refinement, the bounds, and the axiom with its vacuity controls. The release note is
+`docs/dev/news/991.fix`.
+
+## The `this` of a trait member, for a receiver of a newtype (issue 1013)
+
+Where the verifier or the resolver uses the body or the contract of a member at a call, `Substituter` puts the receiver
+in place of `this`. For `qq.IsQ()`, with `predicate IsQ() { this is Q }` in `Tr` and `qq` of type `QQ`, that gave
+`qq is Q`, a test of the representation that `Q` and `QQ` share. It is true, but `(qq as Tr) is Q` is false (issue 825).
+The call itself was translated with the trait value, so `assert qq.IsQ()` proved `false`.
+
+`Substituter` now replaces the `this` of a trait by `receiver as Tr` if the receiver has a newtype or a datatype as its
+type. This is one rule for every use: the body of a function where an assertion is split; `requires`, `reads`, `modifies`
+and `decreases` at calls; the bounds of `--modular-termination`; lemma calls in
+expressions, in `forall` statements and in lemma bindings; `{:autoReq}`; default
+values of parameters, also in compiled code; and the contract of the trait in an override check. Two uses keep `this`
+unconverted:
+
+- **The receiver of a member** (`this.IsQ()`). The translation of the member makes the conversion that it needs. A second
+  one would change nothing but the terms.
+- **A component of a decreases clause** (`decreases this`). It is compared with a component of the caller or of the
+  implementation, which is a value of the newtype. A value of a newtype is ordered as its base type and a trait value by
+  its rank, so a component of the one order never decreases to one of the other, and the trait value and the value it was
+  made from determine each other. Equality of the values is thus what matters, and it is the same in both. A `this`
+  inside a component (`decreases if this is Q then 0 else 1`) is converted.
+
+A datatype needs the conversion only for a newtype that is based on it (`--extended-newtype-bases`), as for any base type;
+two datatypes have different values. A receiver whose type is a trait is a trait value already. Without
+`--general-traits=full` no newtype extends a trait, and nothing changes.
+
+Its kind is **asserts more**: it adds no axiom and no assumption, and replaces a test that had the wrong value. More
+negative facts verify, such as `assert !qq.IsQ()`. `TraitDecl.ValuesRecordNewtype` is the switch; it is off under
+`--legacy-newtype-override-checks` and under `--legacy-newtype-trait-boxes`. `github-issue-1013.dfy` has a program per use
+that was accepted, and its inputs have the uses that were rejected before, the positive controls, a compiled run, datatypes,
+the bounds of `--modular-termination`, and an order given with `by`. The release note is `docs/dev/news/1013.fix`.

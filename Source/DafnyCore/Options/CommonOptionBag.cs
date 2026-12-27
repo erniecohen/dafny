@@ -599,6 +599,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyElidedOverrideChecks = new("--legacy-elided-override-checks", () => false,
     "Use the legacy, unsound rule that skips the override check of a member a refining module inherits unchanged, even when the module changes the member it overrides or adds the parent that declares it, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyNewtypeOverrideChecks = new("--legacy-newtype-override-checks", () => false,
+    "Use the legacy, unsound rule that does not check a trait's contract for a member a newtype inherits from its base type, and that evaluates a type test of 'this' in the body or the contract of a trait's member, where it is used for a value of a newtype, as if 'this' were a value of the base type, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacyInheritedConstructorFields = new("--legacy-inherited-constructor-fields", () => false,
     "Use the legacy, unsound rule that does not verify a constructor a refining module inherits unchanged, even when the module adds a field the constructor must assign, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyReplacementCycles = new("--legacy-replacement-cycles", () => false,
@@ -1252,6 +1255,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyObjectSubsetTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOldStateDomains, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyElidedOverrideChecks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyNewtypeOverrideChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInferredNewtypeBaseConversions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyBoxedNewtypeObligations, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyNewtypeTraitBoxes, OptionScope.Cli);

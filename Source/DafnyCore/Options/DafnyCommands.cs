@@ -163,6 +163,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyObjectSubsetTypes,
     CommonOptionBag.LegacyOldStateDomains,
     CommonOptionBag.LegacyElidedOverrideChecks,
+    CommonOptionBag.LegacyNewtypeOverrideChecks,
     CommonOptionBag.LegacyInferredNewtypeBaseConversions,
     CommonOptionBag.LegacyBoxedNewtypeObligations,
     CommonOptionBag.LegacyNewtypeTraitBoxes,
