@@ -122,11 +122,12 @@ namespace Microsoft.Dafny.Compilers {
                 var tas = TypeArgumentInstantiation.ListFromClass(field.EnclosingClass, typeArgs);
                 EmitTypeDescriptorsActuals(tas, e.Origin, w.ForkInParens());
               } else {
+                var receiver = WithRepresentationOfEnclosingNewtype(e.Obj, field);
                 void WriteObj(ConcreteSyntaxTree w) {
                   //Contract.Assert(!sf.IsStatic);
-                  w = EmitCoercionIfNecessary(e.Obj.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Obj.Type, e.Member),
+                  w = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, e.Member),
                     e.Origin, w);
-                  TrParenExpr(e.Obj, w, inLetExprBody, wStmts);
+                  TrParenExpr(receiver, w, inLetExprBody, wStmts);
                 }
 
                 var typeArgs = CombineAllTypeArguments(e.Member, e.TypeApplicationAtEnclosingClass,
@@ -161,7 +162,8 @@ namespace Microsoft.Dafny.Compilers {
                 if (customReceiver && e.Member is Function) {
                   // need to eta-expand wrap the receiver
                   customReceiverName = ProtectedFreshId("_eta_this");
-                  wr = CreateIIFE_ExprBody(customReceiverName, e.Obj.Type, e.Obj.Origin, e.Obj, inLetExprBody,
+                  var receiver = WithRepresentationOfEnclosingNewtype(e.Obj, e.Member);
+                  wr = CreateIIFE_ExprBody(customReceiverName, receiver.Type, receiver.Origin, receiver, inLetExprBody,
                     e.Type.Subst(typeMap), e.Origin, wr, ref wStmts);
                 }
 
@@ -771,6 +773,19 @@ namespace Microsoft.Dafny.Compilers {
         return new ConversionExpr(e.Origin, e, type) { Type = type };
       }
       return WithStructuredIntegerRepresentation(e, type);
+    }
+
+    /// <summary>
+    /// A newtype inherits the members of its base newtype, but the two may have different native types. The target member has a
+    /// parameter for the receiver, which has the type of the newtype that declares the member.
+    /// </summary>
+    private Expression WithRepresentationOfEnclosingNewtype(Expression receiver, MemberDecl member) {
+      if (member.IsStatic || member.EnclosingClass is not NewtypeDecl || receiver.Type.AsNewtype == null ||
+          UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, member) is not { } declaringType ||
+          AsNativeType(receiver.Type)?.Sel == AsNativeType(declaringType)?.Sel) {
+        return receiver;
+      }
+      return new ConversionExpr(receiver.Origin, receiver, declaringType) { Type = declaringType };
     }
 
     private Expression WithStructuredIntegerRepresentation(Expression e, Type type) {

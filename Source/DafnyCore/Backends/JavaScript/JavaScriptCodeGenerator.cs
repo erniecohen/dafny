@@ -1039,6 +1039,23 @@ namespace Microsoft.Dafny.Compilers {
       var w = cw.MethodWriter;
       var udt = UserDefinedType.FromTopLevelDecl(sst.Origin, sst);
       string d;
+      if (DefaultHasTypeDescriptors(sst)) {
+        // The class cannot be its own type descriptor, as it is otherwise, so "Rtd" returns one for the given type arguments
+        var descriptorNames = sst.TypeArgs.Where(NeedsTypeDescriptor).Comma(tp => $"rtd$_{tp.GetCompileName(Options)}");
+        var wDefault = w.NewBlock($"static Default({descriptorNames})");
+        if (sst.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
+          var wStmts = wDefault.Fork();
+          wDefault.Write("return ");
+          wDefault.Append(Expr(sst.Witness, false, wStmts));
+          wDefault.WriteLine(";");
+        } else {
+          wDefault.WriteLine($"return {TypeInitializationValue(udt, wDefault, sst.Origin, false, true)};");
+        }
+        w.NewBlock($"static Rtd({descriptorNames})").NewBlock("return class", ";")
+          .NewBlock("static get Default()").WriteLine($"return {FullTypeName(udt)}.Default({descriptorNames});");
+        GenerateIsMethod(sst, w);
+        return;
+      }
       if (sst.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
         var sw = new ConcreteSyntaxTree(w.RelativeIndentLevel);
         var wStmts = w.Fork();
@@ -1277,6 +1294,9 @@ namespace Microsoft.Dafny.Compilers {
         } else {
           Contract.Assert(cl is NewtypeDecl || cl is SubsetTypeDecl);
           var name = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin);
+          if (cl is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType)) {
+            return $"{name}.Rtd({DefaultTypeDescriptorArguments(udt, wr, tok)})";
+          }
           if (cl is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases) && cl.TypeArgs.Count != 0) {
             var arguments = TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs)
               .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
@@ -1442,7 +1462,8 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          return TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Default";
+          return TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Default" +
+                 (DefaultHasTypeDescriptors(td) ? $"({DefaultTypeDescriptorArguments(udt, wr, tok)})" : "");
         } else if (td.WitnessKind == SubsetTypeDecl.WKind.Special) {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);
@@ -1610,24 +1631,10 @@ namespace Microsoft.Dafny.Compilers {
           wr.WriteLine(")));");
         }
       } else if (isGeneric && !UnicodeCharEnabled) {
-        // try { process.stdout.write(_dafny.toString(((x) instanceof Array && typeof((x)[0]) == \"string\") ? (x).join("") : (x))); } catch (_error) { process.stdout.write(_dafny.toString(x)); }
-        wr.Write("try { process.stdout.write(_dafny.toString(");
-        wr.Write("(");
-        wr.Write("(");
+        // process.stdout.write(_dafny.toString(_dafny.Seq.JoinIfChars(x)));
+        wr.Write($"process.stdout.write(_dafny.toString({DafnySeqClass}.JoinIfChars(");
         wr.Append(Expr(arg, false, wStmts));
-        wr.Write(") instanceof Array && typeof((");
-        wr.Append(Expr(arg, false, wStmts));
-        wr.Write(")[0]) == \"string\") ? ");
-        wr.Write("(");
-        wr.Append(Expr(arg, false, wStmts));
-        wr.Write(").join(\"\")");
-        wr.Write(":");
-        wr.Write("(");
-        wr.Append(Expr(arg, false, wStmts));
-        wr.Write(")));");
-        wr.Write("} catch (_error) { process.stdout.write(_dafny.toString(");
-        wr.Append(Expr(arg, false, wStmts));
-        wr.WriteLine("));}");
+        wr.WriteLine(")));");
       } else { // !isString && !isGeneric
         // process.stdout.write(_dafny.toString(x));
         wr.Write("process.stdout.write(_dafny.toString(");
@@ -2964,7 +2971,8 @@ namespace Microsoft.Dafny.Compilers {
         }
       }
 
-      if (toType.IsObject || toType.IsObjectQ) {
+      if (toType.IsObject || toType.IsObjectQ || toType.IsArrayType) {
+        // If "toType" is an array type, then so is "fromType"
         wr.Write("true");
       } else if (toType.IsTraitType) {
         wr.Write($"_dafny.InstanceOfTrait({localName}, {TypeName(toType, wr, tok)})");

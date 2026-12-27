@@ -345,7 +345,7 @@ namespace Microsoft.Dafny.Compilers {
 
     string IdProtectModule(string moduleName) {
       Contract.Requires(moduleName != null);
-      return string.Join(".", moduleName.Split(".").Select(IdProtect));
+      return string.Join(".", moduleName.Split(".").Select(ProtectKeyword));
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
@@ -951,7 +951,7 @@ namespace Microsoft.Dafny.Compilers {
           var sep0 = typeDescriptorCount != 0 ? ", " : "";
           var sep1 = converters.Length != 0 ? ", " : "";
           constructorArgs =
-            $"() => {datatype.GetCompileName(Options)}{typeArgs}.DowncastClone{uTypeArgs}({typeDescriptorArgumentsStrings}{sep0}_this._Get(){sep1}{converters})";
+            $"() => {protectedTypeName(datatype)}{typeArgs}.DowncastClone{uTypeArgs}({typeDescriptorArgumentsStrings}{sep0}_this._Get(){sep1}{converters})";
         } else {
           var sep0 = typeDescriptorCount != 0 && converters.Length != 0 ? ", " : "";
           constructorArgs = $"() => _Get().DowncastClone{uTypeArgs}({typeDescriptorArgumentsStrings}{sep0}{converters})";
@@ -1519,7 +1519,8 @@ namespace Microsoft.Dafny.Compilers {
           DeclareField("Witness", false, true, true, typeName, witness, cw);
           witness = "Witness";
         }
-        var w = cw.StaticMemberWriter.NewBlock($"public static {typeName} Default()");
+        var parameters = sst.TypeArgs.Where(NeedsTypeDescriptor).Comma(tp => $"{DafnyTypeDescriptor}<{tp.GetCompileName(Options)}> {FormatTypeDescriptorVariable(tp)}");
+        var w = cw.StaticMemberWriter.NewBlock($"public static {typeName} Default({parameters})");
         w.WriteLine($"return {witness};");
       }
       EmitTypeDescriptorMethod(sst, cw.StaticMemberWriter);
@@ -1919,7 +1920,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          return TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Default()";
+          return TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + $".Default({DefaultTypeDescriptorArguments(udt, wr, tok)})";
         } else if (td.WitnessKind == SubsetTypeDecl.WKind.Special) {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);
@@ -1976,7 +1977,7 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Assume(variance != null);  // precondition; this ought to be declared as a Requires in the superclass
       Contract.Assume(typeArgs != null);  // precondition; this ought to be declared as a Requires in the superclass
       Contract.Assume(variance.Count == typeArgs.Count);
-      string s = IdProtect(fullCompileName);
+      string s = ProtectKeyword(fullCompileName);
       if (typeArgs.Count != 0) {
         s += "<" + TypeNames(typeArgs, wr, tok) + ">";
       }
@@ -2667,6 +2668,34 @@ namespace Microsoft.Dafny.Compilers {
     };
 
     public override string PublicIdProtect(string name) {
+      switch (name) {
+        // The generated code refers to these by their simple names. A trailing underscore cannot clash, because an underscore in a
+        // Dafny name is doubled.
+        case "BigInteger":
+        case "Dafny":
+        case "Func":
+        case "System":
+          return name + "_";
+        default:
+          return ProtectKeyword(name);
+      }
+    }
+
+    // Names of extern declarations refer to handwritten code, and those of type parameters and modules are also written unprotected.
+
+    protected override string IdName(TopLevelDecl d) {
+      return d.IsExtern(Options, out _, out _) ? ProtectKeyword(d.GetCompileName(Options)) : base.IdName(d);
+    }
+
+    protected override string IdName(MemberDecl member) {
+      return member.IsExtern(Options, out _, out _) ? ProtectKeyword(member.GetCompileName(Options)) : base.IdName(member);
+    }
+
+    protected override string IdName(TypeParameter tp) {
+      return ProtectKeyword(tp.GetCompileName(Options));
+    }
+
+    private static string ProtectKeyword(string name) {
       if (name == "" || name.First() == '_') {
         return name;  // no need to further protect this name -- we know it's not a C# keyword
       }
@@ -2699,7 +2728,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       var cl = udt.ResolvedClass;
       if (cl is TypeParameter) {
-        return IdProtect(udt.GetCompileName(Options));
+        return ProtectKeyword(udt.GetCompileName(Options));
       }
 
       //Use the interface if applicable (not handwritten, or incompatible variance)
@@ -2714,7 +2743,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (cl.EnclosingModuleDefinition.TryToAvoidName) {
-        return IdProtect(cl.GetCompileName(Options));
+        return IdName(cl);
       }
 
       if (cl.IsExtern(Options, out _, out _)) {
@@ -2725,7 +2754,7 @@ namespace Microsoft.Dafny.Compilers {
         return (cl.EnclosingModuleDefinition.TryToAvoidName ? "" : IdProtectModule(cl.EnclosingModuleDefinition.GetCompileName(Options)) + ".") + protectedTypeName(cl as ClassDecl);
       }
 
-      return IdProtectModule(cl.EnclosingModuleDefinition.GetCompileName(Options)) + "." + IdProtect(cl.GetCompileName(Options));
+      return IdProtectModule(cl.EnclosingModuleDefinition.GetCompileName(Options)) + "." + IdName(cl);
     }
 
     protected override void EmitThis(ConcreteSyntaxTree wr, bool callToInheritedMember) {
@@ -3133,9 +3162,22 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         Contract.Assert(Type.SameHead(from, to));
 
+        if (from.AsDatatype is TupleTypeDecl wrapper && DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, wrapper, out _)) {
+          // The tuple is represented by its only component that is not ghost
+          var fromComponent = DatatypeWrapperEraser.SimplifyType(Options, from);
+          if (fromComponent.AsTypeParameter is { } tp && downcastCloneConverters.TryGetValue(tp, out var converter)) {
+            wr.Format($"{converter}({w})");
+            return w;
+          }
+          return EmitDowncast(fromComponent, DatatypeWrapperEraser.SimplifyType(Options, to), tok, wr);
+        }
+
         var typeArgs = from.IsArrowType ? from.TypeArgs.Concat(to.TypeArgs).ToList() : to.TypeArgs;
-        var wTypeArgs = typeArgs.Comma(ta => TypeName(ta, wr, tok));
-        var argPairs = Enumerable.Zip(from.TypeArgs, to.TypeArgs);
+        // The type of a ghost component of a tuple is not a type argument in C#
+        List<Type> WithoutGhostComponents(List<Type> types) =>
+          to is UserDefinedType { ResolvedClass: TupleTypeDecl tuple } ? SelectNonGhost(tuple, types) : types;
+        var wTypeArgs = WithoutGhostComponents(typeArgs).Comma(ta => TypeName(ta, wr, tok));
+        var argPairs = Enumerable.Zip(WithoutGhostComponents(from.TypeArgs), WithoutGhostComponents(to.TypeArgs));
         if (from.IsArrowType) {
           argPairs = argPairs.Select((tp, i) => ++i < to.TypeArgs.Count ? (tp.Second, tp.First) : tp);
         }
@@ -3601,7 +3643,10 @@ namespace Microsoft.Dafny.Compilers {
           wr.Write(".ToBigInteger()");
         }
       } else if (fromType.IsBigOrdinalType) {
-        if (toType.IsNumericBased(Type.NumericPersuasion.Int) || toType.IsBigOrdinalType) {
+        if (AsNativeType(toType) is { } nativeType) {
+          wr.Write($"({GetNativeTypeName(nativeType)})");
+          TrParenExpr(fromExpr, wr, inLetExprBody, wStmts);
+        } else if (toType.IsNumericBased(Type.NumericPersuasion.Int) || toType.IsBigOrdinalType) {
           wr.Append(Expr(fromExpr, inLetExprBody, wStmts));
         } else if (toType.IsCharType) {
           wr.Write($"({CharTypeName})");

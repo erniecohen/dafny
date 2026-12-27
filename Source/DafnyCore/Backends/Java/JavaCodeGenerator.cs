@@ -4692,6 +4692,12 @@ namespace Microsoft.Dafny.Compilers {
         wr = wr.Write($"{localName} == null || ").ForkInParens();
       }
 
+      if (toType.IsArrayType) {
+        // "fromType" is the same array type, except that it may allow "null"
+        wr.Write($"{localName} != null");
+        return;
+      }
+
       var typeName = toType.IsObject ? "java.lang.Object" : FullTypeName((UserDefinedType)toType.NormalizeExpand());
       wr.Write($"{localName} instanceof {typeName}");
     }

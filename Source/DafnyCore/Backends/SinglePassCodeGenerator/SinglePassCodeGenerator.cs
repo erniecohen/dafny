@@ -315,6 +315,16 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
+    /// Says whether the target method that returns the default value of a subset type has parameters for type descriptors. The
+    /// witness of a generic subset type can need them.
+    /// </summary>
+    protected bool DefaultHasTypeDescriptors(SubsetTypeDecl subsetType) => subsetType.TypeArgs.Any(NeedsTypeDescriptor);
+
+    protected string DefaultTypeDescriptorArguments(UserDefinedType type, ConcreteSyntaxTree wr, IOrigin tok) =>
+      TypeArgumentInstantiation.ListFromClass(type.ResolvedClass, type.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal))
+        .Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
+
+    /// <summary>
     /// Backends implement this method, but always use "TypeDescriptor" to obtain a type descriptor, also for the parts of "type".
     /// </summary>
     protected abstract string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok);
@@ -1731,6 +1741,70 @@ namespace Microsoft.Dafny.Compilers {
       modules = program.CompileModules.ToList();
     }
 
+    /// <summary>
+    /// Orders "modules" such that a module comes after the modules it uses, where the use of a replaced module is a use of its
+    /// replacement. Returns null, or a module on a cycle of such uses, in which case the order is incomplete.
+    /// </summary>
+    protected ModuleDefinition OrderReplacementsBeforeClients(Program program, List<ModuleDefinition> modules,
+      out List<ModuleDefinition> ordered) {
+      var available = modules.ToHashSet();
+      var result = new List<ModuleDefinition>();
+      var visited = new HashSet<ModuleDefinition>();
+      var active = new HashSet<ModuleDefinition>();
+      ModuleDefinition moduleOnCycle = null;
+
+      void Visit(ModuleDefinition module) {
+        if (!module.CanCompile() || !available.Contains(module) || visited.Contains(module)) {
+          return;
+        }
+        var unit = module.RecursiveGroup is { } group
+          ? group.Members.Select(member => member.ModuleDef).Where(available.Contains)
+            .OrderBy(member => member.FullDafnyName, StringComparer.Ordinal).ToList()
+          : new List<ModuleDefinition> { module };
+        if (unit.Any(active.Contains)) {
+          moduleOnCycle ??= module;
+          return;
+        }
+        foreach (var member in unit) {
+          active.Add(member);
+        }
+
+        void VisitDependency(ModuleDefinition dependency) {
+          if (dependency != null) {
+            dependency = program.Replacements.GetValueOrDefault(dependency, dependency);
+            if (module.RecursiveGroup == null || module.RecursiveGroup != dependency.RecursiveGroup) {
+              Visit(dependency);
+            }
+          }
+        }
+
+        foreach (var member in unit) {
+          foreach (var declaration in member.TopLevelDecls) {
+            if (declaration is AliasModuleDecl alias) {
+              VisitDependency(alias.Dereference());
+            } else if (declaration is LiteralModuleDecl literal) {
+              VisitDependency(literal.ModuleDef);
+            }
+          }
+          // A replacement's implementation edge points back to its own compiled module.
+          if (member.Implements is { Kind: ImplementationKind.Refinement } refinement) {
+            VisitDependency(refinement.Target.Def);
+          }
+        }
+        foreach (var member in unit) {
+          active.Remove(member);
+          visited.Add(member);
+          result.Add(member);
+        }
+      }
+
+      foreach (var module in modules) {
+        Visit(module);
+      }
+      ordered = result;
+      return moduleOnCycle;
+    }
+
     public void Compile(Program program, ConcreteSyntaxTree wrx) {
       Contract.Requires(program != null);
 
@@ -1975,7 +2049,19 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void DetectAndMarkCapitalizationConflicts(ModuleDefinition module) {
+      var visited = new HashSet<TopLevelDecl>();
       foreach (TopLevelDecl d in module.TopLevelDecls) {
+        VisitAfterParents(d);
+      }
+
+      // A member that overrides a member of a trait must get the name of that member, so the traits come first
+      void VisitAfterParents(TopLevelDecl d) {
+        if (d.EnclosingModuleDefinition != module || !visited.Add(d)) {
+          return;
+        }
+        if (d is TopLevelDeclWithMembers { ParentTraitHeads: { } parents }) {
+          parents.ForEach(VisitAfterParents);
+        }
         if (d is DatatypeDecl datatypeDecl) {
           CheckForCapitalizationConflicts(datatypeDecl.Ctors);
           foreach (var ctor in datatypeDecl.Ctors) {
@@ -2438,8 +2524,7 @@ namespace Microsoft.Dafny.Compilers {
     /// Says whether "callee", which is called to implement the member being compiled, has the types of the member that it overrides.
     /// </summary>
     protected virtual bool CalleeHasOriginalSignature(MemberDecl callee) {
-      // the body of a function by method is compiled as a method of its own, which overrides nothing
-      return OverridesHaveOriginalSignature && compilingInstanceForwarder && callee is not Function { ByMethodDecl: not null };
+      return OverridesHaveOriginalSignature && compilingInstanceForwarder;
     }
 
     /// <summary>
@@ -2665,10 +2750,7 @@ namespace Microsoft.Dafny.Compilers {
             Error(ErrorId.c_function_has_no_body, f.Origin, errorWr, "Function {0} has no body so it cannot be compiled", f.FullName);
           } else if (c is NewtypeDecl && f != f.Original) {
             CompileFunction(f, classWriter, false);
-            var w = classWriter.CreateFunction(IdName(f), CombineAllTypeArguments(f), f.Ins, f.ResultType, f.Origin,
-              false, true, f, true, false);
-            w = EmitReturnExpr(w);
-            EmitCallToInheritedFunction(f, c, w);
+            EmitInstanceForwarder(f, classWriter, c);
           } else {
             CompileFunction(f, classWriter, false);
             if (NeedsInstanceForwarder(f)) {
@@ -2704,22 +2786,15 @@ namespace Microsoft.Dafny.Compilers {
             Error(ErrorId.c_method_has_no_body, m.Origin, errorWr, "Method {0} has no body so it cannot be compiled", m.FullName);
           } else if (c is NewtypeDecl && m != m.Original) {
             CompileMethod(program, m, classWriter, false);
-            var w = classWriter.CreateMethod(m, CombineAllTypeArguments(member), true, true, false);
-            var wBefore = w.Fork();
-            var wCall = w.Fork();
-            var wAfter = w;
-            EmitCallToInheritedMethod(m, c, wCall, wBefore, wAfter);
+            EmitInstanceForwarder(m, classWriter, c);
           } else {
             CompileMethod(program, m, classWriter, false);
-            if (NeedsInstanceForwarder(m) && m is Method { FunctionFromWhichThisIsByMethodDecl: { } byMethodFunction }) {
+            if (c is NewtypeDecl && m is Method { FunctionFromWhichThisIsByMethodDecl: { OverriddenFunction: not null } newtypeFunction }) {
+              EmitInstanceForwarder(newtypeFunction, classWriter, c);
+            } else if (NeedsInstanceForwarder(m) && m is Method { FunctionFromWhichThisIsByMethodDecl: { } byMethodFunction }) {
               EmitInstanceForwarder(byMethodFunction, classWriter);
             } else if (NeedsInstanceForwarder(m)) {
-              compilingInstanceForwarder = true;
-              var w = classWriter.CreateMethod(m, CombineAllTypeArguments(m), true, true, false);
-              var wBefore = w.Fork();
-              var wCall = w.Fork();
-              EmitCallToInheritedMethod(m, null, wCall, wBefore, w);
-              compilingInstanceForwarder = false;
+              EmitInstanceForwarder(m, classWriter, null);
             }
           }
           v.Visit(m);
@@ -2732,13 +2807,26 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
-    /// Emits the instance member described at "NeedsInstanceForwarder" for a function.
+    /// Emits the instance member described at "NeedsInstanceForwarder" for a function, or such a member of the class for boxed
+    /// values of the newtype "newtype".
     /// </summary>
-    private void EmitInstanceForwarder(Function f, IClassWriter classWriter) {
+    private void EmitInstanceForwarder(Function f, IClassWriter classWriter, TopLevelDeclWithMembers/*?*/ newtype = null) {
       compilingInstanceForwarder = true;
       var w = classWriter.CreateFunction(IdName(f), CombineAllTypeArguments(f), f.Ins, f.ResultType, f.Origin,
         false, true, f, true, false);
-      EmitCallToInheritedFunction(f, null, EmitReturnExpr(w));
+      EmitCallToInheritedFunction(f, newtype, EmitReturnExpr(w));
+      compilingInstanceForwarder = false;
+    }
+
+    /// <summary>
+    /// Does the same for a method.
+    /// </summary>
+    private void EmitInstanceForwarder(MethodOrConstructor m, IClassWriter classWriter, TopLevelDeclWithMembers/*?*/ newtype) {
+      compilingInstanceForwarder = true;
+      var w = classWriter.CreateMethod(m, CombineAllTypeArguments(m), true, true, false);
+      var wBefore = w.Fork();
+      var wCall = w.Fork();
+      EmitCallToInheritedMethod(m, newtype, wCall, wBefore, w);
       compilingInstanceForwarder = false;
     }
 
@@ -3137,9 +3225,13 @@ namespace Microsoft.Dafny.Compilers {
         cantChange = [];
       }
       IDictionary<string, T> declsByCapName = new Dictionary<string, T>();
-      ISet<string> fixedNames = new HashSet<string>(from decl in cantChange select Capitalize(decl.GetCompileName(Options)));
+      var overrides = canChange.Where(decl => decl is MemberDecl { OverriddenMember: not null }).ToHashSet();
+      foreach (var decl in overrides.Where(decl => HasCapitalizationConflict(((MemberDecl)(Declaration)decl).OverriddenMember))) {
+        MarkCapitalizationConflict(decl);
+      }
+      ISet<string> fixedNames = new HashSet<string>(from decl in cantChange.Concat(overrides) select Capitalize(decl.GetCompileName(Options)));
 
-      foreach (var decl in canChange) {
+      foreach (var decl in canChange.Where(decl => !overrides.Contains(decl))) {
         var name = decl.GetCompileName(Options);
         var capName = Capitalize(name);
         if (name == capName) {
@@ -3155,7 +3247,7 @@ namespace Microsoft.Dafny.Compilers {
             }
           }
         } else {
-          if (declsByCapName.ContainsKey(capName)) {
+          if (declsByCapName.ContainsKey(capName) || fixedNames.Contains(capName)) {
             MarkCapitalizationConflict(decl);
           } else {
             declsByCapName.Add(capName, decl);
@@ -3183,6 +3275,9 @@ namespace Microsoft.Dafny.Compilers {
 
     private static void MarkCapitalizationConflict(Declaration decl) {
       decl.Attributes = new Attributes(CapitalizationConflictAttribute, [], decl.Attributes);
+      if (decl is Function { ByMethodDecl: { } byMethodDecl }) {
+        MarkCapitalizationConflict(byMethodDecl);
+      }
     }
 
     protected static bool HasCapitalizationConflict(Declaration decl) {
@@ -5138,9 +5233,10 @@ namespace Microsoft.Dafny.Compilers {
             // And we don't want to cast pointers to borrowed values, otherwise that would be undefined behavior.
             EmitIdentifier(IdProtect(receiverReplacement), wr);
           } else {
-            var w = EmitCoercionIfNecessary(s.Receiver.Type,
-              UserDefinedType.UpcastToMemberEnclosingType(s.Receiver.Type, s.Method), s.Origin, wr);
-            EmitExpr(s.Receiver, false, w, wStmts);
+            var receiver = WithRepresentationOfEnclosingNewtype(s.Receiver, s.Method);
+            var w = EmitCoercionIfNecessary(receiver.Type,
+              UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, s.Method), s.Origin, wr);
+            EmitExpr(receiver, false, w, wStmts);
           }
 
           sep = ", ";
@@ -6030,8 +6126,9 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, f.EnclosingClass, f, false), e.Origin, wr, ref sep);
       if (customReceiver) {
         wr.Write(sep);
-        var w = EmitCoercionIfNecessary(e.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, e.Function), e.Origin, wr);
-        EmitExpr(e.Receiver, inLetExprBody, w, wStmts);
+        var receiver = WithRepresentationOfEnclosingNewtype(e.Receiver, f);
+        var w = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, f), e.Origin, wr);
+        EmitExpr(receiver, inLetExprBody, w, wStmts);
         sep = ", ";
       }
       for (int i = 0; i < e.Args.Count; i++) {

@@ -1,0 +1,6 @@
+List.Nil List.Nil
+[] []
+([], List.Nil)
+[]
+List.Nil [] List.Nil
+List.Nil
