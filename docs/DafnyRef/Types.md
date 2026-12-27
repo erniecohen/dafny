@@ -850,10 +850,34 @@ a newtype or a type synonym. A type parameter may be stored in memory if it occu
 type of a mutable field of its class, trait or iterator; if a value whose type mentions it
 is stored in a mutable field or an array element, or placed in a new array by an
 initializer; or if it is passed to a type parameter that may be stored in memory.
-Constant fields do not count, and neither does the element type of an array type by itself.
+The element type of an array type does not count by itself.
 This check is made where the type parameter is instantiated, and also holds when the
 declaration comes from another module, a library, or an export set or abstract import that
 hides its body.
+
+A constant field and an in-parameter of an iterator are part of an object too, so they must not
+hold a value whose type contains `~>` either. And because a function can read them without
+reading the heap, they must not hold a function of any arrow type that takes an argument from
+which it can reach the object itself. For example, a class `C` cannot hold a function of type
+`object -> int` in a constant. A type parameter of a class counts here as what it is instantiated
+with:
+<!-- %check-resolve Types.28.expect -->
+```dafny
+class Holder<!T> {
+  const t: T
+  constructor (t: T) { this.t := t; }
+}
+method Client(f: int -> int, g: object -> int) {
+  var h := new Holder(f); // fine: an integer does not lead to the object h
+  var k := new Holder(g); // error: g could be applied to k
+}
+```
+
+These checks look at what the type of the stored value stands for in the whole program, which can
+be more than the code that stores it can see. A type that an export set hides may be a type of
+functions, and a value of a trait type may be a value of a datatype that holds a function. The error
+message then says that the type may contain such functions, and names the datatype that extends
+the trait.
 
 A trait member without a body, or a declaration in an abstract module, stores nothing, so
 callers that go through it would not see what an overriding member or a refining module

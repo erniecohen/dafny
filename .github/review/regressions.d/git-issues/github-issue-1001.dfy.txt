@@ -1,0 +1,2 @@
+# A value of a trait type that is stored may be a datatype value that holds a function that can reach itself; such a store proved false (https://github.com/erniecohen/dafny/issues/1001).
+git-issues/github-issue-1001.dfy

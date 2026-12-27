@@ -1,0 +1,2 @@
+# The initializer or display of a new array stores its values in the heap, so they must not contain functions that read the heap; such a value proved false (https://github.com/erniecohen/dafny/issues/1004).
+git-issues/github-issue-1004.dfy

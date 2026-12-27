@@ -1,0 +1,2 @@
+# A class that holds a value of its type parameter in a constant cannot be instantiated with a function type that reads the heap or that takes an argument that leads to the object; such an instantiation proved false (https://github.com/erniecohen/dafny/issues/1002).
+git-issues/github-issue-1002.dfy

@@ -1,0 +1,14 @@
+github-issue-1004.dfy(12,67): Error: To prevent the creation of non-terminating functions, this store is disallowed: type '() ~> bool' may contain functions that read the heap
+github-issue-1004.dfy(13,65): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+github-issue-1004.dfy(14,51): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+github-issue-1004.dfy(15,58): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+github-issue-1004.dfy(15,61): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+5 resolution/type errors detected in github-issue-1004.dfy
+
+Dafny program verifier finished with 1 verified, 0 errors
+github-issue-1004-initializer.dfy(13,23): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+1 resolution/type errors detected in github-issue-1004-initializer.dfy
+
+Dafny program verifier finished with 1 verified, 0 errors
+github-issue-1004-display.dfy(13,23): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+1 resolution/type errors detected in github-issue-1004-display.dfy

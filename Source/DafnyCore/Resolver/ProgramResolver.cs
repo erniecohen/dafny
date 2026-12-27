@@ -182,6 +182,12 @@ public class ProgramResolver {
       CardinalityValidator.Validate(Program, cancellationToken);
       profile?.FrontEnd("resolve.global.cardinality", profileStart!.Value);
     }
+    if (Reporter.ErrorCount == 0) {
+      cancellationToken.ThrowIfCancellationRequested();
+      profileStart = profile?.BeginThread();
+      StoredFunctionChecker.Check(Program, cancellationToken);
+      profile?.FrontEnd("resolve.global.storedFunctions", profileStart!.Value);
+    }
     return Task.CompletedTask;
   }
 

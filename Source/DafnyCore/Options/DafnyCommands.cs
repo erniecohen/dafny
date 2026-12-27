@@ -194,6 +194,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyUncheckedReplacementContracts,
     CommonOptionBag.LegacyUncheckedIteratorPostconditions,
     CommonOptionBag.LegacyStoredFunctionCallbacks,
+    CommonOptionBag.LegacyUncheckedFunctionStores,
     CommonOptionBag.LegacyAssumedInhabitants,
     CommonOptionBag.LegacyUnguardedNullaryCanCall,
     CommonOptionBag.LegacyRewrittenQuantifierCanCalls,

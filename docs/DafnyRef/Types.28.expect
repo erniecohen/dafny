@@ -1,0 +1,2 @@
+text.dfy(7,6): Error: To prevent the creation of non-terminating functions, type parameter 'T' of 'Holder' cannot be instantiated with 'object -> int': values of 'T' may be stored in memory, because the constant field 't' of 'Holder' has a type that mentions it, and type 'object -> int' may contain a function that takes an argument from which it can reach a 'Holder' object, which may be the one that holds the function, without reading the heap
+1 resolution/type errors detected in text.dfy

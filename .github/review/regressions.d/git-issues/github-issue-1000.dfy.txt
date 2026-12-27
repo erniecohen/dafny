@@ -1,0 +1,2 @@
+# A function must not be stored where it can reach itself, also if an export set hides that the stored type holds functions, or a replaceable module or an abstract import leaves the type abstract; such a store proved false (https://github.com/erniecohen/dafny/issues/1000).
+git-issues/github-issue-1000.dfy
