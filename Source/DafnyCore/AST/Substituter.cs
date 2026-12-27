@@ -33,9 +33,12 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Substitute in the receiver of a member selection or call.  A receiver "this" is not converted to the trait (see
     /// TraitTypeOfThis): the translation of the selection makes the conversion that the selected member needs.
+    /// The "this" in the reads clauses of the built-in members of arrow types has no type, so it does not count as resolved.
     /// </summary>
     protected Expression SubstituteReceiver(Expression receiver) {
-      return receiver.Resolved is ThisExpr thisExpr && receiverReplacement != null ? ReplaceThis(thisExpr) : Substitute(receiver);
+      return receiverReplacement != null && receiver.WasResolved() && receiver.Resolved is ThisExpr thisExpr
+        ? ReplaceThis(thisExpr)
+        : Substitute(receiver);
     }
 
     /// <summary>
