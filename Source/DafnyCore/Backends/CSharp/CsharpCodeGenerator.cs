@@ -3006,9 +3006,9 @@ namespace Microsoft.Dafny.Compilers {
           CoercedExpr(index, resultMapType.Domain, inLetExprBody, wStmts),
           CoercedExpr(value, resultMapType.Range, inLetExprBody, wStmts)));
       } else {
-        TrParenExpr(source, wr, inLetExprBody, wStmts);
-        wr.Write(".Update");
+        wr.Write(TypeHelperName(resultCollectionType, wr, source.Origin) + ".Update");
         wr.Append(ParensList(
+          Expr(source, inLetExprBody, wStmts),
           CoercedExpr(index, resultCollectionType.ValueArg, inLetExprBody, wStmts),
           Expr(value, inLetExprBody, wStmts)));
       }
@@ -3532,11 +3532,11 @@ namespace Microsoft.Dafny.Compilers {
           staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Subtract"; break;
 
         case BinaryExpr.ResolvedOpcode.ProperPrefix:
-          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin) + ".IsProperPrefixOf"; break;
+          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin, e1Type) + ".IsProperPrefixOf"; break;
         case BinaryExpr.ResolvedOpcode.Prefix:
-          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin) + ".IsPrefixOf"; break;
+          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin, e1Type) + ".IsPrefixOf"; break;
         case BinaryExpr.ResolvedOpcode.Concat:
-          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin) + ".Concat"; break;
+          staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Concat"; break;
 
         default:
           base.CompileBinOp(op, e0Type, e1Type, tok, resultType,

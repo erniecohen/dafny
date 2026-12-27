@@ -657,6 +657,10 @@ namespace Dafny {
       key = default(T);
       return elementsAsObjects != null && elementsAsObjects.TryFind(dict.Keys, t, out key);
     }
+    // Unlike the method below, this one may be given a multiset that was converted from IMultiSet<S>, for a subtype S of T
+    public static IMultiSet<T> Update(IMultiSet<T> th, T t, BigInteger i) {
+      return FromIMultiSet(th).Update(t, i);
+    }
     public IMultiSet<T> Update<G>(G t, BigInteger i) {
       if (Select(t) == i) {
         return this;
@@ -1006,6 +1010,18 @@ namespace Dafny {
       return new Map<U, V>(d, a.hasNullKey && !keys.Contains<object>(null), a.nullValue);
     }
 
+    // The type of the keys may also be a supertype of "U", or be unrelated to it
+    public static IMap<U, V> Subtract<K>(IMap<U, V> th, ISet<K> keys) {
+      var a = FromIMap(th);
+      var d = a.dict.ToBuilder();
+      foreach (var key in keys.Elements) {
+        if (key is U u || (key != null && a.keysAsObjects != null && a.keysAsObjects.TryFind(a.dict.Keys, key, out u))) {
+          d.Remove(u);
+        }
+      }
+      return new Map<U, V>(d, a.hasNullKey && !keys.Contains<object>(null), a.nullValue);
+    }
+
     public ISet<U> Keys {
       get {
         if (hasNullKey) {
@@ -1144,7 +1160,18 @@ namespace Dafny {
       }
     }
     public static ISequence<T> Update(ISequence<T> sequence, long index, T t) {
-      T[] tmp = sequence.CloneAsArray();
+      T[] tmp;
+      if (sequence is Sequence<T>) {
+        tmp = sequence.CloneAsArray();
+      } else {
+        // A sequence that was converted from ISequence<S>, for a subtype S of T, clones itself as an S[], which cannot
+        // store every T.
+        tmp = new T[sequence.Count];
+        var i = 0;
+        foreach (var element in sequence) {
+          tmp[i++] = element;
+        }
+      }
       tmp[index] = t;
       return new ArraySequence<T>(tmp);
     }
