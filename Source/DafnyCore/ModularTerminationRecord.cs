@@ -863,6 +863,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyAssumedInhabitants,
     CommonOptionBag.LegacyUnguardedNullaryCanCall,
     CommonOptionBag.LegacyRewrittenQuantifierCanCalls,
+    CommonOptionBag.LegacyTypeArgumentDependencies,
     CommonOptionBag.LegacyUncheckedDeclaredWitnesses,
     CommonOptionBag.LegacyInheritedNameCapture,
     CommonOptionBag.LegacyDroppedInheritedStatements,

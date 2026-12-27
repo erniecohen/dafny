@@ -1,0 +1,29 @@
+github-issue-1015.dfy(35,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(44,10): Error: recursive constraint dependency involving a newtype: S -> W -> S
+github-issue-1015.dfy(53,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(62,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(71,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(80,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(89,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(102,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+8 resolution/type errors detected in github-issue-1015.dfy
+github-issue-1015.dfy(35,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(44,10): Error: recursive constraint dependency involving a newtype: S -> W -> S
+github-issue-1015.dfy(53,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(62,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(71,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(80,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(89,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(102,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+8 resolution/type errors detected in github-issue-1015.dfy
+github-issue-1015.dfy(35,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(44,10): Error: recursive constraint dependency involving a newtype: S -> W -> S
+github-issue-1015.dfy(53,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(62,7): Error: recursive constraint dependency involving a subset type: S -> W -> S
+github-issue-1015.dfy(71,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(80,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(89,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+github-issue-1015.dfy(102,7): Error: recursive constraint dependency involving a subset type: S -> P -> S
+8 resolution/type errors detected in github-issue-1015.dfy
+
+Dafny program verifier finished with 19 verified, 0 errors

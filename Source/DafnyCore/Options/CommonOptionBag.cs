@@ -622,6 +622,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyRewrittenQuantifierCanCalls = new("--legacy-rewritten-quantifier-can-calls", () => false,
     "Use the legacy, unsound rule that the calls in a quantifier are allowed according to the form that trigger selection gives it, where the guards of a call may be missing, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyTypeArgumentDependencies = new("--legacy-type-argument-dependencies", () => false,
+    "Use the legacy, unsound rule that the constraint and the witness of a subset type or newtype may depend on the type itself where they mention it only as a type argument, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacyNoModularTermination = new("--legacy-no-modular-termination", () => false,
     "Use the legacy, unsound-by-premise rules of termination across modules: a type may extend a trait of another module only if the trait has {:termination false} or the type @AssumeCrossModuleTermination, 'decreases {:global} E' and 'decreases {:callback f} E' are ordinary decreases clauses, and none of the checks of global bounds, leaves and {:termination_closed} promises runs; for migration and comparison only.") { IsHidden = true };
 
@@ -1281,6 +1284,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnguardedNullaryCanCall, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRewrittenQuantifierCanCalls, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyTypeArgumentDependencies, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedDeclaredWitnesses, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyInheritedNameCapture, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDroppedInheritedStatements, OptionScope.Cli);

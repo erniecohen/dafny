@@ -1,0 +1,2 @@
+# The accepted counterpart: constraints and witnesses may instantiate a generic declaration with other types (https://github.com/erniecohen/dafny/issues/1015).
+git-issues/github-issue-1015-accepted.dfy
