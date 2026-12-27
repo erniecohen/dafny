@@ -52,11 +52,69 @@ namespace Microsoft.Dafny {
     /// The code includes the functions and constants it uses, with their bodies, whose definitions the refining module
     /// uses in place of those the proof was for, and the specifications of the methods and lemmas it calls.  A lemma
     /// whose own specification depends on the set is verified again itself.
+    ///
+    /// A definition may also reach the proof through an axiom, without being named in the code.  A function of a trait
+    /// is equal to its overrides, for the values of the types that declare them, so it brings all the overrides in the
+    /// module and the modules it imports, and an override brings the function it overrides.  In the same way, a trait
+    /// brings the types that extend it, and a prefix predicate the least or greatest predicate it is made from.
     /// </summary>
     private class InheritedProofDependence(ModuleDefinition module, DafnyOptions options) {
       private readonly Dictionary<ICallable, bool> proofs = new();
       private readonly Dictionary<TopLevelDecl, bool> types = new();
       private readonly HashSet<Declaration> independent = [];
+      private readonly List<TopLevelDeclWithMembers> visibleTypes = VisibleModules(module)
+        .SelectMany(visible => visible.TopLevelDecls).OfType<TopLevelDeclWithMembers>().Distinct().ToList();
+      private ILookup<Function, Function> overrides;
+
+      /// <summary>
+      /// The functions that directly override "function", in the module and the modules it imports.
+      /// </summary>
+      private IEnumerable<Function> Overrides(Function function) {
+        overrides ??= visibleTypes.SelectMany(type => type.Members).OfType<Function>()
+          .Where(member => member.OverriddenFunction != null).ToLookup(member => member.OverriddenFunction);
+        return overrides[function];
+      }
+
+      /// <summary>
+      /// The types that extend "decl", if it is a trait, in the module and the modules it imports.
+      /// </summary>
+      private IEnumerable<TopLevelDeclWithMembers> ExtendingTypes(TopLevelDecl decl) {
+        return Owner(decl) is TraitDecl trait
+          ? visibleTypes.Where(type => type != trait && type.HeadDerivesFrom(trait))
+          : [];
+      }
+
+      /// <summary>
+      /// "module", its submodules, the modules it imports, and so on.  Some of their declarations may not be visible in
+      /// "module", which only makes the answer more conservative.
+      /// </summary>
+      private static HashSet<ModuleDefinition> VisibleModules(ModuleDefinition module) {
+        var modules = new HashSet<ModuleDefinition> { module };
+        var worklist = new Queue<ModuleDefinition>(modules);
+        while (worklist.Count != 0) {
+          foreach (var decl in worklist.Dequeue().TopLevelDecls.OfType<ModuleDecl>()) {
+            ModuleDefinition[] named = [
+              decl.Signature?.ModuleDef, (decl as LiteralModuleDecl)?.ModuleDef,
+              (decl as AbstractModuleDecl)?.OriginalSignature?.ModuleDef
+            ];
+            foreach (var definition in named.Where(definition => definition != null && modules.Add(definition))) {
+              worklist.Enqueue(definition);
+            }
+          }
+        }
+        return modules;
+      }
+
+      /// <summary>
+      /// The declaration whose values, or some of them, are those of "decl".
+      /// </summary>
+      private static TopLevelDecl Owner(TopLevelDecl decl) {
+        return decl switch {
+          NonNullTypeDecl nonNull => nonNull.Class,
+          InvariantTypeDecl invariantType => invariantType.Owner,
+          _ => decl
+        };
+      }
 
       public bool OfProof(ICallable context) {
         if (context is CallableWrapper wrapper) {
@@ -87,7 +145,7 @@ namespace Microsoft.Dafny {
           while (!result && worklist.Count != 0) {
             var decl = worklist.Dequeue();
             result = HasAddedInvariant(decl);
-            foreach (var component in Components(decl).SelectMany(Declarations).Where(visited.Add)) {
+            foreach (var component in Components(decl).SelectMany(Declarations).Concat(ExtendingTypes(decl)).Where(visited.Add)) {
               worklist.Enqueue(component);
             }
           }
@@ -109,22 +167,11 @@ namespace Microsoft.Dafny {
       }
 
       /// <summary>
-      /// Whether "decl" has an invariant that the refinement base did not check, or is a trait that such a type extends.
+      /// Whether "decl" has an invariant that the refinement base did not check.
       /// </summary>
       private bool HasAddedInvariant(TopLevelDecl decl) {
-        if (decl is NonNullTypeDecl nonNull) {
-          decl = nonNull.Class;
-        } else if (decl is InvariantTypeDecl invariantType) {
-          decl = invariantType.Owner;
-        }
-        return decl is TopLevelDeclWithMembers withMembers &&
-               (Added(withMembers) ||
-                decl is TraitDecl trait && module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Any(extending =>
-                  extending.HeadDerivesFrom(trait) && Added(extending)));
-
-        bool Added(TopLevelDeclWithMembers owner) {
-          return ConstraintInvariants(owner).Any(invariant => !CheckedByRefinementBase(owner, invariant, module, options));
-        }
+        return Owner(decl) is TopLevelDeclWithMembers owner &&
+               ConstraintInvariants(owner).Any(invariant => !CheckedByRefinementBase(owner, invariant, module, options));
       }
 
       private static IEnumerable<Type> Components(TopLevelDecl decl) {
@@ -152,6 +199,11 @@ namespace Microsoft.Dafny {
               case Function function:
                 AddSpecification(function);
                 Add(function.Body);
+                AddOverridden(function, function.OverriddenFunction);
+                dependence.Overrides(function).ToList().ForEach(AddOverride);
+                if (function is PrefixPredicate prefixPredicate) {
+                  Add(prefixPredicate.ExtremePred);
+                }
                 break;
               case ConstantField constant:
                 AddType(constant.Type);
@@ -184,7 +236,39 @@ namespace Microsoft.Dafny {
           }
         }
 
+        /// <summary>
+        /// Add "overridden", which "member" overrides, or null if there is none, for the type that declares "member".
+        /// </summary>
+        private void AddOverridden(MemberDecl member, MemberDecl overridden) {
+          if (overridden != null) {
+            var actuals = ((TopLevelDeclWithMembers)member.EnclosingClass).ParentFormalTypeParametersToActuals;
+            overridden.EnclosingClass.TypeArgs.ForEach(formal => AddChoice(actuals[formal]));
+            Add(overridden);
+          }
+        }
+
+        /// <summary>
+        /// Add "function", which overrides a function that the code uses.  The code does not say with which type
+        /// arguments: those that are not arguments of the trait, too, may depend on an added invariant.
+        /// </summary>
+        private void AddOverride(Function function) {
+          var type = (TopLevelDeclWithMembers)function.EnclosingClass;
+          var retained = function.OverriddenFunction.EnclosingClass.TypeArgs
+            .Select(formal => type.ParentFormalTypeParametersToActuals[formal].AsTypeParameter).ToList();
+          found = found || type.TypeArgs.Any(parameter => !retained.Contains(parameter));
+          Add(function);
+        }
+
         private void AddConstraint(TopLevelDecl decl) {
+          foreach (var type in dependence.ExtendingTypes(decl)) {
+            Add(type);
+            if (type.InvariantTypeDecl != null) {
+              Add(type.InvariantTypeDecl);
+            }
+            if (type is ClassLikeDecl { NonNullTypeDecl: { } nonNull }) {
+              Add(nonNull);
+            }
+          }
           Components(decl).ToList().ForEach(AddType);
           switch (decl) {
             case InvariantTypeDecl invariantType:
@@ -212,18 +296,13 @@ namespace Microsoft.Dafny {
             case Function function:
               Add(function);
               AddProof(function.ByMethodDecl);
-              for (var overridden = function.OverriddenFunction; overridden != null; overridden = overridden.OverriddenFunction) {
-                Add(overridden);
-              }
               break;
             case MethodOrConstructor method:
               AddSpecification(method);
               if (method.Body != null) {
                 Visit(method.Body, false);
               }
-              for (var overridden = method.OverriddenMethod; overridden != null; overridden = overridden.OverriddenMethod) {
-                Add(overridden);
-              }
+              AddOverridden(method, method.OverriddenMethod);
               break;
             case ConstantField constant:
               Add(constant);

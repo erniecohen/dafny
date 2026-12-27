@@ -944,7 +944,9 @@ that pattern, conjunct by conjunct:
   included, if its code or its specification, or the functions, constants and
   types these use, or the specifications of the methods they call, bind a variable
   of a type that depends on `T`, test a value against one, or
-  pass one as a type argument.  The type may also have become possibly empty.  So
+  pass one as a type argument.  A call of a trait's function may stand for any of
+  its overrides in the module and what it imports, so these count as used, too.
+  The type may also have become possibly empty.  So
   the checks that a variable, a field or the elements of an array need no initial
   value, and that a type without a witness clause has a value, are made again
   where the type depends on `T`.
