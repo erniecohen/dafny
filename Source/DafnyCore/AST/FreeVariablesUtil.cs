@@ -155,6 +155,9 @@ namespace Microsoft.Dafny {
       Contract.Assert(usesThis == null || uThis == null || usesThis.Equals(uThis));
       usesThis = usesThis ?? uThis;
       var asOldExpr = expr as OldExpr;
+      if (asOldExpr != null) {
+        uHeap |= RangesOverPreviouslyAllocatedValues(options, asOldExpr.Expr);
+      }
       if (asOldExpr != null && asOldExpr.AtLabel == null) {
         usesOldHeap |= uHeap | uOldHeap;
       } else if (asOldExpr != null) {
@@ -206,6 +209,21 @@ namespace Microsoft.Dafny {
         return false;
       }
       return BoundedPool.HasBounds(e.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc).Contains(false);
+    }
+
+    /// <summary>
+    /// Says whether the meaning of "expr", which is evaluated in a previous state, depends on which values are
+    /// allocated there because a quantifier or comprehension in it ranges over them.  In a previous state, that
+    /// does not depend on the bounds, since a bound may hold values that were allocated later (see
+    /// ExpressionTranslator.FreeOfAlloc).
+    /// </summary>
+    public static bool RangesOverPreviouslyAllocatedValues(DafnyOptions options, Expression expr) {
+      return !options.Get(CommonOptionBag.LegacyOldStateDomains) && Contains(expr);
+
+      static bool Contains(Expression e) {
+        return e is ComprehensionExpr and not LambdaExpr && ((ComprehensionExpr)e).BoundVars.Any(bv => bv.Type.MayShowReferences) ||
+               e.SubExpressions.Any(Contains);
+      }
     }
 
     private static IEnumerable<IVariable> StatementBoundVariables(Statement statement) {

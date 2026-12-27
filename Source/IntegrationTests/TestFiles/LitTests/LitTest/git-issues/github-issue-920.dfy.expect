@@ -1,0 +1,8 @@
+github-issue-920.dfy(11,17): Error: function precondition could not be proved
+github-issue-920.dfy(15,29): Error: value does not satisfy the subset constraints of 'int -> int' (possible cause: it may be partial or have read effects)
+github-issue-920.dfy(33,19): Error: function precondition could not be proved
+github-issue-920.dfy(41,31): Error: a postcondition could not be proved on this return path
+github-issue-920.dfy(41,25): Related location: this is the postcondition that could not be proved
+github-issue-920.dfy(24,19): Error: function precondition could not be proved
+
+Dafny program verifier finished with 3 verified, 5 errors

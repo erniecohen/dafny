@@ -58,10 +58,36 @@ namespace Microsoft.Dafny.Compilers {
       this.preventShadowing = preventShadowing;
     }
 
+    // The variable that each target name of a member stands for, by the member's id generator. Null stands for a parameter.
+    private readonly Dictionary<CodeGenIdGenerator, Dictionary<string, IVariable>> variablesByTargetName = new();
+
+    /// <summary>
+    /// Without "preventShadowing", a variable keeps its source name unless the member already uses that name for another
+    /// variable. The scopes of the generated code don't match those of the source (a block or a "let" may have none of its
+    /// own), so with one name for two variables, one could replace the other.
+    /// </summary>
     protected override string GetCompileNameNotProtected(IVariable v) {
-      var canShadow = !preventShadowing &&
-                      !(enclosingMethod != null && enclosingMethod.Outs.Any(outVar => outVar.Name == v.Name));
-      return canShadow ? v.CompileNameShadowable : v.GetOrCreateCompileName(currentIdGenerator);
+      return !preventShadowing && OwnsTargetName(v) ? v.CompileNameShadowable : v.GetOrCreateCompileName(currentIdGenerator);
+    }
+
+    private bool OwnsTargetName(IVariable v) {
+      if (v is Formal) {
+        return !(enclosingMethod != null && enclosingMethod.Outs.Any(outVar => outVar.Name == v.Name));
+      }
+
+      if (!variablesByTargetName.TryGetValue(currentIdGenerator, out var variables)) {
+        variables = new Dictionary<string, IVariable>();
+        variablesByTargetName[currentIdGenerator] = variables;
+        var formals = enclosingDeclaration switch {
+          Function function => function.Ins.Concat(function.ByMethodDecl?.Outs ?? []),
+          MethodOrConstructor method => method.Ins.Concat(method.Outs),
+          _ => []
+        };
+        foreach (var formal in formals) {
+          variables[formal.CompileNameShadowable] = null;
+        }
+      }
+      return variables.TryAdd(v.CompileNameShadowable, v) || variables[v.CompileNameShadowable] == v;
     }
 
     public string TokenToString(IOrigin tok) {
@@ -125,6 +151,11 @@ namespace Microsoft.Dafny.Compilers {
     protected override string AssignmentSymbol { get => null; }
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      // The constructors of a class assign its constants
+      readsDefaultOfTypeParameter = program.CompileModules.SelectMany(module => module.TopLevelDecls)
+        .OfType<TopLevelDeclWithMembers>().SelectMany(decl => decl.Members).OfType<ConstantField>().Any(constant =>
+          constant is { Rhs: null, IsGhost: false } && (constant.IsStatic || constant.EnclosingClass is not ClassDecl) &&
+          DefaultContainsDefaultOfTypeParameter(constant.Type));
     }
 
     public override void EmitCallToMain(Method mainMethod, string baseName, ConcreteSyntaxTree wr) {
@@ -412,6 +443,8 @@ namespace Microsoft.Dafny.Compilers {
           );
           witness = buf.Finish();
           witnessStmts = statementBuf.PopAll();
+        } else if (nt is { WitnessKind: SubsetTypeDecl.WKind.CompiledZero, HasDefaultOfBaseType: false } && DefaultsToNewtypeWitness(nt.BaseType)) {
+          witness = ConvertedZero(nt.BaseType);
         }
 
         Option<DAST.NewtypeConstraint> constraint;
@@ -442,6 +475,12 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected virtual DAST.Type GenType(Type typ) {
+      if (witnessTypeArguments is { } typeArguments) {
+        witnessTypeArguments = null;
+        var instantiatedType = GenType(typ.Subst(typeArguments));
+        witnessTypeArguments = typeArguments;
+        return instantiatedType;
+      }
       // TODO(shadaj): this is leaking Rust types into the AST, but we do need native types
       var xType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, typ);
 
@@ -464,7 +503,7 @@ namespace Microsoft.Dafny.Compilers {
 
         return FullTypeNameAST(udt, null);
       } else if (AsNativeType(typ) != null) {
-        var overflows = typ is BitvectorType;
+        var overflows = xType is BitvectorType;
         var CreateNewtype = (string baseName, DAST._INewtypeRange newTypeRange) =>
           DAST.Type.create_UserDefined(
             DAST.ResolvedType.create_ResolvedType(
@@ -915,7 +954,7 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyType(Options, type);
       return type.ToString();
     }
@@ -958,39 +997,141 @@ namespace Microsoft.Dafny.Compilers {
     // And its statements here
     _IOption<List<DAST.Statement>> bufferedInitializationStmts = null;
 
+    // GenType substitutes these while a witness is compiled for an instance of its type: a copy of the witness with them
+    // substituted (Substituter) would lose what compiling it needs, such as which bound variables are ghost.
+    private Dictionary<TypeParameter, Type> witnessTypeArguments;
+
     protected override string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok,
         bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors) {
       if (bufferedInitializationValue != null) {
         throw new InvalidOperationException();
       } else {
-        type = type.NormalizeExpandKeepConstraints();
         if (usePlaceboValue) {
           bufferedInitializationValue = Option<DAST._IExpression>.create_None();
           bufferedInitializationStmts = Option<List<DAST.Statement>>.create_None();
         } else {
-          if (type.AsNewtype is { WitnessKind: SubsetTypeDecl.WKind.Compiled } newType) {
-            var bufStmt = new StatementBuffer();
-            bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
-              DAST.Expression.create_Convert(
-              ConvertExpression(newType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this)),
-                  GenType(newType.BaseType),
-              GenType(UserDefinedType.FromTopLevelDecl(newType.Witness.Origin, newType))
-              ));
-            bufferedInitializationStmts = Option<List<DAST.Statement>>.create_Some(bufStmt.PopAll());
-          } else if (type.AsSubsetType != null && type.AsSubsetType.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-            var bufStmt = new StatementBuffer();
-            bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
-              ConvertExpression(type.AsSubsetType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this)));
-            bufferedInitializationStmts = Option<List<DAST.Statement>>.create_Some(bufStmt.PopAll());
-          } else {
-            bufferedInitializationValue = Option<DAST._IExpression>.create_Some(
-              DAST.Expression.create_InitializationValue(GenType(type))
-            );
-            bufferedInitializationStmts = Option<List<DAST.Statement>>.create_None();
-          }
+          var stmts = new List<DAST.Statement>();
+          bufferedInitializationValue = Option<DAST._IExpression>.create_Some(DefaultExpression(type, stmts));
+          bufferedInitializationStmts = stmts.Count == 0
+            ? Option<List<DAST.Statement>>.create_None() : Option<List<DAST.Statement>>.create_Some(stmts);
         }
         return "BUFFERED"; // used by DeclareLocal(Out)Var
       }
+    }
+
+    /// <summary>
+    /// The default value of "type". The statements it needs are added to "stmts".
+    /// </summary>
+    private DAST.Expression DefaultExpression(Type type, List<DAST.Statement> stmts) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      var newtypeDecl = Options.Get(CommonOptionBag.LegacyDefaultValues) ? type.AsNewtype : (type as UserDefinedType)?.ResolvedClass as NewtypeDecl;
+      if (newtypeDecl is { WitnessKind: SubsetTypeDecl.WKind.Compiled } newType) {
+        var bufStmt = new StatementBuffer();
+        witnessTypeArguments = TypeParameter.SubstitutionMap(newType.TypeArgs, type.NormalizeExpand().TypeArgs);
+        var witness = (DAST.Expression)DAST.Expression.create_Convert(
+          ConvertExpression(newType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this)),
+          GenType(newType.BaseType),
+          GenType(UserDefinedType.FromTopLevelDecl(newType.Witness.Origin, newType)));
+        witnessTypeArguments = null;
+        stmts.AddRange(bufStmt.PopAll());
+        return witness;
+      }
+      if (type.AsSubsetType is { WitnessKind: SubsetTypeDecl.WKind.Compiled } subsetType) {
+        var bufStmt = new StatementBuffer();
+        witnessTypeArguments = TypeParameter.SubstitutionMap(subsetType.TypeArgs, type.TypeArgs);
+        var witness = ConvertExpression(subsetType.Witness, new BuilderSyntaxTree<StatementContainer>(bufStmt, this));
+        witnessTypeArguments = null;
+        stmts.AddRange(bufStmt.PopAll());
+        return witness;
+      }
+      if (type is UserDefinedType { ResolvedClass: TupleTypeDecl } && !RustDefaultIsInType(type)) {
+        return (DAST.Expression)DAST.Expression.create_Tuple(Sequence<DAST.Expression>.FromArray(
+          type.TypeArgs.Select(component => DefaultExpression(component, stmts)).ToArray()));
+      }
+      return newtypeDecl is not { HasDefaultOfBaseType: true } && DefaultsToNewtypeWitness(type)
+        ? ConvertedZero(type) : (DAST.Expression)DAST.Expression.create_InitializationValue(GenType(type));
+    }
+
+    /// <summary>
+    /// Whether the default of the Rust type of "type" is a value of "type". GenType erases subset types and some newtypes,
+    /// and with them their constraints and witnesses. The default of a type parameter counts as a value of its type, because
+    /// CheckDefaultsOfTypeArguments checks the type arguments.
+    /// </summary>
+    private bool RustDefaultIsInType(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      switch ((type as UserDefinedType)?.ResolvedClass) {
+        case TupleTypeDecl:
+          return type.TypeArgs.All(RustDefaultIsInType);
+        case NewtypeDecl { HasDefaultOfBaseType: true } newtype:
+          return RustDefaultIsInType(newtype.ConcreteBaseType(type.TypeArgs));
+        case NewtypeDecl newtype when !IsNewtypeErased(newtype):
+          return true;
+        case NewtypeDecl or SubsetTypeDecl:
+          // Without a witness clause, the verifier has checked that zero is in the type
+          var decl = (RedirectingTypeDecl)((UserDefinedType)type).ResolvedClass;
+          var zeroIsInType = decl.WitnessKind != SubsetTypeDecl.WKind.Compiled ||
+                             decl.Witness.Resolved is LiteralExpr { Value: BigInteger { IsZero: true } };
+          return zeroIsInType && !DefaultsToNewtypeWitness(type) && RustDefaultIsInType(type.NormalizeToAncestorType());
+        default:
+          return true;
+      }
+    }
+
+    // Whether some constant of the program has a default value that contains the default value of a type parameter. The
+    // Rust backend requires --enforce-determinism, with which nothing else in a program reads a default value.
+    private bool readsDefaultOfTypeParameter;
+
+    private bool DefaultContainsDefaultOfTypeParameter(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      return (type as UserDefinedType)?.ResolvedClass switch {
+        TypeParameter => true,
+        TupleTypeDecl => type.TypeArgs.Any(DefaultContainsDefaultOfTypeParameter),
+        NewtypeDecl or SubsetTypeDecl => DefaultContainsDefaultOfTypeParameter(type.NormalizeToAncestorType()),
+        _ => false
+      };
+    }
+
+    /// <summary>
+    /// A "(0)" type parameter becomes a Rust type parameter with a Default bound, so its default value is that of the erased
+    /// type argument. Report a type argument for which that is not a value of the type argument.
+    /// </summary>
+    private void CheckDefaultsOfTypeArguments(IOrigin tok, IEnumerable<TypeArgumentInstantiation> typeArguments) {
+      if (!readsDefaultOfTypeParameter) {
+        return;
+      }
+      foreach (var typeArgument in typeArguments) {
+        if (typeArgument.Formal.Characteristics.AutoInit == Type.AutoInitInfo.CompilableValue &&
+            !RustDefaultIsInType(typeArgument.Actual)) {
+          AddUnsupported(tok, $"the default value of type argument {typeArgument.Actual} for type parameter " +
+            $"{typeArgument.Formal.Name}(0), which compiled code would replace with that of a base type");
+        }
+      }
+    }
+
+    /// <summary>
+    /// Whether the Rust default of "type" comes from the witness clause of the first non-erased newtype in its chain of
+    /// subset types and newtypes.
+    /// </summary>
+    private bool DefaultsToNewtypeWitness(Type type) {
+      if (Options.Get(CommonOptionBag.LegacyDefaultValues)) {
+        return false;
+      }
+      for (var t = type.NormalizeExpand(); t.AsNewtype is { } newtypeDecl; t = newtypeDecl.ConcreteBaseType(t.TypeArgs).NormalizeExpand()) {
+        if (!IsNewtypeErased(newtypeDecl) && !newtypeDecl.HasDefaultOfBaseType) {
+          return newtypeDecl.WitnessKind == SubsetTypeDecl.WKind.Compiled;
+        }
+      }
+      return false;
+    }
+
+    /// <summary>
+    /// The zero of the ancestor type of "type", which the verifier checks is a value of a type without a witness clause,
+    /// converted to "type".
+    /// </summary>
+    private DAST.Expression ConvertedZero(Type type) {
+      var ancestor = type.NormalizeToAncestorType();
+      return (DAST.Expression)DAST.Expression.create_Convert(
+        DAST.Expression.create_InitializationValue(GenType(ancestor)), GenType(ancestor), GenType(type));
     }
 
     protected override string TypeName_UDT(string fullCompileName, List<TypeParameter.TPVariance> variance,
@@ -1159,6 +1300,8 @@ namespace Microsoft.Dafny.Compilers {
 
 
     protected override void TrCallStmt(CallStmt s, string receiverReplacement, ConcreteSyntaxTree wr, ConcreteSyntaxTree wrStmts, ConcreteSyntaxTree wrStmtsAfterCall) {
+      CheckDefaultsOfTypeArguments(s.Origin, CombineAllTypeArguments(s.Method,
+        s.MethodSelect.TypeApplicationAtEnclosingClass, s.MethodSelect.TypeApplicationJustMember));
       if (wr is BuilderSyntaxTree<StatementContainer> stmtContainer) {
         if (s.Method == enclosingMethod && enclosingMethod.IsTailRecursive) {
           base.TrCallStmt(s, receiverReplacement, wr, wrStmts, wrStmtsAfterCall);
@@ -1189,11 +1332,12 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override void EmitCallToInheritedMethod(MethodOrConstructor method, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall) {
+    protected override void EmitCallToInheritedMethod(MethodOrConstructor method, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall,
+      [CanBeNull] Expression receiver = null) {
       if (wr is BuilderSyntaxTree<StatementContainer> stmtContainer) {
         var signature = GetCallSignature(method);
         var callBuilder = stmtContainer.Builder.Call(signature);
-        base.EmitCallToInheritedMethod(method, heir, new BuilderSyntaxTree<ExprContainer>(callBuilder, this), wStmts, wStmtsAfterCall);
+        base.EmitCallToInheritedMethod(method, heir, new BuilderSyntaxTree<ExprContainer>(callBuilder, this), wStmts, wStmtsAfterCall, receiver);
       } else {
         throw new InvalidOperationException("Cannot call inherited method in this context: " + currentBuilder);
       }
@@ -1206,12 +1350,15 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private Sequence<DAST.Formal> GetParameters(MethodOrFunction method, out Sequence<DAST.Formal> inheritedParameters, out MemberDecl inheritedMethod) {
+      var typeArguments = witnessTypeArguments; // a witness can call its type's members, whose signatures stay generic
+      witnessTypeArguments = null;
       var parameters = GenFormals(method.Ins);
       inheritedMethod = GetTopMostOverriddenMemberDeclIfDifferent(method);
       var oldThisContext = thisContext;
       thisContext = null;
       inheritedParameters = inheritedMethod is MethodOrFunction m ? GenFormals(m.Ins) : parameters;
       thisContext = oldThisContext;
+      witnessTypeArguments = typeArguments;
       return parameters;
     }
 
@@ -1231,6 +1378,8 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void CompileFunctionCallExpr(FunctionCallExpr e, ConcreteSyntaxTree wr, bool inLetExprBody,
         ConcreteSyntaxTree wStmts, FCE_Arg_Translator tr, bool alreadyCoerced) {
+      CheckDefaultsOfTypeArguments(e.Origin,
+        CombineAllTypeArguments(e.Function, e.TypeApplication_AtEnclosingClass, e.TypeApplication_JustFunction));
       var toType = e.Type.Subst(e.GetTypeArgumentSubstitutions());
       var fromType = e.Function.Original.ResultType.Subst(e.GetTypeArgumentSubstitutions());
       if (thisContext != null) {
@@ -1546,7 +1695,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree EmitForStmt(IOrigin tok, IVariable loopIndex, bool goingUp, string endVarName,
       List<Statement> body, List<Label> labels, ConcreteSyntaxTree wr) {
       if (GetStatementBuilder(wr, out var statementContainer)) {
-        var indexName = loopIndex.CompileNameShadowable;
+        var indexName = IdName(loopIndex);
         ForeachBuilder foreachBuilder = statementContainer.Builder.Foreach(
           indexName, GenType(loopIndex.Type));
         if (endVarName == null) {
@@ -1583,6 +1732,8 @@ namespace Microsoft.Dafny.Compilers {
       }
       throw new InvalidOperationException();
     }
+
+    protected override bool LetBodiesCopyVariables => false;
 
     protected override ConcreteSyntaxTree CreateWhileLoop(out ConcreteSyntaxTree guardWriter, ConcreteSyntaxTree wr) {
       if (wr is BuilderSyntaxTree<StatementContainer> statementContainer) {
@@ -1687,13 +1838,11 @@ namespace Microsoft.Dafny.Compilers {
         var arguments = Enumerable.Empty<DAST.Expression>();
         if (ctor != null && UseExternalConstructorArguments(ctor)) {
           // the arguments of any external constructor are placed here
-          arguments = ctor.Ins.Select((f, i) => (f, i))
-            .Where(tp => !tp.f.IsGhost)
-            .Select(tp => {
-              var localWriter = WrBuffer(out var buf);
-              EmitExpr(initCall.Args[tp.i], false, localWriter, wStmts);
-              return buf.Finish();
-            });
+          arguments = ExternalConstructorArguments(initCall).Select(arg => {
+            var localWriter = WrBuffer(out var buf);
+            EmitExpr(arg, false, localWriter, wStmts);
+            return buf.Finish();
+          });
         }
 
         if (ctor == null) {
@@ -1749,7 +1898,15 @@ namespace Microsoft.Dafny.Compilers {
       switch (declWithConstraints) {
         case NonNullTypeDecl:
           // Non-null types don't have a special target class, so we just do the non-null constraint check here.
-          return EmitNullTest(false, wr);
+          if (!GetExprBuilder(wr, out var nullTestBuilder)) {
+            throw new InvalidOperationException();
+          }
+          var refType = GenType(UserDefinedType.FromTopLevelDecl(declWithConstraints.Tok, (TopLevelDecl)declWithConstraints, typeArguments));
+          return new BuilderSyntaxTree<ExprContainer>(nullTestBuilder.Builder.Wrapper((DAST.Expression reference) =>
+            (DAST.Expression)DAST.Expression.create_UnOp(
+              DAST.UnaryOp.create_Not(),
+              CreateNullTestDAST(reference, refType),
+              new UnaryOpFormat_CombineFormat())), this);
         case NewtypeDecl { TargetTypeCoversAllBitPatterns: true }: {
             EmitLiteralExpr(wr, Expression.CreateBoolLiteral(declWithConstraints.Tok, true));
             return new BuilderSyntaxTree<ExprContainer>(new ExprBuffer(null), this);
@@ -1847,7 +2004,7 @@ namespace Microsoft.Dafny.Compilers {
 
         if (e is not StaticReceiverExpr) {
           if (e.Type.AsNewtype != null) {
-            baseExpr = (DAST.Expression)DAST.Expression.create_Convert(baseExpr, GenType(EraseNewtypeLayers(e.Type.AsNewtype)),
+            baseExpr = (DAST.Expression)DAST.Expression.create_Convert(baseExpr, GenType(e.Type.NormalizeToAncestorType()),
               GenType(e.Type));
           } else if (e.Type.AsSubsetType != null) {
             baseExpr = (DAST.Expression)DAST.Expression.create_Convert(baseExpr, GenType(e.Type),
@@ -1867,14 +2024,37 @@ namespace Microsoft.Dafny.Compilers {
       AddUnsupported(Token.NoToken, "<i>EmitStringLiteral</i>");
     }
 
+    /// <summary>
+    /// CompileBinOp and EmitUnaryExpr truncate their results themselves, because they know whether a newtype over a
+    /// bit-vector is represented as a Rust struct.
+    /// </summary>
     protected override ConcreteSyntaxTree EmitBitvectorTruncation(BitvectorType bvType, [CanBeNull] NativeType nativeType,
       bool surroundByUnchecked, ConcreteSyntaxTree wr) {
-      if (nativeType != null && bvType.NativeType.Name == nativeType.Name && bvType.NativeType.Bitwidth == nativeType.Bitwidth) {
-        return wr;
-      }
-
-      AddUnsupported(bvType.Origin, $"<i>EmitBitvectorTruncation from {bvType} to {nativeType}</i>");
       return wr;
+    }
+
+    private DAST.Expression TruncateToWidth(BitvectorType bvType, DAST.Expression value) {
+      if (bvType.NativeType == null) {
+        AddUnsupported(bvType.Origin, $"<i>Truncation to {bvType}</i>");
+        return value;
+      }
+      if (bvType.Width == bvType.NativeType.Bitwidth) {
+        return value;
+      }
+      var type = GenType(bvType);
+      var mask = (DAST.Expression)DAST.Expression.create_Literal(DAST.Literal.create_IntLiteral(
+        Sequence<Rune>.UnicodeFromString(((BigInteger.One << bvType.Width) - 1).ToString()), type));
+      return BinaryOp(TypedBinOp.create_TypedBinOp(DAST.BinOp.create_BitwiseAnd(), type, type, type), value, mask);
+    }
+
+    /// <summary>
+    /// The operations of a newtype over a bit-vector are those of the bit-vector: a newtype that is not erased is a Rust
+    /// struct, which has no bit-vector operations.
+    /// </summary>
+    private DAST.Expression ConvertBitvector(DAST.Expression value, Type fromType, Type toType) {
+      return fromType.IsBitVectorType && toType.IsBitVectorType
+        ? value
+        : (DAST.Expression)DAST.Expression.create_Convert(value, GenType(fromType), GenType(toType));
     }
 
     protected override void EmitRotate(Expression e0, Expression e1, bool isRotateLeft, ConcreteSyntaxTree wr,
@@ -1933,6 +2113,7 @@ namespace Microsoft.Dafny.Compilers {
             udt.TypeArgs.Select(m => GenType(m)).ToArray()
           ));
         default:
+          CheckDefaultsOfTypeArguments(udt.Origin, TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs));
           return TypeNameASTFromTopLevel(cl, udt.TypeArgs);
       }
     }
@@ -2143,6 +2324,12 @@ namespace Microsoft.Dafny.Compilers {
         actualWr = EmitConversion(builder, expr.Type, new BoolType());
       }
 
+      // These expressions produce base collection values in DAST.
+      if (expr is (DisplayExpression or MapDisplayExpr or MultiSetFormingExpr or SeqConstructionExpr or SeqSelectExpr { SelectOne: false }) &&
+          expr.Type.AsNewtype != null && actualWr is BuilderSyntaxTree<ExprContainer> collectionBuilder) {
+        actualWr = EmitConversion(collectionBuilder, expr.Type.NormalizeToAncestorType(), expr.Type);
+      }
+
       if (expr is DatatypeValue) {
         ExprBuffer buffer = new(currentBuilder);
         var origBuilder = currentBuilder;
@@ -2283,6 +2470,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ILvalue EmitMemberSelect(Action<ConcreteSyntaxTree> obj, Type objType, MemberDecl member,
       List<TypeArgumentInstantiation> typeArgs, Dictionary<TypeParameter, Type> typeMap, Type expectedType,
       string additionalCustomParameter = null, bool internalAccess = false) {
+      CheckDefaultsOfTypeArguments(member.Origin, typeArgs);
       var objReceiver = new ExprBuffer(null);
 
       if (SupportsTraitInstanceStorage && member is Field { IsStatic: false, EnclosingClass: TraitDecl } field &&
@@ -2310,7 +2498,10 @@ namespace Microsoft.Dafny.Compilers {
         } else {
           var attributes = member.Attributes ??
                            (dtor.CorrespondingFormals.Count == 1 ? dtor.CorrespondingFormals[0].Attributes : null);
-          var compileName = GetExtractOverrideName(attributes, member.GetCompileName(Options));
+          // Use the name of the formal, like the declaration does. The name of the member has a prefix if it is also the name of
+          // the datatype.
+          var formalName = dtor.CorrespondingFormals[0].CompileName;
+          var compileName = GetExtractOverrideName(attributes, formalName);
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_Select(
             objExpr,
             Sequence<Rune>.UnicodeFromString(compileName),
@@ -2318,7 +2509,7 @@ namespace Microsoft.Dafny.Compilers {
             GetSelectContext(member.EnclosingClass), GenType(expectedType)
           ), (DAST.AssignLhs)DAST.AssignLhs.create_Select(
             objExpr,
-            Sequence<Rune>.UnicodeFromString(member.GetCompileName(Options)),
+            Sequence<Rune>.UnicodeFromString(formalName),
             member is ConstantField
           ), this);
         }
@@ -2379,10 +2570,9 @@ namespace Microsoft.Dafny.Compilers {
         obj(new BuilderSyntaxTree<ExprContainer>(objReceiver, this));
         var objExpr = objReceiver.Finish();
 
-        // A function-valued backing field is still storage, not a selected
-        // method. Constructor writes must retain its assignable field lvalue.
-        if (expectedType.IsArrowType && !(SupportsTraitInstanceStorage && internalAccess &&
-            member is Field { EnclosingClass: TraitDecl })) {
+        // A function-valued field is still storage, not a selected method.
+        // Constructor writes must retain its assignable field lvalue.
+        if (expectedType.IsArrowType && member is Function) {
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_SelectFn(
             objExpr,
             Sequence<Rune>.UnicodeFromString(member.GetCompileName(Options)),
@@ -2561,6 +2751,13 @@ namespace Microsoft.Dafny.Compilers {
           builder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_MapUpdate(
             convert(source), convert(index), convert(value), GenType(resultCollectionType), GenType(source.Type)
           ));
+        } else if (resultCollectionType.AsMultiSetType is { }) {
+          var count = value.Type.AsNewtype == null
+            ? value
+            : new ConversionExpr(value.Origin, value, Type.Int) { Type = Type.Int };
+          builder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_MultisetUpdate(
+            convert(source), convert(index), convert(count), GenType(resultCollectionType), GenType(source.Type)
+          ));
         } else {
           AddUnsupported(source.Origin, "<i>EmitIndexCollectionUpdate for " + resultCollectionType.ToString() + "</i>");
         }
@@ -2572,12 +2769,19 @@ namespace Microsoft.Dafny.Compilers {
     protected override void EmitSeqSelectRange(Expression source, Expression lo, Expression hi, bool fromArray,
       bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var sourceBuf = new ExprBuffer(null);
+      Type sliceSourceType = null;
+      if (!fromArray && lo == null && hi == null && source.Type.AsNewtype != null) {
+        // A full slice clones the source. Clone the base sequence so all ranges return a base sequence.
+        sliceSourceType = source.Type.NormalizeToAncestorType();
+      } else if (!source.Type.IsNonNullRefType && source.Type.IsRefType) {
+        sliceSourceType = UserDefinedType.CreateNonNullType((UserDefinedType)source.Type.NormalizeExpand());
+      }
       EmitExpr(
         source,
         inLetExprBody,
         EmitCoercionIfNecessary(
           source.Type,
-          source.Type.IsNonNullRefType || !source.Type.IsRefType ? null : UserDefinedType.CreateNonNullType((UserDefinedType)source.Type.NormalizeExpand()),
+          sliceSourceType,
           null, new BuilderSyntaxTree<ExprContainer>(sourceBuf, this)
         ),
         wStmts
@@ -2740,19 +2944,19 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (declWithConstraints is SubsetTypeDecl subsetTypeDecl) {
-        // Since this type becomes a type synonym at run-time, we simply inline the condition
-        // We put it as a IIFE
-        var constraint = subsetTypeDecl.Constraint;
-
-        var statementBuf = new NoStatementBuffer();
-        ConcreteSyntaxTree sNoStmt = new BuilderSyntaxTree<StatementContainer>(statementBuf, this);
-        CreateIIFE(GetCompileNameNotProtected(subsetTypeDecl.Var), subsetTypeDecl.Var.Type, subsetTypeDecl.Var.Origin,
-        Type.Bool, constraint.Origin, wr, ref sNoStmt, out ConcreteSyntaxTree wrRhs, out ConcreteSyntaxTree wrBody);
-        if (!GetExprBuilder(wrBody, out var wrBodyBuilder)) {
-          throw new InvalidOperationException();
-        }
-        wrBodyBuilder.Builder.AddExpr(ConvertExpression(constraint, sNoStmt));
-        return wrRhs;
+        // This type becomes a type synonym at run time, so there is no _Is method to call. Instead, apply a lambda expression
+        // that has the body of that method. The body checks the constraints of the base type first.
+        var source = new Formal(subsetTypeDecl.Origin, "_source", type, true, false, null);
+        // The argument gets a variable, because a cast that is the argument of a lambda expression does not compile with raw pointers.
+        var sourceName = IdProtect(source.CompileNameShadowable);
+        ConcreteSyntaxTree wrNoStatements = new BuilderSyntaxTree<StatementContainer>(new NoStatementBuffer(), this);
+        CreateIIFE(sourceName, type, subsetTypeDecl.Origin, Type.Bool, subsetTypeDecl.Origin, wr, ref wrNoStatements,
+          out var wrSource, out var wrApplication);
+        EmitLambdaApply(wrApplication, out var wrLambda, out var wrArgument);
+        var wrBody = CreateLambda([type], subsetTypeDecl.Origin, [sourceName], Type.Bool, wrLambda, null);
+        GenerateIsMethodBody(subsetTypeDecl, source, wrBody, type.TypeArgs);
+        EmitIdentifier(sourceName, wrArgument); // the lambda expression has to come first
+        return wrSource;
       }
 
       var parameters = Sequence<_IFormal>.FromArray([
@@ -2920,11 +3124,13 @@ namespace Microsoft.Dafny.Compilers {
               break;
             }
           case ResolvedUnaryOp.BitwiseNot: {
-              container.Builder.AddExpr((DAST.Expression)DAST.Expression.create_UnOp(
+              var bvType = expr.Type.NormalizeToAncestorType().AsBitVectorType;
+              var complement = (DAST.Expression)DAST.Expression.create_UnOp(
                 UnaryOp.create_BitwiseNot(),
-                dastExpr,
+                ConvertBitvector(dastExpr, expr.Type, bvType),
                 new UnaryOpFormat_NoFormat()
-              ));
+              );
+              container.Builder.AddExpr(ConvertBitvector(TruncateToWidth(bvType, complement), bvType, expr.Type));
               break;
             }
           case ResolvedUnaryOp.Cardinality: {
@@ -2978,7 +3184,8 @@ namespace Microsoft.Dafny.Compilers {
         truncateResult = false;
         convertE1_to_int = false;
         coerceE1 = false;
-        var overflows = e0Type is BitvectorType;
+        var bitvectorType = e0Type.NormalizeToAncestorType().AsBitVectorType;
+        var overflows = bitvectorType != null;
 
         opString = op switch {
           BinaryExpr.ResolvedOpcode.Iff => "==",
@@ -3043,6 +3250,26 @@ namespace Microsoft.Dafny.Compilers {
           return builder.Builder.BinOp(opStringClosure, callback);
         }
 
+        object BitvectorOp(_IBinOp binOp, bool truncate = false) {
+          if (bitvectorType == null) {
+            return B(binOp);
+          }
+          return C((left, right) => {
+            var type = GenType(bitvectorType);
+            var rightType = type;
+            if (binOp.is_BitwiseShiftLeft || binOp.is_BitwiseShiftRight) {
+              // The shift operations of Rust take a u32
+              rightType = GenType(new BitvectorType(Options, 32));
+              right = (DAST.Expression)DAST.Expression.create_Convert(right, typeRight, rightType);
+            } else {
+              right = ConvertBitvector(right, e1Type, bitvectorType);
+            }
+            var result = BinaryOp(TypedBinOp.create_TypedBinOp(binOp, type, rightType, type),
+              ConvertBitvector(left, e0Type, bitvectorType), right);
+            return ConvertBitvector(truncate ? TruncateToWidth(bitvectorType, result) : result, bitvectorType, resultType);
+          });
+        }
+
         TypedBinOp TypeOp(_IBinOp binOp) {
           return (TypedBinOp)TypedBinOp.create_TypedBinOp(binOp, typeLeft, typeRight, typeResult);
         }
@@ -3074,9 +3301,9 @@ namespace Microsoft.Dafny.Compilers {
             Not(BinaryOp(TypeOp(BinOp.create_Eq(false)), left, right))),
 
           BinaryExpr.ResolvedOpcode.Div =>
-            B(NeedsEuclideanDivision(resultType) ? BinOp.create_EuclidianDiv() : BinOp.create_Div(overflows)),
+            NeedsEuclideanDivision(resultType) ? B(BinOp.create_EuclidianDiv()) : BitvectorOp(BinOp.create_Div(overflows)),
           BinaryExpr.ResolvedOpcode.Mod =>
-            B(NeedsEuclideanDivision(resultType) ? BinOp.create_EuclidianMod() : BinOp.create_Mod()),
+            NeedsEuclideanDivision(resultType) ? B(BinOp.create_EuclidianMod()) : BitvectorOp(BinOp.create_Mod()),
           BinaryExpr.ResolvedOpcode.Imp =>
             C((left, right) =>
               BinaryOp(
@@ -3162,14 +3389,15 @@ namespace Microsoft.Dafny.Compilers {
           BinaryExpr.ResolvedOpcode.Concat => B(BinOp.create_Concat()),
           BinaryExpr.ResolvedOpcode.And => B(BinOp.create_And()),
           BinaryExpr.ResolvedOpcode.Or => B(BinOp.create_Or()),
-          BinaryExpr.ResolvedOpcode.Add => B(BinOp.create_Plus(overflows)),
-          BinaryExpr.ResolvedOpcode.Sub => B(BinOp.create_Minus(overflows)),
-          BinaryExpr.ResolvedOpcode.Mul => B(BinOp.create_Times(overflows)),
-          BinaryExpr.ResolvedOpcode.BitwiseAnd => B(BinOp.create_BitwiseAnd()),
-          BinaryExpr.ResolvedOpcode.BitwiseOr => B(BinOp.create_BitwiseOr()),
-          BinaryExpr.ResolvedOpcode.BitwiseXor => B(BinOp.create_BitwiseXor()),
-          BinaryExpr.ResolvedOpcode.LeftShift => B(BinOp.create_BitwiseShiftLeft()),
-          BinaryExpr.ResolvedOpcode.RightShift => B(BinOp.create_BitwiseShiftRight()),
+          // Unary minus arrives as 0 - x, and EmitUnaryExpr truncates the result of !.
+          BinaryExpr.ResolvedOpcode.Add => BitvectorOp(BinOp.create_Plus(overflows), truncate: true),
+          BinaryExpr.ResolvedOpcode.Sub => BitvectorOp(BinOp.create_Minus(overflows), truncate: true),
+          BinaryExpr.ResolvedOpcode.Mul => BitvectorOp(BinOp.create_Times(overflows), truncate: true),
+          BinaryExpr.ResolvedOpcode.BitwiseAnd => BitvectorOp(BinOp.create_BitwiseAnd()),
+          BinaryExpr.ResolvedOpcode.BitwiseOr => BitvectorOp(BinOp.create_BitwiseOr()),
+          BinaryExpr.ResolvedOpcode.BitwiseXor => BitvectorOp(BinOp.create_BitwiseXor()),
+          BinaryExpr.ResolvedOpcode.LeftShift => BitvectorOp(BinOp.create_BitwiseShiftLeft(), truncate: true),
+          BinaryExpr.ResolvedOpcode.RightShift => BitvectorOp(BinOp.create_BitwiseShiftRight()),
           BinaryExpr.ResolvedOpcode.Lt =>
             B(BinOp.create_Lt()),
           BinaryExpr.ResolvedOpcode.LtChar =>
@@ -3281,12 +3509,44 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitTypeTestExpr(Expression expr, Type fromType, Type toType, IOrigin tok,
       bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts) {
+      if (fromType.IsRefType && !fromType.IsNonNullRefType && !toType.IsNonNullRefType) {
+        // The run-time test is false for null. So, emit
+        //     var x := expr; x == null || x is ToType
+        var boundVar = new BoundVar(expr.Origin, $"_is_{GetUniqueAstNumber(expr)}", fromType);
+        wr = CreateIIFE_ExprBody(IdName(boundVar), fromType, tok, expr, inLetExprBody, Type.Bool, tok, wr, ref wStmts);
+        if (!GetExprConverter(wr, wStmts, out var testBuilder, out var convertVariable)) {
+          throw new InvalidOperationException();
+        }
+        var x = convertVariable(new IdentifierExpr(tok, boundVar));
+        var boolType = DAST.Type.create_Primitive(Primitive.create_Bool());
+        testBuilder.Builder.AddExpr((DAST.Expression)DAST.Expression.create_BinOp(
+          TypedBinOp.create_TypedBinOp(DAST.BinOp.create_Or(), boolType, boolType, boolType),
+          CreateNullTestDAST(x, GenType(fromType)),
+          (DAST.Expression)DAST.Expression.create_Is(x, GenType(fromType), GenType(toType)),
+          new BinaryOpFormat_NoFormat()));
+        return;
+      }
       if (GetExprConverter(wr, wStmts, out var builder, out var convert)) {
         var exprDAST = convert(expr);
         EmitTypeTestDAST(fromType, toType, builder, exprDAST);
       } else {
         throw new InvalidOperationException();//TODO
       }
+    }
+
+    /// <summary>
+    /// Returns "reference == null". The equality is not marked as referential, because the Rust compiler does not support
+    /// referential equality for raw pointers. The two are the same for a comparison with null.
+    /// </summary>
+    private static DAST.Expression CreateNullTestDAST(DAST.Expression reference, DAST.Type type) {
+      var nullName = Sequence<Rune>.UnicodeFromString("_null");
+      return (DAST.Expression)DAST.Expression.create_BinOp(
+        TypedBinOp.create_TypedBinOp(DAST.BinOp.create_Eq(false), type, type, DAST.Type.create_Primitive(Primitive.create_Bool())),
+        reference,
+        // Rust cannot infer the type of a null raw pointer here, so give it a variable with an explicit type.
+        DAST.Expression.create_IIFE(nullName, type, DAST.Expression.create_Literal(DAST.Literal.create_Null(type)),
+          DAST.Expression.create_Ident(nullName)),
+        new BinaryOpFormat_NoFormat());
     }
 
     private void EmitTypeTestDAST(Type fromType, Type toType, BuilderSyntaxTree<ExprContainer> builder, DAST.Expression exprDAST) {

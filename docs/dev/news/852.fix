@@ -1,0 +1,1 @@
+Programs with real numbers now compile to Rust, and the Rust runtime prints decimals correctly (https://github.com/erniecohen/dafny/issues/852). `.Floor`, conversions between `int` and `real`, and the `small-int` feature of the runtime are still not supported for reals.

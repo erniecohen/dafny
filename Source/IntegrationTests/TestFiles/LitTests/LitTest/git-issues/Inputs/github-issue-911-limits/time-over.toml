@@ -1,0 +1,4 @@
+includes = ["program.dfy"]
+
+[options]
+verification-time-limit = 4294968

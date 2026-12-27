@@ -121,6 +121,11 @@ public partial class BoogieGenerator {
     //   }
     // where Post(this,args) is the postcondition of method M and
     // INIT is the substitution [old($Heap),$Heap := old($Heap),initHeap].
+    //
+    // "old" has two meanings here. In Post, it is the previous state of the call: initHeap for a method or a
+    // one-state lemma, and for a two-state lemma the state in which the call M@L says it is, or else old($Heap).
+    // In E and Args, it is the "old" of the caller. The range of the exported fact also says that x,y are
+    // allocated, as the check of the call assumes (https://github.com/erniecohen/dafny/issues/813 and 814).
 
     if (definedness != null) {
       if (boundVars.Count != 0) {
@@ -180,7 +185,14 @@ public partial class BoogieGenerator {
       Dictionary<IVariable, Expression> substMap;
       var argsSubstMap = new Dictionary<IVariable, Expression>();  // maps formal arguments to actuals
       Contract.Assert(s0.Method.Ins.Count == s0.Args.Count);
-      var callEtran = new ExpressionTranslator(this, Predef, etran.HeapExpr, initHeap, etran.scope);
+      var legacyConclusions = options.Get(CommonOptionBag.LegacyForallCallConclusions);
+      var callOldHeap = !legacyConclusions && s0.Method is TwoStateLemma
+        ? etran.OldAt(s0.MethodSelect.AtLabel).HeapExpr : initHeap;
+      var callEtran = new ExpressionTranslator(this, Predef, etran.HeapExpr, callOldHeap, etran.scope);
+      // A method that may allocate also has two states: its arguments are evaluated in the first one.
+      var translateArgumentsFirst = !legacyConclusions &&
+        (s0.Method.AllowsAllocation || s0.Method.Ens.Any(ens => MentionsPreviousState(ens.E)));
+      var declaredBoundVars = boundVars;
       Bpl.Expr anteCanCalls, ante;
       Bpl.Expr typeAndAdditionalAntecedents;
       Bpl.Expr post = Bpl.Expr.True;
@@ -192,20 +204,49 @@ public partial class BoogieGenerator {
           expr = quantifierExpr;
         }
         boundVars = expr.BoundVars;
+        if (translateArgumentsFirst && !declaredBoundVars.All(boundVars.Contains)) {
+          // Trigger selection replaced the bound variables, but the arguments of the call mention the declared ones.
+          expr = (QuantifierExpr)forallExpressions[0];
+          boundVars = declaredBoundVars;
+        }
         typeAndAdditionalAntecedents = initEtran.TrBoundVariablesRename(boundVars, bvars, out substMap);
+        if (!legacyConclusions) {
+          typeAndAdditionalAntecedents = BplAnd(typeAndAdditionalAntecedents,
+            ForallCallAllocation(boundVars, declaredBoundVars, bounds, substMap, initEtran));
+        }
         if (additionalRange != null) {
           typeAndAdditionalAntecedents = BplAnd(typeAndAdditionalAntecedents, additionalRange(substMap, initEtran));
         }
         tr = TrTrigger(callEtran, expr.Attributes, expr.Origin, bvars, substMap, s0.MethodSelect.TypeArgumentSubstitutionsWithParents());
 
+        // The can-call facts are justified for the quantifier in the program, not for what trigger selection made of it.
+        var source = initEtran.SourceToUseForCanCalls(expr)?.Map(part => Substitute(part, null, substMap));
         var p = Substitute(expr.Range, null, substMap);
-        anteCanCalls = initEtran.CanCallAssumptionForVerification(p);
+        anteCanCalls = source == null ? initEtran.CanCallAssumptionForVerification(p)
+          : source.Range == null ? Bpl.Expr.True
+          : initEtran.CanCallAssumptionForVerification(source.Range);
+        if (source is { Definitions: not null }) {
+          anteCanCalls = BplImp(initEtran.TrExpr(source.Definitions), anteCanCalls);
+        }
         ante = initEtran.TrExpr(p);
-        p = Substitute(expr.Term, null, substMap);
-        post = BplAnd(post, callEtran.CanCallAssumptionForVerification(p));
-        post = BplAnd(post, callEtran.TrExpr(p));
+        if (translateArgumentsFirst) {
+          // expr.Term has the arguments of the call in place of the formals, also inside the "old" expressions of
+          // the postcondition. So it cannot tell the caller's states from those of the call.
+          TranslatePostcondition(substMap, true);
+        } else {
+          // The postcondition does not mention the previous state, so every "old" in the term is the caller's.
+          var termEtran = legacyConclusions ? callEtran
+            : new ExpressionTranslator(this, Predef, etran.HeapExpr, etran.Old.HeapExpr, etran.scope);
+          p = Substitute(expr.Term, null, substMap);
+          post = BplAnd(post, termEtran.CanCallAssumptionForVerification(source == null ? p : source.Term));
+          post = BplAnd(post, termEtran.TrExpr(p));
+        }
       } else {
         typeAndAdditionalAntecedents = initEtran.TrBoundVariablesRename(boundVars, bvars, out substMap);
+        if (!legacyConclusions) {
+          typeAndAdditionalAntecedents = BplAnd(typeAndAdditionalAntecedents,
+            ForallCallAllocation(boundVars, declaredBoundVars, bounds, substMap, initEtran));
+        }
         if (additionalRange != null) {
           // additionalRange produces something of the form canCallAssumptions ==> TrExpr
           typeAndAdditionalAntecedents = BplAnd(typeAndAdditionalAntecedents, additionalRange(substMap, initEtran));
@@ -215,17 +256,17 @@ public partial class BoogieGenerator {
         anteCanCalls = initEtran.CanCallAssumptionForVerification(p);
         ante = initEtran.TrExpr(p);
 
-        var receiver = new BoogieWrapper(initEtran.TrExpr(Substitute(s0.Receiver, null, substMap, s0.MethodSelect.TypeArgumentSubstitutionsWithParents())), s0.Receiver.Type);
-        for (int i = 0; i < s0.Method.Ins.Count; i++) {
-          var arg = Substitute(s0.Args[i], null, substMap, s0.MethodSelect.TypeArgumentSubstitutionsWithParents());  // substitute the renamed bound variables for the declared ones
-          argsSubstMap.Add(s0.Method.Ins[i], new BoogieWrapper(initEtran.TrExpr(arg), s0.Args[i].Type));
-        }
-        foreach (var ens in ConjunctsOf(s0.Method.Ens)) {
-          p = Substitute(ens.E, receiver, argsSubstMap, s0.MethodSelect.TypeArgumentSubstitutionsWithParents());  // substitute the call's actuals for the method's formals
-          if (includeCanCalls) {
-            post = BplAnd(post, callEtran.CanCallAssumptionForVerification(p));
+        var receiver = TranslatePostcondition(substMap, includeCanCalls);
+        if (!legacyConclusions && definedness == null && s0.Method is TwoStateLemma) {
+          // No check of the call precedes this fact, so it is limited to the calls that are allowed: the receiver
+          // and the parameters that are not "new" are allocated in the previous state, and the others in the
+          // current one (https://github.com/erniecohen/dafny/issues/815).
+          if (!s0.Method.IsStatic) {
+            AddCallAllocation(receiver, s0.Receiver.Type, true);
           }
-          post = BplAnd(post, callEtran.TrExpr(p));
+          foreach (var formal in s0.Method.Ins) {
+            AddCallAllocation(argsSubstMap[formal], argsSubstMap[formal].Type, formal.IsOld);
+          }
         }
 
         tr = null;
@@ -251,7 +292,66 @@ public partial class BoogieGenerator {
       body = BplImp(typeAndAdditionalAntecedents, body);
       var qq = new Bpl.ForallExpr(tok, bvars, tr, body);
       exporter.Add(TrAssumeCmd(tok, qq));
+
+      // Conjoins to "post" the postcondition of the method for the actual arguments, and returns the actual receiver.
+      BoogieWrapper TranslatePostcondition(Dictionary<IVariable, Expression> renaming, bool withCanCalls) {
+        var typeSubstitution = s0.MethodSelect.TypeArgumentSubstitutionsWithParents();
+        var receiver = new BoogieWrapper(initEtran.TrExpr(Substitute(s0.Receiver, null, renaming, typeSubstitution)), s0.Receiver.Type);
+        for (int i = 0; i < s0.Method.Ins.Count; i++) {
+          var arg = Substitute(s0.Args[i], null, renaming, typeSubstitution);  // substitute the renamed bound variables for the declared ones
+          argsSubstMap.Add(s0.Method.Ins[i], new BoogieWrapper(initEtran.TrExpr(arg), s0.Args[i].Type));
+        }
+        foreach (var ens in ConjunctsOf(s0.Method.Ens)) {
+          var p = Substitute(ens.E, receiver, argsSubstMap, typeSubstitution);  // substitute the call's actuals for the method's formals
+          if (withCanCalls) {
+            post = BplAnd(post, callEtran.CanCallAssumptionForVerification(p));
+          }
+          post = BplAnd(post, callEtran.TrExpr(p));
+        }
+        return receiver;
+      }
+
+      void AddCallAllocation(Expression actual, Type type, bool inPreviousState) {
+        if (type.MayShowReferences) {
+          var isAllocated = GetWhereClause(tok, initEtran.TrExpr(actual), type, inPreviousState ? callEtran.Old : initEtran, ISALLOC, true);
+          if (isAllocated != null) {
+            typeAndAdditionalAntecedents = BplAnd(typeAndAdditionalAntecedents, isAllocated);
+          }
+        }
+      }
     }
+  }
+
+  /// <summary>
+  /// The allocation, in the state of "etran", of the bound variables that the check of a call in a forall statement
+  /// assumes to be allocated. "boundVars" are the variables of the exported fact and "renaming" gives their new names.
+  /// </summary>
+  private Bpl.Expr ForallCallAllocation(List<BoundVar> boundVars, List<BoundVar> declaredBoundVars, List<BoundedPool> bounds,
+    Dictionary<IVariable, Expression> renaming, ExpressionTranslator etran) {
+    var freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+    Bpl.Expr allocation = Bpl.Expr.True;
+    foreach (var bv in boundVars) {
+      var i = declaredBoundVars.IndexOf(bv);
+      if (i >= 0 ? freeOfAlloc[i] : !bv.Type.MayShowReferences) {
+        continue;
+      }
+      var isAllocated = GetWhereClause(bv.Origin, etran.TrExpr(renaming[bv]), bv.Type, etran, ISALLOC, true);
+      if (isAllocated != null) {
+        allocation = BplAnd(allocation, isAllocated);
+      }
+    }
+    return allocation;
+  }
+
+  /// <summary>
+  /// Whether the value of "e" depends on what "old" means.
+  /// </summary>
+  private static bool MentionsPreviousState(Expression e) {
+    return e is OldExpr or UnchangedExpr or FreshExpr
+      || e is FunctionCallExpr { Function: TwoStateFunction }
+      || e is MemberSelectExpr { Member: TwoStateFunction or TwoStateLemma }
+      || (e is StmtExpr s && s.S.SubExpressionsIncludingTransitiveSubStatements.Any(MentionsPreviousState))
+      || e.SubExpressions.Any(MentionsPreviousState);
   }
 
   void TrForallAssign(ForallStmt s, SingleAssignStmt s0,
@@ -331,7 +431,13 @@ public partial class BoogieGenerator {
     definedness.Add(TrAssumeCmd(s.Range.Origin, etran.TrExpr(range)));
 
     var lhs = Substitute(s0.Lhs.Resolved, null, substMap);
-    TrStmt_CheckWellformed(lhs, definedness, locals, etran, false);
+    // Before "new;", a field of "this" is in its stand-in, not in the heap.  Like a single assignment (see
+    // ProcessLhss), an assignment to it needs neither a check of the left-hand side nor a modifies clause.
+    var assignsSurrogate = inBodyInitContext && lhs is MemberSelectExpr { Member: Field } fieldLhs &&
+      Expression.AsThis(fieldLhs.Obj) != null;
+    if (!assignsSurrogate) {
+      TrStmt_CheckWellformed(lhs, definedness, locals, etran, false);
+    }
     string description = GetObjFieldDetails(lhs, etran, out var obj, out var F);
     var (lhsObj, lhsField) = lhs switch {
       MemberSelectExpr e => (e.Obj, e.Member as Field),
@@ -339,9 +445,18 @@ public partial class BoogieGenerator {
       MultiSelectExpr e => (e.Array, null),
       _ => throw new Cce.UnreachableException()
     };
-    var desc = new Modifiable(description, GetContextModifiesFrames(), lhsObj, lhsField);
-    definedness.Add(Assert(lhs.Origin, Bpl.Expr.SelectTok(lhs.Origin, etran.ModifiesFrame(lhs.Origin), obj, F),
-      desc, definedness.Context));
+    if (!assignsSurrogate) {
+      var desc = new Modifiable(description, GetContextModifiesFrames(), lhsObj, lhsField);
+      definedness.Add(Assert(lhs.Origin, Bpl.Expr.SelectTok(lhs.Origin, etran.ModifiesFrame(lhs.Origin), obj, F),
+        desc, definedness.Context));
+      CheckIteratorWrite(lhs.Origin, lhsObj, obj, definedness, etran);
+    }
+    if (s0.Rhs is HavocRhs && lhsField != null && ChecksIteratorNewSet(out _)) {
+      // the assigned value is arbitrary, like that of a fresh variable
+      var arbitrary = locals.GetOrAdd(new Bpl.LocalVariable(s0.Origin,
+        new Bpl.TypedIdent(s0.Origin, CurrentIdGenerator.FreshId("$rhs#"), TrType(lhsField.Type))));
+      Check_NewRestrictions(lhs.Origin, lhsObj, obj, lhsField, new Bpl.IdentifierExpr(s0.Origin, arbitrary), definedness, etran);
+    }
     if (s0.Rhs is ExprRhs) {
       var r = (ExprRhs)s0.Rhs;
       var rhs = Substitute(r.Expr, null, substMap);
@@ -401,8 +516,15 @@ public partial class BoogieGenerator {
 
     // Now for the translation of the update itself
 
+    if (assignsSurrogate) {
+      TrForallAssignSurrogate(s, s0, (MemberSelectExpr)s0.Lhs.Resolved, updater, locals, etran);
+      return;
+    }
+
     Bpl.IdentifierExpr prevHeap = GetPrevHeapVar_IdExpr(s.Origin, locals);
-    var prevEtran = new ExpressionTranslator(this, Predef, prevHeap, etran.scope);
+    var prevEtran = options.Get(CommonOptionBag.LegacyOldInNewHeap)
+      ? new ExpressionTranslator(this, Predef, prevHeap, etran.scope)
+      : new ExpressionTranslator(this, Predef, prevHeap, etran.Old.HeapExpr, etran.scope);
     updater.Add(Bpl.Cmd.SimpleAssign(s.Origin, prevHeap, etran.HeapExpr));
     updater.Add(new Bpl.HavocCmd(s.Origin, [etran.HeapCastToIdentifierExpr]));
     updater.Add(TrAssumeCmd(s.Origin, HeapSucc(prevHeap, etran.HeapExpr)));
@@ -446,6 +568,59 @@ public partial class BoogieGenerator {
   }
 
   /// <summary>
+  /// Translate the update of a forall statement that assigns a field of "this" before "new;":
+  ///   if (*) {
+  ///     havoc x,y;
+  ///     assume Range(x,y);
+  ///     defass#this.f := true;
+  ///     this.f := G(x,y);
+  ///   } else {
+  ///     assume (forall x,y :: !Range(x,y));
+  ///   }
+  /// where this.f is the stand-in of the field. All values of x,y in the range give the same G(x,y), because that has
+  /// been checked.
+  /// </summary>
+  private void TrForallAssignSurrogate(ForallStmt s, SingleAssignStmt s0, MemberSelectExpr lhs,
+    BoogieStmtListBuilder updater, Variables locals, ExpressionTranslator etran) {
+    var tok = s.Origin;
+    var field = (Field)lhs.Member;
+    var name = SurrogateName(field);
+    var surrogate = new Bpl.IdentifierExpr(lhs.Origin, name, TrType(field.Type));
+
+    var assigned = new BoogieStmtListBuilder(this, options, updater.Context);
+    var substMap = SetupBoundVarsAsLocals(s.BoundVars, assigned, locals, etran);
+    var range = Substitute(s.Range, null, substMap);
+    assigned.Add(TrAssumeCmd(tok, etran.CanCallAssumptionForVerification(range)));
+    assigned.Add(TrAssumeCmd(tok, etran.TrExpr(range)));
+    if (s0.Rhs is ExprRhs exprRhs) {
+      var rhs = Substitute(exprRhs.Expr, null, substMap);
+      assigned.Add(TrAssumeCmd(tok, etran.CanCallAssumptionForVerification(rhs)));
+      var value = AdaptBoxing(rhs.Origin, etran.TrExpr(rhs), rhs.Type, lhs.Type);
+      assigned.Add(Bpl.Cmd.SimpleAssign(tok, surrogate, CondApplyBox(rhs.Origin, value, lhs.Type, field.Type)));
+    } else {
+      assigned.Add(new Bpl.HavocCmd(tok, [surrogate]));
+      // As for a single assignment, an arbitrary value has the type of the field if that type has any values.
+      if (lhs.Type.IsNonempty &&
+          GetWhereClause(tok, CondApplyUnbox(tok, surrogate, field.Type, lhs.Type), lhs.Type, etran, NOALLOC) is { } hasType) {
+        assigned.Add(TrAssumeCmd(tok, hasType));
+      }
+    }
+    if (DefiniteAssignmentTrackers.TryGetValue(name, out var tracker) &&
+        (s0.Rhs is not HavocRhs || field.Type.HavocCountsAsDefiniteAssignment(field.IsGhost))) {
+      assigned.Add(Bpl.Cmd.SimpleAssign(tok, tracker, Bpl.Expr.True));
+    }
+
+    var unchanged = new BoogieStmtListBuilder(this, options, updater.Context);
+    List<Variable> bvars = [];
+    var typeAntecedent = etran.TrBoundVariables(s.BoundVars, bvars);
+    var emptyRange = BplAnd(etran.CanCallAssumptionForVerification(s.Range), Bpl.Expr.Not(etran.TrExpr(s.Range)));
+    unchanged.Add(TrAssumeCmd(tok,
+      new Bpl.ForallExpr(tok, bvars, TrTrigger(etran, s.Attributes, tok), BplImp(typeAntecedent, emptyRange))));
+
+    updater.Add(new Bpl.IfCmd(tok, null, assigned.Collect(tok), null, unchanged.Collect(tok)));
+  }
+
+  /// <summary>
   /// Generate:
   ///   assume (forall x,y :: Types(x,y) ==>
   ///                         Range#canCall AND
@@ -482,7 +657,9 @@ public partial class BoogieGenerator {
     // it is (see "UpdateHeap" and the field reads in the expression translator).
     // "ApplyBox" alone looks only at the Boogie expression, and boxed an ORDINAL
     // right-hand side such as "o + 1" (https://github.com/erniecohen/dafny/issues/363).
-    if (!ModeledAsBoxType(rhs.Type) && !IsBoxTypedWithoutBeingBoxed(rhs.Type)) {
+    if (CarriesNewtypeTag(rhs.Type)) {
+      g = BoxIfNecessary(rhs.Origin, g, rhs.Type);
+    } else if (!ModeledAsBoxType(rhs.Type) && !IsBoxTypedWithoutBeingBoxed(rhs.Type)) {
       g = ApplyBox(rhs.Origin, g);
     }
 

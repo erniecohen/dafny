@@ -1,0 +1,20 @@
+
+Dafny program verifier finished with 8 verified, 0 errors
+3 4 true 9 zz 3
+{true} {9} true 5
+7
+
+Dafny program verifier finished with 8 verified, 0 errors
+3 4 true 9 zz 3
+{true} {9} true 5
+7
+
+Dafny program verifier finished with 8 verified, 0 errors
+3 4 true 9 zz 3
+{true} {9} true 5
+7
+git-issue-842-ghost-witness-negative.dfy(6,0): Error: out-parameter 'r', which is subject to definite-assignment rules, might be uninitialized at this return point
+git-issue-842-ghost-witness-negative.dfy(9,11): Error: unless an initializer is provided for the array elements, a new array of 'Pos' must have empty size
+git-issue-842-ghost-witness-negative.dfy(14,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 3 errors

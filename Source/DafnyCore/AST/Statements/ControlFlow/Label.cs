@@ -16,6 +16,12 @@ public class Label {
     }
     return uniqueId;
   }
+
+  /// <summary>
+  /// The reason why "old@L", "unchanged@L", "fresh@L" and "F@L(...)" cannot use this label L, or null if they can.
+  /// </summary>
+  public virtual string/*?*/ WhyNoState => null;
+
   public Label(IOrigin tok, string/*?*/ name) {
     Contract.Requires(tok != null);
     Tok = tok;

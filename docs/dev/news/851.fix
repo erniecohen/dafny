@@ -1,0 +1,1 @@
+In the C++ backend, `print` shows a value of an 8-bit integer type as a number instead of a character, sets, maps and tuples in the format of the other backends, and values of inductive datatypes, for which it generated code that did not compile (https://github.com/erniecohen/dafny/issues/851).

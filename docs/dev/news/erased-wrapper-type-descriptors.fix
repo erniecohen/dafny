@@ -1,0 +1,1 @@
+Methods of a datatype that is erased to the value it wraps, or that has a ghost constructor, can use the default value of the datatype's type parameter in programs compiled to Go, JavaScript or Python. Instance methods of a generic datatype with a ghost constructor also compile to Java.

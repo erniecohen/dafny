@@ -129,6 +129,8 @@ public class ExpectContracts : IRewriter {
     newFunc.ByMethodBody = body;
     // We especially want to remove {:extern} from the wrapper, but also any other attributes.
     newFunc.Attributes = null;
+    // The type of the call that RegisterResolvedByMethod creates depends on attributes of the enclosing declarations
+    newFunc.EnclosingClass = parent;
     RegisterResolvedByMethod(resultVar, newFunc, parent);
 
     return newFunc;
@@ -236,6 +238,11 @@ public class ExpectContracts : IRewriter {
           if (decl is ICallable callable) {
             moduleDefinition.CallRedirector?.Visit(callable, decl);
           }
+        }
+        if (topLevelDecl is IteratorDecl { Body: { } body } iterator &&
+            !Reporter.Options.Get(CommonOptionBag.LegacyIteratorBodyChecks)) {
+          // The body runs in MoveNext, whose own body is null
+          moduleDefinition.CallRedirector?.Visit(body, iterator.Member_MoveNext);
         }
       }
     }

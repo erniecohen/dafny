@@ -1,0 +1,4 @@
+includes = ["../../github-issue-970.dfy"]
+
+[options]
+boogie = ["/proverOpt:C:smt.bv.solver=2", "/proverPreamble:commands.smt2"]

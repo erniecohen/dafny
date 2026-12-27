@@ -990,7 +990,8 @@ that are not part of the library's contracts, so a change to them would not be d
 For a modular certificate, `--boogie` arguments are refused, both when a library is built and when one is loaded:
 many of them (such as `/loopUnroll`, `/noVerify`, `/proc` and some `/proverOpt` settings) can make a
 program verify that is not proved. Only arguments on a reviewed list of ones that cannot weaken a proof
-are allowed, and that list is empty for now. The options are recorded with their values as given. Two libraries that both declare
+are allowed, and that list is empty for now. A `--solver-plugin` is refused in the same way, and each `--solver-option`
+is recorded. The options are recorded with their values as given. Two libraries that both declare
 top-level members outside any module, in the default module, cannot be loaded together, since both
 provide the module `_default`.
 
@@ -1564,12 +1565,37 @@ clauses apply to both of them (but `reads` clauses have a [different meaning on 
 Examples of iterators, including iterator specifications, are given in
 [Section 5.11](#sec-iterator-types). Briefly
 - a requires clause gives a precondition for creating an iterator
-- an ensures clause gives a postcondition when the iterator exits (after all iterations are complete)
+- an ensures clause gives a postcondition when the iterator exits (after all iterations are complete),
+that is, for the call of `MoveNext` that returns `false`
 - a decreases clause is used to show that the iterator will eventually terminate
 - a yield requires clause is a precondition for calling `MoveNext`
-- a yield ensures clause is a postcondition for calling `MoveNext`
+- a yield ensures clause is a postcondition for calling `MoveNext` (when it returns `true`)
 - a reads clause gives a set of memory locations that will be unchanged after a `yield` statement
 - a modifies clause gives a set of memory locations the iterator may write to
+
+In both `ensures` and `yield ensures` clauses, `old(E)` denotes the value of `E` in the state before
+the call of `MoveNext` for which the clause is a postcondition. It does not denote the value at the
+creation of the iterator or before an earlier call. The same state is used by `fresh`, `unchanged` and
+calls of two-state functions. For an iterator that has yielded, it is the state in which the body
+resumed after the last `yield`. In the body of the iterator, however, `old(E)` denotes the value of
+`E` at the start of the iterator.
+<!-- %check-verify -->
+```dafny
+class Cell { var data: int }
+iterator Twice(c: Cell) yields (x: int)
+  modifies c
+  reads c
+  yield ensures c.data == old(c.data) + 1
+  ensures c.data == old(c.data) + 10
+{
+  c.data := c.data + 1;
+  yield c.data;
+  c.data := c.data + 10; // relative to the state after the yield
+}
+```
+A loop does not retain how the state after the last `yield` relates to the state at the start of
+an iteration, and an invariant cannot mention that state. If a clause that uses `old` cannot be proved
+after a loop, leave the loop with a `break` after the `yield`, before the next iteration starts.
 
 ## 7.6. Loop Specification ([grammar](#g-loop-specification)) {#sec-loop-specification}
 

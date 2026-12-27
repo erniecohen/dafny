@@ -1,0 +1,1 @@
+Rust backend: a variable of an inner scope (a block, a branch, a case, a loop, a labeled block, a `forall`, an assign-such-that, or a `var` or `match` expression) no longer overwrites or hides an outer variable of the same name (https://github.com/erniecohen/dafny/issues/937). Such a variable now gets a numbered name in the Rust code.

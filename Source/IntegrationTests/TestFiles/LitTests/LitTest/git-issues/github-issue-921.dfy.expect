@@ -1,0 +1,8 @@
+github-issue-921.dfy(46,41): Error: a postcondition could not be proved on this return path
+github-issue-921.dfy(46,36): Related location: this is the postcondition that could not be proved
+github-issue-921.dfy(47,63): Error: a postcondition could not be proved on this return path
+github-issue-921.dfy(47,56): Related location: this is the postcondition that could not be proved
+github-issue-921.dfy(53,46): Error: a postcondition could not be proved on this return path
+github-issue-921.dfy(53,41): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 10 verified, 3 errors

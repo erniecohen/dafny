@@ -1,0 +1,6 @@
+github-issue-959.dfy(47,21): Error: result of operation might violate newtype constraint for 'P'
+github-issue-959.dfy(52,2): Error: assertion might not hold
+github-issue-959.dfy(56,2): Error: assertion might not hold
+github-issue-959.dfy(63,2): Error: assertion might not hold
+
+Dafny program verifier finished with 13 verified, 4 errors

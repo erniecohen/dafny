@@ -1,0 +1,3 @@
+text.dfy(10,8): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+
+Dafny program verifier finished with 1 verified, 1 error

@@ -1,0 +1,1 @@
+In programs compiled to C#, Java, JavaScript or Python, the default value of a total arrow type evaluates the default of its result type once. It used to do so at each call, so two calls with the same arguments could return two different arrays, although the verifier proves them equal.

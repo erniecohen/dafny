@@ -1,0 +1,1 @@
+// CHECK: .*The Rust compiler requires `--enforce-determinism`.*

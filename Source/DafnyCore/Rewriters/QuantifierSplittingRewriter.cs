@@ -12,6 +12,9 @@ internal class QuantifierSplittingRewriter : IRewriter {
     foreach (var decl in ModuleDefinition.AllCallables(m.TopLevelDecls)) {
       splitter.Visit(decl);
     }
+    foreach (var body in ModuleDefinition.IteratorBodiesForTriggers(Options, m.TopLevelDecls)) {
+      splitter.Visit(body);
+    }
     splitter.Commit();
   }
 }

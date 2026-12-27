@@ -20,6 +20,15 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
     this.resolver = resolver;
   }
 
+  /// <summary>
+  /// Returns "true" if both types are reference types and at least one of them is "object" or a subset type of "object". Although neither
+  /// type need be a subtype of the other, they may have values in common.
+  /// </summary>
+  private static bool MayShareObjects(Type a, Type b) {
+    return (a.IsObject || b.IsObject) && a.IsRefType && b.IsRefType &&
+           !InvariantTypeDecl.IsRawReferenceType(a) && !InvariantTypeDecl.IsRawReferenceType(b);
+  }
+
   public override TypeInferenceCheckingContext GetContext(IASTVisitorContext astVisitorContext, bool inFunctionPostcondition) {
     return new TypeInferenceCheckingContext(astVisitorContext);
   }
@@ -45,7 +54,7 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
           var rolemodel = dtor.CorrespondingFormals[0];
           for (var i = 1; i < dtor.CorrespondingFormals.Count; i++) {
             var other = dtor.CorrespondingFormals[i];
-            if (!Type.Equal_Improved(rolemodel.Type, other.Type)) {
+            if (!Type.Equal_Improved(rolemodel.Type, other.Type, resolver.Options.Get(CommonOptionBag.LegacyTypeArgumentChecks))) {
               resolver.ReportError(ResolutionErrors.ErrorId.r_shared_destructors_have_different_types, other,
                 "shared destructors must have the same type, but '{0}' has type '{1}' in constructor '{2}' and type '{3}' in constructor '{4}'",
                 rolemodel.Name, rolemodel.Type, dtor.EnclosingCtors[0].Name, other.Type, dtor.EnclosingCtors[i].Name);
@@ -161,16 +170,9 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
       if (e.Member is Function or MethodOrConstructor) {
         var i = 0;
         foreach (var p in Util.Concat(e.TypeApplicationAtEnclosingClass, e.TypeApplicationJustMember)) {
-          var tp = i < e.TypeApplicationAtEnclosingClass.Count ?
-              (e.Member.EnclosingClass is DefaultClassDecl ?
-                // In a "revealedFunction" attribute, the EnclosingClass is DefaultClassDecl
-                // and does not have type arguments
-                null :
-                e.Member.EnclosingClass.TypeArgs[i])
+          var tp = i < e.TypeApplicationAtEnclosingClass.Count
+            ? e.Member.EnclosingClass.TypeArgs[i]
             : ((ICallable)e.Member).TypeArgs[i - e.TypeApplicationAtEnclosingClass.Count];
-          if (tp == null) {
-            continue;
-          }
           if (!IsDetermined(p.Normalize())) {
             resolver.ReportError(ResolutionErrors.ErrorId.r_type_parameter_not_determined, e.Origin,
               $"type parameter '{tp.Name}' (inferred to be '{p}') to the {e.Member.WhatKind} '{e.Member.Name}' could not be determined");
@@ -227,7 +229,8 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
         if (e.ToType.IsRefType) {
           var fromType = e.E.Type;
           Contract.Assert(resolver.Options.Get(CommonOptionBag.GeneralTraits) != CommonOptionBag.GeneralTraitsOptions.Legacy || fromType.IsRefType);
-          if (fromType.IsSubtypeOf(e.ToType, false, true) || e.ToType.IsSubtypeOf(fromType, false, true)) {
+          if (fromType.IsSubtypeOf(e.ToType, false, true) || e.ToType.IsSubtypeOf(fromType, false, true) ||
+              MayShareObjects(fromType, e.ToType)) {
             // looks good
           } else {
             resolver.ReportError(ResolutionErrors.ErrorId.r_never_succeeding_type_cast, e.Origin,
@@ -246,6 +249,8 @@ class CheckTypeInferenceVisitor : ASTVisitor<TypeInferenceCheckingContext> {
         var fromType = e.E.Type;
         if (fromType.IsSubtypeOf(e.ToType, false, true)) {
           // This test is allowed and it always returns true
+        } else if (MayShareObjects(fromType, e.ToType)) {
+          // it's fine
         } else if (!e.ToType.IsSubtypeOf(fromType, false, true)) {
           resolver.ReportError(ResolutionErrors.ErrorId.r_never_succeeding_type_test, e.Origin,
             "a type test to '{0}' must be from a compatible type (got '{1}')", e.ToType, fromType);

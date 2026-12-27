@@ -39,6 +39,11 @@ public class NewtypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl, Redirect
   // Marks extended operations and equality behavior; reference freedom is checked for every newtype.
   [FilledInDuringResolution] public bool UseBaseReferenceCharacteristics;
   [FilledInDuringResolution] public bool InheritsBaseDefault;
+  /// <summary>
+  /// The default value of this type is that of its base type, witness included, since this type adds no constraint and
+  /// the verifier checked that the base type has a default, not that the zero of the ancestor type is a value of it.
+  /// </summary>
+  public bool HasDefaultOfBaseType => Constraint == null && (InheritsBaseDefault || MovedHeaderClauses != null);
 
   [FilledInDuringResolution] public bool TargetTypeCoversAllBitPatterns; // "target complete" -- indicates that any bit pattern that can fill the target type is a value of the newtype
 

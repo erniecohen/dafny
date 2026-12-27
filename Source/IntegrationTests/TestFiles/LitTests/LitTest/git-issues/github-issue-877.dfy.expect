@@ -1,0 +1,47 @@
+github-issue-877.dfy(106,43): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-877.dfy(36,44): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(46,36): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(54,76): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(60,18): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(66,18): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(74,44): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(82,44): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(90,50): Error: function precondition could not be proved
+github-issue-877.dfy(17,20): Related location: this proposition could not be proved
+github-issue-877.dfy(98,59): Error: a precondition for this call could not be proved
+github-issue-877.dfy(25,20): Related location: this is the precondition that could not be proved
+github-issue-877.dfy(106,66): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(114,71): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(124,14): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(132,44): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(139,44): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(152,46): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(154,20): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(156,46): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(158,46): Error: function precondition could not be proved
+github-issue-877.dfy(7,11): Related location: this proposition could not be proved
+github-issue-877.dfy(172,2): Error: assertion might not hold
+github-issue-877.dfy(183,2): Error: assertion might not hold
+github-issue-877.dfy(195,2): Error: assertion might not hold
+github-issue-877.dfy(205,2): Error: assertion might not hold
+github-issue-877.dfy(216,2): Error: assertion might not hold
+github-issue-877.dfy(234,2): Error: assertion might not hold
+github-issue-877.dfy(246,2): Error: assertion might not hold
+github-issue-877.dfy(262,2): Error: assertion might not hold
+
+Dafny program verifier finished with 24 verified, 26 errors

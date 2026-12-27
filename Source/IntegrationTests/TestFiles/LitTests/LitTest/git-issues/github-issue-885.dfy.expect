@@ -1,0 +1,27 @@
+github-issue-885.dfy(185,4): Warning: this loop has no body (loop frame: j)
+github-issue-885.dfy(194,4): Warning: this loop has no body (loop frame: i, j)
+github-issue-885.dfy(23,9): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-885.dfy(57,9): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-885.dfy(19,52): Error: ensures might not hold
+github-issue-885.dfy(23,61): Error: ensures might not hold
+github-issue-885.dfy(27,54): Error: ensures might not hold
+github-issue-885.dfy(31,69): Error: ensures might not hold
+github-issue-885.dfy(35,82): Error: ensures might not hold
+github-issue-885.dfy(45,74): Error: ensures might not hold
+github-issue-885.dfy(67,4): Error: assertion might not hold
+github-issue-885.dfy(89,36): Error: function precondition could not be proved
+github-issue-885.dfy(8,11): Related location: this proposition could not be proved
+github-issue-885.dfy(94,42): Error: opaque block might violate context's modifies clause
+github-issue-885.dfy(101,32): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+github-issue-885.dfy(107,22): Error: assertion might not hold
+github-issue-885.dfy(116,4): Error: assertion might not hold
+github-issue-885.dfy(137,28): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+github-issue-885.dfy(155,13): Error: assertion might not hold
+github-issue-885.dfy(176,4): Error: assertion might not hold
+github-issue-885.dfy(187,4): Error: assertion might not hold
+github-issue-885.dfy(196,4): Error: assertion might not hold
+github-issue-885.dfy(209,4): Error: assertion might not hold
+
+Dafny program verifier finished with 13 verified, 18 errors

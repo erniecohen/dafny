@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
 using JetBrains.Annotations;
+using Microsoft.Dafny.Auditor;
 using Microsoft.Dafny.Compilers;
 
 namespace Microsoft.Dafny;
@@ -38,6 +39,27 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
     body = null!;
   }
 
+  /// <summary>
+  /// The body, before the members. After resolution the clauses of the iterator are reached through the members that
+  /// Dafny declares for it (the constructor, Valid and MoveNext), which share them, so listing them here would visit
+  /// them twice, which <see cref="NodeExtensions.Descendants"/> does not notice.
+  /// </summary>
+  public override IEnumerable<INode> Children => Util.IgnoreNulls<Node>(Body).Concat(base.Children);
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    foreach (var a in base.Assumptions(this)) {
+      yield return a;
+    }
+
+    if (Body != null) {
+      foreach (var node in new INode[] { Body }.Concat(Body.Descendants())) {
+        foreach (var a in (node as Node)?.Assumptions(this) ?? []) {
+          yield return a;
+        }
+      }
+    }
+  }
+
   public bool SignatureIsOmitted => SignatureEllipsis != null;
   public IOrigin? SignatureEllipsis;
   public List<Field> OutsFields;
@@ -49,6 +71,7 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
   [FilledInDuringResolution] public Constructor Member_Init = null!;  // created during registration phase of resolution;
   [FilledInDuringResolution] public Predicate Member_Valid = null!;  // created during registration phase of resolution;
   [FilledInDuringResolution] public Method Member_MoveNext = null!;  // created during registration phase of resolution;
+  public const string YieldCountName = "_yieldCount";
   public LocalVariable YieldCountVariable;
 
   [SyntaxConstructor]
@@ -77,7 +100,7 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
     OutsHistoryFields = [];
     DecreasesFields = [];
 
-    YieldCountVariable = new LocalVariable(origin, "_yieldCount", new EverIncreasingType(), true);
+    YieldCountVariable = new LocalVariable(origin, YieldCountName, new EverIncreasingType(), true);
     YieldCountVariable.type = YieldCountVariable.SafeSyntacticType;  // resolve YieldCountVariable here
   }
 

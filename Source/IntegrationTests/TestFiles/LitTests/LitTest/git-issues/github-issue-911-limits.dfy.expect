@@ -1,0 +1,66 @@
+github-issue-911-limits.dfy(26,24): Error: cannot parse the argument "5e9" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(28,15): Error: cannot parse the argument "5e9" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(31,24): Error: cannot parse the argument "4294967296" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(33,24): Error: the argument 2147483648 of {:resource_limit} is too large (the maximum is 2147483647)
+github-issue-911-limits.dfy(35,24): Error: cannot parse the argument "many" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(37,24): Error: cannot parse the argument "" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(39,24): Error: cannot parse the argument "-1" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(41,24): Error: cannot parse the argument "1e-1" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(43,24): Error: cannot parse the argument "{0}" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(45,26): Error: cannot parse the argument "5e9" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(47,16): Error: the argument -1 of {:rlimit} is negative
+11 resolution/type errors detected in github-issue-911-limits.dfy
+github-issue-911-limits.dfy(26,24): Error: cannot parse the argument "5e9" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(28,15): Error: cannot parse the argument "5e9" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(31,24): Error: cannot parse the argument "4294967296" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(33,24): Error: the argument 2147483648 of {:resource_limit} is too large (the maximum is 2147483647)
+github-issue-911-limits.dfy(35,24): Error: cannot parse the argument "many" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(37,24): Error: cannot parse the argument "" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(39,24): Error: cannot parse the argument "-1" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(41,24): Error: cannot parse the argument "1e-1" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(43,24): Error: cannot parse the argument "{0}" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(45,26): Error: cannot parse the argument "5e9" of {:resource_limit} as a resource count (the maximum is 2147483647)
+github-issue-911-limits.dfy(47,16): Error: the argument -1 of {:rlimit} is negative
+11 resolution/type errors detected in github-issue-911-limits.dfy
+accepted.dfy(15,62): Error: assertion might not hold
+
+Dafny program verifier finished with 7 verified, 1 error
+time limits: an ordinary one, the largest, and one more
+program.dfy(3,38): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 1 error
+program.dfy(3,38): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 1 error
+The argument 4294968 of --verification-time-limit is too large (the maximum is 4294967)
+
+The argument 4294967295 of --verification-time-limit is too large (the maximum is 4294967)
+
+in a project file
+time-maximum.toml(1,0): Warning: only Dafny project files named dfyconfig.toml are recognised by the Dafny IDE.
+program.dfy(3,38): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 1 error
+time-over.toml(1,0): Warning: only Dafny project files named dfyconfig.toml are recognised by the Dafny IDE.
+time-over.toml(1,0): Error: could not parse value '4294968' for option 'verification-time-limit' that has type 'UInt32': The argument 4294968 of --verification-time-limit is too large (the maximum is 4294967)
+in the old command line
+Warning: this way of using the CLI is deprecated. Use 'dafny --help' to see help for the new Dafny CLI format
+program.dfy(3,38): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 1 error
+dafny: Error: The argument 4294968 of option /timeLimit is too large (the maximum is 4294967)
+Use /help for available options
+dafny: Error: The argument 4294968 of option /smokeTimeout is too large (the maximum is 4294967)
+Use /help for available options
+dafny: Error: The argument 4294968 of option /vcsFinalAssertTimeout is too large (the maximum is 4294967)
+Use /help for available options
+dafny: Error: The argument 4294968 of option /vcsKeepGoingTimeout is too large (the maximum is 4294967)
+Use /help for available options
+in --boogie
+program.dfy(3,38): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 1 error
+dafny: Error: The argument 4294968 of option /timeLimit is too large (the maximum is 4294967)
+Use /help for available options
+dafny: Error: Invalid argument "5e9" to option /rlimit
+Use /help for available options

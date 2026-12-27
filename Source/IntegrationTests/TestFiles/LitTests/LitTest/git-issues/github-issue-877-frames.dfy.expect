@@ -1,0 +1,6 @@
+github-issue-877-frames.dfy(18,55): Error: insufficient reads clause to read field; Consider adding 'reads e' in the enclosing lambda specification for resolution
+github-issue-877-frames.dfy(30,2): Error: assertion might not hold
+github-issue-877-frames.dfy(39,6): Error: assignment might update an object not in the enclosing context's modifies clause
+github-issue-877-frames.dfy(56,2): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 4 errors

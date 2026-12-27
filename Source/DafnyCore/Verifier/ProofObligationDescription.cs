@@ -1266,6 +1266,16 @@ public class InvariantCheck : ProofObligationDescription {
   }
 }
 
+public class FinishedValueCheck(string traitType) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"value of trait '{traitType}' satisfies the invariants of its own type";
+
+  public override string FailureDescription =>
+    $"value might not satisfy the invariants of its own type, which extends '{traitType}'";
+
+  public override string ShortDescription => "invariants of own type";
+}
+
 public class WitnessCheck : ProofObligationDescription {
   public override string SuccessDescription =>
     "type is inhabited";
@@ -1735,6 +1745,27 @@ public class AssignmentShrinks : ProofObligationDescription {
   }
 }
 
+public class IteratorWriteAllowed(string whatKind) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"every object that the {whatKind} might update is one that a caller of MoveNext expects to be updated";
+
+  public override string FailureDescription =>
+    $"{whatKind} might update an object that the iterator allocated before its last yield and that is no longer in _new; " +
+    "a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)";
+
+  public override string ShortDescription => "iterator updates only objects in _new";
+}
+
+public class IteratorNewSetGrowth(string whatKind) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"the {whatKind} adds no object to _new that was allocated before the last yield";
+
+  public override string FailureDescription =>
+    $"{whatKind} might add an object to _new that was allocated before the last yield";
+
+  public override string ShortDescription => "iterator _new growth";
+}
+
 public class ConcurrentFrameEmpty : ProofObligationDescription {
   public override string SuccessDescription =>
     $"{frameName} clause is empty ({{:concurrent}} restriction)";
@@ -1884,7 +1915,8 @@ internal class Utils {
       var frameObjType = isSetFrame ? frame.E.Type.AsSetType.Arg : frame.E.Type;
       var isTypeRelated =
         objType.IsSubtypeOf(frameObjType, false, false) ||
-        frameObjType.IsSubtypeOf(objType, false, false);
+        frameObjType.IsSubtypeOf(objType, false, false) ||
+        frameObjType.IsObject || objType.IsObject; // an object of any type may satisfy the constraint of a subset type of "object"
       var isFieldRelated = field == null || frame.Field == null || field.Name.Equals(frame.Field.Name);
       if (!(isTypeRelated && isFieldRelated)) {
         continue;

@@ -70,35 +70,45 @@ private:
    iterator end_;
 };
 
+// Tells whether a value of type T can be written to a stream
+template<typename T, typename = void>
+struct is_streamable : std::false_type {};
+template<typename T>
+struct is_streamable<T, std::void_t<decltype(std::declval<std::ostream&>() << std::declval<const T&>())>> : std::true_type {};
+
+// Prints a value, which can be a part of a collection, tuple or datatype value, like the other backends do
+template<typename T>
+void dafny_print_to(std::ostream& out, const T& x) {
+  if constexpr (std::is_same_v<T, bool>) {
+    out << (x ? "true" : "false");
+  } else if constexpr (std::is_same_v<T, uint8> || std::is_same_v<T, int8>) {
+    out << static_cast<int>(x); // a stream takes these types for characters
+  } else if constexpr (is_streamable<T>::value) {
+    out << x;
+  } else {
+    out << "<unprintable>"; // for example, a function
+  }
+}
+
 // Workaround the fact that Apple's clang and g++ print nullptr as 0x0,
 // while Linux's g++ prints it as 0
 template<typename T>
-void dafny_print(T x) {
-  std::cout << x;
+void dafny_print_to(std::ostream& out, const std::shared_ptr<T>& x) {
+  if (x == nullptr) {
+    out << "NULL";
+  } else {
+    out << x;
+  }
 }
 
-// Special-case bool so that the C++ output matches that of other backends
-template<>
-void dafny_print<bool>(bool x) {
-  if (x) {
-    std::cout << "true";
-  } else {
-    std::cout << "false";
-  }
+template<typename T>
+void dafny_print(T x) {
+  dafny_print_to(std::cout, x);
 }
 
 template<typename T>
 void dafny_print(T* x) {
   std::cout << (x ? "true" : "false");
-}
-
-template<typename T>
-void dafny_print(std::shared_ptr<T> x) {
-  if (x == nullptr) {
-    std::cout << "NULL";
-  } else {
-    std::cout << x;
-  }
 }
 
 /*********************************************************
@@ -148,6 +158,10 @@ struct get_default<std::shared_ptr<U>> {
 
 struct Tuple0 {};
 
+inline std::ostream& operator<<(std::ostream& out, const Tuple0&){
+  return out << "()";
+}
+
 template <typename... Types>
 struct Tuple{
  public:
@@ -164,12 +178,9 @@ struct Tuple{
   StdTuple values_;
 };
 
-template <typename TupleType, int Index = TupleType::size() - 1 >
-std::ostream& PrintElements(const TupleType& tuple, std::ostream& out) {
-  if (Index != 0) {
-    PrintElements<TupleType, Index - 1>(tuple, out);
-  }
-  return out << std::get<Index>(tuple);
+template <typename StdTuple, std::size_t... Index>
+void PrintElements(const StdTuple& tuple, std::ostream& out, std::index_sequence<Index...>) {
+  ((out << (Index == 0 ? "" : ", "), dafny_print_to(out, std::get<Index>(tuple))), ...);
 }
 
 // Use a separate head template parameter to force Tuple to have at least one
@@ -177,7 +188,9 @@ std::ostream& PrintElements(const TupleType& tuple, std::ostream& out) {
 // list and causing compilation errors.
 template <typename Head, typename... Tail>
 inline std::ostream& operator<<(std::ostream& out, const Tuple<Head, Tail...>& val){
-  return PrintElements(val.values_, out);
+  out << "(";
+  PrintElements(val.values_, out, std::make_index_sequence<1 + sizeof...(Tail)>{});
+  return out << ")";
 }
 
 /*********************************************************
@@ -443,7 +456,7 @@ std::ostream& operator<<(std::ostream& os, const DafnySequence<T>& s)
 {
   os << "[";
   for (size_t i = 0; i < s.size(); i++) {
-    os << s.select(i);
+    dafny_print_to(os, s.select(i));
     if (i != s.size() - 1) {
       os << ", ";
     }
@@ -611,10 +624,14 @@ bool operator!=(const DafnySet<U> &s0, const DafnySet<U> &s1) {
 
 template <typename U>
 inline std::ostream& operator<<(std::ostream& out, const DafnySet<U>& val){
+    out << "{";
+    auto separator = "";
     for (auto const& c:val.set) {
-        out << c;
+        out << separator;
+        dafny_print_to(out, c);
+        separator = ", ";
     }
-    return out;
+    return out << "}";
 }
 
 template <typename U>
@@ -747,10 +764,16 @@ bool operator!=(const DafnyMap<T,U> &s0, const DafnyMap<T,U> &s1) {
 
 template <typename T, typename U>
 inline std::ostream& operator<<(std::ostream& out, const DafnyMap<T,U>& val){
+    out << "map[";
+    auto separator = "";
     for (auto const& kv:val.map) {
-        out << "(" << kv.first << " -> " << kv.second << ")";
+        out << separator;
+        dafny_print_to(out, kv.first);
+        out << " := ";
+        dafny_print_to(out, kv.second);
+        separator = ", ";
     }
-    return out;
+    return out << "]";
 }
 
 template <typename T, typename U>

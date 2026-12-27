@@ -570,7 +570,7 @@ public class UserDefinedType : NonProxyType, IHasReferences {
     return ResolvedClass != null ? ResolvedClass.ParentTypes(TypeArgs, includeTypeBounds) : base.ParentTypes(includeTypeBounds);
   }
 
-  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity) {
+  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity, bool legacyArrowArguments = false) {
     super = super.NormalizeExpandKeepConstraints();
 
     // Specifically handle object as the implicit supertype of classes and traits.
@@ -578,11 +578,11 @@ public class UserDefinedType : NonProxyType, IHasReferences {
     // it can't be returned in ParentTypes().
     if (super.IsObjectQ) {
       return IsRefType && !InvariantTypeDecl.IsRawReferenceType(this);
-    } else if (super.IsObject) {
+    } else if (super.IncludesEveryObject) {
       return (ignoreNullity ? IsRefType : IsNonNullRefType) && !InvariantTypeDecl.IsRawReferenceType(this);
     }
 
-    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity);
+    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity, legacyArrowArguments);
   }
 
   public IEnumerable<Reference> GetReferences() {

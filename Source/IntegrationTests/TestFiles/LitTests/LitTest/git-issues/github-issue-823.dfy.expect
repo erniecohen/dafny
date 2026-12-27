@@ -1,0 +1,15 @@
+github-issue-823.dfy(53,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-823.dfy(61,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-823.dfy(62,10): Warning: the ... refinement feature in statements is deprecated
+github-issue-823.dfy(78,11): Warning: the ... refinement feature in statements is deprecated
+github-issue-823.dfy(50,10): Error: label shadows a dominating label
+github-issue-823.dfy(54,10): Error: label shadows a dominating label
+github-issue-823.dfy(58,10): Error: label shadows a dominating label
+github-issue-823.dfy(63,10): Error: label shadows a dominating label
+github-issue-823.dfy(79,11): Error: assert label shadows a dominating label
+5 resolution/type errors detected in github-issue-823.dfy
+
+Dafny program verifier finished with 11 verified, 0 errors
+2 1
+
+Dafny program verifier finished with 15 verified, 0 errors

@@ -464,7 +464,7 @@ module {:extern "DAST"} DAST {
     LtChar() |
     Plus(overflow: bool) | Minus(overflow: bool) | Times(overflow: bool) |
     BitwiseAnd() | BitwiseOr() | BitwiseXor() |
-    BitwiseShiftRight() | BitwiseShiftLeft() |
+    BitwiseShiftRight() | BitwiseShiftLeft() | // the right operand is a u32, up to and including the width
     And() | Or() |
     In() |
     SeqProperPrefix() | SeqPrefix() |
@@ -530,7 +530,8 @@ module {:extern "DAST"} DAST {
     ExactBoundedPool(of: Expression) |
     IntRange(elemType: Type, lo: Expression, hi: Expression, up: bool) |
     UnboundedIntRange(start: Expression, up: bool) |
-    Quantifier(elemType: Type, collection: Expression, is_forall: bool, lambda: Expression) {
+    Quantifier(elemType: Type, collection: Expression, is_forall: bool, lambda: Expression) |
+    MultisetUpdate(expr: Expression, indexExpr: Expression, value: Expression, collectionType: Type, exprType: Type) {
     predicate IsThisUpcast() {
       Convert? && value.This? && from.Extends(typ)
     }

@@ -1,0 +1,1 @@
+A `forall` statement whose array index has a native type, and which needs temporaries, compiles to Java and no longer halts in Go.

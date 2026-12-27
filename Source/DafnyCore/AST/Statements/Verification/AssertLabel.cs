@@ -18,6 +18,15 @@ public class AssertLabel : Label {
     }
   }
 
+  /// <summary>
+  /// Whether this is the label of a precondition. No heap is recorded for such a label, unlike for the label of a statement.
+  /// </summary>
+  public bool IsPrecondition { get; set; }
+
+  public override string/*?*/ WhyNoState => IsPrecondition
+    ? $"label '{Name}' is on a precondition, so it does not denote a state; omit '@{Name}' to use the state that 'old' denotes"
+    : null;
+
   public AssertLabel(IOrigin tok, string name)
     : base(tok, name) {
     Contract.Requires(tok != null);

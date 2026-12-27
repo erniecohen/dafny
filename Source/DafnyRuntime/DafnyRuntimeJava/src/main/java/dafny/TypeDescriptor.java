@@ -10,9 +10,13 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.function.Function;
 
-public abstract class TypeDescriptor<T> {
+public abstract class TypeDescriptor<T> implements Cloneable {
     final Class<?> boxedClass;
     final Class<?> unboxedClass;
+
+    // For a newtype that extends a trait, the conversions between its representation and the boxed one of the trait
+    private Function<Object, Object> box;
+    private Function<Object, Object> unbox;
 
     TypeDescriptor(Class<?> javaClass) {
         this(javaClass, javaClass);
@@ -21,6 +25,44 @@ public abstract class TypeDescriptor<T> {
     TypeDescriptor(Class<?> boxedClass, Class<?> unboxedClass) {
         this.boxedClass = boxedClass;
         this.unboxedClass = unboxedClass;
+    }
+
+    // The name of the Dafny type, if the program needs it to tell instantiations of a generic constant apart
+    private String typeKey = "?";
+
+    public final String typeKey() {
+        return typeKey;
+    }
+
+    public static <T> TypeDescriptor<T> withTypeKey(TypeDescriptor<T> descriptor, String typeKey) {
+        try {
+            @SuppressWarnings("unchecked")
+            TypeDescriptor<T> copy = (TypeDescriptor<T>) descriptor.clone();
+            copy.typeKey = typeKey;
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    final TypeDescriptor<T> withTraitValueConversions(Function<Object, Object> box, Function<Object, Object> unbox) {
+        try {
+            @SuppressWarnings("unchecked")
+            TypeDescriptor<T> result = (TypeDescriptor<T>) clone();
+            result.box = box;
+            result.unbox = unbox;
+            return result;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    final Object toTraitValue(Object x) {
+        return box == null ? x : box.apply(x);
+    }
+
+    final Object fromTraitValue(Object x) {
+        return unbox == null ? x : unbox.apply(x);
     }
 
     public final boolean isPrimitive() {
@@ -163,10 +205,12 @@ public abstract class TypeDescriptor<T> {
         @SuppressWarnings("unchecked")
         Class<Function<A, R>> functionClass =
                 (Class<Function<A, R>>) (Class<?>) Function.class;
-        // XXX This seems to allow non-nullable types to have null values (since
-        // arrow types are allowed as "(0)"-constrained type arguments), but
-        // it's consistent with other backends.
-        return reference(functionClass);
+        // The default is a function that always returns the same default of the result type,
+        // which exists if the arrow type is a total one
+        return referenceWithInitializer(functionClass, () -> {
+            R result = returnType.defaultValue();
+            return x -> result;
+        });
     }
 
     // TODO: Cache this somehow?

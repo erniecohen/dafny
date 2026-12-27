@@ -555,7 +555,7 @@ namespace Microsoft.Dafny {
 
       scope = new Scope<IVariable>(resolver.Options);
       EnclosingStatementLabels = new Scope<LabeledStatement>(resolver.Options);
-      DominatingStatementLabels = new Scope<Label>(resolver.Options);
+      DominatingStatementLabels = new DominatingLabels(resolver.Options);
       EnclosingInputParameterFormals = new Scope<Formal>(resolver.Options);
       EnclosingMethodCall = null;
       Constraints = new PreTypeConstraints(this);
@@ -1221,6 +1221,7 @@ namespace Microsoft.Dafny {
           Contract.Assert(usaa.Arg.Type != null); // Already resolved
           continue;
         }
+        IntegerAttributeRanges.Check(resolver.Reporter, attr);
         if (attr.Args != null) {
           foreach (var arg in attr.Args) {
             if (Attributes.Contains(attributeHost.Attributes, "opaque_reveal") && attr.Name is "revealedFunction" && arg is NameSegment nameSegment) {
@@ -1463,6 +1464,7 @@ namespace Microsoft.Dafny {
         // If the following type constraint does not hold, then: Bummer, there was a use--and a bad use--of the field before, so this won't be the best of error messages
         AddSubtypeConstraint(d.PreType, e.PreType, e.Origin, "type of field '" + d.Name + "' is {1}, but has been constrained elsewhere to be of type {0}");
       }
+      ResolveAttributes(iter.Reads, new ResolutionContext(iter, false), false);
       foreach (FrameExpression fe in iter.Reads.Expressions) {
         ResolveFrameExpression(fe, FrameExpressionUse.Reads, iter);
       }

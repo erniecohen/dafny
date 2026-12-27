@@ -1,0 +1,25 @@
+github-issue-820.dfy(14,7): Error: type 'Empty' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(17,7): Error: type 'AutoInitOptOut' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(18,7): Error: type 'AutoInitGhost' declared as auto-initialization type, but its witness is ghost
+github-issue-820.dfy(19,7): Error: type 'WithEquality' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(20,7): Error: type 'Generic' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(11,7): Error: not resolving module '_module' because there were errors in resolving its nested module 'Types'
+6 resolution/type errors detected in github-issue-820.dfy
+github-issue-820.dfy(14,7): Error: type 'Empty' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(17,7): Error: type 'AutoInitOptOut' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(18,7): Error: type 'AutoInitGhost' declared as auto-initialization type, but its witness is ghost
+github-issue-820.dfy(19,7): Error: type 'WithEquality' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(20,7): Error: type 'Generic' declared as being nonempty, but its 'witness *' clause says that it may be empty
+github-issue-820.dfy(11,7): Error: not resolving module '_module' because there were errors in resolving its nested module 'Types'
+6 resolution/type errors detected in github-issue-820.dfy
+github-issue-820.dfy(35,2): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 1 error
+
+Dafny program verifier finished with 3 verified, 0 errors
+ToInt(s) = 0
+github-issue-820-positive.dfy(14,48): Error: the given witness expression might not satisfy constraint
+github-issue-820-positive.dfy(15,7): Error: cannot find witness that shows type is inhabited (only tried 0); try giving a hint through a 'witness' or 'ghost witness' clause, or use 'witness *' to treat as a possibly empty type
+github-issue-820-positive.dfy(32,4): Error: assertion might not hold
+
+Dafny program verifier finished with 7 verified, 3 errors

@@ -19,6 +19,9 @@ public partial class BoogieGenerator {
 
     var ax = GetFunctionAxiom(f, body, null);
     AddOtherDefinition(boogieFunction, ax);
+    if (f is PrefixPredicate { IsOpaque: true, K.Type.IsBigOrdinalType: true }) {
+      AddOtherDefinition(boogieFunction, GetFunctionAxiom(f, body, null, true));
+    }
     // TODO(namin) Is checking f.Reads.Count==0 excluding Valid() of BinaryTree in the right way?
     //             I don't see how this in the decreasing clause would help there.
     if (!(f is ExtremePredicate) && f.CoClusterTarget == Function.CoCallClusterInvolvement.None && f.Reads.Expressions.Count == 0) {
@@ -256,8 +259,13 @@ public partial class BoogieGenerator {
   /// <summary>
   /// The list of formals "lits" is allowed to contain an object of type ThisSurrogate, which indicates that
   /// the receiver parameter of the function should be included among the lit formals.
+  ///
+  /// With "limitStageOnly", "f" is an opaque prefix predicate over ORDINAL, and the axiom gives only the meaning of f#[k] at a
+  /// limit ordinal k (see PrefixSubstitution). That meaning is the same for every extreme predicate, so the axiom holds
+  /// whether or not "f" is revealed. An extreme lemma needs it: what the lemma reveals in its body is not revealed where the
+  /// generated prefix lemma considers a limit ordinal.
   /// </summary>
-  private Axiom GetFunctionAxiom(Function f, Expression body, List<Formal> lits) {
+  private Axiom GetFunctionAxiom(Function f, Expression body, List<Formal> lits, bool limitStageOnly = false) {
     Contract.Requires(f != null);
     Contract.Requires(Predef != null);
     Contract.Requires(f.EnclosingClass != null);
@@ -472,7 +480,7 @@ public partial class BoogieGenerator {
     var useViaCanCall = new Bpl.NAryExpr(f.Origin, new Bpl.FunctionCall(canCallFuncID), Concat(tyargs, args));
 
     // Add the precondition function and its axiom (which is equivalent to the anteReqAxiom)
-    if (body == null || (RevealedInScope(f) && lits == null)) {
+    if (body == null || (RevealedInScope(f) && lits == null && !limitStageOnly)) {
       var precondF = new Bpl.Function(f.Origin,
         RequiresName(f), [],
         funcFormals.ConvertAll(v => (Bpl.Variable)BplFormalVar(null, v.TypedIdent.Type, true)),
@@ -486,9 +494,11 @@ public partial class BoogieGenerator {
         BplForall(forallFormals, trig, BplImp(anteReqAxiom, Bpl.Expr.Eq(appl, preReqAxiom))),
         "#requires axiom for " + f.FullSanitizedName));
 
-      AddOtherDefinition(precondF, new Bpl.Axiom(f.Origin,
-        BplForall(f.Origin, [], forallFormals, null, trig, Bpl.Expr.Imp(appl, useViaCanCall)),
-        "#requires ==> #canCall for " + f.FullSanitizedName));
+      if (!GuardsNullaryCanCall(reqFuncArguments)) {
+        AddOtherDefinition(precondF, new Bpl.Axiom(f.Origin,
+          BplForall(f.Origin, [], forallFormals, null, trig, Bpl.Expr.Imp(appl, useViaCanCall)),
+          "#requires ==> #canCall for " + f.FullSanitizedName));
+      }
     }
 
     if (body == null || !RevealedInScope(f)) {
@@ -512,7 +522,10 @@ public partial class BoogieGenerator {
         //}
       }
 
-      if (reveal != null) {
+      if (limitStageOnly) {
+        forallFormals.Add(reveal);
+        funcArgs.Add(new Bpl.IdentifierExpr(f.Origin, reveal));
+      } else if (reveal != null) {
         funcArgs.Add(new Bpl.LiteralExpr(f.Origin, true));
       }
 
@@ -528,7 +541,13 @@ public partial class BoogieGenerator {
       var bodyWithSubst = Substitute(body, receiverReplacement, substMap);
       if (f is PrefixPredicate) {
         var pp = (PrefixPredicate)f;
-        bodyWithSubst = PrefixSubstitution(pp, bodyWithSubst);
+        if (limitStageOnly) {
+          var (isLimit, limitCalls) = PrefixLimitStage(pp);
+          ante = BplAnd(ante, etran.TrExpr(isLimit));
+          bodyWithSubst = limitCalls;
+        } else {
+          bodyWithSubst = PrefixSubstitution(pp, bodyWithSubst);
+        }
       }
 
       Bpl.Expr ly = null;
@@ -554,7 +573,7 @@ public partial class BoogieGenerator {
     Bpl.Expr ax = BplForall(f.Origin, [], forallFormals, kv, tr,
       BplImp(ante, tastyVegetarianOption));
     string comment;
-    comment = "definition axiom for " + f.FullSanitizedName;
+    comment = (limitStageOnly ? "limit-stage axiom for " : "definition axiom for ") + f.FullSanitizedName;
     if (lits != null) {
       if (lits.Count == f.Ins.Count + (f.IsStatic ? 0 : 1)) {
         comment += " for all literals";
@@ -601,6 +620,18 @@ public partial class BoogieGenerator {
   }
 
 
+
+  /// <summary>
+  /// Whether the fact "F#requires(args) ==> F#canCall(args)" is stated only for the precondition of the function value F,
+  /// because "args" is empty.  With arguments the fact is a quantifier that is instantiated for a term F#requires(args),
+  /// and only the precondition of a function value gives such a term.  Without arguments there is nothing to quantify
+  /// over, and the fact would hold everywhere, also in the checks of F, which would then assume what they are to prove.
+  /// The hidden --legacy-unguarded-nullary-can-call states it everywhere.
+  /// See https://github.com/erniecohen/dafny/issues/819.
+  /// </summary>
+  private bool GuardsNullaryCanCall(List<Bpl.Expr> args) {
+    return args.Count == 0 && !options.Get(CommonOptionBag.LegacyUnguardedNullaryCanCall);
+  }
 
   public string FunctionHandle(Function f) {
     Contract.Requires(f != null);
@@ -741,6 +772,13 @@ public partial class BoogieGenerator {
           rhs = FunctionCall(f.Origin, RequiresName(f), Bpl.Type.Bool, Concat(SnocSelf(args_h), rhs_args));
           AddOtherDefinition(GetOrCreateFunction(f), new Axiom(f.Origin,
             BplForall(Concat(vars, bvars), BplTrigger(lhs), InDomain(Bpl.Expr.Eq(lhs, rhs)))));
+          if (GuardsNullaryCanCall(Concat(SnocSelf(args_h), rhs_args))) {
+            // axiom (forall .. :: { Requires0(.., F#Handle(..), $heap) } F#requires() ==> F#canCall());
+            var canCall = FunctionCall(f.Origin, f.FullSanitizedName + "#canCall", Bpl.Type.Bool);
+            AddOtherDefinition(GetOrCreateFunction(f), new Axiom(f.Origin,
+              BplForall(Concat(vars, bvars), BplTrigger(lhs), Bpl.Expr.Imp(rhs, canCall)),
+              "#requires ==> #canCall for " + f.FullSanitizedName));
+          }
         }
 
 

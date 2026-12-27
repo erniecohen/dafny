@@ -1,0 +1,11 @@
+github-issue-841-legacy.dfy(47,2): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-841-legacy.dfy(36,4): Error: assertion might not hold
+github-issue-841-legacy.dfy(39,4): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 2 errors
+github-issue-841-unsound.dfy(6,2): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 5 verified, 0 errors
+github-issue-841-unsound-legacy-resolver.dfy(6,2): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 2 verified, 0 errors

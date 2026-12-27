@@ -25,7 +25,13 @@ public class SubSetBoundedPool : BoundedPool {
     }
   }
   public override int Preference() => 3;
+  public override bool IsCompilable(Type boundVariableType) =>
+    base.IsCompilable(boundVariableType) &&
+    (LegacyUncheckedTypeArguments || IsCompilable(UpperBound.Type, boundVariableType));
+
   public override BoundedPool Clone(Cloner cloner) {
-    return new SubSetBoundedPool(cloner.CloneExpr(UpperBound), IsFiniteCollection);
+    return new SubSetBoundedPool(cloner.CloneExpr(UpperBound), IsFiniteCollection) {
+      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments
+    };
   }
 }

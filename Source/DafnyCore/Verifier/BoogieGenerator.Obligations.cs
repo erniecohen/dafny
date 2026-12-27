@@ -212,8 +212,11 @@ public partial class BoogieGenerator {
     // This is the sole implementation proof of each clause, at its actual exit
     // while body reveals are active. The procedure copy is nonchecking.
     if (assertionOnlyFilter != null) { return; }
+    // Without the guard $_reverifyPost, an inherited clause is checked only if all inherited code is.
+    var reverifyAll = !reverifyInherited && MustReverifyInheritedCode;
+    bool IsInherited(IOrigin origin) => origin.IsInherited(currentModule) && !reverifyAll;
     foreach (var ensures in ConjunctsOf(clauses)) {
-      var inheritedClause = ensures.E.Origin.IsInherited(currentModule);
+      var inheritedClause = IsInherited(ensures.E.Origin);
       // Local clauses receive the complete standard can-call support after WF
       // and before their sole actual check. Avoid constructing an extra copy
       // first: that also consumes assertion-local expression-construction state.
@@ -239,7 +242,7 @@ public partial class BoogieGenerator {
       foreach (var piece in lowering.Pieces) {
         if (!piece.IsChecked) { continue; }
         var check = piece.E;
-        if (piece.Tok.IsInherited(currentModule)) {
+        if (IsInherited(piece.Tok)) {
           if (!reverifyInherited) { continue; }
           check = BplImp(new Bpl.IdentifierExpr(returnOrigin, "$_reverifyPost", Bpl.Type.Bool), check);
         }
@@ -248,8 +251,8 @@ public partial class BoogieGenerator {
         builder.Add(Assert(new ForceCheckOrigin(ObligationOrigin(returnOrigin, piece.Tok)),
           check, description, builder.Context with { AssertMode = AssertMode.Check }));
       }
-      var inherited = ensures.E.Origin.IsInherited(currentModule) ||
-        lowering.Pieces.Any(piece => piece.IsChecked && piece.Tok.IsInherited(currentModule));
+      var inherited = IsInherited(ensures.E.Origin) ||
+        lowering.Pieces.Any(piece => piece.IsChecked && IsInherited(piece.Tok));
       Bpl.Expr guard = inherited && reverifyInherited
         ? new Bpl.IdentifierExpr(returnOrigin, "$_reverifyPost", Bpl.Type.Bool) : Bpl.Expr.True;
       if (lowering.SplitHappened && (reverifyInherited || !inherited)) {
@@ -290,7 +293,7 @@ public partial class BoogieGenerator {
       var clone = CloneForObligation();
       var old = new ExpressionTranslator(BoogieGenerator, Predef, oldHeap, This,
         applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope,
-        readsFrame, modifiesFrame, stripLits);
+        readsFrame, modifiesFrame, stripLits, selfCallAllowance);
       old.oldEtran = old;
       clone.oldEtran = old;
       return clone;
