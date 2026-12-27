@@ -1862,12 +1862,10 @@ namespace Microsoft.Dafny.Compilers {
         ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       // Taken from C# compiler, assuming source is a DafnySequence type.
       if (source.Type.NormalizeToAncestorType().AsMultiSetType is { } multiSetType) {
-        // The index may be of a supertype of the element type
-        var elementType = IsTargetSupertype(index.Type, multiSetType.Arg) ? index.Type : multiSetType.Arg;
-        wr.Write($"{DafnyMultiSetClass}.<{BoxedTypeName(elementType, wr, Token.NoToken)}>multiplicity(");
+        wr.Write($"{DafnyMultiSetClass}.<{BoxedTypeName(multiSetType.Arg, wr, Token.NoToken)}>multiplicity(");
         TrParenExpr(source, wr, inLetExprBody, wStmts);
         wr.Write(", ");
-        wr.Append(JavaElementExpr(index, elementType, inLetExprBody, wStmts));
+        wr.Append(JavaElementExpr(index, multiSetType.Arg, inLetExprBody, wStmts));
         wr.Write(")");
       } else if (source.Type.NormalizeToAncestorType().AsMapType is { } mapType) {
         wr = EmitCoercionIfNecessary(from: NativeObjectType, to: mapType.Range, tok: source.Origin, wr: wr);
