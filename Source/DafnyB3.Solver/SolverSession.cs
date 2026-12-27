@@ -72,6 +72,10 @@ public sealed class SolverSession : IAsyncDisposable {
   private readonly string sessionNonce = Guid.NewGuid().ToString("N");
   // Held for the whole of one exchange; taken only without waiting, so an overlapping call is detected.
   private readonly SemaphoreSlim exchangeGate = new(1, 1);
+  // The persistent context is the startup commands and all client scopes, declarations and
+  // assertions, in order. Goal scopes and nonce exchanges are local to a process.
+  private readonly List<(string Text, byte[] Bytes, int DepthChange)> preamble = new();
+  private int startupCommands;
   private int syncCounter;
   private int depth;
   private volatile bool poisoned;
@@ -115,12 +119,13 @@ public sealed class SolverSession : IAsyncDisposable {
     var session = new SolverSession(process, options);
     try {
       await session.RunAsync(async token => {
-        await session.CommandAsync("(set-option :print-success true)", token);
-        if (options.ResourceLimit is { } rlimit) { await session.CommandAsync($"(set-option :rlimit {rlimit})", token); }
-        if (options.TimeoutMilliseconds is { } ms) { await session.CommandAsync($"(set-option :timeout {ms})", token); }
+        await session.PreambleCommandAsync("(set-option :print-success true)", token);
+        if (options.ResourceLimit is { } rlimit) { await session.PreambleCommandAsync($"(set-option :rlimit {rlimit})", token); }
+        if (options.TimeoutMilliseconds is { } ms) { await session.PreambleCommandAsync($"(set-option :timeout {ms})", token); }
         await session.SyncAsync(token);
         return 0;
       }, cancellationToken, options.StartupDeadline ?? options.CommandDeadline);
+      session.startupCommands = session.preamble.Count;
     } catch {
       await session.DisposeAsync();
       throw;
@@ -134,7 +139,7 @@ public sealed class SolverSession : IAsyncDisposable {
     if (parsed is not SList { Items: [SAtom head, ..] } || !DeclarationCommands.Contains(head.Text)) {
       throw new ArgumentException("Not a declaration command", nameof(command));
     }
-    return RunAsync(token => CommandAsync(parsed.ToString(), token), cancellationToken);
+    return RunAsync(token => PreambleCommandAsync(parsed.ToString(), token), cancellationToken);
   }
 
   /// <summary>
@@ -152,29 +157,38 @@ public sealed class SolverSession : IAsyncDisposable {
     if (!allowed) {
       throw new ArgumentException("Not a permitted configuration command", nameof(command));
     }
-    return RunAsync(token => CommandAsync(parsed.ToString(), token), cancellationToken);
+    return RunAsync(token => PreambleCommandAsync(parsed.ToString(), token), cancellationToken);
   }
 
   /// <summary>Opens a client scope with an acknowledged <c>(push 1)</c>.</summary>
   public Task PushAsync(CancellationToken cancellationToken = default) =>
-    RunAsync(async token => {
-      await CommandAsync("(push 1)", token);
-      depth++;
-    }, cancellationToken);
+    RunAsync(token => PreambleCommandAsync("(push 1)", token, 1), cancellationToken);
 
   /// <summary>Closes the innermost client scope with an acknowledged <c>(pop 1)</c>. Popping with no
   /// client scope open is a client error: it poisons the session.</summary>
   public Task PopAsync(CancellationToken cancellationToken = default) =>
-    RunAsync(async token => {
-      if (depth == 0) { throw new SolverException("Pop without an open scope"); }
-      await CommandAsync("(pop 1)", token);
-      depth--;
-    }, cancellationToken);
+    RunAsync(token => PreambleCommandAsync("(pop 1)", token, -1), cancellationToken);
 
   /// <summary>Asserts one background term in the current scope and requires its acknowledgement.</summary>
   public Task AssertAsync(string term, CancellationToken cancellationToken = default) {
     var parsed = Parse(term);
-    return RunAsync(token => CommandAsync($"(assert {parsed})", token), cancellationToken);
+    return RunAsync(token => PreambleCommandAsync($"(assert {parsed})", token), cancellationToken);
+  }
+
+  /// <summary>Replays a retired session's context into this newly started session and checks the wire
+  /// bytes, including the startup settings. The caller must discard this session if replay fails.</summary>
+  public async Task ReplayPreambleAsync(SolverSession retired, CancellationToken cancellationToken) {
+    if (preamble.Count != startupCommands || syncCounter != 1) {
+      throw new SolverException("Preamble replay requires a fresh session");
+    }
+    for (var i = retired.startupCommands; i < retired.preamble.Count; i++) {
+      var (text, _, depthChange) = retired.preamble[i];
+      await RunAsync(token => PreambleCommandAsync(text, token, depthChange), cancellationToken);
+    }
+    if (preamble.Count != retired.preamble.Count ||
+        !preamble.Zip(retired.preamble).All(pair => pair.First.Bytes.AsSpan().SequenceEqual(pair.Second.Bytes))) {
+      throw new SolverException("Replayed solver preamble differs from the original");
+    }
   }
 
   /// <summary>
@@ -328,8 +342,11 @@ public sealed class SolverSession : IAsyncDisposable {
   private async Task RunAsync(Func<CancellationToken, Task> exchange, CancellationToken cancellationToken) =>
     await RunAsync(async token => { await exchange(token); return 0; }, cancellationToken);
 
-  private async Task SendAsync(string command, CancellationToken token) {
-    var bytes = Encoding.UTF8.GetBytes(command + "\n");
+  private static byte[] EncodeCommand(string command) => Encoding.UTF8.GetBytes(command + "\n");
+
+  private Task SendAsync(string command, CancellationToken token) => SendAsync(EncodeCommand(command), token);
+
+  private async Task SendAsync(byte[] bytes, CancellationToken token) {
     await input.WriteAsync(bytes, token);
     await input.FlushAsync(token);
   }
@@ -337,8 +354,20 @@ public sealed class SolverSession : IAsyncDisposable {
   private async Task<SExpr> ReadAsync(CancellationToken token) =>
     await reader.ReadAsync(token) ?? throw new SolverException("Solver output ended");
 
-  private async Task CommandAsync(string command, CancellationToken token) {
-    await SendAsync(command, token);
+  private async Task PreambleCommandAsync(string command, CancellationToken token, int depthChange = 0) {
+    if (depth + depthChange < 0) { throw new SolverException("Pop without an open scope"); }
+    var bytes = EncodeCommand(command);
+    // Include a client command that the old process rejected as canceled: the new process must
+    // acknowledge it before checking a goal, just as if the interruption had never happened.
+    preamble.Add((command, bytes, depthChange));
+    await CommandAsync(bytes, token);
+    depth += depthChange;
+  }
+
+  private Task CommandAsync(string command, CancellationToken token) => CommandAsync(EncodeCommand(command), token);
+
+  private async Task CommandAsync(byte[] bytes, CancellationToken token) {
+    await SendAsync(bytes, token);
     var response = await ReadAsync(token);
     if (!Success.Equals(response)) { throw Error(response, "Command was not acknowledged"); }
   }
