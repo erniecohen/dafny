@@ -898,6 +898,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.ContextualQuantifierDomains,
     CommonOptionBag.ConservativeMatchInference,
     CommonOptionBag.OpaqueBlockContracts,
+    CommonOptionBag.RejectHideRevealArguments,
     CommonOptionBag.DatatypeSubsetConversions,
     CommonOptionBag.AncestorQualifiedModuleIds,
     CommonOptionBag.SynonymRefinesAbstractType,

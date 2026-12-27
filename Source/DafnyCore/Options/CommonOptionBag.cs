@@ -581,6 +581,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> OpaqueBlockContracts = new("--opaque-block-contracts", () => false,
     "After an opaque block in compiled code, use only its modifies and ensures clauses, even if its statements are all ghost or it has none. Without this option, such a block keeps the non-ghost fields of the objects in its modifies clause, because it cannot change them. Disabled by default.");
 
+  public static readonly Option<bool> RejectHideRevealArguments = new("--reject-hide-reveal-arguments", () => false,
+    "Report an error for arguments or type arguments in a hide or reveal statement, such as 'reveal F(5)', which are otherwise ignored: the statement applies to F at all arguments. Disabled by default.");
+
   public static readonly Option<bool> LegacyYieldFrames = new("--legacy-yield-frames", () => false,
     "Use the legacy, unsound rule that assumes, after a loop or an opaque block in an iterator, that what is outside its modifies clause is unchanged, even if the caller may have changed it at a yield or the iterator has itself updated its _new or yield-history fields, for migration and comparison only.") { IsHidden = true };
 
@@ -1272,6 +1275,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyMethodReadsChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOpaqueBlockFrames, OptionScope.Cli);
     OptionRegistry.RegisterOption(OpaqueBlockContracts, OptionScope.Cli);
+    OptionRegistry.RegisterOption(RejectHideRevealArguments, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyYieldFrames, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorBodyChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedConstProofs, OptionScope.Cli);

@@ -2205,6 +2205,9 @@ method Foo() {
 }
 ```
 
+A hide or reveal statement applies to a function at all arguments and type arguments, also if it gives some: `reveal F(5);`
+means the same as `reveal F;`, and `hide G<int>;` the same as `hide G;`. With the option `--reject-hide-reveal-arguments`, such arguments and type arguments are errors.
+
 ### 8.20.4. Revealing constants
 
 A `const` declaration can be `opaque`. If so the value of the constant is not known in reasoning about its uses, just its type and the

@@ -2857,6 +2857,11 @@ or the Dafny 4 syntax (`ghost function` and `function`)
   `opaque-block-contracts = true` in a project file's `[options]` section. See
   [opaque blocks](#sec-opaque-block).
 
+* `--reject-hide-reveal-arguments` - report an error for arguments or type arguments in a
+  hide or reveal statement, such as `reveal F(5)`. Without the option, they are ignored.
+  Disabled by default. Use `reject-hide-reveal-arguments = true` in a project file's
+  `[options]` section. See [hiding and revealing function bodies](#hide-statement).
+
 * `--decreases-orders` - (experimental) accept a decreases component `e by O`, where `O`
   is a closed ghost expression of the standard library's trait type
   `Std.Termination.Orders.Wfo<T>` and `e` has type `T`. A call or loop iteration must make
