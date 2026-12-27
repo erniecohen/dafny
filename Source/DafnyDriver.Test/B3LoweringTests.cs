@@ -2231,7 +2231,7 @@ public class B3LoweringTests {
   [InlineData("hide f; if (*) { goto L; } assume g() > 0; L: assert f() == 42; assert false;", "+-")]
   public async Task VisibilityJoinRoots(string body, string proved) {
     const string declarations = "function f(): int; function g(): int uses { hideable axiom f() == 42; }";
-    await CheckVisibility(declarations + "\nprocedure P() { " + body + " }", proved.Select(c => c == '+').ToArray());
+    await CheckVisibilityUnderBothSelections(declarations + "\nprocedure P() { " + body + " }", Signs(proved));
   }
 
   [Theory]
@@ -2266,7 +2266,7 @@ public class B3LoweringTests {
   [InlineData("function g(): bool uses { hideable axiom g(); } function gate(): bool uses { axiom g() == gate(); }",
     "hide gate; assert gate(); assert false;", true, false)]
   public async Task VisibilityEdges(string declarations, string body, params bool[] proved) {
-    await CheckVisibility(declarations + "\nprocedure P() { " + body + " }", proved);
+    await CheckVisibilityUnderBothSelections(declarations + "\nprocedure P() { " + body + " }", proved);
   }
 
   [Theory]
@@ -2382,10 +2382,124 @@ public class B3LoweringTests {
   }
 
   /// <summary>
-  /// B3 proves exactly the obligations in <paramref name="proved"/>, and native Boogie, each assertion isolated, fails
-  /// exactly at the others of <paramref name="nativeProved"/> (by default the same). B3 never proves one native fails.
+  /// Native visibility is decided per split, not per assertion (issue 760). The pinned pruner folds the states of all
+  /// the assertions of a split with its merge, which keeps a state that reveals by default and drops what a hiding one
+  /// reveals; the ensures are asserted once, after every path to the exit. B3 proves (+) or fails (-) each obligation
+  /// as given, native Boogie with its default single split fails exactly the obligations marked - in
+  /// <paramref name="defaultProved"/>, and with every assertion isolated those in <paramref name="nativeProved"/>.
   /// </summary>
-  private static async Task CheckVisibility(string text, bool[] proved, bool[]? nativeProved = null) {
+  [Theory]
+  // A later state that reveals by default and hides f hides f from the whole split, so the first assertion fails.
+  [InlineData("procedure P() { hide *; reveal f; assert f(0) == 42; reveal *; hide f; assert g(0) == 72; }", "-+", "-+", "++")]
+  [InlineData("procedure P() { hide *; reveal f; assert f(0) == 42; assert false; reveal *; hide f; assert g(0) == 72; }",
+    "--+", "--+", "+-+")]
+  // States that all hide by default are merged by a union: the replayed fold keeps f where the check's own state does.
+  [InlineData("procedure P() { hide *; reveal f; assert f(0) == 42; hide f; assert f(1) == 42; assert false; }", "+--", "++-", "+--")]
+  [InlineData("procedure P() { hide *; reveal f; assert f(0) == 42; assert g(1) == 72; }", "+-", "+-", "+-")]
+  // States that all reveal by default are merged by an intersection of what they hide.
+  [InlineData("procedure P() { hide f; assert g(0) == 72; reveal f; hide g; assert f(0) == 42; assert false; }", "++-", "++-", "++-")]
+  // After a join of differing states B3's state is only a bound, so the fold is not replayed but bounded by the meet.
+  [InlineData("procedure P() { hide *; reveal f; assert f(0) == 42; if (*) { reveal *; hide f; } assert g(0) == 72; }", "--", "-+", "++")]
+  // The ensures after the join of the return paths: one path ends revealing by default with f hidden.
+  [InlineData("procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; if (*) { r := f(0); return; } reveal *; hide f; r := 42; }",
+    "-+", "-+", "++")]
+  [InlineData("procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; assert f(0) == 42; r := 42; reveal *; hide f; }",
+    "-+", "-+", "++")]
+  // A path that a literal false ends, and the cut back edge of a loop, do not reach the exit block: Boogie removes the
+  // edge again after it has made that block (with /removeEmptyBlocks, the default; see VisibilityCutPathsReachTheExit).
+  [InlineData("procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; if (*) { reveal *; hide f; assume false; } r := f(0); }",
+    "+", "+", "+")]
+  [InlineData("procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; while (*) { reveal *; hide f; } r := f(0); }",
+    "+", "+", "+")]
+  [InlineData("procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; while (*) { reveal f; } r := f(0); }",
+    "+", "+", "+")]
+  // With no checked ensures, the exit block asserts nothing, and a path end shares nothing.
+  [InlineData("procedure P() { hide *; reveal f; assert f(0) == 42; reveal *; hide f; }", "+", "+", "+")]
+  [InlineData("procedure P() { hide *; reveal f; if (*) { reveal *; hide f; assume false; } assert f(0) == 42; }", "+", "+", "+")]
+  // A split attribute: the fold is not replayed, and every check gets at most the meet over all of them.
+  [InlineData("procedure P() { hide *; reveal f; assert f(0) == 42; hide f; assert {:split_here} g(1) == 72; }", "--", "+-", "+-")]
+  [InlineData("procedure {:vcs_max_splits 2} P() { hide *; reveal f; assert f(0) == 42; hide f; assert g(1) == 72; }", "--", "+-", "+-")]
+  public async Task VisibilitySplits(string procedure, string proved, string defaultProved, string nativeProved) {
+    await CheckVisibility(VisibilityDefinitions + "\n" + procedure, Signs(proved), Signs(nativeProved),
+      defaultProved: Signs(defaultProved));
+  }
+
+  /// <summary>
+  /// Under split-on-every-assert (an option or <c>{:vcs_split_on_every_assert}</c>), each assertion is alone in its
+  /// split, and so are the ensures after each return from the source. The ensures after the end of the body share a
+  /// split with each other return that Boogie does not isolate.
+  /// </summary>
+  [Theory]
+  [InlineData(false, "procedure {:vcs_split_on_every_assert} P() { hide *; reveal f; assert f(0) == 42; reveal *; hide f; assert g(0) == 72; assert false; }", "++-", "++-")]
+  [InlineData(true, "procedure P() { hide *; reveal f; assert f(0) == 42; reveal *; hide f; assert g(0) == 72; assert false; }", "++-", "++-")]
+  [InlineData(true, "procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; if (*) { r := f(0); return; } reveal *; hide f; r := 42; }", "++", "++")]
+  [InlineData(true, "procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; if (*) { reveal *; hide f; assume false; } r := f(0); }", "+", "+")]
+  [InlineData(true, "procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; while (*) { reveal *; hide f; } r := f(0); }", "+", "+")]
+  // The end of the body is not isolated: B3 bounds its ensures by every return, though Boogie isolates the other one.
+  [InlineData(true, "procedure P() returns (r: int) ensures r == 42; { hide *; reveal f; if (*) { reveal *; hide f; r := 42; return; } r := f(0); }", "+-", "++")]
+  public async Task VisibilityIsolatedSplits(bool option, string procedure, string proved, string nativeProved) {
+    await CheckVisibility(VisibilityDefinitions + "\n" + procedure, Signs(proved), Signs(nativeProved),
+      splitOnEveryAssert: option);
+  }
+
+  /// <summary>
+  /// Without <c>/removeEmptyBlocks</c>, a path that a literal false ends, or a cut back edge, goes on to the exit block,
+  /// and its state joins the fold of the ensures.
+  /// </summary>
+  [Theory]
+  [InlineData("if (*) { reveal *; hide f; assume false; }")]
+  [InlineData("while (*) { reveal *; hide f; }")]
+  public async Task VisibilityCutPathsReachTheExit(string statement) {
+    var text = VisibilityDefinitions +
+      $"\nprocedure P() returns (r: int) ensures r == 42; {{ hide *; reveal f; {statement} r := f(0); }}";
+    Assert.Equal(VerificationOutcome.Failed, await Native(text, "/prune:1", "/removeEmptyBlocks:0"));
+    Assert.Equal(VerificationOutcome.Verified, await Native(text, "/prune:1"));
+    Assert.Equal(Outcome.Failed, Assert.Single((await Verify(text, prune: true, removeEmptyBlocks: false)).Obligations).Outcome);
+    Assert.Equal(Outcome.Proved, Assert.Single((await Verify(text, prune: true)).Obligations).Outcome);
+  }
+
+  /// <summary>Cost-based splits of the options are not replayed: B3 bounds the fold by the meet.</summary>
+  [Theory]
+  [InlineData(2, 1)]
+  [InlineData(1, 2)]
+  public async Task VisibilitySplitOptionsBoundTheFold(int maxSplits, int maxKeepGoingSplits) {
+    var text = VisibilityDefinitions +
+      "\nprocedure P() { hide *; reveal f; assert f(0) == 42; hide f; assert g(1) == 72; }";
+    Assert.Equal([true, false], (await Verify(text, prune: true)).Obligations.Select(o => o.Outcome == Outcome.Proved));
+    Assert.Equal([false, false], (await Verify(text, prune: true, maxSplits: maxSplits, maxKeepGoingSplits: maxKeepGoingSplits))
+      .Obligations.Select(o => o.Outcome == Outcome.Proved));
+  }
+
+  /// <summary>The opt-out uses the state at each check alone, as before issue 760.</summary>
+  [Fact]
+  public async Task VisibilityLegacyUsesTheStateAtEachCheck() {
+    var text = VisibilityDefinitions +
+      "\nprocedure P() { hide *; reveal f; assert f(0) == 42; reveal *; hide f; assert g(0) == 72; assert false; }";
+    Assert.Equal([false, true, false], (await Verify(text, prune: true)).Obligations.Select(o => o.Outcome == Outcome.Proved));
+    Assert.Equal([true, true, false],
+      (await Verify(text, prune: true, legacyCheckVisibility: true)).Obligations.Select(o => o.Outcome == Outcome.Proved));
+  }
+
+  /// <summary>
+  /// As <see cref="CheckVisibility"/>, and the same with the legacy axiom selection. There, only the visibility rules
+  /// themselves keep out an axiom that no surviving path reaches; by default the reachability of declarations does too.
+  /// </summary>
+  private static async Task CheckVisibilityUnderBothSelections(string text, bool[] proved) {
+    await CheckVisibility(text, proved);
+    Assert.Equal(proved, (await Verify(text, prune: true, legacyAxiomSelection: true)).Obligations
+      .Select(o => o.Outcome == Outcome.Proved));
+  }
+
+  private static bool[] Signs(string signs) => signs.Select(c => c == '+').ToArray();
+
+  /// <summary>
+  /// B3 proves exactly the obligations in <paramref name="proved"/>, and native Boogie, each assertion isolated, fails
+  /// exactly at the others of <paramref name="nativeProved"/> (by default the same). B3 never proves one native fails,
+  /// isolated or, unless B3 runs under split-on-every-assert, with its default splits; with
+  /// <paramref name="defaultProved"/>, those fail exactly at its others.
+  /// </summary>
+  private static async Task CheckVisibility(string text, bool[] proved, bool[]? nativeProved = null,
+    bool[]? defaultProved = null, bool splitOnEveryAssert = false) {
     nativeProved ??= proved;
     Assert.Equal(proved.Length, nativeProved.Length);
     Assert.All(proved.Zip(nativeProved), pair => Assert.True(!pair.First || pair.Second));
@@ -2393,13 +2507,23 @@ public class B3LoweringTests {
     var nativeFailures = new ConcurrentBag<(int Line, int Column)>();
     Assert.Equal(expected, await Native(text, error => nativeFailures.Add((error.Tok.line, error.Tok.col)),
       "/prune:1", "/vcsSplitOnEveryAssert"));
-    var result = await Verify(text, prune: true);
+    var result = await Verify(text, prune: true, splitOnEveryAssert: splitOnEveryAssert);
     Assert.Equal(proved, result.Obligations.Select(obligation => obligation.Outcome == Outcome.Proved));
     Assert.All(result.Obligations, obligation =>
       Assert.Contains(obligation.Outcome, new[] { Outcome.Proved, Outcome.Failed, Outcome.Unknown }));
-    Assert.Equal(result.Obligations.Where((_, index) => !nativeProved[index])
-        .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray(),
-      nativeFailures.Order().ToArray());
+    Assert.Equal(Failures(nativeProved), nativeFailures.Order().ToArray());
+    if (splitOnEveryAssert) { return; }
+    var defaultFailures = new ConcurrentBag<(int Line, int Column)>();
+    await Native(text, error => defaultFailures.Add((error.Tok.line, error.Tok.col)), "/prune:1");
+    if (defaultProved != null) {
+      Assert.Equal(proved.Length, defaultProved.Length);
+      Assert.Equal(Failures(defaultProved), defaultFailures.Order().ToArray());
+    }
+    Assert.All(result.Obligations.Where(o => o.Outcome == Outcome.Proved),
+      o => Assert.DoesNotContain((o.Obligation.Token.line, o.Obligation.Token.col), defaultFailures));
+
+    (int, int)[] Failures(bool[] provedNatively) => result.Obligations.Where((_, index) => !provedNatively[index])
+      .Select(o => (o.Obligation.Token.line, o.Obligation.Token.col)).Order().ToArray();
   }
 
   /// <summary>Asserts that native Boogie and the B3 backend both reach <paramref name="expected"/>.</summary>
@@ -2443,12 +2567,20 @@ public class B3LoweringTests {
 
   // Match Native's raw Boogie default. Tests of declaration visibility enable pruning explicitly.
   private static async Task<B3VerificationResult> Verify(string text, bool wholeImplementationMayBeUnsupported = false,
-    bool freeVarLambdaLifting = false, bool prune = false, bool pruneInfeasibleEdges = true) {
+    bool freeVarLambdaLifting = false, bool prune = false, bool pruneInfeasibleEdges = true,
+    bool splitOnEveryAssert = false, bool legacyCheckVisibility = false, bool removeEmptyBlocks = true,
+    int maxSplits = 1, int maxKeepGoingSplits = 1, bool legacyAxiomSelection = false) {
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) {
       FreeVarLambdaLifting = freeVarLambdaLifting,
       Prune = prune,
-      PruneInfeasibleEdges = pruneInfeasibleEdges
+      PruneInfeasibleEdges = pruneInfeasibleEdges,
+      VcsSplitOnEveryAssert = splitOnEveryAssert,
+      RemoveEmptyBlocks = removeEmptyBlocks,
+      VcsMaxSplits = maxSplits,
+      VcsMaxKeepGoingSplits = maxKeepGoingSplits
     };
+    options.Set(VerificationBackendOptions.LegacyB3CheckVisibility, legacyCheckVisibility);
+    options.Set(VerificationBackendOptions.LegacyB3AxiomSelection, legacyAxiomSelection);
     Assert.Equal(0, Bpl.Parser.Parse(text, "input.bpl", out var program));
     Wildcard(program);
     Assert.Equal(0, program.Resolve(options));

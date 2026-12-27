@@ -35,6 +35,9 @@ public static class VerificationBackendOptions {
 
   public static readonly Option<bool> LegacyB3AxiomSelection = new("--legacy-b3-axiom-selection", () => false,
     "Restore B3's broader axiom selection for comparison and migration only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyB3CheckVisibility = new("--legacy-b3-check-visibility", () => false,
+    "Restore B3's definition visibility at each check alone, without native Boogie's sharing across a split, " +
+    "for comparison and migration only.") { IsHidden = true };
 
   static VerificationBackendOptions() {
     VerificationBackend.FromAmong(Native, B3);
@@ -42,9 +45,10 @@ public static class VerificationBackendOptions {
     OptionRegistry.RegisterOption(Worker, OptionScope.Cli);
     OptionRegistry.RegisterOption(Solver, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyB3AxiomSelection, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyB3CheckVisibility, OptionScope.Cli);
   }
 
-  public static Option[] All => [VerificationBackend, Worker, Solver, LegacyB3AxiomSelection];
+  public static Option[] All => [VerificationBackend, Worker, Solver, LegacyB3AxiomSelection, LegacyB3CheckVisibility];
 
   /// <summary>Whether these options select the B3 backend. Anything else verifies natively.</summary>
   public static bool SelectsB3(DafnyOptions options) => options.Get(VerificationBackend) == B3;
