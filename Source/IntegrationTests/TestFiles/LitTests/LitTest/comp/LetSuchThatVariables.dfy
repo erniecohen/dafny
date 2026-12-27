@@ -19,12 +19,11 @@ method Main() {
   print t, "\n";
 
   // the introduced variables in "var" and "match" expressions, in the constraint and in the body
-  assert n in {1, n} && n - 1 in {n - 1, n} && (var k := n; k == n - 1 + 1);
   t := var c, d :| c in {1, n} && d in {n - 1, n} && (var k := c; k == d + 1); (var k := d; k + c);
   assert t == 7;
   print t, "\n";
   var o := P(2);
-  t := var c, d :| 0 <= c < 6 && 0 <= d < 6 && (match o case P(x) => c == x && d == n case Q => false);
+  t := var c, d :| 0 <= c < 6 && 0 <= d < 6 && c == n - 2 && d == n && (match o case P(x) => c == x && d == n case Q => false);
     match o case P(x) => 100 * x + 10 * c + d case Q => 0;
   assert t == 224;
   print t, "\n";
