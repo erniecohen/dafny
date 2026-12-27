@@ -1,6 +1,7 @@
 // RUN: %run "%s" > "%t"
 // RUN: %run --type-system-refresh=false --general-newtypes=false --general-traits=legacy "%s" >> "%t"
 // RUN: %exits-with 4 %verify "%S/Inputs/github-issue-1055-names-false.dfy" >> "%t"
+// RUN: %verify --legacy-ghost-refined-constant "%S/Inputs/github-issue-1055-names-false.dfy" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 // Regression (https://github.com/erniecohen/dafny/issues/1055): the names in the value of a "ghost const" that refines a
 // constant referred to the declarations of the refined module, not to those of the refining module. "First" crashed the

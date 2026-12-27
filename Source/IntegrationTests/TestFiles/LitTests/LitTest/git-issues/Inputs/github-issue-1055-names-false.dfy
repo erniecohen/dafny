@@ -1,4 +1,5 @@
-// See ../github-issue-1055-names.dfy. "First.x" and "Second.x" were both "Abstract.F()", so "False" verified.
+// See ../github-issue-1055-names.dfy. "First.x" and "Second.x" were both "Abstract.F()", so "False" verified. It still does with
+// --legacy-ghost-refined-constant.
 
 abstract module Abstract {
   function F(): int

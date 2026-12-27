@@ -177,6 +177,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyYieldFrames,
     CommonOptionBag.LegacyIteratorBodyChecks,
     CommonOptionBag.LegacyUncheckedConstProofs,
+    CommonOptionBag.LegacyGhostRefinedConstant,
     CommonOptionBag.LegacyTypeArgumentChecks,
     CommonOptionBag.LegacyUncheckedNewtypeResults,
     CommonOptionBag.LegacyDefaultValues,
