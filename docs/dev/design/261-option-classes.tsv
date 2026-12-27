@@ -182,6 +182,7 @@ no-verify	n/a	n/a	n/a	-	not an option of verify
 notify-ghostness	n/a	n/a	n/a	-	not an option of verify
 notify-line-verification-status	n/a	n/a	n/a	-	not an option of verify
 only-label	n/a	n/a	n/a	-	not an option of verify
+opaque-block-contracts	miss	miss	miss	false | true	
 optimize-erasable-datatype-wrapper	n/a	n/a	n/a	-	not an option of verify
 optimize-translation-copy	hit	hit	hit	false | true	graph-copy implementation only: preserves aliases, generated names, solver commands and resource counts
 outer-module	n/a	n/a	n/a	-	not an option of verify

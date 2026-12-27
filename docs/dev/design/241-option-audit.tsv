@@ -176,6 +176,7 @@ cli	no-verify	--no-verify	System.CommandLine.Option`1[System.Boolean]	selection	
 cli	notify-ghostness	--notify-ghostness	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
 cli	notify-line-verification-status	--notify-line-verification-status	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
 cli	only-label	--only-label	System.CommandLine.Option`1[System.Nullable`1[Microsoft.Dafny.CoverageLabel]]	command-setup	setup or another command; executes before/outside proof transport
+cli	opaque-block-contracts	--opaque-block-contracts	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	optimize-erasable-datatype-wrapper	--optimize-erasable-datatype-wrapper	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
 cli	outer-module	--outer-module	System.CommandLine.Option`1[System.String]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	output	--output,-o	System.CommandLine.Option`1[System.IO.FileInfo]	command-setup	setup or another command; executes before/outside proof transport

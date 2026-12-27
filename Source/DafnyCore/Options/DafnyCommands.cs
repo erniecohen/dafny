@@ -141,6 +141,7 @@ public static class DafnyCommands {
     CommonOptionBag.ContextualLambdaDomains,
     CommonOptionBag.ContextualQuantifierDomains,
     CommonOptionBag.ConservativeMatchInference,
+    CommonOptionBag.OpaqueBlockContracts,
     CommonOptionBag.DatatypeSubsetConversions,
     CommonOptionBag.AncestorQualifiedModuleIds,
     CommonOptionBag.SynonymRefinesAbstractType,

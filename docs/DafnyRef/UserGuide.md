@@ -2850,6 +2850,13 @@ or the Dafny 4 syntax (`ghost function` and `function`)
   option. Disabled by default. Use `copy-imports = true` in a project file's `[options]`
   section. See [copying imports](#sec-copying-imports).
 
+* `--opaque-block-contracts` - after an opaque block in compiled code, use only the
+  `modifies` and `ensures` clauses of the block, even if its statements are all ghost or it
+  has none. Without the option, the verifier uses that such a block cannot change the
+  non-ghost fields of the objects in its `modifies` clause. Disabled by default. Use
+  `opaque-block-contracts = true` in a project file's `[options]` section. See
+  [opaque blocks](#sec-opaque-block).
+
 * `--decreases-orders` - (experimental) accept a decreases component `e by O`, where `O`
   is a closed ghost expression of the standard library's trait type
   `Std.Termination.Orders.Wfo<T>` and `e` has type `T`. A call or loop iteration must make
