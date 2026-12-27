@@ -559,6 +559,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
     "Use the legacy, unsound rule that lets a refining method change the type of an inherited local variable, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinedAssignOrReturn = new("--legacy-refined-assign-or-return", () => false,
+    "Use the legacy, unsound rule that does not check the inherited postconditions where a ':-' statement that a refining module adds returns a failure, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
     "Use the legacy, unsound rule that does not verify an iterator that refines an inherited one, or does not check it against the inherited postconditions, for migration and comparison only.") { IsHidden = true };
 
@@ -1310,6 +1312,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedTypeArguments, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinedAssignOrReturn, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);

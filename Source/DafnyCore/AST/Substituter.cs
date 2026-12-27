@@ -1000,6 +1000,7 @@ namespace Microsoft.Dafny {
         var s = (AssignOrReturnStmt)stmt;
         // Only the resolved statements are used later.
         r = new AssignOrReturnStmt(s.Origin, s.Lhss, s.Rhs, s.KeywordToken, s.Rhss) {
+          ReverifyPost = s.ReverifyPost,
           ResolvedStatements = s.ResolvedStatements.ConvertAll(SubstStmt)
         };
       } else if (stmt is VarDeclStmt) {
