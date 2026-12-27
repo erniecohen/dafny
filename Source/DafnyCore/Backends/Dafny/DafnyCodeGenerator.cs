@@ -1332,11 +1332,12 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override void EmitCallToInheritedMethod(MethodOrConstructor method, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall) {
+    protected override void EmitCallToInheritedMethod(MethodOrConstructor method, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall,
+      [CanBeNull] Expression receiver = null) {
       if (wr is BuilderSyntaxTree<StatementContainer> stmtContainer) {
         var signature = GetCallSignature(method);
         var callBuilder = stmtContainer.Builder.Call(signature);
-        base.EmitCallToInheritedMethod(method, heir, new BuilderSyntaxTree<ExprContainer>(callBuilder, this), wStmts, wStmtsAfterCall);
+        base.EmitCallToInheritedMethod(method, heir, new BuilderSyntaxTree<ExprContainer>(callBuilder, this), wStmts, wStmtsAfterCall, receiver);
       } else {
         throw new InvalidOperationException("Cannot call inherited method in this context: " + currentBuilder);
       }

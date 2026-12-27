@@ -1249,7 +1249,10 @@ namespace Microsoft.Dafny.Compilers {
       } else if (xType is UserDefinedType) {
         var udt = (UserDefinedType)xType;
         if (udt.ResolvedClass is TypeParameter tp) {
-          var receiver = TypeDescriptorIsInReceiver(tp) ? "this." : "";
+          // A JavaScript function that is nested in a member has its own "this". The initial value of a field, however, is
+          // computed in the constructor of the class, which does not declare "_this".
+          var isInitialValue = enclosingDeclaration is Field and not ConstantField { Rhs: not null };
+          var receiver = !TypeDescriptorIsInReceiver(tp) ? "" : isInitialValue ? "this." : "_this.";
           return string.Format($"{receiver}rtd$_{tp.GetCompileName(Options)}");
         }
         var cl = udt.ResolvedClass;
@@ -1276,7 +1279,7 @@ namespace Microsoft.Dafny.Compilers {
           var name = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin);
           if (cl is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases) && cl.TypeArgs.Count != 0) {
             var arguments = TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs)
-              .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
+              .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
             return $"{name}.Rtd({arguments})";
           }
           return name;
@@ -1431,7 +1434,7 @@ namespace Microsoft.Dafny.Compilers {
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
-            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})"
+            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok))})"
             : witness;
         } else {
           return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
@@ -2476,6 +2479,20 @@ namespace Microsoft.Dafny.Compilers {
         return wr;
       }
 
+    }
+
+    protected override bool ConvertsTraitValues => true;
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"(({parameter}) => {body})";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      return UntypedLambda(parameter, string.Concat(cases.Select(c => c.Test == "" ? c.Result : $"{c.Test} ? {c.Result} : ")));
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(({parameters.Comma()}) => {body})";
     }
 
     protected override void EmitUnaryExpr(ResolvedUnaryOp op, Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {

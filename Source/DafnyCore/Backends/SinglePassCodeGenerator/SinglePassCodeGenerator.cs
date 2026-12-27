@@ -311,13 +311,22 @@ namespace Microsoft.Dafny.Compilers {
 
     protected virtual bool NeedsTypeDescriptor(TypeParameter tp) {
       Contract.Requires(tp != null);
-      return tp.Characteristics.HasCompiledValue;
+      return tp.Characteristics.HasCompiledValue || HasTraitValueConversion(tp);
     }
 
     /// <summary>
     /// Backends implement this method, but always use "TypeDescriptor" to obtain a type descriptor, also for the parts of "type".
     /// </summary>
     protected abstract string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok);
+
+    /// <summary>
+    /// The type descriptor to pass for "formal" when "formal" is instantiated with "actual".
+    /// </summary>
+    protected virtual string TypeDescriptorForFormal(TypeParameter formal, Type actual, ConcreteSyntaxTree wr, IOrigin tok) {
+      return HasTraitValueConversion(formal)
+        ? TypeDescriptorWithTraitValueConversion(formal, actual, wr, tok)
+        : TypeDescriptor(actual, wr, tok);
+    }
 
     protected void EmitTypeDescriptorsActuals(List<TypeArgumentInstantiation> typeArgs, IOrigin tok, ConcreteSyntaxTree wr, bool useAllTypeArgs = false) {
       var prefix = "";
@@ -332,7 +341,7 @@ namespace Microsoft.Dafny.Compilers {
 
       foreach (var ta in typeArgs) {
         if (useAllTypeArgs || NeedsTypeDescriptor(ta.Formal)) {
-          wr.Write("{0}{1}", prefix, TypeDescriptor(ta.Actual, wr, tok));
+          wr.Write("{0}{1}", prefix, TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
           prefix = ", ";
         }
       }
@@ -468,6 +477,7 @@ namespace Microsoft.Dafny.Compilers {
       var w = DeclareLocalVar(name, type ?? rhs.Type, tok, wr);
       if (type != null && !type.Equals(rhs.Type)) {
         w = EmitCoercionIfNecessary(rhs.Type, type, rhs.Origin, w);
+        w = EmitTypeParameterConversionIfNecessary(rhs.Type, type, rhs.Origin, w);
       }
       EmitExpr(rhs, inLetExprBody, w, wStmts);
     }
@@ -956,6 +966,19 @@ namespace Microsoft.Dafny.Compilers {
 
     protected virtual bool TargetSubtypingRequiresEqualTypeArguments(Type type) => false;
 
+    /// <summary>
+    /// Whether EmitDowncast can convert, say, a seq&lt;A&gt; to a seq&lt;Tr&gt;, where A is a newtype whose values
+    /// are boxed when they are used as values of the trait Tr (see Type.HasFatPointer).
+    /// </summary>
+    protected virtual bool ConvertsBoxedTypeArguments => false;
+
+    /// <summary>
+    /// Whether a value of type "from" is boxed or unboxed (see Type.HasFatPointer) to become a value of type "to".
+    /// </summary>
+    protected static bool ChangesBoxing(Type from, Type to) {
+      return (from.HasFatPointer && to.IsTraitType) || (from.IsTraitType && to.HasFatPointer);
+    }
+
     protected virtual bool IsCoercionNecessary(Type /*?*/ from, Type /*?*/ to) {
       return NeedsCastFromTypeParameter;
     }
@@ -972,10 +995,13 @@ namespace Microsoft.Dafny.Compilers {
     /// "toOrig" is passed to represent the original, unsubstituted type, which is useful for detecting boxing situations in Java
     /// </summary>
     protected virtual ConcreteSyntaxTree EmitCoercionIfNecessary(Type/*?*/ from, Type/*?*/ to, IOrigin tok, ConcreteSyntaxTree wr, Type/*?*/ toOrig = null) {
+      if (EmitNestedNewtypeConversion(from, to, tok, ref wr)) {
+        return wr;
+      }
       if (from != null && to != null && from.IsTraitType && to.AsNewtype != null) {
         return FromFatPointer(to, wr);
       }
-      if (from != null && to != null && from.AsNewtype != null && to.IsTraitType && (enclosingMethod != null || enclosingFunction != null)) {
+      if (from != null && to != null && from.AsNewtype != null && to.IsTraitType) {
         return ToFatPointer(from, wr);
       }
       return wr;
@@ -995,8 +1021,25 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
       if (from != null && to != null) {
+        var changesBoxing = ChangesBoxing(from, to);
+        if (ConvertsTraitValues && !changesBoxing) {
+          switch (GetTraitValueConversion(from, to)) {
+            case TraitValueConversionKind.Newtype:
+              // EmitCoercionIfNecessary emits the conversion
+              return wr;
+            case TraitValueConversionKind.TypeParameter:
+              return EmitTraitValueConversion(from, to, tok, wr);
+          }
+        }
         from = DatatypeWrapperEraser.SimplifyType(Options, from);
         to = DatatypeWrapperEraser.SimplifyType(Options, to);
+        if (ConvertsBoxedTypeArguments && !changesBoxing && ChangesBoxing(from, to)) {
+          // The types are type arguments of an erased datatype wrapper, so EmitCoercionIfNecessary has not changed the boxing
+          if (to.IsTraitType) {
+            return ToFatPointer(from, wr);
+          }
+          wr = FromFatPointer(to, wr);
+        }
         if (NeedsNativeInteger(from, to)) {
           return EmitBigIntegerToNative(AsNativeType(to), wr);
         }
@@ -1089,6 +1132,9 @@ namespace Microsoft.Dafny.Compilers {
             okay = IsTargetSupertype(from.TypeArgs[i], to.TypeArgs[i]);
           } else {
             okay = IsTargetSupertype(to.TypeArgs[i], from.TypeArgs[i], true);
+          }
+          if (ConvertsBoxedTypeArguments && ChangesBoxing(from.TypeArgs[i], to.TypeArgs[i])) {
+            okay = false;
           }
           if (!okay) {
             return false;
@@ -2460,6 +2506,9 @@ namespace Microsoft.Dafny.Compilers {
             Contract.Assert(false);  // unexpected member
           }
         }
+        if (c is NewtypeDecl newtypeDecl) {
+          CompileOverridesInheritedFromBaseNewtypes(newtypeDecl, classWriter);
+        }
         thisContext = null;
       }
 
@@ -2649,6 +2698,76 @@ namespace Microsoft.Dafny.Compilers {
       compilingInstanceForwarder = false;
     }
 
+    /// <summary>
+    /// A newtype inherits the members of its base type. If both newtypes extend a trait, then the overrides of the trait members in the
+    /// base newtype are also the implementations of these trait members for the derived newtype. A boxed value of the derived newtype
+    /// (see Type.HasFatPointer) thus needs members that call them.
+    /// </summary>
+    private void CompileOverridesInheritedFromBaseNewtypes(NewtypeDecl newtypeDecl, IClassWriter classWriter) {
+      Contract.Requires(thisContext == newtypeDecl);
+      if (newtypeDecl.Traits.Count == 0) {
+        return;
+      }
+
+      var receiverType = UserDefinedType.FromTopLevelDecl(newtypeDecl.Origin, newtypeDecl);
+      var emittedNames = newtypeDecl.Members.Concat(newtypeDecl.InheritedMembers).Select(member => member.Name).ToHashSet();
+      for (var baseType = newtypeDecl.BaseType.NormalizeExpandKeepConstraints(); baseType is UserDefinedType { ResolvedClass: { } baseDecl };) {
+        if (baseDecl is SubsetTypeDecl subsetTypeDecl) {
+          baseType = subsetTypeDecl.RhsWithArgument(baseType.TypeArgs).NormalizeExpandKeepConstraints();
+          continue;
+        }
+        if (baseDecl is not NewtypeDecl baseNewtypeDecl) {
+          break;
+        }
+        foreach (var memberx in baseNewtypeDecl.Members) {
+          var member = (memberx as Function)?.ByMethodDecl ?? memberx;
+          if (member.IsStatic || member.IsGhost || member is not (Function or Method) || !IsOverrideOfParentMember(member) ||
+              !emittedNames.Add(member.Name)) {
+            continue;
+          }
+
+          enclosingDeclaration = member;
+          if (baseNewtypeDecl.TypeArgs.Count != 0) {
+            Error(ErrorId.c_unsupported_feature, newtypeDecl.Origin, classWriter.ErrorWriter(),
+              "newtype '{0}' extends a trait whose member '{1}' is implemented by the generic newtype '{2}', which is not supported",
+              newtypeDecl.Name, member.Name, baseNewtypeDecl.Name);
+            continue;
+          }
+
+          // The numeric representation of the base newtype may be different
+          var self = new BoundVar(member.Origin, ProtectedFreshId("_self"), receiverType);
+          var receiver = new ConversionExpr(member.Origin, new IdentifierExpr(member.Origin, self), baseType) { Type = baseType };
+          if (member is Function function) {
+            var w = classWriter.CreateFunction(IdName(function), CombineAllTypeArguments(function), function.Ins, function.ResultType,
+              function.Origin, false, true, function, true, false);
+            DeclareUnboxedThis(self, w);
+            EmitCallToInheritedFunction(function, newtypeDecl, EmitReturnExpr(w), receiver);
+          } else {
+            var method = (Method)member;
+            var w = classWriter.CreateMethod(method, CombineAllTypeArguments(method), true, true, false);
+            var wBefore = w.Fork();
+            var wCall = w.Fork();
+            DeclareUnboxedThis(self, wBefore);
+            EmitCallToInheritedMethod(method, newtypeDecl, wCall, wBefore, w, receiver);
+          }
+        }
+        baseType = baseNewtypeDecl.ConcreteBaseType(baseType.TypeArgs).NormalizeExpandKeepConstraints();
+      }
+
+      bool IsOverrideOfParentMember(MemberDecl member) {
+        var original = member switch {
+          Function function => function.Original,
+          Method method => method.Original,
+          _ => member
+        };
+        return original != member && original.EnclosingClass is TraitDecl trait && newtypeDecl.TraitAncestors().Contains(trait);
+      }
+
+      void DeclareUnboxedThis(BoundVar self, ConcreteSyntaxTree wr) {
+        EmitThis(FromFatPointer(receiverType, DeclareLocalVar(IdName(self), receiverType, self.Origin, wr)), true);
+      }
+    }
+
     protected ConcreteSyntaxTree /*?*/ CreateFunctionOrGetter(ConstantField cf, string name, TopLevelDecl enclosingDecl, bool isStatic,
       bool createBody, bool forBodyInheritance, IClassWriter classWriter) {
       var typeArgs = CombineAllTypeArguments(cf);
@@ -2683,6 +2802,16 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    /// <summary>
+    /// Coerces "this" in a member of "thisContext" that calls the implementation of an inherited member. For a newtype, "this" is a
+    /// boxed value in such a member (see Type.HasFatPointer), which is already a value of the trait.
+    /// </summary>
+    private ConcreteSyntaxTree EmitInheritedReceiverCoercion(Type calleeReceiverType, IOrigin tok, ConcreteSyntaxTree wr) {
+      return thisContext is NewtypeDecl
+        ? wr
+        : EmitCoercionIfNecessary(UserDefinedType.FromTopLevelDecl(tok, thisContext), calleeReceiverType, tok, wr);
+    }
+
     protected void EmitCallToInheritedConstRHS(ConstantField f, ConcreteSyntaxTree wr) {
       Contract.Requires(f != null);
       Contract.Requires(!f.IsStatic);
@@ -2708,7 +2837,7 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, f.EnclosingClass, f, true), f.Origin, wr, ref sep);
 
       wr.Write(sep);
-      var w = EmitCoercionIfNecessary(UserDefinedType.FromTopLevelDecl(f.Origin, thisContext), calleeReceiverType, f.Origin, wr);
+      var w = EmitInheritedReceiverCoercion(calleeReceiverType, f.Origin, wr);
       EmitThis(w, true);
       wr.Write(")");
     }
@@ -2720,11 +2849,13 @@ namespace Microsoft.Dafny.Compilers {
     /// <summary>
     /// "heir" is the type declaration that inherits the function. Or, it can be "null" to indicate that the function is declared in
     /// the type itself, in which case the "call to inherited" is actually a call from the dynamically dispatched function to its implementation.
+    /// If "receiver" is given, it is the receiver to pass to the implementation.
     /// </summary>
-    protected virtual void EmitCallToInheritedFunction(Function f, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr) {
+    protected virtual void EmitCallToInheritedFunction(Function f, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr,
+      [CanBeNull] Expression receiver = null) {
       Contract.Requires(f != null);
       Contract.Requires(!f.IsStatic);
-      Contract.Requires(f.EnclosingClass is TraitDecl || f.EnclosingClass == thisContext);
+      Contract.Requires(f.EnclosingClass is TraitDecl || heir != null || f.EnclosingClass == thisContext);
       Contract.Requires(f.Body != null || f.ByMethodBody != null);
       Contract.Requires(wr != null);
       Contract.Requires(thisContext != null);
@@ -2756,8 +2887,12 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, f.EnclosingClass, f, true), f.Origin, wr, ref sep);
 
       wr.Write(sep);
-      var w = EmitCoercionIfNecessary(UserDefinedType.FromTopLevelDecl(f.Origin, thisContext), calleeReceiverType, f.Origin, wr);
-      EmitThis(heir != null ? FromFatPointer(UserDefinedType.FromTopLevelDecl(f.Origin, heir), w) : w, true);
+      var w = EmitInheritedReceiverCoercion(calleeReceiverType, f.Origin, wr);
+      if (receiver != null) {
+        EmitExpr(receiver, false, w, wr.Fork());
+      } else {
+        EmitThis(heir != null ? FromFatPointer(UserDefinedType.FromTopLevelDecl(f.Origin, heir), w) : w, true);
+      }
       sep = ", ";
 
       for (int j = 0, l = 0; j < f.Ins.Count; j++) {
@@ -2795,11 +2930,13 @@ namespace Microsoft.Dafny.Compilers {
     /// <summary>
     /// "heir" is the type declaration that inherits the method. Or, it can be "null" to indicate that the method is declared in
     /// the type itself, in which case the "call to inherited" is actually a call from the dynamically dispatched method to its implementation.
+    /// If "receiver" is given, it is the receiver to pass to the implementation.
     /// </summary>
-    protected virtual void EmitCallToInheritedMethod(MethodOrConstructor method, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall) {
+    protected virtual void EmitCallToInheritedMethod(MethodOrConstructor method, [CanBeNull] TopLevelDeclWithMembers heir, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall,
+      [CanBeNull] Expression receiver = null) {
       Contract.Requires(method != null);
       Contract.Requires(!method.IsStatic);
-      Contract.Requires(method.EnclosingClass is TraitDecl || method.EnclosingClass == thisContext);
+      Contract.Requires(method.EnclosingClass is TraitDecl || heir != null || method.EnclosingClass == thisContext);
       Contract.Requires(method.Body != null);
       Contract.Requires(wr != null);
       Contract.Requires(thisContext != null);
@@ -2843,8 +2980,12 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, method.EnclosingClass, method, true), method.Origin, wr, ref sep);
 
       wr.Write(sep);
-      var w = EmitCoercionIfNecessary(UserDefinedType.FromTopLevelDecl(method.Origin, thisContext), calleeReceiverType, method.Origin, wr);
-      EmitThis(heir != null ? FromFatPointer(UserDefinedType.FromTopLevelDecl(method.Origin, heir), w) : w, true);
+      var w = EmitInheritedReceiverCoercion(calleeReceiverType, method.Origin, wr);
+      if (receiver != null) {
+        EmitExpr(receiver, false, w, wr.Fork());
+      } else {
+        EmitThis(heir != null ? FromFatPointer(UserDefinedType.FromTopLevelDecl(method.Origin, heir), w) : w, true);
+      }
       sep = ", ";
 
       for (int j = 0, l = 0; j < method.Ins.Count; j++) {
@@ -2894,8 +3035,11 @@ namespace Microsoft.Dafny.Compilers {
     protected List<TypeArgumentInstantiation> CombineAllTypeArguments(MemberDecl member, TopLevelDeclWithMembers receiverContext) {
       Contract.Requires(member is ICallable);
       Contract.Requires(receiverContext != null);
-      var classActuals = member.EnclosingClass.TypeArgs.ConvertAll(tp =>
-        member.EnclosingClass == receiverContext ? new UserDefinedType(tp) : receiverContext.ParentFormalTypeParametersToActuals[tp]);
+      if (member.EnclosingClass == receiverContext) {
+        // The context is not one of its own parents, so ParentFormalTypeParametersToActuals has no entries for its type parameters
+        return CombineAllTypeArguments(member);
+      }
+      var classActuals = member.EnclosingClass.TypeArgs.ConvertAll(tp => receiverContext.ParentFormalTypeParametersToActuals[tp]);
       var memberActuals = ((ICallable)member).TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp));
       return CombineAllTypeArguments(member, classActuals, memberActuals);
     }
@@ -3191,6 +3335,10 @@ namespace Microsoft.Dafny.Compilers {
             w = EmitDowncastIfNecessary(rhs.Type, bv.Type, rhsTok, w);
             EmitExpr(rhs, inLetExprBody, w, wStmts);
           } else {
+            if (ConvertsPatternVariable(rhsType, bv.Type)) {
+              w = EmitCoercionIfNecessary(rhsType, bv.Type, rhsTok, w);
+              w = EmitDowncastIfNecessary(rhsType, bv.Type, rhsTok, w);
+            }
             emitRhs(w);
           }
         }
@@ -3214,8 +3362,8 @@ namespace Microsoft.Dafny.Compilers {
           emitRhs(w);
         }
 
-        var dtv = (DatatypeValue)pat.Expr;
-        var substMap = TypeParameter.SubstitutionMap(ctor.EnclosingDatatype.TypeArgs, dtv.InferredTypeArgs);
+        var typeArguments = PatternTypeArguments(pat, rhsType, out var convertsComponents);
+        var substMap = TypeParameter.SubstitutionMap(ctor.EnclosingDatatype.TypeArgs, typeArguments);
         var k = 0;  // number of non-ghost formals processed
         for (int i = 0; i < pat.Arguments.Count; i++) {
           var arg = pat.Arguments[i];
@@ -3226,7 +3374,8 @@ namespace Microsoft.Dafny.Compilers {
           } else {
             Type targetType = formal.Type.Subst(substMap);
             TrCasePatternOpt(arg, null, sw =>
-              EmitDestructor(wr => EmitIdentifier(tmp_name, wr), formal, k, ctor, () => dtv.InferredTypeArgs, arg.Expr.Type, sw),
+              EmitDestructor(wr => EmitIdentifier(tmp_name, wr), formal, k, ctor, () => typeArguments,
+                convertsComponents ? targetType : arg.Expr.Type, sw),
               targetType, pat.Expr.Origin, wr, inLetExprBody);
             k++;
           }
@@ -4361,16 +4510,21 @@ namespace Microsoft.Dafny.Compilers {
 
     private Action<ConcreteSyntaxTree> EmitStabilizedExpr(Expression e, Type coercedType, string prefix, ConcreteSyntaxTree surrounding, ConcreteSyntaxTree wStmts) {
       if (IsStableExpr(e)) {
-        return outWr => TrParenExpr(e, EmitCoercionIfNecessary(e.Type, coercedType, null, outWr), false, wStmts);
+        return outWr => TrParenExpr(e, Coerce(outWr), false, wStmts);
       } else {
         var v = ProtectedFreshId(prefix);
         var preVarSurrounding = surrounding.Fork();
         EmitExpr(
           e, false,
-          EmitCoercionIfNecessary(e.Type, coercedType, null, DeclareLocalVar(v, coercedType ?? e.Type, null, surrounding)),
+          Coerce(DeclareLocalVar(v, coercedType ?? e.Type, null, surrounding)),
           preVarSurrounding
         );
         return outWr => EmitIdentifier(v, outWr);
+      }
+
+      ConcreteSyntaxTree Coerce(ConcreteSyntaxTree wr) {
+        wr = EmitCoercionIfNecessary(e.Type, coercedType, null, wr);
+        return EmitTypeParameterConversionIfNecessary(e.Type, coercedType, e.Origin, wr);
       }
     }
 
@@ -4519,7 +4673,7 @@ namespace Microsoft.Dafny.Compilers {
           // We use the first element of the array as an "example" for the array to be allocated
           nwElement0 = ProtectedFreshId("_nwElement0_");
           var wrElement0 = DeclareLocalVar(nwElement0, allocateArray.ElementType, elements[0].Origin, wStmts);
-          EmitExpr(elements[0], false, wrElement0, wStmts);
+          EmitExpr(elements[0], false, EmitArrayElementConversion(elements[0].Type, allocateArray, wrElement0), wStmts);
         } else {
           nwElement0 = null;
         }
@@ -4535,11 +4689,12 @@ namespace Microsoft.Dafny.Compilers {
             wIndex => EmitExprAsNativeInt(new LiteralExpr(null, ii) {
               Type = Type.Int
             }, false, wIndex, wStmts)
-          ], v.Type, wStmts);
+          ], ChangesBoxing(v.Type, allocateArray.ElementType) || ConvertsTraitValue(v.Type, allocateArray.ElementType)
+            ? allocateArray.ElementType : v.Type, wStmts);
           if (ii == 0 && nwElement0 != null) {
             EmitIdentifier(nwElement0, wElement);
           } else {
-            EmitExpr(v, false, wElement, pwStmts);
+            EmitExpr(v, false, EmitArrayElementConversion(v.Type, allocateArray, wElement), pwStmts);
           }
           EmitIdentifier(nw, wArray);
           EndStmt(wStmts);
@@ -4611,6 +4766,7 @@ namespace Microsoft.Dafny.Compilers {
         Contract.Assert(initFunctionType != null && initFunctionType.Arity == allocateArray.ArrayDimensions.Count);
         var element0 = ProtectedFreshId($"_element0_");
         wRhs = DeclareLocalVar(element0, null, allocateArray.Origin, wElse);
+        wRhs = EmitArrayElementConversion(initFunctionType.Result, allocateArray, wRhs);
         wRhs.Write("{0}{1}({2})", init, LambdaExecute, initFunctionType.Args.Comma(argumentType => {
           var zero = Expression.CreateIntLiteral(allocateArray.Origin, 0, argumentType);
           return Expr(zero, false, wElse).ToString();
@@ -4659,6 +4815,7 @@ namespace Microsoft.Dafny.Compilers {
           w = wLoopBody;
         }
         (wArray, wrRhs) = EmitArrayUpdate(Util.Map<string, Action<ConcreteSyntaxTree>>(indices, i => wIndex => wIndex.Write(i)), allocateArray.ElementType, w);
+        wrRhs = EmitArrayElementConversion(initFunctionType.Result, allocateArray, wrRhs);
         wrRhs.Write("{0}{1}({2})", init, LambdaExecute, Enumerable.Range(0, indices.Count).Comma(
           idx => {
             var w = new ConcreteSyntaxTree();
@@ -4700,7 +4857,14 @@ namespace Microsoft.Dafny.Compilers {
           }, w);
         }
         var (wArray, wrRhs) = EmitArrayUpdate(Util.Map<string, Action<ConcreteSyntaxTree>>(indices, i => wIndex => EmitIdentifier(i, wIndex)), allocateArray.ElementType, w);
-        wrRhs = EmitCoercionIfNecessary(TypeForCoercion(allocateArray.ElementType), allocateArray.ElementType, allocateArray.Origin, wrRhs);
+        var initResultType = allocateArray.ElementInit.Type.NormalizeExpand().AsArrowType.Result;
+        if (NeedsArrayElementConversion(initResultType, allocateArray.ElementType)) {
+          // The function can return the ordinary representation of a newtype when the array stores trait values
+          wrRhs = EmitArrayElementConversion(initResultType, allocateArray, wrRhs);
+          wrRhs = EmitCoercionIfNecessary(TypeForCoercion(initResultType), initResultType, allocateArray.Origin, wrRhs);
+        } else {
+          wrRhs = EmitCoercionIfNecessary(TypeForCoercion(allocateArray.ElementType), allocateArray.ElementType, allocateArray.Origin, wrRhs);
+        }
         EmitLambdaApply(wrRhs, out var wLambda, out var wArg);
         EmitIdentifier(init, wLambda);
         for (var i = 0; i < indices.Count; i++) {
@@ -4714,6 +4878,23 @@ namespace Microsoft.Dafny.Compilers {
         EmitIdentifier(nw, wArray);
         EndStmt(w);
       }
+    }
+
+    /// <summary>
+    /// Converts a value of type "from" to an element of the array that "allocateArray" allocates, if the value may have
+    /// a different representation there (see ChangesBoxing).
+    /// </summary>
+    private ConcreteSyntaxTree EmitArrayElementConversion(Type from, AllocateArray allocateArray, ConcreteSyntaxTree wr) {
+      var to = allocateArray.ElementType;
+      if (NeedsArrayElementConversion(from, to)) {
+        wr = EmitCoercionIfNecessary(from, to, allocateArray.Origin, wr);
+        wr = EmitDowncastIfNecessary(from, to, allocateArray.Origin, wr);
+      }
+      return wr;
+    }
+
+    private bool NeedsArrayElementConversion(Type from, Type to) {
+      return ConvertsBoxedTypeArguments || ConvertsTraitValue(from, to);
     }
 
     protected virtual void EmitArrayLength(Action<ConcreteSyntaxTree> arr, AllocateArray typeRhs, int d, bool native,
@@ -4793,6 +4974,7 @@ namespace Microsoft.Dafny.Compilers {
         var outTmps = new List<string>();  // contains a name for each non-ghost formal out-parameter
         var outTypes = new List<Type>();  // contains a type for each non-ghost formal out-parameter
         var outFormalTypes = new List<Type>(); // contains the type as it appears in the method type (possibly includes type parameters)
+        var outInstantiatedTypes = new List<Type>(); // contains the type as it appears in the method type, with the type parameters instantiated
         var outLhsTypes = new List<Type>(); // contains the type as it appears on the LHS (may give types for those parameters)
         for (int i = 0; i < s.Method.Outs.Count; i++) {
           Formal p = s.Method.Original.Outs[i];
@@ -4848,13 +5030,14 @@ namespace Microsoft.Dafny.Compilers {
               // because it would just use interface{}, but Java would try to use the type
               // parameter directly. The TypeForCoercion() hook was added as a place to
               // explicitly swap in a target-language type such as java.lang.Object.
-              type = TypeForCoercion(p.Type);
+              type = TypeForCoercion(OutsideScope(p.Type, s.MethodSelect.TypeArgumentSubstitutionsWithParents()));
             } else {
               type = instantiatedType;
             }
 
             outTypes.Add(type);
             outFormalTypes.Add(p.Type);
+            outInstantiatedTypes.Add(instantiatedType);
             outLhsTypes.Add(s.Lhs[i].Type);
             DeclareLocalVar(target, type, s.Lhs[i].Origin, false, null, wStmts);
           }
@@ -4872,9 +5055,8 @@ namespace Microsoft.Dafny.Compilers {
         }
         var wrOrig = wr;
         if (returnStyleOutCollector == null && outTmps.Count == 1 && returnStyleOuts) {
-          var instantiatedFromType = outFormalTypes[0].Subst(s.MethodSelect.TypeArgumentSubstitutionsWithParents());
           var toType = outTypes[0];
-          wr = EmitDowncastIfNecessary(instantiatedFromType, toType, s.Origin, wr);
+          wr = EmitDowncastIfNecessary(outInstantiatedTypes[0], toType, s.Origin, wr);
         }
         var protectedName = receiverReplacement == null && customReceiver ? CompanionMemberIdName(s.Method) : IdName(s.Method);
         if (customReceiver) {
@@ -4956,7 +5138,15 @@ namespace Microsoft.Dafny.Compilers {
             if (lvalue != null) {
               // The type information here takes care both of implicit upcasts and
               // implicit downcasts from type parameters (see above).
-              ConcreteSyntaxTree wRhs = EmitAssignment(lvalue, s.Lhs[j].Type, outTypes[l], wStmtsAfterCall, s.Origin);
+              ConcreteSyntaxTree wRhs;
+              if (ConvertsTraitValue(outInstantiatedTypes[l], s.Lhs[j].Type)) {
+                // First get the value of the instantiated type, whose representation is known
+                wRhs = EmitAssignment(lvalue, s.Lhs[j].Type, outInstantiatedTypes[l], wStmtsAfterCall, s.Origin);
+                wRhs = EmitCoercionIfNecessary(outTypes[l], outInstantiatedTypes[l], s.Origin, wRhs);
+                wRhs = EmitDowncastIfNecessary(outTypes[l], outInstantiatedTypes[l], s.Origin, wRhs);
+              } else {
+                wRhs = EmitAssignment(lvalue, s.Lhs[j].Type, outTypes[l], wStmtsAfterCall, s.Origin);
+              }
               EmitIdentifier(outTmps[l], wRhs);
               // Coercion from the out type to the LHS type is the responsibility
               // of the EmitAssignment above
@@ -5354,7 +5544,7 @@ namespace Microsoft.Dafny.Compilers {
       for (var i = 0; i < typeParameters.Count; i++) {
         if (NeedsTypeDescriptor(typeParameters[i])) {
           var typeArgument = typeArguments[i];
-          wrArgumentList.Write($"{sep}{TypeDescriptor(typeArgument, wrArgumentList, typeArgument.Origin)}");
+          wrArgumentList.Write($"{sep}{TypeDescriptorForFormal(typeParameters[i], typeArgument, wrArgumentList, typeArgument.Origin)}");
           sep = ", ";
         }
       }
@@ -5706,6 +5896,9 @@ namespace Microsoft.Dafny.Compilers {
         var bv = pat.Var;
         if (!bv.IsGhost) {
           CreateIIFE(IdName(bv), bv.Type, bv.Origin, bodyType, pat.Origin, wr, ref wStmts, out var wrRhs, out var wrBody);
+          if (ConvertsPatternVariable(rhsType, bv.Type)) {
+            wrRhs = EmitCoercionIfNecessary(rhsType, bv.Type, bv.Origin, wrRhs);
+          }
           wrRhs = EmitDowncastIfNecessary(rhsType, bv.Type, bv.Origin, wrRhs);
           rhs(wrRhs);
           return wrBody;
@@ -5721,6 +5914,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         Contract.Assert(ctor.EnclosingDatatype.TypeArgs.Count == rhsType.NormalizeExpand().TypeArgs.Count);
         var typeSubst = TypeParameter.SubstitutionMap(ctor.EnclosingDatatype.TypeArgs, rhsType.NormalizeExpand().TypeArgs);
+        var typeArguments = PatternTypeArguments(pat, rhsType, out var convertsComponents);
         var k = 0;  // number of non-ghost formals processed
         for (int i = 0; i < pat.Arguments.Count; i++) {
           var arg = pat.Arguments[i];
@@ -5729,9 +5923,10 @@ namespace Microsoft.Dafny.Compilers {
             // nothing to compile, but do a sanity check
             Contract.Assert(!Contract.Exists(arg.Vars, bv => !bv.IsGhost));
           } else {
+            var componentType = formal.Type.Subst(typeSubst);
             wr = TrCasePattern(arg, sw =>
-              EmitDestructor(rhs, formal, k, ctor, () => ((DatatypeValue)pat.Expr).InferredTypeArgs, arg.Expr.Type, sw),
-              formal.Type.Subst(typeSubst), bodyType, wr, ref wStmts);
+              EmitDestructor(rhs, formal, k, ctor, () => typeArguments, convertsComponents ? componentType : arg.Expr.Type, sw),
+              componentType, bodyType, wr, ref wStmts);
             k++;
           }
         }

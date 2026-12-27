@@ -580,13 +580,18 @@ class Doubler:
             i *= 2
 
 class KeyedTypeDescriptor:
-    """A type descriptor with the name of the Dafny type. A program needs the name to tell instantiations of a generic constant apart."""
+    """A type descriptor, or None, with the name of the Dafny type. A program needs the name to tell instantiations of a generic constant apart."""
     def __init__(self, descriptor, type_key):
         self.descriptor = descriptor
         self.type_key = type_key
 
     def __call__(self):
         return self.descriptor()
+
+    def __getattr__(self, name):
+        if name == "descriptor":
+            raise AttributeError(name)
+        return getattr(self.descriptor, name)
 
 def type_key(descriptor):
     return descriptor.type_key if isinstance(descriptor, KeyedTypeDescriptor) else "?"
@@ -599,6 +604,44 @@ def constant_default(key, compute):
     if key not in _constant_defaults:
         _constant_defaults.setdefault(key, compute())
     return _constant_defaults[key]
+
+def _without_type_key(descriptor):
+    return descriptor.descriptor if isinstance(descriptor, KeyedTypeDescriptor) else descriptor
+
+class BoxedNewtypeDescriptor:
+    '''
+    A type descriptor for a newtype that extends a trait. Its functions convert between the representation of the newtype and
+    the boxed one of the trait. "descriptor" is None if there is no default value.
+    '''
+    def __init__(self, descriptor, box, unbox):
+        self.descriptor = descriptor
+        self.box = box
+        self.unbox = unbox
+
+    def __call__(self):
+        return self.descriptor()
+
+    def __getattr__(self, name):
+        if name == "descriptor":
+            raise AttributeError(name)
+        return getattr(self.descriptor, name)
+
+def ToTraitValue(descriptor, x):
+    descriptor = _without_type_key(descriptor)
+    return descriptor.box(x) if isinstance(descriptor, BoxedNewtypeDescriptor) else x
+
+def FromTraitValue(descriptor, x):
+    descriptor = _without_type_key(descriptor)
+    return descriptor.unbox(x) if isinstance(descriptor, BoxedNewtypeDescriptor) else x
+
+# The following two functions support conversions of values that contain values of such a newtype
+
+def ConvertMapValues(m, f):
+    return Map({k: f(v) for k, v in dict.items(m)})
+
+def RecursiveConversion(f):
+    convert = lambda x: f(convert)(x)
+    return convert
 
 class defaults:
     bool = staticmethod(lambda: False)

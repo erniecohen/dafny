@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.function.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.lang.Iterable;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -115,6 +116,47 @@ public class Helpers {
             }
         }
         return frall;
+    }
+
+    // The type descriptor of a newtype that extends a trait, with the conversions between its representation and the boxed one of the trait
+    public static <T> TypeDescriptor<T> BoxedNewtypeDescriptor(TypeDescriptor<T> descriptor,
+            Function<Object, Object> box, Function<Object, Object> unbox) {
+        return descriptor.withTraitValueConversions(box, unbox);
+    }
+
+    public static Object ToTraitValue(TypeDescriptor<?> descriptor, Object x) {
+        return descriptor.toTraitValue(x);
+    }
+
+    public static Object FromTraitValue(TypeDescriptor<?> descriptor, Object x) {
+        return descriptor.fromTraitValue(x);
+    }
+
+    // The following three functions support conversions of values that contain values of such a newtype
+
+    @SuppressWarnings("unchecked")
+    public static <T> Object ConvertSequence(TypeDescriptor<T> elementType, Object sequence, Function<Object, Object> f) {
+        ArrayList<T> result = new ArrayList<>();
+        for (Object element : (DafnySequence<Object>) sequence) {
+            result.add((T) f.apply(element));
+        }
+        return DafnySequence.fromList(elementType, result);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Object ConvertMapValues(Object map, Function<Object, Object> f) {
+        HashMap<Object, Object> result = new HashMap<>();
+        ((DafnyMap<Object, Object>) map).forEach((k, v) -> result.put(k, f.apply(v)));
+        return new DafnyMap<Object, Object>(result);
+    }
+
+    public static Function<Object, Object> RecursiveConversion(Function<Function<Object, Object>, Function<Object, Object>> f) {
+        return new Function<Object, Object>() {
+            @Override
+            public Object apply(Object x) {
+                return f.apply(this).apply(x);
+            }
+        };
     }
 
     public static <T> T Id(T t) {

@@ -872,6 +872,11 @@
 2	git-issues/github-issue-822.dfy
 4	git-issues/github-issue-823.dfy
 4	git-issues/github-issue-824.dfy
+1	git-issues/github-issue-825-datatypes.dfy
+1	git-issues/github-issue-825-dispatch.dfy
+1	git-issues/github-issue-825-obligations.dfy
+1	git-issues/github-issue-825-triggers.dfy
+1	git-issues/github-issue-825.dfy
 3	git-issues/github-issue-826.dfy
 1	git-issues/github-issue-836.dfy
 2	git-issues/github-issue-841-legacy.dfy
@@ -941,6 +946,12 @@
 3	git-issues/github-issue-939-method.dfy
 3	git-issues/github-issue-939-type.dfy
 25	git-issues/github-issue-939.dfy
+1	git-issues/github-issue-956.dfy
+1	git-issues/github-issue-957.dfy
+1	git-issues/github-issue-958-extern.dfy
+1	git-issues/github-issue-958-targets.dfy
+1	git-issues/github-issue-958.dfy
+1	git-issues/github-issue-959.dfy
 7	git-issues/github-issue-96.dfy
 20	git-issues/github-issue-97.dfy
 4	git-issues/github-issue-98.dfy

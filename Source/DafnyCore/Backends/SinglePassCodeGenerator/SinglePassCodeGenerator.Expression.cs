@@ -367,7 +367,7 @@ namespace Microsoft.Dafny.Compilers {
             Contract.Assert(Options.Get(CommonOptionBag.GeneralTraits) != CommonOptionBag.GeneralTraitsOptions.Legacy ||
                             toType.IsRefType == fromType.IsRefType ||
                             (fromType.IsTypeParameter && toType.IsTraitType));
-            if (toType.IsRefType || toType.IsTraitType || fromType.IsTraitType) {
+            if (toType.IsRefType || toType.IsTraitType || fromType.IsTraitType || ConvertsTraitValue(e.E.Type, e.ToType)) {
               var w = EmitCoercionIfNecessary(e.E.Type, e.ToType, e.Origin, wr);
               w = EmitDowncastIfNecessary(e.E.Type, e.ToType, e.Origin, w);
               EmitExpr(e.E, inLetExprBody, w, wStmts);
@@ -754,8 +754,16 @@ namespace Microsoft.Dafny.Compilers {
     /// Adapt the representation of a checked expression to its use. In the refresh resolver a multiplicity
     /// retains type nat, even when it contributes to a collection or arrow whose consumer expects a native
     /// newtype. Adapt the producers before constructing the collection or lambda.
+    /// The other difference is that between a newtype and a trait that it extends (see ConvertsTraitValue). This is to
+    /// be used wherever the value of an expression becomes part of a value of another type, or the value of an expression
+    /// of another type, such as a branch of an if-then-else expression.
     /// </summary>
     protected Expression WithIntegerRepresentation(Expression e, Type type) {
+      if (ConvertsTraitValue(e.Type, type)) {
+        // Which conversion is needed depends on the instantiations of the type parameters of a parent trait
+        var target = thisContext == null ? type : type.Subst(thisContext.ParentFormalTypeParametersToActuals);
+        return new ConversionExpr(e.Origin, e, target) { Type = target };
+      }
       if (NeedsNativeInteger(e.Type, type) || NeedsNativeInteger(type, e.Type)) {
         return new ConversionExpr(e.Origin, e, type) { Type = type };
       }
@@ -964,7 +972,7 @@ namespace Microsoft.Dafny.Compilers {
     /// The type to which the value of the case "body" of a match expression of type "matchType" is converted.
     /// </summary>
     private Type CaseResultType(Expression body, Type matchType) {
-      return HasDifferentIntegerRepresentation(body.Type, matchType) ? matchType : body.Type;
+      return HasDifferentIntegerRepresentation(body.Type, matchType) || ConvertsTraitValue(body.Type, matchType) ? matchType : body.Type;
     }
 
     // Comparisons, subtraction, intersection, and map merge may discard values
@@ -1077,7 +1085,14 @@ namespace Microsoft.Dafny.Compilers {
         wr.Write(negated ? " != " : " == ");
         wr.Write(sign.ToString());
       } else {
-        CompileBinOp(binary.ResolvedOp, binary.E0.Type, binary.E1.Type, binary.Origin, GetRuntimeType(binary.Type),
+        var (operand0, operand1) = (binary.E0, binary.E1);
+        if (binary.ResolvedOp is BinaryExpr.ResolvedOpcode.Concat or BinaryExpr.ResolvedOpcode.MapMerge) {
+          // The elements of the operands become elements of the result
+          operand0 = WithIntegerRepresentation(operand0, binary.Type);
+          operand1 = WithIntegerRepresentation(operand1, binary.Type);
+        }
+
+        CompileBinOp(binary.ResolvedOp, operand0.Type, operand1.Type, binary.Origin, GetRuntimeType(binary.Type),
           out var opString,
           out var preOpString,
           out var postOpString,
@@ -1093,8 +1108,8 @@ namespace Microsoft.Dafny.Compilers {
           wr = EmitBitvectorTruncation(bitvectorType, binary.Type.AsNativeType(), true, wr);
         }
 
-        var e0 = reverseArguments ? binary.E1 : binary.E0;
-        var e1 = reverseArguments ? binary.E0 : binary.E1;
+        var e0 = reverseArguments ? operand1 : operand0;
+        var e1 = reverseArguments ? operand0 : operand1;
 
         var left = Expr(e0, inLetExprBody, wStmts);
         if (truncateResult) {

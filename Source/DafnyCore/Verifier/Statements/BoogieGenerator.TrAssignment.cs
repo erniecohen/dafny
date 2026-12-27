@@ -434,6 +434,7 @@ public partial class BoogieGenerator {
             CheckTypeMembership(result.Origin, cre, bRhs, e.Expr.Type, rhsTypeConstraint,
               desc, returnBuilder, etran);
           }
+          AssumeNewtypeOfBox(result.Origin, () => bRhs, e.Expr.Type, rhsTypeConstraint, returnBuilder);
         });
 
       if (bGivenLhs != null) {

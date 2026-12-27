@@ -45,7 +45,8 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
-    /// Returns an expression for "descriptor" with the string given by the expression "key" as the name of its type.
+    /// Returns an expression for "descriptor", which can be a "MissingTypeDescriptor", with the string given by the expression "key"
+    /// as the name of its type.
     /// </summary>
     protected virtual string WithTypeKey(string descriptor, string key) {
       throw new Cce.UnreachableException();
@@ -65,10 +66,11 @@ namespace Microsoft.Dafny.Compilers {
 
     protected string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       var descriptor = TypeDescriptorWithoutKey(type, wr, tok);
-      if (!typeDescriptorsHaveKeys || type.NormalizeExpandKeepConstraints().IsTypeParameter) {
-        return descriptor;
-      }
-      return WithTypeKey(descriptor, TypeKey("", type, wr, tok));
+      return type.NormalizeExpandKeepConstraints().IsTypeParameter ? descriptor : WithTypeKeyIfNeeded(descriptor, type, wr, tok);
+    }
+
+    private string WithTypeKeyIfNeeded(string descriptor, Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+      return typeDescriptorsHaveKeys ? WithTypeKey(descriptor, TypeKey("", type, wr, tok)) : descriptor;
     }
 
     private void DetermineTypeDescriptorKeys(Program program) {
