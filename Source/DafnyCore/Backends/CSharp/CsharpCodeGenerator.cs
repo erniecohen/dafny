@@ -1963,9 +1963,12 @@ namespace Microsoft.Dafny.Compilers {
             return $"(({TypeName(xType, wr, udt.Origin)})null)";
           } else if (ArrowType.IsTotalArrowTypeName(td.Name)) {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
-            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) => rangeDefaultValue)
+            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) => result), where "result" is rangeDefaultValue.
+            // Evaluate that value once, outside the lambda, because it can allocate and a function gives equal results for equal arguments.
             var arguments = Util.Comma(udt.TypeArgs.Count - 1, i => $"{TypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("x")}");
-            return $"(({arguments}) => {rangeDefaultValue})";
+            var result = idGenerator.FreshId("_result");
+            return $"{DafnyHelpersClass}.Let<{TypeName(udt.TypeArgs.Last(), wr, udt.Origin)}, {TypeName(xType, wr, udt.Origin)}>" +
+                   $"({rangeDefaultValue}, {result} => (({arguments}) => {result}))";
           } else if (((NonNullTypeDecl)td).Class is ArrayClassDecl arrayClass) {
             // non-null array type; we know how to initialize them
             TypeName_SplitArrayName(udt.TypeArgs[0], wr, udt.Origin, out var typeNameSansBrackets, out var brackets);

@@ -1781,7 +1781,7 @@ namespace Microsoft.Dafny.Compilers {
         var tp = type.AsTypeParameter;
         Contract.Assert(tp != null);
         string th;
-        if (thisContext != null && tp.Parent is TopLevelDeclWithMembers and not TraitDecl) {
+        if (TypeDescriptorIsInReceiver(tp)) {
           th = "_this.";
         } else {
           th = "";
@@ -3397,6 +3397,15 @@ namespace Microsoft.Dafny.Compilers {
         if (AsNativeType(expr.Type) == null) {
           wr.Write(".Int()");
         }
+      }
+    }
+
+    protected override void EmitForallIndex(Expression index, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      if (index is not LiteralExpr && AsNativeType(index.Type) != null) {
+        // The tuple component has type "any", and its reader asserts that it holds an "int".
+        EmitExprAsNativeInt(index, false, wr.Write("int").ForkInParens(), wStmts);
+      } else {
+        EmitExprAsNativeInt(index, false, wr, wStmts);
       }
     }
 

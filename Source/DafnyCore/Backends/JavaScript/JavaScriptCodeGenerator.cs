@@ -68,12 +68,17 @@ namespace Microsoft.Dafny.Compilers {
       cls.Members.OfType<Constructor>().Any(constructor => !constructor.IsGhost &&
         constructor.Body == null && IsExternallyImported(constructor));
 
-    // Only a direct non-null array has a descriptor-free, fresh runtime default.
+    // A direct non-null array has a descriptor-free, fresh runtime default.
     // Preserve subset/witness and datatype boundaries here: their defaults need
     // not be fresh arrays, even when their representation erases to an array.
+    // A total-arrow default constructs its result once, so it needs its own
+    // storage too when that result can contain an array.
     internal bool UsesPerReceiverPrototypeDefault(Type type) =>
-      type.NormalizeExpandKeepConstraints() is UserDefinedType {
-        ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl }
+      type.NormalizeExpandKeepConstraints() switch {
+        UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl } } => true,
+        UserDefinedType { ResolvedClass: SubsetTypeDecl arrow } udt when ArrowType.IsTotalArrowTypeName(arrow.Name) =>
+          PrototypeDefaultProblem(udt.TypeArgs.Last(), false, new HashSet<DatatypeDecl>()) != null,
+        _ => false
       };
 
     // Follow the value actually constructed by DefaultValue. Empty collections and
@@ -81,8 +86,9 @@ namespace Microsoft.Dafny.Compilers {
     // A compiled witness may choose any value of its representation, rather than
     // just that representation's default, so inspect its contents as well.
     internal string PrototypeDefaultProblem(Type type) =>
-      UsesPerReceiverPrototypeDefault(type) ? null :
-        PrototypeDefaultProblem(type, false, new HashSet<DatatypeDecl>());
+      type.NormalizeExpandKeepConstraints() is UserDefinedType {
+        ResolvedClass: NonNullTypeDecl { Class: ArrayClassDecl }
+      } ? null : PrototypeDefaultProblem(type, false, new HashSet<DatatypeDecl>());
 
     private string PrototypeDefaultProblem(Type type, bool arbitraryValue, HashSet<DatatypeDecl> visiting, bool deferred = false) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
@@ -122,8 +128,8 @@ namespace Microsoft.Dafny.Compilers {
           if (arbitraryValue && !deferred) {
             return "the witness may capture mutable reference storage";
           }
-          // A total-arrow default is an immutable closure. Its result is
-          // constructed on each call, so even an array result is not shared.
+          // A total-arrow default is an immutable closure. Its result may
+          // contain an array: see UsesPerReceiverPrototypeDefault.
           return ArrowType.IsTotalArrowTypeName(subset.Name)
             ? PrototypeDefaultProblem(udt.TypeArgs.Last(), false, visiting, true) : null;
         }
@@ -1229,7 +1235,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (xType is UserDefinedType) {
         var udt = (UserDefinedType)xType;
         if (udt.ResolvedClass is TypeParameter tp) {
-          var receiver = thisContext != null && tp.Parent is TopLevelDeclWithMembers and not TraitDecl ? "this." : "";
+          var receiver = TypeDescriptorIsInReceiver(tp) ? "this." : "";
           return string.Format($"{receiver}rtd$_{tp.GetCompileName(Options)}");
         }
         var cl = udt.ResolvedClass;
@@ -1427,8 +1433,10 @@ namespace Microsoft.Dafny.Compilers {
             return "null";
           } else if (ArrowType.IsTotalArrowTypeName(td.Name)) {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
-            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) => rangeDefaultValue)
-            return string.Format("function () {{ return {0}; }}", rangeDefaultValue);
+            // Return a function that ignores its arguments and returns rangeDefaultValue. Evaluate that value once, outside
+            // the function, because it can allocate and a function gives equal results for equal arguments. It can also
+            // mention "this", which means something else inside the function.
+            return $"((_result) => function () {{ return _result; }})({rangeDefaultValue})";
           } else if (((NonNullTypeDecl)td).Class is ArrayClassDecl) {
             // non-null array type; we know how to initialize them
             var arrayClass = (ArrayClassDecl)((NonNullTypeDecl)td).Class;
