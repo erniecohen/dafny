@@ -3788,6 +3788,37 @@ namespace Microsoft.Dafny {
       }
     }
 
+    /// <summary>
+    /// Converts "e", the representation of a value as one of type "fromType", to its representation as one of type
+    /// "toType": boxes it if only "toType" is modeled as a box, and unboxes it if only "fromType" is. A datatype or
+    /// newtype value used as a trait value, for example, is boxed.
+    /// </summary>
+    public Bpl.Expr ConvertRepresentation(Bpl.IToken tok, Bpl.Expr e, Type fromType, Type toType) {
+      return CondApplyUnbox(tok, CondApplyBox(tok, e, fromType, toType), fromType, toType);
+    }
+
+    /// <summary>
+    /// Whether "box", the box of the value "e" of type "fromType", is the box of a value of type "toType". A value of a
+    /// subtype is one of the trait, but only by an axiom that is triggered by its membership in the subtype, so that is
+    /// mentioned.
+    /// </summary>
+    private Bpl.Expr BoxOfValueIs(Bpl.Expr e, Type fromType, Bpl.Expr box, Type toType) {
+      var isOfType = MkIsBox(box, toType);
+      return Type.IsSupertype(toType, fromType) ? BplOr(MkIs(e, fromType), isOfType) : isOfType;
+    }
+
+    /// <summary>
+    /// Whether a value of both types has the same representation as one of "a" and as one of "b", and different values
+    /// have different ones. If not, the values can be compared only as boxes: either only one of the types is modeled as
+    /// a box, or neither is and their boxes record different newtypes.
+    /// </summary>
+    private bool HaveSameRepresentation(Type a, Type b) {
+      if (ModeledAsBoxType(a) || ModeledAsBoxType(b)) {
+        return ModeledAsBoxType(a) && ModeledAsBoxType(b);
+      }
+      return NominalNewtypes(a).Select(t => t.ResolvedClass).SequenceEqual(NominalNewtypes(b).Select(t => t.ResolvedClass));
+    }
+
     private Bpl.Expr BoxBaseValue(Bpl.IToken tok, Bpl.Expr e, Type fromType) {
       // if "e" denotes "Unbox(E): T", then just return "E"
       if (e is Bpl.NAryExpr { Fun: Bpl.TypeCoercion } coerce) {
@@ -5098,18 +5129,27 @@ namespace Microsoft.Dafny {
       public readonly List<Label> HeapAtLabels;
       public readonly List<Type> TyArgs; // Note: also has a bunch of type arguments
       public readonly List<Expression> Args;
-      public BoogieFunctionCall(IOrigin origin, string functionName, bool usesHeap, bool usesOldHeap, List<Label> heapAtLabels, List<Expression> args, List<Type> tyArgs)
+      // The types with which the function was declared. After a substitution for type parameters, the types of the
+      // arguments and of the call may be represented differently.
+      public readonly List<Type> DeclaredArgTypes;
+      public readonly Type DeclaredResultType;
+      public BoogieFunctionCall(IOrigin origin, string functionName, bool usesHeap, bool usesOldHeap, List<Label> heapAtLabels, List<Expression> args, List<Type> tyArgs,
+        List<Type> declaredArgTypes, Type declaredResultType)
         : base(origin) {
         Contract.Requires(origin != null);
         Contract.Requires(functionName != null);
         Contract.Requires(heapAtLabels != null);
         Contract.Requires(args != null);
+        Contract.Requires(declaredArgTypes != null && declaredArgTypes.Count == args.Count);
+        Contract.Requires(declaredResultType != null);
         FunctionName = functionName;
         UsesHeap = usesHeap;
         UsesOldHeap = usesOldHeap;
         HeapAtLabels = heapAtLabels;
         Args = args;
         TyArgs = tyArgs;
+        DeclaredArgTypes = declaredArgTypes;
+        DeclaredResultType = declaredResultType;
       }
       public override IEnumerable<Expression> SubExpressions {
         get {
