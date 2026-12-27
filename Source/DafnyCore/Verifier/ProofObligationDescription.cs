@@ -1266,6 +1266,16 @@ public class InvariantCheck : ProofObligationDescription {
   }
 }
 
+public class FinishedValueCheck(string traitType) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"value of trait '{traitType}' satisfies the invariants of its own type";
+
+  public override string FailureDescription =>
+    $"value might not satisfy the invariants of its own type, which extends '{traitType}'";
+
+  public override string ShortDescription => "invariants of own type";
+}
+
 public class WitnessCheck : ProofObligationDescription {
   public override string SuccessDescription =>
     "type is inhabited";
@@ -1905,7 +1915,8 @@ internal class Utils {
       var frameObjType = isSetFrame ? frame.E.Type.AsSetType.Arg : frame.E.Type;
       var isTypeRelated =
         objType.IsSubtypeOf(frameObjType, false, false) ||
-        frameObjType.IsSubtypeOf(objType, false, false);
+        frameObjType.IsSubtypeOf(objType, false, false) ||
+        frameObjType.IsObject || objType.IsObject; // an object of any type may satisfy the constraint of a subset type of "object"
       var isFieldRelated = field == null || frame.Field == null || field.Name.Equals(frame.Field.Name);
       if (!(isTypeRelated && isFieldRelated)) {
         continue;

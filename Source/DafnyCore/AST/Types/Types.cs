@@ -778,6 +778,21 @@ public abstract class Type : NodeWithOrigin {
     }
   }
   /// <summary>
+  /// Returns "true" if the type is "object" itself, that is, not a subset type declared in the program. So, every non-null
+  /// reference is a value of this type.
+  /// With --legacy-object-subset-types, a subset type of "object" counts as "object".
+  /// </summary>
+  internal bool IncludesEveryObject {
+    get {
+      return NormalizeExpandKeepConstraints() switch {
+        UserDefinedType { ResolvedClass: NonNullTypeDecl { Class: TraitDecl { IsObjectTrait: true } } } => true,
+        UserDefinedType { ResolvedClass: SubsetTypeDecl { LegacyObjectSubsetType: true } decl } udt =>
+          decl.RhsWithArgument(udt.TypeArgs).IncludesEveryObject,
+        _ => false
+      };
+    }
+  }
+  /// <summary>
   /// Returns "true" if the type is a non-null type or any subset type thereof.
   /// </summary>
   public bool IsNonNullRefType {
@@ -1914,7 +1929,7 @@ public abstract class Type : NodeWithOrigin {
 
     // There is a special case, namely when super is the non-null "object". Since "sub.ParentTypes()" only gives
     // back the explicitly declared parent traits, the general case below may miss it.
-    if (super.IsObject) {
+    if (super.IncludesEveryObject) {
       return sub.IsNonNullRefType && !InvariantTypeDecl.IsRawReferenceType(sub);
     }
 

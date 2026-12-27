@@ -1090,6 +1090,7 @@ namespace Microsoft.Dafny {
             }
 
             if (e is ConversionExpr ee) {
+              AssumeNewtypeOfBox(unaryExpr.Origin, () => etran.TrExpr(ee.E), ee.E.Type, ee.ToType, builder);
               // A representation-preserving cast still has to establish the target's
               // instantiated membership before any target-typed result is assumed.
               // Keep provided types opaque and use their nominal target Ty.

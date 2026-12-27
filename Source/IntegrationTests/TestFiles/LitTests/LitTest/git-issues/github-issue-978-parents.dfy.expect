@@ -1,0 +1,7 @@
+github-issue-978-parents.dfy(9,52): Error: a postcondition could not be proved on this return path
+github-issue-978-parents.dfy(9,28): Related location: this is the postcondition that could not be proved
+github-issue-978-parents.dfy(11,7): Related location: refining module
+github-issue-978-parents.dfy(22,36): Error: a postcondition could not be proved on this return path
+github-issue-978-parents.dfy(22,30): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 3 verified, 2 errors

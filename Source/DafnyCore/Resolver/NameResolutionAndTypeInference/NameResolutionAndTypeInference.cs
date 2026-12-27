@@ -375,19 +375,10 @@ namespace Microsoft.Dafny {
         receiver.Type = GetThisType(f.Origin, (TopLevelDeclWithMembers)member.EnclosingClass);
       }
 
-      var typeApplication = new List<Type>();
-      var typeApplication_JustForMember = new List<Type>();
-      for (int i = 0; i < f.TypeArgs.Count; i++) {
-        // doesn't matter what type, just so we have it to make the resolver happy when resolving function member of
-        // the fuel attribute. This might not be needed after fixing codeplex issue #172.
-        typeApplication.Add(new IntType());
-        typeApplication_JustForMember.Add(new IntType());
-      }
-
       var rr = new MemberSelectExpr(f.Origin, receiver, f.NameNode);
       rr.Member = f;
-      rr.TypeApplicationAtEnclosingClass = typeApplication;
-      rr.TypeApplicationJustMember = typeApplication_JustForMember;
+      rr.TypeApplicationAtEnclosingClass = OpaqueMemberRewriter.PlaceholderTypeArguments(f.EnclosingClass.TypeArgs);
+      rr.TypeApplicationJustMember = OpaqueMemberRewriter.PlaceholderTypeArguments(f.TypeArgs);
       List<Type> args = [];
       for (int i = 0; i < f.Ins.Count; i++) {
         args.Add(new IntType());
@@ -3006,6 +2997,7 @@ namespace Microsoft.Dafny {
         // If the following type constraint does not hold, then: Bummer, there was a use--and a bad use--of the field before, so this won't be the best of error messages
         ConstrainSubtypeRelation(d.Type, e.Type, e, "type of field {0} is {1}, but has been constrained elsewhere to be of type {2}", d.Name, e.Type, d.Type);
       }
+      ResolveAttributes(iter.Reads, new ResolutionContext(iter, false));
       foreach (FrameExpression fe in iter.Reads.Expressions) {
         ResolveFrameExpressionTopLevel(fe, FrameExpressionUse.Reads, iter);
       }

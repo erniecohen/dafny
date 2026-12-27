@@ -116,10 +116,11 @@ namespace Microsoft.Dafny.Compilers {
               if (field.IsStatic && !SupportsStaticsInGenericClasses && field.EnclosingClass.TypeArgs.Count != 0) {
                 var typeArgs = e.TypeApplicationAtEnclosingClass;
                 Contract.Assert(typeArgs.Count == field.EnclosingClass.TypeArgs.Count);
-                wr.Write("{0}.", TypeName_Companion(e.Obj.Type, wr, e.Origin, field));
-                EmitNameAndActualTypeArgs(IdName(e.Member), typeArgs, e.Origin, null, false, wr);
+                var w = EmitCoercionIfNecessary(field.Type, e.Type, e.Origin, wr);
+                w.Write("{0}.", TypeName_Companion(e.Obj.Type, wr, e.Origin, field));
+                EmitNameAndActualTypeArgs(IdName(e.Member), typeArgs, e.Origin, null, false, w);
                 var tas = TypeArgumentInstantiation.ListFromClass(field.EnclosingClass, typeArgs);
-                EmitTypeDescriptorsActuals(tas, e.Origin, wr.ForkInParens());
+                EmitTypeDescriptorsActuals(tas, e.Origin, w.ForkInParens());
               } else {
                 void WriteObj(ConcreteSyntaxTree w) {
                   //Contract.Assert(!sf.IsStatic);
@@ -366,7 +367,7 @@ namespace Microsoft.Dafny.Compilers {
             Contract.Assert(Options.Get(CommonOptionBag.GeneralTraits) != CommonOptionBag.GeneralTraitsOptions.Legacy ||
                             toType.IsRefType == fromType.IsRefType ||
                             (fromType.IsTypeParameter && toType.IsTraitType));
-            if (toType.IsRefType || toType.IsTraitType || fromType.IsTraitType) {
+            if (toType.IsRefType || toType.IsTraitType || fromType.IsTraitType || ConvertsTraitValue(e.E.Type, e.ToType)) {
               var w = EmitCoercionIfNecessary(e.E.Type, e.ToType, e.Origin, wr);
               w = EmitDowncastIfNecessary(e.E.Type, e.ToType, e.Origin, w);
               EmitExpr(e.E, inLetExprBody, w, wStmts);
@@ -443,14 +444,41 @@ namespace Microsoft.Dafny.Compilers {
                     bv.Name);
                 }
               } else {
+                wr = CaptureFreeVariablesOfAppliedLambda(e, out var su, inLetExprBody, wr, ref wStmts);
+                var constraint = su.Substitute(e.RHSs[0]);
+                var bounds = su.SubstituteBoundedPoolList(e.Constraint_Bounds);
+                var body = su.Substitute(e.Body);
+
                 var w = CreateIIFE1(0, e.Body.Type, e.Body.Origin, "_let_dummy_" + GetUniqueAstNumber(e), wr, wStmts);
-                foreach (var bv in e.BoundVars) {
-                  DeclareLocalVar(IdName(bv), bv.Type, bv.Origin, false, ForcePlaceboValue(bv.Type, wr, bv.Origin, true), w);
+                var variables = e.BoundVars.ToList<IVariable>();
+                var assignedVariables = variables.ConvertAll<IVariable>(bv =>
+                  new LocalVariable(bv.Origin, bv.Name, bv.Type, bv.IsGhost) { type = bv.Type });
+                // The search assigns to the variables. If a lambda expression cannot use such variables, treat them like
+                // the variables of an assign-such-that statement, which are copied where a lambda expression needs them.
+                var copyVariables = !assignedVariables.All(AppliedLambdaCanUse);
+                if (copyVariables) {
+                  var substMap = new Dictionary<IVariable, Expression>();
+                  foreach (var (bv, local) in variables.Zip(assignedVariables)) {
+                    substMap[bv] = new IdentifierExpr(bv.Origin, local);
+                  }
+                  var localsSubstituter = new Substituter(null, substMap, new Dictionary<TypeParameter, Type>());
+                  constraint = localsSubstituter.Substitute(constraint);
+                  bounds = localsSubstituter.SubstituteBoundedPoolList(bounds);
+                  body = localsSubstituter.Substitute(body);
+                  variables = assignedVariables;
+                }
+                foreach (var v in variables) {
+                  DeclareLocalVar(IdName(v), v.Type, v.Origin, false, ForcePlaceboValue(v.Type, wr, v.Origin, true), w);
                 }
 
-                TrAssignSuchThat(new List<IVariable>(e.BoundVars).ConvertAll(bv => (IVariable)bv), e.RHSs[0],
-                  e.Constraint_Bounds, w, inLetExprBody);
-                EmitReturnExpr(e.Body, e.Body.Type, true, w);
+                TrAssignSuchThat(variables, constraint, bounds, w, inLetExprBody && !copyVariables);
+                if (copyVariables) {
+                  copyInstrWriters.Push(w.Fork());
+                }
+                EmitReturnExpr(body, e.Body.Type, !copyVariables, w);
+                if (copyVariables) {
+                  copyInstrWriters.Pop();
+                }
               }
             }
 
@@ -726,8 +754,16 @@ namespace Microsoft.Dafny.Compilers {
     /// Adapt the representation of a checked expression to its use. In the refresh resolver a multiplicity
     /// retains type nat, even when it contributes to a collection or arrow whose consumer expects a native
     /// newtype. Adapt the producers before constructing the collection or lambda.
+    /// The other difference is that between a newtype and a trait that it extends (see ConvertsTraitValue). This is to
+    /// be used wherever the value of an expression becomes part of a value of another type, or the value of an expression
+    /// of another type, such as a branch of an if-then-else expression.
     /// </summary>
     protected Expression WithIntegerRepresentation(Expression e, Type type) {
+      if (ConvertsTraitValue(e.Type, type)) {
+        // Which conversion is needed depends on the instantiations of the type parameters of a parent trait
+        var target = thisContext == null ? type : type.Subst(thisContext.ParentFormalTypeParametersToActuals);
+        return new ConversionExpr(e.Origin, e, target) { Type = target };
+      }
       if (NeedsNativeInteger(e.Type, type) || NeedsNativeInteger(type, e.Type)) {
         return new ConversionExpr(e.Origin, e, type) { Type = type };
       }
@@ -936,7 +972,7 @@ namespace Microsoft.Dafny.Compilers {
     /// The type to which the value of the case "body" of a match expression of type "matchType" is converted.
     /// </summary>
     private Type CaseResultType(Expression body, Type matchType) {
-      return HasDifferentIntegerRepresentation(body.Type, matchType) ? matchType : body.Type;
+      return HasDifferentIntegerRepresentation(body.Type, matchType) || ConvertsTraitValue(body.Type, matchType) ? matchType : body.Type;
     }
 
     // Comparisons, subtraction, intersection, and map merge may discard values
@@ -1049,7 +1085,14 @@ namespace Microsoft.Dafny.Compilers {
         wr.Write(negated ? " != " : " == ");
         wr.Write(sign.ToString());
       } else {
-        CompileBinOp(binary.ResolvedOp, binary.E0.Type, binary.E1.Type, binary.Origin, GetRuntimeType(binary.Type),
+        var (operand0, operand1) = (binary.E0, binary.E1);
+        if (binary.ResolvedOp is BinaryExpr.ResolvedOpcode.Concat or BinaryExpr.ResolvedOpcode.MapMerge) {
+          // The elements of the operands become elements of the result
+          operand0 = WithIntegerRepresentation(operand0, binary.Type);
+          operand1 = WithIntegerRepresentation(operand1, binary.Type);
+        }
+
+        CompileBinOp(binary.ResolvedOp, operand0.Type, operand1.Type, binary.Origin, GetRuntimeType(binary.Type),
           out var opString,
           out var preOpString,
           out var postOpString,
@@ -1065,8 +1108,8 @@ namespace Microsoft.Dafny.Compilers {
           wr = EmitBitvectorTruncation(bitvectorType, binary.Type.AsNativeType(), true, wr);
         }
 
-        var e0 = reverseArguments ? binary.E1 : binary.E0;
-        var e1 = reverseArguments ? binary.E0 : binary.E1;
+        var e0 = reverseArguments ? operand1 : operand0;
+        var e1 = reverseArguments ? operand0 : operand1;
 
         var left = Expr(e0, inLetExprBody, wStmts);
         if (truncateResult) {
@@ -1160,6 +1203,8 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected virtual void EmitNestedMatchExpr(NestedMatchExpr match, bool inLetExprBody, ConcreteSyntaxTree output, ConcreteSyntaxTree wStmts) {
+      output = CaptureFreeVariablesOfAppliedLambda(match, out var su, inLetExprBody, output, ref wStmts);
+      match = (NestedMatchExpr)su.Substitute(match);
       var lambdaBody = EmitAppliedLambda(output, wStmts, match.Origin, match.Type);
       var continuation = new OptimizedExpressionContinuation(EmitReturnExpr, false);
       TrOptNestedMatchExpr(match, match.Type, lambdaBody, wStmts, inLetExprBody, null, continuation);

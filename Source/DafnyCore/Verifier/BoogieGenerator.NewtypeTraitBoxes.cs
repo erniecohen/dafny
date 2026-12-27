@@ -129,6 +129,19 @@ public partial class BoogieGenerator {
   }
 
   /// <summary>
+  /// The override axioms of a newtype with type parameters are triggered by the membership of a box in the newtype. If
+  /// "r", a value of type "fromType", is boxed when it is converted to "toType", and "fromType" is such a newtype, assume
+  /// that membership. It follows from the type of "r", but there may be no other term that mentions it
+  /// (https://github.com/erniecohen/dafny/issues/959). The well-formedness of "r" must have been checked.
+  /// </summary>
+  private void AssumeNewtypeOfBox(IOrigin tok, System.Func<Bpl.Expr> r, Type fromType, Type toType, BoogieStmtListBuilder builder) {
+    if (ModeledAsBoxType(toType) && !ModeledAsBoxType(fromType) &&
+        NominalNewtypes(fromType).FirstOrDefault() is { TypeArgs.Count: not 0 } nominal) {
+      builder.Add(TrAssumeCmd(tok, MkIsBox(BoxIfNecessary(tok, r(), fromType), nominal)));
+    }
+  }
+
+  /// <summary>
   /// Boxes "e", a value to be stored in a heap location of type "type". It may already be boxed.
   /// </summary>
   private Bpl.Expr BoxForHeap(Bpl.IToken tok, Bpl.Expr e, Type type) {

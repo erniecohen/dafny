@@ -47,6 +47,7 @@ public class AutoReqFunctionRewriter : IRewriter {
               auto_reqs.Add(CreateAutoAttributedExpression(e));
             }
             fn.Req.AddRange(auto_reqs);
+            fn.HasPreconditionFromBody = auto_reqs.Count != 0;
             addAutoReqToolTipInfoToFunction("post", fn, auto_reqs);
           }
         }

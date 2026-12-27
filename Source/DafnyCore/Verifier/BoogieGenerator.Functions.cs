@@ -19,6 +19,9 @@ public partial class BoogieGenerator {
 
     var ax = GetFunctionAxiom(f, body, null);
     AddOtherDefinition(boogieFunction, ax);
+    if (f is PrefixPredicate { IsOpaque: true, K.Type.IsBigOrdinalType: true }) {
+      AddOtherDefinition(boogieFunction, GetFunctionAxiom(f, body, null, true));
+    }
     // TODO(namin) Is checking f.Reads.Count==0 excluding Valid() of BinaryTree in the right way?
     //             I don't see how this in the decreasing clause would help there.
     if (!(f is ExtremePredicate) && f.CoClusterTarget == Function.CoCallClusterInvolvement.None && f.Reads.Expressions.Count == 0) {
@@ -256,8 +259,13 @@ public partial class BoogieGenerator {
   /// <summary>
   /// The list of formals "lits" is allowed to contain an object of type ThisSurrogate, which indicates that
   /// the receiver parameter of the function should be included among the lit formals.
+  ///
+  /// With "limitStageOnly", "f" is an opaque prefix predicate over ORDINAL, and the axiom gives only the meaning of f#[k] at a
+  /// limit ordinal k (see PrefixSubstitution). That meaning is the same for every extreme predicate, so the axiom holds
+  /// whether or not "f" is revealed. An extreme lemma needs it: what the lemma reveals in its body is not revealed where the
+  /// generated prefix lemma considers a limit ordinal.
   /// </summary>
-  private Axiom GetFunctionAxiom(Function f, Expression body, List<Formal> lits) {
+  private Axiom GetFunctionAxiom(Function f, Expression body, List<Formal> lits, bool limitStageOnly = false) {
     Contract.Requires(f != null);
     Contract.Requires(Predef != null);
     Contract.Requires(f.EnclosingClass != null);
@@ -472,7 +480,7 @@ public partial class BoogieGenerator {
     var useViaCanCall = new Bpl.NAryExpr(f.Origin, new Bpl.FunctionCall(canCallFuncID), Concat(tyargs, args));
 
     // Add the precondition function and its axiom (which is equivalent to the anteReqAxiom)
-    if (body == null || (RevealedInScope(f) && lits == null)) {
+    if (body == null || (RevealedInScope(f) && lits == null && !limitStageOnly)) {
       var precondF = new Bpl.Function(f.Origin,
         RequiresName(f), [],
         funcFormals.ConvertAll(v => (Bpl.Variable)BplFormalVar(null, v.TypedIdent.Type, true)),
@@ -514,7 +522,10 @@ public partial class BoogieGenerator {
         //}
       }
 
-      if (reveal != null) {
+      if (limitStageOnly) {
+        forallFormals.Add(reveal);
+        funcArgs.Add(new Bpl.IdentifierExpr(f.Origin, reveal));
+      } else if (reveal != null) {
         funcArgs.Add(new Bpl.LiteralExpr(f.Origin, true));
       }
 
@@ -530,7 +541,13 @@ public partial class BoogieGenerator {
       var bodyWithSubst = Substitute(body, receiverReplacement, substMap);
       if (f is PrefixPredicate) {
         var pp = (PrefixPredicate)f;
-        bodyWithSubst = PrefixSubstitution(pp, bodyWithSubst);
+        if (limitStageOnly) {
+          var (isLimit, limitCalls) = PrefixLimitStage(pp);
+          ante = BplAnd(ante, etran.TrExpr(isLimit));
+          bodyWithSubst = limitCalls;
+        } else {
+          bodyWithSubst = PrefixSubstitution(pp, bodyWithSubst);
+        }
       }
 
       Bpl.Expr ly = null;
@@ -556,7 +573,7 @@ public partial class BoogieGenerator {
     Bpl.Expr ax = BplForall(f.Origin, [], forallFormals, kv, tr,
       BplImp(ante, tastyVegetarianOption));
     string comment;
-    comment = "definition axiom for " + f.FullSanitizedName;
+    comment = (limitStageOnly ? "limit-stage axiom for " : "definition axiom for ") + f.FullSanitizedName;
     if (lits != null) {
       if (lits.Count == f.Ins.Count + (f.IsStatic ? 0 : 1)) {
         comment += " for all literals";

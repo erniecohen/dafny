@@ -1071,7 +1071,7 @@ namespace Microsoft.Dafny.Compilers {
       needsTypeDescriptor = RecursiveCompilation && (isStatic || cl is DatatypeDecl);
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
@@ -2652,6 +2652,11 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitTypeTest(string localName, Type fromType, Type toType, IOrigin tok, ConcreteSyntaxTree wr) {
       throw new UnsupportedFeatureException(tok, Feature.TypeTests);
+    }
+
+    protected override ConcreteSyntaxTree EmitCallToIsMethod(RedirectingTypeDecl declWithConstraints, Type type, ConcreteSyntaxTree wr) {
+      // This compiler does not generate _Is methods.
+      throw new UnsupportedFeatureException(declWithConstraints.Tok, Feature.SubsetTypeTests);
     }
 
     protected override void EmitIsIntegerTest(Expression source, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {

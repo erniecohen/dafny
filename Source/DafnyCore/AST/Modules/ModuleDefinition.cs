@@ -941,6 +941,9 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
         // nothing to do
       } else if (d is TypeSynonymDecl) {
         // nothing more to register
+        if (d is SubsetTypeDecl subsetTypeDecl) {
+          subsetTypeDecl.LegacyObjectSubsetType = resolver.Options.Get(CommonOptionBag.LegacyObjectSubsetTypes);
+        }
       } else if (d is NewtypeDecl or AbstractTypeDecl) {
         var cl = (TopLevelDeclWithMembers)d;
         if (cl.InvariantTypeDecl == null && InvariantTypeDecl.Applies(cl)) {

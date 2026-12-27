@@ -1,0 +1,2 @@
+# Z3's int-blasting bit-vector solver (smt.bv.solver=2) proves false; each other way to select it (a C: argument, a value read modulo 2^32, commands in the text of an option) and each form that Dafny does not read (a file of commands) is rejected in every channel, with the hidden --legacy-allow-unsound-bv-solver opt-out (https://github.com/erniecohen/dafny/issues/970).
+git-issues/github-issue-970.dfy

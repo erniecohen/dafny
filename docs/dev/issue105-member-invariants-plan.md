@@ -337,6 +337,14 @@ Remarks.
   5 is the correction.
 - The cone is closed under refinement by re-checking: a refinement that gives a
   body to a function in the cone is checked in the refining module.
+- (https://github.com/erniecohen/dafny/issues/976 and
+  https://github.com/erniecohen/dafny/issues/977)  A specification in the cone
+  is all of its clauses, `reads`, `modifies` and `decreases` included, and the
+  default values of the parameters: each is checked by a proof whose result
+  something in the cone assumes.  So is the witness clause of a type in the
+  cone, unless the type is `T`-dependent.  A constant that nothing gives a value
+  is a choice from the set of values of its type, as an uninitialized local
+  variable is, so its type must not be `T`-dependent.
 
 #### What Dafny already enforces
 
@@ -711,6 +719,10 @@ datatype Cert = Cert(ghost p: Proof) {
 
 - The witness is a closed expression, used at the type.  Checking it is the
   ordinary conversion check.
+- The witness is the proof that `T` has a value, so it must not use that `T` has
+  one (https://github.com/erniecohen/dafny/issues/981).  The extension condition
+  is applied to the cone of the witness as well, without clauses 3 and 5 and the
+  rule about the heap: that proof may use the invariants of a value it has.
 - With no witness, the type behaves as a subset type with `witness *` does.
   Variables need definite assignment, and the type cannot instantiate a `(0)`
   or `(00)` type parameter.  All of that machinery exists and is driven by
@@ -922,9 +934,24 @@ that pattern, conjunct by conjunct:
   given a body to a function in the cone;
 - an added invariant may apply to `this` a member that was not raw in `M0`.
   The member becomes raw in `M1` and is verified again there, without the
-  invariant.  This is the one case where an added invariant causes an
-  inherited body to be re-verified.  Where `M0.T` had no invariant at all,
-  nothing in the member can have relied on one, but the check is still made.
+  invariant.  Where `M0.T` had no invariant at all,
+  nothing in the member can have relied on one, but the check is still made;
+- an added invariant removes values from `T`.  An inherited proof that relied on
+  which values `M0.T` has may fail in `M1`
+  (https://github.com/erniecohen/dafny/issues/978).  The variables of inherited
+  code are no hazard: they stand for some of the values that the proof was for.
+  But an inherited implementation is verified again in full, postconditions
+  included, if its code or its specification, or the functions, constants and
+  types these use, or the specifications of the methods they call, bind a variable
+  of a type that depends on `T`, test a value against one, or
+  pass one as a type argument.  A call of a trait's function may stand for any of
+  its overrides in the module and what it imports, so these count as used, too.
+  The type may also have become possibly empty.  So
+  the checks that a variable, a field or the elements of an array need no initial
+  value, and that a type without a witness clause has a value, are made again
+  where the type depends on `T`.
+  This is conservative: it does not ask whether the proof used the bound variable
+  positively.  The code is in `BoogieGenerator.InheritedProofs.cs`.
 
 If an inherited constructor does not establish an added conjunct, the
 refinement is wrong, and the error says so, at the inherited `new;`, reported
@@ -1228,7 +1255,11 @@ reverse, and every use of a raw value at type `T` is a checked conversion.
 The places to audit are the ones where the translator produces a type on its
 own account: the type of a constructor application, of an update, of `this`
 in an invariant and in a raw member, of a `match` scrutinee's bound
-variables, and the receiver guard of function axioms.
+variables, the receiver of the type axiom of a field or constant, and the
+receiver guard of function axioms.  The initializer of a constant that is a
+raw member is checked for raw receivers, so its type axiom may cover them; that
+of any other constant is checked for finished receivers only, so its type axiom
+has a finished receiver too (https://github.com/erniecohen/dafny/issues/982).
 
 **A raw reference escaping.**  A `raw C` must not reach `object`, a finished
 trait type, a `modifies` or `reads` frame element typed `object`, or a
@@ -2444,8 +2475,17 @@ section 7.2).**
   `object`, nor of a parent trait without invariants: it reaches them only as
   a finished value of its own type, so that conversion checks all the
   invariants of `C`, the inherited ones included.  Through `raw P`, only those
-  of `P` are checked, so a `P` may hold a value that is a `raw C` and not a
-  `C` (`AShapeThatIsNotASquare` in `git-issue-105-general-traits.dfy`).  The
+  of `P` were checked at this step, so a `P` could hold a value that is a
+  `raw C` and not a `C`.  That was unsound for a general trait, since a call
+  through `P` is dispatched to the members of `C`, which are verified for
+  finished receivers (https://github.com/erniecohen/dafny/issues/980).  A
+  conversion to a general trait `P` now also needs a proof that the value
+  satisfies the invariants of its own type.  An uninterpreted
+  `$OfFinishedType(v, P)` states it: it is part of `P`'s `$Is` axiom, it holds
+  for the finished values of each type that extends `P`, and for a raw value
+  of a datatype it implies the datatype's invariants.  A reference trait needs
+  no such condition, since every object satisfies the invariants of its class.
+  The
   Boogie parent axiom relates raw to raw (`raw C?` to `raw P?`, or `raw G`);
   relating the raw child to the finished parent would have been unsound.  The
   variance check of an extends clause uses the raw parent type.
@@ -2575,7 +2615,8 @@ section 7.2).**
   `this` no longer satisfies the invariants that the base's proof of it may
   have used, so its inherited body is verified again in full, with its
   inherited postconditions (`$_reverifyPost` is set), which a by-method body
-  needs.
+  needs.  So is every implementation whose proof may depend on which values a type
+  with an added invariant has (section 4.2).
 - *A fix to an earlier step.*  The by-method part of a raw function was
   verified with a receiver that satisfied the invariants, although it runs on
   raw receivers: a program proved that a call returned 2 and printed 1.  The

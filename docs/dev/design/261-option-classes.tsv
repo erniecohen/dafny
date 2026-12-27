@@ -124,6 +124,7 @@ legacy-no-unchecked-termination-warning	miss	miss	miss	false | true
 legacy-noncanonical-map-payloads	miss	miss	miss	false | true	
 legacy-opaque-decreases-to	miss	miss	miss	false | true	
 legacy-total-function-values	miss	miss	miss	false | true	
+legacy-object-subset-types	miss	miss	miss	false | true	
 legacy-old-in-new-heap	miss	miss	miss	false | true	
 legacy-old-state-domains	miss	miss	miss	false | true	
 legacy-opaque-block-frames	miss	miss	miss	false | true	
@@ -141,6 +142,7 @@ legacy-type-argument-checks	miss	miss	miss	false | true
 legacy-unchecked-const-proofs	miss	miss	miss	false | true	
 legacy-unchecked-declared-witnesses	miss	miss	miss	false | true	
 legacy-unchecked-import-binding	miss	miss	miss	false | true	
+legacy-unchecked-replacement-contracts	miss	miss	miss	false | true	
 legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	
 legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservatively distinguish the legacy proof rule at every stage.
 legacy-unchecked-newtype-results	miss	miss	miss	false | true	

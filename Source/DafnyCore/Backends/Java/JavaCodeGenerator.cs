@@ -20,7 +20,7 @@ using static Microsoft.Dafny.ConcreteSyntaxTreeUtils;
 namespace Microsoft.Dafny.Compilers {
   public class JavaCodeGenerator : SinglePassCodeGenerator {
     public JavaCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
-      IntSelect = ",java.math.BigInteger";
+      IntSelect = ",java.lang.Integer";
       LambdaExecute = ".apply";
     }
 
@@ -287,7 +287,7 @@ namespace Microsoft.Dafny.Compilers {
       var lhs = (SeqSelectExpr)s0.Lhs;
       var elementType = UserDefinedType.ArrayElementType(lhs.Seq.Type);
       var (wArray, wValue) = EmitArrayUpdate([wIndex => {
-        wIndex.Write("((java.math.BigInteger)");
+        wIndex.Write("((java.lang.Integer)");
         EmitTupleSelect(tup, 1, wIndex);
         wIndex.Write(")");
       }], elementType, wr);
@@ -320,7 +320,7 @@ namespace Microsoft.Dafny.Compilers {
       var indices = new List<Action<ConcreteSyntaxTree>>();
       for (var i = 0; i < lhs.Indices.Count; i++) {
         var wIndex = new ConcreteSyntaxTree();
-        wIndex.Write("((java.math.BigInteger)");
+        wIndex.Write("((java.lang.Integer)");
         EmitTupleSelect(tup, i + 1, wIndex);
         wIndex.Write(")");
         indices.Add(wr => wr.Write(wIndex.ToString()));
@@ -355,13 +355,13 @@ namespace Microsoft.Dafny.Compilers {
       } else if (s0.Lhs is SeqSelectExpr lhs2) {
         wrTuple.Append(Expr(lhs2.Seq, false, wStmts));
         wrTuple.Write(", ");
-        TrParenExpr(lhs2.E0, wrTuple, false, wStmts);
+        TrExprAsInt(lhs2.E0, wrTuple, false, wStmts);
       } else {
         var lhs = (MultiSelectExpr)s0.Lhs;
         wrTuple.Append(Expr(lhs.Array, false, wStmts));
         foreach (var t in lhs.Indices) {
           wrTuple.Write(", ");
-          TrParenExpr(t, wrTuple, false, wStmts);
+          TrExprAsInt(t, wrTuple, false, wStmts);
         }
       }
 
@@ -1052,7 +1052,7 @@ namespace Microsoft.Dafny.Compilers {
         foreach (var ta in TypeArgumentInstantiation.ListFromFormals(typeParametersForClass)) {
           if (NeedsTypeDescriptor(ta.Formal)) {
             var fieldName = FormatTypeDescriptorVariable(ta.Formal.GetCompileName(Options));
-            var paramName = TypeDescriptor(ta.Actual, wError, ta.Formal.Origin);
+            var paramName = TypeDescriptorForFormal(ta.Formal, ta.Actual, wError, ta.Formal.Origin);
             var decl = $"{DafnyTypeDescriptor}<{namePrefix}{BoxedTypeName(ta.Actual, wError, ta.Formal.Origin)}> {fieldName}";
 
             wTypeFields?.WriteLine($"protected {decl};");
@@ -1344,6 +1344,7 @@ namespace Microsoft.Dafny.Compilers {
         (enclosingMethod != null && (enclosingMethod.IsTailRecursive || NeedsCustomReceiver(enclosingMethod))) ||
         (enclosingFunction != null && (enclosingFunction.IsTailRecursive || NeedsCustomReceiver(enclosingFunction))) ||
         (thisContext is NewtypeDecl && !callToInheritedMember) ||
+        (ConstantHasCustomReceiver && !callToInheritedMember) ||
         thisContext is TraitDecl;
       wr.Write(custom ? "_this" : "this");
     }
@@ -1522,10 +1523,12 @@ namespace Microsoft.Dafny.Compilers {
             w.Write(")");
           });
         } else if (NeedsCustomReceiverNotTrait(member)) {
-          // instance const in a newtype
-          Contract.Assert(typeArgs.Count == 0);
+          // instance const in a newtype or datatype
           lvalue = SimpleLvalue(w => {
             w.Write("{0}.{1}(", TypeName_Companion(objType, w, member.Origin, member), IdName(member));
+            var sep = "";
+            EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), member.Origin, w, ref sep);
+            w.Write(sep);
             obj(w);
             w.Write(")");
           });
@@ -2037,7 +2040,9 @@ namespace Microsoft.Dafny.Compilers {
       }
       var groundingCtor = dt.GetGroundingCtor();
       if (groundingCtor.IsGhost) {
-        wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin));
+        // If "dt" is an erased wrapper around a type parameter, then the placebo is one for that type parameter. The formals include
+        // its type descriptor, but not its default, since the grounding constructor does not use it.
+        wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin, true));
       } else if (DatatypeWrapperEraser.GetInnerTypeOfErasableDatatypeWrapper(Options, dt, out var innerType)) {
         wDefault.Write(DefaultValue(innerType, wDefault, dt.Origin));
       } else {
@@ -2627,7 +2632,12 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
       if (cl is DatatypeDecl dt) {
-        needsTypeParameter = isStatic || DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _);
+        // An instance member with a custom receiver (see "NeedsCustomReceiverInDatatype") is a static method in Java
+        needsTypeParameter = isStatic || dt.Ctors.Any(ctor => ctor.IsGhost) || DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _);
+        needsTypeDescriptor = true;
+      } else if (cl is NewtypeDecl) {
+        // All members of a newtype are static methods in Java
+        needsTypeParameter = true;
         needsTypeDescriptor = true;
       } else if (cl is TraitDecl) {
         needsTypeParameter = isStatic || lookasideBody;
@@ -2639,7 +2649,16 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"dafny.Helpers.<{BoxedTypeName(type, wr, tok)}>constantDefault({key}, () -> {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"{DafnyTypeDescriptor}.withTypeKey({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"{descriptor}.typeKey()";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
       if (type.IsBuiltinArrowType && !type.IsArrowTypeWithoutPreconditions) {
         // The default of these types is null. The descriptor from the runtime is that of the total arrow type.
@@ -2666,13 +2685,13 @@ namespace Microsoft.Dafny.Compilers {
           return $"{DafnyTypeDescriptor}.BIG_INTEGER";
         }
       } else if (type is SetType setType) {
-        return AddTypeDescriptorArgs(DafnySetClass, setType.TypeArgs, setType.TypeArgs, wr, tok);
+        return AddTypeDescriptorArgs(DafnySetClass, setType.TypeArgs, setType.TypeArgs.ConvertAll(arg => TypeDescriptor(arg, wr, tok)), wr, tok);
       } else if (type is SeqType seqType) {
-        return AddTypeDescriptorArgs(DafnySeqClass, seqType.TypeArgs, seqType.TypeArgs, wr, tok);
+        return AddTypeDescriptorArgs(DafnySeqClass, seqType.TypeArgs, seqType.TypeArgs.ConvertAll(arg => TypeDescriptor(arg, wr, tok)), wr, tok);
       } else if (type is MultiSetType multiSetType) {
-        return AddTypeDescriptorArgs(DafnyMultiSetClass, multiSetType.TypeArgs, multiSetType.TypeArgs, wr, tok);
+        return AddTypeDescriptorArgs(DafnyMultiSetClass, multiSetType.TypeArgs, multiSetType.TypeArgs.ConvertAll(arg => TypeDescriptor(arg, wr, tok)), wr, tok);
       } else if (type is MapType mapType) {
-        return AddTypeDescriptorArgs(DafnyMapClass, mapType.TypeArgs, mapType.TypeArgs, wr, tok);
+        return AddTypeDescriptorArgs(DafnyMapClass, mapType.TypeArgs, mapType.TypeArgs.ConvertAll(arg => TypeDescriptor(arg, wr, tok)), wr, tok);
       } else if (type.IsArrayType) {
         ArrayClassDecl at = type.AsArrayType;
         var elType = UserDefinedType.ArrayElementType(type);
@@ -2726,15 +2745,10 @@ namespace Microsoft.Dafny.Compilers {
           return td + ")";
         }
 
-        List<Type> relevantTypeArgs;
-        if (cl is DatatypeDecl dt) {
-          relevantTypeArgs = udt.TypeArgs;
-        } else {
-          relevantTypeArgs = [];
-          for (int i = 0; i < cl.TypeArgs.Count; i++) {
-            if (NeedsTypeDescriptor(cl.TypeArgs[i])) {
-              relevantTypeArgs.Add(udt.TypeArgs[i]);
-            }
+        List<string> relevantTypeArgs = [];
+        for (int i = 0; i < cl.TypeArgs.Count; i++) {
+          if (cl is DatatypeDecl || NeedsTypeDescriptor(cl.TypeArgs[i])) {
+            relevantTypeArgs.Add(TypeDescriptorForFormal(cl.TypeArgs[i], udt.TypeArgs[i], wr, tok));
           }
         }
 
@@ -2748,7 +2762,7 @@ namespace Microsoft.Dafny.Compilers {
           // Can't go the usual route because java.util.function.Function doesn't have a _typeDescriptor() method
           return $"{DafnyTypeDescriptor}.function({TypeDescriptor(arrowType.Args[0], wr, tok)}, {TypeDescriptor(arrowType.Result, wr, tok)})";
         }
-        return AddTypeDescriptorArgs(FullTypeName(arrowType, null, true), arrowType.TypeArgs, arrowType.TypeArgs, wr, arrowType.Origin);
+        return AddTypeDescriptorArgs(FullTypeName(arrowType, null, true), arrowType.TypeArgs, arrowType.TypeArgs.ConvertAll(arg => TypeDescriptor(arg, wr, tok)), wr, arrowType.Origin);
       }
     }
 
@@ -2762,7 +2776,7 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    private string AddTypeDescriptorArgs(string fullCompileName, List<Type> typeArgs, List<Type> relevantTypeArgs, ConcreteSyntaxTree wr, IOrigin tok) {
+    private string AddTypeDescriptorArgs(string fullCompileName, List<Type> typeArgs, List<string> relevantTypeArgs, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(fullCompileName != null);
       Contract.Requires(typeArgs != null);
       Contract.Requires(relevantTypeArgs != null);
@@ -2774,7 +2788,7 @@ namespace Microsoft.Dafny.Compilers {
         s += $"<{BoxedTypeNames(typeArgs, wr, tok)}>";
       }
       s += $"{TypeMethodName}(";
-      s += Util.Comma(relevantTypeArgs, arg => TypeDescriptor(arg, wr, tok));
+      s += Util.Comma(relevantTypeArgs);
       return s + ")";
     }
 
@@ -3338,7 +3352,7 @@ namespace Microsoft.Dafny.Compilers {
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var witness = FullTypeName(udt) + ".Witness";
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
-            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok))})"
+            ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok))})"
             : witness;
         } else {
           return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
@@ -3346,13 +3360,13 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          var relevantTypeArgs = new List<Type>();
+          var relevantTypeArgs = new List<string>();
           for (int i = 0; i < td.TypeArgs.Count; i++) {
             if (NeedsTypeDescriptor(td.TypeArgs[i])) {
-              relevantTypeArgs.Add(udt.TypeArgs[i]);
+              relevantTypeArgs.Add(TypeDescriptorForFormal(td.TypeArgs[i], udt.TypeArgs[i], wr, tok));
             }
           }
-          string typeParameters = Util.Comma(relevantTypeArgs, arg => TypeDescriptor(arg, wr, tok));
+          string typeParameters = Util.Comma(relevantTypeArgs);
           return $"{FullTypeName(udt)}.defaultValue({typeParameters})";
         } else if (td.WitnessKind == SubsetTypeDecl.WKind.Special) {
           // WKind.Special is only used with -->, ->, and non-null types:
@@ -3361,8 +3375,12 @@ namespace Microsoft.Dafny.Compilers {
             return $"(({BoxedTypeName(xType, wr, udt.Origin)}) null)";
           } else if (ArrowType.IsTotalArrowTypeName(td.Name)) {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
-            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) -> rangeDefaultValue)
-            return $"(({Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("x")}")}) -> {rangeDefaultValue})";
+            // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) -> result), where "result" is rangeDefaultValue.
+            // Evaluate that value once, outside the lambda, because it can allocate and a function gives equal results for equal arguments.
+            var arguments = Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("x")}");
+            var result = idGenerator.FreshId("_result");
+            return $"{DafnyHelpersClass}.<{BoxedTypeName(udt.TypeArgs.Last(), wr, udt.Origin)}, {BoxedTypeName(xType, wr, udt.Origin)}>Let" +
+                   $"({rangeDefaultValue}, {result} -> (({arguments}) -> {result}))";
           } else if (((NonNullTypeDecl)td).Class is ArrayClassDecl arrayClass) {
             // non-null array type; we know how to initialize them
             var elType = udt.TypeArgs[0];
@@ -4136,16 +4154,91 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override bool ConvertsTraitValues => true;
+
+    protected override bool AllTypeParametersHaveDescriptors => true;
+
+    private const string UntypedFunction = "java.util.function.Function<java.lang.Object, java.lang.Object>";
+
+    protected override string RuntimeCall(string function, params string[] arguments) {
+      return $"dafny.Helpers.{function}({arguments.Comma()})";
+    }
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"(({UntypedFunction})({parameter} -> {body}))";
+    }
+
+    protected override string UntypedFunctional(string parameter, string body) {
+      return $"((java.util.function.Function<{UntypedFunction}, {UntypedFunction}>)({parameter} -> {body}))";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      return UntypedLambda(parameter, string.Concat(cases.Select(c => c.Test == "" ? c.Result : $"{c.Test} ? {c.Result} : ")));
+    }
+
+    protected override string UntypedCall(string function, string argument) {
+      return $"{function}.apply({argument})";
+    }
+
+    // The most general type is java.lang.Object. A value of that type is boxed, and a character is a CodePoint.
+    protected override string UntypedToFatPointer(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      var baseValue = CastFromUntyped(type, value, wr, tok);
+      return base.UntypedToFatPointer(type, IsCodePoint(type) ? $"{baseValue}.value()" : baseValue, wr, tok);
+    }
+
+    protected override string UntypedFromFatPointer(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      var baseValue = $"(({type.AsNewtype.GetFullCompileName(Options)})(java.lang.Object)({value}))._value";
+      return IsCodePoint(type) ? $"dafny.CodePoint.valueOf({baseValue})" : $"((java.lang.Object)({baseValue}))";
+    }
+
+    private bool IsCodePoint(Type type) {
+      return UnicodeCharEnabled && type.NormalizeToAncestorType().IsCharType;
+    }
+
+    protected override string CastFromUntyped(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(({BoxedTypeName(type, wr, tok)})(java.lang.Object)({value}))";
+    }
+
+    protected override string CastFunctionValue(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return value;
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(({UntypedFunctionInterface(type)})(({parameters.Comma()}) -> {body}))";
+    }
+
+    protected override string FunctionValueCall(ArrowType type, string function, List<string> arguments, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(({UntypedFunctionInterface(type)}){function}).apply({arguments.Comma()})";
+    }
+
+    private string UntypedFunctionInterface(ArrowType type) {
+      return $"{DafnyFunctionIface(type.Arity)}<{Enumerable.Repeat("java.lang.Object", type.Arity + 1).Comma()}>";
+    }
+
+    protected override Type/*?*/ ConvertedFieldType(Formal formal, Type from, bool convert) {
+      return NativeObjectType;
+    }
+
+    protected override string ConvertUntypedSequence(SeqType to, string value, string converter, ConcreteSyntaxTree wr, IOrigin tok) {
+      return RuntimeCall("ConvertSequence", TypeDescriptor(to.Arg, wr, tok), value, converter);
+    }
+
     protected override ConcreteSyntaxTree EmitCoercionIfNecessary(Type/*?*/ from, Type/*?*/ to, IOrigin tok, ConcreteSyntaxTree wr, Type toOrig = null) {
+      if (from != null && to != null) {
+        // Whether to box a newtype depends on the instantiated type
+        if (ChangesBoxing(from, to)) {
+          return to.IsTraitType ? ToFatPointer(from, wr) : FromFatPointer(to, wr);
+        }
+        if (GetTraitValueConversion(from, to) == TraitValueConversionKind.Newtype) {
+          if (toOrig != null) {
+            wr = EmitCoercionIfNecessary(to, toOrig, tok, wr);
+          }
+          EmitNestedNewtypeConversion(from, to, tok, ref wr);
+          return wr;
+        }
+      }
       if (toOrig != null) {
         to = toOrig;
-      }
-
-      if (from != null && to != null && from.IsTraitType && to.AsNewtype != null) {
-        return FromFatPointer(to, wr);
-      }
-      if (from != null && to != null && from.AsNewtype != null && to.IsTraitType && (enclosingMethod != null || enclosingFunction != null)) {
-        return ToFatPointer(from, wr);
       }
 
       from = from == null ? null : DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, from);

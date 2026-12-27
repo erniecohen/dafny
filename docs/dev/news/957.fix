@@ -1,0 +1,1 @@
+With `--general-newtypes`, a member of a generic newtype that is based on its type parameter, like `newtype W<T> = t: T | true witness * { function g(): int { 1 } }`, can be used on a value of an instance like `W<int>`. Before, the verifier stopped with a type error in the generated Boogie program (https://github.com/erniecohen/dafny/issues/957)
