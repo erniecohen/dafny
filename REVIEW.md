@@ -2696,3 +2696,29 @@ negative facts verify, such as `assert !qq.IsQ()`. `TraitDecl.ValuesRecordNewtyp
 `--legacy-newtype-override-checks` and under `--legacy-newtype-trait-boxes`. `github-issue-1013.dfy` has a program per use
 that was accepted, and its inputs have the uses that were rejected before, the positive controls, a compiled run, datatypes,
 the bounds of `--modular-termination`, and an order given with `by`. The release note is `docs/dev/news/1013.fix`.
+
+## `this as C` for a receiver that is not a trait value (issue 1036)
+
+The contract of a trait member is checked against that of the override, and used at calls, for a receiver whose type may be
+a datatype or a class, not the trait. In `this as C` the receiver was then translated as a value of the datatype where
+Boogie expects a box, and Boogie rejected the program; likewise `this as D` for a class. `ConvertExpression` now boxes such
+a receiver first. Only casts between a class and a datatype, or between two datatypes, are affected, which the resolver
+accepts only through a trait, so no program that was translated before gets other verification conditions.
+`github-issue-1036-overrides.dfy` has each clause of functions, methods and two-state members, with overrides that must
+still be rejected.
+
+## Datatypes whose value depends on itself (issue 1036)
+
+`ModuleResolver.ComputeGroundingCtor` finds a constructor whose parameters all have values. It took every type that has a
+witness or promises a value, such as `type S<X(00)> = s: seq<X> | |s| == 1 ghost witness Get<X>()`, to have one. But `S<D>`
+has one only if `D` does, so for `datatype D = A(s: S<D>)` the answer was circular: `D` was nonempty, and
+`var d: D :| true` with a lemma that descends into `d` proved `false`. If `S` is opaque where `D` is declared, a module
+that knows its definition followed the grounding constructor without end, and overflowed the stack.
+
+`CheckGroundingCtors` now looks again, and asks a value of each type argument whose type parameter is declared `(0)` or
+`(00)`. A datatype keeps its grounding constructor, and so its default value, unless that depends on the datatype itself.
+Then another constructor is used if there is one; otherwise the datatype may be empty, and the declaration is an error, since
+`S` needs a nonempty argument. `Type.GetAutoInit` answers in the same way, and ends for every datatype. Codatatypes are
+unchanged. Its kind is **asserts more**. The hidden `--legacy-circular-inhabitants` option restores the old rule for
+comparison and migration. The regression is `git-issues/github-issue-1036.dfy`; the release note is
+`docs/dev/news/1036.fix`.
