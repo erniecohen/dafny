@@ -24,10 +24,20 @@ module Generic {
   method Hold<T>(t: T) returns (o: object) { o := new Holder<(int, T)>((0, t)); }
 
   // An implementation holds the values, which a call of the trait's member does not show
-  trait Holds { method Put<T>(t: T) returns (o: object) }
+  trait Holds {
+    method Put<T>(t: T) returns (o: object)
+    function Zero<T>(t: T): int
+  }
   class PutsInHolder extends Holds {
     constructor () {}
     method Put<T>(t: T) returns (o: object) { o := new Holder(t); }
+    function Zero<T>(t: T): int { 0 } by method { var h := new Holder(t); return 0; }
+  }
+  // The values of T are arguments of a function in one constant only
+  class Both<!T> {
+    const t: T
+    const f: T -> int
+    constructor (t: T, f: T -> int) { this.t, this.f := t, f; }
   }
 }
 replaceable module Replaced { method Put<T>(t: T) returns (o: object) }
@@ -45,7 +55,11 @@ module Rejected {
   method ThroughTrait(f: object -> int) { var h := new FromTrait(f); }
   method ThroughMethod(f: object -> int) { var h := Hold(f); }
   method ThroughOverride(p: Holds, f: object -> int) { var h := p.Put(f); }
+  method ThroughFunctionByMethod(p: Holds, f: object -> int) { var n := p.Zero(f); }
+  method ThroughBoth(o: object) { var h := new Both(o, _ => 0); }
   method ThroughReplacement(f: object -> int) { var h := Replaced.Put(f); }
+
+  datatype Header = Header(h: Holder<object -> bool>)
 
   // The constant of the argument leads to the same object
   class C {
@@ -60,6 +74,17 @@ module RejectedOtherClass {
   }
   class D {
     const f: Function?<seq<C>, int>
+  }
+}
+
+module RejectedSubsetArgument {
+  import opened Generic
+  // A subset type in the type arguments does not make it another object
+  class C {
+    const d: Function?<(D, int), int>
+  }
+  class D {
+    const f: Function?<(D, nat), int>
   }
 }
 
@@ -93,6 +118,24 @@ module Accepted {
     var h2 := new Function((h: Holder<Function<int, int>>) => h.t.f(3));
     var h3 := new Holder((h: Holder<int>) => h.t);
     var h4 := Hold((h: Holder<int -> int>) => h.t(3));
+    var h5 := new Function((h: Function<Function<int, int>, int>) => 0);
+  }
+  method OtherInstanceOfParameter<T>() {
+    var h := new Function((h: Function<(T, int), int>) => 0);
+  }
+  class Zero<!T> {
+    const f: T -> int := _ => 0 // the same function in every object
+    constructor () {}
+  }
+  method Initializer() { var z := new Zero<object>(); }
+  class Mutable {
+    var h: Function?<Mutable, int> // cannot be reached without reading the heap
+  }
+  method ThroughMemory(f: Mutable -> int) { var h := new Function(f); }
+  method Id<T>(t: T) returns (r: T) { r := t; }
+  method CallResults(a: array<int -> bool>, f: int -> bool, g: () ~> bool) requires a.Length == 1 modifies a {
+    a[0] := Id(f);
+    var l := Id(g);
   }
   class C {
     const h: Function?<int, int>

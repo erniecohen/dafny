@@ -11,8 +11,11 @@
 // holds functions, or a replaceable module leaves the type abstract, a stored function could apply itself.
 
 module Hidden {
-  export provides Reader, Pack, ObjectFunction, Plain, PlainPack, PlainFunction, MkPack
+  export provides Reader, Subset, Seq, Growing, Pack, ObjectFunction, Plain, PlainPack, PlainFunction, MkPack
   type Reader = () ~> bool
+  type Subset = f: () ~> bool | true witness *
+  newtype Seq = s: seq<() ~> bool> | true witness *
+  datatype Growing<!X> = End | More(x: X, next: Growing<(X, () ~> bool)>)
   datatype Pack = Pack(s: seq<() ~> bool>)
   type ObjectFunction = object -> int
   type Plain = seq<int>
@@ -30,6 +33,9 @@ module Rejected {
   method Element(a: array<Reader>, r: Reader) requires a.Length == 1 modifies a { a[0] := r; }
   method Matrix(a: array2<Pack>, p: Pack) requires a.Length0 == 1 == a.Length1 modifies a { a[0, 0] := p; }
   method Multiple(a: array<Pack>, p: Pack) requires a.Length == 1 modifies a { forall i | 0 <= i < 1 { a[i] := p; } }
+  method ThroughSubset(a: array<Subset>, s: Subset) requires a.Length == 1 modifies a { a[0] := s; }
+  method ThroughNewtype(a: array<Seq>, s: Seq) requires a.Length == 1 modifies a { a[0] := s; }
+  method LargerInstantiation(a: array<Growing<int>>, g: Growing<int>) requires a.Length == 1 modifies a { a[0] := g; }
   method CallResult(a: array<Pack>) requires a.Length == 1 modifies a { var q; a[0], q := MkPack(); }
   class Constant {
     const f: ObjectFunction

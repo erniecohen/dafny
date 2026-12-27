@@ -227,15 +227,13 @@ class StoredFunctionChecker : TypeInstantiationVisitor {
 
   /// <summary>
   /// A call of a trait member may run an overriding member, so where an overriding member stores the values
-  /// of its type parameter, the member it overrides does too.  A function-by-method has two sets of
-  /// type parameters for the same reason.
+  /// of its type parameter, the member it overrides does too.
   /// </summary>
   private void CollectOverrides(TopLevelDecl decl) {
     foreach (var member in (decl as TopLevelDeclWithMembers)?.Members ?? []) {
       switch (member) {
         case Function function:
           Dispatch(function.TypeArgs, function.OverriddenFunction?.TypeArgs, member);
-          Dispatch(function.ByMethodDecl?.TypeArgs, function.TypeArgs, member);
           break;
         case MethodOrConstructor method:
           Dispatch(method.TypeArgs, method.OverriddenMethod?.TypeArgs, member);
@@ -300,12 +298,7 @@ class StoredFunctionChecker : TypeInstantiationVisitor {
         break;
       case SingleAssignStmt { Rhs: AllocateArray allocate }:
         if (allocate.ElementInit is { } init) {
-          var function = init.Resolved;
-          while (function is ParensExpression parens) {
-            function = parens.E.Resolved;
-          }
-          var element = function is LambdaExpr lambda ? lambda.Body.Type : init.Type.NormalizeExpand().TypeArgs.Last();
-          stores.Add(new Store(null, element, init.Origin));
+          stores.Add(new Store(null, init.Type.NormalizeExpand().TypeArgs.Last(), init.Origin));
         }
         foreach (var element in allocate.InitDisplay ?? []) {
           stores.Add(new Store(null, element.Type, element.Origin));

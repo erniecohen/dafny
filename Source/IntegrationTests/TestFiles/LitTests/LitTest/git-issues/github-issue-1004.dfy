@@ -18,11 +18,12 @@ module Rejected {
 module Accepted {
   datatype Pack = Pack(f: int -> bool, g: int --> object)
   class Cell { var x: int }
-  method Initializer(p: Pack, c: Cell) {
+  method Initializer(p: Pack, cell: Cell) {
     var a := new Pack[2](i => p);
     var b := new (int -> int)[2](i => x => x + i);
-    var d := new int[2](i reads c => c.x); // the initializer reads the heap, but its values do not
-    var e := new (Pack -> object)[] [_ => c];
+    var c := new (int ~> int)[2](i => (x: int) => x + i); // the values do not read the heap
+    var d := new int[2](i reads cell => cell.x); // the initializer reads the heap, but its values do not
+    var e := new (Pack -> object)[] [_ => cell];
   }
   method Generic<T>(n: nat, f: nat -> T) returns (a: array<T>) { a := new T[n](f); }
   method Client(p: Pack) { var a := Generic(2, i => p); var b := Generic(2, i => x => x + i); }
