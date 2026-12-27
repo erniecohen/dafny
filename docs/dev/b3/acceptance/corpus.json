@@ -481,7 +481,7 @@
     {
       "id": "git-issue-6158",
       "source": "regression",
-      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/wishlist/git-issue-6158.dfy",
+      "path": "Source/IntegrationTests/TestFiles/LitTests/LitTest/git-issues/git-issue-6158.dfy",
       "categories": [
         "lambda",
         "tuple",

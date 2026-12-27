@@ -1,0 +1,8 @@
+github-issue-898-negative.dfy(9,2): Error: value of expression (of type 'seq<int>') is not known to be an instance of type 'seq<U8>'
+github-issue-898-negative.dfy(15,2): Error: value of expression (of type 'seq<nat>') is not known to be an instance of type 'seq<U8>'
+github-issue-898-negative.dfy(21,2): Error: value does not satisfy the subset constraints of 'int -> U8' (possible cause: it may be partial or have read effects)
+github-issue-898-negative.dfy(29,2): Error: assertion might not hold
+github-issue-898-negative.dfy(35,21): Error: value does not satisfy the subset constraints of 'U8'
+github-issue-898-negative.dfy(41,27): Error: value does not satisfy the subset constraints of 'U8'
+
+Dafny program verifier finished with 1 verified, 6 errors

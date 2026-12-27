@@ -329,7 +329,12 @@ class PreTypeToTypeVisitor : ASTVisitor<IASTVisitorContext> {
     }
 
     // Case: fixed subset type
-    if (expr is SeqSelectExpr { Seq: { Type: { AsMultiSetType: { } } } }) {
+    // The type of a multiplicity m[x] is nat also if the type of m is a newtype. Uses of it are checked against the
+    // type that the context expects, since that type is not the type of m[x].
+    if (expr is SeqSelectExpr { SelectOne: true, Seq: { Type: { } collectionType } } &&
+        (collectionType.AsMultiSetType != null ||
+         (collectionType.NormalizeToAncestorType().AsMultiSetType != null &&
+          !systemModuleManager.Options.Get(CommonOptionBag.LegacyUncheckedNewtypeMultiplicity)))) {
       expr.UnnormalizedType = systemModuleManager.Nat();
       return;
     } else if (expr is SeqSelectExpr { SelectOne: false }) {

@@ -1,0 +1,2 @@
+# A variable whose type may have no values was assumed to have one before its value was checked, in the body of a forall expression, a pattern declaration, a default value, a binding guard and the specification of a method with such an out-parameter, so false was provable (https://github.com/erniecohen/dafny/issues/818).
+git-issues/github-issue-818.dfy

@@ -1,0 +1,1 @@
+// CHECK: .*Feature not supported for this compilation target: Bitvector RotateLeft/RotateRight functions.*

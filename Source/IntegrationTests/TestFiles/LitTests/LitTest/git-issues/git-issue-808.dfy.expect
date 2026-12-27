@@ -1,0 +1,56 @@
+git-issue-808.dfy(21,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(26,27): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(30,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(30,11): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-808.dfy(30,18): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(34,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(40,0): Error: a postcondition could not be proved on this return path
+git-issue-808.dfy(39,10): Related location: this is the postcondition that could not be proved
+git-issue-808.dfy(47,0): Error: a postcondition could not be proved on this return path
+git-issue-808.dfy(46,10): Related location: this is the postcondition that could not be proved
+git-issue-808.dfy(52,33): Error: the calculation step between the previous line and this line could not be proved
+
+Dafny program verifier finished with 0 verified, 9 errors
+git-issue-808.dfy(21,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(26,27): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(30,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(30,11): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-808.dfy(30,18): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(34,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(40,0): Error: a postcondition could not be proved on this return path
+git-issue-808.dfy(39,10): Related location: this is the postcondition that could not be proved
+git-issue-808.dfy(47,0): Error: a postcondition could not be proved on this return path
+git-issue-808.dfy(46,10): Related location: this is the postcondition that could not be proved
+git-issue-808.dfy(52,33): Error: the calculation step between the previous line and this line could not be proved
+
+Dafny program verifier finished with 0 verified, 9 errors
+git-issue-808.dfy(26,27): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(30,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(30,11): Error: value does not satisfy the subset constraints of 'nat'
+git-issue-808.dfy(30,18): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(34,10): Error: function precondition could not be proved
+git-issue-808.dfy(14,13): Related location: this proposition could not be proved
+git-issue-808.dfy(40,0): Error: a postcondition could not be proved on this return path
+git-issue-808.dfy(39,10): Related location: this is the postcondition that could not be proved
+git-issue-808.dfy(47,0): Error: a postcondition could not be proved on this return path
+git-issue-808.dfy(46,10): Related location: this is the postcondition that could not be proved
+git-issue-808.dfy(52,33): Error: the calculation step between the previous line and this line could not be proved
+
+Dafny program verifier finished with 1 verified, 8 errors
+
+Dafny program verifier finished with 6 verified, 0 errors
+
+Dafny program verifier finished with 6 verified, 0 errors

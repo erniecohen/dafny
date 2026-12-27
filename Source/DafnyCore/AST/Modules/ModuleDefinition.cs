@@ -406,6 +406,16 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
   }
 
   /// <summary>
+  /// Yields the bodies of the iterators in the given list of declarations if --iterator-body-triggers is on (issue 887).
+  /// "AllCallables" does not include iterators. Their specifications are shared with the members generated for them.
+  /// </summary>
+  public static IEnumerable<BlockStmt> IteratorBodiesForTriggers(DafnyOptions options, IEnumerable<TopLevelDecl> declarations) {
+    return options.Get(CommonOptionBag.IteratorBodyTriggers)
+      ? declarations.OfType<IteratorDecl>().Where(iter => iter.Body != null).Select(iter => iter.Body)
+      : [];
+  }
+
+  /// <summary>
   /// Yields all functions and methods that are members of some non-iterator type in the given
   /// list of declarations, as well as any IteratorDecl's in that list.
   /// </summary>

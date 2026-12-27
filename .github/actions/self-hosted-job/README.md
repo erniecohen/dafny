@@ -97,10 +97,16 @@ without waiting announcements the admission decisions and logs are unchanged.
 
 Waiting jobs poll independently, so without an order a job with a large expected
 peak can be refused indefinitely while later, smaller jobs take the memory it
-needs. A job refused for memory or budget therefore records its wait, and once it
-has waited long enough the other CI jobs yield to it until it fits.
+needs, and any job can wait indefinitely behind a stream of local admission
+clients. A refused job therefore records its wait, and once it has waited long
+enough the other CI jobs, and local clients that honor claims, yield to it until
+it is admitted.
 
-- **Record.** At its first memory or budget refusal the keeper atomically writes
+- **Clock.** The wait starts at the first refusal of any kind: slots, a waiting
+  local client, budget, memory, an unaccounted holder, a yield or a busy mutex.
+  Later refusals, of the same or another kind, do not restart it.
+- **Record.** At its first refusal after the peak estimate and under the mutex
+  the keeper atomically writes
   `ci-waiting.<pid>.json` in the lock directory: `pid`, `process_started` (its
   start time as `ps` prints it in the C locale and UTC), `project`, `kind`,
   `declared_mb`, `expected_mb`, `waiting_since` (the first refusal),
@@ -108,7 +114,9 @@ has waited long enough the other CI jobs yield to it until it fits.
   admission, exit, SIGTERM and SIGINT; the next job to attempt admission removes
   the record of a keeper that was killed.
 - **Claim.** A job is aged `aged-wait-s` after `waiting_since`. Under the budget
-  mutex, the oldest aged job claims priority, ties going to the lowest PID.
+  mutex, the oldest aged job claims priority, ties going to the lowest PID. It
+  claims before it checks for waiting local clients, so an unbroken stream of
+  them cannot keep it from claiming.
 - **Yield.** While a claim is in force every other CI job is refused with the
   reason `aged-waiter`, before it estimates its peak or takes a lock. It retries
   at `slot-poll-s`. Running jobs are not affected.
@@ -124,9 +132,10 @@ An aged job polls at `slot-poll-s` instead of backing off. Priority changes only
 who yields: the aged job itself passes the same local-client, slot, budget,
 memory and pressure checks as any other. Records that are malformed, dated in the
 future, or whose PID is dead or belongs to another process are ignored. Jobs
-pinned to an older action and local admission clients neither write nor honor
-these records. Use the same two values in all repositories that share a lock
-directory.
+pinned to an older action neither write nor honor these records. A local
+admission client should wait, and remove its `heavy-waiting.<pid>.json`, while a
+claim is in force; one that keeps its announcement still goes first. Use the same
+two values in all repositories that share a lock directory.
 
 ## Peak selection and headroom
 

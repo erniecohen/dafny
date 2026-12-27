@@ -1,0 +1,1 @@
+Two refinements no longer crash the resolver (https://github.com/erniecohen/dafny/issues/856): a local variable that redeclares one the parent declares with `:-` is reported as a duplicate, and a method with a body that refines a constructor, or the reverse, is reported as a mismatch.

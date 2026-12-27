@@ -296,6 +296,14 @@ public abstract class Type : NodeWithOrigin {
   }
 
   /// <summary>
+  /// Whether the ancestor type has a zero (BoogieGenerator.Zero): its default value, which the verifier checks is a value of
+  /// a subset type or newtype without a witness clause, and which the compilers then give that type. Datatypes and arrow
+  /// types could have one too.
+  /// </summary>
+  public bool HasZero => NormalizeToAncestorType() is var ancestor &&
+                         (ancestor is BasicType and not FieldType || ancestor is CollectionType || ancestor.IsRefType);
+
+  /// <summary>
   /// Return the type that "this" stands for, getting to the bottom of proxies and following type synonyms, but does
   /// not follow subset types.
   ///
@@ -1070,10 +1078,10 @@ public abstract class Type : NodeWithOrigin {
   /// Returns "true" iff "sub" is a subtype of "super".
   /// Expects that neither "super" nor "sub" is an unresolved proxy.
   /// </summary>
-  public static bool IsSupertype(Type super, Type sub) {
+  public static bool IsSupertype(Type super, Type sub, bool legacyArrowArguments = false) {
     Contract.Requires(super != null);
     Contract.Requires(sub != null);
-    return sub.IsSubtypeOf(super, false, false);
+    return sub.IsSubtypeOf(super, false, false, legacyArrowArguments);
   }
 
   /// <summary>
@@ -1271,8 +1279,10 @@ public abstract class Type : NodeWithOrigin {
   /// constraints as being separate types).
   /// Any unresolved proxy type contained in either "a" or "b" is compared with reference equality; in other
   /// words, the proxy itself is compared, not what the proxy will eventually stand for.
+  /// With "legacyArrowArguments", function types of the same arity are equal, whatever their arguments. This is the
+  /// unsound rule of the hidden option --legacy-type-argument-checks (issue 811).
   /// </summary>
-  public static bool Equal_Improved(Type a, Type b) {
+  public static bool Equal_Improved(Type a, Type b, bool legacyArrowArguments = false) {
     Contract.Requires(a != null);
     Contract.Requires(b != null);
     a = a.NormalizeExpandKeepConstraints();  // expand type synonyms
@@ -1296,17 +1306,19 @@ public abstract class Type : NodeWithOrigin {
     } else if (a is BigOrdinalType) {
       return b is BigOrdinalType;
     } else if (a is SetType) {
-      return b is SetType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0]) && (a.IsISetType == b.IsISetType);
+      return b is SetType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0], legacyArrowArguments) && (a.IsISetType == b.IsISetType);
     } else if (a is SeqType) {
-      return b is SeqType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0]);
+      return b is SeqType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0], legacyArrowArguments);
     } else if (a is MultiSetType) {
-      return b is MultiSetType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0]);
+      return b is MultiSetType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0], legacyArrowArguments);
     } else if (a is MapType) {
-      return b is MapType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0]) && Equal_Improved(a.TypeArgs[1], b.TypeArgs[1]) && (a.IsIMapType == b.IsIMapType);
+      return b is MapType && Equal_Improved(a.TypeArgs[0], b.TypeArgs[0], legacyArrowArguments) && Equal_Improved(a.TypeArgs[1], b.TypeArgs[1], legacyArrowArguments) && (a.IsIMapType == b.IsIMapType);
     } else if (a is ArrowType) {
       var asuper = (ArrowType)a;
       var asub = b as ArrowType;
-      return asub != null && asuper.Arity == asub.Arity;
+      return asub != null && asuper.Arity == asub.Arity &&
+             (legacyArrowArguments ||
+              asuper.TypeArgs.Zip(asub.TypeArgs).All(args => Equal_Improved(args.First, args.Second)));
     } else if (a is UserDefinedType) {
       var udtA = (UserDefinedType)a;
       Contract.Assert(udtA.ResolvedClass != null);
@@ -1322,7 +1334,7 @@ public abstract class Type : NodeWithOrigin {
         } else {
           Contract.Assert(udtA.TypeArgs.Count == udtB.TypeArgs.Count);
           for (int i = 0; i < udtA.TypeArgs.Count; i++) {
-            if (!Equal_Improved(udtA.TypeArgs[i], udtB.TypeArgs[i])) {
+            if (!Equal_Improved(udtA.TypeArgs[i], udtB.TypeArgs[i], legacyArrowArguments)) {
               return false;
             }
           }
@@ -1883,8 +1895,9 @@ public abstract class Type : NodeWithOrigin {
   /// If "ignoreTypeArguments" is "true", then proceed as if the type arguments were equal.
   /// If "ignoreNullity" is "true", then the difference between a non-null reference type C
   /// and the corresponding nullable reference type C? is ignored.
+  /// "legacyArrowArguments" is as in Equal_Improved.
   /// </summary>
-  public virtual bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity) {
+  public virtual bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity, bool legacyArrowArguments = false) {
     Contract.Requires(super != null);
 
     super = super.NormalizeExpandKeepConstraints();
@@ -1896,7 +1909,7 @@ public abstract class Type : NodeWithOrigin {
       }
     }
     if (equivalentHeads) {
-      return ignoreTypeArguments || CompatibleTypeArgs(super, sub);
+      return ignoreTypeArguments || CompatibleTypeArgs(super, sub, legacyArrowArguments);
     }
 
     // There is a special case, namely when super is the non-null "object". Since "sub.ParentTypes()" only gives
@@ -1905,24 +1918,24 @@ public abstract class Type : NodeWithOrigin {
       return sub.IsNonNullRefType && !InvariantTypeDecl.IsRawReferenceType(sub);
     }
 
-    return sub.ParentTypes(true).Any(parentType => parentType.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity));
+    return sub.ParentTypes(true).Any(parentType => parentType.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity, legacyArrowArguments));
   }
 
-  public static bool CompatibleTypeArgs(Type super, Type sub) {
+  public static bool CompatibleTypeArgs(Type super, Type sub, bool legacyArrowArguments = false) {
     var polarities = GetPolarities(super);
     Contract.Assert(polarities.Count == super.TypeArgs.Count && polarities.Count == sub.TypeArgs.Count);
     var allGood = true;
     for (int i = 0; allGood && i < polarities.Count; i++) {
       switch (polarities[i]) {
         case TypeParameter.TPVariance.Co:
-          allGood = IsSupertype(super.TypeArgs[i], sub.TypeArgs[i]);
+          allGood = IsSupertype(super.TypeArgs[i], sub.TypeArgs[i], legacyArrowArguments);
           break;
         case TypeParameter.TPVariance.Contra:
-          allGood = IsSupertype(sub.TypeArgs[i], super.TypeArgs[i]);
+          allGood = IsSupertype(sub.TypeArgs[i], super.TypeArgs[i], legacyArrowArguments);
           break;
         case TypeParameter.TPVariance.Non:
         default:  // "default" shouldn't ever happen
-          allGood = Equal_Improved(super.TypeArgs[i], sub.TypeArgs[i]);
+          allGood = Equal_Improved(super.TypeArgs[i], sub.TypeArgs[i], legacyArrowArguments);
           break;
       }
     }
@@ -2060,11 +2073,11 @@ public class IntType : BasicType {
   public override bool Equals(Type that, bool keepConstraints = false) {
     return that.NormalizeExpand(keepConstraints) is IntType;
   }
-  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity) {
+  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity, bool legacyArrowArguments = false) {
     if (super is IntVarietiesSupertype) {
       return true;
     }
-    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity);
+    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity, legacyArrowArguments);
   }
 }
 
@@ -2082,11 +2095,11 @@ public class RealType : BasicType {
   public override bool Equals(Type that, bool keepConstraints = false) {
     return that.NormalizeExpand(keepConstraints) is RealType;
   }
-  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity) {
+  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity, bool legacyArrowArguments = false) {
     if (super is RealVarietiesSupertype) {
       return true;
     }
-    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity);
+    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity, legacyArrowArguments);
   }
 }
 
@@ -2105,11 +2118,11 @@ public class BigOrdinalType : BasicType {
   public override bool Equals(Type that, bool keepConstraints = false) {
     return that.NormalizeExpand(keepConstraints) is BigOrdinalType;
   }
-  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity) {
+  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity, bool legacyArrowArguments = false) {
     if (super is IntVarietiesSupertype) {
       return true;
     }
-    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity);
+    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity, legacyArrowArguments);
   }
 }
 
@@ -2148,11 +2161,11 @@ public class BitvectorType : BasicType {
     var bv = that.NormalizeExpand(keepConstraints) as BitvectorType;
     return bv != null && bv.Width == Width;
   }
-  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity) {
+  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity, bool legacyArrowArguments = false) {
     if (super is IntVarietiesSupertype) {
       return true;
     }
-    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity);
+    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity, legacyArrowArguments);
   }
 }
 
@@ -2206,11 +2219,11 @@ public class FieldType : BasicType {
   public override bool Equals(Type that, bool keepConstraints = false) {
     return that.NormalizeExpand(keepConstraints) is FieldType;
   }
-  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity) {
+  public override bool IsSubtypeOf(Type super, bool ignoreTypeArguments, bool ignoreNullity, bool legacyArrowArguments = false) {
     if (super is FieldType) {
       return true;
     }
-    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity);
+    return base.IsSubtypeOf(super, ignoreTypeArguments, ignoreNullity, legacyArrowArguments);
   }
 }
 

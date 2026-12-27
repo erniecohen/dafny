@@ -1,0 +1,59 @@
+github-issue-865.dfy(34,2): Error: assertion might not hold
+github-issue-865.dfy(44,2): Error: assertion might not hold
+github-issue-865.dfy(53,4): Error: assertion might not hold
+github-issue-865.dfy(58,2): Error: assertion might not hold
+github-issue-865.dfy(71,2): Error: assertion might not hold
+github-issue-865.dfy(79,2): Error: assertion might not hold
+github-issue-865.dfy(90,2): Error: assertion might not hold
+github-issue-865.dfy(104,2): Error: possible violation of yield-ensures condition
+github-issue-865.dfy(97,23): Related location: this is the yield ensures that could not be proved
+github-issue-865.dfy(112,2): Error: assertion might not hold
+github-issue-865.dfy(119,2): Error: assertion might not hold
+github-issue-865.dfy(125,2): Error: assertion might not hold
+
+Dafny program verifier finished with 16 verified, 11 errors
+github-issue-865.dfy(34,2): Error: assertion might not hold
+github-issue-865.dfy(44,2): Error: assertion might not hold
+github-issue-865.dfy(53,4): Error: assertion might not hold
+github-issue-865.dfy(58,2): Error: assertion might not hold
+github-issue-865.dfy(71,2): Error: assertion might not hold
+github-issue-865.dfy(79,2): Error: assertion might not hold
+github-issue-865.dfy(90,2): Error: assertion might not hold
+github-issue-865.dfy(104,2): Error: possible violation of yield-ensures condition
+github-issue-865.dfy(97,23): Related location: this is the yield ensures that could not be proved
+github-issue-865.dfy(112,2): Error: assertion might not hold
+github-issue-865.dfy(119,2): Error: assertion might not hold
+github-issue-865.dfy(125,2): Error: assertion might not hold
+
+Dafny program verifier finished with 16 verified, 11 errors
+github-issue-865.dfy(119,2): Error: assertion might not hold
+
+Dafny program verifier finished with 25 verified, 1 error
+
+Dafny program verifier finished with 10 verified, 0 errors
+
+Dafny program verifier finished with 10 verified, 0 errors
+github-issue-865-false.dfy(12,2): Error: assertion might not hold
+github-issue-865-false.dfy(18,2): Error: assertion might not hold
+github-issue-865-false.dfy(26,2): Error: assertion might not hold
+github-issue-865-false.dfy(34,2): Error: assertion might not hold
+github-issue-865-false.dfy(40,2): Error: assertion might not hold
+github-issue-865-false.dfy(48,2): Error: assertion might not hold
+github-issue-865-false.dfy(62,2): Error: assertion might not hold
+github-issue-865-false.dfy(69,2): Error: assertion might not hold
+
+Dafny program verifier finished with 9 verified, 8 errors
+
+Dafny program verifier finished with 17 verified, 0 errors
+
+Dafny program verifier did not attempt verification
+7
+8
+github-issue-865-run.dfy(17,2): Error: possible violation of yield-ensures condition
+github-issue-865-run.dfy(10,18): Related location: this is the yield ensures that could not be proved
+github-issue-865-run.dfy(31,2): Error: possible violation of yield-ensures condition
+github-issue-865-run.dfy(21,36): Related location: this is the yield ensures that could not be proved
+
+Dafny program verifier finished with 4 verified, 2 errors
+
+Dafny program verifier finished with 6 verified, 0 errors

@@ -3297,6 +3297,19 @@ and what information it produces about the verification process.
   `detect-witness-matching-loops = true` in a project file's `[options]`
   section.
 
+* `--iterator-body-triggers` - prepare the body of an iterator for the
+  verifier in the way the body of a method is prepared: split the quantifiers
+  in it, select triggers for them, and describe the effect of an aggregate
+  assignment such as `forall i | 0 <= i < a.Length { a[i] := i; }` by the
+  location that is assigned. Without the option, an assertion about `a[2]`
+  after this statement fails in an iterator, though it verifies in a method.
+  The specification of an iterator is not affected: it is always prepared
+  this way. With the option, Dafny also warns about a quantifier in the body
+  for which it finds no trigger. Disabled by default;
+  `iterator-body-triggers = true` in a project file's `[options]` section. It
+  can change proof costs, and a proof in an iterator can fail that verified
+  without it.
+
 * `--statement-expression-conclusions` - in the condition of an `assert`
   statement, use the conclusion of a statement expression `S; E` (the
   condition of an `assert`, `assume` or `expect` statement, the result of a
@@ -3358,6 +3371,14 @@ value. The hidden `--legacy-boxed-newtype-obligations` switch restores the old
 lowering, which omitted boxed base membership and could produce a type error
 for trait receivers in constraints or member invariants. It is for comparison
 and migration only.
+
+With `--general-traits=full`, a value of a newtype that extends a trait keeps its
+newtype when it is used as a value of the trait or of a type parameter, as in
+compiled code. So `5 as MyInt as Tr` and `5 as YourInt as Tr` are different values,
+and only the first one can be converted back to `MyInt`. The hidden
+`--legacy-newtype-trait-boxes` switch restores the old translation, which
+identified these values and could prove `false` if the newtypes override a member
+differently. It is for comparison and migration only.
 
 Native-result map read-over-write axioms require canonical stored payloads in
 the arguments type encoding. The hidden `--legacy-noncanonical-map-payloads`

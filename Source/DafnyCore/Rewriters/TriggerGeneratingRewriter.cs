@@ -15,6 +15,9 @@ public class TriggerGeneratingRewriter : IRewriter {
     foreach (var decl in ModuleDefinition.AllCallablesIncludingPrefixDeclarations(definition.TopLevelDecls)) {
       finder.Visit(decl, null);
     }
+    foreach (var body in ModuleDefinition.IteratorBodiesForTriggers(Options, definition.TopLevelDecls)) {
+      finder.Visit(body, null);
+    }
 
     var triggersCollector = new Triggers.TriggersCollector(finder.exprsInOldContext, Reporter.Options, definition);
     foreach (var quantifierCollection in finder.quantifierCollections) {

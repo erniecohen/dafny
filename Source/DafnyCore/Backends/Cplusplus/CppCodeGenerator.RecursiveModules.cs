@@ -185,7 +185,6 @@ partial class CppCodeGenerator {
     var hashing = bodies.NewBlock(template + " size_t " + self + "::hash() const");
     hashing.WriteLine("size_t seed = data->value.index();");
     var printing = bodies.NewBlock(template + " void " + self + "::print(std::ostream& out) const");
-    printing.WriteLine("out << std::boolalpha;");
     for (var i = 0; i < ctors.Length; i++) {
       var h = hashing.NewBlock("if (data->value.index() == " + i + ")");
       var p = printing.NewBlock("if (data->value.index() == " + i + ")");
@@ -193,7 +192,7 @@ partial class CppCodeGenerator {
       var fields = ctors[i].Formals.Where(f => !f.IsGhost).ToArray();
       for (var j = 0; j < fields.Length; j++) {
         h.WriteLine("hash_combine(seed, std::get<{0}>(std::get<{1}>(data->value)));", j, i);
-        p.WriteLine("out << \"{0}\" << std::get<{1}>(std::get<{2}>(data->value));", j == 0 ? "(" : ", ", j, i);
+        p.WriteLine("out << \"{0}\"; dafny_print_to(out, std::get<{1}>(std::get<{2}>(data->value)));", j == 0 ? "(" : ", ", j, i);
       }
       if (fields.Length > 0) { p.WriteLine("out << \")\";"); }
     }

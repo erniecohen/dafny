@@ -38,7 +38,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@f37e669f0d4d15bfacf48005d838e7d34db38295
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@3f96d8546b50c9e972491da94add383949df2ff5
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}

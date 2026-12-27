@@ -97,6 +97,7 @@ public class OpaqueMemberRewriter : IRewriter {
   protected void ProcessOpaqueClassMembers(TopLevelDeclWithMembers c) {
     Contract.Requires(c != null);
     var newDecls = new List<MemberDecl>();
+    var replacedReveals = new HashSet<string>();
     foreach (var member in c.Members.Where(member => member is Function or ConstantField)) {
       if (!ShouldBeRevealed(member)) {
         // Nothing to do
@@ -104,8 +105,12 @@ public class OpaqueMemberRewriter : IRewriter {
         // Nothing to do
       } else if (!member.Origin.IsInherited(c.EnclosingModuleDefinition)) {
         GenerateRevealLemma(member, newDecls);
+        replacedReveals.Add(HideRevealStmt.RevealLemmaPrefix + member.Name);
       }
     }
+    // A member that refines an opaque one gets a reveal lemma of its own, which replaces the copy of the lemma that
+    // was generated for the refined member (https://github.com/erniecohen/dafny/issues/916).
+    c.Members.RemoveAll(member => IsGeneratedRevealLemma(member) && replacedReveals.Contains(member.Name));
     c.Members.AddRange(newDecls);
   }
 

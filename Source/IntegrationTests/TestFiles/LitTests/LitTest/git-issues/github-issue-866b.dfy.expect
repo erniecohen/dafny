@@ -1,0 +1,6 @@
+github-issue-866b.dfy(12,15): Error: a by block is not allowed to make heap updates
+github-issue-866b.dfy(19,6): Error: a by block is not allowed to make heap updates
+github-issue-866b.dfy(26,22): Error: a by block is not allowed to use 'new'
+github-issue-866b.dfy(33,13): Error: a modify statement is not allowed in a by block
+github-issue-866b.dfy(43,17): Error: a loop in a by block is not allowed to use 'modifies' clauses
+5 resolution/type errors detected in github-issue-866b.dfy

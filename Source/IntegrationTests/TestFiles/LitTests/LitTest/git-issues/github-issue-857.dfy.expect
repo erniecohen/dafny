@@ -1,0 +1,37 @@
+github-issue-857.dfy(16,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(22,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(36,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(50,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(57,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(58,28): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(59,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(29,13): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(42,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(80,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(81,12): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(82,16): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(83,14): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+13 resolution/type errors detected in github-issue-857.dfy
+github-issue-857.dfy(16,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(22,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(36,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(50,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(57,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(58,28): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(59,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(29,13): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(42,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(80,11): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(81,12): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(82,16): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+github-issue-857.dfy(83,14): Error: label 'R' is on a precondition, so it does not denote a state; omit '@R' to use the state that 'old' denotes
+13 resolution/type errors detected in github-issue-857.dfy
+github-issue-857-statement.dfy(40,9): Warning: Argument to 'old' does not dereference the mutable heap, so this use of 'old' has no effect
+github-issue-857-statement.dfy(41,9): Warning: Argument to 'old' does not dereference the mutable heap, so this use of 'old' has no effect
+github-issue-857-statement.dfy(44,9): Warning: Argument to 'old' does not dereference the mutable heap, so this use of 'old' has no effect
+github-issue-857-statement.dfy(45,9): Warning: Argument to 'old' does not dereference the mutable heap, so this use of 'old' has no effect
+github-issue-857-statement.dfy(19,2): Error: assertion might not hold
+github-issue-857-statement.dfy(33,2): Error: assertion might not hold
+github-issue-857-statement.dfy(45,2): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 3 errors

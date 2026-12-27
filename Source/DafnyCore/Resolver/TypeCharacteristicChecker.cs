@@ -226,6 +226,21 @@ namespace Microsoft.Dafny {
       return false;
     }
 
+    /// <summary>
+    /// Whether a subset type has a value, and one that can be compiled, is up to its witness clause, not to its base type.
+    /// A module that imports the type opaquely has only the declared characteristics, so these must agree with the clause,
+    /// which the verifier checks against the constraint.  See https://github.com/erniecohen/dafny/issues/820.
+    /// </summary>
+    private static void CheckDeclaredWitness(SubsetTypeDecl subsetType, ErrorReporter reporter) {
+      if (subsetType.Characteristics.IsNonempty && subsetType.WitnessKind == SubsetTypeDecl.WKind.OptOut) {
+        reporter.Error(MessageSource.Resolver, subsetType.Origin,
+          "type '{0}' declared as being nonempty, but its 'witness *' clause says that it may be empty", subsetType.Name);
+      } else if (subsetType.Characteristics.HasCompiledValue && subsetType.WitnessKind == SubsetTypeDecl.WKind.Ghost) {
+        reporter.Error(MessageSource.Resolver, subsetType.Origin,
+          "type '{0}' declared as auto-initialization type, but its witness is ghost", subsetType.Name);
+      }
+    }
+
     public static void Check(List<TopLevelDecl> declarations, bool isAnExport, ErrorReporter reporter) =>
       Check(declarations, isAnExport, reporter, null);
 
@@ -270,6 +285,8 @@ namespace Microsoft.Dafny {
               reporter.Error(MessageSource.Resolver, syn.Origin,
                 "type '{0}' declared as auto-initialization type, but the RHS type ({1}) does not support auto-initialization", syn.Name,
                 syn.Rhs);
+            } else if (syn is SubsetTypeDecl subsetType && !reporter.Options.Get(CommonOptionBag.LegacyUncheckedDeclaredWitnesses)) {
+              CheckDeclaredWitness(subsetType, reporter);
             }
             if (syn.Characteristics.ContainsNoReferenceTypes && syn.Rhs.MayShowReferences) {
               reporter.Error(MessageSource.Resolver, syn.Origin,

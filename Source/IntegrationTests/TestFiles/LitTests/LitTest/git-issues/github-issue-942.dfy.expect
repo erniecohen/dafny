@@ -1,0 +1,6 @@
+1 true false Cell.Mk(1, 2)
+Cell.Mk(5, 2) true 2
+12
+1 pair.pair(1, 2) true pair.pair(3, 2)
+'a''b' true true
+1 Plain.Plain(1, 2) true

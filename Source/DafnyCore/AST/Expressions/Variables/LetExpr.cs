@@ -21,6 +21,11 @@ public class LetExpr : Expression, IAttributeBearingDeclaration, IBoundVarsBeari
   // invariant Constraint_Bounds == null || Constraint_Bounds.Count == BoundVars.Count;
 
   /// <summary>
+  /// Whether this expression is evaluated in a previous state, that is, whether an "old" expression encloses it.
+  /// </summary>
+  [FilledInDuringResolution] public bool InOld;
+
+  /// <summary>
   /// Non-null for an expression that was written "var y1, ..., yk := L(args); e", where L is a lemma (see
   /// --lemma-bindings).  Resolution rewrites such a let expression in place.  The rewritten form is
   ///
@@ -93,6 +98,7 @@ public class LetExpr : Expression, IAttributeBearingDeclaration, IBoundVarsBeari
     Attributes = cloner.CloneAttributes(original.Attributes);
     if (cloner.CloneResolvedFields) {
       Constraint_Bounds = original.Constraint_Bounds;
+      InOld = original.InOld;
     }
   }
 

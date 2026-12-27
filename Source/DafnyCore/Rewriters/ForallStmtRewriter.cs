@@ -18,6 +18,9 @@ public class ForallStmtRewriter : IRewriter {
     foreach (var decl in ModuleDefinition.AllCallablesIncludingPrefixDeclarations(m.TopLevelDecls)) {
       forallVisitor.Visit(decl, true);
     }
+    foreach (var body in ModuleDefinition.IteratorBodiesForTriggers(Options, m.TopLevelDecls)) {
+      forallVisitor.Visit(body, true);
+    }
 
     // The loop above reaches only method and function bodies.  A proof-form forall statement
     // can also occur in a statement expression elsewhere: an iterator body, a constant

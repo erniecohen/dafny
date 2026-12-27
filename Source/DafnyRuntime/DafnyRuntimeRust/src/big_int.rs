@@ -1,7 +1,8 @@
 use crate::DafnyPrint;
 use crate::Rc;
-use num::bigint::BigInt;
-use num::rational::BigRational;
+// Generated code refers to these two types in the root of this crate
+pub use num::bigint::BigInt;
+pub use num::rational::BigRational;
 use num::FromPrimitive;
 use num::ToPrimitive;
 use num::{bigint::ParseBigIntError, Integer, Num, One, Signed, Zero};
@@ -157,6 +158,7 @@ impl DafnyPrint for BigInt {
     }
 }
 
+// If `i` divides a power of 10, returns `(true, factor, log10)` with `i * factor == 10^log10`
 fn divides_a_power_of_10(mut i: BigInt) -> (bool, BigInt, usize) {
     let one: BigInt = One::one();
 
@@ -186,7 +188,7 @@ fn divides_a_power_of_10(mut i: BigInt) -> (bool, BigInt, usize) {
 
     while i.is_multiple_of(&two) {
         i /= &two;
-        factor *= &two;
+        factor *= &five;
         log10 += 1;
     }
 

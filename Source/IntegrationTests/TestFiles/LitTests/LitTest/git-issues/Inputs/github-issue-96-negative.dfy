@@ -46,10 +46,10 @@ lemma EnsuresNotRewritten()
 {
 }
 
-// Heap-shifting forms (review of PR 226).  Inside old, old@L, fresh and unchanged the translation
-// of `o in s` has no allocation antecedent, while the well-formedness check assumes `o` allocated
-// in the old heap.  The rewriter does not enter them, so each assertion below fails as it does
-// without the option, and neither `ensures false` nor the `assert false` after it verifies.
+// Heap-shifting forms (review of PR 226).  Inside old, old@L, fresh and unchanged, `o` ranges over the
+// objects allocated in the old heap (issue 816), so the assertions about `allocated(o)` hold.  The rewriter
+// does not enter them, and neither `ensures false` nor the `assert false` after them verifies.  Before the
+// fix of issue 816 the domain had newer objects, and those assertions failed.
 class C { }
 
 method OldBad() ensures false {

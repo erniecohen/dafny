@@ -1,3 +1,4 @@
-# Option-off C++ output from https://github.com/erniecohen/dafny/commit/163e25d1e22c948116a3efc11307509fd50a650c
-96c828916aa546290afb7cad1acaee8ed8b9ecc0795618719a5ddcfb7475613c  ordinary.cpp
-ad20ea3e540d5219759e4c205c247e65f45a22e8aef48c418d6ba47505cec0d9  ordinary.h
+# Option-off C++ output, with the operators that print datatypes (https://github.com/erniecohen/dafny/issues/851).
+# Without them it is the output from https://github.com/erniecohen/dafny/commit/163e25d1e22c948116a3efc11307509fd50a650c
+e5b8b635ac8afc696545cee11ee8ca13121bcd8ac842cf698ed42102b9037be2  ordinary.cpp
+d3dedaf5cd4e2a676a04b09ae8a3c3e88261f2b61792752c2f607ec437886449  ordinary.h

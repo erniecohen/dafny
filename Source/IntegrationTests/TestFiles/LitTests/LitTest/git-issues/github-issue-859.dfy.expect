@@ -1,0 +1,18 @@
+github-issue-859.dfy(10,61): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(15,76): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(20,66): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(25,60): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(30,46): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(35,84): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(50,4): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 7 errors
+github-issue-859.dfy(10,61): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(15,76): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(20,66): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(25,60): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(30,46): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(35,84): Error: default-value expression is not allowed to involve recursive or mutually recursive calls
+github-issue-859.dfy(50,4): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 7 errors
