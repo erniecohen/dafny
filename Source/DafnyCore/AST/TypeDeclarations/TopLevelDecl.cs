@@ -97,6 +97,13 @@ public abstract class TopLevelDecl : Declaration, TypeParameter.ParentType {
     }
   }
 
+  /// <summary>
+  /// Is added to the name in the target if another type would get the same name there. The code generators set it.
+  /// </summary>
+  internal virtual string TargetNameSuffix { get; set; } = "";
+
+  public override string GetCompileName(DafnyOptions options) => base.GetCompileName(options) + TargetNameSuffix;
+
   public string GetFullCompileName(DafnyOptions options) {
     var externArgs = Attributes.FindExpressions(this.Attributes, "extern");
     if (!options.DisallowExterns && externArgs != null) {

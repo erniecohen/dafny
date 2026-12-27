@@ -25,9 +25,55 @@ partial class SinglePassCodeGenerator {
   protected void ChooseTargetNames(Program program) {
     if (!targetNamesChosen) {
       targetNamesChosen = true;
+      foreach (var type in program.CompileModules.Concat(program.Replacements.Keys).SelectMany(module => module.TopLevelDecls)) {
+        if (type is not (NonNullTypeDecl or InvariantTypeDecl)) {
+          type.TargetNameSuffix = "";
+        }
+      }
+      ChooseTypeNames(program);
+      foreach (var (original, replacement) in program.Replacements) {
+        var suffixes = replacement.TopLevelDecls.Where(type => type.TargetNameSuffix != "").ToDictionary(type => type.Name, type => type.TargetNameSuffix);
+        foreach (var type in original.TopLevelDecls.Where(type => suffixes.ContainsKey(type.Name) && type is not NonNullTypeDecl)) {
+          type.TargetNameSuffix = suffixes[type.Name];
+        }
+      }
       ChooseMemberNames(program);
     }
   }
+
+  /// <summary>
+  /// Give different names to types that would have the same name in the target. The choice depends only on the module of the types, so
+  /// it is the same if the module is used as a library.
+  /// </summary>
+  protected virtual void ChooseTypeNames(Program program) {
+  }
+
+  /// <summary>
+  /// Rename all but one of the types of "module" for which "targetName" is equal. No name without a suffix ends with an underscore and
+  /// a number, since underscores in the names of types are doubled.
+  /// </summary>
+  protected void RenameTypes(ModuleDefinition module, Func<TopLevelDecl, string> targetName, params string[] usedNames) {
+    foreach (var clash in EmittedTypes(module).GroupBy(targetName)) {
+      bool IsFixed(TopLevelDecl type) => type is DefaultClassDecl || type.IsExtern(Options);
+      var count = usedNames.Contains(clash.Key) || clash.Any(IsFixed) ? 1 : 0;
+      foreach (var type in clash.Where(type => !IsFixed(type)).OrderBy(type => type.Name, StringComparer.Ordinal)) {
+        type.TargetNameSuffix = count == 0 ? "" : $"_{count}";
+        count++;
+      }
+    }
+  }
+
+  /// <summary>
+  /// The types of "module" for which a declaration is generated
+  /// </summary>
+  private IEnumerable<TopLevelDecl> EmittedTypes(ModuleDefinition module) =>
+    module.TopLevelDecls.Where(type => ProgramResolver.ShouldCompile(type) && type switch {
+      NonNullTypeDecl or InvariantTypeDecl => false,
+      SubsetTypeDecl or NewtypeDecl or DatatypeDecl or TraitDecl or IteratorDecl => true,
+      DefaultClassDecl defaultClass => GetIsExternAndIncluded(defaultClass).included,
+      ClassLikeDecl classLike => GetIsExternAndIncluded(classLike).Included,
+      _ => false
+    });
 
   public void RecordTargetNames(Program program, TranslationRecord record) {
     ChooseTargetNames(program);

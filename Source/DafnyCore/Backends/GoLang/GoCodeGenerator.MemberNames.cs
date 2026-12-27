@@ -24,6 +24,15 @@ partial class GoCodeGenerator {
   private List<MemberDecl>? renamedMembers;
   private readonly HashSet<Formal> renamedFormals = [];
 
+  /// <summary>
+  /// Go also capitalizes the names of types, so a class "c" and a class "C" have the same Go name.
+  /// </summary>
+  protected override void ChooseTypeNames(Program program) {
+    foreach (var module in program.CompileModules) {
+      RenameTypes(module, IdName);
+    }
+  }
+
   protected override void MarkCapitalizationConflicts(Program program) {
     if (renamedMembers == null) {
       base.MarkCapitalizationConflicts(program);
