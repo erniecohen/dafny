@@ -1156,7 +1156,7 @@ namespace Microsoft.Dafny.Compilers {
         var e0 = reverseArguments ? operand1 : operand0;
         var e1 = reverseArguments ? operand0 : operand1;
 
-        var left = Expr(e0, inLetExprBody, wStmts);
+        var left = OperandInTargetType(binary, e0, Expr(e0, inLetExprBody, wStmts));
         if (truncateResult) {
           left = PreventConstantFolding(e0, e1, left);
         }
@@ -1164,7 +1164,7 @@ namespace Microsoft.Dafny.Compilers {
         if (convertE1_to_int) {
           right = ExprAsNativeInt(e1, inLetExprBody, wStmts);
         } else {
-          right = Expr(e1, inLetExprBody, wStmts);
+          right = OperandInTargetType(binary, e1, Expr(e1, inLetExprBody, wStmts));
           if (coerceE1) {
             right = CoercionIfNecessary(e1.Type, TypeForCoercion(e1.Type), e1.Origin, right);
           }
@@ -1172,6 +1172,14 @@ namespace Microsoft.Dafny.Compilers {
 
         EmitBinaryExprUsingConcreteSyntax(wr, binary.Type, preOpString, opString, left, right, callString, staticCallString, postOpString);
       }
+    }
+
+    /// <summary>
+    /// "code" is the target code of "operand", which is an operand of "binary". Override this method if the target code of
+    /// "binary" accepts fewer types for its operands than Dafny does.
+    /// </summary>
+    protected virtual ConcreteSyntaxTree OperandInTargetType(BinaryExpr binary, Expression operand, ConcreteSyntaxTree code) {
+      return code;
     }
 
     /// <summary>

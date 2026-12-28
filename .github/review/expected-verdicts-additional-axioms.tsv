@@ -1534,6 +1534,9 @@ git-issues/github-issue-1030.dfy	0	40 verified, 0 errors
 git-issues/github-issue-1033-forall-index.dfy	4	17 verified, 1 error	30
 git-issues/github-issue-1036-overrides.dfy	4	62 verified, 12 errors	12,104,105,106,107,108,109,110,130,131
 git-issues/github-issue-1036.dfy	4	6 verified, 3 errors	35,59,80
+git-issues/github-issue-1034.dfy	0	12 verified, 0 errors	
+git-issues/github-issue-1035-variance.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-1035.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-106.dfy	0	26 verified, 0 errors	
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
