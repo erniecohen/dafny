@@ -98,7 +98,7 @@ module M {
 module M {
   opaque least predicate Even(x: int) { x == 0 || Even(x - 2) }
   opaque function F(x: int): int { x + 1 }
-  lemma {:induction false} L(k: nat) requires Even#[k](1) { reveal Even(); }
+  lemma {:induction false} L(k: ORDINAL) requires Even#[k](1) { reveal Even(); }
   method {:testEntry} CallsF(x: int) returns (r: int) {
     if F(x) > 10 {
       r := 1;
