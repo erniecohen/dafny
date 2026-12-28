@@ -1551,6 +1551,8 @@ git-issues/github-issue-1058.dfy	4	2 verified, 2 errors	18,29
 git-issues/github-issue-106.dfy	0	26 verified, 0 errors	
 git-issues/github-issue-1067-duplicate-lhs.dfy	4	6 verified, 9 errors	23,31,39,47,57,71,85,97,107
 git-issues/github-issue-1067-nonlinear-arithmetic.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-1065-positive.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-1065.dfy	4	0 verified, 5 errors	13,19,28,34,43
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19
