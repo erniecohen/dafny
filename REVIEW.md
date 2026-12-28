@@ -2722,3 +2722,21 @@ Then another constructor is used if there is one; otherwise the datatype may be 
 unchanged. Its kind is **asserts more**. The hidden `--legacy-circular-inhabitants` option restores the old rule for
 comparison and migration. The regression is `git-issues/github-issue-1036.dfy`; the release note is
 `docs/dev/news/1036.fix`.
+
+
+## Members whose types are opaque where they are declared ([issue 1047](https://github.com/erniecohen/dafny/issues/1047))
+
+The refreshed resolver computes the pre-type of a field, a formal parameter, the variable of a subset type and the base
+of a newtype once, in the scope of the declaration.  Where that scope sees `M.T` only as an opaque type, the pre-type
+names the opaque type, and a module that sees the definition of `M.T` could not use a `d.x` of type `M.T<int>` as an
+`int`.  The type itself (`Type`) has no such problem, since it is expanded in the scope of its use.  So where the current
+scope reveals a synonym that a stored pre-type names as opaque, `PreTypeInScope` computes the pre-type from the type
+again.  The uses of a stored pre-type of another declaration go through it: member selection, function values, actual
+arguments, out-parameters of calls and of `:-`, lemma bindings, constructor patterns, subset types and the bases of
+newtypes.  The exceptions only feed constraints, which expand revealed synonyms themselves: the pre-type of an omitted
+default argument, and the type arguments that `GetTypeArgumentsForSuperType` takes from the base of a newtype.  In a scope
+that does not reveal the definition nothing changes, and its programs are still rejected.
+
+It is a **false-rejection fix** of the refreshed resolver, on by default as for issue 47: it accepts more programs, which
+the legacy resolver accepts, and adds no fact or axiom.  The regressions are `git-issues/github-issue-1047.dfy`, `1047a`
+(negative controls) and `1047b` (newtypes and lemma bindings, also compiled); the release note is `docs/dev/news/1047.fix`.
