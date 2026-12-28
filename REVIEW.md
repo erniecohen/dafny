@@ -2437,7 +2437,7 @@ The list of all statement classes. A new class, or a new effect of an old one, n
 | `CallStmt` (`:=`, `:-`, `var`) of a method with a `modifies` clause | rejected |
 | `CallStmt` of another method | rechecked, since it may allocate; harmless for a lemma, unless the result goes to a field |
 | `new` (`AllocateClass`, `AllocateArray`) | rechecked |
-| `ReturnStmt`, also the one in `:-` | its postconditions are checked (`ReverifyPost`); no other inherited code follows it, so its assignments to out-parameters matter only there |
+| `ReturnStmt`, also the one in `:-` (issue 1031, below) | its postconditions are checked (`ReverifyPost`); no other inherited code follows it, so its assignments to out-parameters matter only there |
 | `ModifyStmt` without a body | rechecked |
 | `WhileStmt`, `ForLoopStmt` without a body | rechecked: such a loop stands for any change to its `modifies` clause, and to all variables that its guard and specification mention, inherited local variables and out-parameters included |
 | `AlternativeLoopStmt` | always has a body |
@@ -2474,6 +2474,19 @@ programs change. `dafny2/MonotonicHeapstate.dfy` (18 to 19 verified), `dafny2/St
 again, and all are proved. In `dafny0/Refinement.dfy` (28 to 30, with the same 13 errors) the errors of two `assert
 ...;` statements are now reported at the inherited assertions (lines 122 and 131) instead of at the refining
 statements (198 and 204), since the inherited assertions are themselves checked.
+
+## The return statement in an added `:-` statement (issue 1031)
+
+`CheckIsOkayNewStatement` marks each `return` statement that a refining module adds (`ReverifyPost`), and the
+inherited postconditions are checked there. The `return` in a `:-` statement does not exist yet at that point:
+resolution creates it. It was never marked, so an added `var x :- Failure;` could return a value that breaks an
+inherited postcondition. `AssignOrReturnStmt` now has a `ReverifyPost` of its own, which each of the two resolvers
+passes to the `return` that it creates. Cloning keeps it, so a second refinement of the body checks the
+postconditions there again, as it does for `return`.
+
+Its kind is **asserts more**: it adds checks and adds no fact or axiom. The forms `:- expect`, `:- assume` and
+`:- assert` contain no `return`, and need nothing. The hidden `--legacy-refined-assign-or-return` option restores the
+old rule. The regression is `git-issues/github-issue-1031.dfy`; the release note is `docs/dev/news/1031.fix`.
 
 ## Type arguments and ghost constraints in compiled comprehensions (issue 888)
 
