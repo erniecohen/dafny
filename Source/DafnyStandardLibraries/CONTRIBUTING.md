@@ -94,6 +94,11 @@ When `--standard-libraries` is switched on,
 these source files are automatically emitted when compiling,
 just like the contents of each backend's runtime.
 
+The `.doo` files are committed, and programs use them, not the sources.
+After any change to `src/Std`, even to a proof, run `make update-binary` with Z3 5.1.0 and commit the result.
+CI rebuilds the main archive and the target-specific ones and fails if their contents differ from the committed files.
+To run the check of the main archive yourself, without verifying the library, use `make check-binary-contents`.
+
 See [Makefile](Makefile) and [src/Std/TargetSpecific/Makefile](src/Std/TargetSpecific/Makefile) for more details.
 
 

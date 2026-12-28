@@ -1,4 +1,4 @@
-"""Exercise the Makefile's freshness gate with controlled compiler output."""
+"""Exercise the Makefiles' freshness gates with controlled compiler output."""
 from pathlib import Path
 import shlex
 import shutil
@@ -10,6 +10,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MAKEFILE = ROOT / 'Source/DafnyStandardLibraries/src/Std/TargetSpecific/Makefile'
+MAIN_MAKEFILE = ROOT / 'Source/DafnyStandardLibraries/Makefile'
 TARGETS = ('notarget', 'cs', 'java', 'js', 'go', 'py')
 MANIFEST = 'solver_version = "5.1.0"\nhidden-no-verify = false\n'
 
@@ -98,6 +99,109 @@ with zipfile.ZipFile(output, "w") as archive:
         self.assertIn('DAFNY="$PWD/out/dafny/Dafny"', step)
         self.assertIn('--solver-path $Z3', step)
         self.assertNotIn('NO_VERIFY=true', step)
+
+
+class MainLibraryBinaryTests(unittest.TestCase):
+    """check-binary-contents, which rebuilds the main archive without verification."""
+    SOURCE = 'lemma L() {\n  assert ValidChange();\n}\n'
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        shutil.copyfile(MAIN_MAKEFILE, self.root / 'Makefile')
+        (self.root / 'binaries').mkdir()
+        # The stub stands in for compilation only. It records --hidden-no-verify as Dafny does.
+        self.compiler = self.root / 'compiler.py'
+        self.compiler.write_text('''import pathlib, sys, zipfile
+assert "--solver-path=pinned-z3" in sys.argv
+assert "--hidden-no-verify=true" in sys.argv
+output = next(arg.split(":", 1)[1] for arg in sys.argv if arg.startswith("--output:"))
+manifest = pathlib.Path("manifest").read_text()
+with zipfile.ZipFile(output, "w") as archive:
+    archive.writestr("manifest.toml", manifest.replace("verify = false", "verify = true"))
+    archive.writestr("program", pathlib.Path("source").read_text())
+''')
+        (self.root / 'manifest').write_text(MANIFEST)
+        (self.root / 'source').write_text(self.SOURCE)
+        self.archive()
+
+    def archive(self, manifest=MANIFEST, program=SOURCE, extra=()):
+        # A fixed old date: only contents may count.
+        with zipfile.ZipFile(self.root / 'binaries/DafnyStandardLibraries.doo', 'w') as archive:
+            for name, text in (('manifest.toml', manifest), ('program', program), *extra):
+                archive.writestr(zipfile.ZipInfo(name, (2001, 2, 3, 4, 5, 6)), text)
+
+    def check(self):
+        return subprocess.run([
+            'make', 'check-binary-contents',
+            'DAFNY=' + shlex.join([sys.executable, str(self.compiler)]),
+            'VERIFY_OPTIONS=--solver-path=pinned-z3',
+        ], cwd=self.root, capture_output=True, text=True)
+
+    def assert_differs(self, file, *texts):
+        result = self.check()
+        self.assertNotEqual(0, result.returncode, result.stdout)
+        self.assertIn('ERROR: binaries/DafnyStandardLibraries.doo does not match its sources', result.stdout)
+        self.assertIn('update-binary', result.stdout)
+        report = result.stdout.split('ERROR: ', 1)[1]
+        for name in ('manifest.toml', 'program'):
+            (self.assertIn if name == file else self.assertNotIn)('/' + name, report)
+        for text in texts:
+            self.assertIn(text, result.stdout)
+
+    def test_current_binary_passes(self):
+        result = self.check()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_changed_proof_step_fails(self):
+        (self.root / 'source').write_text(self.SOURCE.replace('ValidChange()', 'Ensures(t, result)'))
+        self.assert_differs('program', 'assert ValidChange();', 'assert Ensures(t, result);')
+
+    def test_changed_archive_fails(self):
+        self.archive(program=self.SOURCE.replace('  assert ValidChange();\n', ''))
+        self.assert_differs('program', 'assert ValidChange();')
+
+    def test_changed_manifest_entry_fails(self):
+        self.archive(manifest=MANIFEST.replace('5.1.0', '4.12.1'))
+        self.assert_differs('manifest.toml', '4.12.1', '5.1.0')
+
+    def test_missing_manifest_entry_fails(self):
+        self.archive(manifest=MANIFEST.replace('solver_version = "5.1.0"\n', ''))
+        self.assert_differs('manifest.toml', 'solver_version')
+
+    def test_unverified_committed_binary_fails(self):
+        self.archive(manifest=MANIFEST.replace('verify = false', 'verify = true'))
+        self.assert_differs('manifest.toml', 'hidden-no-verify = true')
+
+    def test_extra_file_fails(self):
+        self.archive(extra=[('termination-contracts.json', '{}')])
+        result = self.check()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('termination-contracts.json', result.stdout.split('ERROR: ', 1)[1])
+
+    def test_leftovers_of_an_earlier_check_do_not_count(self):
+        self.archive(extra=[('termination-contracts.json', '{}')])
+        self.assertNotEqual(0, self.check().returncode)
+        self.archive()
+        result = self.check()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_failed_rebuild_fails(self):
+        self.compiler.write_text('raise SystemExit(3)')
+        self.assertNotEqual(0, self.check().returncode)
+
+    def test_ci_checks_after_verification_with_pinned_solver(self):
+        workflow = (ROOT / '.github/workflows/review.yml').read_text()
+        job = workflow.split('\n  stdlib:\n', 1)[1].split('\n  axiom-resources:\n', 1)[0]
+        before, after = job.split('      - name: Check the main library binary\n', 1)
+        self.assertIn('      - name: Verify\n', before)
+        step = after.split('      - ', 1)[0]
+        self.assertIn("if: matrix.z3 == '5.1.0' && matrix.axioms == 'off'", step)
+        self.assertNotIn('continue-on-error', step)
+        self.assertIn('make -C Source/DafnyStandardLibraries check-binary-contents', step)
+        self.assertIn('DAFNY="$PWD/out/dafny/Dafny"', step)
+        self.assertIn('--solver-path $Z3', step)
 
 
 if __name__ == '__main__':

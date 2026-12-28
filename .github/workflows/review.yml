@@ -1183,6 +1183,15 @@ jobs:
         run: |
           make -C Source/DafnyRuntime/DafnyRuntimeDafny verify DAFNY="$PWD/out/dafny/Dafny" \
             VERIFY_OPTIONS="--type-system-refresh=true --general-traits=datatype --general-newtypes=true --solver-path $Z3 --cores 2"
+      # `--standard-libraries` loads the committed archive, not the sources verified above
+      # (https://github.com/erniecohen/dafny/issues/1074).
+      - name: Check the main library binary
+        if: matrix.z3 == '5.1.0' && matrix.axioms == 'off'
+        timeout-minutes: 30
+        run: |
+          make -C Source/DafnyStandardLibraries check-binary-contents \
+            DAFNY="$PWD/out/dafny/Dafny" \
+            VERIFY_OPTIONS="--solver-path $Z3"
       - name: Check target-specific library binaries
         if: matrix.z3 == '5.1.0' && matrix.axioms == 'off'
         timeout-minutes: 180

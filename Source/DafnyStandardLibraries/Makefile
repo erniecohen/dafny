@@ -13,7 +13,7 @@ verify:
 	make -C src/Std/TargetSpecific verify-all
 
 build-binary:
-	$(DAFNY) build -t:lib --hidden-no-verify=$(NO_VERIFY) src/Std/dfyconfig.toml --output:${DOO_FILE_SOURCE}
+	$(DAFNY) build $(VERIFY_OPTIONS) -t:lib --hidden-no-verify=$(NO_VERIFY) src/Std/dfyconfig.toml --output:${DOO_FILE_SOURCE}
 
 # The certified core under --modular-termination (https://github.com/erniecohen/dafny/issues/211):
 # a library with a modular termination record, tied to this build of Dafny and its Z3.
@@ -41,6 +41,29 @@ check-binary: build-binary
 	grep "hidden-no-verify = false" build/current/manifest.toml || \
 		(echo "ERROR: doo file built with --hidden-no-verify, rebuild without this option" && exit 1)
 	make -C src/Std/TargetSpecific check-binary-all
+
+# Compare the committed archive with one built from the current sources, without verifying them
+# again: for CI, which has verified them already. The rebuilt manifest says
+# "hidden-no-verify = true", and that entry is the only difference allowed. The committed
+# archive must say false. Contents are compared, because zip metadata differs between builds.
+UNVERIFIED=build/unverified
+
+check-binary-contents:
+	rm -rf ${UNVERIFIED}
+	mkdir -p ${UNVERIFIED}/committed ${UNVERIFIED}/rebuilt
+	$(MAKE) build-binary NO_VERIFY=true DOO_FILE_SOURCE=${UNVERIFIED}/DafnyStandardLibraries.doo
+	unzip -qo ${DOO_FILE_TARGET} -d ${UNVERIFIED}/committed
+	unzip -qo ${UNVERIFIED}/DafnyStandardLibraries.doo -d ${UNVERIFIED}/rebuilt
+	sed 's/^hidden-no-verify = true$$/hidden-no-verify = false/' ${UNVERIFIED}/rebuilt/manifest.toml > ${UNVERIFIED}/manifest.toml
+	mv ${UNVERIFIED}/manifest.toml ${UNVERIFIED}/rebuilt/manifest.toml
+	@if ! diff -r ${UNVERIFIED}/committed ${UNVERIFIED}/rebuilt > ${UNVERIFIED}/differences; then \
+		head -n 200 ${UNVERIFIED}/differences; \
+		echo "ERROR: ${DOO_FILE_TARGET} does not match its sources. In the archive:"; \
+		diff -rq ${UNVERIFIED}/committed ${UNVERIFIED}/rebuilt; \
+		echo "If the sources are right, rebuild the archive with Z3 5.1.0 and commit it:"; \
+		echo "  make -C Source/DafnyStandardLibraries update-binary VERIFY_OPTIONS=\"--solver-path <z3-5.1.0>\""; \
+		exit 1; \
+	fi
 
 update-binary: build-binary
 	cp ${DOO_FILE_SOURCE} ${DOO_FILE_TARGET}
