@@ -1,0 +1,1 @@
+The Dafny sources of the runtime no longer store a function in the box of a lazy sequence, so they verify again.
