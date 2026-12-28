@@ -1699,7 +1699,10 @@ namespace Microsoft.Dafny {
           requires = BplAnd(requires, BplImp(et.CanCallAssumption(range), et.TrExpr(range)));
         }
         var reads = e.Reads.Expressions.ConvertAll(environment.Substituter.SubstFrameExpr);
-        var footprint = et.BuildBoxedReadsFootprint(e, reads);
+        Boogie.LambdaExpr MapOf(Expr value) => new(GetToken(e), [], environment.Binders, null, value);
+        var readsMap = BoogieGenerator.LeavesReadsSetOpen(reads)
+          ? BoogieGenerator.OpenReadsMap(GetToken(e), e.BoundVars.Count, MapOf(body), MapOf(requires))
+          : MapOf(et.BuildBoxedReadsFootprint(e, reads).SetValue);
         return new Boogie.LambdaExpr(GetToken(e), [], environment.LayerBinders, null,
           BoogieGenerator.FunctionDomainTags
             // With domain tags (issue 374), the handle records its parameters' declared types.
@@ -1710,14 +1713,14 @@ namespace Microsoft.Dafny {
                 ? BoogieGenerator.BasicHandle(e.BoundVars.Count)
                 : BoogieGenerator.TagHandle(e.BoundVars.Count), Predef.HandleType,
               e.BoundVars.Select(bv => BoogieGenerator.TypeToTy(bv.Type)).Concat(new List<Expr> {
-                new Boogie.LambdaExpr(GetToken(e), [], environment.Binders, null, body),
-                new Boogie.LambdaExpr(GetToken(e), [], environment.Binders, null, requires),
-                new Boogie.LambdaExpr(GetToken(e), [], environment.Binders, null, footprint.SetValue)
+                MapOf(body),
+                MapOf(requires),
+                readsMap
               }).ToList())
             : FunctionCall(GetToken(e), BoogieGenerator.Handle(e.BoundVars.Count), Predef.BoxType,
-              new Boogie.LambdaExpr(GetToken(e), [], environment.Binders, null, body),
-              new Boogie.LambdaExpr(GetToken(e), [], environment.Binders, null, requires),
-              new Boogie.LambdaExpr(GetToken(e), [], environment.Binders, null, footprint.SetValue)));
+              MapOf(body),
+              MapOf(requires),
+              readsMap));
       }
 
       private Expr TrLambdaExpr(LambdaExpr e) {
@@ -1795,7 +1798,9 @@ namespace Microsoft.Dafny {
         foreach (var frame in reads) {
           readsFacts = BplAnd(readsFacts, et.CanCallAssumption(frame.E, lambdaOptions));
         }
-        var footprintFact = et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(e, reads));
+        var footprintFact = BoogieGenerator.LeavesReadsSetOpen(reads)
+          ? Boogie.Expr.True
+          : et.DefineFiniteSetView(GetToken(e), et.BuildBoxedReadsFootprint(e, reads));
         if (reads.Count != 0) {
           readsFacts = BplAnd(readsFacts, BplImp(et.FiniteReadsSupport(reads, arbitraryHeap), footprintFact));
         }

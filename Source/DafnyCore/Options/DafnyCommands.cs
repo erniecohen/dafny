@@ -203,6 +203,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyAssumedInhabitants,
     CommonOptionBag.LegacyCircularInhabitants,
     CommonOptionBag.LegacyUnguardedNullaryCanCall,
+    CommonOptionBag.LegacyWildcardReads,
     CommonOptionBag.LegacyRewrittenQuantifierCanCalls,
     CommonOptionBag.LegacyTypeArgumentDependencies,
     CommonOptionBag.LegacyUncheckedDeclaredWitnesses,

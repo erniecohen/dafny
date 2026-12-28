@@ -162,6 +162,7 @@ legacy-refined-assign-or-return	miss	miss	miss	false | true
 legacy-refined-variable-assignment	miss	miss	miss	false | true	
 legacy-unverified-refining-iterators	miss	miss	miss	false | true	
 legacy-unguarded-nullary-can-call	miss	miss	miss	false | true	
+legacy-wildcard-reads	miss	miss	miss	false | true	
 legacy-yield-frames	miss	miss	miss	false | true	
 lemma-bindings	miss	miss	miss	false | true	
 length-limit	n/a	n/a	n/a	-	not an option of verify
