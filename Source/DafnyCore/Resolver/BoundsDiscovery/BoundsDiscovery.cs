@@ -373,6 +373,7 @@ namespace Microsoft.Dafny {
         }
 #endif
       }
+      CompiledIntegerRange.Record(bvars.ConvertAll(bv => (IVariable)bv), NormalizedConjuncts(expr, polarity).ToList(), knownBounds);
       return knownBounds;
     }
 
@@ -700,35 +701,21 @@ namespace Microsoft.Dafny {
     }
 
     /// <summary>
-    /// If the return value is negative, the resulting "e0" and "e1" should not be used.
-    /// Otherwise, the following is true on return:
-    /// The new "e0 op e1" is equivalent to the old "e0 op e1".
-    /// One of "e0" and "e1" is the identifier "boundVars[bvi]"; the return value is either 0 or 1, and indicates which.
-    /// The other of "e0" and "e1" is an expression whose free variables are not among "boundVars[bvi..]".
-    /// Ensures that the resulting "e0" and "e1" are not ConcreteSyntaxExpression's.
+    /// If "bv" occurs in exactly one operand of "e0 op e1", rewrites this into an equivalent comparison between "thisSide"
+    /// and "thatSide", where "thatSide" does not mention "bv" and "thisSide" is as simple as moving terms across "op" makes
+    /// it, and returns 0 or 1 to indicate whether "thisSide" is the left or the right operand of "op". Otherwise, returns
+    /// a negative value. The caller has to check that "thisSide" is just "bv".
     /// </summary>
-    static int SanitizeForBoundDiscovery<VT>(List<VT> boundVars, int bvi, BinaryExpr.ResolvedOpcode op,
-      List<BoundedPool> knownBounds,
-      ref Expression e0, ref Expression e1) where VT : IVariable {
-      Contract.Requires(boundVars != null);
-      Contract.Requires(0 <= bvi && bvi < boundVars.Count);
-      Contract.Requires(knownBounds != null);
-      Contract.Requires(knownBounds.Count == boundVars.Count);
-      Contract.Requires(e0 != null);
-      Contract.Requires(e1 != null);
-      Contract.Ensures(Contract.Result<int>() < 2);
-      Contract.Ensures(!(Contract.ValueAtReturn(out e0) is ConcreteSyntaxExpression));
-      Contract.Ensures(!(Contract.ValueAtReturn(out e1) is ConcreteSyntaxExpression));
-
-      IVariable bv = boundVars[bvi];
+    internal static int IsolateBoundVariable(IVariable bv, BinaryExpr.ResolvedOpcode op, Expression e0, Expression e1,
+      out Expression thisSide, out Expression thatSide) {
       e0 = e0.Resolved;
       e1 = e1.Resolved;
 
       // make an initial assessment of where bv is; to continue, we need bv to appear in exactly one operand
       var fv0 = FreeVariables(e0);
       var fv1 = FreeVariables(e1);
-      Expression thisSide;
-      Expression thatSide;
+      thisSide = null;
+      thatSide = null;
       int whereIsBv;
       if (fv0.Contains(bv)) {
         if (fv1.Contains(bv)) {
@@ -809,6 +796,37 @@ namespace Microsoft.Dafny {
       }
       // our transformation above maintained the following invariant:
       Contract.Assert(!FreeVariables(thatSide).Contains(bv));
+      return whereIsBv;
+    }
+
+    /// <summary>
+    /// If the return value is negative, the resulting "e0" and "e1" should not be used.
+    /// Otherwise, the following is true on return:
+    /// The new "e0 op e1" is equivalent to the old "e0 op e1".
+    /// One of "e0" and "e1" is the identifier "boundVars[bvi]"; the return value is either 0 or 1, and indicates which.
+    /// The other of "e0" and "e1" is an expression whose free variables are not among "boundVars[bvi..]".
+    /// Ensures that the resulting "e0" and "e1" are not ConcreteSyntaxExpression's.
+    /// </summary>
+    static int SanitizeForBoundDiscovery<VT>(List<VT> boundVars, int bvi, BinaryExpr.ResolvedOpcode op,
+      List<BoundedPool> knownBounds,
+      ref Expression e0, ref Expression e1) where VT : IVariable {
+      Contract.Requires(boundVars != null);
+      Contract.Requires(0 <= bvi && bvi < boundVars.Count);
+      Contract.Requires(knownBounds != null);
+      Contract.Requires(knownBounds.Count == boundVars.Count);
+      Contract.Requires(e0 != null);
+      Contract.Requires(e1 != null);
+      Contract.Ensures(Contract.Result<int>() < 2);
+      Contract.Ensures(!(Contract.ValueAtReturn(out e0) is ConcreteSyntaxExpression));
+      Contract.Ensures(!(Contract.ValueAtReturn(out e1) is ConcreteSyntaxExpression));
+
+      IVariable bv = boundVars[bvi];
+      e0 = e0.Resolved;
+      e1 = e1.Resolved;
+      var whereIsBv = IsolateBoundVariable(bv, op, e0, e1, out var thisSide, out var thatSide);
+      if (whereIsBv < 0) {
+        return -1;
+      }
 
       // Now, see if the interesting side is simply bv itself
       if (Expression.StripParensAndCasts(thisSide) is IdentifierExpr { Var: var thisSideVar } && thisSideVar == bv) {

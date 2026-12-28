@@ -4033,6 +4033,8 @@ namespace Microsoft.Dafny.Compilers {
         var res = EmitIntegerRange(bv.Type, wLo => {
           if (b.LowerBound == null) {
             EmitNull(bv.Type, wLo);
+          } else if (b.CompiledLowerBound != null) {
+            EmitExpr(su.Substitute(b.CompiledLowerBound), inLetExprBody, wLo, wStmts);
           } else if (bounds != null) {
             var low = SubstituteBound(b, bounds, boundVars, boundIndex, true);
             EmitExpr(su.Substitute(low), inLetExprBody, wLo, wStmts);
@@ -4042,6 +4044,8 @@ namespace Microsoft.Dafny.Compilers {
         }, wHi => {
           if (b.UpperBound == null) {
             EmitNull(bv.Type, wHi);
+          } else if (b.CompiledUpperBound != null) {
+            EmitExpr(su.Substitute(b.CompiledUpperBound), inLetExprBody, wHi, wStmts);
           } else if (bounds != null) {
             var high = SubstituteBound(b, bounds, boundVars, boundIndex, false);
             EmitExpr(su.Substitute(high), inLetExprBody, wHi, wStmts);
