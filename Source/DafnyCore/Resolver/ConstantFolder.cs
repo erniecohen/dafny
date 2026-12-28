@@ -144,7 +144,7 @@ namespace Microsoft.Dafny {
           return FoldConversion(o, ce.E.Type, ce.ToType);
         }
 
-      } else if (e is SeqSelectExpr sse) {
+      } else if (e is SeqSelectExpr { SelectOne: true } sse) {
         if (GetAnyConst(sse.Seq, constants) is string b && GetAnyConst(sse.E0, constants) is BigInteger index) {
           if (0 <= index && index < b.Length && index <= int.MaxValue) {
             return b[(int)index].ToString();

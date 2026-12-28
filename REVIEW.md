@@ -2862,3 +2862,31 @@ No program is known that proves `false` through this. The kind is **asserts more
 stronger or, if an earlier variable needs the condition and the quantified one does not, lose a condition that its bounds
 already imply. The hidden `--legacy-such-that-allocation` option restores the old lookup. The regression is
 `github-issue-1077.dfy`, which looks at the generated Boogie program; the release note is `docs/dev/news/1077.fix`.
+
+
+## Compiled ranges over constrained integer types (issue 1067)
+
+For `forall i: u64 | i < n`, bounds discovery finds the bounds that the type gives and the one that the range gives. If
+these are not both literals, then `BoundedPool.GetBest` keeps the first, so the compiled code looped over the whole type.
+`CompiledIntegerRange` now computes the range for the compiler from all of the inequalities, and records it beside the
+bounds that `GetBest` keeps. The verifier reads only the latter, so its output does not change, and the kind is **no
+verdict changes**. A side of a range is replaced only if its bound was a constant and there is something better, or if its
+bound can fail to evaluate and the conjuncts before it say when it does not, like the `10 / i` of
+`forall i, j | 0 <= i < 3 && i != 0 && 0 <= j < 10 / i`, which divided by zero also for `int`. Other ranges compile as
+before. Three properties are needed:
+
+- **No value is missed.** Every bound is a conjunct of the range (or follows from two of them, for `i < j < n`), computed
+  in `int`, so the `+ 1` for `x <= e` and terms moved across an inequality cannot overflow the type.
+- **Evaluating a bound cannot fail.** A range is computed before the conjuncts are checked. A bound that is defined only
+  where the conjuncts before it hold, like the `100 / k` of `i < k && i < 100 / k`, is evaluated only under the condition
+  that some value satisfies those (`0 < k`), or it is not used if that condition cannot be written down.
+- **The same values pass.** The whole range is still checked for each value, and the values keep their order, so `:|`
+  picks the same value as before.
+
+A side for which none of this gives a bound keeps the range of the type: for example `i` in `i < k * k` if `k: int` is
+enumerated later, or `x < low || high < x`.
+
+`ConstantFolder` now folds `s[i]` of a string only for a single character. It took `s[i..j]` for `s[i]`, and crashed if
+`i` was left out. No program that reached this is known without the new calls.
+
+The regression is `github-issue-1067-native-ranges.dfy`; the release note is `docs/dev/news/1067-native-ranges.fix`.

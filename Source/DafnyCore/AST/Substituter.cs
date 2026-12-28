@@ -640,7 +640,10 @@ namespace Microsoft.Dafny {
         var b = (IntBoundedPool)bound;
         return new IntBoundedPool(
           b.LowerBound == null ? null : Substitute(b.LowerBound),
-          b.UpperBound == null ? null : Substitute(b.UpperBound));
+          b.UpperBound == null ? null : Substitute(b.UpperBound)) {
+          CompiledLowerBound = b.CompiledLowerBound == null ? null : Substitute(b.CompiledLowerBound),
+          CompiledUpperBound = b.CompiledUpperBound == null ? null : Substitute(b.CompiledUpperBound)
+        };
       } else if (bound is SetBoundedPool) {
         var b = (SetBoundedPool)bound;
         return new SetBoundedPool(Substitute(b.Set), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection) {
