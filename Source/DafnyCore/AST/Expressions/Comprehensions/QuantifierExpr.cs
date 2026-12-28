@@ -8,6 +8,24 @@ using System.Linq;
 
 namespace Microsoft.Dafny;
 
+/// <summary>
+/// What a quantifier that trigger selection made says about the quantifier in the program, over the same bound
+/// variables: its range and its term as they were written, whose well-formedness is what the verifier checks.
+/// "Definitions" is the conjunction of the equations that define the additional bound variables, or null if there
+/// are none.  "Reordered" says that parts of a split quantifier were merged in another order than the program's, so
+/// that a conjunct (or disjunct) may have lost one that guards it; "Term" then has all of them, in order.
+/// </summary>
+public record QuantifierSource(Expression? Definitions, Expression? Range, Expression Term, bool Reordered) {
+  public QuantifierSource Map(Func<Expression, Expression> f) {
+    var definitions = Definitions == null ? null : f(Definitions);
+    var range = Range == null ? null : f(Range);
+    var term = f(Term);
+    return definitions == Definitions && range == Range && term == Term
+      ? this
+      : new QuantifierSource(definitions, range, term, Reordered);
+  }
+}
+
 public abstract class QuantifierExpr : ComprehensionExpr, TypeParameter.ParentType {
   public override string WhatKind => "quantifier";
 
@@ -40,6 +58,13 @@ public abstract class QuantifierExpr : ComprehensionExpr, TypeParameter.ParentTy
 
   internal Expression? SplitQuantifierExpression { get; private set; }
 
+  /// <summary>
+  /// Non-null if trigger selection made this quantifier from another one by naming subexpressions or by merging
+  /// split parts.  Used for the can-call assumptions, which are justified only for the quantifier in the program.
+  /// Not among the subexpressions: Range and Term have everything that a visitor needs to see.
+  /// </summary>
+  internal QuantifierSource? Source { get; set; }
+
   static int FreshQuantId() {
     return System.Threading.Interlocked.Increment(ref currentQuantId);
   }
@@ -68,6 +93,7 @@ public abstract class QuantifierExpr : ComprehensionExpr, TypeParameter.ParentTy
       if (original.SplitQuantifier != null) {
         SplitQuantifier = original.SplitQuantifier.Select(cloner.CloneExpr).ToList();
       }
+      Source = original.Source?.Map(cloner.CloneExpr);
     }
     this.UniqueId = FreshQuantId();
   }

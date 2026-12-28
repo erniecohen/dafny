@@ -188,6 +188,12 @@ public static class DafnyNewCli {
         }
       }
 
+      if (dafnyOptions.RejectedLimit) {
+        // --boogie wrote the error, and would otherwise verify with another limit
+        context.ExitCode = (int)ExitValue.PREPROCESSING_ERROR;
+        return;
+      }
+
       if (b3Selected && B3Options.ConfigureSolver(dafnyOptions) is { } solverConflict) {
         ReportBackendConflict(solverConflict);
         return;

@@ -406,6 +406,16 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
   }
 
   /// <summary>
+  /// Yields the bodies of the iterators in the given list of declarations if --iterator-body-triggers is on (issue 887).
+  /// "AllCallables" does not include iterators. Their specifications are shared with the members generated for them.
+  /// </summary>
+  public static IEnumerable<BlockStmt> IteratorBodiesForTriggers(DafnyOptions options, IEnumerable<TopLevelDecl> declarations) {
+    return options.Get(CommonOptionBag.IteratorBodyTriggers)
+      ? declarations.OfType<IteratorDecl>().Where(iter => iter.Body != null).Select(iter => iter.Body)
+      : [];
+  }
+
+  /// <summary>
   /// Yields all functions and methods that are members of some non-iterator type in the given
   /// list of declarations, as well as any IteratorDecl's in that list.
   /// </summary>
@@ -931,6 +941,9 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
         // nothing to do
       } else if (d is TypeSynonymDecl) {
         // nothing more to register
+        if (d is SubsetTypeDecl subsetTypeDecl) {
+          subsetTypeDecl.LegacyObjectSubsetType = resolver.Options.Get(CommonOptionBag.LegacyObjectSubsetTypes);
+        }
       } else if (d is NewtypeDecl or AbstractTypeDecl) {
         var cl = (TopLevelDeclWithMembers)d;
         if (cl.InvariantTypeDecl == null && InvariantTypeDecl.Applies(cl)) {
@@ -1277,6 +1290,10 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
     }
 
     traitDecl.SetUpAsReferenceType(resolver.Options.Get(CommonOptionBag.GeneralTraits) == CommonOptionBag.GeneralTraitsOptions.Legacy || inheritsFromObject);
+    traitDecl.ValuesRecordNewtype = !traitDecl.IsReferenceTypeDecl &&
+      resolver.Options.Get(CommonOptionBag.GeneralTraits) == CommonOptionBag.GeneralTraitsOptions.Full &&
+      !resolver.Options.Get(CommonOptionBag.LegacyNewtypeTraitBoxes) &&
+      !resolver.Options.Get(CommonOptionBag.LegacyNewtypeOverrideChecks);
     traitsProgress[traitDecl] = true; // indicate that traitDecl.IsReferenceTypeDecl can now be called
     return inheritsFromObject;
   }

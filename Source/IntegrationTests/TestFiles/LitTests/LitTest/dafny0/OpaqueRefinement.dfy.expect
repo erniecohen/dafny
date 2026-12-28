@@ -1,0 +1,18 @@
+OpaqueRefinement.dfy(47,56): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(47,51): Related location: this is the postcondition that could not be proved
+OpaqueRefinement.dfy(48,46): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(48,41): Related location: this is the postcondition that could not be proved
+OpaqueRefinement.dfy(49,52): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(49,47): Related location: this is the postcondition that could not be proved
+OpaqueRefinement.dfy(50,31): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(50,27): Related location: this is the postcondition that could not be proved
+OpaqueRefinement.dfy(51,48): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(51,43): Related location: this is the postcondition that could not be proved
+OpaqueRefinement.dfy(52,65): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(52,60): Related location: this is the postcondition that could not be proved
+OpaqueRefinement.dfy(53,62): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(53,58): Related location: this is the postcondition that could not be proved
+OpaqueRefinement.dfy(59,47): Error: a postcondition could not be proved on this return path
+OpaqueRefinement.dfy(59,42): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 13 verified, 8 errors

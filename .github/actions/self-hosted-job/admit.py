@@ -425,7 +425,7 @@ def phase(record, policy, now):
 
 
 class Waiter:
-    """This job's place among the CI jobs that were refused for memory or budget.
+    """This job's place among the CI jobs that were refused admission, for whatever reason.
 
     The oldest aged job claims priority for a bounded window; the others yield to it, so that the
     memory they would take drains to it. At most one job has priority, and after a window that ends
@@ -435,7 +435,11 @@ class Waiter:
 
     def __init__(self, pid=None):
         self.pid = os.getpid() if pid is None else pid
-        self.path = self.record = self.saved = self.process_started = self.total_mb = None
+        self.path = self.record = self.saved = self.process_started = self.total_mb = self.since = None
+
+    def wait(self):
+        """Start the clock at the first refusal of any kind; later refusals do not restart it."""
+        self.since = self.since or time.time()
 
     def save(self, directory):
         if self.record == self.saved:
@@ -453,16 +457,17 @@ class Waiter:
                 self.path.unlink(missing_ok=True)
             except OSError:
                 pass  # Ignored by the others as soon as this process exits.
-        self.path = self.record = self.saved = None
+        self.path = self.record = self.saved = self.since = None
 
     def refused(self, directory, policy, project, kind, amount, expected_mb):
-        """Record a memory or budget refusal, keeping the time of the first."""
+        """Publish a refusal, keeping the time of the first one."""
+        self.wait()
         now, timeout = time.time(), policy['probe_timeout_s']
         self.process_started = self.process_started or started(self.pid, timeout)
         self.total_mb = self.total_mb or physical_mb(timeout)
         # Even an idle host cannot offer more than its physical memory.
         fits = self.total_mb is not None and self.total_mb - expected_mb >= reserve_mb(policy, now)
-        self.record = dict(self.record or {'waiting_since': now, 'priority_since': None},
+        self.record = dict(self.record or {'waiting_since': self.since, 'priority_since': None},
                            pid=self.pid, process_started=self.process_started, project=project,
                            kind=kind or 'unknown', declared_mb=amount, expected_mb=expected_mb, fits=fits)
         self.save(directory)
@@ -588,6 +593,7 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
     place = waiter or Waiter()
     yielding = place.yield_reason(base.parent, policy)
     if yielding:
+        place.wait()  # Not published: whether the job fits is unknown before the estimate.
         return None, yielding
     project = os.environ.get('ADMISSION_PROJECT') or (settings[2] if settings else repository)
     peak = (estimate or expected_peak)(project, kind, policy, caller)
@@ -599,6 +605,7 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         slots = min(slots, cap)
     mutex = try_lock(base.parent / 'budget.lock')
     if mutex is None:
+        place.wait()
         return None, 'mutex'
     stream = None
     admitted = False
@@ -609,25 +616,27 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         return None, reason
 
     try:
+        yielding = place.yield_reason(base.parent, policy)  # Another job may have claimed meanwhile.
+        if yielding:
+            return refuse(yielding)
+        # Before the local clients: they withdraw their announcements while a claim is in force, so
+        # an aged job that waited for a moment without any could wait for ever.
+        place.claim(base.parent, policy)
         waiting, expired = waiting_local_clients(base.parent,
             policy.get('heavy_wait_max_s', DEFAULT_HEAVY_WAIT_MAX_S))
         for message in expired:
             report_ignored(message, flush=True)
         if waiting:
-            return None, waiting
-        yielding = place.yield_reason(base.parent, policy)  # Another job may have claimed meanwhile.
-        if yielding:
-            return None, yielding
-        place.claim(base.parent, policy)
+            return refuse(waiting)
         for index in range(slots):
             stream = try_lock(f'{base}.{index}')
             if stream is not None:
                 break
         if stream is None:
-            return None, 'slots'
+            return refuse('slots')
         total, outstanding, unaccounted = pool_usage(base.parent, stream.name, policy['probe_timeout_s'])
         if unaccounted:
-            return None, 'unaccounted: ' + ', '.join(Path(path).name for path in unaccounted)
+            return refuse('unaccounted: ' + ', '.join(Path(path).name for path in unaccounted))
         if settings is not None and total + amount > budget:
             return refuse('budget')
         healthy, detail = memory_healthy(policy, peak['mb'], outstanding)

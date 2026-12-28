@@ -357,62 +357,12 @@ namespace Microsoft.Dafny.Compilers {
         return;
       }
 
-      var available = modules.ToHashSet();
-      var ordered = new List<ModuleDefinition>();
-      var visited = new HashSet<ModuleDefinition>();
-      var active = new HashSet<ModuleDefinition>();
-      var cyclic = false;
-
-      void Visit(ModuleDefinition module) {
-        if (!module.CanCompile() || !available.Contains(module) || visited.Contains(module)) {
-          return;
-        }
-        var unit = module.RecursiveGroup is { } group
-          ? GroupMembers(group).Where(available.Contains).ToList()
-          : new List<ModuleDefinition> { module };
-        if (unit.Any(active.Contains)) {
-          Reporter.Error(MessageSource.Compiler, module.Origin,
-            "Python compilation dependencies contain a cycle through module '{0}' after applying replacements", module.Name);
-          cyclic = true;
-          return;
-        }
-        foreach (var member in unit) {
-          active.Add(member);
-        }
-
-        void VisitDependency(ModuleDefinition dependency) {
-          if (dependency != null) {
-            dependency = program.Replacements.GetValueOrDefault(dependency, dependency);
-            if (module.RecursiveGroup == null || module.RecursiveGroup != dependency.RecursiveGroup) {
-              Visit(dependency);
-            }
-          }
-        }
-
-        foreach (var member in unit) {
-          foreach (var declaration in member.TopLevelDecls) {
-            if (declaration is AliasModuleDecl alias) {
-              VisitDependency(alias.Dereference());
-            } else if (declaration is LiteralModuleDecl literal) {
-              VisitDependency(literal.ModuleDef);
-            }
-          }
-          // A replacement's implementation edge points back to its own compiled module.
-          if (member.Implements is { Kind: ImplementationKind.Refinement } refinement) {
-            VisitDependency(refinement.Target.Def);
-          }
-        }
-        foreach (var member in unit) {
-          active.Remove(member);
-          visited.Add(member);
-          ordered.Add(member);
-        }
+      if (OrderReplacementsBeforeClients(program, modules, out var ordered) is { } moduleOnCycle) {
+        Reporter.Error(MessageSource.Compiler, moduleOnCycle.Origin,
+          "Python compilation dependencies contain a cycle through module '{0}' after applying replacements", moduleOnCycle.Name);
+        ordered = new List<ModuleDefinition>();
       }
-
-      foreach (var module in modules) {
-        Visit(module);
-      }
-      modules = cyclic ? new List<ModuleDefinition>() : ordered;
+      modules = ordered;
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
@@ -791,7 +741,7 @@ namespace Microsoft.Dafny.Compilers {
         var argListX = dt.TypeArgs.Where(NeedsTypeDescriptor)
           .Select(tp => $"('{IdProtect(tp.GetCompileName(Options))}', Any)");
         var argListY = ctor.Destructors.Where(d => !d.IsGhost)
-          .Select(d => $"('{IdProtect(d.GetCompileName(Options))}', Any)");
+          .Select(d => $"('{IdProtect(d.CorrespondingFormals[0].CompileName)}', Any)");
         var argList = argListX.Concat(argListY).Comma();
         var namedtuple = $"NamedTuple('{IdProtect(ctor.GetCompileName(Options))}', [{argList}])";
         var header = $"class {DtCtorDeclarationName(ctor)}({DtT}, {namedtuple}):";
@@ -843,8 +793,13 @@ namespace Microsoft.Dafny.Compilers {
       wr.NewBlockPy("def __eq__(self, __o: object) -> bool:")
         .WriteLine($"return isinstance(__o, {DtCtorDeclarationName(ctor)}){suffix}");
 
+      // The named tuple also contains the type descriptors, which are not part of the value. Equal type descriptors can be
+      // different objects, so they must not take part in the hash.
+      var hash = dt.TypeArgs.Any(NeedsTypeDescriptor)
+        ? $"hash(({string.Concat(ctor.Formals.Where(f => !f.IsGhost).Select(f => $"self.{IdProtect(f.CompileName)}, "))}))"
+        : "super().__hash__()";
       wr.NewBlockPy("def __hash__(self) -> int:")
-        .WriteLine("return super().__hash__()");
+        .WriteLine($"return {hash}");
     }
 
     private string DtCtorDeclarationName(DatatypeCtor ctor, bool full = false) {
@@ -861,15 +816,16 @@ namespace Microsoft.Dafny.Compilers {
       var w = cw.MethodWriter;
       var udt = UserDefinedType.FromTopLevelDecl(d.Origin, d);
       var genericNewtype = d is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases) && d.TypeArgs.Count != 0;
-      var parameters = genericNewtype ? d.TypeArgs.Where(NeedsTypeDescriptor).Comma(FormatDefaultTypeParameterValue) : "";
+      var hasDescriptors = genericNewtype || (d is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType));
+      var parameters = hasDescriptors ? d.TypeArgs.Where(NeedsTypeDescriptor).Comma(FormatDefaultTypeParameterValue) : "";
       w.WriteLine("@staticmethod");
       var block = w.NewBlockPy($"def default({parameters}):");
       var wStmts = block.Fork();
-      block.Write(genericNewtype ? "return lambda: " : "return ");
+      block.Write(hasDescriptors ? "return lambda: " : "return ");
       if (witnessKind == SubsetTypeDecl.WKind.Compiled) {
         block.Append(Expr(witness, false, wStmts));
       } else {
-        block.Write(TypeInitializationValue(udt, block, d.Origin, false, genericNewtype));
+        block.Write(TypeInitializationValue(udt, block, d.Origin, false, hasDescriptors));
       }
       block.WriteLine();
 
@@ -988,7 +944,12 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override string CompanionMemberIdName(MemberDecl member) {
-      if (member.EnclosingClass is NewtypeDecl && member.OverriddenMember != null) {
+      if (member is Method { FunctionFromWhichThisIsByMethodDecl: { } function }) {
+        // This is the body of the function, so callers use the name of the function
+        return CompanionMemberIdName(function);
+      }
+      if (member is { OverriddenMember: not null, EnclosingClass: NewtypeDecl } || NeedsInstanceForwarder(member)) {
+        // The type also has an instance member with the ordinary name
         return "_Companion_" + IdName(member);
       }
       return base.CompanionMemberIdName(member);
@@ -1079,13 +1040,25 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     // Unlike the other compilers, we use lambdas to model type descriptors here.
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{DafnyRuntimeModule}.constant_default({key}, lambda: {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"{DafnyRuntimeModule}.KeyedTypeDescriptor({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"{DafnyRuntimeModule}.type_key({descriptor})";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
 
       var simplifiedType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
       return simplifiedType switch {
+        // the default of a total arrow type is a function that returns the default of the result type
+        UserDefinedType { ResolvedClass: SubsetTypeDecl } arrow when ArrowType.IsTotalArrowTypeName(arrow.Name) =>
+          $"{DafnyDefaults}.function({TypeDescriptor(arrow.TypeArgs.Last(), wr, tok)})",
         var x when x.IsBuiltinArrowType => $"{DafnyDefaults}.pointer",
         // unresolved proxy; just treat as bool, since no particular type information is apparently needed for this type
         BoolType or TypeProxy => $"{DafnyDefaults}.bool",
@@ -1095,6 +1068,8 @@ namespace Microsoft.Dafny.Compilers {
         SeqType or SetType or MultiSetType or MapType => TypeHelperName(simplifiedType.NormalizeExpandKeepConstraints()),
         UserDefinedType udt => udt.ResolvedClass switch {
           TypeParameter tp => TypeParameterDescriptor(tp),
+          // the default is an empty array
+          NonNullTypeDecl { Class: ArrayClassDecl } => $"(lambda: {TypeInitializationValue(simplifiedType, wr, tok, false, true)})",
           ClassLikeDecl or NonNullTypeDecl => $"{DafnyDefaults}.pointer",
           DatatypeDecl => DatatypeDescriptor(udt, udt.TypeArgs, udt.Origin),
           NewtypeDecl or SubsetTypeDecl => CustomDescriptor(udt),
@@ -1104,7 +1079,7 @@ namespace Microsoft.Dafny.Compilers {
       };
 
       string TypeParameterDescriptor(TypeParameter typeParameter) {
-        if ((thisContext != null && typeParameter.Parent is TopLevelDeclWithMembers and not TraitDecl) || typeParameter.Parent is IteratorDecl) {
+        if (TypeDescriptorIsInReceiver(typeParameter) || typeParameter.Parent is IteratorDecl) {
           return $"self.{typeParameter.GetCompileName(Options)}";
         }
         if (thisContext != null && thisContext.ParentFormalTypeParametersToActuals.TryGetValue(typeParameter, out var instantiatedTypeParameter)) {
@@ -1118,10 +1093,12 @@ namespace Microsoft.Dafny.Compilers {
         if (userDefinedType.ResolvedClass is NewtypeDecl declaration &&
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && declaration.TypeArgs.Count != 0) {
           var arguments = TypeArgumentInstantiation.ListFromClass(declaration, userDefinedType.TypeArgs)
-            .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
+            .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
           return $"{descriptor}({arguments})";
         }
-        return descriptor;
+        return userDefinedType.ResolvedClass is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType)
+          ? $"{descriptor}({DefaultTypeDescriptorArguments(userDefinedType, wr, tok)})"
+          : descriptor;
       }
 
       string DatatypeDescriptor(UserDefinedType udt, List<Type> typeArgs, IOrigin tok) {
@@ -1214,6 +1191,10 @@ namespace Microsoft.Dafny.Compilers {
       return string.Join('.', segments);
     }
 
+    protected override string NativeZero(NativeType nativeType) {
+      return "int(0)";
+    }
+
     protected override string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok,
         bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors) {
 
@@ -1251,7 +1232,8 @@ namespace Microsoft.Dafny.Compilers {
               case SubsetTypeDecl td:
                 switch (td.WitnessKind) {
                   case SubsetTypeDecl.WKind.Compiled:
-                    return TypeName_UDT(FullName(cl), udt, wr, udt.Origin) + ".default()";
+                    return TypeName_UDT(FullName(cl), udt, wr, udt.Origin) +
+                           (DefaultHasTypeDescriptors(td) ? $".default({DefaultTypeDescriptorArguments(udt, wr, tok)})()" : ".default()");
                   case SubsetTypeDecl.WKind.Special:
                     if (ArrowType.IsPartialArrowTypeName(td.Name)) {
                       return "None";
@@ -1267,23 +1249,25 @@ namespace Microsoft.Dafny.Compilers {
                       constructTypeParameterDefaultsFromTypeDescriptors);
                     // The final TypeArg contains the result type
                     var arguments = udt.TypeArgs.SkipLast(1).Comma((_, i) => idGenerator.FreshId("x"));
-                    return $"(lambda {arguments}: {rangeDefaultValue})";
+                    // Evaluate the default result once, outside the function, because it can allocate and a function gives
+                    // equal results for equal arguments.
+                    var result = idGenerator.FreshId("_result");
+                    return $"(lambda {result}: lambda {arguments}: {result})({rangeDefaultValue})";
                   default:
-                    return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue,
-                      constructTypeParameterDefaultsFromTypeDescriptors);
+                    return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
                 }
 
               case NewtypeDecl td:
-                if (td.Witness != null) {
+                if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
                   var name = TypeName_UDT(FullName(cl), udt, wr, udt.Origin);
                   if (Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0) {
                     var arguments = TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs)
-                      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
+                      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
                     return $"{name}.default({arguments})()";
                   }
                   return name + ".default()";
                 } else {
-                  return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+                  return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
                 }
 
               case DatatypeDecl dt:
@@ -1335,7 +1319,7 @@ namespace Microsoft.Dafny.Compilers {
       needsTypeDescriptor = false;
       needsTypeParameter = false;
       switch (cl) {
-        case DatatypeDecl:
+        case DatatypeDecl or NewtypeDecl:
           needsTypeDescriptor = true;
           break;
         case TraitDecl:
@@ -1477,6 +1461,8 @@ namespace Microsoft.Dafny.Compilers {
 
       return lowWr;
     }
+
+    protected override string BooleanNegationOperator => "not ";
 
     protected override ConcreteSyntaxTree CreateWhileLoop(out ConcreteSyntaxTree guardWriter, ConcreteSyntaxTree wr) {
       wr.Write("while ");
@@ -1650,7 +1636,7 @@ namespace Microsoft.Dafny.Compilers {
       if (truncate) {
         wr = EmitBitvectorTruncation(bv, null, true, wr);
       }
-      tr(e0, wr, inLetExprBody, wStmts);
+      tr(e0, wr.ForkInParens(), inLetExprBody, wStmts);
       wr.Write($" {op} ");
       if (!firstOp) {
         wr = wr.ForkInParens().Write($"{bv.Width} - ");
@@ -1809,7 +1795,9 @@ namespace Microsoft.Dafny.Compilers {
         case DatatypeDestructor dd: {
             var dest = dd.EnclosingClass switch {
               TupleTypeDecl => $"[{dd.CorrespondingFormals[0].NameForCompilation}]",
-              _ => $".{IdProtect(dd.GetCompileName(Options))}"
+              // Use the name of the formal, like the declaration does. The name of the member has a prefix if it is also the name
+              // of the datatype.
+              _ => $".{IdProtect(dd.CorrespondingFormals[0].CompileName)}"
             };
             return SuffixLvalue(obj, dest);
           }
@@ -1843,7 +1831,7 @@ namespace Microsoft.Dafny.Compilers {
                 .Comma();
               w.Write($"lambda {args}: ");
               obj(w);
-              w.Write($".{IdName(fn)}(");
+              w.Write($".{(additionalCustomParameter != null ? CompanionMemberIdName(fn) : IdName(fn))}(");
               var sep = "";
               EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), fn.Origin, w, ref sep);
               if (additionalCustomParameter != null) {
@@ -1953,9 +1941,19 @@ namespace Microsoft.Dafny.Compilers {
       var range = $"range({Expr(expr.N, inLetExprBody, wStmts)})";
       wr.Write(DafnySeqMakerFunction);
       if (expr.Initializer is LambdaExpr lam) {
-        valueExpression = Expr(lam.Body, inLetExprBody, wStmts);
+        var wBodyStmts = new ConcreteSyntaxTree();
+        valueExpression = Expr(lam.Body, inLetExprBody, wBodyStmts);
         var binder = IdProtect(lam.BoundVars[0].GetOrCreateCompileName(currentIdGenerator));
-        wr.Write($"([{valueExpression} for {binder} in {range}])");
+        if (!wBodyStmts.Nodes.Any()) {
+          wr.Write($"([{valueExpression} for {binder} in {range}])");
+        } else {
+          // The translation of the body needs statements, which can use the bound variable. So they have to be in its scope.
+          var functionName = ProtectedFreshId("_seqInit");
+          var wBody = wStmts.NewBlockPy($"def {functionName}({binder}):", close: BlockStyle.Newline);
+          wBody.Append(wBodyStmts);
+          EmitReturnExpr(wBody).Append(valueExpression);
+          wr.Write($"(tuple(map({functionName}, {range})))");
+        }
       } else {
         valueExpression = Expr(expr.Initializer, inLetExprBody, wStmts);
         wr.Write($"(tuple(map({valueExpression}, {range})))");
@@ -2044,6 +2042,26 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         return wr;
       }
+    }
+
+    protected override bool ConvertsTraitValues => true;
+
+    protected override string NoTypeDescriptor => "None";
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"(lambda {parameter}: {body})";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      return UntypedLambda(parameter, string.Concat(cases.Select(c => c.Test == "" ? c.Result : $"{c.Result} if {c.Test} else ")));
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(lambda {parameters.Comma()}: {body})";
+    }
+
+    protected override string ConvertUntypedSequence(SeqType to, string value, string converter, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{DafnySeqMakerFunction}(map({converter}, ({value}).Elements))";
     }
 
     protected override void EmitUnaryExpr(ResolvedUnaryOp op, Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {

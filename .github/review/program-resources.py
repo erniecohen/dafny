@@ -11,6 +11,8 @@ import platform
 import re
 
 LIMIT_ATTRIBUTE = re.compile(r'\{:\s*(resource_limit|rlimit|timeLimitMultiplier)\s+("[^"\n]*"|[\d.eE+]+)\s*\}')
+# Dafny ignores the argument of {:timeLimitMultiplier} unless it is one integer literal.
+IGNORED_MULTIPLIER = re.compile(r'\{:\s*timeLimitMultiplier\s+(?!\d+\s*\})(?:"[^"\n]*"|[^{}",@_]+)\}')
 AT_ATTRIBUTE = re.compile(r'@(ResourceLimit|TimeLimitMultiplier)\s*\(([^)]*)\)')
 MEMBER = re.compile(r'((?:@\w+(?:\([^)]*\))?\s*)*)(?:(?:ghost|static|opaque|twostate|least|greatest)\s+)*'
                     r'\b(?:method|lemma|function|predicate)\s*((?:\{:[^}]*\}\s*)*)([\w\'?#]+)')
@@ -74,7 +76,11 @@ def overrides(paths):
         scopes = scope_ranges(text)
         for member in MEMBER.finditer(text):
             values = {}
+            ignored = {attr.start() for attr in IGNORED_MULTIPLIER.finditer(member[2])}
+            found.update(member.start(2) + start for start in ignored)
             for attr in LIMIT_ATTRIBUTE.finditer(member[2]):
+                if attr.start() in ignored:
+                    continue
                 values[attr[1]] = number(attr[2])
                 found.add(member.start(2) + attr.start())
             for attr in AT_ATTRIBUTE.finditer(member[1]):

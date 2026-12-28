@@ -5,6 +5,7 @@ resolve.global.cardinality: 1
 resolve.global.postResolve: 17
 resolve.global.preResolve: 17
 resolve.global.replaceable: 1
+resolve.global.storedFunctions: 1
 resolve.module: 7
 resolve.prefixNamed: 1
 resolve.system: 1
@@ -37,6 +38,7 @@ resolve.global.cardinality: 1
 resolve.global.postResolve: 17
 resolve.global.preResolve: 17
 resolve.global.replaceable: 1
+resolve.global.storedFunctions: 1
 resolve.module: 7
 resolve.prefixNamed: 1
 resolve.system: 1

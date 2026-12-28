@@ -266,6 +266,7 @@ public partial class BoogieGenerator {
           // check that the enclosing modifies clause allows this object to be written:  assert $_ModifiesFrame[obj]);
           var desc = new Modifiable("an object", contextModFrames, fse.Obj, field);
           builder.Add(Assert(tok, Bpl.Expr.SelectTok(tok, etran.ModifiesFrame(tok), obj, GetField(fse)), desc, builder.Context));
+          CheckIteratorWrite(tok, fse.Obj, obj, builder, etran);
         }
 
         if (useSurrogateLocal) {
@@ -291,7 +292,7 @@ public partial class BoogieGenerator {
               Contract.Assert(fseField != null);
               Check_NewRestrictions(tok, fse.Obj, obj, fseField, rhs, bldr, et);
               var h = (Bpl.IdentifierExpr)et.HeapExpr;  // TODO: is this cast always justified?
-              var cmd = Bpl.Cmd.SimpleAssign(tok, h, UpdateHeap(tok, h, obj, new Bpl.IdentifierExpr(tok, GetField(fseField)), rhs));
+              var cmd = Bpl.Cmd.SimpleAssign(tok, h, UpdateHeap(tok, h, obj, new Bpl.IdentifierExpr(tok, GetField(fseField)), rhs, fseField.Type));
               proofDependencies?.AddProofDependencyId(cmd, lhs.Origin, new AssignmentDependency(stmt.Origin));
               bldr.Add(cmd);
               // assume $IsGoodHeap($Heap);
@@ -316,6 +317,7 @@ public partial class BoogieGenerator {
         // check that the enclosing modifies clause allows this object to be written:  assert $_Frame[obj,index]);
         var desc = new Modifiable("an array element", contextModFrames, sel.Seq, null);
         builder.Add(Assert(tok, Bpl.Expr.SelectTok(tok, etran.ModifiesFrame(tok), obj, fieldName), desc, builder.Context));
+        CheckIteratorWrite(tok, sel.Seq, obj, builder, etran);
 
         bLhss.Add(null);
         lhsBuilders.Add(delegate (Bpl.Expr rhs, bool origRhsIsHavoc, BoogieStmtListBuilder bldr, ExpressionTranslator et) {
@@ -341,6 +343,7 @@ public partial class BoogieGenerator {
         prevIndex[i] = fieldName;
         var desc = new Modifiable("an array element", contextModFrames, mse.Array, null);
         builder.Add(Assert(tok, Bpl.Expr.SelectTok(tok, etran.ModifiesFrame(tok), obj, fieldName), desc, builder.Context));
+        CheckIteratorWrite(tok, mse.Array, obj, builder, etran);
 
         bLhss.Add(null);
         lhsBuilders.Add(delegate (Bpl.Expr rhs, bool origRhsIsHavoc, BoogieStmtListBuilder bldr, ExpressionTranslator et) {
@@ -431,6 +434,7 @@ public partial class BoogieGenerator {
             CheckTypeMembership(result.Origin, cre, bRhs, e.Expr.Type, rhsTypeConstraint,
               desc, returnBuilder, etran);
           }
+          AssumeNewtypeOfBox(result.Origin, () => bRhs, e.Expr.Type, rhsTypeConstraint, returnBuilder);
         });
 
       if (bGivenLhs != null) {
@@ -476,22 +480,23 @@ public partial class BoogieGenerator {
       CheckSubrange(tok, nw, allocateClass.Type, rhsTypeConstraint, null, builder, etran: etran);
       return HandleGivenLhs(tok, bGivenLhs, lhsType, builder, stmt, bLhs, nw, allocateClass);
     } else if (rhs is AllocateArray allocateArray) {
+      var wfOptions = StatementPartWFOptions(etran);
       int j = 0;
       foreach (Expression dim in allocateArray.ArrayDimensions) {
-        CheckWellformed(dim, new WFOptions(), locals, builder, etran);
+        CheckWellformed(dim, wfOptions, locals, builder, etran);
         var desc = new NonNegative(allocateArray.ArrayDimensions.Count == 1
           ? "array size" : $"array size (dimension {j})", dim);
         builder.Add(Assert(GetToken(dim), Bpl.Expr.Le(Bpl.Expr.Literal(0), etran.TrExpr(dim)), desc, builder.Context));
         j++;
       }
       if (allocateArray.ElementInit != null) {
-        CheckWellformed(allocateArray.ElementInit, new WFOptions(), locals, builder, etran);
+        CheckWellformed(allocateArray.ElementInit, wfOptions, locals, builder, etran);
       } else if (allocateArray.InitDisplay != null) {
         var dim = allocateArray.ArrayDimensions[0];
         var desc = new ArrayInitSizeValid(allocateArray, dim);
         builder.Add(Assert(GetToken(dim), Bpl.Expr.Eq(etran.TrExpr(dim), Bpl.Expr.Literal(allocateArray.InitDisplay.Count)), desc, builder.Context));
         foreach (var v in allocateArray.InitDisplay) {
-          CheckWellformed(v, new WFOptions(), locals, builder, etran);
+          CheckWellformed(v, wfOptions, locals, builder, etran);
         }
       } else if (options.DefiniteAssignmentLevel == 0) {
         // cool
@@ -504,7 +509,7 @@ public partial class BoogieGenerator {
           zeroSize = BplOr(zeroSize, Bpl.Expr.Eq(Bpl.Expr.Literal(0), etran.TrExpr(dim)));
         }
         var desc = new ArrayInitEmpty(allocateArray.ElementType.ToString(), allocateArray.ArrayDimensions);
-        builder.Add(Assert(allocateArray.Origin, zeroSize, desc, builder.Context));
+        builder.Add(Assert(InheritedInhabitanceOrigin(allocateArray.Origin, allocateArray.ElementType), zeroSize, desc, builder.Context));
       }
 
       Bpl.IdentifierExpr nw = GetNewVar_IdExpr(tok, locals);
@@ -518,7 +523,7 @@ public partial class BoogieGenerator {
         i++;
       }
       if (allocateArray.ElementInit != null) {
-        CheckElementInit(tok, true, allocateArray.ArrayDimensions, allocateArray.ElementType, allocateArray.ElementInit, nw, builder, etran, new WFOptions());
+        CheckElementInit(tok, true, allocateArray.ArrayDimensions, allocateArray.ElementType, allocateArray.ElementInit, nw, builder, etran, wfOptions);
       } else if (allocateArray.InitDisplay != null) {
         int ii = 0;
         foreach (var v in allocateArray.InitDisplay) {

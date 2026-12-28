@@ -1,6 +1,6 @@
 package dafny;
 
-@SuppressWarnings({"unchecked", "deprecation"})
+@java.lang.SuppressWarnings({"unchecked", "deprecation"})
 public class Tuple3<T0, T1, T2> {
   private T0 _0;
   private T1 _1;
@@ -13,7 +13,7 @@ public class Tuple3<T0, T1, T2> {
   }
 
   public static <T0, T1, T2> dafny.TypeDescriptor<Tuple3<T0, T1, T2>> _typeDescriptor(dafny.TypeDescriptor<T0> _td_T0, dafny.TypeDescriptor<T1> _td_T1, dafny.TypeDescriptor<T2> _td_T2) {
-    return (dafny.TypeDescriptor<Tuple3<T0, T1, T2>>) (dafny.TypeDescriptor<?>) dafny.TypeDescriptor.referenceWithInitializer(Tuple3.class, () -> Default(_td_T0.defaultValue(), _td_T1.defaultValue(), _td_T2.defaultValue()));
+    return (dafny.TypeDescriptor<Tuple3<T0, T1, T2>>) (dafny.TypeDescriptor<?>) dafny.TypeDescriptor.tuple(Tuple3.class, () -> Default(_td_T0.defaultValue(), _td_T1.defaultValue(), _td_T2.defaultValue()), (Tuple3<T0, T1, T2> t) -> new Object[]{t._0, t._1, t._2}, _td_T0, _td_T1, _td_T2);
   }
 
   public static <T0, T1, T2> Tuple3<T0, T1, T2> Default(T0 _default_T0, T1 _default_T1, T2 _default_T2) {

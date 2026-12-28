@@ -1,0 +1,12 @@
+github-issue-995-newtypes.dfy(46,19): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(47,20): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(61,19): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(21,26): Error: assertion might not hold
+github-issue-995-newtypes.dfy(21,49): Error: assertion might not hold
+github-issue-995-newtypes.dfy(32,21): Error: assertion might not hold
+github-issue-995-newtypes.dfy(45,11): Error: assertion might not hold
+github-issue-995-newtypes.dfy(45,27): Error: assertion might not hold
+github-issue-995-newtypes.dfy(47,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(84,45): Error: assertion might not hold
+
+Dafny program verifier finished with 17 verified, 7 errors

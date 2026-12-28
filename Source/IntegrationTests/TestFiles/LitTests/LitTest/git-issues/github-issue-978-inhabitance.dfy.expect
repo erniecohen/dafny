@@ -1,0 +1,44 @@
+github-issue-978-inhabitance.dfy(12,20): Error: field 'd', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-978-inhabitance.dfy(16,7): Related location: refining module
+github-issue-978-inhabitance.dfy(27,20): Error: field 'o', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-978-inhabitance.dfy(31,7): Related location: refining module
+github-issue-978-inhabitance.dfy(38,47): Error: unless an initializer is provided for the array elements, a new array of 'D' must have empty size
+github-issue-978-inhabitance.dfy(40,7): Related location: refining module
+github-issue-978-inhabitance.dfy(48,7): Error: trying witness 0: invariant might not hold
+github-issue-978-inhabitance.dfy(52,28): Related location: this is the invariant that might not hold
+github-issue-978-inhabitance.dfy(51,7): Related location: refining module
+github-issue-978-inhabitance.dfy(59,61): Error: variable 'd', which is subject to definite-assignment rules, might be uninitialized here
+github-issue-978-inhabitance.dfy(60,38): Error: out-parameter 'd', which is subject to definite-assignment rules, might be uninitialized at this return point
+github-issue-978-inhabitance.dfy(71,10): Error: cannot find witness that shows type is inhabited (only tried the base type has no known compiled default; provide a witness or witness *); try giving a hint through a 'witness' or 'ghost witness' clause, or use 'witness *' to treat as a possibly empty type
+github-issue-978-inhabitance.dfy(74,7): Related location: refining module
+github-issue-978-inhabitance.dfy(72,53): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-978-inhabitance.dfy(74,7): Related location: refining module
+github-issue-978-inhabitance.dfy(89,33): Error: a postcondition could not be proved on this return path
+github-issue-978-inhabitance.dfy(89,27): Related location: this is the postcondition that could not be proved
+github-issue-978-inhabitance.dfy(94,34): Error: a postcondition could not be proved on this return path
+github-issue-978-inhabitance.dfy(94,28): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 24 verified, 10 errors
+github-issue-978-inhabitance.dfy(12,20): Error: field 'd', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-978-inhabitance.dfy(16,7): Related location: refining module
+github-issue-978-inhabitance.dfy(27,20): Error: field 'o', which is subject to definite-assignment rules, might be uninitialized at this point in the constructor body
+github-issue-978-inhabitance.dfy(31,7): Related location: refining module
+github-issue-978-inhabitance.dfy(38,47): Error: unless an initializer is provided for the array elements, a new array of 'D' must have empty size
+github-issue-978-inhabitance.dfy(40,7): Related location: refining module
+github-issue-978-inhabitance.dfy(48,7): Error: trying witness 0: invariant might not hold
+github-issue-978-inhabitance.dfy(52,28): Related location: this is the invariant that might not hold
+github-issue-978-inhabitance.dfy(51,7): Related location: refining module
+github-issue-978-inhabitance.dfy(59,61): Error: variable 'd', which is subject to definite-assignment rules, might be uninitialized here
+github-issue-978-inhabitance.dfy(62,7): Related location: refining module
+github-issue-978-inhabitance.dfy(60,38): Error: out-parameter 'd', which is subject to definite-assignment rules, might be uninitialized at this return point
+github-issue-978-inhabitance.dfy(62,7): Related location: refining module
+github-issue-978-inhabitance.dfy(71,10): Error: cannot find witness that shows type is inhabited (only tried the base type has no known compiled default; provide a witness or witness *); try giving a hint through a 'witness' or 'ghost witness' clause, or use 'witness *' to treat as a possibly empty type
+github-issue-978-inhabitance.dfy(74,7): Related location: refining module
+github-issue-978-inhabitance.dfy(72,53): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-978-inhabitance.dfy(74,7): Related location: refining module
+github-issue-978-inhabitance.dfy(89,33): Error: a postcondition could not be proved on this return path
+github-issue-978-inhabitance.dfy(89,27): Related location: this is the postcondition that could not be proved
+github-issue-978-inhabitance.dfy(94,34): Error: a postcondition could not be proved on this return path
+github-issue-978-inhabitance.dfy(94,28): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 26 verified, 10 errors
