@@ -58,13 +58,17 @@ predicate SumIsTen(i: int, j: int, o: int) {
   i + j == 10 && o == 1
 }
 
+predicate Below(o: int, i: int) {
+  o < i
+}
+
 // The search tries i == 0 first. There is no odd number below that, and the bound of j is not defined.
 method SuchThat() {
   var one: Odd := 1;
   assert SumIsTen(2, 8, one);
-  var i: int, j: int, o: Odd :| 0 <= i < 3 && o < i && 0 <= j < 100 / i && SumIsTen(i, j, o);
+  var i: int, j: int, o: Odd :| 0 <= i < 3 && Below(o, i) && 0 <= j < 100 / i && SumIsTen(i, j, o);
   print i, " ", j, " ", o, "\n";
-  var t := var i: int, j: int, o: Odd :| 0 <= i < 3 && o < i && 0 <= j < 100 / i && SumIsTen(i, j, o); (i, j, o);
+  var t := var i: int, j: int, o: Odd :| 0 <= i < 3 && Below(o, i) && 0 <= j < 100 / i && SumIsTen(i, j, o); (i, j, o);
   print t, "\n";
 }
 
@@ -79,7 +83,7 @@ method Collections(s: seq<set<int>>, u: seq<multiset<int>>, q: seq<seq<int>>, m:
 
 // Quantifiers check the whole range only for given values, so also a condition without variables has to come first.
 method OneVariable(s: seq<set<int>>, m: map<int, set<int>>, q: seq<int>, k: nat) {
-  print exists x :: k < |s| && x in s[k] && x == 2, " ";
+  print exists x :: k < |s| && x in s[k] && x % 2 == 0, " ";
   print forall x :: k in m && x in m[k] ==> x == 4, " ";
   print exists x :: k < |q| && x == q[k] && x % 2 == 0, " ";
   print exists x {:nowarn} :: k < |q| && 0 <= x < q[k] && x == 3, "\n";
