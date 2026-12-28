@@ -47,6 +47,8 @@ public class GeneratorErrors {
     c_Go_infeasible_conversion,
     c_Go_member_name_clash,
     c_Go_unknown_member_names,
+    c_unknown_member_name,
+    c_member_has_name_of_type,
 
     f_unsupported_feature,
 
@@ -383,6 +385,20 @@ Go exports a name only if it begins with a capital letter, so Dafny capitalizes 
 If a type of a library inherits a member `c` from one trait and a member `C` from another, one of them was renamed
 when the library was translated. The translation record (`.dtr` file) of the library says which one.
 Provide it with the option `--translation-record`.
+".TrimStart());
+
+    Add(ErrorId.c_unknown_member_name,
+    @"
+A member with the name of its type gets another name in the target language, and so do the members of traits that it overrides.
+If a library contains such a member, then the translation record (`.dtr` file) of the library says which members were renamed
+when the library was translated. Provide it with the option `--translation-record`.
+".TrimStart());
+
+    Add(ErrorId.c_member_has_name_of_type,
+    @"
+In C#, a class cannot have a member with the name of the class. Dafny gives such a member another name.
+That is not possible if the member comes from a trait whose member is declared with `{:extern}`, or is in a module that is translated
+separately, because existing code uses its name. Rename the type or the member in Dafny.
 ".TrimStart());
   }
 

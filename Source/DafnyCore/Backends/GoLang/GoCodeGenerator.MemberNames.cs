@@ -19,10 +19,19 @@ partial class GoCodeGenerator {
   /// The entry of a module in a translation record that lists the members that were renamed here, as "Type.member". A program that
   /// uses the translated module cannot tell which names were chosen, since that depends on all types that were translated with it.
   /// </summary>
-  public const string RenamedMembersKey = "go-renamed-members";
+  public const string GoRenamedMembersKey = "go-renamed-members";
 
   private List<MemberDecl>? renamedMembers;
   private readonly HashSet<Formal> renamedFormals = [];
+
+  /// <summary>
+  /// Go also capitalizes the names of types, so a class "c" and a class "C" have the same Go name.
+  /// </summary>
+  protected override void ChooseTypeNames(Program program) {
+    foreach (var module in program.CompileModules) {
+      RenameTypes(module, IdName);
+    }
+  }
 
   protected override void MarkCapitalizationConflicts(Program program) {
     if (renamedMembers == null) {
@@ -37,29 +46,17 @@ partial class GoCodeGenerator {
     MarkCapitalizationConflicts(program);
     foreach (var members in renamedMembers!.GroupBy(member => member.EnclosingClass.EnclosingModuleDefinition.FullDafnyName)) {
       if (record.OptionsByModule.TryGetValue(members.Key, out var entries)) {
-        entries[RenamedMembersKey] = members.Select(RecordedName).OrderBy(name => name, StringComparer.Ordinal).ToList();
+        entries[GoRenamedMembersKey] = members.Select(RecordedName).OrderBy(name => name, StringComparer.Ordinal).ToList();
       }
     }
   }
-
-  private static string RecordedName(MemberDecl member) => member.EnclosingClass.Name + "." + member.Name;
 
   private void RenameInheritedMembers(Program program, List<MemberDecl> renamed) {
     var modules = program.CompileModules.Where(module => module.CanCompile()).ToList();
     var types = TypesWithMembers(modules).ToList();
 
     // The traits of a replaceable module are emitted as those of the module that replaces it
-    var emittedAs = new Dictionary<MemberDecl, MemberDecl>();
-    var replacedMembers = new List<MemberDecl>();
-    foreach (var (original, replacement) in program.Replacements) {
-      var replacements = TypesWithMembers([replacement]).SelectMany(type => type.Members).ToLookup(RecordedName);
-      foreach (var member in TypesWithMembers([original]).SelectMany(type => type.Members)) {
-        if (replacements[RecordedName(member)].FirstOrDefault() is { } emitted) {
-          emittedAs[member] = emitted;
-          replacedMembers.Add(member);
-        }
-      }
-    }
+    var emittedAs = ReplacedMembers(program);
 
     // The member whose name "member" must have
     MemberDecl Root(MemberDecl member) {
@@ -78,7 +75,7 @@ partial class GoCodeGenerator {
       var module = type.EnclosingModuleDefinition;
       if (!module.ShouldCompile(program.Compilation) &&
           program.Compilation.AlreadyTranslatedRecord.OptionsByModule.TryGetValue(module.FullDafnyName, out var entries) &&
-          entries.TryGetValue(RenamedMembersKey, out var names) && names is IEnumerable<object> recordedNames) {
+          entries.TryGetValue(GoRenamedMembersKey, out var names) && names is IEnumerable<object> recordedNames) {
         foreach (var member in type.Members.Where(member => recordedNames.Contains(RecordedName(member)))) {
           Rename(member);
         }
@@ -90,13 +87,10 @@ partial class GoCodeGenerator {
       type.Members.Concat(type.InheritedMembers).Where(member => !member.IsGhost && !member.IsStatic)
         .Select(Root).Distinct().GroupBy(IdName).Select(group => group.ToList()).Where(group => group.Count > 1);
 
-    bool IsTranslatedHere(TopLevelDecl type) => type.EnclosingModuleDefinition.ShouldCompile(program.Compilation);
+    bool IsTranslatedHere(TopLevelDecl type) => SinglePassCodeGenerator.IsTranslatedHere(program, type);
 
     // Other Go code may depend on the name
-    bool IsFixed(MemberDecl member) =>
-      !IsTranslatedHere(member.EnclosingClass) || !ProgramResolver.ShouldCompile(member.EnclosingClass) ||
-      !ProgramResolver.ShouldCompile(member.EnclosingClass.EnclosingModuleDefinition) ||
-      member.IsExtern(Options) || member.EnclosingClass.IsExtern(Options);
+    bool IsFixed(MemberDecl member) => HasFixedName(program, member);
 
     // No Go code is generated for a type that is not compiled or that is implemented in Go
     var generatedTypes = types.Where(type => ProgramResolver.ShouldCompile(type) &&
@@ -135,15 +129,12 @@ partial class GoCodeGenerator {
       }
     }
 
-    foreach (var member in types.SelectMany(type => type.Members).Concat(replacedMembers)) {
+    foreach (var member in types.SelectMany(type => type.Members).Concat(emittedAs.Keys)) {
       if (HasCapitalizationConflict(Root(member))) {
         Rename(member);
       }
     }
   }
-
-  private static IEnumerable<TopLevelDeclWithMembers> TypesWithMembers(IEnumerable<ModuleDefinition> modules) =>
-    modules.SelectMany(module => module.TopLevelDecls).OfType<TopLevelDeclWithMembers>();
 
   private static void Rename(MemberDecl member) {
     if (!HasCapitalizationConflict(member)) {

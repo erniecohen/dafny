@@ -1811,6 +1811,7 @@ namespace Microsoft.Dafny.Compilers {
       systemModuleManager = program.SystemModuleManager;
       SetReplacementTypes(program, true);
       try {
+        ChooseTargetNames(program);
         MarkCapitalizationConflicts(program);
         DetermineTypeDescriptorKeys(program);
         EmitHeader(program, wrx);
@@ -1825,12 +1826,39 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    private readonly Dictionary<TopLevelDecl, TopLevelDeclWithMembers> replacedTypes = [];
+
+    /// <summary>
+    /// Whether the declaration of "sub" in the target extends that of "super". The target program has only one type for a trait of a
+    /// replaceable module and the trait with the same name in the module that replaces it.
+    /// </summary>
+    protected bool ExtendsReplacedTrait(Type sub, Type super) {
+      TopLevelDecl Emitted(TopLevelDecl type) => replacedTypes.GetValueOrDefault(type, type as TopLevelDeclWithMembers) ?? type;
+      TopLevelDecl Head(Type type) => (type.NormalizeExpand() as UserDefinedType)?.ResolvedClass is { } head ? Emitted(head) : null;
+
+      if (replacedTypes.Count == 0 || Head(super) is not TraitDecl trait) {
+        return false;
+      }
+      var visited = new HashSet<TopLevelDecl>();
+      bool Extends(TopLevelDecl type) =>
+        type == trait || visited.Add(type) && type is TopLevelDeclWithMembers { ParentTraitHeads: { } parents } &&
+        parents.Any(parent => Extends(Emitted(parent)));
+      return Head(sub) is { } head && Extends(head);
+    }
+
     /// <summary>
     /// The target program has no type for an abstract type of a replaceable module, only for the type in the module that replaces
     /// it. So, while code is being generated, the former is a synonym of the latter.
     /// </summary>
-    private static void SetReplacementTypes(Program program, bool compiling) {
+    private void SetReplacementTypes(Program program, bool compiling) {
+      replacedTypes.Clear();
       foreach (var (original, replacement) in program.Replacements) {
+        if (compiling) {
+          var replacements = replacement.TopLevelDecls.OfType<TopLevelDeclWithMembers>().ToLookup(type => type.Name);
+          foreach (var type in original.TopLevelDecls.Where(type => replacements.Contains(type.Name))) {
+            replacedTypes[type] = replacements[type.Name].First();
+          }
+        }
         foreach (var abstractType in original.TopLevelDecls.OfType<AbstractTypeDecl>()) {
           abstractType.CompiledReplacement = compiling ? replacement.TopLevelDecls.First(d => d.Name == abstractType.Name) : null;
         }

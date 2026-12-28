@@ -518,3 +518,17 @@ Go exports a name only if it begins with a capital letter, so Dafny capitalizes 
 If a type of a library inherits a member `c` from one trait and a member `C` from another, one of them was renamed
 when the library was translated. The translation record (`.dtr` file) of the library says which one.
 Provide it with the option `--translation-record`.
+
+## **Error: the target name of member '_member_', which is also the name of a type that has this member, was chosen when module '_module_' was translated; use --translation-record with the record of that translation** {#c_unknown_member_name}
+
+<!-- TODO: needs a checked example -->
+> A member with the name of its type gets another name in the target language, and so do the members of traits that it overrides.
+> If a library contains such a member, then the translation record (`.dtr` file) of the library says which members were renamed
+> when the library was translated. Provide it with the option `--translation-record`.
+
+## **Error: type '_type_' has a member with the name of the type, which is not possible in the target language, and that name cannot be changed, because '_member_' is extern or in a module that is not translated here** {#c_member_has_name_of_type}
+
+<!-- TODO: needs a checked example -->
+> In C#, a class cannot have a member with the name of the class. Dafny gives such a member another name.
+> That is not possible if the member comes from a trait whose member is declared with `{:extern}`, or is in a module that is translated
+> separately, because existing code uses its name. Rename the type or the member in Dafny.
