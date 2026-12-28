@@ -621,6 +621,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
 
   public static readonly Option<bool> LegacyAssumedInhabitants = new("--legacy-assumed-inhabitants", () => false,
     "Use the legacy, unsound rule that assumes that a variable whose type may have no values has one, where a 'forall' expression, a pattern declaration, a default value, a binding guard or the specification of a method with such an out-parameter is checked, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyWildcardReads = new("--legacy-wildcard-reads", () => false,
+    "Use the legacy, unsound rules for 'reads *': a function's value is preserved between two states even when an argument is allocated only in the later one, and the reads set of a function value consists of all allocated objects, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnguardedNullaryCanCall = new("--legacy-unguarded-nullary-can-call", () => false,
     "Use the legacy, unsound rule that a function without parameters may be used wherever its precondition holds, also in the checks of that function, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedDeclaredWitnesses = new("--legacy-unchecked-declared-witnesses", () => false,
@@ -1293,6 +1295,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedFunctionStores, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnguardedNullaryCanCall, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyWildcardReads, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRewrittenQuantifierCanCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentDependencies, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedDeclaredWitnesses, OptionScope.Cli);

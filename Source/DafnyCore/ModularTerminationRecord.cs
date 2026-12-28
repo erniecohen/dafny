@@ -865,6 +865,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyUncheckedFunctionStores,
     CommonOptionBag.LegacyAssumedInhabitants,
     CommonOptionBag.LegacyUnguardedNullaryCanCall,
+    CommonOptionBag.LegacyWildcardReads,
     CommonOptionBag.LegacyRewrittenQuantifierCanCalls,
     CommonOptionBag.LegacyTypeArgumentDependencies,
     CommonOptionBag.LegacyUncheckedDeclaredWitnesses,
