@@ -148,11 +148,9 @@ public class ModuleWindowTests {
     Assert.DoesNotContain(baseline.Results, r => r.StartsWith("M4.") || r.StartsWith("M5."));
     Assert.Contains(proverFailure ? "the solver failed" : "Internal error occurred during verification: broken",
       windowed.Output);
-    if (proverFailure) {
-      Assert.Null(windowed.Thrown);
-    } else {
-      Assert.NotNull(windowed.Thrown);
-    }
+    // The failure ends the results; it does not escape to the observers of `dafny verify`, which take no error.
+    Assert.Null(windowed.Thrown);
+    Assert.Equal(ExitValue.VERIFICATION_ERROR, windowed.Exit);
   }
 
   [Fact]
