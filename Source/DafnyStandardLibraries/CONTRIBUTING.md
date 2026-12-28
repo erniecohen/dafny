@@ -96,8 +96,13 @@ just like the contents of each backend's runtime.
 
 The `.doo` files are committed, and programs use them, not the sources.
 After any change to `src/Std`, even to a proof, run `make update-binary` with Z3 5.1.0 and commit the result.
-CI rebuilds the main archive and the target-specific ones and fails if their contents differ from the committed files.
-To run the check of the main archive yourself, without verifying the library, use `make check-binary-contents`.
+After a change to `orders`, run `make update-orders` instead.
+CI rebuilds these archives and fails if their contents differ from the committed files.
+To run the check of the main archive yourself, without verifying the library, use `make check-binary-contents`;
+for the orders archive, use `make check-orders-contents`, which verifies it.
+The second check does not compare the modular termination record in the archive's manifest, only that there is one:
+the record names the exact build of Dafny that verified the library, so it changes with nearly every change to Dafny's C# code,
+and loading the library does not use it.
 
 See [Makefile](Makefile) and [src/Std/TargetSpecific/Makefile](src/Std/TargetSpecific/Makefile) for more details.
 

@@ -1,1 +1,1 @@
-CI checks that the committed `DafnyStandardLibraries.doo` matches the standard library's sources.
+CI checks that the committed `DafnyStandardLibraries.doo` and `DafnyStandardLibraries-orders.doo` match their sources.
