@@ -13,6 +13,8 @@ MAKEFILE = ROOT / 'Source/DafnyStandardLibraries/src/Std/TargetSpecific/Makefile
 MAIN_MAKEFILE = ROOT / 'Source/DafnyStandardLibraries/Makefile'
 TARGETS = ('notarget', 'cs', 'java', 'js', 'go', 'py')
 MANIFEST = 'solver_version = "5.1.0"\nhidden-no-verify = false\n'
+MAIN_MANIFEST = ('dafny_version = "4.11.0.0"\nsolver_identifier = "Z3"\nsolver_version = "5.1.0"\n'
+                 '[options]\nhidden-no-verify = false\ntrack-print-effects = true\n')
 
 
 class StandardLibraryBinaryTests(unittest.TestCase):
@@ -111,22 +113,24 @@ class MainLibraryBinaryTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         shutil.copyfile(MAIN_MAKEFILE, self.root / 'Makefile')
         (self.root / 'binaries').mkdir()
-        # The stub stands in for compilation only. It records --hidden-no-verify as Dafny does.
+        # The stub stands in for compilation only. As Dafny does without verification, it
+        # records hidden-no-verify = true and names no solver.
         self.compiler = self.root / 'compiler.py'
         self.compiler.write_text('''import pathlib, sys, zipfile
 assert "--solver-path=pinned-z3" in sys.argv
 assert "--hidden-no-verify=true" in sys.argv
 output = next(arg.split(":", 1)[1] for arg in sys.argv if arg.startswith("--output:"))
-manifest = pathlib.Path("manifest").read_text()
+manifest = "".join(line for line in pathlib.Path("manifest").read_text().splitlines(True)
+                   if not line.startswith("solver_"))
 with zipfile.ZipFile(output, "w") as archive:
     archive.writestr("manifest.toml", manifest.replace("verify = false", "verify = true"))
     archive.writestr("program", pathlib.Path("source").read_text())
 ''')
-        (self.root / 'manifest').write_text(MANIFEST)
+        (self.root / 'manifest').write_text(MAIN_MANIFEST)
         (self.root / 'source').write_text(self.SOURCE)
         self.archive()
 
-    def archive(self, manifest=MANIFEST, program=SOURCE, extra=()):
+    def archive(self, manifest=MAIN_MANIFEST, program=SOURCE, extra=()):
         # A fixed old date: only contents may count.
         with zipfile.ZipFile(self.root / 'binaries/DafnyStandardLibraries.doo', 'w') as archive:
             for name, text in (('manifest.toml', manifest), ('program', program), *extra):
@@ -162,16 +166,20 @@ with zipfile.ZipFile(output, "w") as archive:
         self.archive(program=self.SOURCE.replace('  assert ValidChange();\n', ''))
         self.assert_differs('program', 'assert ValidChange();')
 
-    def test_changed_manifest_entry_fails(self):
-        self.archive(manifest=MANIFEST.replace('5.1.0', '4.12.1'))
+    def test_other_solver_fails(self):
+        self.archive(manifest=MAIN_MANIFEST.replace('5.1.0', '4.12.1'))
         self.assert_differs('manifest.toml', '4.12.1', '5.1.0')
 
+    def test_changed_option_entry_fails(self):
+        self.archive(manifest=MAIN_MANIFEST.replace('print-effects = true', 'print-effects = false'))
+        self.assert_differs('manifest.toml', 'track-print-effects = false')
+
     def test_missing_manifest_entry_fails(self):
-        self.archive(manifest=MANIFEST.replace('solver_version = "5.1.0"\n', ''))
+        self.archive(manifest=MAIN_MANIFEST.replace('solver_version = "5.1.0"\n', ''))
         self.assert_differs('manifest.toml', 'solver_version')
 
     def test_unverified_committed_binary_fails(self):
-        self.archive(manifest=MANIFEST.replace('verify = false', 'verify = true'))
+        self.archive(manifest=MAIN_MANIFEST.replace('verify = false', 'verify = true'))
         self.assert_differs('manifest.toml', 'hidden-no-verify = true')
 
     def test_extra_file_fails(self):

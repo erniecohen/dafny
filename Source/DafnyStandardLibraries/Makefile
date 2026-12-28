@@ -43,10 +43,12 @@ check-binary: build-binary
 	make -C src/Std/TargetSpecific check-binary-all
 
 # Compare the committed archive with one built from the current sources, without verifying them
-# again: for CI, which has verified them already. The rebuilt manifest says
-# "hidden-no-verify = true", and that entry is the only difference allowed. The committed
-# archive must say false. Contents are compared, because zip metadata differs between builds.
+# again: for CI, which has verified them already. A build without verification writes
+# "hidden-no-verify = true" and names no solver. Replace these entries of the rebuilt manifest
+# by those of a build verified with the pinned solver, which the committed archive must have.
+# Contents are compared, because zip metadata differs between builds.
 UNVERIFIED=build/unverified
+SOLVER_VERSION=5.1.0
 
 check-binary-contents:
 	rm -rf ${UNVERIFIED}
@@ -54,14 +56,16 @@ check-binary-contents:
 	$(MAKE) build-binary NO_VERIFY=true DOO_FILE_SOURCE=${UNVERIFIED}/DafnyStandardLibraries.doo
 	unzip -qo ${DOO_FILE_TARGET} -d ${UNVERIFIED}/committed
 	unzip -qo ${UNVERIFIED}/DafnyStandardLibraries.doo -d ${UNVERIFIED}/rebuilt
-	sed 's/^hidden-no-verify = true$$/hidden-no-verify = false/' ${UNVERIFIED}/rebuilt/manifest.toml > ${UNVERIFIED}/manifest.toml
+	awk '{ sub(/^hidden-no-verify = true$$/, "hidden-no-verify = false"); print } \
+		/^dafny_version = / { print "solver_identifier = \"Z3\""; print "solver_version = \"${SOLVER_VERSION}\"" }' \
+		${UNVERIFIED}/rebuilt/manifest.toml > ${UNVERIFIED}/manifest.toml
 	mv ${UNVERIFIED}/manifest.toml ${UNVERIFIED}/rebuilt/manifest.toml
 	@if ! diff -r ${UNVERIFIED}/committed ${UNVERIFIED}/rebuilt > ${UNVERIFIED}/differences; then \
 		head -n 200 ${UNVERIFIED}/differences; \
 		echo "ERROR: ${DOO_FILE_TARGET} does not match its sources. In the archive:"; \
 		diff -rq ${UNVERIFIED}/committed ${UNVERIFIED}/rebuilt; \
-		echo "If the sources are right, rebuild the archive with Z3 5.1.0 and commit it:"; \
-		echo "  make -C Source/DafnyStandardLibraries update-binary VERIFY_OPTIONS=\"--solver-path <z3-5.1.0>\""; \
+		echo "If the sources are right, rebuild the archive with Z3 ${SOLVER_VERSION} and commit it:"; \
+		echo "  make -C Source/DafnyStandardLibraries update-binary VERIFY_OPTIONS=\"--solver-path <z3-${SOLVER_VERSION}>\""; \
 		exit 1; \
 	fi
 
