@@ -29,13 +29,27 @@ public sealed record SString(string Text) : SExpr {
 }
 
 public sealed record SList(IReadOnlyList<SExpr> Items) : SExpr {
+  // Iterative, so that a deeply nested command (such as a long chain of sequence constructions) cannot
+  // exhaust the call stack.
   public override void Write(StringBuilder output) {
+    var stack = new Stack<(SList List, int Next)>();
     output.Append('(');
-    for (var i = 0; i < Items.Count; i++) {
-      if (i != 0) { output.Append(' '); }
-      Items[i].Write(output);
+    stack.Push((this, 0));
+    while (stack.TryPop(out var frame)) {
+      var (list, next) = frame;
+      if (next == list.Items.Count) {
+        output.Append(')');
+        continue;
+      }
+      if (next != 0) { output.Append(' '); }
+      stack.Push((list, next + 1));
+      if (list.Items[next] is SList inner) {
+        output.Append('(');
+        stack.Push((inner, 0));
+      } else {
+        list.Items[next].Write(output);
+      }
     }
-    output.Append(')');
   }
 
   // Structural equality, so that a record comparison never falls back to reference equality.
@@ -46,7 +60,9 @@ public sealed record SList(IReadOnlyList<SExpr> Items) : SExpr {
 public sealed class SmtSyntaxException(string message) : IOException(message);
 
 /// <summary>
-/// Reads one complete S-expression at a time from a byte stream, within a byte and nesting bound.
+/// Reads one complete S-expression at a time from a byte stream, within a byte and nesting bound. A null
+/// bound is no bound: <see cref="ParseCommand"/> parses the caller's own outgoing commands without one,
+/// while solver responses are always read within both bounds.
 /// Strings (with doubled-quote escapes), quoted symbols and line comments are lexed exactly, so a
 /// parenthesis or quote inside any of them never changes the structure. End of input is legal only
 /// between expressions. Control characters outside whitespace, a backslash inside a string literal or
@@ -57,23 +73,30 @@ public sealed class SmtReader {
   public const int DefaultMaxDepth = 64;
 
   private readonly Stream stream;
-  private readonly int maxBytes;
-  private readonly int maxDepth;
+  private readonly int? maxBytes;
+  private readonly int? maxDepth;
   private readonly byte[] buffer = new byte[4096];
   private int position;
   private int length;
   private int consumed;
   private static readonly UTF8Encoding Utf8 = new(false, true);
 
-  public SmtReader(Stream stream, int maxBytes = DefaultMaxBytes, int maxDepth = DefaultMaxDepth) {
+  public SmtReader(Stream stream, int? maxBytes = DefaultMaxBytes, int? maxDepth = DefaultMaxDepth) {
     if (maxBytes <= 0 || maxDepth <= 0) { throw new ArgumentOutOfRangeException(nameof(maxBytes)); }
     this.stream = stream;
     this.maxBytes = maxBytes;
     this.maxDepth = maxDepth;
   }
 
+  /// <summary>
+  /// Parses exactly one outgoing SMT-LIB command or term, as <see cref="ParseSingle"/> does but with no byte or
+  /// nesting bound. Those bounds protect the reader from a solver's responses; a command is text the caller
+  /// already holds, and a long string literal alone nests one level per character.
+  /// </summary>
+  public static SExpr ParseCommand(string text) => ParseSingle(text, maxBytes: null, maxDepth: null);
+
   /// <summary>Parses exactly one expression from text, with nothing but whitespace and comments after it.</summary>
-  public static SExpr ParseSingle(string text, int maxBytes = DefaultMaxBytes, int maxDepth = DefaultMaxDepth) {
+  public static SExpr ParseSingle(string text, int? maxBytes = DefaultMaxBytes, int? maxDepth = DefaultMaxDepth) {
     var reader = new SmtReader(new MemoryStream(Utf8.GetBytes(text)), maxBytes, maxDepth);
     var first = reader.ReadAsync(CancellationToken.None).GetAwaiter().GetResult()
       ?? throw new SmtSyntaxException("Expected one S-expression");
@@ -87,7 +110,7 @@ public sealed class SmtReader {
   public async Task<SExpr?> ReadAsync(CancellationToken cancellationToken) {
     consumed = 0;
     if (!await SkipLayoutAsync(cancellationToken)) { return null; }
-    return await ReadExprAsync(0, cancellationToken);
+    return await ReadExprAsync(cancellationToken);
   }
 
   private async Task<int> PeekAsync(CancellationToken cancellationToken) {
@@ -125,22 +148,36 @@ public sealed class SmtReader {
     }
   }
 
-  private async Task<SExpr> ReadExprAsync(int depth, CancellationToken cancellationToken) {
-    var c = await NextAsync(cancellationToken);
+  // Iterative, with an explicit stack of open lists, so that nesting is limited only by the bound.
+  private async Task<SExpr> ReadExprAsync(CancellationToken cancellationToken) {
+    var open = new Stack<List<SExpr>>();
+    while (true) {
+      SExpr done;
+      var c = await NextAsync(cancellationToken);
+      if (c == '(') {
+        if (open.Count + 1 > maxDepth) { throw new SmtSyntaxException("S-expression nesting exceeds limit"); }
+        open.Push(new List<SExpr>());
+      } else {
+        done = await ReadTokenAsync(c, cancellationToken);
+        if (open.Count == 0) { return done; }
+        open.Peek().Add(done);
+      }
+      // Close every list that ends here, then stop before the next item.
+      while (true) {
+        if (!await SkipLayoutAsync(cancellationToken)) { throw new SmtSyntaxException("Truncated S-expression"); }
+        if (await PeekAsync(cancellationToken) != ')') { break; }
+        await NextAsync(cancellationToken);
+        done = new SList(open.Pop());
+        if (open.Count == 0) { return done; }
+        open.Peek().Add(done);
+      }
+    }
+  }
+
+  // Reads the rest of one token that is not a list, given its first byte.
+  private async Task<SExpr> ReadTokenAsync(int c, CancellationToken cancellationToken) {
     switch (c) {
       case < 0: throw new SmtSyntaxException("Truncated S-expression");
-      case '(': {
-        if (depth + 1 > maxDepth) { throw new SmtSyntaxException("S-expression nesting exceeds limit"); }
-        var items = new List<SExpr>();
-        while (true) {
-          if (!await SkipLayoutAsync(cancellationToken)) { throw new SmtSyntaxException("Truncated S-expression"); }
-          if (await PeekAsync(cancellationToken) == ')') {
-            await NextAsync(cancellationToken);
-            return new SList(items);
-          }
-          items.Add(await ReadExprAsync(depth + 1, cancellationToken));
-        }
-      }
       case ')': throw new SmtSyntaxException("Unbalanced closing parenthesis");
       case '"': {
         var text = new MemoryStream();
