@@ -1,0 +1,3 @@
+The keeper of a self-hosted CI job no longer starts `ps` once a second to see
+whether its job still runs: it checks once a second that the process exists, and
+runs `ps` every 30 seconds only to notice a reused process id.

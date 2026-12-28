@@ -248,7 +248,7 @@ class HeadroomTests(AdmissionFixture):
         output = StringIO()
         reasons = ['memory: available_mb=1 expected_mb=2 reserve_mb=3 pressure=4', 'slots',
                    'memory: available_mb=1 expected_mb=2 reserve_mb=3 pressure=4']
-        with patch.object(admission, 'identity', side_effect=['owner'] * 6 + ['gone']), patch.object(admission, 'try_admit', side_effect=[(None, r) for r in reasons]), patch.object(admission.time, 'monotonic', side_effect=[0, 1] * 3), patch('sys.stdout', output):
+        with patch.object(admission, 'IDENTITY_REFRESH_SECONDS', 0), patch.object(admission, 'identity', side_effect=['owner'] * 6 + ['gone']), patch.object(admission, 'try_admit', side_effect=[(None, r) for r in reasons]), patch.object(admission.time, 'monotonic', side_effect=[0, 1] * 3), patch('sys.stdout', output):
             admission.hold('unused', 'unused', 1, 'owner', 1, POLICY)
         self.assertEqual(output.getvalue().count('Waiting for admission: memory:'), 2)
 
