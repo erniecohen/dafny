@@ -200,6 +200,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyStoredFunctionCallbacks,
     CommonOptionBag.LegacyUncheckedFunctionStores,
     CommonOptionBag.LegacyAssumedInhabitants,
+    CommonOptionBag.LegacyCircularInhabitants,
     CommonOptionBag.LegacyUnguardedNullaryCanCall,
     CommonOptionBag.LegacyRewrittenQuantifierCanCalls,
     CommonOptionBag.LegacyTypeArgumentDependencies,

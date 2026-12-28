@@ -92,6 +92,7 @@ legacy-b3-check-visibility	miss	miss	miss	false | true
 legacy-boogie-library-check	miss	miss	miss	false | true	
 legacy-boxed-newtype-obligations	miss	miss	miss	false | true	
 legacy-calc-wellformedness	miss	miss	miss	false | true	
+legacy-circular-inhabitants	miss	miss	miss	false | true	
 legacy-cs-datatype-equality	n/a	n/a	n/a	-	not an option of verify
 legacy-data-constructors	n/a	n/a	n/a	-	not an option of verify
 legacy-decreases-order	miss	miss	miss	false | true	
