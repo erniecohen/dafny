@@ -2849,3 +2849,16 @@ the translation of a module then depends on the other modules, the answer is par
 No obligation, fact or axiom changes. The solver can prove more in the affected modules, and what it proves no longer
 depends on the order and the number of the solver processes, so there is no option for the old rule. The regression is
 `github-issue-1067-nonlinear-arithmetic.dfy`; the release note is `docs/dev/news/1067-nonlinear-arithmetic.fix`.
+
+## Allocated values for `:|` with several variables (issue 1077)
+
+The check of `var x, c :| P;` asserts a disjunction. Each disjunct guesses values for some of the variables and quantifies
+over the others, which must be allocated unless their bounds make that unnecessary. The list that says which variables
+need no such condition has an entry for each variable of the statement, but it was indexed by the position among the
+quantified ones. So with a guess for `x`, the variable `c` got the entry of `x`, and its quantifier did not require an
+allocated value, although the value that is chosen is then assumed to be allocated. The entry is now looked up by variable.
+
+No program is known that proves `false` through this. The kind is **asserts more**: a disjunct of an assertion can only get
+stronger or, if an earlier variable needs the condition and the quantified one does not, lose a condition that its bounds
+already imply. The hidden `--legacy-such-that-allocation` option restores the old lookup. The regression is
+`github-issue-1077.dfy`, which looks at the generated Boogie program; the release note is `docs/dev/news/1077.fix`.

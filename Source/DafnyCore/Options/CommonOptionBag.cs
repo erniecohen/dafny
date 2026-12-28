@@ -638,6 +638,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that assumes that a variable whose type may have no values has one, where a 'forall' expression, a pattern declaration, a default value, a binding guard or the specification of a method with such an out-parameter is checked, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyCircularInhabitants = new("--legacy-circular-inhabitants", () => false,
     "Use the legacy, unsound rule that takes a datatype to have a value because of a constructor parameter whose type has a value only if the datatype has one, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacySuchThatAllocation = new("--legacy-such-that-allocation", () => false,
+    "Use the legacy rule for ':|' with several variables, whose check that suitable values exist may not require that they are allocated, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyWildcardReads = new("--legacy-wildcard-reads", () => false,
     "Use the legacy, unsound rules for 'reads *': a function's value is preserved between two states even when an argument is allocated only in the later one, and the reads set of a function value consists of all allocated objects, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnguardedNullaryCanCall = new("--legacy-unguarded-nullary-can-call", () => false,
@@ -1316,6 +1318,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyCircularInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnguardedNullaryCanCall, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacySuchThatAllocation, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyWildcardReads, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRewrittenQuantifierCanCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentDependencies, OptionScope.Cli);
