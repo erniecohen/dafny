@@ -2178,9 +2178,10 @@ constant, assertions in the value are proved again only if the refinement affect
 `--legacy-ghost-refined-constant` option shares the value again. `github-issue-1055-names.dfy` has the controls and a
 wrong proof that verifies under the option.
 
-The value of a ghost constant is also checked in a non-ghost context now, since a ghost context makes the variables in it
-ghost, also where the value is compiled. This rejects the same programs and has no option. `github-issue-1055.dfy` has
-the controls.
+Since the check of a ghost constant makes the variables in its value ghost, sharing the value also made them ghost in the
+compiled constant that it refines, whose C# code then used undeclared variables. The clone repairs that too, and the
+variables of a ghost constant stay ghost, so `var x: X :| true; x` needs only that `X(00)` has a value.
+`github-issue-1055.dfy` and `github-issue-1055-names.dfy` have the controls.
 
 
 ## Opt-in triggers in the bodies of iterators (issue 887)

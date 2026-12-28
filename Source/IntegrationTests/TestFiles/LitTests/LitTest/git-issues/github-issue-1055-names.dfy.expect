@@ -1,8 +1,8 @@
 
-Dafny program verifier finished with 6 verified, 0 errors
+Dafny program verifier finished with 8 verified, 0 errors
 7 8 5 6
 
-Dafny program verifier finished with 6 verified, 0 errors
+Dafny program verifier finished with 8 verified, 0 errors
 7 8 5 6
 github-issue-1055-names-false.dfy(13,42): Error: a postcondition could not be proved on this return path
 github-issue-1055-names-false.dfy(13,30): Related location: this is the postcondition that could not be proved

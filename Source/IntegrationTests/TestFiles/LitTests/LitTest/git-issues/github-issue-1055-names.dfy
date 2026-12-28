@@ -41,3 +41,9 @@ module Second refines Base {
 method Main() {
   print Base.d, " ", Base.Class.s, " ", First.F(), " ", AlsoFirst.F(), "\n";
 }
+
+// The variables of a ghost constant are ghost, so it is enough that X has a value, which need not be known to the compiler
+class Nonempty<X(00)> {
+  ghost const Instance: X := var x: X :| true; x
+  static ghost const Static: X := var x: X :| true; x
+}
