@@ -182,6 +182,7 @@ no-verify	n/a	n/a	n/a	-	not an option of verify
 notify-ghostness	n/a	n/a	n/a	-	not an option of verify
 notify-line-verification-status	n/a	n/a	n/a	-	not an option of verify
 only-label	n/a	n/a	n/a	-	not an option of verify
+opaque-block-contracts	miss	miss	miss	false | true	
 optimize-erasable-datatype-wrapper	n/a	n/a	n/a	-	not an option of verify
 optimize-translation-copy	hit	hit	hit	false | true	graph-copy implementation only: preserves aliases, generated names, solver commands and resource counts
 outer-module	n/a	n/a	n/a	-	not an option of verify
@@ -217,6 +218,7 @@ recursive-modules	miss	miss	miss	--member-invariants | --member-invariants --rec
 referrers	miss	miss	miss	false | true	
 refinement-extends	miss	miss	miss	false | true	
 refinement-renaming	miss	miss	miss	false | true	
+reject-hide-reveal-arguments	miss	miss	miss	false | true	
 relax-definite-assignment	miss	miss	miss	false | true	
 release-cache-recordings	hit	hit	hit	false | true	releases completed recording buffers only after their cache publication; changes no cache key or payload
 release-verified-modules	miss	miss	miss	false | true	keyed by default: it changes no report, but it is not on the list of options that change no result, so records made with and without it are kept apart
@@ -289,6 +291,6 @@ warn-shadowing	miss	miss	miss	false | true
 warn-unchecked-termination	miss	miss	miss	false | true	
 worst-amount	n/a	n/a	n/a	-	not an option of verify
 boogie:/cacheUsedTypes	miss	miss	miss	(none) | /cacheUsedTypes	
-boogie:/normalizeDeclarationOrder	miss	miss	miss	(none) | /normalizeDeclarationOrder	
+boogie:/normalizeDeclarationOrder	miss	miss	miss	(none) | /normalizeDeclarationOrder:0	
 boogie:/structuralLiterals	miss	miss	miss	(none) | /structuralLiterals	
 persistent-ide-reports	hit	hit	hit	false | true	controls eligibility of complete IDE reports without changing solver inputs

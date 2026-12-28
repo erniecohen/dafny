@@ -67,7 +67,7 @@ class TailRecursion {
     Contract.Requires(stmts != null);
     var status = TailRecursionStatus.CanBeFollowedByAnything;
     foreach (var s in stmts) {
-      if (!s.IsGhost) {
+      if (!s.IsGhost && s is not OpaqueBlock { CompilesToNothing: true }) {
         if (s is ReturnStmt && ((ReturnStmt)s).HiddenUpdate == null) {
           return status;
         }
