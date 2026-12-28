@@ -1,6 +1,6 @@
-// RUN: %verify --bprint "%t.bpl" "%s" > "%t"
+// RUN: %verify --bprint:"%t.bpl" "%s" > "%t"
 // RUN: %OutputCheck --file-to-check "%t.bpl" "%S/Inputs/github-issue-1077.check"
-// RUN: %verify --legacy-such-that-allocation --bprint "%t.legacy.bpl" "%s" >> "%t"
+// RUN: %verify --legacy-such-that-allocation --bprint:"%t.legacy.bpl" "%s" >> "%t"
 // RUN: %OutputCheck --file-to-check "%t.legacy.bpl" "%S/Inputs/github-issue-1077-legacy.check"
 // RUN: %diff "%s.expect" "%t"
 
