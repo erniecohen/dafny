@@ -105,6 +105,7 @@ legacy-first-phase-const-reads	miss	miss	miss	false | true
 legacy-forall-call-conclusions	miss	miss	miss	false | true	
 legacy-function-store-locations	miss	miss	miss	false | true	
 legacy-generic-function-stores	miss	miss	miss	false | true	
+legacy-ghost-refined-constant	miss	miss	miss	false | true	
 legacy-inferred-newtype-base-conversions	miss	miss	miss	false | true	
 legacy-inherited-constructor-fields	miss	miss	miss	false | true	
 legacy-inherited-name-capture	miss	miss	miss	false | true	

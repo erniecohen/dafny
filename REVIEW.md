@@ -2165,6 +2165,23 @@ Default values, constraints, witnesses and specifications were already checked. 
 attributes of declarations are still not checked: they are neither verified nor compiled.
 `github-issue-896.dfy` has the controls.
 
+## The value of a constant that a refining module makes ghost (issue 1055)
+
+A refining module can declare an inherited constant again to make it ghost. `RefinementTransformer.MergeClass` gave the
+new constant the resolved value of the old one, so its names kept the meaning that they have in the refined module: with
+`const x := f()`, the refining `x` was the `f()` of the refined module. Two refinements that define `f` differently, in
+abstract modules that import the refined one, then proved `false`. Other programs crashed the verifier. The value is now
+cloned with `refinementCloner` and resolved in the refining module, as that of an inherited constant is.
+
+Its kind is **asserts more**: the definition of the refining constant is replaced by the right one. As for an inherited
+constant, assertions in the value are proved again only if the refinement affects them. The hidden
+`--legacy-ghost-refined-constant` option shares the value again. `github-issue-1055-names.dfy` has the controls and a
+wrong proof that verifies under the option.
+
+The value of a ghost constant is also checked in a non-ghost context now, since a ghost context makes the variables in it
+ghost, also where the value is compiled. This rejects the same programs and has no option. `github-issue-1055.dfy` has
+the controls.
+
 
 ## Opt-in triggers in the bodies of iterators (issue 887)
 

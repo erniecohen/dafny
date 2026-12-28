@@ -2614,7 +2614,9 @@ namespace Microsoft.Dafny {
             member.SubExpressions.ForEach(e => CheckExpression(e, this, (ICodeContext)member));
             // Issue 896: MemberDecl.SubExpressions does not include the value of a constant
             if (member is ConstantField { Rhs: { } rhs } constant && !Options.Get(CommonOptionBag.LegacyUncheckedConstProofs)) {
-              CheckExpression(rhs, this, constant);
+              // Issue 1055: also when the constant is ghost, check its value in a non-ghost context. A ghost context would
+              // turn the variables of a "var" expression into ghosts, also for any compiled code that uses the expression.
+              CheckExpression(rhs, this, new CodeContextWrapper(constant, false));
             }
           }
         }

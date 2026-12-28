@@ -597,6 +597,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyUncheckedConstProofs = new("--legacy-unchecked-const-proofs", () => false,
     "Use the legacy, unsound rule that does not check that the proofs in the value of a constant contain only ghost statements and no heap updates, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyGhostRefinedConstant = new("--legacy-ghost-refined-constant", () => false,
+    "Use the legacy, unsound rule that keeps the names in the value of a constant resolved in the refined module when a refining module makes the constant ghost, for migration and comparison only.") { IsHidden = true };
+
   public static readonly Option<bool> LegacyTypeArgumentChecks = new("--legacy-type-argument-checks", () => false,
     "Use the legacy, unsound rule that does not check the constraints of the type arguments of a conversion's or witness's type, and ignores the argument types of function types when comparing type arguments, for migration and comparison only.") { IsHidden = true };
 
@@ -1285,6 +1288,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyYieldFrames, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorBodyChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedConstProofs, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyGhostRefinedConstant, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedNewtypeResults, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDefaultValues, OptionScope.Cli);
