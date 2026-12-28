@@ -25,7 +25,8 @@ public class ExactBoundedPool : BoundedPool {
 
   public override BoundedPool Clone(Cloner cloner) {
     return new ExactBoundedPool(cloner.CloneExpr(E)) {
-      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments
+      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments,
+      Definedness = Definedness?.Map(cloner.CloneExpr)
     };
   }
 }

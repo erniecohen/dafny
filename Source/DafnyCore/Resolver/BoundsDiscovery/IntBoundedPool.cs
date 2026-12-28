@@ -20,6 +20,12 @@ public class IntBoundedPool : BoundedPool {
   public Expression CompiledLowerBound;
   public Expression CompiledUpperBound;
 
+  /// <summary>
+  /// Like "Source" and "ImpliesSource", for each of the two bounds
+  /// </summary>
+  internal (int Position, bool Implied) LowerSource = (-1, true);
+  internal (int Position, bool Implied) UpperSource = (-1, true);
+
   public IntBoundedPool(Expression lowerBound, Expression upperBound) {
     Contract.Requires(lowerBound != null || upperBound != null);
     LowerBound = lowerBound;
@@ -39,7 +45,8 @@ public class IntBoundedPool : BoundedPool {
   public override BoundedPool Clone(Cloner cloner) {
     return new IntBoundedPool(cloner.CloneExpr(LowerBound), cloner.CloneExpr(UpperBound)) {
       CompiledLowerBound = cloner.CloneExpr(CompiledLowerBound),
-      CompiledUpperBound = cloner.CloneExpr(CompiledUpperBound)
+      CompiledUpperBound = cloner.CloneExpr(CompiledUpperBound),
+      Definedness = Definedness?.Map(cloner.CloneExpr)
     };
   }
 }

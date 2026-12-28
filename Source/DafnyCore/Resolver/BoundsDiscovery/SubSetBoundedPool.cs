@@ -31,7 +31,8 @@ public class SubSetBoundedPool : BoundedPool {
 
   public override BoundedPool Clone(Cloner cloner) {
     return new SubSetBoundedPool(cloner.CloneExpr(UpperBound), IsFiniteCollection) {
-      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments
+      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments,
+      Definedness = Definedness?.Map(cloner.CloneExpr)
     };
   }
 }
