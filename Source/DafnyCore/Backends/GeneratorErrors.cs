@@ -45,6 +45,8 @@ public class GeneratorErrors {
     c_abstract_type_cannot_be_compiled_extern,
     c_Go_unsupported_field,
     c_Go_infeasible_conversion,
+    c_Go_member_name_clash,
+    c_Go_unknown_member_names,
 
     f_unsupported_feature,
 
@@ -365,6 +367,22 @@ _Documentation of the Go compiler errors is in progress._
     Add(ErrorId.c_Go_infeasible_conversion,
     @"
 _Documentation of the Go compiler errors is in progress._
+".TrimStart());
+
+    Add(ErrorId.c_Go_member_name_clash,
+    @"
+Go exports a name only if it begins with a capital letter, so Dafny capitalizes the names of members.
+If a type inherits a member `c` from one trait and a member `C` from another, one of them is renamed.
+That is not possible if both are declared with `{:extern}`, or in modules that are translated separately,
+because existing Go code uses these names. Rename one of the members in Dafny.
+".TrimStart());
+
+    Add(ErrorId.c_Go_unknown_member_names,
+    @"
+Go exports a name only if it begins with a capital letter, so Dafny capitalizes the names of members.
+If a type of a library inherits a member `c` from one trait and a member `C` from another, one of them was renamed
+when the library was translated. The translation record (`.dtr` file) of the library says which one.
+Provide it with the option `--translation-record`.
 ".TrimStart());
   }
 

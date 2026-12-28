@@ -1811,6 +1811,7 @@ namespace Microsoft.Dafny.Compilers {
       systemModuleManager = program.SystemModuleManager;
       SetReplacementTypes(program, true);
       try {
+        MarkCapitalizationConflicts(program);
         DetermineTypeDescriptorKeys(program);
         EmitHeader(program, wrx);
         EmitBuiltInDecls(program.SystemModuleManager, wrx);
@@ -1883,13 +1884,16 @@ namespace Microsoft.Dafny.Compilers {
       return (classIsExtern, include);
     }
 
+    /// <summary>
+    /// The declarations of "module" in the order in which they are emitted, which is the order of the source by default.
+    /// </summary>
+    protected virtual IEnumerable<TopLevelDecl> DeclarationsInEmissionOrder(ModuleDefinition module) => module.TopLevelDecls;
+
     private void EmitModule(Program program, ConcreteSyntaxTree programNode, ModuleDefinition module) {
       if (!module.CanCompile()) {
         // the purpose of an abstract module is to skip compilation
         return;
       }
-
-      DetectAndMarkCapitalizationConflicts(module);
 
       ModuleDefinition externModule = null;
       string libraryName = null;
@@ -1913,7 +1917,7 @@ namespace Microsoft.Dafny.Compilers {
       enclosingModule = module;
       var wr = CreateModule(module, module.GetCompileName(Options), module.IsDefaultModule, externModule, libraryName, module.Attributes, programNode);
       var v = new CheckHasNoAssumesVisitor(this, wr);
-      foreach (TopLevelDecl d in module.TopLevelDecls) {
+      foreach (TopLevelDecl d in DeclarationsInEmissionOrder(module)) {
         if (!ProgramResolver.ShouldCompile(d)) {
           continue;
         }
@@ -2048,15 +2052,17 @@ namespace Microsoft.Dafny.Compilers {
       enclosingModule = null;
     }
 
-    private void DetectAndMarkCapitalizationConflicts(ModuleDefinition module) {
+    protected virtual void MarkCapitalizationConflicts(Program program) {
       var visited = new HashSet<TopLevelDecl>();
-      foreach (TopLevelDecl d in module.TopLevelDecls) {
-        VisitAfterParents(d);
+      foreach (var module in program.CompileModules.Where(module => module.CanCompile())) {
+        foreach (var d in module.TopLevelDecls) {
+          VisitAfterParents(d);
+        }
       }
 
       // A member that overrides a member of a trait must get the name of that member, so the traits come first
       void VisitAfterParents(TopLevelDecl d) {
-        if (d.EnclosingModuleDefinition != module || !visited.Add(d)) {
+        if (!visited.Add(d)) {
           return;
         }
         if (d is TopLevelDeclWithMembers { ParentTraitHeads: { } parents }) {
@@ -3273,7 +3279,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected virtual string PrefixForForcedCapitalization { get => "Cap_"; }
 
-    private static void MarkCapitalizationConflict(Declaration decl) {
+    protected static void MarkCapitalizationConflict(Declaration decl) {
       decl.Attributes = new Attributes(CapitalizationConflictAttribute, [], decl.Attributes);
       if (decl is Function { ByMethodDecl: { } byMethodDecl }) {
         MarkCapitalizationConflict(byMethodDecl);

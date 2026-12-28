@@ -857,7 +857,8 @@ namespace Microsoft.Dafny.Compilers {
       wCtor.WriteLine();
       foreach (var p in ct.Ins) {
         if (!p.IsGhost) {
-          wCtor.WriteLine("_this.{0} = {1}", Capitalize(IdName(p)), IdName(p));
+          var field = iter.Members.First(member => member is Field && member.Name == p.Name);
+          wCtor.WriteLine("_this.{0} = {1}", IdName(field), IdName(p));
         }
       }
       wCtor.WriteLine();
@@ -2196,12 +2197,12 @@ namespace Microsoft.Dafny.Compilers {
     protected string DatatypeFieldName(Formal formal, int formalNonGhostIndex) {
       // Don't rely on base.FormalName because it needlessly (for us) passes the
       // value through IdProtect when we're going to capitalize it
-      return formal.HasName ? Capitalize(formal.CompileName) : "A" + formalNonGhostIndex + "_";
+      return formal.HasName ? DatatypeFieldName(formal) : "A" + formalNonGhostIndex + "_";
     }
 
     protected string DatatypeFieldName(Formal formal) {
       Contract.Assert(formal.HasName);
-      return Capitalize(formal.CompileName);
+      return renamedFormals.Contains(formal) ? "Go__" + formal.CompileName : Capitalize(formal.CompileName);
     }
 
     // ----- Declarations -------------------------------------------------------------
