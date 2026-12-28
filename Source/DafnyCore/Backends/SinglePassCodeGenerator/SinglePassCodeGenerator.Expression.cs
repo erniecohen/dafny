@@ -303,8 +303,10 @@ namespace Microsoft.Dafny.Compilers {
             if (DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dtv.Ctor.EnclosingDatatype, out var dtor)) {
               var i = dtv.Ctor.Destructors.IndexOf(dtor);
               Contract.Assert(0 <= i);
-              EmitExpr(WithIntegerRepresentation(dtv.Arguments[i], dtor.Type.Subst(
-                TypeParameter.SubstitutionMap(dtv.Ctor.EnclosingDatatype.TypeArgs, dtv.InferredTypeArgs))), inLetExprBody, wr, wStmts);
+              var argument = dtv.Arguments[i];
+              var dtorType = dtor.Type.Subst(TypeParameter.SubstitutionMap(dtv.Ctor.EnclosingDatatype.TypeArgs, dtv.InferredTypeArgs));
+              var wArgument = EmitTypeArgumentCast(argument.Type, dtorType, argument.Origin, wr);
+              EmitExpr(WithIntegerRepresentation(argument, dtorType), inLetExprBody, wArgument, wStmts);
               return;
             }
 
@@ -701,7 +703,8 @@ namespace Microsoft.Dafny.Compilers {
         case ConcreteSyntaxExpression expression: {
             var e = expression;
             // The type of the default value of a parameter is the type of that parameter
-            EmitExpr(WithIntegerRepresentation(e.ResolvedExpression, e.Type), inLetExprBody, wr, wStmts);
+            var resolved = WithIntegerRepresentation(e.ResolvedExpression, e.Type);
+            EmitExpr(resolved, inLetExprBody, EmitTypeArgumentCast(resolved.Type, e.Type, e.Origin, wr), wStmts);
             break;
           }
         default:

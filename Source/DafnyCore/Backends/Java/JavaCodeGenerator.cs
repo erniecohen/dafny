@@ -1931,10 +1931,16 @@ namespace Microsoft.Dafny.Compilers {
     /// be used as a "set&lt;D&lt;P&gt;&gt;". The type arguments of a Java class cannot vary, so Java must be told with a cast, which
     /// does nothing at run time.
     /// </summary>
-    private ConcreteSyntaxTree CastToTargetType(Expression expr, Type to, ConcreteSyntaxTree code) {
-      var from = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, expr.Type);
+    protected override ConcreteSyntaxTree EmitTypeArgumentCast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
+      from = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, from);
       to = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, to);
-      return Type.SameHead(from, to) && !IsTargetSupertype(to, from) ? Downcast(from, to, expr.Origin, code) : code;
+      return Type.SameHead(from, to) && !IsTargetSupertype(to, from) ? EmitDowncast(from, to, tok, wr) : wr;
+    }
+
+    private ConcreteSyntaxTree CastToTargetType(Expression expr, Type to, ConcreteSyntaxTree code) {
+      var result = new ConcreteSyntaxTree();
+      EmitTypeArgumentCast(expr.Type, to, expr.Origin, result).Append(code);
+      return result;
     }
 
     protected override ConcreteSyntaxTree OperandInTargetType(BinaryExpr binary, Expression operand, ConcreteSyntaxTree code) {
@@ -3856,7 +3862,9 @@ namespace Microsoft.Dafny.Compilers {
       Type sourceType, bool introduceBoundVar, IOrigin tok, ConcreteSyntaxTree wr) {
 
       var typeName = TypeName(boundVarType, wr, tok);
-      wr.WriteLine("{0}{1} = ({2}){3};", introduceBoundVar ? typeName + " " : "", boundVarName, typeName, tmpVarName);
+      wr.Write("{0}{1} = ({2})", introduceBoundVar ? typeName + " " : "", boundVarName, typeName);
+      EmitTypeArgumentCast(sourceType, boundVarType, tok, wr.Fork()).Write(tmpVarName);
+      EndStmt(wr);
     }
 
     protected override ConcreteSyntaxTree CreateForeachIngredientLoop(string boundVarName, int L, string tupleTypeArgs, out ConcreteSyntaxTree collectionWriter, ConcreteSyntaxTree wr) {
@@ -4264,7 +4272,13 @@ namespace Microsoft.Dafny.Compilers {
       wr = EmitCoercionIfNecessary(NativeObjectType, functionType.AsArrowType.Result, tok, wr);
       TrParenExpr(function, wr, inLetExprBody, wStmts);
       wr.Write(".apply");
-      TrExprList(arguments, wr, inLetExprBody, wStmts, typeAt: _ => NativeObjectType);
+      var parameterTypes = functionType.AsArrowType.Args;
+      wr = wr.ForkInParens();
+      wr.Comma(arguments, (argument, i) => {
+        var wArgument = EmitTypeArgumentCast(argument.Type, parameterTypes[i], argument.Origin, wr.Fork());
+        wArgument = EmitCoercionIfNecessary(argument.Type, NativeObjectType, argument.Origin, wArgument);
+        EmitExpr(argument, inLetExprBody, wArgument, wStmts);
+      });
     }
 
     protected override bool NeedsCastFromTypeParameter => true;
