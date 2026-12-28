@@ -1356,7 +1356,7 @@ namespace Microsoft.Dafny {
       SetZ3Option("smt.case_split", "3");
 
       if (3 <= ArithMode) {
-        SetZ3Option("smt.arith.nl", "false");
+        SetZ3Option(NonlinearArithmeticOption, "false");
       }
 
       // Z3's preprocessing step that refines injectivity axioms is unsound for a quantifier
@@ -1374,6 +1374,14 @@ namespace Microsoft.Dafny {
     public string RefineInjAxiomsValue =>
       ProverOptions.LastOrDefault(o => o.StartsWith($"O:{RefineInjAxiomsOption}="))?
         .Substring($"O:{RefineInjAxiomsOption}=".Length) ?? "false";
+
+    public const string NonlinearArithmeticOption = "smt.arith.nl";
+
+    /// The value of smt.arith.nl that Z3 is given for the whole run: the last one of the solver options, and otherwise
+    /// Z3's default. @DisableNonlinearArithmetic overrides it for the implementations of a module.
+    public string NonlinearArithmeticValue =>
+      ProverOptions.LastOrDefault(o => o.StartsWith($"O:{NonlinearArithmeticOption}="))?
+        .Substring($"O:{NonlinearArithmeticOption}=".Length) ?? "true";
 
     protected override string HelpBody => DafnyHelpBody + BoogieHelpBody;
 

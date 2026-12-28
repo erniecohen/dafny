@@ -219,6 +219,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyOpaqueDecreasesTo,
     CommonOptionBag.LegacyRefinementState,
     CommonOptionBag.LegacyUncheckedTypeArguments,
+    CommonOptionBag.LegacyUncheckedDuplicateLhs,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyRefinedAssignOrReturn,
     CommonOptionBag.LegacyRefinedVariableAssignment,

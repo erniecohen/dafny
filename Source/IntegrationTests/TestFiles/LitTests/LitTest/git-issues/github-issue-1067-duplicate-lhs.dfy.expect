@@ -1,0 +1,13 @@
+github-issue-1067-duplicate-lhs.dfy(23,5): Error: left-hand sides x and x refer to the same location
+github-issue-1067-duplicate-lhs.dfy(31,9): Error: left-hand sides x and x refer to the same location
+github-issue-1067-duplicate-lhs.dfy(39,5): Error: left-hand sides x and x refer to the same location
+github-issue-1067-duplicate-lhs.dfy(47,9): Error: left-hand sides x and x refer to the same location
+github-issue-1067-duplicate-lhs.dfy(57,12): Error: left-hand sides x and x refer to the same location
+github-issue-1067-duplicate-lhs.dfy(71,15): Error: left-hand sides x and x refer to the same location
+github-issue-1067-duplicate-lhs.dfy(85,13): Error: left-hand sides d.f and c.f might refer to the same location
+github-issue-1067-duplicate-lhs.dfy(97,13): Error: left-hand sides a[j] and a[i] might refer to the same location
+github-issue-1067-duplicate-lhs.dfy(107,12): Error: left-hand sides m[j, 0] and m[i, 0] might refer to the same location
+
+Dafny program verifier finished with 6 verified, 9 errors
+
+Dafny program verifier finished with 6 verified, 0 errors

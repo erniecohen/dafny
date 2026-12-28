@@ -131,6 +131,13 @@ public partial class BoogieGenerator {
   }
 
 
+  /// <summary>
+  /// The first left-hand side of the ":-" statement that a call or an update was made from (see
+  /// AssignStatement.OriginalInitialLhs), if the other left-hand sides must be distinct from it.
+  /// </summary>
+  private Expression InitialLhsToCheck(Expression originalInitialLhs, bool isCopied) =>
+    isCopied && options.Get(CommonOptionBag.LegacyUncheckedDuplicateLhs) ? null : originalInitialLhs;
+
   private void CheckLhssDistinctness(List<Bpl.Expr> rhs, List<AssignmentRhs> rhsOriginal, List<Expression> lhss,
     BoogieStmtListBuilder builder, ExpressionTranslator etran,
     Bpl.Expr[] objs, Bpl.Expr[] fields, string[] names, Expression originalInitialLhs = null) {
@@ -148,7 +155,9 @@ public partial class BoogieGenerator {
       Contract.Assume(!(lhs is ConcreteSyntaxExpression));
       if (originalInitialLhs != null) {
         // TODO - check RHS values?
-        AssertDistinctness(lhs, originalInitialLhs, builder, etran);
+        // The check compares resolved expressions. It finds no conflict with any other expression.
+        AssertDistinctness(lhs, options.Get(CommonOptionBag.LegacyUncheckedDuplicateLhs) ? originalInitialLhs : originalInitialLhs.Resolved,
+          builder, etran);
       }
       for (int j = 0; j < i; j++) {
         if (rhsOriginal[i] is HavocRhs || rhsOriginal[j] is HavocRhs) {
