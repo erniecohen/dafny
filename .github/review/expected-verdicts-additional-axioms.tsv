@@ -1517,6 +1517,8 @@ git-issues/github-issue-1020.dfy	0	8 verified, 0 errors
 git-issues/github-issue-1022.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-1023.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-106.dfy	0	26 verified, 0 errors	
+git-issues/github-issue-1065-positive.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-1065.dfy	4	0 verified, 5 errors	13,19,28,34,43
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19
