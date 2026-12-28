@@ -122,7 +122,7 @@ namespace Microsoft.Dafny.Compilers {
                 var tas = TypeArgumentInstantiation.ListFromClass(field.EnclosingClass, typeArgs);
                 EmitTypeDescriptorsActuals(tas, e.Origin, w.ForkInParens());
               } else {
-                var receiver = WithRepresentationOfEnclosingNewtype(e.Obj, field);
+                var receiver = WithTypeOfInheritedMember(e.Obj, field);
                 void WriteObj(ConcreteSyntaxTree w) {
                   //Contract.Assert(!sf.IsStatic);
                   w = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, e.Member),
@@ -132,7 +132,7 @@ namespace Microsoft.Dafny.Compilers {
 
                 var typeArgs = CombineAllTypeArguments(e.Member, e.TypeApplicationAtEnclosingClass,
                   e.TypeApplicationJustMember);
-                EmitMemberSelect(WriteObj, e.Obj.Type, e.Member, typeArgs, e.TypeArgumentSubstitutionsWithParents(),
+                EmitMemberSelect(WriteObj, receiver.Type, e.Member, typeArgs, e.TypeArgumentSubstitutionsWithParents(),
                   selectExpr.Type).EmitRead(wr);
               }
 
@@ -144,25 +144,31 @@ namespace Microsoft.Dafny.Compilers {
               var customReceiver = NeedsCustomReceiverNotTrait(e.Member);
               if (!customReceiver && !e.Member.IsStatic) {
                 Action<ConcreteSyntaxTree> obj;
+                var receiver = WithTypeOfInheritedMember(e.Obj, e.Member);
+                if (receiver.Type.HasFatPointer && e.Member.EnclosingClass is TraitDecl) {
+                  // the target function is a member of the boxed value
+                  var traitType = UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, e.Member);
+                  receiver = new ConversionExpr(e.Obj.Origin, receiver, traitType) { Type = traitType };
+                }
                 // The eta conversion here is to avoid capture of the receiver, because the call to EmitMemberSelect below may generate
                 // a lambda expression in the target language.
                 if (e.Member is Function && typeArgs.Count != 0) {
                   // need to eta-expand wrap the receiver
                   var etaReceiver = ProtectedFreshId("_eta_this");
-                  wr = CreateIIFE_ExprBody(etaReceiver, e.Obj.Type, e.Obj.Origin, e.Obj, inLetExprBody, e.Type.Subst(typeMap),
+                  wr = CreateIIFE_ExprBody(etaReceiver, receiver.Type, receiver.Origin, receiver, inLetExprBody, e.Type.Subst(typeMap),
                     e.Origin, wr, ref wStmts);
                   obj = w => EmitIdentifier(etaReceiver, w);
                 } else {
-                  obj = w => EmitExpr(e.Obj, inLetExprBody, w, wStmts);
+                  obj = w => EmitExpr(receiver, inLetExprBody, w, wStmts);
                 }
 
-                EmitMemberSelect(obj, e.Obj.Type, e.Member, typeArgs, typeMap, selectExpr.Type).EmitRead(wr);
+                EmitMemberSelect(obj, receiver.Type, e.Member, typeArgs, typeMap, selectExpr.Type).EmitRead(wr);
               } else {
                 string customReceiverName = null;
                 if (customReceiver && e.Member is Function) {
                   // need to eta-expand wrap the receiver
                   customReceiverName = ProtectedFreshId("_eta_this");
-                  var receiver = WithRepresentationOfEnclosingNewtype(e.Obj, e.Member);
+                  var receiver = WithTypeOfInheritedMember(e.Obj, e.Member);
                   wr = CreateIIFE_ExprBody(customReceiverName, receiver.Type, receiver.Origin, receiver, inLetExprBody,
                     e.Type.Subst(typeMap), e.Origin, wr, ref wStmts);
                 }
@@ -297,8 +303,10 @@ namespace Microsoft.Dafny.Compilers {
             if (DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dtv.Ctor.EnclosingDatatype, out var dtor)) {
               var i = dtv.Ctor.Destructors.IndexOf(dtor);
               Contract.Assert(0 <= i);
-              EmitExpr(WithIntegerRepresentation(dtv.Arguments[i], dtor.Type.Subst(
-                TypeParameter.SubstitutionMap(dtv.Ctor.EnclosingDatatype.TypeArgs, dtv.InferredTypeArgs))), inLetExprBody, wr, wStmts);
+              var argument = dtv.Arguments[i];
+              var dtorType = dtor.Type.Subst(TypeParameter.SubstitutionMap(dtv.Ctor.EnclosingDatatype.TypeArgs, dtv.InferredTypeArgs));
+              var wArgument = EmitTypeArgumentCast(argument.Type, dtorType, argument.Origin, wr);
+              EmitExpr(WithIntegerRepresentation(argument, dtorType), inLetExprBody, wArgument, wStmts);
               return;
             }
 
@@ -317,6 +325,7 @@ namespace Microsoft.Dafny.Compilers {
                 var argument = WithIntegerRepresentation(dtv.Arguments[i], formalType);
                 var w = EmitCoercionIfNecessary(from: argument.Type, to: formalType,
                   toOrig: dtv.Ctor.Formals[i].Type, tok: dtv.Origin, wr: wrArgumentList);
+                w = EmitDowncastIfNecessary(argument.Type, formalType, dtv.Origin, w);
                 EmitExpr(argument, inLetExprBody, w, wStmts);
                 sep = ", ";
               }
@@ -694,7 +703,8 @@ namespace Microsoft.Dafny.Compilers {
         case ConcreteSyntaxExpression expression: {
             var e = expression;
             // The type of the default value of a parameter is the type of that parameter
-            EmitExpr(WithIntegerRepresentation(e.ResolvedExpression, e.Type), inLetExprBody, wr, wStmts);
+            var resolved = WithIntegerRepresentation(e.ResolvedExpression, e.Type);
+            EmitExpr(resolved, inLetExprBody, EmitTypeArgumentCast(resolved.Type, e.Type, e.Origin, wr), wStmts);
             break;
           }
         default:
@@ -778,14 +788,35 @@ namespace Microsoft.Dafny.Compilers {
     /// <summary>
     /// A newtype inherits the members of its base newtype, but the two may have different native types. The target member has a
     /// parameter for the receiver, which has the type of the newtype that declares the member.
+    /// If the base newtype inherits the member from a trait that the type of the receiver doesn't extend, then it is the value
+    /// of the base newtype that can be boxed (see Type.HasFatPointer).
     /// </summary>
-    private Expression WithRepresentationOfEnclosingNewtype(Expression receiver, MemberDecl member) {
+    private Expression WithTypeOfInheritedMember(Expression receiver, MemberDecl member) {
+      if (!member.IsStatic && member.EnclosingClass is TraitDecl trait) {
+        return BaseNewtypeThatExtends(receiver.Type, trait) is { } baseType
+          ? new ConversionExpr(receiver.Origin, receiver, baseType) { Type = baseType }
+          : receiver;
+      }
       if (member.IsStatic || member.EnclosingClass is not NewtypeDecl || receiver.Type.AsNewtype == null ||
           UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, member) is not { } declaringType ||
           AsNativeType(receiver.Type)?.Sel == AsNativeType(declaringType)?.Sel) {
         return receiver;
       }
       return new ConversionExpr(receiver.Origin, receiver, declaringType) { Type = declaringType };
+    }
+
+    /// <summary>
+    /// If "type" is a newtype that doesn't extend "trait", returns the nearest base newtype that does.
+    /// </summary>
+    private static Type/*?*/ BaseNewtypeThatExtends(Type type, TraitDecl trait) {
+      var candidate = type.NormalizeExpand();
+      while (candidate is UserDefinedType { ResolvedClass: NewtypeDecl newtypeDecl }) {
+        if (newtypeDecl.TraitAncestors().Contains(trait)) {
+          return candidate.Equals(type.NormalizeExpand()) ? null : candidate;
+        }
+        candidate = newtypeDecl.ConcreteBaseType(candidate.TypeArgs).NormalizeExpand();
+      }
+      return null;
     }
 
     private Expression WithStructuredIntegerRepresentation(Expression e, Type type) {
@@ -1129,7 +1160,7 @@ namespace Microsoft.Dafny.Compilers {
         var e0 = reverseArguments ? operand1 : operand0;
         var e1 = reverseArguments ? operand0 : operand1;
 
-        var left = Expr(e0, inLetExprBody, wStmts);
+        var left = OperandInTargetType(binary, e0, Expr(e0, inLetExprBody, wStmts));
         if (truncateResult) {
           left = PreventConstantFolding(e0, e1, left);
         }
@@ -1137,7 +1168,7 @@ namespace Microsoft.Dafny.Compilers {
         if (convertE1_to_int) {
           right = ExprAsNativeInt(e1, inLetExprBody, wStmts);
         } else {
-          right = Expr(e1, inLetExprBody, wStmts);
+          right = OperandInTargetType(binary, e1, Expr(e1, inLetExprBody, wStmts));
           if (coerceE1) {
             right = CoercionIfNecessary(e1.Type, TypeForCoercion(e1.Type), e1.Origin, right);
           }
@@ -1145,6 +1176,14 @@ namespace Microsoft.Dafny.Compilers {
 
         EmitBinaryExprUsingConcreteSyntax(wr, binary.Type, preOpString, opString, left, right, callString, staticCallString, postOpString);
       }
+    }
+
+    /// <summary>
+    /// "code" is the target code of "operand", which is an operand of "binary". Override this method if the target code of
+    /// "binary" accepts fewer types for its operands than Dafny does.
+    /// </summary>
+    protected virtual ConcreteSyntaxTree OperandInTargetType(BinaryExpr binary, Expression operand, ConcreteSyntaxTree code) {
+      return code;
     }
 
     /// <summary>

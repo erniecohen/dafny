@@ -9,6 +9,14 @@ public class IndDatatypeDecl : DatatypeDecl {
   public override string WhatKind { get { return "datatype"; } }
   [FilledInDuringResolution] public DatatypeCtor? GroundingCtor; // set during resolution (possibly to null)
 
+  /// <summary>
+  /// The type parameters that must have a value for the grounding constructor to show that the datatype has one. This is
+  /// null if ModuleResolver.CheckGroundingCtors has not looked at the datatype, and empty if it found no grounding
+  /// constructor. TypeParametersUsedInConstructionByGroundingCtor has fewer: it tells the compilers which type
+  /// parameters the code that makes the default value mentions.
+  /// </summary>
+  [FilledInDuringResolution] public ISet<TypeParameter>? TypeParametersThatNeedValues;
+
   public override DatatypeCtor GetGroundingCtor() {
     return GroundingCtor ?? Ctors.FirstOrDefault(ctor => ctor.IsGhost, Ctors[0]);
   }

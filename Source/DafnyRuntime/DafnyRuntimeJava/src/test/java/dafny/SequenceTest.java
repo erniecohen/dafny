@@ -3,6 +3,7 @@ package dafny;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -196,5 +197,89 @@ class SequenceTest {
 
     byte[] convertedByteArr = DafnySequence.toByteArray(testByteSequence);
     assertArrayEquals(byteArr, convertedByteArr);
+  }
+
+  // A sequence of a class or datatype may be converted to a sequence of a trait, so its array may be narrower than
+  // the element type
+  interface Parent {}
+  static class A implements Parent {}
+  static class B implements Parent {}
+  static final TypeDescriptor<A> A_TYPE = TypeDescriptor.reference(A.class);
+  static final TypeDescriptor<B> B_TYPE = TypeDescriptor.reference(B.class);
+  static final TypeDescriptor<Parent> PARENT_TYPE = TypeDescriptor.reference(Parent.class);
+  final A a = new A();
+  final B b = new B();
+
+  @SuppressWarnings("unchecked")
+  static DafnySequence<Parent> convert(DafnySequence<? extends Parent> s) {
+    return (DafnySequence<Parent>) s;
+  }
+
+  static void assertElements(DafnySequence<?> s, Object... expected) {
+    assertEquals(expected.length, s.length());
+    for (int i = 0; i < expected.length; i++) {
+      assertSame(expected[i], s.select(i));
+    }
+    // the array of a slice is made from the descriptor of the whole
+    for (int lo = 0; lo <= expected.length; lo++) {
+      DafnySequence<?> slice = s.subsequence(lo, expected.length);
+      assertEquals(expected.length - lo, slice.length());
+      for (int i = lo; i < expected.length; i++) {
+        assertSame(expected[i], slice.select(i - lo));
+      }
+    }
+    Object[] raw = (Object[]) s.toRawArray();
+    assertArrayEquals(expected, raw);
+  }
+
+  @Test
+  void testConvertedConcatenation() {
+    DafnySequence<Parent> as = convert(DafnySequence.of(A_TYPE, a, a));
+    DafnySequence<Parent> bs = convert(DafnySequence.of(B_TYPE, b));
+    DafnySequence<Parent> parents = DafnySequence.of(PARENT_TYPE, b, a);
+    assertElements(DafnySequence.concatenate(as, bs), a, a, b);
+    assertElements(DafnySequence.concatenate(bs, as), b, a, a);
+    assertElements(DafnySequence.concatenate(as, parents), a, a, b, a);
+    assertElements(DafnySequence.concatenate(parents, as), b, a, a, a);
+    // the lazy concatenation of more than two
+    assertElements(DafnySequence.concatenate(DafnySequence.concatenate(as, bs), DafnySequence.concatenate(as, parents)),
+        a, a, b, a, a, b, a);
+    // the wider array has the type of the wider operand
+    assertSame(PARENT_TYPE, DafnySequence.concatenate(as, parents).elementType());
+    // null fits anywhere
+    assertElements(DafnySequence.concatenate(convert(DafnySequence.of(A_TYPE, a, null)), bs), a, null, b);
+  }
+
+  @Test
+  void testConvertedConcatenationKeepsArrayType() {
+    // all elements fit, so the array is as before
+    DafnySequence<Parent> as = convert(DafnySequence.of(A_TYPE, a));
+    DafnySequence<Parent> parents = DafnySequence.of(PARENT_TYPE, a, a);
+    DafnySequence<Parent> c = DafnySequence.concatenate(as, parents);
+    assertElements(c, a, a, a);
+    assertSame(A_TYPE, c.elementType());
+    assertEquals(A[].class, c.toRawArray().getClass());
+    DafnySequence<Byte> bytes = DafnySequence.concatenate(DafnySequence.of((byte) 1), DafnySequence.of((byte) 2));
+    assertEquals(byte[].class, bytes.toRawArray().getClass());
+    assertEquals(byte[].class, bytes.<Byte>update(1, (byte) 3).toRawArray().getClass());
+  }
+
+  @Test
+  void testConvertedUpdate() {
+    DafnySequence<Parent> as = convert(DafnySequence.of(A_TYPE, a, a));
+    DafnySequence<Parent> updated = as.<Parent>update(0, b);
+    assertElements(updated, b, a);
+    assertElements(as, a, a);
+    assertElements(updated.<Parent>update(1, b), b, b);
+    assertElements(DafnySequence.concatenate(as, as).<Parent>update(3, b), a, a, a, b);
+    assertEquals(A[].class, as.<Parent>update(0, a).toRawArray().getClass());
+  }
+
+  @Test
+  void testConvertedUpdateOfWiderArray() {
+    // in a generic method, the array of the elements may be wider than the descriptor says
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    DafnySequence<Parent> as = convert((DafnySequence<A>) DafnySequence.of((TypeDescriptor) A_TYPE, new Object[]{a, a}));
+    assertElements(as.<Parent>update(0, b), b, a);
   }
 }

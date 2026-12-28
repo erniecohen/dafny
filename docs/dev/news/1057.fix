@@ -1,0 +1,1 @@
+Fix generated Go code that did not compile when the name of a codatatype began with a lowercase letter and a co-recursive call constructed a value of it, or when a datatype, newtype or subset type had an `{:extern}` name that begins with a lowercase letter or was an extern type of the default module (https://github.com/erniecohen/dafny/issues/1057).

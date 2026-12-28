@@ -1,0 +1,1 @@
+Fix Go code that does not compile when a type inherits members from two traits whose names differ only in the case of the first letter, such as a constant `c` and a function `C`, or when the parameters of a datatype constructor or of an iterator differ in this way (https://github.com/erniecohen/dafny/issues/1029).

@@ -18,7 +18,7 @@ using JetBrains.Annotations;
 using static Microsoft.Dafny.ConcreteSyntaxTreeUtils;
 
 namespace Microsoft.Dafny.Compilers {
-  public class JavaCodeGenerator : SinglePassCodeGenerator {
+  public partial class JavaCodeGenerator : SinglePassCodeGenerator {
     public JavaCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
       IntSelect = ",java.lang.Integer";
       LambdaExecute = ".apply";
@@ -1457,7 +1457,11 @@ namespace Microsoft.Dafny.Compilers {
       if (elements.Count != 0) {
         wr.Write(sep);
       }
-      TrExprList(elements, wr, inLetExprBody, wStmts, typeAt: _ => NativeObjectType, parens: false);
+      wr.Comma(elements, element => {
+        var code = new ConcreteSyntaxTree();
+        EmitExpr(element, inLetExprBody, EmitCoercionIfNecessary(element.Type, NativeObjectType, element.Origin, code), wStmts);
+        wr.Append(CastToTargetType(element, ct.Arg, code));
+      });
 
       wr.Write(")");
     }
@@ -1861,7 +1865,7 @@ namespace Microsoft.Dafny.Compilers {
         wr.Write($"{DafnyMultiSetClass}.<{BoxedTypeName(multiSetType.Arg, wr, Token.NoToken)}>multiplicity(");
         TrParenExpr(source, wr, inLetExprBody, wStmts);
         wr.Write(", ");
-        wr.Append(JavaCoercedExpr(index, multiSetType.Arg, inLetExprBody, wStmts));
+        wr.Append(JavaElementExpr(index, multiSetType.Arg, inLetExprBody, wStmts));
         wr.Write(")");
       } else if (source.Type.NormalizeToAncestorType().AsMapType is { } mapType) {
         wr = EmitCoercionIfNecessary(from: NativeObjectType, to: mapType.Range, tok: source.Origin, wr: wr);
@@ -1888,26 +1892,26 @@ namespace Microsoft.Dafny.Compilers {
         CollectionType resultCollectionType, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       if (resultCollectionType.AsSeqType != null) {
         wr.Write($"{DafnySeqClass}.<{BoxedTypeName(resultCollectionType.Arg, wr, Token.NoToken)}>update(");
-        wr.Append(Expr(source, inLetExprBody, wStmts));
+        wr.Append(CastToTargetType(source, resultCollectionType, Expr(source, inLetExprBody, wStmts)));
         wr.Write(", ");
         TrExprAsInt(index, wr, inLetExprBody, wStmts);
         wr.Write(", ");
-        wr.Append(JavaCoercedExpr(value, resultCollectionType.ValueArg, inLetExprBody, wStmts));
+        wr.Append(JavaElementExpr(value, resultCollectionType.ValueArg, inLetExprBody, wStmts));
         wr.Write(")");
       } else if (resultCollectionType.AsMapType is { } mapType) {
         wr.Write($"{DafnyMapClass}.<{BoxedTypeName(mapType.Domain, wr, Token.NoToken)}, {BoxedTypeName(mapType.Range, wr, Token.NoToken)}>update(");
-        wr.Append(Expr(source, inLetExprBody, wStmts));
+        wr.Append(CastToTargetType(source, resultCollectionType, Expr(source, inLetExprBody, wStmts)));
         wr.Write(", ");
-        wr.Append(JavaCoercedExpr(index, mapType.Domain, inLetExprBody, wStmts));
+        wr.Append(JavaElementExpr(index, mapType.Domain, inLetExprBody, wStmts));
         wr.Write(", ");
-        wr.Append(JavaCoercedExpr(value, mapType.Range, inLetExprBody, wStmts));
+        wr.Append(JavaElementExpr(value, mapType.Range, inLetExprBody, wStmts));
         wr.Write(")");
       } else {
         Contract.Assert(resultCollectionType.AsMultiSetType != null);
         wr.Write($"{DafnyMultiSetClass}.<{BoxedTypeName(resultCollectionType.Arg, wr, Token.NoToken)}>update(");
-        wr.Append(Expr(source, inLetExprBody, wStmts));
+        wr.Append(CastToTargetType(source, resultCollectionType, Expr(source, inLetExprBody, wStmts)));
         wr.Write(", ");
-        wr.Append(JavaCoercedExpr(index, resultCollectionType.ValueArg, inLetExprBody, wStmts));
+        wr.Append(JavaElementExpr(index, resultCollectionType.ValueArg, inLetExprBody, wStmts));
         wr.Write(", ");
         wr.Append(Expr(value, inLetExprBody, wStmts));
         wr.Write(")");
@@ -1916,6 +1920,47 @@ namespace Microsoft.Dafny.Compilers {
 
     private ConcreteSyntaxTree JavaCoercedExpr(Expression expr, Type toType, bool inLetExprBody, ConcreteSyntaxTree wStmts) {
       return CoercedExpr(expr, expr.Type.IsTypeParameter ? toType : NativeObjectType, inLetExprBody, wStmts);
+    }
+
+    private ConcreteSyntaxTree JavaElementExpr(Expression expr, Type elementType, bool inLetExprBody, ConcreteSyntaxTree wStmts) {
+      return CastToTargetType(expr, elementType, JavaCoercedExpr(expr, elementType, inLetExprBody, wStmts));
+    }
+
+    /// <summary>
+    /// The type parameter of a datatype may be covariant in Dafny, so that an expression of type "set&lt;D&lt;A&gt;&gt;" can
+    /// be used as a "set&lt;D&lt;P&gt;&gt;". The type arguments of a Java class cannot vary, so Java must be told with a cast, which
+    /// does nothing at run time.
+    /// </summary>
+    protected override ConcreteSyntaxTree EmitTypeArgumentCast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
+      from = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, from);
+      to = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, to);
+      return Type.SameHead(from, to) && !IsTargetSupertype(to, from) ? EmitDowncast(from, to, tok, wr) : wr;
+    }
+
+    private ConcreteSyntaxTree CastToTargetType(Expression expr, Type to, ConcreteSyntaxTree code) {
+      var result = new ConcreteSyntaxTree();
+      EmitTypeArgumentCast(expr.Type, to, expr.Origin, result).Append(code);
+      return result;
+    }
+
+    protected override ConcreteSyntaxTree OperandInTargetType(BinaryExpr binary, Expression operand, ConcreteSyntaxTree code) {
+      switch (binary.ResolvedOp) {
+        case BinaryExpr.ResolvedOpcode.Union:
+        case BinaryExpr.ResolvedOpcode.Intersection:
+        case BinaryExpr.ResolvedOpcode.SetDifference:
+        case BinaryExpr.ResolvedOpcode.MultiSetUnion:
+        case BinaryExpr.ResolvedOpcode.MultiSetIntersection:
+        case BinaryExpr.ResolvedOpcode.MultiSetDifference:
+        case BinaryExpr.ResolvedOpcode.MapMerge:
+        case BinaryExpr.ResolvedOpcode.Concat:
+          return CastToTargetType(operand, binary.Type.NormalizeToAncestorType(), code);
+        case BinaryExpr.ResolvedOpcode.MapSubtraction:
+          var type = binary.Type.NormalizeToAncestorType();
+          return CastToTargetType(operand,
+            operand.Type.NormalizeToAncestorType().AsSetType is { } keys ? new SetType(keys.Finite, type.AsMapType.Domain) : type, code);
+        default:
+          return code;
+      }
     }
 
     protected override void EmitRotate(Expression e0, Expression e1, bool isRotateLeft, ConcreteSyntaxTree wr,
@@ -2190,7 +2235,7 @@ namespace Microsoft.Dafny.Compilers {
         if (dt.IsRecordType) {
           wr.WriteLine($"public boolean is_{ctor.GetCompileName(Options)}() {{ return true; }}");
         } else {
-          wr.WriteLine($"public boolean is_{ctor.GetCompileName(Options)}() {{ return this instanceof {dt.GetCompileName(Options)}_{ctor.GetCompileName(Options)}; }}");
+          wr.WriteLine($"public boolean is_{ctor.GetCompileName(Options)}() {{ return this instanceof {DtCtorDeclarationName(ctor)}; }}");
         }
       }
       if (dt is CoDatatypeDecl) {
@@ -2206,7 +2251,7 @@ namespace Microsoft.Dafny.Compilers {
           if (ctor.IsGhost) {
             w.WriteLine("{0}.add({1});", arraylist, ForcePlaceboValue(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), w, dt.Origin));
           } else {
-            w.WriteLine("{0}.add(new {1}{2}());", arraylist, DtT_protected, dt.IsRecordType ? "" : $"_{ctor.GetCompileName(Options)}");
+            w.WriteLine("{0}.add(new {1}{2}());", arraylist, DtT_protected, dt.IsRecordType ? "" : $"_{ctor.GetCompileName(Options)}{ConstructorSuffix(ctor)}");
           }
         }
         w.WriteLine($"return {arraylist};");
@@ -2237,10 +2282,9 @@ namespace Microsoft.Dafny.Compilers {
                 continue;
               }
               if (compiledConstructorsProcessed < compiledConstructorCount - 1) {
-                wDtor.WriteLine("if (d instanceof {0}_{1}) {{ return (({0}_{1}{2})d).{3}; }}", dt.GetCompileName(Options),
-                  ctor_i.GetCompileName(Options), DtT_TypeArgs, FieldName(arg, i));
+                wDtor.WriteLine("if (d instanceof {0}) {{ return (({0}{1})d).{2}; }}", DtCtorDeclarationName(ctor_i), DtT_TypeArgs, FieldName(arg, i));
               } else {
-                wDtor.WriteLine($"return (({dt.GetCompileName(Options)}_{ctor_i.GetCompileName(Options)}{DtT_TypeArgs})d).{FieldName(arg, 0)};");
+                wDtor.WriteLine($"return (({DtCtorDeclarationName(ctor_i)}{DtT_TypeArgs})d).{FieldName(arg, 0)};");
               }
               compiledConstructorsProcessed++;
             }
@@ -2447,7 +2491,7 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Ensures(Contract.Result<string>() != null);
 
       var dt = ctor.EnclosingDatatype;
-      return dt.IsRecordType ? IdName(dt) : dt.GetCompileName(Options) + "_" + ctor.GetCompileName(Options);
+      return dt.IsRecordType ? IdName(dt) : dt.GetCompileName(Options) + "_" + ctor.GetCompileName(Options) + ConstructorSuffix(ctor);
     }
     string DtCtorName(DatatypeCtor ctor, List<Type> typeArgs, ConcreteSyntaxTree wr) {
       Contract.Requires(ctor != null);
@@ -2468,7 +2512,7 @@ namespace Microsoft.Dafny.Compilers {
         return DafnyTupleClass(tupleDecl.NonGhostDims);
       }
       var dtName = IdProtectModule(dt.EnclosingModuleDefinition.GetCompileName(Options)) + "." + IdName(dt);
-      return dt.IsRecordType ? dtName : dtName + "_" + ctor.GetCompileName(Options);
+      return dt.IsRecordType ? dtName : dtName + "_" + ctor.GetCompileName(Options) + ConstructorSuffix(ctor);
     }
     string DtCreateName(DatatypeCtor ctor) {
       Contract.Assert(!ctor.IsGhost); // there should never be an occasion to ask for a ghost constructor
@@ -3818,7 +3862,9 @@ namespace Microsoft.Dafny.Compilers {
       Type sourceType, bool introduceBoundVar, IOrigin tok, ConcreteSyntaxTree wr) {
 
       var typeName = TypeName(boundVarType, wr, tok);
-      wr.WriteLine("{0}{1} = ({2}){3};", introduceBoundVar ? typeName + " " : "", boundVarName, typeName, tmpVarName);
+      wr.Write("{0}{1} = ({2})", introduceBoundVar ? typeName + " " : "", boundVarName, typeName);
+      EmitTypeArgumentCast(sourceType, boundVarType, tok, wr.Fork()).Write(tmpVarName);
+      EndStmt(wr);
     }
 
     protected override ConcreteSyntaxTree CreateForeachIngredientLoop(string boundVarName, int L, string tupleTypeArgs, out ConcreteSyntaxTree collectionWriter, ConcreteSyntaxTree wr) {
@@ -3968,13 +4014,17 @@ namespace Microsoft.Dafny.Compilers {
       // instance field:  public TargetRepresentation _value;
       var targetTypeName = nt.NativeType == null ? TypeName(nt.BaseType, wr, nt.Origin) : GetNativeTypeName(nt.NativeType);
       wr.WriteLine($"public {targetTypeName} _value;");
+      var wCtorParams = new ConcreteSyntaxTree();
+      var wCtorBody = new ConcreteSyntaxTree();
+      var descriptorCount = EmitTypeDescriptorsForClass(nt.TypeArgs, nt, null, wCtorParams, null, wCtorBody);
 
-      // constructor:
+      // constructor, whose parameters start with any type descriptors:
       // public NewType(TargetRepresentation value) {
       //   _value = value;
       // }
-      wr.NewNamedBlock($"public {IdName(nt)}({targetTypeName} value)")
-        .WriteLine("_value = value;");
+      var wConstructor = wr.NewNamedBlock($"public {IdName(nt)}({wCtorParams}{(descriptorCount == 0 ? "" : ", ")}{targetTypeName} value)");
+      wConstructor.Append(wCtorBody);
+      wConstructor.WriteLine("_value = value;");
 
       // @Override
       // public java.lang.String toString() {
@@ -4222,7 +4272,13 @@ namespace Microsoft.Dafny.Compilers {
       wr = EmitCoercionIfNecessary(NativeObjectType, functionType.AsArrowType.Result, tok, wr);
       TrParenExpr(function, wr, inLetExprBody, wStmts);
       wr.Write(".apply");
-      TrExprList(arguments, wr, inLetExprBody, wStmts, typeAt: _ => NativeObjectType);
+      var parameterTypes = functionType.AsArrowType.Args;
+      wr = wr.ForkInParens();
+      wr.Comma(arguments, (argument, i) => {
+        var wArgument = EmitTypeArgumentCast(argument.Type, parameterTypes[i], argument.Origin, wr.Fork());
+        wArgument = EmitCoercionIfNecessary(argument.Type, NativeObjectType, argument.Origin, wArgument);
+        EmitExpr(argument, inLetExprBody, wArgument, wStmts);
+      });
     }
 
     protected override bool NeedsCastFromTypeParameter => true;
@@ -4290,8 +4346,10 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
-        wr.Write($"new {type.AsNewtype.GetFullCompileName(Options)}");
-        return wr.ForkInParens();
+        // The type arguments are explicit, because the result of a member of a raw type has the type Object.
+        var udt = (UserDefinedType)type.NormalizeExpand();
+        wr.Write($"new {TypeName_UDT(udt.ResolvedClass.GetFullCompileName(Options), udt, wr, udt.Origin)}");
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }

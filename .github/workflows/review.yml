@@ -1176,6 +1176,13 @@ jobs:
           for project in examples/dfyconfig.toml examples/nondeterministic/dfyconfig.toml; do
             "$PWD/out/dafny/Dafny" resolve --allow-warnings "Source/DafnyStandardLibraries/$project"
           done
+      # Part of the Go runtime is translated from these sources (https://github.com/erniecohen/dafny/issues/1064).
+      - name: Verify the Dafny sources of the runtime
+        if: matrix.axioms == 'off'
+        timeout-minutes: 30
+        run: |
+          make -C Source/DafnyRuntime/DafnyRuntimeDafny verify DAFNY="$PWD/out/dafny/Dafny" \
+            VERIFY_OPTIONS="--type-system-refresh=true --general-traits=datatype --general-newtypes=true --solver-path $Z3 --cores 2"
       - name: Check target-specific library binaries
         if: matrix.z3 == '5.1.0' && matrix.axioms == 'off'
         timeout-minutes: 180

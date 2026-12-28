@@ -1492,12 +1492,15 @@ namespace Microsoft.Dafny.Compilers {
       // instance field:  public TargetRepresentation _value;
       var targetTypeName = nt.NativeType == null ? TypeName(nt.BaseType, wr, nt.Origin) : GetNativeTypeName(nt.NativeType);
       wr.WriteLine($"public {targetTypeName} _value;");
+      var descriptorCount = EmitTypeDescriptorsForClass(nt.TypeArgs, nt, out var wTypeFields, out var wCtorParams, out _, out var wCtorBody);
+      wr.Append(wTypeFields);
 
-      // constructor:
+      // constructor, whose parameters start with any type descriptors:
       // public NewType(TargetRepresentation value) {
       //   _value = value;
       // }
-      var wBody = wr.NewNamedBlock($"public {IdName(nt)}({targetTypeName} value)");
+      var wBody = wr.NewNamedBlock($"public {IdName(nt)}({wCtorParams}{(descriptorCount == 0 ? "" : ", ")}{targetTypeName} value)");
+      wBody.Append(wCtorBody);
       wBody.WriteLine("_value = value;");
 
       // public override string ToString() {
@@ -2026,8 +2029,9 @@ namespace Microsoft.Dafny.Compilers {
     protected override string BoxedNewtypeDescriptor(Type type, bool hasDefault, ConcreteSyntaxTree wr, IOrigin tok) {
       var typeName = TypeName(type, wr, tok);
       var boxTypeName = BoxedNewtypeName(type, wr, tok);
+      var box = UntypedToFatPointer(type, "x", wr, tok);
       var initializer = hasDefault ? $"{TypeDescriptorWithoutKey(type, wr, tok)}.Default()" : $"default({typeName})";
-      return $"new Dafny.BoxedNewtypeDescriptor<{typeName}>({initializer}, x => new {boxTypeName}(x), x => (({boxTypeName})x)._value)";
+      return $"new Dafny.BoxedNewtypeDescriptor<{typeName}>({initializer}, x => {box}, x => (({boxTypeName})x)._value)";
     }
 
     private string BoxedNewtypeName(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
@@ -2687,6 +2691,8 @@ namespace Microsoft.Dafny.Compilers {
       return d.IsExtern(Options, out _, out _) ? ProtectKeyword(d.GetCompileName(Options)) : base.IdName(d);
     }
 
+    protected override bool TypesCannotHaveMembersOfTheSameName => true;
+
     protected override string IdName(MemberDecl member) {
       return member.IsExtern(Options, out _, out _) ? ProtectKeyword(member.GetCompileName(Options)) : base.IdName(member);
     }
@@ -3006,9 +3012,9 @@ namespace Microsoft.Dafny.Compilers {
           CoercedExpr(index, resultMapType.Domain, inLetExprBody, wStmts),
           CoercedExpr(value, resultMapType.Range, inLetExprBody, wStmts)));
       } else {
-        TrParenExpr(source, wr, inLetExprBody, wStmts);
-        wr.Write(".Update");
+        wr.Write(TypeHelperName(resultCollectionType, wr, source.Origin) + ".Update");
         wr.Append(ParensList(
+          Expr(source, inLetExprBody, wStmts),
           CoercedExpr(index, resultCollectionType.ValueArg, inLetExprBody, wStmts),
           Expr(value, inLetExprBody, wStmts)));
       }
@@ -3132,7 +3138,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
         wr.Write($"new {BoxedNewtypeName(type, wr, Token.NoToken)}");
-        return wr.ForkInParens();
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }
@@ -3239,7 +3245,7 @@ namespace Microsoft.Dafny.Compilers {
       var simplifiedTo = DatatypeWrapperEraser.SimplifyType(Options, to);
       // This comes before the test for collections, because a newtype can have a collection as its ancestor.
       if (simplifiedFrom.HasFatPointer && simplifiedTo.IsTraitType) {
-        return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => ({TypeName(simplifiedTo, errorWr, tok)})new {BoxedNewtypeName(simplifiedFrom, errorWr, tok)}(x)";
+        return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => ({TypeName(simplifiedTo, errorWr, tok)}){UntypedToFatPointer(simplifiedFrom, "x", errorWr, tok)}";
       }
       if (simplifiedFrom.IsTraitType && simplifiedTo.HasFatPointer) {
         return $"({TypeName(simplifiedFrom, errorWr, tok)} x) => (({BoxedNewtypeName(simplifiedTo, errorWr, tok)})x)._value";
@@ -3263,6 +3269,12 @@ namespace Microsoft.Dafny.Compilers {
       if ((TypeParameterWithTraitValueConversion(from) != null && to.IsTraitType) ||
           (TypeParameterWithTraitValueConversion(to) != null && from.IsTraitType)) {
         return $"({TypeName(from, errorWr, tok)} x) => {Downcast(from, to, tok, (LineSegment)"x")}";
+      }
+      if (Type.SameHead(from, to) && (from.IsDatatype || from.IsArrowType) && !IsTargetSupertype(to, from)) {
+        // A value such as "D<object>.create_N()" does not have the type "_ID<P>", so a cast can fail. Convert only such a value.
+        var x = idGenerator.FreshId("_x");
+        var toName = TypeName(to, errorWr, tok);
+        return $"({TypeName(from, errorWr, tok)} {x}) => {x} is {toName} ? ({toName}){x} : {Downcast(from, to, tok, (LineSegment)x)}";
       }
       // use a type
       return $"Dafny.Helpers.CastConverter<{TypeName(from, errorWr, tok)}, {TypeName(to, errorWr, tok)}>";
@@ -3532,11 +3544,11 @@ namespace Microsoft.Dafny.Compilers {
           staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Subtract"; break;
 
         case BinaryExpr.ResolvedOpcode.ProperPrefix:
-          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin) + ".IsProperPrefixOf"; break;
+          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin, e1Type) + ".IsProperPrefixOf"; break;
         case BinaryExpr.ResolvedOpcode.Prefix:
-          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin) + ".IsPrefixOf"; break;
+          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin, e1Type) + ".IsPrefixOf"; break;
         case BinaryExpr.ResolvedOpcode.Concat:
-          staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin) + ".Concat"; break;
+          staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Concat"; break;
 
         default:
           base.CompileBinOp(op, e0Type, e1Type, tok, resultType,
@@ -3713,18 +3725,35 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write(" && ");
     }
 
+    protected override ConcreteSyntaxTree OperandInTargetType(BinaryExpr binary, Expression operand, ConcreteSyntaxTree code) {
+      if (binary.ResolvedOp is not (BinaryExpr.ResolvedOpcode.Union or BinaryExpr.ResolvedOpcode.MultiSetUnion or
+          BinaryExpr.ResolvedOpcode.MapMerge or BinaryExpr.ResolvedOpcode.Concat)) {
+        return code;
+      }
+      var from = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, operand.Type);
+      var to = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, binary.Type);
+      if (!Type.SameHead(from, to) || IsTargetSupertype(to, from)) {
+        return code;
+      }
+      // Each element of the operand is also an element of the result, so it can be converted
+      var result = new ConcreteSyntaxTree();
+      EmitDowncast(from, to, operand.Origin, result).Append(code);
+      return result;
+    }
+
     protected override void EmitCollectionDisplay(CollectionType ct, IOrigin tok, List<Expression> elements,
         bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      // The inferred element type need not be a supertype of the types of the elements, for example for a variant datatype
       wr.Write("{0}.FromElements", TypeHelperName(ct, wr, tok));
-      TrExprList(elements, wr, inLetExprBody, wStmts, typeAt: _ => ct.Arg);
+      wr.Append(ParensList(elements.Select(e => CoercedExpr(e, ct.Arg, inLetExprBody, wStmts)).ToArray<ICanRender>()));
     }
 
     protected override void EmitMapDisplay(MapType mt, IOrigin tok, List<MapDisplayEntry> elements,
         bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var arguments = elements.Select(p => {
         var result = new ConcreteSyntaxTree();
-        result.Format($"new Dafny.Pair{BracketList((LineSegment)TypeName(p.A.Type, result, p.A.Origin), (LineSegment)TypeName(p.B.Type, result, p.B.Origin))}");
-        result.Append(ParensList(Expr(p.A, inLetExprBody, wStmts), Expr(p.B, inLetExprBody, wStmts)));
+        result.Format($"new Dafny.Pair{BracketList((LineSegment)TypeName(mt.Domain, result, p.A.Origin), (LineSegment)TypeName(mt.Range, result, p.B.Origin))}");
+        result.Append(ParensList(CoercedExpr(p.A, mt.Domain, inLetExprBody, wStmts), CoercedExpr(p.B, mt.Range, inLetExprBody, wStmts)));
         return result;
       }).ToArray<ICanRender>();
       wr.Write($"{TypeHelperName(mt, wr, tok)}.FromElements{ParensList(arguments)}");

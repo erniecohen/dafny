@@ -559,6 +559,10 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
     "Use the legacy, unsound rule that lets a refining method change the type of an inherited local variable, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinedAssignOrReturn = new("--legacy-refined-assign-or-return", () => false,
+    "Use the legacy, unsound rule that does not check the inherited postconditions where a ':-' statement that a refining module adds returns a failure, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyRefinedVariableAssignment = new("--legacy-refined-variable-assignment", () => false,
+    "Use the legacy, unsound rule that lets a refining module assign to an inherited local variable or field that it declares again, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnverifiedRefiningIterators = new("--legacy-unverified-refining-iterators", () => false,
     "Use the legacy, unsound rule that does not verify an iterator that refines an inherited one, or does not check it against the inherited postconditions, for migration and comparison only.") { IsHidden = true };
 
@@ -578,6 +582,12 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyOpaqueBlockFrames = new("--legacy-opaque-block-frames", () => false,
     "Use the legacy, unsound rules that check an opaque block's modifies clause only in the state after the block and not for well-formedness, and that ignore the block's assignments to fields before a constructor's 'new;', for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> OpaqueBlockContracts = new("--opaque-block-contracts", () => false,
+    "After an opaque block in compiled code, use only its modifies and ensures clauses, even if its statements are all ghost or it has none. Without this option, such a block keeps the non-ghost fields of the objects in its modifies clause, because it cannot change them. Disabled by default.");
+
+  public static readonly Option<bool> RejectHideRevealArguments = new("--reject-hide-reveal-arguments", () => false,
+    "Report an error for arguments or type arguments in a hide or reveal statement, such as 'reveal F(5)', which are otherwise ignored: the statement applies to F at all arguments. Disabled by default.");
+
   public static readonly Option<bool> LegacyYieldFrames = new("--legacy-yield-frames", () => false,
     "Use the legacy, unsound rule that assumes, after a loop or an opaque block in an iterator, that what is outside its modifies clause is unchanged, even if the caller may have changed it at a yield or the iterator has itself updated its _new or yield-history fields, for migration and comparison only.") { IsHidden = true };
 
@@ -586,6 +596,9 @@ true - All class instances are raw pointers and need to be manually deallocated"
 
   public static readonly Option<bool> LegacyUncheckedConstProofs = new("--legacy-unchecked-const-proofs", () => false,
     "Use the legacy, unsound rule that does not check that the proofs in the value of a constant contain only ghost statements and no heap updates, for migration and comparison only.") { IsHidden = true };
+
+  public static readonly Option<bool> LegacyGhostRefinedConstant = new("--legacy-ghost-refined-constant", () => false,
+    "Use the legacy, unsound rule that keeps the names in the value of a constant resolved in the refined module when a refining module makes the constant ghost, for migration and comparison only.") { IsHidden = true };
 
   public static readonly Option<bool> LegacyTypeArgumentChecks = new("--legacy-type-argument-checks", () => false,
     "Use the legacy, unsound rule that does not check the constraints of the type arguments of a conversion's or witness's type, and ignores the argument types of function types when comparing type arguments, for migration and comparison only.") { IsHidden = true };
@@ -621,6 +634,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
 
   public static readonly Option<bool> LegacyAssumedInhabitants = new("--legacy-assumed-inhabitants", () => false,
     "Use the legacy, unsound rule that assumes that a variable whose type may have no values has one, where a 'forall' expression, a pattern declaration, a default value, a binding guard or the specification of a method with such an out-parameter is checked, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyCircularInhabitants = new("--legacy-circular-inhabitants", () => false,
+    "Use the legacy, unsound rule that takes a datatype to have a value because of a constructor parameter whose type has a value only if the datatype has one, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnguardedNullaryCanCall = new("--legacy-unguarded-nullary-can-call", () => false,
     "Use the legacy, unsound rule that a function without parameters may be used wherever its precondition holds, also in the checks of that function, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedDeclaredWitnesses = new("--legacy-unchecked-declared-witnesses", () => false,
@@ -1268,9 +1283,12 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyPostconditionSelfCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyMethodReadsChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOpaqueBlockFrames, OptionScope.Cli);
+    OptionRegistry.RegisterOption(OpaqueBlockContracts, OptionScope.Cli);
+    OptionRegistry.RegisterOption(RejectHideRevealArguments, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyYieldFrames, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorBodyChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedConstProofs, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyGhostRefinedConstant, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedNewtypeResults, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyDefaultValues, OptionScope.Cli);
@@ -1292,6 +1310,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyStoredFunctionCallbacks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedFunctionStores, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyCircularInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnguardedNullaryCanCall, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRewrittenQuantifierCanCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentDependencies, OptionScope.Cli);
@@ -1310,6 +1329,8 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyUncheckedTypeArguments, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinedAssignOrReturn, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyRefinedVariableAssignment, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRecursiveModuleInvariants, OptionScope.Cli);
     OptionRegistry.RegisterOption(UncheckedInvariantExtension, OptionScope.Cli);

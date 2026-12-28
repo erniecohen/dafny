@@ -1,0 +1,1 @@
+No longer crash on `forall` statements that assign to an index such as `2 * i + 1`, or that assign and have a trigger such as `{:trigger F(i)}`

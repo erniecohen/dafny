@@ -152,6 +152,14 @@ in this case relevant to translation rather than verification.
 These files can be provided to future calls to `dafny translate` using the `--translation-record` option,
 in order to provide the details of how various libraries provided with the `--library` flag were translated.
 
+A `.dtr` file also lists the members that were renamed.
+If a class `K` implements a trait that has a member `K`, then the member is named `__K` (`K__` in Go and Python) in the class,
+since some target languages do not allow a class to have a member with its own name, and also in the trait.
+In Go there is another reason to rename members.
+Go capitalizes the names of members, so if a type inherits a constant `c` from one trait and a function `C` from another,
+the constant is named `Go__c` in both the trait and the type.
+A program that uses such a library must be translated with the `.dtr` file of the library.
+
 Currently `--outer-module` is the only option recorded in `.dtr` files,
 but more relevant options will be added in the future.
 A later version of Dafny will also require `.dtr` files that cover all modules
@@ -2849,6 +2857,18 @@ or the Dafny 4 syntax (`ghost function` and `function`)
   the syntax is a parse error. A library built with the option can be used only with the
   option. Disabled by default. Use `copy-imports = true` in a project file's `[options]`
   section. See [copying imports](#sec-copying-imports).
+
+* `--opaque-block-contracts` - after an opaque block in compiled code, use only the
+  `modifies` and `ensures` clauses of the block, even if its statements are all ghost or it
+  has none. Without the option, the verifier uses that such a block cannot change the
+  non-ghost fields of the objects in its `modifies` clause. Disabled by default. Use
+  `opaque-block-contracts = true` in a project file's `[options]` section. See
+  [opaque blocks](#sec-opaque-block).
+
+* `--reject-hide-reveal-arguments` - report an error for arguments or type arguments in a
+  hide or reveal statement, such as `reveal F(5)`. Without the option, they are ignored.
+  Disabled by default. Use `reject-hide-reveal-arguments = true` in a project file's
+  `[options]` section. See [hiding and revealing function bodies](#hide-statement).
 
 * `--decreases-orders` - (experimental) accept a decreases component `e by O`, where `O`
   is a closed ghost expression of the standard library's trait type

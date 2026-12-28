@@ -78,6 +78,7 @@ public class HideRevealStmt : Statement, ICloneable<HideRevealStmt>, ICanFormat,
       return;
     }
 
+    var rejectArguments = resolver.Options.Get(CommonOptionBag.RejectHideRevealArguments);
     foreach (var expr in Exprs!) {
       var name = SingleName(expr);
       var labeledAssert = name == null ? null : resolver.DominatingStatementLabels.Find(name) as AssertLabel;
@@ -89,7 +90,17 @@ public class HideRevealStmt : Statement, ICloneable<HideRevealStmt>, ICanFormat,
           if (applySuffix.AtTok != null) {
             resolver.Reporter.Error(MessageSource.Resolver, expr.Origin, $"an @-label can not be used in a hide or reveal statement");
           }
+          if (rejectArguments && applySuffix.Bindings.ArgumentBindings.Count != 0) {
+            resolver.Reporter.Error(MessageSource.Resolver, expr.Origin,
+              "a hide or reveal statement can not give arguments; it applies to all arguments");
+          }
           effectiveExpr = applySuffix.Lhs;
+        }
+        if (rejectArguments &&
+            effectiveExpr is NameSegment { OptTypeArguments: not null } or ExprDotName { OptTypeArguments: not null }) {
+          resolver.Reporter.Error(MessageSource.Resolver, effectiveExpr.Origin,
+            "a hide or reveal statement can not give type arguments; it applies to all instantiations");
+          continue;
         }
         if (effectiveExpr is NameSegment or ExprDotName) {
           if (effectiveExpr is NameSegment segment) {

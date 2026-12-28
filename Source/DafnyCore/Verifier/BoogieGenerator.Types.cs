@@ -1525,11 +1525,15 @@ public partial class BoogieGenerator {
       return r;
     } else if (fromType.IsRefType && toType.IsRefType) {
       return r;
+    } else if (!fromType.IsTraitType && !toType.IsTraitType &&
+               (fromType.IsRefType || toType.IsRefType || (fromType.IsDatatype && toType.IsDatatype && !Type.SameHead(fromType, toType)))) {
+      // A cast from a non-reference trait whose operand is the "this" of the trait, where the contract or the body of a
+      // member of the trait is used for a class or datatype that extends the trait. So "r" is not a trait value, but the
+      // value it was made from. See https://github.com/erniecohen/dafny/issues/1036.
+      return UnboxUnlessInherentlyBoxed(BoxIfNecessary(r.tok, r, fromType), toType);
     } else if (fromType.IsRefType) {
-      Contract.Assert(toType.IsTraitType);
       return BoxIfNecessary(r.tok, r, fromType);
     } else if (toType.IsRefType) {
-      Contract.Assert(fromType.IsTraitType);
       return UnboxUnlessInherentlyBoxed(r, toType);
     } else if (toType.IsTraitType) {
       // cast to a non-reference trait

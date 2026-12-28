@@ -518,19 +518,25 @@ public abstract class Type : NodeWithOrigin {
   /// This property should be used only after successful resolution. It is assumed that all type proxies have
   /// been resolved.
   ///
-  /// The recursion follows, for each inductive datatype, its grounding constructor. A datatype for which the
-  /// resolver has found none (it may have no values, or the resolver has not looked yet) falls back to a
-  /// constructor that can lead back to the datatype, forever (https://github.com/erniecohen/dafny/issues/413).
-  /// Grounding constructors alone lead to an end, so from the first such datatype on, "datatypesBeingVisited"
-  /// holds each inductive datatype the recursion is inside of, each with the type the recursion has reached,
-  /// written with the datatype's type parameters in place of its type arguments. A datatype leaves the list when
-  /// the recursion goes into one of its type arguments. The list empties when the recursion enters a codatatype,
-  /// since meeting that codatatype again ends the recursion, so a way back through it does not repeat.
+  /// The recursion follows, for each inductive datatype, its grounding constructor. That can lead back to the
+  /// datatype, forever. A datatype for which the resolver has found none (it may have no values, or the resolver has
+  /// not looked yet) falls back to a constructor that may do so (https://github.com/erniecohen/dafny/issues/413). So
+  /// may a grounding constructor with a parameter of an opaque type, in a module that knows the definition of that
+  /// type, which the module of the datatype does not (https://github.com/erniecohen/dafny/issues/1036). Therefore,
+  /// "datatypesBeingVisited" holds each inductive datatype the recursion is inside of, each with the type the
+  /// recursion has reached, written with the datatype's type parameters in place of its type arguments. A datatype
+  /// leaves the list when the recursion goes into one of its type arguments. The list empties when the recursion
+  /// enters a codatatype, since meeting that codatatype again ends the recursion, so a way back through it does not
+  /// repeat.
   ///
   /// Meeting a datatype that is still in the list, the recursion answers MaybeEmpty. It has come back to the
   /// datatype without looking at the type arguments it had, so the same way leads back to it again, and again,
   /// with the type arguments replaced each time as they were the first time. The recursion would not end, unless
   /// something met on the way is MaybeEmpty, which makes the answer MaybeEmpty anyway.
+  ///
+  /// A type that promises a value may do so only for type arguments that have one, "type S&lt;X(00)&gt;". Whether they do
+  /// is checked wherever the type is mentioned, but that check of "S&lt;D&gt;" in a parameter of the datatype D asks
+  /// whether D has a value, and so must not be answered by the promise of S. See TypeArgumentsKeepPromise.
   /// </summary>
   public AutoInitInfo GetAutoInit(List<UserDefinedType>/*?*/ coDatatypesBeingVisited = null,
     List<(IndDatatypeDecl Datatype, Type Reached)>/*?*/ datatypesBeingVisited = null) {
@@ -575,6 +581,31 @@ public abstract class Type : NodeWithOrigin {
         }
       }
       return stepped;
+    }
+
+    // Whether each type argument that must have a value has one that does not depend on a datatype being visited. Only a
+    // datatype in which ModuleResolver.CheckGroundingCtors found no grounding constructor can fail this.
+    bool TypeArgumentsKeepPromise() {
+      if (datatypesBeingVisited == null || cl.TypeArgs.Count != udt.TypeArgs.Count) {
+        return true;
+      }
+      for (var i = 0; i < cl.TypeArgs.Count; i++) {
+        var required = CharacteristicToAutoInitInfo(cl.TypeArgs[i].Characteristics);
+        if (required == AutoInitInfo.MaybeEmpty) {
+          continue;
+        }
+        var index = i;
+        var visits = Step(typeArgs => typeArgs[index]);
+        if (visits.Exists(visit => visit.Datatype is { GroundingCtor: null, TypeParametersThatNeedValues: not null }) &&
+            udt.TypeArgs[i].GetAutoInit(coDatatypesBeingVisited, visits) < required) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    if (cl is AbstractTypeDecl or InternalTypeSynonymDecl or NewtypeDecl or SubsetTypeDecl && !TypeArgumentsKeepPromise()) {
+      return AutoInitInfo.MaybeEmpty;
     }
 
     if (cl is AbstractTypeDecl) {
@@ -665,7 +696,7 @@ public abstract class Type : NodeWithOrigin {
         }
         coDatatypesBeingVisited.Add(udt);
         datatypesBeingVisited = null;
-      } else if (datatypesBeingVisited != null || cl is IndDatatypeDecl { GroundingCtor: null }) {
+      } else {
         var indDt = (IndDatatypeDecl)cl;
         if (datatypesBeingVisited != null && datatypesBeingVisited.Exists(visit => visit.Datatype == indDt)) {
           return AutoInitInfo.MaybeEmpty;

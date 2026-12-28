@@ -1,0 +1,5 @@
+github-issue-1026.dfy(62,33): Error: function precondition could not be proved
+github-issue-1026.dfy(57,46): Related location: this proposition could not be proved
+github-issue-1026.dfy(63,98): Error: assertion might not hold
+
+Dafny program verifier finished with 22 verified, 2 errors

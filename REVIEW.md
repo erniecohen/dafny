@@ -2165,6 +2165,24 @@ Default values, constraints, witnesses and specifications were already checked. 
 attributes of declarations are still not checked: they are neither verified nor compiled.
 `github-issue-896.dfy` has the controls.
 
+## The value of a constant that a refining module makes ghost (issue 1055)
+
+A refining module can declare an inherited constant again to make it ghost. `RefinementTransformer.MergeClass` gave the
+new constant the resolved value of the old one, so its names kept the meaning that they have in the refined module: with
+`const x := f()`, the refining `x` was the `f()` of the refined module. Two refinements that define `f` differently, in
+abstract modules that import the refined one, then proved `false`. Other programs crashed the verifier. The value is now
+cloned with `refinementCloner` and resolved in the refining module, as that of an inherited constant is.
+
+Its kind is **asserts more**: the definition of the refining constant is replaced by the right one. As for an inherited
+constant, assertions in the value are proved again only if the refinement affects them. The hidden
+`--legacy-ghost-refined-constant` option shares the value again. `github-issue-1055-names.dfy` has the controls and a
+wrong proof that verifies under the option.
+
+Since the check of a ghost constant makes the variables in its value ghost, sharing the value also made them ghost in the
+compiled constant that it refines, whose C# code then used undeclared variables. The clone repairs that too, and the
+variables of a ghost constant stay ghost, so `var x: X :| true; x` needs only that `X(00)` has a value.
+`github-issue-1055.dfy` and `github-issue-1055-names.dfy` have the controls.
+
 
 ## Opt-in triggers in the bodies of iterators (issue 887)
 
@@ -2430,14 +2448,14 @@ The list of all statement classes. A new class, or a new effect of an old one, n
 |---|---|
 | `SkeletonStatement` without a counterpart, `YieldStmt` | rejected |
 | `BreakOrContinueStmt` | rejected if it leaves the added code; otherwise it only changes the path through the added code |
-| assignment (`AssignStatement`, `AssignSuchThatStmt`, `AssignOrReturnStmt`, also under `var`) to an inherited local variable, a parameter, a field that the refined module declares, or an array element | rejected |
+| assignment (`AssignStatement`, `AssignSuchThatStmt`, `AssignOrReturnStmt`, also under `var`) to an inherited local variable, a parameter, a field that the refined module declares, or an array element | rejected, also if the refining module declares the variable or field again (issue 1045, below) |
 | the same to a new local variable | harmless: inherited code cannot mention it (capture of a name is an error) |
 | the same to a field of an imported class, or to `_new` | rechecked: inherited code can mention it |
 | the same to a field that the refining module adds | rechecked only if the inherited code may observe the field, see below |
 | `CallStmt` (`:=`, `:-`, `var`) of a method with a `modifies` clause | rejected |
 | `CallStmt` of another method | rechecked, since it may allocate; harmless for a lemma, unless the result goes to a field |
 | `new` (`AllocateClass`, `AllocateArray`) | rechecked |
-| `ReturnStmt`, also the one in `:-` | its postconditions are checked (`ReverifyPost`); no other inherited code follows it, so its assignments to out-parameters matter only there |
+| `ReturnStmt`, also the one in `:-` (issue 1031, below) | its postconditions are checked (`ReverifyPost`); no other inherited code follows it, so its assignments to out-parameters matter only there |
 | `ModifyStmt` without a body | rechecked |
 | `WhileStmt`, `ForLoopStmt` without a body | rechecked: such a loop stands for any change to its `modifies` clause, and to all variables that its guard and specification mention, inherited local variables and out-parameters included |
 | `AlternativeLoopStmt` | always has a body |
@@ -2474,6 +2492,37 @@ programs change. `dafny2/MonotonicHeapstate.dfy` (18 to 19 verified), `dafny2/St
 again, and all are proved. In `dafny0/Refinement.dfy` (28 to 30, with the same 13 errors) the errors of two `assert
 ...;` statements are now reported at the inherited assertions (lines 122 and 131) instead of at the refining
 statements (198 and 204), since the inherited assertions are themselves checked.
+
+## The return statement in an added `:-` statement (issue 1031)
+
+`CheckIsOkayNewStatement` marks each `return` statement that a refining module adds (`ReverifyPost`), and the
+inherited postconditions are checked there. The `return` in a `:-` statement does not exist yet at that point:
+resolution creates it. It was never marked, so an added `var x :- Failure;` could return a value that breaks an
+inherited postcondition. `AssignOrReturnStmt` now has a `ReverifyPost` of its own, which each of the two resolvers
+passes to the `return` that it creates. Cloning keeps it, so a second refinement of the body checks the
+postconditions there again, as it does for `return`.
+
+Its kind is **asserts more**: it adds checks and adds no fact or axiom. The forms `:- expect`, `:- assume` and
+`:- assert` contain no `return`, and need nothing. The hidden `--legacy-refined-assign-or-return` option restores the
+old rule. The regression is `git-issues/github-issue-1031.dfy`; the release note is `docs/dev/news/1031.fix`.
+
+## Assignments to a variable that the refining module declares again (issue 1045)
+
+A refining module cannot assign to the variables of the refined module, since the inherited code after the
+assignment is not checked again. `CheckIsOkayUpdateStmt` recognized them by the origin of their declaration. But
+the origin is new if the refining module declares the variable again to refine it: a local variable, to give it a value
+(`var x := E;` for the inherited `var x;`, `var x := *;` or `var x :| P;`), or a field, to make it ghost. Such a
+variable is now treated like the others. Local variables are found in `RefinedLocals`, where the merge of the two
+declarations records them, and fields by their `RefinementBase`. A constant that gets a value cannot be assigned to
+in any case, and one that becomes ghost is found like a field.
+
+The value `E` itself is allowed, since it is checked against `P`, and so is `x := E` in place of an inherited
+`x := *` or `x :| P`: these merge with an inherited statement, and are not added statements. In a second refinement
+the declaration is inherited, with an inherited origin.
+
+Its kind is **rejects more**: no obligation, fact or axiom changes. The hidden `--legacy-refined-variable-assignment`
+option restores the old rule. The regression is `git-issues/github-issue-1045.dfy` with its two inputs; the release
+note is `docs/dev/news/1045.fix`.
 
 ## Type arguments and ghost constraints in compiled comprehensions (issue 888)
 
@@ -2696,3 +2745,47 @@ negative facts verify, such as `assert !qq.IsQ()`. `TraitDecl.ValuesRecordNewtyp
 `--legacy-newtype-override-checks` and under `--legacy-newtype-trait-boxes`. `github-issue-1013.dfy` has a program per use
 that was accepted, and its inputs have the uses that were rejected before, the positive controls, a compiled run, datatypes,
 the bounds of `--modular-termination`, and an order given with `by`. The release note is `docs/dev/news/1013.fix`.
+
+## `this as C` for a receiver that is not a trait value (issue 1036)
+
+The contract of a trait member is checked against that of the override, and used at calls, for a receiver whose type may be
+a datatype or a class, not the trait. In `this as C` the receiver was then translated as a value of the datatype where
+Boogie expects a box, and Boogie rejected the program; likewise `this as D` for a class. `ConvertExpression` now boxes such
+a receiver first. Only casts between a class and a datatype, or between two datatypes, are affected, which the resolver
+accepts only through a trait, so no program that was translated before gets other verification conditions.
+`github-issue-1036-overrides.dfy` has each clause of functions, methods and two-state members, with overrides that must
+still be rejected.
+
+## Datatypes whose value depends on itself (issue 1036)
+
+`ModuleResolver.ComputeGroundingCtor` finds a constructor whose parameters all have values. It took every type that has a
+witness or promises a value, such as `type S<X(00)> = s: seq<X> | |s| == 1 ghost witness Get<X>()`, to have one. But `S<D>`
+has one only if `D` does, so for `datatype D = A(s: S<D>)` the answer was circular: `D` was nonempty, and
+`var d: D :| true` with a lemma that descends into `d` proved `false`. If `S` is opaque where `D` is declared, a module
+that knows its definition followed the grounding constructor without end, and overflowed the stack.
+
+`CheckGroundingCtors` now looks again, and asks a value of each type argument whose type parameter is declared `(0)` or
+`(00)`. A datatype keeps its grounding constructor, and so its default value, unless that depends on the datatype itself.
+Then another constructor is used if there is one; otherwise the datatype may be empty, and the declaration is an error, since
+`S` needs a nonempty argument. `Type.GetAutoInit` answers in the same way, and ends for every datatype. Codatatypes are
+unchanged. Its kind is **asserts more**. The hidden `--legacy-circular-inhabitants` option restores the old rule for
+comparison and migration. The regression is `git-issues/github-issue-1036.dfy`; the release note is
+`docs/dev/news/1036.fix`.
+
+
+## Members whose types are opaque where they are declared ([issue 1047](https://github.com/erniecohen/dafny/issues/1047))
+
+The refreshed resolver computes the pre-type of a field, a formal parameter, the variable of a subset type and the base
+of a newtype once, in the scope of the declaration.  Where that scope sees `M.T` only as an opaque type, the pre-type
+names the opaque type, and a module that sees the definition of `M.T` could not use a `d.x` of type `M.T<int>` as an
+`int`.  The type itself (`Type`) has no such problem, since it is expanded in the scope of its use.  So where the current
+scope reveals a synonym that a stored pre-type names as opaque, `PreTypeInScope` computes the pre-type from the type
+again.  The uses of a stored pre-type of another declaration go through it: member selection, function values, actual
+arguments, out-parameters of calls and of `:-`, lemma bindings, constructor patterns, subset types and the bases of
+newtypes.  The exceptions only feed constraints, which expand revealed synonyms themselves: the pre-type of an omitted
+default argument, and the type arguments that `GetTypeArgumentsForSuperType` takes from the base of a newtype.  In a scope
+that does not reveal the definition nothing changes, and its programs are still rejected.
+
+It is a **false-rejection fix** of the refreshed resolver, on by default as for issue 47: it accepts more programs, which
+the legacy resolver accepts, and adds no fact or axiom.  The regressions are `git-issues/github-issue-1047.dfy`, `1047a`
+(negative controls) and `1047b` (newtypes and lemma bindings, also compiled); the release note is `docs/dev/news/1047.fix`.
