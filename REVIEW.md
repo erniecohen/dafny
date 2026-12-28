@@ -2709,3 +2709,17 @@ The order of the assignments is the same in the proof and in compiled code, so n
 statement that the language rejects. The kind is **asserts more**: there are only new distinctness assertions, for the
 copied statements and for updates. The hidden `--legacy-unchecked-duplicate-lhs` option leaves them out again. The
 regression is `github-issue-1067-duplicate-lhs.dfy`; the release note is `docs/dev/news/1067-duplicate-lhs.fix`.
+
+## Nonlinear arithmetic after a module that disables it (issue 1067)
+
+`@DisableNonlinearArithmetic` sets `smt.arith.nl` to `false` for the implementations of a module. A solver process keeps
+an option until it is set again, also after `(reset)`, so an implementation of another module that the same process
+verified later had no nonlinear arithmetic either. With `--cores 1` that was every later module.
+
+The other implementations now set the option to its value for the run (`MustRestoreNonlinearArithmetic`), but only if a
+module that is verified in the same program disables it. So the solver's input for every other program is unchanged. As
+the translation of a module then depends on the other modules, the answer is part of the key of the translation cache.
+
+No obligation, fact or axiom changes. The solver can prove more in the affected modules, and what it proves no longer
+depends on the order and the number of the solver processes, so there is no option for the old rule. The regression is
+`github-issue-1067-nonlinear-arithmetic.dfy`; the release note is `docs/dev/news/1067-nonlinear-arithmetic.fix`.

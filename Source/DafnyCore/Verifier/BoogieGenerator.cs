@@ -923,6 +923,7 @@ namespace Microsoft.Dafny {
         proofDependencies = proofDependencies.ForModule(forModule.FullDafnyName);
       }
       this.forModule = forModule;
+      restoresNonlinearArithmetic = MustRestoreNonlinearArithmetic(p, forModule);
       triggersCollector = new TriggersCollector(new Dictionary<Expression, HashSet<OldExpr>>(), options, forModule);
       Type.EnableScopes();
 
@@ -1892,7 +1893,9 @@ namespace Microsoft.Dafny {
       AddVerboseNameAttribute(impl, proc.VerboseName);
       if (options.IsUsingZ3()) {
         if (DisableNonLinearArithmetic) {
-          AddSmtOptionAttribute(impl, "smt.arith.nl", "false");
+          AddSmtOptionAttribute(impl, DafnyOptions.NonlinearArithmeticOption, "false");
+        } else if (restoresNonlinearArithmetic) {
+          AddSmtOptionAttribute(impl, DafnyOptions.NonlinearArithmeticOption, options.NonlinearArithmeticValue);
         }
 
         AddSmtOptionAttribute(impl, "smt.arith.solver", ArithmeticSolver.ToString());
@@ -5495,6 +5498,7 @@ namespace Microsoft.Dafny {
 
     }
 
+    private bool restoresNonlinearArithmetic;
     private bool DisableNonLinearArithmetic => DetermineDisableNonLinearArithmetic(forModule, options);
     private int ArithmeticSolver {
       get {
@@ -5539,6 +5543,17 @@ namespace Microsoft.Dafny {
 
       return dafnyOptions.DisableNLarith;
     }
+
+    /// <summary>
+    /// Whether the implementations of "module" must set the solver's option for nonlinear arithmetic although the
+    /// module does not disable it. A solver process goes on to other implementations, and keeps an option until the
+    /// next implementation sets it. So the option must be set again if another module that is verified disables it.
+    /// Otherwise it is not mentioned, which leaves the solver's input as it is without this rule. The answer is part
+    /// of the key of a cached translation, see ModuleTranslationCache.
+    /// </summary>
+    internal static bool MustRestoreNonlinearArithmetic(Program program, ModuleDefinition module) =>
+      !DetermineDisableNonLinearArithmetic(module, program.Options) &&
+      VerifiableModules(program).Any(other => DetermineDisableNonLinearArithmetic(other, program.Options));
 
     /// <summary>
     /// Return the conjuncts of "attributedExpressions".
