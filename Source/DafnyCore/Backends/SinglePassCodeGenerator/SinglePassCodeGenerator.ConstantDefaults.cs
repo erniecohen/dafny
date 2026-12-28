@@ -134,7 +134,7 @@ namespace Microsoft.Dafny.Compilers {
     /// target program differs from the type that it wraps, and the ghost components of a tuple type count.
     /// </summary>
     private string TypeKey(string prefix, Type type, ConcreteSyntaxTree wr, IOrigin tok) {
-      type = NormalizeForKey(type);
+      type = type.NormalizeExpandKeepConstraints();
       string key;
       if (type.AsTypeParameter is { } typeParameter && type.IsTypeParameter) {
         if (thisContext != null && thisContext.ParentFormalTypeParametersToActuals.TryGetValue(typeParameter, out var actual)) {
@@ -159,21 +159,6 @@ namespace Microsoft.Dafny.Compilers {
         key = TypeKeyOfInstance(name, type.TypeArgs, wr, tok);
       }
       return prefix == "" ? key : $"\"{prefix}\" + {key}".Replace("\" + \"", "");
-    }
-
-    /// <summary>
-    /// Expands type synonyms, also when an abstract type of a replaceable module is a synonym in the module that replaces it.
-    /// </summary>
-    private Type NormalizeForKey(Type type) {
-      type = type.NormalizeExpandKeepConstraints();
-      if (type is UserDefinedType { ResolvedClass: AbstractTypeDecl abstractType } udt) {
-        var replacement = Replacement(abstractType.EnclosingModuleDefinition).TopLevelDecls
-          .FirstOrDefault(declaration => declaration.Name == abstractType.Name);
-        if (replacement is TypeSynonymDecl and not SubsetTypeDecl) {
-          return NormalizeForKey(new UserDefinedType(udt.Origin, udt.Name, replacement, udt.TypeArgs));
-        }
-      }
-      return type;
     }
 
     private string FullNameForKey(TopLevelDecl declaration) {

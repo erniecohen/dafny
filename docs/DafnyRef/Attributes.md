@@ -235,6 +235,24 @@ value is a partial arrow type (`-->`, or `~>` if the function has a `reads` clau
 nothing is added. Where a total function is needed, the verifier checks that the function has
 no precondition.
 
+In a module that refines another, a function that comes from the refined module keeps the
+precondition that it has there, and `{:autoReq}` adds nothing to it, because the inherited code
+that calls the function is not verified again. So if the refining module gives the function a body,
+the calls in that body must be allowed by the precondition in the refined module:
+<!-- %check-verify Attributes.5.expect -->
+```dafny
+abstract module A {
+  function Div(x: int): int requires x != 0 { 10 / x }
+  function {:autoReq} f(x: int): int
+  function {:autoReq} g(x: int): int
+    requires x > 0
+}
+module B refines A {
+  function {:autoReq} f(x: int): int { Div(x) } // error: x may be 0
+  function {:autoReq} g(x: int): int { Div(x) }
+}
+```
+
 ### 11.2.3. `{:autoRevealDependencies k}` {#sec-autorevealdependencies}
 When setting `--default-function-opacity` to `autoRevealDependencies`, the `{:autoRevealDependencies k}` attribute can be set on methods and functions to make sure that only function dependencies of depth `k` in the call-graph or less are revealed automatically. As special cases, one can also use `{:autoRevealDependencies false}` (or `{:autoRevealDependencies 0}`) to make sure that no dependencies are revealed, and `{:autoRevealDependencies true}` to make sure that all dependencies are revealed automatically.
 
@@ -527,6 +545,9 @@ assertions marked with the attribute `{:start_checking_here}`.
 Thus, `assume {:start_checking_here} something;` becomes an inverse
 of `assume false;`: the first one disables all verification before
 it, and the second one disables all verification after.
+
+`dafny audit` lists the declarations with this attribute, since the assertions
+that it turns into assumptions are not proved.
 
 ### 11.2.17. `{:tailrecursion}`
 This attribute is used on method or function declarations. It has a boolean argument.

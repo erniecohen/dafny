@@ -118,6 +118,7 @@ legacy-lost-refined-labels	miss	miss	miss	false | true
 legacy-member-invariant-dependence	miss	miss	miss	false | true	
 legacy-method-reads-checks	miss	miss	miss	false | true	
 legacy-module-names	n/a	n/a	n/a	-	not an option of verify
+legacy-newtype-override-checks	miss	miss	miss	false | true	
 legacy-newtype-trait-boxes	miss	miss	miss	false | true	
 legacy-no-modular-termination	miss	miss	miss	false | true	
 legacy-no-unchecked-termination-warning	miss	miss	miss	false | true	
@@ -138,11 +139,14 @@ legacy-rewritten-quantifier-can-calls	miss	miss	miss	false | true
 legacy-skeleton-modifying-calls	miss	miss	miss	false | true	
 legacy-statement-substitution	miss	miss	miss	false | true	
 legacy-stored-function-callbacks	miss	miss	miss	false | true	
+legacy-unchecked-function-stores	miss	miss	miss	false | true	
 legacy-type-argument-checks	miss	miss	miss	false | true	
+legacy-type-argument-dependencies	miss	miss	miss	false | true	
 legacy-unchecked-const-proofs	miss	miss	miss	false | true	
 legacy-unchecked-declared-witnesses	miss	miss	miss	false | true	
 legacy-unchecked-import-binding	miss	miss	miss	false | true	
 legacy-unchecked-replacement-contracts	miss	miss	miss	false | true	
+legacy-unchecked-refined-auto-req	miss	miss	miss	false | true	
 legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	
 legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservatively distinguish the legacy proof rule at every stage.
 legacy-unchecked-newtype-results	miss	miss	miss	false | true	

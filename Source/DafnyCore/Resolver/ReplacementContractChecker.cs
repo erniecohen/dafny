@@ -22,8 +22,8 @@ namespace Microsoft.Dafny;
 ///    that a client overrides or a value to a constant, make an overridden "decreases *" method terminate, or add a
 ///    member that a client would have had to implement or initialize.  An added member that needs nothing from the
 ///    types that extend T is fine, unless a client has a member of the same name, which would override it;
-///  - to a function of F, its precondition.  A refinement cannot write a precondition, but {:autoReq} infers one from
-///    the body that R gives the function;
+///  - to a function of F, its precondition.  A refinement cannot add a precondition, but with
+///    --legacy-unchecked-refined-auto-req, {:autoReq} infers one from the body that R gives the function;
 ///  - to a type of F with member invariants, that they hold.
 ///
 /// The check is a syntactic one of the resolved program.  It does not try to prove that a client happens to satisfy
@@ -223,7 +223,7 @@ public class ReplacementContractChecker {
 
   /// <summary>
   /// A function without a body has the precondition that is written.  Where a refinement gives it a body, {:autoReq}
-  /// adds the preconditions of the functions that the body calls.
+  /// adds the preconditions of the functions that the body calls, but only with --legacy-unchecked-refined-auto-req.
   /// </summary>
   private void CheckInferredPreconditions(TopLevelDeclWithMembers replaced, TopLevelDeclWithMembers replacing, ModuleDefinition module) {
     foreach (var function in replacing.Members.OfType<Function>().Where(function => function.HasPreconditionFromBody)) {

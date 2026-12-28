@@ -21,14 +21,14 @@ module ReadsNothing {
   }
 }
 
-// A constant field does not store its type parameter
+// A constant field may hold a function that does not read the heap (see github-issue-1002.dfy)
 module Constant {
   class Box<T> {
     const v: T
     constructor (v: T) ensures this.v == v { this.v := v; }
   }
   method Main() {
-    var b := new Box<() ~> bool>(() => true);
+    var b := new Box<() -> bool>(() => true);
   }
 }
 

@@ -122,11 +122,12 @@ namespace Microsoft.Dafny.Compilers {
                 var tas = TypeArgumentInstantiation.ListFromClass(field.EnclosingClass, typeArgs);
                 EmitTypeDescriptorsActuals(tas, e.Origin, w.ForkInParens());
               } else {
+                var receiver = WithRepresentationOfEnclosingNewtype(e.Obj, field);
                 void WriteObj(ConcreteSyntaxTree w) {
                   //Contract.Assert(!sf.IsStatic);
-                  w = EmitCoercionIfNecessary(e.Obj.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Obj.Type, e.Member),
+                  w = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, e.Member),
                     e.Origin, w);
-                  TrParenExpr(e.Obj, w, inLetExprBody, wStmts);
+                  TrParenExpr(receiver, w, inLetExprBody, wStmts);
                 }
 
                 var typeArgs = CombineAllTypeArguments(e.Member, e.TypeApplicationAtEnclosingClass,
@@ -161,7 +162,8 @@ namespace Microsoft.Dafny.Compilers {
                 if (customReceiver && e.Member is Function) {
                   // need to eta-expand wrap the receiver
                   customReceiverName = ProtectedFreshId("_eta_this");
-                  wr = CreateIIFE_ExprBody(customReceiverName, e.Obj.Type, e.Obj.Origin, e.Obj, inLetExprBody,
+                  var receiver = WithRepresentationOfEnclosingNewtype(e.Obj, e.Member);
+                  wr = CreateIIFE_ExprBody(customReceiverName, receiver.Type, receiver.Origin, receiver, inLetExprBody,
                     e.Type.Subst(typeMap), e.Origin, wr, ref wStmts);
                 }
 
@@ -449,6 +451,9 @@ namespace Microsoft.Dafny.Compilers {
                 var bounds = su.SubstituteBoundedPoolList(e.Constraint_Bounds);
                 var body = su.Substitute(e.Body);
 
+                if (BoxesResultOfAppliedLambda(e.Body.Type)) {
+                  wr = EmitCoercionIfNecessary(TypeForCoercion(e.Body.Type), e.Body.Type, e.Origin, wr);
+                }
                 var w = CreateIIFE1(0, e.Body.Type, e.Body.Origin, "_let_dummy_" + GetUniqueAstNumber(e), wr, wStmts);
                 var variables = e.BoundVars.ToList<IVariable>();
                 var assignedVariables = variables.ConvertAll<IVariable>(bv =>
@@ -475,7 +480,7 @@ namespace Microsoft.Dafny.Compilers {
                 if (copyVariables) {
                   copyInstrWriters.Push(w.Fork());
                 }
-                EmitReturnExpr(body, e.Body.Type, !copyVariables, w);
+                EmitReturnExprOfAppliedLambda(body, e.Body.Type, !copyVariables, w);
                 if (copyVariables) {
                   copyInstrWriters.Pop();
                 }
@@ -768,6 +773,19 @@ namespace Microsoft.Dafny.Compilers {
         return new ConversionExpr(e.Origin, e, type) { Type = type };
       }
       return WithStructuredIntegerRepresentation(e, type);
+    }
+
+    /// <summary>
+    /// A newtype inherits the members of its base newtype, but the two may have different native types. The target member has a
+    /// parameter for the receiver, which has the type of the newtype that declares the member.
+    /// </summary>
+    private Expression WithRepresentationOfEnclosingNewtype(Expression receiver, MemberDecl member) {
+      if (member.IsStatic || member.EnclosingClass is not NewtypeDecl || receiver.Type.AsNewtype == null ||
+          UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, member) is not { } declaringType ||
+          AsNativeType(receiver.Type)?.Sel == AsNativeType(declaringType)?.Sel) {
+        return receiver;
+      }
+      return new ConversionExpr(receiver.Origin, receiver, declaringType) { Type = declaringType };
     }
 
     private Expression WithStructuredIntegerRepresentation(Expression e, Type type) {
@@ -1177,6 +1195,9 @@ namespace Microsoft.Dafny.Compilers {
       //   }
       // }))(src)
 
+      if (BoxesResultOfAppliedLambda(e.Type)) {
+        wr = EmitCoercionIfNecessary(TypeForCoercion(e.Type), e.Type, e.Origin, wr);
+      }
       EmitLambdaApply(wr, out var wLambda, out var wArg);
 
       string source = ProtectedFreshId("_source");
@@ -1192,7 +1213,7 @@ namespace Microsoft.Dafny.Compilers {
         var sourceType = (UserDefinedType)e.Source.Type.NormalizeExpand();
         foreach (MatchCaseExpr mc in e.Cases) {
           var wCase = MatchCasePrelude(source, sourceType, mc.Ctor, mc.Arguments, i, e.Cases.Count, w);
-          var continuation = new OptimizedExpressionContinuation(EmitReturnExpr, false);
+          var continuation = new OptimizedExpressionContinuation(EmitReturnExprOfAppliedLambda, false);
           TrExprOpt(mc.Body, CaseResultType(mc.Body, e.Type), wCase, wStmts, inLetExprBody: true, accumulatorVar: null, continuation);
           i++;
         }
@@ -1200,6 +1221,22 @@ namespace Microsoft.Dafny.Compilers {
 
       // We end with applying the source expression to the delegate we just built
       EmitExpr(e.Source, inLetExprBody, wArg, wStmts);
+    }
+
+    /// <summary>
+    /// Says whether a lambda expression that the compiler generates and applies at once returns a value of type "resultType" in
+    /// another representation, so that the call needs a coercion back to "resultType".
+    /// </summary>
+    protected virtual bool BoxesResultOfAppliedLambda(Type resultType) => false;
+
+    private void EmitReturnExprOfAppliedLambda(Expression expr, Type resultType, bool inLetExprBody, ConcreteSyntaxTree wr) {
+      if (BoxesResultOfAppliedLambda(resultType)) {
+        var wStmts = wr.Fork();
+        wr = EmitCoercionIfNecessary(resultType, TypeForCoercion(resultType), expr.Origin, EmitReturnExpr(wr));
+        EmitExpr(expr, inLetExprBody, wr, wStmts);
+      } else {
+        EmitReturnExpr(expr, resultType, inLetExprBody, wr);
+      }
     }
 
     protected virtual void EmitNestedMatchExpr(NestedMatchExpr match, bool inLetExprBody, ConcreteSyntaxTree output, ConcreteSyntaxTree wStmts) {

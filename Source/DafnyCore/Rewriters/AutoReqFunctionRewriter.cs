@@ -29,6 +29,14 @@ public class AutoReqFunctionRewriter : IRewriter {
           parentFunction = fn;  // Remember where the recursion started
           containsMatch = false;  // Assume no match statements are involved
 
+          // The precondition of a function that comes from the module being refined is the one it has there, which includes
+          // what {:autoReq} inferred there.  The code that the refining module inherits was verified with that
+          // precondition and is not verified again, so nothing may be added to it here
+          // (https://github.com/erniecohen/dafny/issues/994).  A body that this module gives to the function is checked
+          // against that precondition.
+          var preconditionIsInherited = BoogieGenerator.RefinementBaseCounterpart(fn) != null &&
+                                        !Reporter.Options.Get(CommonOptionBag.LegacyUncheckedRefinedAutoReq);
+
           List<AttributedExpression> auto_reqs = [];
 
           // First handle all of the requirements' preconditions
@@ -37,18 +45,23 @@ public class AutoReqFunctionRewriter : IRewriter {
               auto_reqs.Add(CreateAutoAttributedExpression(e, req.Attributes));
             }
           }
-          fn.Req.InsertRange(0, auto_reqs); // Need to come before the actual requires
-          addAutoReqToolTipInfoToFunction("pre", fn, auto_reqs);
+          if (!preconditionIsInherited) {
+            fn.Req.InsertRange(0, auto_reqs); // Need to come before the actual requires
+            addAutoReqToolTipInfoToFunction("pre", fn, auto_reqs);
+          }
 
           // Then the body itself, if any
           if (fn.Body != null) {
             auto_reqs = [];
+            // This also adds preconditions to the terms of quantifiers, in place, so it is done in any case.
             foreach (Expression e in GenerateAutoReqs(fn.Body)) {
               auto_reqs.Add(CreateAutoAttributedExpression(e));
             }
-            fn.Req.AddRange(auto_reqs);
-            fn.HasPreconditionFromBody = auto_reqs.Count != 0;
-            addAutoReqToolTipInfoToFunction("post", fn, auto_reqs);
+            if (!preconditionIsInherited) {
+              fn.Req.AddRange(auto_reqs);
+              fn.HasPreconditionFromBody = auto_reqs.Count != 0;
+              addAutoReqToolTipInfoToFunction("post", fn, auto_reqs);
+            }
           }
         }
       } else if (scComponent is MethodOrConstructor method) {

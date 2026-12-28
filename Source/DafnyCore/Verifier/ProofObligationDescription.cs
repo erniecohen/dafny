@@ -849,6 +849,70 @@ public class TraitGlobalDecreases : ProofObligationDescription {
   }
 }
 
+/// <summary>
+/// Under --modular-termination, the bound that a trait member gives a callback is no greater than the bound that the
+/// member a newtype inherits as its implementation gives it.
+/// </summary>
+public class InheritedCallbackDecreases : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"the bound that the trait gives callback '{callback}' is below or equal to that in the inherited member";
+
+  public override string FailureDescription =>
+    $"the bound that the trait gives callback '{callback}' must be below or equal to that in the inherited member";
+
+  public override string ShortDescription => "inherited callback decreases";
+
+  public override bool ProvedOutsideUserCode => true;
+
+  private readonly string callback;
+  private readonly Expression expr;
+
+  public InheritedCallbackDecreases(string callback, Expression expr) {
+    this.callback = callback;
+    this.expr = expr;
+  }
+
+  public override Expression GetAssertedExpr(DafnyOptions options) {
+    return expr;
+  }
+}
+
+/// <summary>
+/// A part "inner" of the override check of a member that a newtype inherits from its base type, reported at the newtype.
+/// </summary>
+public class InheritedOverrideObligation : ProofObligationDescription {
+  public override string SuccessDescription => $"{Subject}: {inner.SuccessDescription}";
+
+  public override string FailureDescription => $"{Subject}: {inner.FailureDescription}";
+
+  public override string ShortDescription => inner.ShortDescription;
+
+  public override bool ProvedOutsideUserCode => inner.ProvedOutsideUserCode;
+
+  private readonly ProofObligationDescription inner;
+  private readonly NewtypeDecl newtype;
+  private readonly InheritedNewtypeOverride entry;
+
+  private string Subject =>
+    $"newtype '{newtype.Name}' inherits {entry.Overriding.WhatKind} '{entry.Overriding.Name}' from " +
+    $"{entry.Overriding.EnclosingClass.WhatKind} '{entry.Overriding.EnclosingClass.Name}' as its implementation of " +
+    $"'{entry.Overridden.EnclosingClass.Name}.{entry.Overridden.Name}'";
+
+  public InheritedOverrideObligation(ProofObligationDescription inner, NewtypeDecl newtype, InheritedNewtypeOverride entry) {
+    this.inner = inner;
+    this.newtype = newtype;
+    this.entry = entry;
+  }
+
+  public override Expression GetAssertedExpr(DafnyOptions options) {
+    return inner.GetAssertedExpr(options);
+  }
+
+  public override string GetExtraExplanation() {
+    return inner.GetExtraExplanation();
+  }
+}
+
 public class ModifyFrameSubset : ProofObligationDescription {
   public override string SuccessDescription =>
       $"{whatKind} is allowed by context's modifies clause";

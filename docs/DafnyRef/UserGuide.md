@@ -2331,10 +2331,10 @@ Note that all input `.dfy` files and any needed runtime library code are combine
 which is then compiled by `dotnet` to a `.dll`.
 
 
-The opt-in option `--cs-replacement-types` uses the replacement module's concrete
-representation when C# code refers to an abstract type in the replaced module.
-This includes client signatures, type descriptors, and default values. The option
-is false by default and affects C# compilation only; it does not change verification.
+When C# code refers to an abstract type of a replaceable module, the compiler uses the
+type in the module that replaces it. This includes client signatures, type descriptors,
+and default values. The option `--cs-replacement-types`, which used to enable this,
+is still accepted but has no effect.
 
 Examples of how to integrate C# libraries and source code with Dafny source code
 are contained in [this separate document](integration-cs/IntegrationCS).
@@ -3407,8 +3407,9 @@ newtype when it is used as a value of the trait or of a type parameter, as in
 compiled code. So `5 as MyInt as Tr` and `5 as YourInt as Tr` are different values,
 and only the first one can be converted back to `MyInt`. The hidden
 `--legacy-newtype-trait-boxes` switch restores the old translation, which
-identified these values and could prove `false` if the newtypes override a member
-differently. It is for comparison and migration only.
+identified these values. It could prove `false` if the newtypes override a member
+differently, and could verify a program that divides by zero after it tests
+such values with `is`. It is for comparison and migration only.
 
 Native-result map read-over-write axioms require canonical stored payloads in
 the arguments type encoding. The hidden `--legacy-noncanonical-map-payloads`

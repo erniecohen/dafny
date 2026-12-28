@@ -1504,6 +1504,18 @@ git-issues/git-issue-Main2.dfy	0	0 verified, 0 errors
 git-issues/git-issue-Main3.dfy	0	0 verified, 0 errors	
 git-issues/git-issue1495.dfy	0	8 verified, 0 errors	
 git-issues/git-issue5822.dfy	4	1 verified, 1 error	7
+git-issues/github-issue-1015-accepted.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-1015.dfy	2		35,44,53,62,71,80,89,102
+git-issues/github-issue-1017-arrays.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-1017.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-1018-newtypes.dfy	0	15 verified, 0 errors	
+git-issues/github-issue-1018-order.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-1018.dfy	0	18 verified, 0 errors	
+git-issues/github-issue-1019-conversions.dfy	0	4 verified, 0 errors	
+git-issues/github-issue-1019.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-1020.dfy	0	8 verified, 0 errors	
+git-issues/github-issue-1022.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-1023.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-106.dfy	0	26 verified, 0 errors	
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
@@ -1722,9 +1734,12 @@ git-issues/github-issue-941.dfy	0	4 verified, 0 errors
 git-issues/github-issue-942.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-943.dfy	0	9 verified, 0 errors	
 git-issues/github-issue-945-arrows.dfy	0	3 verified, 0 errors	
+git-issues/github-issue-945-boxes.dfy	0	9 verified, 0 errors	
 git-issues/github-issue-945-multisets.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-945-options.dfy	0	7 verified, 0 errors	
 git-issues/github-issue-945-shifts.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-945-unsigned-utf16.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-945-unsigned.dfy	0	15 verified, 0 errors	
 git-issues/github-issue-945-utf16.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-945.dfy	0	8 verified, 0 errors	
 git-issues/github-issue-946-arrays.dfy	0	1 verified, 0 errors	
@@ -1749,18 +1764,31 @@ git-issues/github-issue-978-overrides.dfy	4	77 verified, 14 errors	16,17,18,31,4
 git-issues/github-issue-978-parents.dfy	4	3 verified, 2 errors	9,22
 git-issues/github-issue-978.dfy	4	30 verified, 12 errors	10,19,28,39,49,50,61,71,88,89
 git-issues/github-issue-979-invariants.dfy	2		15,27,36,44
-git-issues/github-issue-979.dfy	2		21,34,48,61,73,88,89,90,104,117,131,143
+git-issues/github-issue-979.dfy	2		21,34,48,61,73,88,89,90,104,117,131
 git-issues/github-issue-980.dfy	4	17 verified, 11 errors	24,31,36,41,46,75,80,112,122,146,160
 git-issues/github-issue-981-controls.dfy	4	12 verified, 2 errors	56,58
 git-issues/github-issue-981-modules.dfy	2		16
 git-issues/github-issue-981.dfy	2		12,19,30,39,46,54,66,72,81,91
 git-issues/github-issue-982.dfy	4	23 verified, 14 errors	13,26,43,47,55,66,74,82,95,108,109,117,157,158
+git-issues/github-issue-983-rejected.dfy	2		10,17,22,30,53
+git-issues/github-issue-983-tail.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-983.dfy	0	11 verified, 0 errors	
+git-issues/github-issue-985.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-984.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-986-rust-datatypes.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-986-rust-null.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-986-rust.dfy	0	21 verified, 0 errors	
 git-issues/github-issue-986-traits.dfy	0	14 verified, 0 errors	
 git-issues/github-issue-986.dfy	0	29 verified, 0 errors	
 git-issues/github-issue-988.dfy	4	3 verified, 14 errors	25,26,27,28,29,30,31,32,33,34,35,37,38,62
+git-issues/github-issue-994-positive.dfy	0	13 verified, 0 errors	
+git-issues/github-issue-994.dfy	4	24 verified, 18 errors	18,33,39,45,55,66,79,80,81,82,95,97,99,100,101,112,130,138
+git-issues/github-issue-995-newtypes.dfy	4	10 verified, 11 errors	24,27,37,40,53,58,61,69,72,93,103
+git-issues/github-issue-995.dfy	4	30 verified, 25 errors	50,53,57,76,79,83,93,112,115,124,137,141,156,160,167,185,189,214,218,223,238,241,244,265,266
+git-issues/github-issue-991.dfy	4	49 verified, 14 errors	31,47,57,68,79,89,99,111,113,126,138,148,156,177
+git-issues/github-issue-1013.dfy	4	30 verified, 19 errors	28,43,44,56,57,58,70,71,82,95,96,110,121,122,137,138,139,151,152
+git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
+git-issues/github-issue-992.dfy	0	176 verified, 0 errors	
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-962-forall.dfy	0	14 verified, 0 errors	
 git-issues/github-issue-962-wrappers.dfy	0	21 verified, 0 errors	
@@ -1780,4 +1808,4 @@ git-issues/github-issue-970-positive.dfy	0	2 verified, 0 errors
 git-issues/github-issue-970.dfy	4		
 git-issues/github-issue-973-constants.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-973-modules.dfy	0	29 verified, 0 errors	
-git-issues/github-issue-973.dfy	0	70 verified, 0 errors	
+git-issues/github-issue-973.dfy	0	78 verified, 0 errors	

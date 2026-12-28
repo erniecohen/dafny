@@ -1,6 +1,6 @@
 package dafny;
 
-@SuppressWarnings({"unchecked", "deprecation"})
+@java.lang.SuppressWarnings({"unchecked", "deprecation"})
 public class Tuple9<T0, T1, T2, T3, T4, T5, T6, T7, T8> {
   private T0 _0;
   private T1 _1;
@@ -25,7 +25,7 @@ public class Tuple9<T0, T1, T2, T3, T4, T5, T6, T7, T8> {
   }
 
   public static <T0, T1, T2, T3, T4, T5, T6, T7, T8> dafny.TypeDescriptor<Tuple9<T0, T1, T2, T3, T4, T5, T6, T7, T8>> _typeDescriptor(dafny.TypeDescriptor<T0> _td_T0, dafny.TypeDescriptor<T1> _td_T1, dafny.TypeDescriptor<T2> _td_T2, dafny.TypeDescriptor<T3> _td_T3, dafny.TypeDescriptor<T4> _td_T4, dafny.TypeDescriptor<T5> _td_T5, dafny.TypeDescriptor<T6> _td_T6, dafny.TypeDescriptor<T7> _td_T7, dafny.TypeDescriptor<T8> _td_T8) {
-    return (dafny.TypeDescriptor<Tuple9<T0, T1, T2, T3, T4, T5, T6, T7, T8>>) (dafny.TypeDescriptor<?>) dafny.TypeDescriptor.referenceWithInitializer(Tuple9.class, () -> Default(_td_T0.defaultValue(), _td_T1.defaultValue(), _td_T2.defaultValue(), _td_T3.defaultValue(), _td_T4.defaultValue(), _td_T5.defaultValue(), _td_T6.defaultValue(), _td_T7.defaultValue(), _td_T8.defaultValue()));
+    return (dafny.TypeDescriptor<Tuple9<T0, T1, T2, T3, T4, T5, T6, T7, T8>>) (dafny.TypeDescriptor<?>) dafny.TypeDescriptor.tuple(Tuple9.class, () -> Default(_td_T0.defaultValue(), _td_T1.defaultValue(), _td_T2.defaultValue(), _td_T3.defaultValue(), _td_T4.defaultValue(), _td_T5.defaultValue(), _td_T6.defaultValue(), _td_T7.defaultValue(), _td_T8.defaultValue()), (Tuple9<T0, T1, T2, T3, T4, T5, T6, T7, T8> t) -> new Object[]{t._0, t._1, t._2, t._3, t._4, t._5, t._6, t._7, t._8}, _td_T0, _td_T1, _td_T2, _td_T3, _td_T4, _td_T5, _td_T6, _td_T7, _td_T8);
   }
 
   public static <T0, T1, T2, T3, T4, T5, T6, T7, T8> Tuple9<T0, T1, T2, T3, T4, T5, T6, T7, T8> Default(T0 _default_T0, T1 _default_T1, T2 _default_T2, T3 _default_T3, T4 _default_T4, T5 _default_T5, T6 _default_T6, T7 _default_T7, T8 _default_T8) {

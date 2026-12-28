@@ -1168,6 +1168,14 @@ jobs:
             echo
             echo "Verdict fingerprint \`$vfp\`, resource fingerprint \`$rfp\`."
           } >> "$GITHUB_STEP_SUMMARY"
+      # The verdicts above cover the library, not its examples (https://github.com/erniecohen/dafny/issues/1012).
+      - name: Resolve the library's examples
+        if: matrix.z3 == '5.1.0' && matrix.axioms == 'off'
+        timeout-minutes: 30
+        run: |
+          for project in examples/dfyconfig.toml examples/nondeterministic/dfyconfig.toml; do
+            "$PWD/out/dafny/Dafny" resolve --allow-warnings "Source/DafnyStandardLibraries/$project"
+          done
       - name: Check target-specific library binaries
         if: matrix.z3 == '5.1.0' && matrix.axioms == 'off'
         timeout-minutes: 180

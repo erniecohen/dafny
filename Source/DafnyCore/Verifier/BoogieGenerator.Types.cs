@@ -654,7 +654,9 @@ public partial class BoogieGenerator {
         } else {
           substMap.Add(be.Item1, be.Item2);
           var guess = etran.TrExpr(be.Item2);
-          typeConstraints = BplAnd(typeConstraints, MkIs(guess, be.Item1.Type));
+          typeConstraints = BplAnd(typeConstraints, be.Item2 is BoxingCastExpr cast
+            ? BoxOfValueIs(etran.TrExpr(cast.E), cast.FromType, guess, be.Item1.Type)
+            : MkIs(guess, be.Item1.Type));
           if (etran.RestrictsOldDomains && be.Item1.Type.MayShowReferences) {
             // The body of the expression is checked for a witness that is allocated in the previous state
             typeConstraints = BplAnd(typeConstraints, MkIsAlloc(guess, be.Item1.Type, etran.HeapExpr));
@@ -850,7 +852,7 @@ public partial class BoogieGenerator {
         if (!keep(i, j)) {
           continue;
         }
-        var guess = guesses[i][j];
+        var guess = AsValueOfType(guesses[i][j], x.Type);
         var g = Substitute(tup.Item2, x, guess);
         List<(BoundVar, Expression)> vs = [(x, guess)];
         AddRangeSubst(vs, tup.Item1, x, guess);
@@ -955,6 +957,18 @@ public partial class BoogieGenerator {
     }
 
     return (a, b);
+  }
+
+  /// <summary>
+  /// "e", with the representation of a value of type "type". Its membership in "type" is not checked.
+  /// </summary>
+  private Expression AsValueOfType(Expression e, Type type) {
+    if (HaveSameRepresentation(e.Type, type)) {
+      return e;
+    }
+    return ModeledAsBoxType(type)
+      ? new BoxingCastExpr(e, e.Type, type) { Type = type }
+      : new UnboxingCastExpr(e, e.Type, type) { Type = type };
   }
 
   private void AddRangeSubst(List<(BoundVar, Expression)> vs, List<(BoundVar, Expression)> aa, IVariable v, Expression e) {
