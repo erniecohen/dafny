@@ -461,6 +461,19 @@ namespace Microsoft.Dafny.Compilers {
       return $"({function})({argument})";
     }
 
+    /// <summary>
+    /// Starts the arguments of the constructor of the boxed representation of "type". The result is the writer for the value. A boxed
+    /// value has the type descriptors of the type parameters of its newtype, because the trait members that it implements can need them.
+    /// </summary>
+    protected ConcreteSyntaxTree EmitBoxedNewtypeArguments(Type type, ConcreteSyntaxTree wr) {
+      var udt = (UserDefinedType)type.NormalizeExpand();
+      var wArguments = wr.ForkInParens();
+      var separator = "";
+      EmitTypeDescriptorsActuals(TypeArgumentInstantiation.ListFromClass(udt.ResolvedClass, udt.TypeArgs), udt.Origin, wArguments, ref separator);
+      wArguments.Write(separator);
+      return wArguments;
+    }
+
     protected virtual string UntypedToFatPointer(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
       var result = new ConcreteSyntaxTree();
       ToFatPointer(type, result).Write("{0}", value);

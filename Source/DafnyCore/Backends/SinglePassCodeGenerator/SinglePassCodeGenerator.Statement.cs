@@ -40,7 +40,7 @@ namespace Microsoft.Dafny.Compilers {
 
       wStmts ??= wr.Fork();
 
-      if (stmt.IsGhost) {
+      if (stmt.IsGhost || stmt is OpaqueBlock { CompilesToNothing: true }) {
         return;
       }
 

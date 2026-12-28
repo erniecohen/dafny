@@ -987,7 +987,9 @@ namespace Microsoft.Dafny {
             if (origConst != null) {
               if ((!(origConst.Type is InferredTypeProxy) && newConst.Type is InferredTypeProxy) || (origConst.Rhs != null && newConst.Rhs == null)) {
                 var typ = newConst.Type is InferredTypeProxy ? refinementCloner.CloneType(origConst.Type) : newConst.Type;
-                var rhs = newConst.Rhs ?? origConst.Rhs;
+                // Issue 1055: clone the value, so that its names are resolved in the refining module
+                var rhs = newConst.Rhs ?? (Reporter.Options.Get(CommonOptionBag.LegacyGhostRefinedConstant)
+                  ? origConst.Rhs : refinementCloner.CloneExpr(origConst.Rhs));
                 nw.Members[index] = new ConstantField(newConst.Origin, newConst.NameNode, rhs, newConst.HasStaticKeyword, newConst.IsGhost, newConst.IsOpaque, typ, newConst.Attributes);
               }
             }
@@ -2040,6 +2042,10 @@ namespace Microsoft.Dafny {
         var a = (SingleAssignStmt)s;
         Error(ErrorId.ref_misplaced_assignment, a.Origin, "cannot have assignment statement");
       } else if (s is ConcreteAssignStatement) {
+        if (s is AssignOrReturnStmt assignOrReturn && !Reporter.Options.Get(CommonOptionBag.LegacyRefinedAssignOrReturn)) {
+          // Issue 1031: resolution turns this statement into one that contains a return statement.
+          assignOrReturn.ReverifyPost = true;
+        }
         postTasks.Enqueue(() => {
           CheckIsOkayUpdateStmt((ConcreteAssignStatement)s, moduleUnderConstruction);
         });
@@ -2063,18 +2069,23 @@ namespace Microsoft.Dafny {
 
     // Checks that statement stmt, defined in the constructed module m, is a refinement of skip in the parent module
     void CheckIsOkayUpdateStmt(ConcreteAssignStatement stmt, ModuleDefinition m) {
+      // Issue 1045: a variable or field of the parent module stays one when module m declares it again to refine it,
+      // although the origin of that declaration is in m.
+      var declaredAgainIsNew = Reporter.Options.Get(CommonOptionBag.LegacyRefinedVariableAssignment);
       foreach (var lhs in stmt.Lhss) {
         var l = lhs.Resolved;
         if (l is IdentifierExpr) {
           var ident = (IdentifierExpr)l;
           Contract.Assert(ident.Var is LocalVariable || ident.Var is Formal); // LHS identifier expressions must be locals or out parameters (ie. formals)
-          if ((ident.Var is LocalVariable && ((LocalVariable)ident.Var).Origin.IsInherited(m)) || ident.Var is Formal) {
+          if ((ident.Var is LocalVariable && ((LocalVariable)ident.Var).Origin.IsInherited(m)) || ident.Var is Formal ||
+              (!declaredAgainIsNew && refinementCloner.RefinedLocals.ContainsKey(ident.Var))) {
             // for some reason, formals are not considered to be inherited.
             Error(ErrorId.ref_invalid_variable_assignment, l.Origin, "refinement method cannot assign to variable defined in parent module ('{0}')", ident.Var.Name);
           }
         } else if (l is MemberSelectExpr) {
           var member = ((MemberSelectExpr)l).Member;
-          if (member.Origin.IsInherited(m)) {
+          if (member.Origin.IsInherited(m) ||
+              (!declaredAgainIsNew && member.RefinementBase != null && member.EnclosingClass.EnclosingModuleDefinition == m)) {
             Error(ErrorId.ref_invalid_field_assignment, l.Origin, "refinement method cannot assign to a field defined in parent module ('{0}')", member.Name);
           }
         } else {

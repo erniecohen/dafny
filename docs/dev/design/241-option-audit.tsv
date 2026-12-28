@@ -95,6 +95,7 @@ cli	legacy-forall-call-conclusions	--legacy-forall-call-conclusions	System.Comma
 cli	legacy-object-subset-types	--legacy-object-subset-types	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-old-state-domains	--legacy-old-state-domains	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-generic-function-stores	--legacy-generic-function-stores	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-ghost-refined-constant	--legacy-ghost-refined-constant	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-function-store-locations	--legacy-function-store-locations	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-inherited-constructor-fields	--legacy-inherited-constructor-fields	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-calc-wellformedness	--legacy-calc-wellformedness	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
@@ -112,6 +113,7 @@ cli	legacy-default-values	--legacy-default-values	System.CommandLine.Option`1[Sy
 cli	legacy-inherited-termination-checks	--legacy-inherited-termination-checks	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-allocated-in-lambdas	--legacy-allocated-in-lambdas	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-assumed-inhabitants	--legacy-assumed-inhabitants	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-circular-inhabitants	--legacy-circular-inhabitants	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unguarded-nullary-can-call	--legacy-unguarded-nullary-can-call	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-rewritten-quantifier-can-calls	--legacy-rewritten-quantifier-can-calls	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unchecked-declared-witnesses	--legacy-unchecked-declared-witnesses	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
@@ -130,6 +132,8 @@ cli	legacy-iterator-new-set	--legacy-iterator-new-set	System.CommandLine.Option`
 cli	legacy-refinement-state	--legacy-refinement-state	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unchecked-type-arguments	--legacy-unchecked-type-arguments	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-refined-local-types	--legacy-refined-local-types	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-refined-assign-or-return	--legacy-refined-assign-or-return	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-refined-variable-assignment	--legacy-refined-variable-assignment	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unverified-refining-iterators	--legacy-unverified-refining-iterators	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-recursive-module-invariants	--legacy-recursive-module-invariants	System.CommandLine.Option`1[System.Boolean]	input	per-module extension-analysis scope only; general dependence cache unchanged; parsed/resolved/rewritten/lowered before task lookup
 cli	legacy-module-names	--legacy-module-names	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
@@ -176,6 +180,7 @@ cli	no-verify	--no-verify	System.CommandLine.Option`1[System.Boolean]	selection	
 cli	notify-ghostness	--notify-ghostness	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
 cli	notify-line-verification-status	--notify-line-verification-status	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
 cli	only-label	--only-label	System.CommandLine.Option`1[System.Nullable`1[Microsoft.Dafny.CoverageLabel]]	command-setup	setup or another command; executes before/outside proof transport
+cli	opaque-block-contracts	--opaque-block-contracts	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	optimize-erasable-datatype-wrapper	--optimize-erasable-datatype-wrapper	System.CommandLine.Option`1[System.Boolean]	command-setup	setup or another command; executes before/outside proof transport
 cli	outer-module	--outer-module	System.CommandLine.Option`1[System.String]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	output	--output,-o	System.CommandLine.Option`1[System.IO.FileInfo]	command-setup	setup or another command; executes before/outside proof transport
@@ -212,6 +217,7 @@ cli	recursive-modules	--recursive-modules	System.CommandLine.Option`1[System.Boo
 cli	referrers	--referrers	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	refinement-renaming	--refinement-renaming	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	refinement-extends	--refinement-extends	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	reject-hide-reveal-arguments	--reject-hide-reveal-arguments	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	relax-definite-assignment	--relax-definite-assignment	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	release-cache-recordings	--release-cache-recordings	System.CommandLine.Option`1[System.Boolean]	profile	releases completed task recording buffers after publication; preserves solver input, cache keys and payloads
 cli	release-verified-modules	--release-verified-modules	System.CommandLine.Option`1[System.Boolean]	input	bodies of reported modules are released before later modules translate, which read only signatures/specifications; exact prepared SMT and current assertion map unchanged, and a read of a released body throws

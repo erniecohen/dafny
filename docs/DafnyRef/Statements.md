@@ -2205,6 +2205,9 @@ method Foo() {
 }
 ```
 
+A hide or reveal statement applies to a function at all arguments and type arguments, also if it gives some: `reveal F(5);`
+means the same as `reveal F;`, and `hide G<int>;` the same as `hide G;`. With the option `--reject-hide-reveal-arguments`, such arguments and type arguments are errors.
+
 ### 8.20.4. Revealing constants
 
 A `const` declaration can be `opaque`. If so the value of the constant is not known in reasoning about its uses, just its type and the
@@ -2505,3 +2508,5 @@ method OpaqueBlockUser() returns (x: int)
 ```
 
 By default, the modifies clause of an opaque block is the same as that of the enclosing context. Opaque blocks may be nested. An opaque block outside of a method, for example in the proof of an assertion in a function, cannot have a modifies clause, since a proof there cannot change the heap.
+
+If the statements of an opaque block are all ghost, or it has none, then the block cannot change non-ghost fields, and the verifier uses this after the block, also for the objects in its modifies clause. With the option `--opaque-block-contracts`, it does not: like a call to a non-ghost method, an opaque block in compiled code may then have changed all fields of the objects in its modifies clause, and what is known about them after the block is what the ensures clauses state.

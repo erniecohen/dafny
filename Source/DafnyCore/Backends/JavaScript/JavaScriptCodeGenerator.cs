@@ -2481,7 +2481,7 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
         wr.Write($"new {FullDeclarationName(type.AsNewtype)}");
-        return wr.ForkInParens();
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }

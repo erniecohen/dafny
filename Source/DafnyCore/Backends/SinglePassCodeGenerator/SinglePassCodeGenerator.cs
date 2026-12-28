@@ -1230,11 +1230,26 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Requires(wr != null);
 
       resultType = resultType.NormalizeExpand();
-      var thenExpr = Expr(thn, inLetExprBody, wStmts);
-      var castedThenExpr = resultType.Equals(thn.Type.NormalizeExpand()) ? thenExpr : Cast(resultType, thenExpr);
-      var elseExpr = Expr(els, inLetExprBody, wStmts);
-      var castedElseExpr = resultType.Equals(els.Type.NormalizeExpand()) ? elseExpr : Cast(resultType, elseExpr);
+      var castedThenExpr = Branch(thn);
+      var castedElseExpr = Branch(els);
       wr.Format($"(({Expr(guard, inLetExprBody, wStmts)}) ? ({castedThenExpr}) : ({castedElseExpr}))");
+
+      ConcreteSyntaxTree Branch(Expression branch) {
+        if (resultType.Equals(branch.Type.NormalizeExpand())) {
+          return Expr(branch, inLetExprBody, wStmts);
+        }
+        var code = new ConcreteSyntaxTree();
+        EmitExpr(branch, inLetExprBody, EmitTypeArgumentCast(branch.Type, resultType, branch.Origin, code), wStmts);
+        return Cast(resultType, code);
+      }
+    }
+
+    /// <summary>
+    /// Emits a cast from "from" to "to" if the types differ only in their type arguments and the target language does not
+    /// accept a value of the former as a value of the latter. Such a cast does nothing at run time.
+    /// </summary>
+    protected virtual ConcreteSyntaxTree EmitTypeArgumentCast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
+      return wr;
     }
 
     public ConcreteSyntaxTree Cast(ICanRender toType, ConcreteSyntaxTree expr) {
@@ -1811,6 +1826,8 @@ namespace Microsoft.Dafny.Compilers {
       systemModuleManager = program.SystemModuleManager;
       SetReplacementTypes(program, true);
       try {
+        ChooseTargetNames(program);
+        MarkCapitalizationConflicts(program);
         DetermineTypeDescriptorKeys(program);
         EmitHeader(program, wrx);
         EmitBuiltInDecls(program.SystemModuleManager, wrx);
@@ -1824,12 +1841,39 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    private readonly Dictionary<TopLevelDecl, TopLevelDeclWithMembers> replacedTypes = [];
+
+    /// <summary>
+    /// Whether the declaration of "sub" in the target extends that of "super". The target program has only one type for a trait of a
+    /// replaceable module and the trait with the same name in the module that replaces it.
+    /// </summary>
+    protected bool ExtendsReplacedTrait(Type sub, Type super) {
+      TopLevelDecl Emitted(TopLevelDecl type) => replacedTypes.GetValueOrDefault(type, type as TopLevelDeclWithMembers) ?? type;
+      TopLevelDecl Head(Type type) => (type.NormalizeExpand() as UserDefinedType)?.ResolvedClass is { } head ? Emitted(head) : null;
+
+      if (replacedTypes.Count == 0 || Head(super) is not TraitDecl trait) {
+        return false;
+      }
+      var visited = new HashSet<TopLevelDecl>();
+      bool Extends(TopLevelDecl type) =>
+        type == trait || visited.Add(type) && type is TopLevelDeclWithMembers { ParentTraitHeads: { } parents } &&
+        parents.Any(parent => Extends(Emitted(parent)));
+      return Head(sub) is { } head && Extends(head);
+    }
+
     /// <summary>
     /// The target program has no type for an abstract type of a replaceable module, only for the type in the module that replaces
     /// it. So, while code is being generated, the former is a synonym of the latter.
     /// </summary>
-    private static void SetReplacementTypes(Program program, bool compiling) {
+    private void SetReplacementTypes(Program program, bool compiling) {
+      replacedTypes.Clear();
       foreach (var (original, replacement) in program.Replacements) {
+        if (compiling) {
+          var replacements = replacement.TopLevelDecls.OfType<TopLevelDeclWithMembers>().ToLookup(type => type.Name);
+          foreach (var type in original.TopLevelDecls.Where(type => replacements.Contains(type.Name))) {
+            replacedTypes[type] = replacements[type.Name].First();
+          }
+        }
         foreach (var abstractType in original.TopLevelDecls.OfType<AbstractTypeDecl>()) {
           abstractType.CompiledReplacement = compiling ? replacement.TopLevelDecls.First(d => d.Name == abstractType.Name) : null;
         }
@@ -1883,13 +1927,16 @@ namespace Microsoft.Dafny.Compilers {
       return (classIsExtern, include);
     }
 
+    /// <summary>
+    /// The declarations of "module" in the order in which they are emitted, which is the order of the source by default.
+    /// </summary>
+    protected virtual IEnumerable<TopLevelDecl> DeclarationsInEmissionOrder(ModuleDefinition module) => module.TopLevelDecls;
+
     private void EmitModule(Program program, ConcreteSyntaxTree programNode, ModuleDefinition module) {
       if (!module.CanCompile()) {
         // the purpose of an abstract module is to skip compilation
         return;
       }
-
-      DetectAndMarkCapitalizationConflicts(module);
 
       ModuleDefinition externModule = null;
       string libraryName = null;
@@ -1913,7 +1960,7 @@ namespace Microsoft.Dafny.Compilers {
       enclosingModule = module;
       var wr = CreateModule(module, module.GetCompileName(Options), module.IsDefaultModule, externModule, libraryName, module.Attributes, programNode);
       var v = new CheckHasNoAssumesVisitor(this, wr);
-      foreach (TopLevelDecl d in module.TopLevelDecls) {
+      foreach (TopLevelDecl d in DeclarationsInEmissionOrder(module)) {
         if (!ProgramResolver.ShouldCompile(d)) {
           continue;
         }
@@ -2048,15 +2095,17 @@ namespace Microsoft.Dafny.Compilers {
       enclosingModule = null;
     }
 
-    private void DetectAndMarkCapitalizationConflicts(ModuleDefinition module) {
+    protected virtual void MarkCapitalizationConflicts(Program program) {
       var visited = new HashSet<TopLevelDecl>();
-      foreach (TopLevelDecl d in module.TopLevelDecls) {
-        VisitAfterParents(d);
+      foreach (var module in program.CompileModules.Where(module => module.CanCompile())) {
+        foreach (var d in module.TopLevelDecls) {
+          VisitAfterParents(d);
+        }
       }
 
       // A member that overrides a member of a trait must get the name of that member, so the traits come first
       void VisitAfterParents(TopLevelDecl d) {
-        if (d.EnclosingModuleDefinition != module || !visited.Add(d)) {
+        if (!visited.Add(d)) {
           return;
         }
         if (d is TopLevelDeclWithMembers { ParentTraitHeads: { } parents }) {
@@ -2493,13 +2542,13 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
-    /// A datatype member that needs a custom receiver is a static member of the target class. If it overrides a member of a trait,
+    /// A member of a datatype or newtype that needs a custom receiver is a static member of the target class. If it overrides a member of a trait,
     /// then the target class also needs an instance member with the signature that the trait prescribes, which calls the static one.
     /// </summary>
     protected bool NeedsInstanceForwarder(MemberDecl member) {
       var overriddenMember = (member as Method)?.FunctionFromWhichThisIsByMethodDecl?.OverriddenMember ?? member.OverriddenMember;
       return !InstanceMethodsCanOnlyCallOverridenTraitMethods && overriddenMember != null &&
-             member.EnclosingClass is DatatypeDecl && NeedsCustomReceiverNotTrait(member);
+             member.EnclosingClass is DatatypeDecl or NewtypeDecl && NeedsCustomReceiverNotTrait(member);
     }
 
     /// <summary>
@@ -2579,6 +2628,8 @@ namespace Microsoft.Dafny.Compilers {
             // skip
           } else if (c is TraitDecl) {
             RedeclareInheritedMember(member, classWriter);
+          } else if (c is NewtypeDecl && !c.TraitAncestors().Contains(member.EnclosingClass)) {
+            // The member comes from a trait of the base newtype. It is called on a value of that newtype (see WithTypeOfInheritedMember).
           } else if (member is ConstantField) {
             if (canRedeclareMemberDefinedInTrait ||
                 SupportsTraitInstanceStorage && member is ConstantField { Rhs: null } && c is ClassDecl) {
@@ -3273,7 +3324,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected virtual string PrefixForForcedCapitalization { get => "Cap_"; }
 
-    private static void MarkCapitalizationConflict(Declaration decl) {
+    protected static void MarkCapitalizationConflict(Declaration decl) {
       decl.Attributes = new Attributes(CapitalizationConflictAttribute, [], decl.Attributes);
       if (decl is Function { ByMethodDecl: { } byMethodDecl }) {
         MarkCapitalizationConflict(byMethodDecl);
@@ -4833,7 +4884,9 @@ namespace Microsoft.Dafny.Compilers {
           if (ii == 0 && nwElement0 != null) {
             EmitIdentifier(nwElement0, wElement);
           } else {
-            EmitExpr(v, false, EmitArrayElementConversion(v.Type, allocateArray, wElement), pwStmts);
+            wElement = EmitArrayElementConversion(v.Type, allocateArray, wElement);
+            wElement = EmitTypeArgumentCast(v.Type, allocateArray.ElementType, v.Origin, wElement);
+            EmitExpr(v, false, wElement, pwStmts);
           }
           EmitIdentifier(nw, wArray);
           EndStmt(wStmts);
@@ -5206,10 +5259,11 @@ namespace Microsoft.Dafny.Compilers {
         } else if (!s.Method.IsStatic) {
           wr.Write("(");
           var wReceiver = wr;
-          if (s.Method.EnclosingClass is TraitDecl traitDecl && s.Receiver.Type.AsTraitType != traitDecl) {
-            wReceiver = EmitCoercionIfNecessary(s.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(s.Receiver.Type, s.Method), s.Origin, wr);
+          var receiver = WithTypeOfInheritedMember(s.Receiver, s.Method);
+          if (s.Method.EnclosingClass is TraitDecl traitDecl && receiver.Type.AsTraitType != traitDecl) {
+            wReceiver = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, s.Method), s.Origin, wr);
           }
-          EmitExpr(s.Receiver, false, wReceiver, wStmts);
+          EmitExpr(receiver, false, wReceiver, wStmts);
           wr.Write($"){InstanceClassAccessorForType(s.Receiver.Type)}");
         } else if (s.Method.IsExtern(Options, out var qual, out var compileName) && qual != null) {
           EmitExternPrefix(qual, StaticClassAccessor, wr);
@@ -5233,7 +5287,7 @@ namespace Microsoft.Dafny.Compilers {
             // And we don't want to cast pointers to borrowed values, otherwise that would be undefined behavior.
             EmitIdentifier(IdProtect(receiverReplacement), wr);
           } else {
-            var receiver = WithRepresentationOfEnclosingNewtype(s.Receiver, s.Method);
+            var receiver = WithTypeOfInheritedMember(s.Receiver, s.Method);
             var w = EmitCoercionIfNecessary(receiver.Type,
               UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, s.Method), s.Origin, wr);
             EmitExpr(receiver, false, w, wStmts);
@@ -6111,10 +6165,11 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         wr.Write("(");
         var wReceiver = wr;
-        if (f.EnclosingClass is TraitDecl traitDecl && e.Receiver.Type.AsTraitType != traitDecl) {
-          wReceiver = EmitCoercionIfNecessary(e.Receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(e.Receiver.Type, f), e.Origin, wr);
+        var receiver = WithTypeOfInheritedMember(e.Receiver, f);
+        if (f.EnclosingClass is TraitDecl traitDecl && receiver.Type.AsTraitType != traitDecl) {
+          wReceiver = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, f), e.Origin, wr);
         }
-        tr(e.Receiver, wReceiver, inLetExprBody, wStmts);
+        tr(receiver, wReceiver, inLetExprBody, wStmts);
         wr.Write($"){InstanceClassAccessorForType(e.Receiver.Type)}");
         compileName = IdName(f);
       }
@@ -6126,7 +6181,7 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, f.EnclosingClass, f, false), e.Origin, wr, ref sep);
       if (customReceiver) {
         wr.Write(sep);
-        var receiver = WithRepresentationOfEnclosingNewtype(e.Receiver, f);
+        var receiver = WithTypeOfInheritedMember(e.Receiver, f);
         var w = EmitCoercionIfNecessary(receiver.Type, UserDefinedType.UpcastToMemberEnclosingType(receiver.Type, f), e.Origin, wr);
         EmitExpr(receiver, inLetExprBody, w, wStmts);
         sep = ", ";

@@ -1833,6 +1833,9 @@ namespace Microsoft.Dafny {
             DetermineEqualitySupport(dtd, datatypeDependencies);
           }
         }
+        if (!Options.Get(CommonOptionBag.LegacyCircularInhabitants)) {
+          CheckGroundingCtors(datatypeDependencies);
+        }
 
         // The type of a yield parameter must support auto-initialization.  Whether a datatype does depends on its
         // grounding constructor, which SccStratosphereCheck has just found, and which the compiler uses for the
@@ -3031,6 +3034,13 @@ namespace Microsoft.Dafny {
         }
       }
 
+      // A newtype also inherits the members that its base type inherits
+      foreach (var entry in baseTypeDecl?.ParentFormalTypeParametersToActuals ?? []) {
+        if (!cl.ParentFormalTypeParametersToActuals.ContainsKey(entry.Key)) {
+          cl.ParentFormalTypeParametersToActuals.Add(entry.Key, entry.Value.Subst(cl.ParentFormalTypeParametersToActuals));
+        }
+      }
+
       // Check that every (transitive) parent trait is instantiated with the same type parameters
       foreach (var group in cl.ParentTypeInformation.GetTypeInstantiationGroups()) {
         Contract.Assert(1 <= group.Count);
@@ -3589,10 +3599,48 @@ namespace Microsoft.Dafny {
     }
 
     /// <summary>
+    /// SccStratosphereCheck takes the word of a type that promises a value, like "type S&lt;X(00)&gt; = ... witness ...". But
+    /// S promises "S&lt;D&gt;" a value only if D has one, so a parameter of type "S&lt;D&gt;" does not show that D has a value.
+    /// This method finds the datatypes whose grounding constructor depends on the datatype itself in this way, and
+    /// looks for another constructor for them.  The other datatypes keep their grounding constructor, which also
+    /// determines their default value.
+    /// </summary>
+    void CheckGroundingCtors(Graph<IndDatatypeDecl> dependencies) {
+      var unchecked_ = dependencies.TopologicallySortedComponents().SelectMany(dependencies.GetSCC)
+        .Where(dt => dt.GroundingCtor != null)
+        .Select(dt => (Datatype: dt, Ctor: dt.GroundingCtor, Used: dt.TypeParametersUsedInConstructionByGroundingCtor)).ToList();
+      foreach (var (dt, _, _) in unchecked_) {
+        dt.GroundingCtor = null;
+      }
+      foreach (var dt in dependencies.TopologicallySortedComponents().SelectMany(dependencies.GetSCC)) {
+        dt.TypeParametersThatNeedValues = new HashSet<TypeParameter>();
+      }
+
+      bool Progress(Func<(IndDatatypeDecl Datatype, DatatypeCtor Ctor, bool[] Used), bool> hasValue) {
+        return unchecked_.RemoveAll(entry => hasValue(entry)) != 0;
+      }
+
+      bool KeepsCtor((IndDatatypeDecl Datatype, DatatypeCtor Ctor, bool[] Used) entry) {
+        var typeParametersUsed = new HashSet<TypeParameter>();
+        if (!entry.Ctor.Formals.TrueForAll(formal => CheckCanBeConstructed(formal.Type, typeParametersUsed, true))) {
+          return false;
+        }
+        entry.Datatype.TypeParametersThatNeedValues = typeParametersUsed;
+        entry.Datatype.GroundingCtor = entry.Ctor;
+        entry.Datatype.TypeParametersUsedInConstructionByGroundingCtor = entry.Used;
+        return true;
+      }
+
+      while (Progress(KeepsCtor) || Progress(entry => ComputeGroundingCtor(entry.Datatype, true))) {
+      }
+    }
+
+    /// <summary>
     /// Check if the datatype has some constructor all whose argument types can be constructed.
     /// Returns 'true' and sets dt.GroundingCtor if that is the case.
+    /// If "checkTypeArguments", a type that promises a value for type arguments that have one must be given such type arguments.
     /// </summary>
-    bool ComputeGroundingCtor(IndDatatypeDecl dt) {
+    bool ComputeGroundingCtor(IndDatatypeDecl dt, bool checkTypeArguments = false) {
       Contract.Requires(dt != null);
       Contract.Requires(dt.GroundingCtor == null);  // the intention is that this method be called only when GroundingCtor hasn't already been set
       Contract.Ensures(!Contract.Result<bool>() || dt.GroundingCtor != null);
@@ -3603,7 +3651,7 @@ namespace Microsoft.Dafny {
       foreach (DatatypeCtor ctor in dt.Ctors) {
         var typeParametersUsed = new HashSet<TypeParameter>();
         foreach (Formal p in ctor.Formals) {
-          if (!CheckCanBeConstructed(p.Type, typeParametersUsed)) {
+          if (!CheckCanBeConstructed(p.Type, typeParametersUsed, checkTypeArguments)) {
             // the argument type (has a component which) is not yet known to be constructable
             goto NEXT_OUTER_ITERATION;
           }
@@ -3627,6 +3675,9 @@ namespace Microsoft.Dafny {
         for (int i = 0; i < dt.TypeArgs.Count; i++) {
           dt.TypeParametersUsedInConstructionByGroundingCtor[i] = lastTypeParametersUsed.Contains(dt.TypeArgs[i]);
         }
+        if (checkTypeArguments) {
+          dt.TypeParametersThatNeedValues = lastTypeParametersUsed;
+        }
         return true;
       }
 
@@ -3634,7 +3685,7 @@ namespace Microsoft.Dafny {
       return false;
     }
 
-    bool CheckCanBeConstructed(Type type, ISet<TypeParameter> typeParametersUsed) {
+    bool CheckCanBeConstructed(Type type, ISet<TypeParameter> typeParametersUsed, bool checkTypeArguments) {
       type = type.NormalizeExpandKeepConstraints();
       if (type is BasicType) {
         // values of primitive types can always be constructed
@@ -3651,6 +3702,11 @@ namespace Microsoft.Dafny {
         // treat a type parameter like a ground type
         typeParametersUsed.Add((TypeParameter)cl);
         return true;
+      } else if (checkTypeArguments && cl is AbstractTypeDecl or InternalTypeSynonymDecl or NewtypeDecl or SubsetTypeDecl &&
+                 cl.TypeArgs.Count == udt.TypeArgs.Count &&
+                 cl.TypeArgs.Zip(udt.TypeArgs).Any(pair => pair.First.Characteristics.IsNonempty &&
+                                                         !CheckCanBeConstructed(pair.Second, typeParametersUsed, true))) {
+        return false;
       } else if (cl is AbstractTypeDecl) {
         // an opaque is like a ground type
         return true;
@@ -3675,12 +3731,12 @@ namespace Microsoft.Dafny {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);
           if (ArrowType.IsTotalArrowTypeName(td.Name)) {
-            return CheckCanBeConstructed(udt.TypeArgs.Last(), typeParametersUsed);
+            return CheckCanBeConstructed(udt.TypeArgs.Last(), typeParametersUsed, checkTypeArguments);
           } else {
             return true;
           }
         } else {
-          return CheckCanBeConstructed(td.RhsWithArgument(udt.TypeArgs), typeParametersUsed);
+          return CheckCanBeConstructed(td.RhsWithArgument(udt.TypeArgs), typeParametersUsed, checkTypeArguments);
         }
       } else if (cl is TraitDecl traitDecl) {
         return traitDecl.IsReferenceTypeDecl; // null is a value for reference types
@@ -3705,7 +3761,10 @@ namespace Microsoft.Dafny {
       Contract.Assert(udt.TypeArgs.Count == dependee.TypeParametersUsedInConstructionByGroundingCtor.Length);
       var i = 0;
       foreach (var ta in udt.TypeArgs) {
-        if (dependee.TypeParametersUsedInConstructionByGroundingCtor[i] && !CheckCanBeConstructed(ta, typeParametersUsed)) {
+        var needsValue = checkTypeArguments && dependee.TypeParametersThatNeedValues != null
+          ? dependee.TypeParametersThatNeedValues.Contains(dependee.TypeArgs[i])
+          : dependee.TypeParametersUsedInConstructionByGroundingCtor[i];
+        if (needsValue && !CheckCanBeConstructed(ta, typeParametersUsed, checkTypeArguments)) {
           return false;
         }
         i++;

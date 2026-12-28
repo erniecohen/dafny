@@ -68,6 +68,23 @@ public class OpaqueBlock : BlockStmt, ICanResolveNewAndOld, ICloneable<OpaqueBlo
     base.GenResolve(resolver, resolutionContext);
   }
 
+  public override void ResolveGhostness(ModuleResolver resolver, ErrorReporter reporter, bool mustBeErasable,
+    ICodeContext codeContext, string? proofContext,
+    bool allowAssumptionVariables, bool inConstructorInitializationPhase) {
+    base.ResolveGhostness(resolver, reporter, mustBeErasable, codeContext, proofContext, allowAssumptionVariables,
+      inConstructorInitializationPhase);
+    if (reporter.Options.Get(CommonOptionBag.OpaqueBlockContracts)) {
+      // Unlike other blocks, the block is not ghost because its statements are: like that of a call, its effect on the
+      // code after it does not depend on its body.
+      IsGhost = mustBeErasable;
+    }
+  }
+
+  /// <summary>
+  /// True if the block compiles to nothing, because its statements are all ghost or it has none.
+  /// </summary>
+  public bool CompilesToNothing => Body.All(s => s.IsGhost || s is OpaqueBlock { CompilesToNothing: true });
+
   public new OpaqueBlock Clone(Cloner cloner) {
     return new OpaqueBlock(cloner, this);
   }
