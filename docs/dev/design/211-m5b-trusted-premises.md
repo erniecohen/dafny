@@ -123,6 +123,9 @@ admitted. The other statements, and the premises of `Std.Axioms`, are unchanged.
 premises were reviewed again as statements of ordinal arithmetic, at 0, successors, limits and
 equal arguments, and each one holds.
 
+The contexts of the two `ActionsExterns.MakeSetReader` runtime contracts reach the changed code, so they get
+new fingerprints. Their statement digests and assumed contracts are unchanged.
+
 ## 3. The option
 
 Add `--modular-termination-trust` with the values `none` (the default) and `standard-library`.
