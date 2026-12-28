@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Transactions;
@@ -24,7 +25,7 @@ public static class BoogieOptionBag {
 
     var value = result.Tokens[^1].Value;
     if (value.EndsWith('%')) {
-      if (double.TryParse(value.Substring(0, value.Length - 1), out var percentage)) {
+      if (double.TryParse(value.Substring(0, value.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out var percentage)) {
         return Math.Max(1U, (uint)(percentage / 100.0 * Environment.ProcessorCount));
       }
 
