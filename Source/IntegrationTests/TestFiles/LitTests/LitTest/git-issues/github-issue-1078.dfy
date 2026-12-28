@@ -30,7 +30,9 @@ method Comprehensions(k: int) {
   var m := map i: nat, j: Odd | j < k && i < 100 / (k - 1) :: (i, j) := i + j;
   // both ends can fail
   var b := set i: int, j: Odd | j < k && -10 / (k - 1) <= i < 10 / (k - 1) :: (i, j);
-  print |s|, " ", |m|, " ", |b|, "\n";
+  // the condition for the bound of i enumerates j, whose bound has a condition itself
+  var n := set i: nat, j: nat, o: Odd | o < k && j < 4 / (k - 1) && i < 4 / (k - 1) :: (i, j, o);
+  print |s|, " ", |m|, " ", |b|, " ", |n|, "\n";
 }
 
 method Quantifiers(k: int) {
@@ -105,7 +107,7 @@ method EarlyConditions(q: seq<int>)
   print |set i: int, j: int | 0 <= i < 3 && j * j < |q| && 10 / |q| != i && j in Squares(q) :: (i, j)|, "\n";
 }
 
-// The condition for the bound of x needs a bound that has a condition itself.
+// The condition for the bound of x starts with a part that does not mention y, and the values of y are defined only there.
 method Nested(q: seq<seq<int>>, k: nat) {
   print exists x: int, y: int {:nowarn} :: k < |q| && y in q[k] && 0 <= x < 10 / |q[k]| && x == y, "\n";
 }
