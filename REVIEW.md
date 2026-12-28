@@ -2696,3 +2696,16 @@ negative facts verify, such as `assert !qq.IsQ()`. `TraitDecl.ValuesRecordNewtyp
 `--legacy-newtype-override-checks` and under `--legacy-newtype-trait-boxes`. `github-issue-1013.dfy` has a program per use
 that was accepted, and its inputs have the uses that were rejected before, the positive controls, a compiled run, datatypes,
 the bounds of `--modular-termination`, and an order given with `by`. The release note is `docs/dev/news/1013.fix`.
+
+## Distinct left-hand sides of `:-` in a copied statement (issue 1067)
+
+`x, y :- E;` assigns to a temporary variable and to `y`, and then to `x`. So the first left-hand side is not in the
+list that is checked for duplicates, and the call or update has it in `OriginalInitialLhs` instead. The field was lost
+in a copy of the statement, such as the body of a case of a match statement or a statement in an expression whose
+variables are substituted. And for an update (`x, x :- r, 2;`) the check got the unresolved expression, which never
+matched. Both are now fixed: `Cloner` and `Substituter` keep the field, and the check uses the resolved expression.
+
+The order of the assignments is the same in the proof and in compiled code, so no wrong result was accepted, only a
+statement that the language rejects. The kind is **asserts more**: there are only new distinctness assertions, for the
+copied statements and for updates. The hidden `--legacy-unchecked-duplicate-lhs` option leaves them out again. The
+regression is `github-issue-1067-duplicate-lhs.dfy`; the release note is `docs/dev/news/1067-duplicate-lhs.fix`.

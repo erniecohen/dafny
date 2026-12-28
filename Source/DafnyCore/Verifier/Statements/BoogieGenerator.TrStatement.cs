@@ -557,7 +557,8 @@ public partial class BoogieGenerator {
       // ProcessLhss has laid down framing conditions and the ProcessUpdateAssignRhss will check subranges (nats),
       // but we need to generate the distinctness condition (two LHS are equal only when the RHS is also
       // equal). We need both the LHS and the RHS to do this, which is why we need to do it here.
-      CheckLhssDistinctness(finalRhss, statement.Rhss, lhss, builder, etran, lhsObjs, lhsFields, lhsNames, statement.OriginalInitialLhs);
+      CheckLhssDistinctness(finalRhss, statement.Rhss, lhss, builder, etran, lhsObjs, lhsFields, lhsNames,
+        InitialLhsToCheck(statement.OriginalInitialLhs, statement.OriginalInitialLhsIsCopied));
       // Now actually perform the assignments to the LHS.
       for (int i = 0; i < lhss.Count; i++) {
         lhsBuilder[i](finalRhss[i], statement.Rhss[i] is HavocRhs, builder, etran);

@@ -553,6 +553,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that a 'decreases to' or 'nonincreases to' expression over a type parameter, an abstract type or an opaquely exported type compares its values only by equality, though the actual type can order them, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyTotalFunctionValues = new("--legacy-total-function-values", () => false,
     "Use the legacy, unsound rule that gives the value of a function a total arrow type if the function has no 'requires' or 'reads' clause, even if it is a two-state function whose parameters must be allocated in the previous state, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedDuplicateLhs = new("--legacy-unchecked-duplicate-lhs", () => false,
+    "Use the legacy rule that does not check everywhere that a ':-' statement assigns to its first left-hand side only once, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedTypeArguments = new("--legacy-unchecked-type-arguments", () => false,
     "Use the legacy, unsound rule that compiles a type test, or a bound variable whose values come from a collection or an equality, although the values need not have the type arguments of the tested type, which cannot be checked at run time, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
@@ -1308,6 +1310,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyOpaqueDecreasesTo, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinementState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedTypeArguments, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedDuplicateLhs, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnverifiedRefiningIterators, OptionScope.Cli);
