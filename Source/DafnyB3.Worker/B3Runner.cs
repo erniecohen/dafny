@@ -8,13 +8,15 @@ namespace DafnyB3;
 /// <summary>Runs the translated, checked B3 snapshot on one unit and decides its outcome.</summary>
 public static class B3Runner {
   public const int MaxDiagnosticChars = 4096;
-
   /// <summary>
-  /// The stack of the thread that runs B3. B3's AST nests the rest of a block inside each local
-  /// declaration, and its parser, resolver, type checker and verifier recurse on that nesting, so their
-  /// depth grows with the number of declarations in a procedure (issue 766). A thread-pool thread's
-  /// stack overflowed on a method with 40 declarations and calls. Only the pages in use are committed.
-  /// An overflow still ends the process, which the client reports as a tool error.
+  /// The stack of the thread that runs B3 (<see cref="DeepStack"/>). B3's parser, resolver, type checker
+  /// and verifier recurse on the nesting of a program, and two kinds of nesting grow with ordinary Dafny:
+  /// B3's AST nests the rest of a block inside each local declaration, so the depth grows with the number
+  /// of declarations in a procedure (issue 766); and a string literal of n characters is a term nested n
+  /// levels deep (issue 767), for which the parser uses about 18 KB of stack per level. A thread-pool
+  /// thread's stack overflowed on a method with 40 declarations and calls, and on a literal of fewer than
+  /// 100 characters; this one holds literals of thousands. Only the pages in use are committed. An
+  /// overflow still ends the process, which the client reports as a tool error.
   /// </summary>
   public const int StackBytes = 256 * 1024 * 1024;
 
@@ -29,7 +31,7 @@ public static class B3Runner {
       () => SolverSession.StartAsync(solver, options, cancellationToken), cancellationToken, goalCompleted);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
     try {
-      var result = await RunOnLargeStack(source, unit, cancellationToken);
+      var result = await DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
       // A unit with an interruption cannot report the cumulative count from just its last process.
@@ -58,20 +60,6 @@ public static class B3Runner {
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); OSProcessHandle.Opened.Clear(); }
       foreach (var broker in brokers) { await broker.DisposeAsync(); }
     }
-  }
-
-  private static Task<UnitResult> RunOnLargeStack(string source, string unit, CancellationToken cancellationToken) {
-    cancellationToken.ThrowIfCancellationRequested();
-    var completion = new TaskCompletionSource<UnitResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-    var thread = new Thread(() => {
-      try {
-        completion.SetResult(Run(source, unit));
-      } catch (Exception e) {
-        completion.SetException(e);
-      }
-    }, StackBytes) { IsBackground = true, Name = "B3 unit" };
-    thread.Start();
-    return completion.Task;
   }
 
   private static UnitResult Run(string source, string unit) {

@@ -398,13 +398,19 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     try { Volatile.Read(ref running)?.Cancel(); } catch (ObjectDisposedException) { }
   }
 
+  // The lowering recurses over the nesting of Boogie expressions, and gives up on an expression nested too
+  // deeply for the stack it has. On its own stack of this size, how deep it can go does not depend on the
+  // thread that runs the work: a long string literal is nested one level per character.
+  public const int LoweringStackBytes = 256 << 20;
+
   public async Task<B3VerificationResult> RunAsync(CancellationToken cancellationToken) {
-    var lowering = new B3Lowering(program, implementation, options.ExpandLambdas && !options.FreeVarLambdaLifting,
+    var lowering = await DeepStack.RunAsync(() => new B3Lowering(program, implementation,
+      options.ExpandLambdas && !options.FreeVarLambdaLifting,
       NonstandardLoops(options), options.Prune, options.PruneInfeasibleEdges,
       options.Get(VerificationBackendOptions.LegacyB3AxiomSelection),
       new B3Splitting(options.VcsSplitOnEveryAssert, options.VcsMaxSplits, options.VcsMaxKeepGoingSplits,
         options.RemoveEmptyBlocks),
-      options.Get(VerificationBackendOptions.LegacyB3CheckVisibility));
+      options.Get(VerificationBackendOptions.LegacyB3CheckVisibility)), LoweringStackBytes, cancellationToken);
     var name = implementation.VerboseName;
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
@@ -413,7 +419,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     var results = new List<B3ObligationResult>();
     foreach (var obligation in lowering.Obligations) {
       cancellationToken.ThrowIfCancellationRequested();
-      var lowered = lowering.Lower(obligation.Index);
+      var lowered = await DeepStack.RunAsync(() => lowering.Lower(obligation.Index), LoweringStackBytes,
+        cancellationToken);
       if (lowered.Program == null) {
         results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, lowered.Unsupported));
         continue;
@@ -445,7 +452,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     var bytes = Protocol.FrameBytes(request);
     if (bytes > Protocol.MaxFrameBytes && lowered.ReturnPaths.Count != 0) {
       // Diagnostic labels must not turn a check that fits into an unsupported one.
-      lowered = lowering.Lower(obligation.Index, includeReturnPaths: false);
+      lowered = await DeepStack.RunAsync(() => lowering.Lower(obligation.Index, includeReturnPaths: false),
+        LoweringStackBytes, cancellationToken);
       request = request with { Source = lowered.Program };
       bytes = Protocol.FrameBytes(request);
     }
