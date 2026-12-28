@@ -1,0 +1,4 @@
+The experimental B3 backend now proves conditionals whose guard is a variable and whose branch starts with a
+parenthesis, which it used to reject with an empty tool error, and knows that the `unique` constants of one type,
+such as field names, are distinct, so a callee's field-granularity frame keeps the fields it does not name. A
+program the B3 worker rejects now says why.
