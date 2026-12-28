@@ -1,0 +1,17 @@
+github-issue-1067-equality-hint.dfy(29,6): Error: set argument type must support equality (got Same<int -> int>)
+github-issue-1067-equality-hint.dfy(30,6): Error: set argument type must support equality (got SameAgain<int -> int>)
+github-issue-1067-equality-hint.dfy(31,6): Error: set argument type must support equality (got FunctionShort)
+github-issue-1067-equality-hint.dfy(32,6): Error: set argument type must support equality (got IntEntries<int -> int>)
+github-issue-1067-equality-hint.dfy(33,6): Error: set argument type must support equality (got Same<Y>) (perhaps try declaring type parameter 'Y' on line 28 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint.dfy(34,6): Error: set argument type must support equality (got IntEntries<Y>) (perhaps try declaring type parameter 'Y' on line 28 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint.dfy(38,6): Error: set argument type must support equality (got Constrained<Y>) (perhaps try declaring type parameter 'Y' on line 37 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint.dfy(39,6): Error: set argument type must support equality (got Hidden.Id<Y>)
+github-issue-1067-equality-hint.dfy(40,6): Error: set argument type must support equality (got Renamed) (perhaps try declaring abstract type 'Opaque' on line 12 as 'Opaque(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint.dfy(41,6): Error: set argument type must support equality (got Flipped<Y, Z>) (perhaps try declaring type parameter 'Y' on line 37 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint.dfy(42,6): Error: set argument type must support equality (got Flipped<Z, Y>) (perhaps try declaring type parameter 'Y' on line 37 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint.dfy(43,6): Error: set argument type must support equality (got OnlySecond<Z, Y>) (perhaps try declaring type parameter 'Y' on line 37 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+12 resolution/type errors detected in github-issue-1067-equality-hint.dfy
+github-issue-1067-equality-hint-legacy.dfy(6,6): Error: set argument type must support equality (got Constrained<Y>) (perhaps try declaring type parameter 'Y' on line 5 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint-legacy.dfy(7,6): Error: set argument type must support equality (got Second<int, Y>) (perhaps try declaring type parameter 'Y' on line 5 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+github-issue-1067-equality-hint-legacy.dfy(8,6): Error: set argument type must support equality (got Nested<Y>) (perhaps try declaring type parameter 'Y' on line 5 as 'Y(==)', which says it can only be instantiated with a type that supports equality)
+3 resolution/type errors detected in github-issue-1067-equality-hint-legacy.dfy
