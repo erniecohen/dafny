@@ -10,9 +10,13 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.function.Function;
 
-public abstract class TypeDescriptor<T> {
+public abstract class TypeDescriptor<T> implements Cloneable {
     final Class<?> boxedClass;
     final Class<?> unboxedClass;
+
+    // For a newtype that extends a trait, the conversions between its representation and the boxed one of the trait
+    private Function<Object, Object> box;
+    private Function<Object, Object> unbox;
 
     TypeDescriptor(Class<?> javaClass) {
         this(javaClass, javaClass);
@@ -21,6 +25,101 @@ public abstract class TypeDescriptor<T> {
     TypeDescriptor(Class<?> boxedClass, Class<?> unboxedClass) {
         this.boxedClass = boxedClass;
         this.unboxedClass = unboxedClass;
+    }
+
+    // Set only for a type that is or contains an unsigned native type: a boxed Java value does not tell whether the Dafny
+    // type is signed, so toString() is not right for it
+    private Function<Object, String> printer;
+
+    final boolean hasPrinter() {
+        return printer != null;
+    }
+
+    final String print(Object x) {
+        return printer.apply(x);
+    }
+
+    final TypeDescriptor<T> withPrinter(Function<Object, String> printer) {
+        try {
+            @SuppressWarnings("unchecked")
+            TypeDescriptor<T> result = (TypeDescriptor<T>) clone();
+            result.printer = printer;
+            return result;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    // Sets the printer if one of the components of the type has one
+    final TypeDescriptor<T> withPrinterFor(TypeDescriptor<?>[] components, Function<Object, String> printer) {
+        for (TypeDescriptor<?> component : components) {
+            if (component != null && component.hasPrinter()) {
+                return withPrinter(printer);
+            }
+        }
+        return this;
+    }
+
+    /**
+     * The descriptor for a type whose values are represented and printed like those of "base".
+     */
+    public final TypeDescriptor<T> withPrinterOf(TypeDescriptor<?> base) {
+        return base.hasPrinter() ? withPrinter(base.printer) : this;
+    }
+
+    /**
+     * The descriptor for a tuple type, where "components" gives the components of a tuple and "types" describes their types.
+     */
+    public static <T> TypeDescriptor<T> tuple(Class<?> javaClass, Initializer<T> initializer,
+            Function<T, Object[]> components, TypeDescriptor<?> ... types) {
+        TypeDescriptor<T> descriptor = referenceWithInitializer(javaClass, initializer);
+        return descriptor.withPrinterFor(types, x -> {
+            @SuppressWarnings("unchecked")
+            Object[] values = components.apply((T) x);
+            StringBuilder builder = new StringBuilder("(");
+            for (int i = 0; i < values.length; i++) {
+                builder.append(i == 0 ? "" : ", ").append(Helpers.toString(values[i], types[i]));
+            }
+            return builder.append(")").toString();
+        });
+    }
+
+    // The name of the Dafny type, if the program needs it to tell instantiations of a generic constant apart
+    private String typeKey = "?";
+
+    public final String typeKey() {
+        return typeKey;
+    }
+
+    public static <T> TypeDescriptor<T> withTypeKey(TypeDescriptor<T> descriptor, String typeKey) {
+        try {
+            @SuppressWarnings("unchecked")
+            TypeDescriptor<T> copy = (TypeDescriptor<T>) descriptor.clone();
+            copy.typeKey = typeKey;
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    final TypeDescriptor<T> withTraitValueConversions(Function<Object, Object> box, Function<Object, Object> unbox) {
+        try {
+            @SuppressWarnings("unchecked")
+            TypeDescriptor<T> result = (TypeDescriptor<T>) clone();
+            result.box = box;
+            result.unbox = unbox;
+            return result;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    final Object toTraitValue(Object x) {
+        return box == null ? x : box.apply(x);
+    }
+
+    final Object fromTraitValue(Object x) {
+        return unbox == null ? x : unbox.apply(x);
     }
 
     public final boolean isPrimitive() {
@@ -100,7 +199,7 @@ public abstract class TypeDescriptor<T> {
 
     public static <T> TypeDescriptor<T> referenceWithInitializerAndTypeDescriptor(
             TypeDescriptor<T> typeDescriptor, Initializer<T> initializer) {
-        return new ReferenceType<T>(typeDescriptor.boxedClass, initializer);
+        return new ReferenceType<T>(typeDescriptor.boxedClass, initializer).withPrinterOf(typeDescriptor);
     }
 
     public static TypeDescriptor<Byte> byteWithDefault(byte d) {
@@ -117,6 +216,24 @@ public abstract class TypeDescriptor<T> {
 
     public static TypeDescriptor<Long> longWithDefault(long d) {
         return new LongType(d);
+    }
+
+    // The unsigned types have the same Java representation as the signed ones, but are printed differently
+
+    public static TypeDescriptor<Byte> unsignedByteWithDefault(byte d) {
+        return new ByteType(d).withPrinter(x -> Integer.toString(Byte.toUnsignedInt((Byte) x)));
+    }
+
+    public static TypeDescriptor<Short> unsignedShortWithDefault(short d) {
+        return new ShortType(d).withPrinter(x -> Integer.toString(Short.toUnsignedInt((Short) x)));
+    }
+
+    public static TypeDescriptor<Integer> unsignedIntWithDefault(int d) {
+        return new IntType(d).withPrinter(x -> Integer.toUnsignedString((Integer) x));
+    }
+
+    public static TypeDescriptor<Long> unsignedLongWithDefault(long d) {
+        return new LongType(d).withPrinter(x -> Long.toUnsignedString((Long) x));
     }
 
     public static TypeDescriptor<Boolean> booleanWithDefault(boolean d) {
@@ -140,6 +257,10 @@ public abstract class TypeDescriptor<T> {
     public static final TypeDescriptor<Short> SHORT = new ShortType((short)0);
     public static final TypeDescriptor<Integer> INT = new IntType(0);
     public static final TypeDescriptor<Long> LONG = new LongType(0L);
+    public static final TypeDescriptor<Byte> UNSIGNED_BYTE = unsignedByteWithDefault((byte)0);
+    public static final TypeDescriptor<Short> UNSIGNED_SHORT = unsignedShortWithDefault((short)0);
+    public static final TypeDescriptor<Integer> UNSIGNED_INT = unsignedIntWithDefault(0);
+    public static final TypeDescriptor<Long> UNSIGNED_LONG = unsignedLongWithDefault(0L);
     public static final TypeDescriptor<Boolean> BOOLEAN = new BooleanType(Boolean.FALSE);
     public static final TypeDescriptor<Character> CHAR = new CharType('D');  // See CharType.DefaultValue in Dafny source code
     public static final TypeDescriptor<CodePoint> UNICODE_CHAR = new UnicodeCharType(CodePoint.valueOf((int)'D'));
@@ -163,10 +284,12 @@ public abstract class TypeDescriptor<T> {
         @SuppressWarnings("unchecked")
         Class<Function<A, R>> functionClass =
                 (Class<Function<A, R>>) (Class<?>) Function.class;
-        // XXX This seems to allow non-nullable types to have null values (since
-        // arrow types are allowed as "(0)"-constrained type arguments), but
-        // it's consistent with other backends.
-        return reference(functionClass);
+        // The default is a function that always returns the same default of the result type,
+        // which exists if the arrow type is a total one
+        return referenceWithInitializer(functionClass, () -> {
+            R result = returnType.defaultValue();
+            return x -> result;
+        });
     }
 
     // TODO: Cache this somehow?

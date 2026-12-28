@@ -1,0 +1,1 @@
+A recursive call in a lambda or a statement in the default value of a datatype constructor's parameter is now reported as an error (https://github.com/erniecohen/dafny/issues/859). It crashed the verifier.

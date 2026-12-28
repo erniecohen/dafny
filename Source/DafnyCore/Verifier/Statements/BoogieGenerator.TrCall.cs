@@ -33,12 +33,13 @@ public partial class BoogieGenerator {
     } else {
       for (int i = 0; i < s.Lhs.Count; i++) {
         var lhs = s.Lhs[i];
-        lhsTypes.Add(lhs.Type);
+        // The call assigns to a temporary of the type of the out-parameter, which is converted to the type of the LHS below
+        var formalOutType = s.Method.Outs[i].Type.Subst(tySubst);
+        lhsTypes.Add(formalOutType);
         builder.Add(new CommentCmd("TrCallStmt: Adding lhs with type " + lhs.Type));
         if (bLhss[i] == null) {  // (in the current implementation, the second parameter "true" to ProcessLhss implies that all bLhss[*] will be null)
           // create temporary local and assign it to bLhss[i]
           string nm = CurrentIdGenerator.FreshId("$rhs##");
-          var formalOutType = s.Method.Outs[i].Type.Subst(tySubst);
           var ty = TrType(formalOutType);
           var var = locals.GetOrCreate(nm, () => new Bpl.LocalVariable(lhs.Origin, new Bpl.TypedIdent(lhs.Origin, nm, ty)));
           bLhss[i] = new Bpl.IdentifierExpr(lhs.Origin, var.Name, ty);
@@ -82,14 +83,17 @@ public partial class BoogieGenerator {
       }
 
       Bpl.Expr bRhs = bLhss[i];  // the RHS (bRhs) of the assignment to the actual call-LHS (lhs) was a LHS (bLhss[i]) in the Boogie call statement
-      CheckSubrange(lhs.Origin, bRhs, s.Method.Outs[i].Type.Subst(tySubst), rhsTypeConstraint, null, builder, etran: etran);
-      bRhs = CondApplyBox(lhs.Origin, bRhs, lhs.Type, lhsType);
+      CheckSubrange(lhs.Origin, bRhs, lhsTypes[i], rhsTypeConstraint, null, builder, etran: etran);
+      bRhs = lhsType == null
+        ? BoxIfNecessary(lhs.Origin, bRhs, lhsTypes[i])
+        : ConvertRepresentation(lhs.Origin, bRhs, lhsTypes[i], lhsType);
 
       lhsBuilders[i](bRhs, false, builder, etran);
     }
     if (codeContext is IteratorDecl) {
       var iter = (IteratorDecl)codeContext;
       Contract.Assert(initHeap != null);
+      CheckIteratorNewSetGrowth(s.Origin, "call", s.Method.Mod.Expressions, initHeap, builder, etran);
       RecordNewObjectsIn_New(s.Origin, iter, initHeap, etran.HeapCastToIdentifierExpr, builder, locals, etran);
     }
     builder.AddCaptureState(s);
@@ -316,6 +320,8 @@ public partial class BoogieGenerator {
       CheckFrameSubset(
         tok, callee.Mod.Expressions.ConvertAll(modifiesSubst.SubstFrameExpr),
         receiver, substMap, etran, etran.ModifiesFrame(tok), builder, desc, null);
+      CheckIteratorWrites(tok, "call", callee.Mod.Expressions.ConvertAll(modifiesSubst.SubstFrameExpr),
+        receiver, substMap, builder, etran);
     }
 
     // Check termination
@@ -453,7 +459,7 @@ public partial class BoogieGenerator {
         // the out-parameter.
         Bpl.Cmd cmd = new Bpl.HavocCmd(bLhs.tok, [bLhs]);
         builder.Add(cmd);
-        cmd = TrAssumeCmd(bLhs.tok, Bpl.Expr.Eq(bLhs, FunctionCall(bLhs.tok, BuiltinFunction.Unbox, TrType(LhsTypes[i]), tmpVarIdE)));
+        cmd = TrAssumeCmd(bLhs.tok, Bpl.Expr.Eq(bLhs, UnboxValue(bLhs.tok, tmpVarIdE, LhsTypes[i])));
         builder.Add(cmd);
       }
     }

@@ -122,13 +122,22 @@ namespace Microsoft.Dafny {
       return node.Origin.EntireRange == null ? new WithRange(node.Origin, node.EntireRange) : node.Origin;
     }
 
+    /// <summary>
+    /// The origin of a definite-assignment check.  Where the check depends on whether "type" has a known value, an
+    /// inherited one is made again if the refining module added an invariant to the type.
+    /// </summary>
+    IOrigin DefiniteAssignmentOrigin(IOrigin tok, Type type, bool isField) {
+      return options.DefiniteAssignmentLevel == 1 || (options.DefiniteAssignmentLevel == 4 && isField)
+        ? InheritedInhabitanceOrigin(tok, type) : tok;
+    }
+
     void CheckDefiniteAssignment(IdentifierExpr expr, BoogieStmtListBuilder builder) {
       Contract.Requires(expr != null);
       Contract.Requires(builder != null);
 
       Bpl.IdentifierExpr ie;
       if (DefiniteAssignmentTrackers.TryGetValue(expr.Var.UniqueName, out ie)) {
-        builder.Add(Assert(GetToken(expr), ie,
+        builder.Add(Assert(DefiniteAssignmentOrigin(GetToken(expr), expr.Var.Type, false), ie,
           new DefiniteAssignment("variable", expr.Var.Name, "here"), builder.Context));
       }
     }
@@ -154,7 +163,9 @@ namespace Microsoft.Dafny {
       if (DefiniteAssignmentTrackers.TryGetValue(nm, out var ie)) {
         var desc = new DefiniteAssignment(
           "field", field.Name, atNew ? "at this point in the constructor body" : "here");
-        builder.Add(Assert(tok, ie, desc, builder.Context));
+        var type = codeContext is Constructor { EnclosingClass: TopLevelDeclWithMembers cl }
+          ? field.Type.Subst(cl.ParentFormalTypeParametersToActuals) : field.Type;
+        builder.Add(Assert(DefiniteAssignmentOrigin(tok, type, true), ie, desc, builder.Context));
       }
     }
 
@@ -196,7 +207,7 @@ namespace Microsoft.Dafny {
       Bpl.IdentifierExpr ie;
       if (DefiniteAssignmentTrackers.TryGetValue(p.UniqueName, out ie)) {
         var desc = new DefiniteAssignment("out-parameter", p.Name, "at this return point");
-        builder.Add(Assert(tok, ie, desc, builder.Context));
+        builder.Add(Assert(DefiniteAssignmentOrigin(tok, p.Type, false), ie, desc, builder.Context));
       }
     }
 
