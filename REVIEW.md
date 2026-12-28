@@ -322,9 +322,7 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch targets that fork's package revision `3.5.5-review.cd626498`.
-Its companion wide per-VC change must be published before this revision can be
-merged; the package digests must then be checked against the release. The fork's
+This branch targets that fork's package revision `3.5.5-review.9cf256f5`.  The fork's
 `REVIEW.md` says what it changes and how its version is computed.  Besides that fix, it brings:
 
 - **Printer fixes, on by default**, so that a printed program (`--bprint`, which is
@@ -384,10 +382,10 @@ merged; the package digests must then be checked against the release. The fork's
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.cd626498`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.9cf256f5`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.cd626498`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.9cf256f5`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -483,6 +481,40 @@ between those release tags is:
 The regressions are `MemoryReleaseTests` and
 `git-issues/github-issue-241-release-verified-modules.dfy`; the release note is
 `docs/dev/news/241-memory-release.fix`.
+
+The move from `cd626498` to `9cf256f5` is a product change, and so a new version.  The
+complete commit range between those release tags is:
+
+- `8c00149c`: a change to CI only
+  ([erniecohen/boogie#22](https://github.com/erniecohen/boogie/pull/22));
+- `29519340` and `8765f036`: lambda lifting lists the holes in quantifier and let
+  attributes ([#796](https://github.com/erniecohen/dafny/issues/796),
+  [erniecohen/boogie#23](https://github.com/erniecohen/boogie/pull/23)), and keeps an
+  expression whose type arguments mention a bound type variable
+  ([#797](https://github.com/erniecohen/dafny/issues/797),
+  [erniecohen/boogie#24](https://github.com/erniecohen/boogie/pull/24));
+- `19c052c3`: a solver that is slow to accept a check gives a time-out, where it crashed
+  Boogie ([#805](https://github.com/erniecohen/dafny/issues/805),
+  [erniecohen/boogie#25](https://github.com/erniecohen/boogie/pull/25));
+- `13bfb464`: running tasks finish when a scheduler is disposed, where the process could
+  crash at its end ([#881](https://github.com/erniecohen/dafny/issues/881),
+  [erniecohen/boogie#26](https://github.com/erniecohen/boogie/pull/26));
+- `6001782a`: ports of three upstream fixes
+  ([#1070](https://github.com/erniecohen/dafny/issues/1070),
+  [erniecohen/boogie#27](https://github.com/erniecohen/boogie/pull/27)).
+
+The last of these repairs a soundness fault that the default options reach.  Boogie infers
+intervals for the variables of a program with a loop and assumes them at loop heads.  For
+`x * y` with two negative lower bounds it took the product of those bounds as an upper
+bound, so a method that requires `-3.0 <= x` and `-3.0 <= y` could promise `x * y <= 9.0`,
+and a call with 4.0 and 4.0 proved `false`.  The change only removes or guards inference
+rules: it asserts no new fact.  A proof that relied on such a bound now needs a loop
+invariant.  There is no option that restores the old rules or turns the inference off.
+The solver's input changes in one more way: the declaration of `real_pow` comes two lines
+later in the preamble, because it is now also there in the modes that lacked it, where
+`**` crashed.
+The test is `git-issues/github-issue-1070.dfy`, and the
+release note is `docs/dev/news/1070.fix`.
 
 ## Tests, release notes and the manual
 
@@ -2789,3 +2821,72 @@ that does not reveal the definition nothing changes, and its programs are still 
 It is a **false-rejection fix** of the refreshed resolver, on by default as for issue 47: it accepts more programs, which
 the legacy resolver accepts, and adds no fact or axiom.  The regressions are `git-issues/github-issue-1047.dfy`, `1047a`
 (negative controls) and `1047b` (newtypes and lemma bindings, also compiled); the release note is `docs/dev/news/1047.fix`.
+
+
+## Distinct left-hand sides of `:-` in a copied statement (issue 1067)
+
+`x, y :- E;` assigns to a temporary variable and to `y`, and then to `x`. So the first left-hand side is not in the
+list that is checked for duplicates, and the call or update has it in `OriginalInitialLhs` instead. The field was lost
+in a copy of the statement, such as the body of a case of a match statement or a statement in an expression whose
+variables are substituted. And for an update (`x, x :- r, 2;`) the check got the unresolved expression, which never
+matched. Both are now fixed: `Cloner` and `Substituter` keep the field, and the check uses the resolved expression.
+
+The order of the assignments is the same in the proof and in compiled code, so no wrong result was accepted, only a
+statement that the language rejects. The kind is **asserts more**: there are only new distinctness assertions, for the
+copied statements and for updates. The hidden `--legacy-unchecked-duplicate-lhs` option leaves them out again. The
+regression is `github-issue-1067-duplicate-lhs.dfy`; the release note is `docs/dev/news/1067-duplicate-lhs.fix`.
+
+## Nonlinear arithmetic after a module that disables it (issue 1067)
+
+`@DisableNonlinearArithmetic` sets `smt.arith.nl` to `false` for the implementations of a module. A solver process keeps
+an option until it is set again, also after `(reset)`, so an implementation of another module that the same process
+verified later had no nonlinear arithmetic either. With `--cores 1` that was every later module.
+
+The other implementations now set the option to its value for the run (`MustRestoreNonlinearArithmetic`), but only if a
+module that is verified in the same program disables it. So the solver's input for every other program is unchanged. As
+the translation of a module then depends on the other modules, the answer is part of the key of the translation cache.
+
+No obligation, fact or axiom changes. The solver can prove more in the affected modules, and what it proves no longer
+depends on the order and the number of the solver processes, so there is no option for the old rule. The regression is
+`github-issue-1067-nonlinear-arithmetic.dfy`; the release note is `docs/dev/news/1067-nonlinear-arithmetic.fix`.
+
+## Allocated values for `:|` with several variables (issue 1077)
+
+The check of `var x, c :| P;` asserts a disjunction. Each disjunct guesses values for some of the variables and quantifies
+over the others, which must be allocated unless their bounds make that unnecessary. The list that says which variables
+need no such condition has an entry for each variable of the statement, but it was indexed by the position among the
+quantified ones. So with a guess for `x`, the variable `c` got the entry of `x`, and its quantifier did not require an
+allocated value, although the value that is chosen is then assumed to be allocated. The entry is now looked up by variable.
+
+No program is known that proves `false` through this. The kind is **asserts more**: a disjunct of an assertion can only get
+stronger or, if an earlier variable needs the condition and the quantified one does not, lose a condition that its bounds
+already imply. The hidden `--legacy-such-that-allocation` option restores the old lookup. The regression is
+`github-issue-1077.dfy`, which looks at the generated Boogie program; the release note is `docs/dev/news/1077.fix`.
+
+
+## Compiled ranges over constrained integer types (issue 1067)
+
+For `forall i: u64 | i < n`, bounds discovery finds the bounds that the type gives and the one that the range gives. If
+these are not both literals, then `BoundedPool.GetBest` keeps the first, so the compiled code looped over the whole type.
+`CompiledIntegerRange` now computes the range for the compiler from all of the inequalities, and records it beside the
+bounds that `GetBest` keeps. The verifier reads only the latter, so its output does not change, and the kind is **no
+verdict changes**. A side of a range is replaced only if its bound was a constant and there is something better, or if its
+bound can fail to evaluate and the conjuncts before it say when it does not, like the `10 / i` of
+`forall i, j | 0 <= i < 3 && i != 0 && 0 <= j < 10 / i`, which divided by zero also for `int`. Other ranges compile as
+before. Three properties are needed:
+
+- **No value is missed.** Every bound is a conjunct of the range (or follows from two of them, for `i < j < n`), computed
+  in `int`, so the `+ 1` for `x <= e` and terms moved across an inequality cannot overflow the type.
+- **Evaluating a bound cannot fail.** A range is computed before the conjuncts are checked. A bound that is defined only
+  where the conjuncts before it hold, like the `100 / k` of `i < k && i < 100 / k`, is evaluated only under the condition
+  that some value satisfies those (`0 < k`), or it is not used if that condition cannot be written down.
+- **The same values pass.** The whole range is still checked for each value, and the values keep their order, so `:|`
+  picks the same value as before.
+
+A side for which none of this gives a bound keeps the range of the type: for example `i` in `i < k * k` if `k: int` is
+enumerated later, or `x < low || high < x`.
+
+`ConstantFolder` now folds `s[i]` of a string only for a single character. It took `s[i..j]` for `s[i]`, and crashed if
+`i` was left out. No program that reached this is known without the new calls.
+
+The regression is `github-issue-1067-native-ranges.dfy`; the release note is `docs/dev/news/1067-native-ranges.fix`.

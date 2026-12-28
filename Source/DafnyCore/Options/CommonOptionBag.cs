@@ -553,6 +553,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that a 'decreases to' or 'nonincreases to' expression over a type parameter, an abstract type or an opaquely exported type compares its values only by equality, though the actual type can order them, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyTotalFunctionValues = new("--legacy-total-function-values", () => false,
     "Use the legacy, unsound rule that gives the value of a function a total arrow type if the function has no 'requires' or 'reads' clause, even if it is a two-state function whose parameters must be allocated in the previous state, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyUncheckedDuplicateLhs = new("--legacy-unchecked-duplicate-lhs", () => false,
+    "Use the legacy rule that does not check everywhere that a ':-' statement assigns to its first left-hand side only once, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedTypeArguments = new("--legacy-unchecked-type-arguments", () => false,
     "Use the legacy, unsound rule that compiles a type test, or a bound variable whose values come from a collection or an equality, although the values need not have the type arguments of the tested type, which cannot be checked at run time, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
@@ -636,6 +638,10 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy, unsound rule that assumes that a variable whose type may have no values has one, where a 'forall' expression, a pattern declaration, a default value, a binding guard or the specification of a method with such an out-parameter is checked, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyCircularInhabitants = new("--legacy-circular-inhabitants", () => false,
     "Use the legacy, unsound rule that takes a datatype to have a value because of a constructor parameter whose type has a value only if the datatype has one, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacySuchThatAllocation = new("--legacy-such-that-allocation", () => false,
+    "Use the legacy rule for ':|' with several variables, whose check that suitable values exist may not require that they are allocated, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyWildcardReads = new("--legacy-wildcard-reads", () => false,
+    "Use the legacy, unsound rules for 'reads *': a function's value is preserved between two states even when an argument is allocated only in the later one, and the reads set of a function value consists of all allocated objects, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUnguardedNullaryCanCall = new("--legacy-unguarded-nullary-can-call", () => false,
     "Use the legacy, unsound rule that a function without parameters may be used wherever its precondition holds, also in the checks of that function, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedDeclaredWitnesses = new("--legacy-unchecked-declared-witnesses", () => false,
@@ -1312,6 +1318,8 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyAssumedInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyCircularInhabitants, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUnguardedNullaryCanCall, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacySuchThatAllocation, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyWildcardReads, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRewrittenQuantifierCanCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyTypeArgumentDependencies, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedDeclaredWitnesses, OptionScope.Cli);
@@ -1327,6 +1335,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyOpaqueDecreasesTo, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinementState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedTypeArguments, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyUncheckedDuplicateLhs, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedAssignOrReturn, OptionScope.Cli);

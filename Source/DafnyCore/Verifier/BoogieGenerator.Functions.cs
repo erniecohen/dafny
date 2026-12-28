@@ -862,9 +862,11 @@ public partial class BoogieGenerator {
           sink.AddTopLevelDeclaration(new Axiom(f.Origin,
             BplForall(Concat(vars, bvars), BplTrigger(lhs_inner), BplImp(available, readsFacts))));
         }
-        sink.AddTopLevelDeclaration(new Axiom(f.Origin,
-          BplForall(Cons(bxVar, Concat(vars, bvars)), BplTrigger(lhs),
-            BplImp(BplAnd(available, finiteSupport), Bpl.Expr.Eq(lhs, rhs)))));
+        if (!LeavesReadsSetOpen(f.Reads.Expressions)) {
+          sink.AddTopLevelDeclaration(new Axiom(f.Origin,
+            BplForall(Cons(bxVar, Concat(vars, bvars)), BplTrigger(lhs),
+              BplImp(BplAnd(available, finiteSupport), Bpl.Expr.Eq(lhs, rhs)))));
+        }
       }
 
       {
@@ -909,6 +911,42 @@ public partial class BoogieGenerator {
 
 
   /// <summary>
+  /// Whether nothing is stated about the members of the reads set of a function value with this reads clause, because
+  /// the clause contains "*".
+  ///
+  /// "reads *" permits a function to read every allocated object.  The reads set of its value must not be defined as the
+  /// set of all allocated objects: that set grows with every allocation, whereas by the frame axioms of function values
+  /// a reads set, and the value of every function with a clause such as "reads f.reads(x)", stays the same until the
+  /// state of a member changes.  In the intended model the set consists of the objects that the evaluation reads, which
+  /// obeys those axioms.  That its members are allocated follows from the arrow allocation axiom, wherever the function
+  /// value and its arguments are allocated.
+  ///
+  /// The hidden --legacy-wildcard-reads defines the set as all allocated objects.
+  /// </summary>
+  private bool LeavesReadsSetOpen(List<FrameExpression> reads) {
+    return !options.Get(CommonOptionBag.LegacyWildcardReads) && reads.Exists(frame => frame.E is WildcardExpr);
+  }
+
+  private readonly HashSet<int> openReadsArities = [];
+
+  /// <summary>
+  /// The reads map of a lambda whose reads set LeavesReadsSetOpen leaves open: an uninterpreted function of the lambda's
+  /// application and precondition maps, which determine what its evaluation reads.
+  /// </summary>
+  private Bpl.Expr OpenReadsMap(IOrigin tok, int arity, Bpl.Expr applyMap, Bpl.Expr requiresMap) {
+    var name = "$OpenReads" + arity;
+    var mapArguments = Cons(Predef.HeapType, Map(Enumerable.Range(0, arity), _ => (Bpl.Type)Predef.BoxType));
+    var readsType = new Bpl.MapType(Token.NoToken, [], mapArguments, Predef.SetType);
+    if (openReadsArities.Add(arity)) {
+      sink.AddTopLevelDeclaration(new Bpl.Function(Token.NoToken, name, [
+        BplFormalVar(null, new Bpl.MapType(Token.NoToken, [], mapArguments, Predef.BoxType), true),
+        BplFormalVar(null, new Bpl.MapType(Token.NoToken, [], mapArguments, Bpl.Type.Bool), true)
+      ], BplFormalVar(null, readsType, false)));
+    }
+    return FunctionCall(tok, name, readsType, applyMap, requiresMap);
+  }
+
+  /// <summary>
   /// Generates:
   ///   axiom (forall s, h0: HeapType, h1: HeapType, formals... ::
   ///        { IsHeapAnchor(h0), HeapSucc(h0,h1), F(s,h1,formals) }
@@ -927,6 +965,8 @@ public partial class BoogieGenerator {
   ///   - /allocated:1, or
   ///   - /allocated:3, except if "reads" clause is "*" of if the function is a two-state function;
   /// see comments in AddArrowTypeAxioms
+  /// If the "reads" clause is "*", the formals must be allocated in h0, and for a two-state function the previous heap
+  /// must be h0 or precede it.  Otherwise F#canCall in either heap, or well-formed formals in either heap, suffice.
   /// Also, with /allocated:3, the frame axiom is omitted altogether if the (one-state) function has an
   /// empty "reads" clause (because then the function doesn't take a heap argument at all).
   /// </summary>
@@ -994,7 +1034,8 @@ public partial class BoogieGenerator {
     bvars.Add(h0Var); bvars.Add(h1Var);
     f0args.Add(h0); f1args.Add(h1); f0argsCanCall.Add(h0); f1argsCanCall.Add(h1);
 
-    var useAlloc = f.Reads.Expressions.Exists(fe => fe.E is WildcardExpr) ? ISALLOC : NOALLOC;
+    var readsEverything = f.Reads.Expressions.Exists(fe => fe.E is WildcardExpr);
+    var useAlloc = readsEverything ? ISALLOC : NOALLOC;
     if (!f.IsStatic) {
       Bpl.Expr th; var thVar = BplBoundVar("this", TrReceiverType(f), out th);
       bvars.Add(thVar);
@@ -1025,9 +1066,22 @@ public partial class BoogieGenerator {
     var canCall = new Bpl.FunctionCall(new Bpl.IdentifierExpr(f.Origin, f.FullSanitizedName + "#canCall", Bpl.Type.Bool));
     var f0canCall = new Bpl.NAryExpr(f.Origin, canCall, f0argsCanCall);
     var f1canCall = new Bpl.NAryExpr(f.Origin, canCall, f1argsCanCall);
-    wellFormed = BplAnd(wellFormed, Bpl.Expr.Or(
-      BplOr(f0canCall, fwf0),
-      BplOr(f1canCall, fwf1)));
+    if (readsEverything && !options.Get(CommonOptionBag.LegacyWildcardReads)) {
+      // "reads *" stands for the objects allocated in h0, so the frame says nothing about any other object.  All that
+      // the function reads is allocated in h0 only if its arguments are and, for a two-state function, if the previous
+      // heap is h0 or precedes it.  These premises are about h0 alone: with $HeapSucc(h0, h1) they imply the same for
+      // h1, whereas the premises for h1 say nothing about h0.  Nor is F#canCall(h0, ..) enough: it also follows from
+      // F#requires(h0, ..), which is defined for arguments that are not allocated.
+      if (prevH != null) {
+        wellFormed = BplAnd(wellFormed, BplAnd(
+          FunctionCall(f.Origin, BuiltinFunction.IsGoodHeap, null, prevH), HeapSameOrSucc(prevH, h0)));
+      }
+      wellFormed = BplAnd(wellFormed, fwf0);
+    } else {
+      wellFormed = BplAnd(wellFormed, Bpl.Expr.Or(
+        BplOr(f0canCall, fwf0),
+        BplOr(f1canCall, fwf1)));
+    }
     /*
     JA: I conjecture that we don't need fwf0 or fwf1 here. But, we
         will need both can calls,

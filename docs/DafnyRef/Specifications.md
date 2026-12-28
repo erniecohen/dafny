@@ -1333,6 +1333,9 @@ For each function value `f`, Dafny defines the function `f.reads`,
 which takes the same arguments as `f` and returns that set of objects
 that `f` reads (according to its reads clause) with those arguments.
 `f.reads` has type `T ~> set<object>`, where `T` is the input type(s) of `f`.
+If the `reads` clause of `f` is `*`, `f.reads` consists of the objects that `f`
+actually reads. The verifier knows only that these objects are allocated, if `f`
+and its arguments are; it does not know which objects they are.
 
 This is particularly useful when wanting to specify the reads set of
 another function. For example, function `Sum` adds up the values of
