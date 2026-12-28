@@ -322,9 +322,7 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch targets that fork's package revision `3.5.5-review.cd626498`.
-Its companion wide per-VC change must be published before this revision can be
-merged; the package digests must then be checked against the release. The fork's
+This branch targets that fork's package revision `3.5.5-review.9cf256f5`.  The fork's
 `REVIEW.md` says what it changes and how its version is computed.  Besides that fix, it brings:
 
 - **Printer fixes, on by default**, so that a printed program (`--bprint`, which is
@@ -384,10 +382,10 @@ merged; the package digests must then be checked against the release. The fork's
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.cd626498`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.9cf256f5`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.cd626498`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.9cf256f5`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -483,6 +481,40 @@ between those release tags is:
 The regressions are `MemoryReleaseTests` and
 `git-issues/github-issue-241-release-verified-modules.dfy`; the release note is
 `docs/dev/news/241-memory-release.fix`.
+
+The move from `cd626498` to `9cf256f5` is a product change, and so a new version.  The
+complete commit range between those release tags is:
+
+- `8c00149c`: a change to CI only
+  ([erniecohen/boogie#22](https://github.com/erniecohen/boogie/pull/22));
+- `29519340` and `8765f036`: lambda lifting lists the holes in quantifier and let
+  attributes ([#796](https://github.com/erniecohen/dafny/issues/796),
+  [erniecohen/boogie#23](https://github.com/erniecohen/boogie/pull/23)), and keeps an
+  expression whose type arguments mention a bound type variable
+  ([#797](https://github.com/erniecohen/dafny/issues/797),
+  [erniecohen/boogie#24](https://github.com/erniecohen/boogie/pull/24));
+- `19c052c3`: a solver that is slow to accept a check gives a time-out, where it crashed
+  Boogie ([#805](https://github.com/erniecohen/dafny/issues/805),
+  [erniecohen/boogie#25](https://github.com/erniecohen/boogie/pull/25));
+- `13bfb464`: running tasks finish when a scheduler is disposed, where the process could
+  crash at its end ([#881](https://github.com/erniecohen/dafny/issues/881),
+  [erniecohen/boogie#26](https://github.com/erniecohen/boogie/pull/26));
+- `6001782a`: ports of three upstream fixes
+  ([#1070](https://github.com/erniecohen/dafny/issues/1070),
+  [erniecohen/boogie#27](https://github.com/erniecohen/boogie/pull/27)).
+
+The last of these repairs a soundness fault that the default options reach.  Boogie infers
+intervals for the variables of a program with a loop and assumes them at loop heads.  For
+`x * y` with two negative lower bounds it took the product of those bounds as an upper
+bound, so a method that requires `-3.0 <= x` and `-3.0 <= y` could promise `x * y <= 9.0`,
+and a call with 4.0 and 4.0 proved `false`.  The change only removes or guards inference
+rules: it asserts no new fact.  A proof that relied on such a bound now needs a loop
+invariant.  There is no option that restores the old rules or turns the inference off.
+The solver's input changes in one more way: the declaration of `real_pow` comes two lines
+later in the preamble, because it is now also there in the modes that lacked it, where
+`**` crashed.
+The test is `git-issues/github-issue-1070.dfy`, and the
+release note is `docs/dev/news/1070.fix`.
 
 ## Tests, release notes and the manual
 
