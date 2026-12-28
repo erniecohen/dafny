@@ -1,0 +1,1 @@
+A command fails with exit code 1 when an argument of `--boogie` is invalid, as in `--boogie /noCheating:9`. It used to report the error and then verify the program without what the argument asks for. An unknown option in `--boogie` is reported as an unknown option instead of as an input file that is not a Dafny file.

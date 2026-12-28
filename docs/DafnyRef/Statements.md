@@ -2089,6 +2089,11 @@ At the point of the `reveal` statement, the labeled assertion is made visible an
 In this example there is no point to labeling an assertion and then immediately revealing it. More useful are the cases where
 the reveal is in an assert-by block or much later in the method body.
 
+A label can be revealed only where its assertion [dominates](#sec-labeled-statement) the `reveal` statement, that is, where the assertion
+has been encountered on every path to it. So the label is not in scope in the assertion itself or in its `by` block. A label declared in the body
+of a `forall` statement, in a `by` block or in an expression is not in scope after that body, block or expression,
+and a label that a `break` skips is not in scope after the statement that the `break` leaves.
+
 ### 8.20.2. Revealing preconditions
 
 In the same way as assertions, preconditions can be labeled.
@@ -2199,6 +2204,9 @@ method Foo() {
   assert P(); // error, since the previous two reveal statements are out of scope
 }
 ```
+
+A hide or reveal statement applies to a function at all arguments and type arguments, also if it gives some: `reveal F(5);`
+means the same as `reveal F;`, and `hide G<int>;` the same as `hide G;`. With the option `--reject-hide-reveal-arguments`, such arguments and type arguments are errors.
 
 ### 8.20.4. Revealing constants
 
@@ -2499,4 +2507,6 @@ method OpaqueBlockUser() returns (x: int)
 }
 ```
 
-By default, the modifies clause of an opaque block is the same as that of the enclosing context. Opaque blocks may be nested.
+By default, the modifies clause of an opaque block is the same as that of the enclosing context. Opaque blocks may be nested. An opaque block outside of a method, for example in the proof of an assertion in a function, cannot have a modifies clause, since a proof there cannot change the heap.
+
+If the statements of an opaque block are all ghost, or it has none, then the block cannot change non-ghost fields, and the verifier uses this after the block, also for the objects in its modifies clause. With the option `--opaque-block-contracts`, it does not: like a call to a non-ghost method, an opaque block in compiled code may then have changed all fields of the objects in its modifies clause, and what is known about them after the block is what the ensures clauses state.

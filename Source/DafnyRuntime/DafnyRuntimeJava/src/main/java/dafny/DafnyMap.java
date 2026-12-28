@@ -43,7 +43,8 @@ public class DafnyMap<K, V> {
         // (for now) type descriptors are only used for default values
         return TypeDescriptor.referenceWithDefault(
                 (Class<DafnyMap<? extends K, ? extends V>>) (Class<?>) DafnyMap.class,
-                DafnyMap.empty());
+                DafnyMap.<K, V>empty())
+            .withPrinterFor(new TypeDescriptor<?>[]{keyType, valueType}, x -> ((DafnyMap<?, ?>) x).toString(keyType, valueType));
     }
 
     public boolean contains(Object t) {
@@ -74,10 +75,14 @@ public class DafnyMap<K, V> {
 
     @Override
     public String toString() {
+        return toString(null, null);
+    }
+
+    private String toString(TypeDescriptor<?> keyType, TypeDescriptor<?> valueType) {
         String s = "map[";
         String sep = "";
         for (Map.Entry<K, V> entry : innerMap.entrySet()) {
-            s += sep + Helpers.toString(entry.getKey()) + " := " + Helpers.toString(entry.getValue());
+            s += sep + Helpers.toString(entry.getKey(), keyType) + " := " + Helpers.toString(entry.getValue(), valueType);
             sep = ", ";
         }
         return s + "]";

@@ -1,0 +1,2 @@
+# What a forall statement that calls a lemma concludes, and the induction hypothesis: old in the postcondition is the previous state of the call, old in an argument is the caller's, and the objects are allocated; --legacy-forall-call-conclusions restores the old translation (https://github.com/erniecohen/dafny/issues/813, 814, 815).
+git-issues/github-issue-813.dfy

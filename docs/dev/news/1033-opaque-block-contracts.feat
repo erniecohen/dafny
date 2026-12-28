@@ -1,0 +1,1 @@
+With the new option `--opaque-block-contracts`, the verifier uses only the `modifies` and `ensures` clauses of an opaque block after it, even if the statements of the block are all ghost or it has none. By default, it still uses that such a block cannot change non-ghost fields.

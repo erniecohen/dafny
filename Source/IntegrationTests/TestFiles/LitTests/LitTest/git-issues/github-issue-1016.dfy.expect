@@ -1,0 +1,13 @@
+github-issue-1016.dfy(8,28): Warning: Lemma: Declaration has `{:selective_checking}` attribute. Possible mitigation: Remove `{:selective_checking}` attribute and prove if possible.
+github-issue-1016.dfy(9,31): Warning: F: Declaration has `{:selective_checking}` attribute. Possible mitigation: Remove `{:selective_checking}` attribute and prove if possible.
+github-issue-1016.dfy(10,28): Warning: c: Declaration has `{:selective_checking}` attribute. Possible mitigation: Remove `{:selective_checking}` attribute and prove if possible.
+github-issue-1016.dfy(12,29): Warning: M: Declaration has `{:selective_checking}` attribute. Possible mitigation: Remove `{:selective_checking}` attribute and prove if possible.
+github-issue-1016.dfy(23,34): Warning: OnLeast: Declaration has `{:selective_checking}` attribute. Possible mitigation: Remove `{:selective_checking}` attribute and prove if possible.
+github-issue-1016.dfy(11,27): Warning: T: Declaration has `{:selective_checking}` attribute. Possible mitigation: Remove `{:selective_checking}` attribute and prove if possible.
+Dafny auditor completed with 6 findings
+
+Dafny program verifier did not attempt verification
+
+Dafny program verifier finished with 8 verified, 0 errors
+CLI: Error: cannot build a library under --modular-termination: github-issue-1016.dfy(8,30) has an assumption that 'dafny audit' reports: Declaration has {:selective_checking} attribute. A library built with --modular-termination records that its own program was completely verified; build it without --no-verify, --boogie arguments, {:verify false}, {:only}, decreases *, assumptions (anything 'dafny audit' reports, bodyless members, --allow-axioms) or {:extern}, and with every verification task succeeding
+Translation was aborted because errors were found

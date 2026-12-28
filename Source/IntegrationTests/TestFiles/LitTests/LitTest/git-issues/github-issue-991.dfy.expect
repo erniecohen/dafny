@@ -1,0 +1,63 @@
+github-issue-991.dfy(31,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(47,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more permissive precondition than in its parent trait
+github-issue-991.dfy(57,10): Error: newtype 'QQ' inherits function 'F' from newtype 'Q' as its implementation of 'Tr.F': the function must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(68,10): Error: newtype 'QQ' inherits function 'F' from newtype 'Q' as its implementation of 'Tr.F': function might read an object not in the parent trait context's reads clause
+github-issue-991.dfy(79,10): Error: newtype 'QQ' inherits method 'M' from newtype 'Q' as its implementation of 'Tr.M': method might modify an object not in the parent trait context's modifies clause
+github-issue-991.dfy(89,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': lemma's (possibly automatically generated) decreases clause must be below or equal to that in the trait
+github-issue-991.dfy(99,10): Error: newtype 'QQ' inherits twostate lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(111,10): Error: newtype 'Q2' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(113,10): Error: newtype 'Q3' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(126,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Top.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(138,10): Error: newtype 'QQ' inherits lemma 'L' from trait 'T2' as its implementation of 'T1.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(148,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(156,10): Error: the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991.dfy(177,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+
+Dafny program verifier finished with 49 verified, 14 errors
+
+Dafny program verifier finished with 47 verified, 0 errors
+
+Dafny program verifier finished with 67 verified, 0 errors
+
+Dafny program verifier finished with 67 verified, 0 errors
+github-issue-991-types.dfy(11,8): Error: newtype 'QQ' inherits function 'F' from newtype 'Q' as its implementation of 'Tr.F', but the two have different types for the type arguments that 'QQ' gives to its base type and to its parent traits
+github-issue-991-types.dfy(11,8): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L', but the two have different types for the type arguments that 'QQ' gives to its base type and to its parent traits
+github-issue-991-types.dfy(16,8): Error: newtype 'GG' inherits function 'F' from newtype 'G' as its implementation of 'Tr.F', but the two have different types for the type arguments that 'GG' gives to its base type and to its parent traits
+github-issue-991-types.dfy(16,8): Error: newtype 'GG' inherits lemma 'L' from newtype 'G' as its implementation of 'Tr.L', but the two have different types for the type arguments that 'GG' gives to its base type and to its parent traits
+4 resolution/type errors detected in github-issue-991-types.dfy
+
+Dafny program verifier did not attempt verification
+github-issue-991-hidden.dfy(14,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L', but 'Tr.L' is not visible here, so its contract cannot be checked for 'QQ'; export it from module 'M'
+1 resolution/type errors detected in github-issue-991-hidden.dfy
+github-issue-991-refinement.dfy(9,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991-refinement.dfy(13,7): Related location: refining module
+
+Dafny program verifier finished with 17 verified, 1 error
+
+Dafny program verifier finished with 14 verified, 0 errors
+github-issue-991-bounds.dfy(22,10): Error: newtype 'QQ' inherits method 'M' from newtype 'Q' as its implementation of 'Tr.M': method's 'decreases {:global}' bound must be below or equal to that in the trait
+github-issue-991-bounds.dfy(31,10): Error: newtype 'QQ' inherits method 'M' from newtype 'Q' as its implementation of 'Tr.M': the bound that the trait gives callback 'f' must be below or equal to that in the inherited member
+
+Dafny program verifier finished with 16 verified, 2 errors
+github-issue-991-axiom.dfy(17,2): Error: assertion might not hold
+github-issue-991-axiom.dfy(21,2): Error: assertion might not hold
+github-issue-991-axiom.dfy(26,2): Error: assertion might not hold
+github-issue-991-axiom.dfy(32,2): Error: assertion might not hold
+github-issue-991-axiom.dfy(37,2): Error: assertion might not hold
+github-issue-991-axiom.dfy(43,2): Error: assertion might not hold
+
+Dafny program verifier finished with 9 verified, 6 errors
+github-issue-991-axiom.dfy(32,2): Error: assertion might not hold
+github-issue-991-axiom.dfy(37,2): Error: assertion might not hold
+github-issue-991-axiom.dfy(43,2): Error: assertion might not hold
+
+Dafny program verifier finished with 12 verified, 3 errors
+CLI: Warning: The file 'github-issue-991-refinement.dfy' was passed to --library. Verification for that file might have used options incompatible with the current ones, or might have been skipped entirely. Use a .doo file to enable Dafny to check that compatible options were used
+github-issue-991-refinement.dfy(9,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-991-library.dfy(3,7): Related location: refining module
+
+Dafny program verifier finished with 1 verified, 1 error
+github-issue-991-pruned.dfy(3,29): Warning: trait 'Tr' has {:termination false} and no {:axiom} annotation: calls dispatched through it are not checked for termination
+github-issue-991-pruned.dfy(16,10): Error: newtype 'QQ' inherits lemma 'L' from newtype 'Q' as its implementation of 'Tr.L': the method must provide an equal or more detailed postcondition than in its parent trait
+
+Dafny program verifier finished with 9 verified, 1 error

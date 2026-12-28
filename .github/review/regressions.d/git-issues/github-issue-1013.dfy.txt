@@ -1,0 +1,2 @@
+# Where the body or the contract of a member of a trait is used for a receiver of a newtype, "this" is the trait value, not the value of the newtype, for which a type test has another answer; the test on the representation proved false (https://github.com/erniecohen/dafny/issues/1013).
+git-issues/github-issue-1013.dfy

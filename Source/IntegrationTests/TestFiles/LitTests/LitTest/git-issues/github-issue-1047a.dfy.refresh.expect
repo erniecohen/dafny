@@ -1,0 +1,10 @@
+github-issue-1047a.dfy(22,15): Error: RHS (of type T<int>) not assignable to LHS (of type int)
+github-issue-1047a.dfy(23,20): Error: RHS (of type Subset) not assignable to LHS (of type seq<int>) (covariant type parameter 'T' would require int :> T<int>)
+github-issue-1047a.dfy(26,24): Error: integer literal used as if it had type T<int>
+github-issue-1047a.dfy(29,23): Error: integer literal used as if it had type T<int>
+github-issue-1047a.dfy(36,15): Error: RHS (of type T<int>) not assignable to LHS (of type int)
+github-issue-1047a.dfy(38,11): Error: integer literal used as if it had type T<int>
+github-issue-1047a.dfy(47,16): Error: RHS (of type T<int>) not assignable to LHS (of type bool)
+github-issue-1047a.dfy(48,23): Error: boolean literal used as if it had type T<int>
+github-issue-1047a.dfy(51,29): Error: incorrect return type for method out-parameter 'b' (expected T<int>, got bool)
+9 resolution/type errors detected in github-issue-1047a.dfy

@@ -1,6 +1,8 @@
 
 # Invoking the CLI this way just to stay platform-independent
 DAFNY = dotnet run --project ../../Dafny --no-build --
+# The sources in DafnyRuntimeDafny need these options, as its Makefile says
+RESOLVER_OPTIONS = --type-system-refresh=true --general-traits=datatype --general-newtypes=true
 
 GENERATED_SYSTEM_MODULE_SOURCE=../obj/systemModulePopulator-go/System_/System_.go
 GENERATED_SYSTEM_MODULE_TARGET=System_/System_.go
@@ -23,7 +25,7 @@ update-system-module: build-system-module
 	cp $(GENERATED_SYSTEM_MODULE_SOURCE) $(GENERATED_SYSTEM_MODULE_TARGET)
 
 build-from-dafny:
-	$(DAFNY) translate go --unicode-char:false --no-verify --use-basename-for-filename --bootstrapping ../DafnyRuntimeDafny/src/dafnyRuntimeGo.dfy --output:../obj/dafnyRuntime-gomod
+	$(DAFNY) translate go $(RESOLVER_OPTIONS) --unicode-char:false --no-verify --use-basename-for-filename --bootstrapping ../DafnyRuntimeDafny/src/dafnyRuntimeGo.dfy --output:../obj/dafnyRuntime-gomod
 
 check-from-dafny: build-from-dafny
 	diff $(GENERATED_FROM_DAFNY_SOURCE) $(GENERATED_FROM_DAFNY_TARGET)
