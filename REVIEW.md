@@ -2890,3 +2890,24 @@ enumerated later, or `x < low || high < x`.
 `i` was left out. No program that reached this is known without the new calls.
 
 The regression is `github-issue-1067-native-ranges.dfy`; the release note is `docs/dev/news/1067-native-ranges.fix`.
+
+## Calls in the constraint of a type (issue 1067)
+
+For `type Bits = x: int32 | AtLeast81(x)`, the verifier knew `AtLeast81(b)` of a variable `b: Bits`, but not what it
+means: the definition of a function can be used only for a call that is known to be allowed (`#canCall`), and that was not
+known. So `assert 81 <= b;` failed until an assertion mentioned `AtLeast81(b)`. This holds for subset types and newtypes
+over numbers, `bool` and bitvectors, whose constraint `GetWhereClause` writes out. With `--additional-axioms` it now adds
+the `#canCall`s of the constraint. The change ports upstream pull request 6978, which does this always.
+
+The kind is **additional axiom**, off by default. Without the option the generated Boogie program is the same. The facts
+hold because the constraint is checked to be well-formed for every value of the base type; the `$Is` axioms of subset
+types already contain them. The argument is in `docs/dev/additional-axioms.md`.
+
+**With `{:termination false}` on a trait, a type whose constraint calls through the trait can be contradictory.** The
+attribute turns off the check that rejects such a circular type, and a variable of the type then gives `false`. This is so
+without the option too (it is the unchecked assumption of issue 211, about which Dafny warns), but the option lets the
+contradiction be found without a hint, that is, without an assertion that mentions the called function. Without the
+attribute the program is rejected, and `--modular-termination` rejects it also with the attribute.
+
+The regressions are `github-issue-1067-constraint.dfy`, `github-issue-1067-constraint-newtypes.dfy` and
+`github-issue-1067-constraint-termination.dfy`; the release note is `docs/dev/news/1067-constraint-can-call.feat`.
