@@ -1,0 +1,1 @@
+Fix unsoundness ("false" was provable) with the legacy type resolver, and with `--consistent-obligation-checks`: the predicate `Valid` of an iterator, used as a function value before the iterator was resolved, had the type `() -> bool`, although it reads the iterator. Its type is now `() ~> bool` everywhere (https://github.com/erniecohen/dafny/issues/1097).

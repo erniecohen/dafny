@@ -3041,6 +3041,12 @@ longer be called.  Note, the client is under no obligation to keep
 calling `MoveNext` until it returns `false`, and the body of the
 iterator is allowed to keep returning elements forever.
 
+An `ensures` clause of the iterator describes the state in which `MoveNext`
+returns `false`.  Since the iterator is then finished, the clause cannot be
+used to say that the iterator is still valid: at the end of the body, nothing is
+known about `Valid()`, and `unchanged(this)` cannot be proved.  Clauses about
+the individual fields of the iterator are not affected.
+
 The in-parameters of the iterator are stored in immutable fields of
 the iterator class.  To illustrate in terms of the example above, the
 iterator class `Gen` contains the following field:

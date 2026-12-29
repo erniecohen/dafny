@@ -791,6 +791,42 @@ extended ZIP attributes.
 See https://github.com/erniecohen/dafny/issues/256.
 `.github/review/release-macos.sh` remains as a manual fallback.
 
+### Run pull-request checks locally
+
+From the repository root, use Python 3.11 or newer:
+
+```sh
+python3 .github/review/local-checks.py list
+python3 .github/review/local-checks.py run runtime-verify runtime-format stdlib --dry-run
+python3 .github/review/local-checks.py run verdicts stdlib axiom-resources --out out/pr-checks
+```
+
+The list names the jobs and steps behind each check and gives the reason for
+each CI-only step. The runner reads the workflow commands and runs checks
+sequentially. A dry run prints the commands without executing them or creating
+output files.
+
+Supply a published build with `--dafny PATH/TO/Dafny.dll` (default
+`out/dafny/Dafny.dll`). The test commands use the checkout's .NET SDK,
+dependencies, and test assemblies. Build the assemblies needed by
+`--no-build` steps beforehand. The lit and obligation tests use the harness's
+own build and solver paths. The runner stages its selected solvers in
+`Binaries/z3/bin` and checks any binaries already present there for equality.
+
+By default, solver setup uses CI's checksum-pinned installer. `--z3 PATH`
+supplies Z3 5.1.0. Repeat it as `--z3 VERSION=PATH` to supply the harness
+solver as well. Add matching `--z3-archive VERSION=PATH` inputs to preserve
+archive provenance for overridden solvers in `axiom-resources`. That check
+reads the outputs from `suite` or `verdicts`, and from `stdlib`, under the
+same output directory. Use a fresh `--out` for each source and toolchain
+combination. The local solver platform can affect resource counts and verdicts.
+
+For the dispatch-only decreases-order comparison, run `decreases-order`
+and `decreases-stdlib`, then `decreases-report` with the same output
+directory. `decreases-identity` also needs `DAFNY_BASELINE` to name the
+absolute path of the matched pre-fix executable. Its exit status follows the
+identity comparison.
+
 ### Expected verdicts
 
 `.github/review/expected-verdicts.tsv` holds the verdict the suite expects for
@@ -2349,6 +2385,57 @@ more must leave the loop with a `break`. The hidden `--legacy-iterator-ensures-s
 old check. `github-issue-884.dfy` has the programs and controls, `github-issue-884-consistent.dfy`
 tests the other form of the check, and `github-issue-884-legacy.dfy` tests the option.
 
+## The validity of a finished iterator (issue 1092)
+
+`MoveNext` requires `Valid()`, ensures it only if it returns `true`, and ensures the `ensures` clauses
+if it returns `false`. The body was checked for these clauses in a state in which `Valid()` could
+still hold, so `ensures Valid()` or `ensures unchanged(this)` let the caller call `MoveNext` on a
+finished iterator, which does nothing, and assume the `ensures` clauses again.
+
+At the end of the body (an iterator has no `return` statement), the verifier now copies the state to
+`$_FinishedIterHeap`, in which `this._finished` has an arbitrary value. The field is a ghost field of the
+iterator that no program can name; it is not among the members of the class. Its only axioms are those
+of every ghost field. A clause that may depend on the validity of an iterator is checked in this state,
+and every other clause in the final state of the body, as before. The caller is unchanged, and nothing is
+assumed except that the copy is a well-formed heap, as after every update.
+
+Why this is enough. `Valid()` has no definition; all that is known about it is its frame, which contains
+all fields of `this`. Read it as the old meaning together with `!this._finished`, let the constructor
+clear the field, and let `MoveNext` set it exactly when it returns `false`. In this model:
+
+- the frame axiom of `Valid()` holds, since the field is in the frame;
+- the constructor and a `MoveNext` that returns `true` give a valid iterator, and nothing that a
+  program can say in between sets the field;
+- the `ensures` clauses hold when `MoveNext` returns `false`, since the body proves them for every value of
+  the field, and so for `true`;
+- `Valid()` is false of a finished iterator, so no verified program calls `MoveNext` on one.
+
+This does not depend on how a clause reaches `Valid()`: directly, or through a user's predicate, a
+function value, a two-state function, an alias of `this`, or `unchanged` of a set that contains `this`.
+The assumption that a clause may still use is what holds in the old state, such as `old(Valid())`, which is true.
+
+A clause is checked in the final state only if its value cannot depend on the field, so that it has the
+same value for every value of the field. `MayDependOnIteratorValidity` decides this conservatively. The
+clause, and the bodies of all functions that it uses directly or indirectly, must not use a function that
+has no body and reads the heap (`Valid()` is one), apply a function value, or use `unchanged`. Everything
+else in a clause reads fields that a program can name. The bodies are used even if they are opaque or not
+exported, since they determine the value of the function in any case. Without this distinction, true clauses such as `ensures n.Valid()` for a linked data structure `n` failed: the verifier
+can't tell that the iterator is not in `n.Repr`, so the frame axiom doesn't relate the two states.
+
+What it costs: a clause that does depend on such a function, for example `ensures j.Valid()` for another
+iterator `j`, needs the frame axiom of the function, so the verifier must know that `this` is not in its
+`reads` clause.
+
+`Valid` as a function value had the type `() -> bool` where the iterator was not yet resolved, since its
+`reads` clause is only filled in after that. Under the legacy resolver, and in
+`--consistent-obligation-checks`, the value was then assumed to read nothing, which proves `false`.
+`FunctionValueMayRead` gives it the type `() ~> bool` (issue 1097, `github-issue-1097.dfy`).
+
+The hidden `--legacy-finished-iterator-validity` option restores the old output.
+`github-issue-1092.dfy` has the programs that must fail, `github-issue-1092-positive.dfy` those that must
+verify, `github-issue-1092-consistent.dfy` the check by assertions, and `github-issue-1092-legacy.dfy` tests
+the option.
+
 ## Statements in lambda expressions and quantifiers (issues 885, 890 and 891)
 
 `Substituter` replaces the bound variables of a lambda expression or a quantifier before the
@@ -2979,3 +3066,26 @@ attribute the program is rejected, and `--modular-termination` rejects it also w
 
 The regressions are `github-issue-1067-constraint.dfy`, `github-issue-1067-constraint-newtypes.dfy` and
 `github-issue-1067-constraint-termination.dfy`; the release note is `docs/dev/news/1067-constraint-can-call.feat`.
+
+
+## Shared access paths between modules
+
+`ModuleDefinition.AccessibleMembers` maps every declaration that a module reaches to the relative name by which the module
+can refer to it, and to whether the declaration is revealed. Each module had its own list of `NameSegment`s for every
+entry, so the names were stored again for each path of imports. An entry is now one `AccessibleMember.Step`, which all
+entries of the same import share, followed by the entry of the imported module. The kind is **no verdict changes**. It
+depends on the following:
+
+- **The same path is chosen.** The first path to a declaration is kept, unless it only provides the declaration and a later
+  one reveals it. `AddAccessibleMember` decides this before it allocates anything. It reports a change in the same cases as
+  before, so the rounds for modules that import each other end as before.
+- **A chosen path stays as it was.** Steps and entries are immutable, and a step copies the name and the number of type
+  parameters. If the entry of an imported module is replaced, the importing module keeps the path that it chose.
+- **Every use gets its own expressions.** Resolution changes the expressions that a path becomes part of. So `AccessPath`
+  makes new `NameSegment`s and type arguments each time. Before, some of these were shared between uses and modules.
+
+There is no shared object for the empty path, because the persistent resolution cache assigns each object of a module's
+graph to one module.
+
+The regression is `autoRevealDependencies/shared-access-paths.dfy`; the unit tests are `AccessibleMemberTests`; the release
+note is `docs/dev/news/shared-access-paths.fix`.

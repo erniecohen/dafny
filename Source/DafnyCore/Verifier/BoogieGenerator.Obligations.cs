@@ -207,7 +207,8 @@ public partial class BoogieGenerator {
   }
 
   private void CheckExitPostconditions(List<AttributedExpression> clauses, IOrigin returnOrigin,
-    BoogieStmtListBuilder builder, Variables locals, ExpressionTranslator etran, bool reverifyInherited) {
+    BoogieStmtListBuilder builder, Variables locals, ExpressionTranslator exitEtran, bool reverifyInherited,
+    Func<Expression, ExpressionTranslator> clauseEtran = null) {
     // Contract WF establishes the same declared permissions in clause order.
     // This is the sole implementation proof of each clause, at its actual exit
     // while body reveals are active. The procedure copy is nonchecking.
@@ -216,6 +217,7 @@ public partial class BoogieGenerator {
     var reverifyAll = !reverifyInherited && MustReverifyInheritedCode;
     bool IsInherited(IOrigin origin) => origin.IsInherited(currentModule) && !reverifyAll;
     foreach (var ensures in ConjunctsOf(clauses)) {
+      var etran = clauseEtran == null ? exitEtran : clauseEtran(ensures.E);
       var inheritedClause = IsInherited(ensures.E.Origin);
       // Local clauses receive the complete standard can-call support after WF
       // and before their sole actual check. Avoid constructing an extra copy

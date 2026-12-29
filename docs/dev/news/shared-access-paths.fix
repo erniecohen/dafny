@@ -1,0 +1,1 @@
+Resolution uses less memory in a program with many imports: the relative names under which each module reaches declarations of other modules are stored once and shared, and the name expressions that `--default-function-opacity autoRevealDependencies` makes from them are created only when used. Output, verdicts and resource counts do not change.
