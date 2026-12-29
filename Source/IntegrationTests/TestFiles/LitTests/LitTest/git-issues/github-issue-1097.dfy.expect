@@ -1,0 +1,4 @@
+github-issue-1097.dfy(8,11): Error: value does not satisfy the subset constraints of '() -> bool' (possible cause: it may be partial or have read effects)
+github-issue-1097.dfy(22,2): Error: assertion might not hold
+
+Dafny program verifier finished with 5 verified, 2 errors

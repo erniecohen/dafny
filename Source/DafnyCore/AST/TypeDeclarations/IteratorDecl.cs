@@ -70,7 +70,7 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
   [FilledInDuringResolution] public SpecialField Member_New = null!;
   /// <summary>
   /// A ghost field for the verifier only, which records whether the iterator has finished. It is not among the Members,
-  /// so no program can name it. See BoogieGenerator.ForgetWhetherIteratorHasFinished.
+  /// so no program can name it. See BoogieGenerator.FinishIterator.
   /// </summary>
   [FilledInDuringResolution] public SpecialField FinishedField = null!;
   [FilledInDuringResolution] public Constructor Member_Init = null!;  // created during registration phase of resolution;

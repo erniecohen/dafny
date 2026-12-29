@@ -74,6 +74,13 @@ iterator ByMember() ensures Holder(this).IsValid() { } // error
 twostate predicate Same(o: object) reads o { unchanged(o) }
 iterator ByTwoState() ensures Same(this) { } // error
 
+ghost function {:axiom} ValidOf(it: ByValue): (f: () ~> bool) ensures f == it.Valid
+iterator ByValue() ensures ValidOf(this)() { } // error
+
+ghost function {:axiom} AlwaysValidOf(it: BySequence): (f: int ~> bool)
+  ensures f == ((i: int) reads it, it._reads, it._new => it.Valid())
+iterator BySequence() ensures seq(1, AlwaysValidOf(this)) == [true] { } // error
+
 // The new value of the hidden field is not "false" either
 
 iterator NotValid() ensures !Valid() { } // error

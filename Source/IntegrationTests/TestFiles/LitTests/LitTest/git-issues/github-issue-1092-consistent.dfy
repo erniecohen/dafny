@@ -20,3 +20,5 @@ iterator OtherObject(n: Node) yields (y: int)
 {
   yield 1;
 }
+
+iterator UnchangedOther(n: Node) ensures unchanged(n) { }

@@ -80,6 +80,15 @@ iterator LinkedOpaque(n: Node) yields (y: int)
   yield 1;
 }
 
+ghost predicate {:axiom} Abstract(n: nat)
+
+iterator LinkedAbstract(n: Node) reads n, n.Repr
+  requires n.Valid() && Abstract(3)
+  yield requires n.Valid()
+  ensures n.Valid() && Abstract(3)
+{
+}
+
 // The old state is not finished
 
 iterator WasValid() ensures old(Valid()) { }

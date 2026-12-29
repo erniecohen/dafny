@@ -474,20 +474,15 @@ namespace Microsoft.Dafny {
       todo.Push(expression);
       while (todo.TryPop(out var root)) {
         foreach (var e in root.DescendantsAndSelf) {
-          Function function;
           switch (e) {
-            case ApplyExpr or UnchangedExpr or StmtExpr or ConcreteSyntaxExpression { ResolvedExpression: null }:
+            case ApplyExpr or UnchangedExpr or ConcreteSyntaxExpression { ResolvedExpression: null }:
               return true;
             case SeqConstructionExpr { Initializer: var initializer } when initializer.Resolved is not LambdaExpr:
               return true;
-            case FunctionCallExpr call:
-              function = call.Function;
-              break;
-            case MemberSelectExpr { Member: Function member }:
-              function = member;
-              break;
-            default:
-              continue;
+          }
+          // A function that is selected but not applied is not used: the value of the selection is the same in all states.
+          if (e is not FunctionCallExpr { Function: var function }) {
+            continue;
           }
           if (function.EnclosingClass is not ArrowTypeDecl && !function.ReadsHeap) {
             continue; // the state is not an argument of the function

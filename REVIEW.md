@@ -2381,10 +2381,9 @@ The assumption that a clause may still use is what holds in the old state, such 
 A clause is checked in the final state only if its value cannot depend on the field, so that it has the
 same value for every value of the field. `MayDependOnIteratorValidity` decides this conservatively. The
 clause, and the bodies of all functions that it uses directly or indirectly, must not use a function that
-has no body and reads the heap (`Valid()` is one), apply a function value, contain a statement, or use
-`unchanged`. Everything else in a clause reads fields that a program can name. The bodies are used even if
-they are opaque or not exported, since they determine the value of the function in any case. Without this
-distinction, true clauses such as `ensures n.Valid()` for a linked data structure `n` failed: the verifier
+has no body and reads the heap (`Valid()` is one), apply a function value, or use `unchanged`. Everything
+else in a clause reads fields that a program can name. The bodies are used even if they are opaque or not
+exported, since they determine the value of the function in any case. Without this distinction, true clauses such as `ensures n.Valid()` for a linked data structure `n` failed: the verifier
 can't tell that the iterator is not in `n.Repr`, so the frame axiom doesn't relate the two states.
 
 What it costs: a clause that does depend on such a function, for example `ensures j.Valid()` for another
