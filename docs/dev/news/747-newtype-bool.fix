@@ -1,0 +1,3 @@
+The experimental B3 backend now verifies conditionals that use a cast to `bool`
+in members of nested Boolean newtypes. Such a cast could previously trigger a
+B3 parse error when a caller used the member in an assertion.
