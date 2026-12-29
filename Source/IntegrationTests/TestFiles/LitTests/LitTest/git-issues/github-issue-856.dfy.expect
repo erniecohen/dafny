@@ -1,0 +1,24 @@
+github-issue-856.dfy(44,11): Error: a method declaration (BothBodies) can only refine a method, not a constructor
+github-issue-856.dfy(45,11): Error: a method declaration (NoParentBody) can only refine a method, not a constructor
+github-issue-856.dfy(46,16): Error: a constructor declaration (BothBodies') can only refine a constructor, not a method
+github-issue-856.dfy(47,16): Error: a constructor declaration (NoParentBody') can only refine a constructor, not a method
+github-issue-856.dfy(16,8): Error: Duplicate local-variable name: x
+github-issue-856.dfy(34,7): Related location: refining module
+github-issue-856.dfy(21,8): Error: Duplicate local-variable name: x
+github-issue-856.dfy(34,7): Related location: refining module
+6 resolution/type errors detected in github-issue-856.dfy
+github-issue-856.dfy(44,11): Error: a method declaration (BothBodies) can only refine a method, not a constructor
+github-issue-856.dfy(45,11): Error: a method declaration (NoParentBody) can only refine a method, not a constructor
+github-issue-856.dfy(46,16): Error: a constructor declaration (BothBodies') can only refine a constructor, not a method
+github-issue-856.dfy(47,16): Error: a constructor declaration (NoParentBody') can only refine a constructor, not a method
+github-issue-856.dfy(16,8): Error: Duplicate local-variable name: x
+github-issue-856.dfy(34,7): Related location: refining module
+github-issue-856.dfy(21,8): Error: Duplicate local-variable name: x
+github-issue-856.dfy(34,7): Related location: refining module
+6 resolution/type errors detected in github-issue-856.dfy
+github-issue-856-positive.dfy(37,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-856-positive.dfy(39,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-856-positive.dfy(44,7): Warning: the ... refinement feature in statements is deprecated
+github-issue-856-positive.dfy(49,9): Warning: the ... refinement feature in statements is deprecated
+
+Dafny program verifier finished with 7 verified, 0 errors

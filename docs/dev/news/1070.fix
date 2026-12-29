@@ -1,0 +1,1 @@
+A postcondition or assertion after a loop could verify although it was false, because the verifier inferred a wrong bound for a product of two numbers with negative lower bounds. A proof that relied on such a bound now needs a loop invariant.

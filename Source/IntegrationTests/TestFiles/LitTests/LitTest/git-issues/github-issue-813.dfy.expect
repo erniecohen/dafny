@@ -1,0 +1,36 @@
+github-issue-813.dfy(33,2): Error: assertion might not hold
+github-issue-813.dfy(42,2): Error: assertion might not hold
+github-issue-813.dfy(58,2): Error: assertion might not hold
+github-issue-813.dfy(71,2): Error: assertion might not hold
+github-issue-813.dfy(84,2): Error: assertion might not hold
+github-issue-813.dfy(99,2): Error: assertion might not hold
+github-issue-813.dfy(113,4): Error: assertion might not hold
+github-issue-813.dfy(122,0): Error: a postcondition could not be proved on this return path
+github-issue-813.dfy(121,20): Related location: this is the postcondition that could not be proved
+github-issue-813.dfy(137,2): Error: assertion might not hold
+github-issue-813.dfy(151,2): Error: assertion might not hold
+github-issue-813.dfy(164,2): Error: assertion might not hold
+github-issue-813.dfy(175,0): Error: a postcondition could not be proved on this return path
+github-issue-813.dfy(174,20): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 24 verified, 12 errors
+github-issue-813.dfy(33,2): Error: assertion might not hold
+github-issue-813.dfy(42,2): Error: assertion might not hold
+github-issue-813.dfy(58,2): Error: assertion might not hold
+github-issue-813.dfy(71,2): Error: assertion might not hold
+github-issue-813.dfy(84,2): Error: assertion might not hold
+github-issue-813.dfy(99,2): Error: assertion might not hold
+github-issue-813.dfy(113,4): Error: assertion might not hold
+github-issue-813.dfy(122,0): Error: a postcondition could not be proved on this return path
+github-issue-813.dfy(121,20): Related location: this is the postcondition that could not be proved
+github-issue-813.dfy(137,2): Error: assertion might not hold
+github-issue-813.dfy(151,2): Error: assertion might not hold
+github-issue-813.dfy(164,2): Error: assertion might not hold
+github-issue-813.dfy(175,0): Error: a postcondition could not be proved on this return path
+github-issue-813.dfy(174,20): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 24 verified, 12 errors
+
+Dafny program verifier finished with 36 verified, 0 errors
+
+Dafny program verifier finished with 17 verified, 0 errors

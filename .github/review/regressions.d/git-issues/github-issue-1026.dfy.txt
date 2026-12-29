@@ -1,0 +1,2 @@
+# {:autoReq} must replace the type parameters of a generic parent trait in the precondition that it copies (https://github.com/erniecohen/dafny/issues/1026).
+git-issues/github-issue-1026.dfy

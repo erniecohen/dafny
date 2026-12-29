@@ -1,0 +1,2 @@
+# The constructor of an iterator stores the in-parameters in constant fields, so they must not be functions that can reach the iterator or read the heap; such a function proved false (https://github.com/erniecohen/dafny/issues/1003).
+git-issues/github-issue-1003.dfy

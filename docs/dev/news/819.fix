@@ -1,0 +1,1 @@
+The checks of a function without parameters no longer assume its postcondition when its precondition contains a quantifier. Before, such a function verified with any postcondition, `ensures false` included. The hidden --legacy-unguarded-nullary-can-call option restores the old behavior for comparison and migration only (https://github.com/erniecohen/dafny/issues/819).

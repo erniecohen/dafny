@@ -1,0 +1,1 @@
+`dafny audit` now lists declarations with `{:selective_checking}`, which turns assertions into assumptions, and a library that contains one gets no modular-termination certificate (https://github.com/erniecohen/dafny/issues/1016).

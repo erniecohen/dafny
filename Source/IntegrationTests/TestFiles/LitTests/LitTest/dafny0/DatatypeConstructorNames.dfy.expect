@@ -1,0 +1,8 @@
+DatatypeConstructorNames.dfy(4,30): Error: Duplicate datatype constructor name: B
+DatatypeConstructorNames.dfy(5,18): Error: a datatype constructor name is not allowed to end with '?'
+DatatypeConstructorNames.dfy(6,26): Error: Duplicate datatype constructor name: E
+DatatypeConstructorNames.dfy(7,38): Error: Duplicate datatype constructor name: G
+DatatypeConstructorNames.dfy(8,26): Error: a datatype constructor name is not allowed to end with '?'
+DatatypeConstructorNames.dfy(8,51): Error: a datatype constructor name is not allowed to end with '?'
+DatatypeConstructorNames.dfy(9,14): Error: a datatype constructor name is not allowed to end with '?'
+7 resolution/type errors detected in DatatypeConstructorNames.dfy

@@ -1,0 +1,4 @@
+github-issue-1033-datatype-cycle.dfy(7,8): Error: recursive constraint dependency involving a newtype: IN -> I -> IN
+1 resolution/type errors detected in github-issue-1033-datatype-cycle.dfy
+github-issue-1033-datatype-cycle.dfy(7,8): Error: recursive constraint dependency involving a newtype: IN -> I -> IN
+1 resolution/type errors detected in github-issue-1033-datatype-cycle.dfy

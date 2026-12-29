@@ -115,12 +115,18 @@ public static class BoogieOptionBag {
       }
     });
 
+    VerificationTimeLimit.AddValidator(result => {
+      if (result.Tokens.Count > 0 && uint.TryParse(result.Tokens[^1].Value, out var value) && value > DafnyOptions.MaxTimeLimit) {
+        result.ErrorMessage = $"The argument {value} of --verification-time-limit is too large (the maximum is {DafnyOptions.MaxTimeLimit})";
+      }
+    });
+
     Cores.SetDefaultValue((uint)((Environment.ProcessorCount + 1) / 2));
 
     DafnyOptions.RegisterLegacyBinding(BoogieArguments, (o, boogieOptions) => {
       var splitOptions = boogieOptions.SelectMany(SplitArguments).ToArray();
-      if (splitOptions.Any()) {
-        o.BaseParse(splitOptions.ToArray(), false);
+      if (splitOptions.Any() && !o.BaseParse(splitOptions.ToArray(), false)) {
+        o.RejectedBoogieArguments = true;
       }
     });
     DafnyOptions.RegisterLegacyBinding(Cores,
