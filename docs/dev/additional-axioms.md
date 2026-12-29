@@ -844,6 +844,47 @@ opaque definitions, inactive disjunction/conditional branches, a wrong selected
 value, and `assert false` after the predicate has been triggered. Both resolvers
 run with the option off and on under pinned Z3 5.1.0 and 4.12.1.
 
+## Call permissions of a type's constraint (#1067)
+
+For a variable of a subset type or newtype over a number, `bool` or bitvector type, the translator assumes the
+type's constraint itself, where other types get a symbolic `$Is`. With the shared option it also assumes
+`CanCallAssumption(constraint)`, so that the bodies of the functions that the constraint calls are available. The place
+is `GetWhereClause`, which serves parameters, locals, fields, quantified variables and function results. The change
+ports upstream pull request 6978. With the option off the emitted program is unchanged; types with member invariants
+(#105) had this conjunct before, in both modes, and get it once.
+
+### Derivation
+
+The well-formedness of a constraint is checked at the declaration for every value of the base type, so each call that
+the constraint evaluates satisfies the precondition of its function, for any value. That check justifies the
+`#canCall` facts, under the guards that `CanCallAssumption` keeps. For a subset type the same fact is already an axiom:
+its `$Is` axiom gives the base type, the `#canCall`s and the constraint for every value of which `$Is` holds. The where
+clause states the same for a value that is not boxed. An ill-formed constraint is reported at its declaration. Opacity,
+fuel and export sets limit what a permitted call shows, as before.
+
+The definition of a function can be used for a value only if it is not circular. A constraint that reaches its own type
+through calls is rejected: in a module by the resolver, as a circular dependency, and across modules by the rule that
+an implementation of a member of another module's trait is a leaf or has a global bound.
+
+`{:termination false}` on the trait turns the second check off, and Dafny warns that calls through it are not checked.
+Then a type whose constraint calls through the trait can be contradictory: `x is T` may mean that `x` is not a `T`.
+Such a program proves `false` also without the option, which is the unchecked assumption of #211, but there a proof must
+mention the called function. With the option the variable of the type is enough. `--modular-termination` rejects the
+program in both cases.
+
+### Controls
+
+- `git-issues/github-issue-1067-constraint.dfy`: subset types over `int`, a newtype, `bool` and bitvectors, type
+  parameters, functions with preconditions, opaque, unexported and refined functions. Each positive fails without the
+  option. `assert false` fails in each family, also after the constraint is mentioned, and in the case that the
+  constraint does not evaluate a call.
+- `git-issues/github-issue-1067-constraint-newtypes.dfy`: the same for newtypes over `bool` and bitvectors and with type
+  parameters, which need the refreshed resolver.
+- `git-issues/github-issue-1067-constraint-termination.dfy`: a type whose constraint depends on the type through a
+  dispatched call is rejected.
+
+The first two run with the option off, and with it on under pinned Z3 5.1.0 and 4.12.1.
+
 ## Body permissions of heap-free lambdas in every heap (own option)
 
 This member has its own default-off option, `--heap-free-lambda-facts` (also
