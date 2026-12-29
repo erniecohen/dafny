@@ -313,8 +313,8 @@ M = [
   ('lambda-globals-not-captured', L, 'case IdentifierExpr { Decl: Variable variable and not Constant }:',
    'case IdentifierExpr { Decl: Variable variable and not Constant and not GlobalVariable }:'),
   ('lambda-old-not-entered', L, '          Walk(old.Expr, bound, true, result);', '          Walk(old.Expr, bound, inOld, result);'),
-  ('lambda-old-capture-is-current', L, 'var value = inOld ? old?.GetValueOrDefault(capture) ?? environment.GetValueOrDefault(capture)',
-   'var value = inOld ? environment.GetValueOrDefault(capture)'),
+  ('lambda-old-capture-is-current', L, 'var value = inOld ? old?.GetValueOrDefault(capture) ?? Read(capture)',
+   'var value = inOld ? Read(capture)'),
   ('lambda-body-old-is-current', L, '(captures[i].Old ? innerOld : inner)[captures[i].Variable] = bound;', 'inner[captures[i].Variable] = bound;'),
   # P5: global state, old, calls by their contracts, where clauses, map assignments.
   ('globals-unmodeled', L, 'if (Symbols.Sort(global.TypedIdent.Type) is { } type && B3Attributes.Rejection(global.Attributes) == null) {',
@@ -959,6 +959,29 @@ ISSUE741_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE741_MUTATIONS]
 ISSUE741_CONTROLS = {name: control for name, _, _, _, control in ISSUE741_MUTATIONS}
 
+# Issue 747: a variable that stands for a quantifier keeps every right-hand side that reads it unbound, what is
+# substituted is bounded, and a halt of the snapshot is named. Each mutant has its narrowest control.
+SUBSTITUTION = ('Source/DafnyDriver.Test', 'B3LoweringTests.ASubstitutedRightHandSideIsBounded')
+ISSUE747_MUTATIONS = [
+  ('binding-substituted-quantifier-unflagged', L,
+   "if (sink != null && value != null && value.StartsWith('(')) { sink.Binder = true; }", '', BINDINGS),
+  ('binding-captured-quantifier-unflagged', L, '?? Read(capture) : Read(capture);',
+   '?? environment.GetValueOrDefault(capture) : environment.GetValueOrDefault(capture);',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.ACapturedQuantifierIsNotBoundUnderFreeVariableLifting')),
+  ('binding-quantifier-in-pattern', L, 'return value == null || quantified ? null : patternLowering.Close(target, value);',
+   'return value == null ? null : patternLowering.Close(target, value);',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.ATriggerThatReadsASubstitutedQuantifierIsDropped')),
+  ('binding-substitution-unbounded', L, 'return binder && value?.Length > LetSink.MaxSubstitutedChars', 'return false',
+   SUBSTITUTION),
+  ('halt-unnamed', 'Source/DafnyB3.Worker/B3Runner.cs',
+   '$"B3 runtime failed in {error.TargetSite?.Name ?? "VerifyUnit"} ({error.GetType().Name})"', '"B3 halted"',
+   ('Source/DafnyB3.Test', 'B3WorkerTests.AHaltOfTheSnapshotNamesTheMethodThatFailed')),
+  ('silent-tool-error-unexplained', B, 'if (outcome == Outcome.ToolError && reason == null) {', 'if (false) {',
+   ('Source/DafnyB3.Test', 'B3BackendTests.CompilingCommandsReportEveryNonProof')),
+]
+M += [mutation[:4] for mutation in ISSUE747_MUTATIONS]
+ISSUE747_CONTROLS = {name: control for name, _, _, _, control in ISSUE747_MUTATIONS}
+
 # Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
 # worker's B3 rejects says why on one line. Each mutant has its narrowest control.
 RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
@@ -1145,6 +1168,8 @@ def main():
       suites = RECOVERY_CONTROLS[name]
     if name in ISSUE741_CONTROLS:
       suites = [ISSUE741_CONTROLS[name]]
+    if name in ISSUE747_CONTROLS:
+      suites = [ISSUE747_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1167,6 +1192,7 @@ def main():
       driver_only |= name in PROPAGATION_CONTROLS
       driver_only |= name in DEADLINE_CONTROLS and relative == B
       driver_only |= name in ISSUE741_CONTROLS and relative == L
+      driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L
       if not build(suites, driver_only=driver_only):

@@ -592,6 +592,17 @@ public class B3WorkerTests {
     Assert.Equal(expected, await Verify("P", source));
   }
 
+  // A runtime guard of the snapshot halts on a variable bound inside a let's right-hand side. The lowering never
+  // produces one, so this input exercises the guard directly: its diagnostic names what failed, without a path.
+  [Fact]
+  public async Task AHaltOfTheSnapshotNamesTheMethodThatFailed() {
+    const string source = "procedure P() { check (val x: int := ((val y: int := (1) y)) x) == 1 }";
+    var report = await WorkerClient.VerifyAsync(Worker(), Request("P", source), TimeSpan.FromMinutes(5));
+    Assert.Equal(Outcome.ToolError, report.Outcomes["P"]);
+    Assert.Equal("B3 unit P: ToolError: B3 runtime failed in Substitute (HaltException)",
+      report.Receipt.StandardError.Split('\n')[0].TrimEnd());
+  }
+
   // Vacuity: false is not provable in an empty context, but an assumed false context proves it, so the
   // positive control above does not pass merely because everything passes.
   [Fact]
