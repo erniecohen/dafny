@@ -472,9 +472,11 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
       if (report.ReturnPath is int path && path >= 0 && path < lowered.ReturnPaths.Count) {
         obligation = obligation with { Site = lowered.ReturnPaths[path] };
       }
-      return new B3ObligationResult(obligation, outcome,
-        outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError),
-        report.ResourceCount);
+      var reason = outcome is Outcome.Proved or Outcome.Failed ? null : FirstLine(report.Receipt.StandardError);
+      if (outcome == Outcome.ToolError && reason == null) {
+        reason = "the worker reported a tool error without a diagnostic";
+      }
+      return new B3ObligationResult(obligation, outcome, reason, report.ResourceCount);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
       throw;
     } catch (Exception error) when (error is IOException or InvalidOperationException

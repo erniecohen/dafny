@@ -196,7 +196,10 @@ the unit outcome and an exit status that matches it.
 scaffold are unchanged.
 
 Diagnostics, including B3's printed output, go to standard error. Their length is
-bounded, and nothing parses them for a result.
+bounded, and nothing parses them for a result. When B3 halts at a runtime
+guard, the reason names the method that failed and the kind of exception, not B3's own
+message, which can hold a build path. If a worker reports a tool error and no diagnostic
+at all, the backend says so.
 
 ## Tests
 
