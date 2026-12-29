@@ -361,6 +361,33 @@ public class ModuleTranslationCacheTests {
     Assert.NotEqual(ModuleTranslationCache.Emit(first, before.Options), ModuleTranslationCache.Emit(third, other.Options));
   }
 
+  /// <summary>
+  /// Issue 1067: a module that disables nonlinear arithmetic changes the solver options of the other modules of the
+  /// program, so their entries are different ones. No other program mentions the option.
+  /// </summary>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task AModuleThatDisablesNonlinearArithmeticChangesTheKeysOfTheOthers(bool disablesFirst) {
+    const string plain = "module Unrelated { lemma L() ensures true { assert 1 < 2; } }";
+    const string disables = "module {:disableNonlinearArithmetic} Unrelated { lemma L() ensures true { assert 1 < 2; } }";
+    const string restored = "{:smt_option \"smt.arith.nl\", \"true\"}";
+    var cache = new ModuleTranslationCache();
+    var texts = new Dictionary<bool, string>();
+    foreach (var disabled in new[] { disablesFirst, !disablesFirst, disablesFirst, !disablesFirst }) {
+      var program = await Resolve(Source, disabled ? disables : plain);
+      var module = program.RawModules().Single(m => m.Name == "M");
+      var graph = cache.Translate(program, module, new(program.Options), default, out var reused);
+      var text = ModuleTranslationCache.Emit(graph, program.Options);
+      Assert.Equal(texts.ContainsKey(disabled), reused);
+      Assert.Equal(texts.GetValueOrDefault(disabled, text), text);
+      texts[disabled] = text;
+      Assert.Equal(disabled, text.Contains(restored));
+      Assert.Equal(disabled, text.Contains("smt.arith.nl"));
+    }
+    Assert.Equal(texts[false], texts[true].Replace(restored + " ", ""));
+  }
+
   internal static async Task<Microsoft.Dafny.Program> Resolve(string source, string? unrelated = null, bool refresh = false, bool modularTermination = false, int threads = 1, bool cached = true, bool memberInvariants = false, bool globalInputs = false, bool decreasesOrders = false, bool optimizeCopy = false) {
     DafnyType.ResetScopes();
     var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);

@@ -625,6 +625,14 @@ namespace Microsoft.Dafny {
     }
 
     public BoundedPool SubstituteBoundedPool(BoundedPool bound) {
+      var result = SubstituteBoundedPoolExpressions(bound);
+      if (result != bound) {
+        result.Definedness = bound.Definedness?.Map(Substitute);
+      }
+      return result;
+    }
+
+    private BoundedPool SubstituteBoundedPoolExpressions(BoundedPool bound) {
       if (bound == null) {
         return null;
       } else if (bound is ExactBoundedPool) {
@@ -640,7 +648,10 @@ namespace Microsoft.Dafny {
         var b = (IntBoundedPool)bound;
         return new IntBoundedPool(
           b.LowerBound == null ? null : Substitute(b.LowerBound),
-          b.UpperBound == null ? null : Substitute(b.UpperBound));
+          b.UpperBound == null ? null : Substitute(b.UpperBound)) {
+          CompiledLowerBound = b.CompiledLowerBound == null ? null : Substitute(b.CompiledLowerBound),
+          CompiledUpperBound = b.CompiledUpperBound == null ? null : Substitute(b.CompiledUpperBound)
+        };
       } else if (bound is SetBoundedPool) {
         var b = (SetBoundedPool)bound;
         return new SetBoundedPool(Substitute(b.Set), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection) {
@@ -913,7 +924,10 @@ namespace Microsoft.Dafny {
         r = new SingleAssignStmt(s.Origin, Substitute(s.Lhs), SubstRHS(s.Rhs));
       } else if (stmt is CallStmt) {
         var s = (CallStmt)stmt;
-        var rr = new CallStmt(s.Origin, s.Lhs.ConvertAll(Substitute), (MemberSelectExpr)Substitute(s.MethodSelect), s.Args.ConvertAll(Substitute));
+        var rr = new CallStmt(s.Origin, s.Lhs.ConvertAll(Substitute), (MemberSelectExpr)Substitute(s.MethodSelect), s.Args.ConvertAll(Substitute)) {
+          OriginalInitialLhs = s.OriginalInitialLhs == null ? null : Substitute(s.OriginalInitialLhs),
+          OriginalInitialLhsIsCopied = true
+        };
         r = rr;
       } else if (stmt is DividedBlockStmt) {
         r = SubstDividedBlockStmt((DividedBlockStmt)stmt);
@@ -998,6 +1012,8 @@ namespace Microsoft.Dafny {
         if (s.ResolvedStatements != null) {
           rr.ResolvedStatements = s.ResolvedStatements.ConvertAll(SubstStmt);
         }
+        rr.OriginalInitialLhs = s.OriginalInitialLhs == null ? null : Substitute(s.OriginalInitialLhs);
+        rr.OriginalInitialLhsIsCopied = true;
         r = rr;
       } else if (stmt is AssignOrReturnStmt) {
         var s = (AssignOrReturnStmt)stmt;

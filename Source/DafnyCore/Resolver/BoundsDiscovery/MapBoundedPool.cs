@@ -21,7 +21,8 @@ public class MapBoundedPool : CollectionBoundedPool {
   }
   public override BoundedPool Clone(Cloner cloner) {
     return new MapBoundedPool(cloner.CloneExpr(Map), BoundVariableType, CollectionElementType, IsFiniteCollection) {
-      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments
+      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments,
+      Definedness = Definedness?.Map(cloner.CloneExpr)
     };
   }
 }

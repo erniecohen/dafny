@@ -668,9 +668,17 @@ public partial class BoogieGenerator {
       body = BplAnd(typeConstraints, body);
 
       if (undetermined.Count != 0) {
-        List<bool> freeOfAlloc = etran.RestrictsOldDomains
-          ? undetermined.ConvertAll(bv => !bv.Type.MayShowReferences)
-          : BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        List<bool> freeOfAlloc;
+        if (etran.RestrictsOldDomains) {
+          freeOfAlloc = undetermined.ConvertAll(bv => !bv.Type.MayShowReferences);
+        } else {
+          freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+          if (!options.Get(CommonOptionBag.LegacySuchThatAllocation)) {
+            // The list has an entry for each of "bvars", not only for the undetermined ones
+            var freeOfAllocByVariable = freeOfAlloc;
+            freeOfAlloc = undetermined.ConvertAll(bv => freeOfAllocByVariable[bvars.IndexOf(bv)]);
+          }
+        }
         var bvs = new List<Variable>();
         var typeAntecedent = etran.TrBoundVariables(undetermined, bvs, false, freeOfAlloc);
         var triggers = TrTrigger(etran, triggerAttributes, tok, substMap, undetermined);

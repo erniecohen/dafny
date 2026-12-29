@@ -184,7 +184,8 @@ avoids counting that RSS twice, while preventing several newly admitted jobs
 from spending the same apparent headroom before they allocate their peaks.
 The sidecar's `owner_pid` records the owning `Runner.Worker` passed to the keeper,
 so its whole job tree is measured even after the keeper is orphaned when the main
-action exits. Job steps can be siblings of the keeper. An unreadable tree
+action exits. Once a second the keeper checks that this process exists, and every 30
+seconds it runs `ps` to notice a reused PID. Job steps can be siblings of the keeper. An unreadable tree
 charges its full expected peak. An absent, invalid or dead `owner_pid` also charges
 the full expected peak, without falling back to RSS from the holder PID. Growth
 uses the same expected peak checked at admission, even when the independent registered declaration is larger. Holders

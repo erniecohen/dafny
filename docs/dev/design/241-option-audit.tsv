@@ -1,5 +1,5 @@
 # Total option inventory for the pinned producer. Unknown names/types/aliases must fail the drift test.
-# Boogie 3.5.5-review.cd626498: widened per-VC and implementation counts add no command-line or prover option input.
+# Boogie 3.5.5-review.9cf256f5: its fixes since cd626498 add no command-line or prover option input.
 # kind	name	aliases	runtime type	stage	coverage
 cli	additional-axioms	--additional-axioms	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	allow-axioms	--allow-axioms	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
@@ -115,6 +115,8 @@ cli	legacy-allocated-in-lambdas	--legacy-allocated-in-lambdas	System.CommandLine
 cli	legacy-assumed-inhabitants	--legacy-assumed-inhabitants	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-circular-inhabitants	--legacy-circular-inhabitants	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unguarded-nullary-can-call	--legacy-unguarded-nullary-can-call	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-such-that-allocation	--legacy-such-that-allocation	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-wildcard-reads	--legacy-wildcard-reads	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-rewritten-quantifier-can-calls	--legacy-rewritten-quantifier-can-calls	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unchecked-declared-witnesses	--legacy-unchecked-declared-witnesses	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-inherited-name-capture	--legacy-inherited-name-capture	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
@@ -131,6 +133,7 @@ cli	legacy-statement-substitution	--legacy-statement-substitution	System.Command
 cli	legacy-iterator-new-set	--legacy-iterator-new-set	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-refinement-state	--legacy-refinement-state	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-unchecked-type-arguments	--legacy-unchecked-type-arguments	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
+cli	legacy-unchecked-duplicate-lhs	--legacy-unchecked-duplicate-lhs	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-refined-local-types	--legacy-refined-local-types	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-refined-assign-or-return	--legacy-refined-assign-or-return	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map
 cli	legacy-refined-variable-assignment	--legacy-refined-variable-assignment	System.CommandLine.Option`1[System.Boolean]	input	parsed/resolved/rewritten/lowered before task lookup; exact SMT and current assertion map

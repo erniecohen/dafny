@@ -442,6 +442,11 @@ class CheckTypeCharacteristicsVisitor : ResolverTopDownVisitor<bool> {
       return string.Format(" (perhaps try declaring {2} '{0}' on line {1} as '{0}(==)', which says it can only be instantiated with a type that supports equality)", tp.Name, tp.Origin.line, tp.WhatKind);
     }
 
+    // The type arguments of a type synonym or subset type are not those of the type that it stands for.
+    if (cl is TypeSynonymDeclBase synonym && synonym.IsRevealedInScope(Type.GetScope())) {
+      return TypeEqualityErrorMessageHint(synonym.RhsWithArgumentIgnoringScope(argType.TypeArgs));
+    }
+
     var typeArgs = argType.TypeArgs;
 
     if (argType.AsSeqType != null && typeArgs.Count >= 1) {

@@ -22,6 +22,7 @@ DEFAULT_HEAVY_WAIT_MAX_S = 14400
 DEFAULT_AGED_WAIT_S = 1800  # A CI job refused this long for memory or budget may claim priority.
 DEFAULT_AGED_PRIORITY_MAX_S = 3600  # One claim lasts at most this long.
 PEAK_REFRESH_SECONDS = 60  # A waiting job re-reads the peak history at most this often.
+IDENTITY_REFRESH_SECONDS = 30  # The keeper runs ps to tell a reused PID apart at most this often.
 
 
 def identity(pid):
@@ -345,6 +346,28 @@ def pid_alive(pid):
     except ProcessLookupError:
         return False
     except PermissionError:
+        return True
+
+
+class Owner:
+    """The job that a keeper waits or holds a slot for.
+
+    The keeper asks once a second. Whether the PID exists needs no new process. Only telling a
+    reused PID apart needs ps, and a reuse that is noticed later only keeps the slot for longer.
+    """
+    clock = staticmethod(time.monotonic)
+
+    def __init__(self, pid, expected):
+        self.pid, self.expected, self.checked = pid, expected, None
+
+    def running(self, fresh=False):
+        if not pid_alive(self.pid):
+            return False
+        now = self.clock()
+        if fresh or self.checked is None or now - self.checked >= IDENTITY_REFRESH_SECONDS:
+            if identity(self.pid) != self.expected:
+                return False
+            self.checked = now
         return True
 
 
@@ -679,16 +702,17 @@ def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', call
     backoff = Backoff(policy)
     estimate = RefreshedPeak()
     waiter = Waiter()
+    owner = Owner(pid, expected)
     try:
-        while not STOPPED and identity(pid) == expected:
+        while not STOPPED and owner.running():
             stream, reason = try_admit(lock, slots, repository, kind, policy, caller, report_peak,
                                        owner_pid=pid, report_ignored=report_ignored, estimate=estimate, waiter=waiter)
             if stream is not None:
                 try:
-                    if STOPPED or identity(pid) != expected:
+                    if STOPPED or not owner.running(fresh=True):
                         return
                     Path(ready).touch()
-                    while not STOPPED and identity(pid) == expected:
+                    while not STOPPED and owner.running():
                         time.sleep(1)
                 finally:
                     release(stream)
@@ -699,7 +723,7 @@ def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', call
             deadline = time.monotonic() + waiter.next_delay(backoff.delay(reason), policy)
             # No lock is retained; cancellation stays active even during long backoffs.
             while True:
-                if STOPPED or identity(pid) != expected:
+                if STOPPED or not owner.running():
                     return
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:

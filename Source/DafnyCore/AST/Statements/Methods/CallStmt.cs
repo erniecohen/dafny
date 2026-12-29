@@ -25,7 +25,11 @@ public class CallStmt : Statement, ICloneable<CallStmt> {
   public MemberSelectExpr MethodSelect;
   public ActualBindings Bindings;
   public List<Expression> Args => Bindings.Arguments;
+  /// <summary>
+  /// See AssignStatement.OriginalInitialLhs.
+  /// </summary>
   public Expression OriginalInitialLhs = null;
+  public bool OriginalInitialLhsIsCopied;
 
   public Expression Receiver => MethodSelect.Obj;
   public MethodOrConstructor Method => (MethodOrConstructor)MethodSelect.Member;
@@ -53,6 +57,10 @@ public class CallStmt : Statement, ICloneable<CallStmt> {
     MethodSelect = (MemberSelectExpr)cloner.CloneExpr(original.MethodSelect);
     Lhs = original.Lhs.Select(cloner.CloneExpr).ToList();
     Bindings = new ActualBindings(cloner, original.Bindings);
+    if (cloner.CloneResolvedFields) {
+      OriginalInitialLhs = cloner.CloneExpr(original.OriginalInitialLhs);
+      OriginalInitialLhsIsCopied = true;
+    }
   }
 
   /// <summary>
