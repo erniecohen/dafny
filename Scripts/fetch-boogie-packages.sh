@@ -10,12 +10,12 @@
 # printer, opt-in split-setup options, repairs to /typeEncoding:m monomorphization and the
 # opt-in /cacheBackground, /scheduleByImplementation and /monomorphicSharedLiterals,
 # CheckerPool.Release(Program), 64-bit per-VC and implementation resource counts, and
-# repairs to interval inference, builtin names, lambda lifting and solver start-up and
-# scheduler shutdown, the 14 packages of revision v3.5.5+review.9cf256f5 of
+# repairs to interval inference, builtin names, lambda lifting, solver start-up, scheduler
+# shutdown and the where clauses of call results, the 14 packages of revision v3.5.5+review.45a4b7fb of
 # https://github.com/erniecohen/boogie. Scripts/boogie-packages.sha256 is
 # that release's SHA256SUMS.
 set -eu
-release=https://github.com/erniecohen/boogie/releases/download/v3.5.5%2Breview.9cf256f5
+release=https://github.com/erniecohen/boogie/releases/download/v3.5.5%2Breview.45a4b7fb
 root=$(cd "$(dirname "$0")/.." && pwd)
 sums="$root/Scripts/boogie-packages.sha256"
 feed="$root/Binaries/boogie-packages"

@@ -780,6 +780,7 @@ abstract module {:options "/functionSyntax:4"} Dafny {
       label L1:
       AppendOptimized(builder, concat.left, stack);
       assert builder.Value() == old@L1(builder.Value()) + concat.left.Value() + ConcatValueOnStack(old@L1(stack.Value()));
+      assert builder.Value() == old(builder.Value()) + e.Value() + ConcatValueOnStack(old(stack.Value()));
     } else if e is LazySequence<T> {
       var lazy := e as LazySequence<T>;
       var boxed := lazy.box.Get();
@@ -794,6 +795,7 @@ abstract module {:options "/functionSyntax:4"} Dafny {
         AppendOptimized(builder, next, stack);
         assert builder.Value() == old@L2(builder.Value()) + next.Value() + ConcatValueOnStack(old@L2(stack.Value()));
       }
+      assert builder.Value() == old(builder.Value()) + e.Value() + ConcatValueOnStack(old(stack.Value()));
     } else {
       // I'd prefer to just call Sequence.ToArray(),
       // but Dafny doesn't support tail recursion optimization of mutually-recursive functions.

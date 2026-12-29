@@ -581,6 +581,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
   public static readonly Option<bool> LegacyMethodReadsChecks = new("--legacy-method-reads-checks", () => false,
     "Use the legacy, unsound rule that does not check the reads of for-loop bounds, nor, with --reads-clauses-on-methods, those of array allocations and the frames of modify statements, loops and opaque blocks, for migration and comparison only.") { IsHidden = true };
 
+  public static readonly Option<bool> LegacyOpaqueBlockAssignment = new("--legacy-opaque-block-assignment", () => false,
+    "Use the legacy, unsound rule that an opaque block does not change which variables are assigned, although its postcondition may say that it assigns one, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOpaqueBlockFrames = new("--legacy-opaque-block-frames", () => false,
     "Use the legacy, unsound rules that check an opaque block's modifies clause only in the state after the block and not for well-formedness, and that ignore the block's assignments to fields before a constructor's 'new;', for migration and comparison only.") { IsHidden = true };
 
@@ -1289,6 +1291,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyPostconditionSelfCalls, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyMethodReadsChecks, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOpaqueBlockFrames, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyOpaqueBlockAssignment, OptionScope.Cli);
     OptionRegistry.RegisterOption(OpaqueBlockContracts, OptionScope.Cli);
     OptionRegistry.RegisterOption(RejectHideRevealArguments, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyYieldFrames, OptionScope.Cli);

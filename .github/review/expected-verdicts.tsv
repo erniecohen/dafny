@@ -302,7 +302,7 @@ dafny2/MonotonicHeapstate.dfy	0	19 verified, 0 errors
 dafny2/SegmentSum.dfy	0	3 verified, 0 errors	
 dafny2/SmallestMissingNumber-functional.dfy	4	53 verified, 0 errors, 7 out of resource; 8 out of resource	157,230,277,278,279,297
 dafny2/SmallestMissingNumber-imperative.dfy	0	8 verified, 0 errors	
-dafny2/SnapshotableTrees.dfy	4	108 verified, 1 error, 5 out of resource; 6 out of resource	72,363,383,426,451,598
+dafny2/SnapshotableTrees.dfy	4	109 verified, 1 error, 4 out of resource; 5 out of resource	72,363,383,426,451
 dafny2/StoreAndRetrieve.dfy	0	18 verified, 0 errors	
 dafny2/TreeBarrier.dfy	0	7 verified, 0 errors	
 dafny2/TreeFill.dfy	0	3 verified, 0 errors	
@@ -1559,6 +1559,9 @@ git-issues/github-issue-1065-positive.dfy	0	6 verified, 0 errors
 git-issues/github-issue-1065.dfy	4	0 verified, 5 errors	13,19,28,34,43
 git-issues/github-issue-1066-positive.dfy	0	11 verified, 0 errors	
 git-issues/github-issue-1066.dfy	4	14 verified, 15 errors	20,26,32,43,50,57,66,73,83,90,102,109,116,123,127
+git-issues/github-issue-1067-constraint-newtypes.dfy	4	3 verified, 7 errors	17,18,19,20,25,30,33
+git-issues/github-issue-1067-constraint-termination.dfy	2		29
+git-issues/github-issue-1067-constraint.dfy	4	10 verified, 25 errors	24,28,35,42,47,51,56,65,67,74,79,84,87,96,101,110,111,116,125,130,143,152,159,169
 git-issues/github-issue-1067-native-ranges.dfy	0	31 verified, 0 errors	
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
@@ -1836,6 +1839,8 @@ git-issues/github-issue-1047b.dfy	0	10 verified, 0 errors
 git-issues/github-issue-1070.dfy	4	2 verified, 1 error	14
 git-issues/github-issue-1077.dfy	0	2 verified, 0 errors	
 git-issues/github-issue-1078.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-1082.dfy	4	7 verified, 5 errors	21,37,52,65,71
+git-issues/github-issue-1083.dfy	4	1 verified, 13 errors	15,21,30,39,48,63,72,85,95,103,115,125,134
 git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-992.dfy	0	176 verified, 0 errors	
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	
