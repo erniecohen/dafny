@@ -1,0 +1,1 @@
+With the new option `--reject-hide-reveal-arguments`, hide and reveal statements report an error for arguments or type arguments, such as `reveal F(5)` or `hide G<int>`. By default, they are still ignored, and the statement applies to all arguments and instantiations.

@@ -44,6 +44,13 @@ Alternatively the build and run steps can be combined:
 
 If there is more than one `.dfy` file, general practice is to use `include` directives to include dependencies.
 
+## **Names of classes**
+
+Each Dafny type is translated to a Java class with the same name, whose file has that name too. Since many file systems ignore case,
+types of one module get different names if their names differ only in case. For example, the classes `C` and `c` are named `C` and `c_1`,
+also on file systems that distinguish case. The default module contains the predefined type `nat`, so a type `Nat` of the default module
+is named `Nat_1`. A type declared with `{:extern}` keeps its name.
+
 ## **Calling Java from Dafny**
 
 Calling a Java method from Dafny requires declaring a [shim](https://en.wikipedia.org/wiki/Shim_(computing)) in Dafny that gives a name and types

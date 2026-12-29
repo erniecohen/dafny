@@ -1,0 +1,1 @@
+Dafny no longer selects a slice `a[..]` of a sequence variable as a trigger (https://github.com/erniecohen/dafny/issues/860). It reported that trigger as an error, although the program did not contain it, both for quantifiers and for the automatic induction hypothesis.

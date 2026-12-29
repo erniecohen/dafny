@@ -122,11 +122,25 @@ public abstract class MemberDecl : Declaration, ISymbol {
     }
   }
 
-  public override string SanitizedName =>
-    (Name == EnclosingClass.Name ? "_" : "") + base.SanitizedName;
+  public bool HasNameOfEnclosingType => Name == EnclosingClass.Name;
 
-  public override string GetCompileName(DafnyOptions options) =>
-    (Name == EnclosingClass.Name ? "_" : "") + base.GetCompileName(options);
+  /// <summary>
+  /// Whether this member has the target name of a member with the name of its type. The code generators set it, since members that
+  /// override each other must have the same name. It is null as long as no code has been generated.
+  /// </summary>
+  internal bool? IsNamedLikeTypeInTarget;
+
+  public override string SanitizedName =>
+    (HasNameOfEnclosingType ? "_" : "") + base.SanitizedName;
+
+  public override string GetCompileName(DafnyOptions options) {
+    var name = (HasNameOfEnclosingType ? "_" : "") + base.GetCompileName(options);
+    if ((IsNamedLikeTypeInTarget ?? HasNameOfEnclosingType) == HasNameOfEnclosingType) {
+      return name;
+    }
+    this.IsExtern(options, out _, out var externName);
+    return externName ?? (HasNameOfEnclosingType ? "" : "__") + NonglobalVariable.SanitizeName(Name);
+  }
 
   public virtual string FullSanitizedName {
     get {

@@ -11,7 +11,15 @@ namespace Microsoft.Dafny;
 public class AssignStatement : ConcreteAssignStatement, ICloneable<AssignStatement>, ICanResolve {
   public List<AssignmentRhs> Rhss;
   public bool CanMutateKnownState;
+  /// <summary>
+  /// For "a, b, c :- E;", which assigns to a temporary variable, to "b" and to "c" before it assigns to "a": the
+  /// left-hand side "a", which must be distinct from "b" and "c".
+  /// </summary>
   public Expression? OriginalInitialLhs = null;
+  /// <summary>
+  /// Whether this is a copy, whose OriginalInitialLhs --legacy-unchecked-duplicate-lhs ignores.
+  /// </summary>
+  public bool OriginalInitialLhsIsCopied;
 
   [FilledInDuringResolution] public List<Statement>? ResolvedStatements;
   public override IEnumerable<Statement> SubStatements => Children.OfType<Statement>();
@@ -43,6 +51,8 @@ public class AssignStatement : ConcreteAssignStatement, ICloneable<AssignStateme
     CanMutateKnownState = original.CanMutateKnownState;
     if (cloner.CloneResolvedFields) {
       ResolvedStatements = original.ResolvedStatements?.Select(stmt => cloner.CloneStmt(stmt, false)).ToList();
+      OriginalInitialLhs = cloner.CloneExpr(original.OriginalInitialLhs);
+      OriginalInitialLhsIsCopied = true;
     }
   }
 

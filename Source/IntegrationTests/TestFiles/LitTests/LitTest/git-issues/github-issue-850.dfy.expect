@@ -1,0 +1,27 @@
+github-issue-850.dfy(52,23): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-850.dfy(55,27): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-850.dfy(12,4): Error: assertion might not hold
+github-issue-850.dfy(20,4): Error: assertion might not hold
+github-issue-850.dfy(30,4): Error: assertion might not hold
+github-issue-850.dfy(40,4): Error: assertion might not hold
+github-issue-850.dfy(59,57): Error: assertion might not hold
+github-issue-850.dfy(60,52): Error: assertion might not hold
+github-issue-850.dfy(61,45): Error: assertion might not hold
+github-issue-850.dfy(72,6): Error: assertion might not hold
+github-issue-850.dfy(85,6): Error: assertion might not hold
+github-issue-850.dfy(94,6): Error: assertion might not hold
+github-issue-850.dfy(106,8): Error: assertion might not hold
+github-issue-850.dfy(127,4): Error: assertion might not hold
+github-issue-850.dfy(134,4): Error: assertion might not hold
+github-issue-850.dfy(144,4): Error: assertion might not hold
+github-issue-850.dfy(160,4): Error: assertion might not hold
+github-issue-850.dfy(168,4): Error: assertion might not hold
+github-issue-850.dfy(184,23): Error: assertion might not hold
+github-issue-850.dfy(212,4): Error: assertion might not hold
+github-issue-850.dfy(225,4): Error: assertion might not hold
+github-issue-850.dfy(238,6): Error: assertion might not hold
+github-issue-850.dfy(250,4): Error: assertion might not hold
+github-issue-850.dfy(265,4): Error: assertion might not hold
+github-issue-850.dfy(299,6): Error: assertion might not hold
+
+Dafny program verifier finished with 17 verified, 23 errors

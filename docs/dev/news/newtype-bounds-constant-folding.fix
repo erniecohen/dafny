@@ -1,0 +1,1 @@
+Compiled programs no longer give wrong results for a newtype whose bounds contain a remainder of a negative number, or a character or string literal with an escape sequence. Dafny computed such bounds wrongly, and chose a native type that does not have all the values of the newtype.

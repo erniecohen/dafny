@@ -1,0 +1,1 @@
+Under `--general-traits=full`, the override of a trait function by a generic newtype is used for a value of an instance like `W<int>` that was converted to the trait. Before, `var v: Q<int> := w; assert v.f() == 3;` needed an assertion `v is W<int>` first (https://github.com/erniecohen/dafny/issues/959)
