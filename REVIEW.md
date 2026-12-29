@@ -791,6 +791,42 @@ extended ZIP attributes.
 See https://github.com/erniecohen/dafny/issues/256.
 `.github/review/release-macos.sh` remains as a manual fallback.
 
+### Run pull-request checks locally
+
+From the repository root, use Python 3.11 or newer:
+
+```sh
+python3 .github/review/local-checks.py list
+python3 .github/review/local-checks.py run runtime-verify runtime-format stdlib --dry-run
+python3 .github/review/local-checks.py run verdicts stdlib axiom-resources --out out/pr-checks
+```
+
+The list names the jobs and steps behind each check and gives the reason for
+each CI-only step. The runner reads the workflow commands and runs checks
+sequentially. A dry run prints the commands without executing them or creating
+output files.
+
+Supply a published build with `--dafny PATH/TO/Dafny.dll` (default
+`out/dafny/Dafny.dll`). The test commands use the checkout's .NET SDK,
+dependencies, and test assemblies. Build the assemblies needed by
+`--no-build` steps beforehand. The lit and obligation tests use the harness's
+own build and solver paths. The runner stages its selected solvers in
+`Binaries/z3/bin` and checks any binaries already present there for equality.
+
+By default, solver setup uses CI's checksum-pinned installer. `--z3 PATH`
+supplies Z3 5.1.0. Repeat it as `--z3 VERSION=PATH` to supply the harness
+solver as well. Add matching `--z3-archive VERSION=PATH` inputs to preserve
+archive provenance for overridden solvers in `axiom-resources`. That check
+reads the outputs from `suite` or `verdicts`, and from `stdlib`, under the
+same output directory. Use a fresh `--out` for each source and toolchain
+combination. The local solver platform can affect resource counts and verdicts.
+
+For the dispatch-only decreases-order comparison, run `decreases-order`
+and `decreases-stdlib`, then `decreases-report` with the same output
+directory. `decreases-identity` also needs `DAFNY_BASELINE` to name the
+absolute path of the matched pre-fix executable. Its exit status follows the
+identity comparison.
+
 ### Expected verdicts
 
 `.github/review/expected-verdicts.tsv` holds the verdict the suite expects for
