@@ -1422,6 +1422,7 @@ git-issues/git-issue-748a.dfy	2		17,18,19
 git-issues/git-issue-750.dfy	2		8,9,10
 git-issues/git-issue-755-b3-worker-deadline.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-757.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-771.dfy	4	5 verified, 4 errors	15,31,40,65
 git-issues/git-issue-766.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-767.dfy	4	3 verified, 3 errors	14,24,34
 git-issues/git-issue-764.dfy	4	3 verified, 6 errors	12,14,24,31,33,43
