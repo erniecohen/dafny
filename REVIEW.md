@@ -322,7 +322,7 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch targets that fork's package revision `3.5.5-review.9cf256f5`.  The fork's
+This branch targets that fork's package revision `3.5.5-review.45a4b7fb`.  The fork's
 `REVIEW.md` says what it changes and how its version is computed.  Besides that fix, it brings:
 
 - **Printer fixes, on by default**, so that a printed program (`--bprint`, which is
@@ -382,10 +382,10 @@ This branch targets that fork's package revision `3.5.5-review.9cf256f5`.  The f
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.9cf256f5`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.45a4b7fb`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.9cf256f5`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.45a4b7fb`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -515,6 +515,19 @@ later in the preamble, because it is now also there in the modes that lacked it,
 `**` crashed.
 The test is `git-issues/github-issue-1070.dfy`, and the
 release note is `docs/dev/news/1070.fix`.
+
+The move from `9cf256f5` to `45a4b7fb` is a product change, and so a new version.  It adds
+one commit, `6aed3ba3` ([#1082](https://github.com/erniecohen/dafny/issues/1082),
+[erniecohen/boogie#28](https://github.com/erniecohen/boogie/pull/28)), which repairs a
+soundness fault that the default options reach.  Dafny gives each result of a method a
+`where` clause that states its type.  Boogie assumed those clauses before it checked the
+method's precondition, and about the state at the start of the caller.  So a call to a
+method that returns a value of an empty type proved its own precondition, and a method that
+creates an object could promise that one was allocated before.  Boogie now assumes the
+clauses only after the call.  The change only removes assumptions: it asserts no new fact.
+There is no option that restores the old order.
+The test is `git-issues/github-issue-1082.dfy`, and the release note is
+`docs/dev/news/1082.fix`.
 
 ## Tests, release notes and the manual
 
@@ -2920,3 +2933,49 @@ the right that cannot fail, give no finite set of values for one of them, as for
 still fail. An early test of a conjunct waits in that case.
 
 The regression is `github-issue-1078.dfy`; the release note is `docs/dev/news/1078.fix`.
+
+
+## Assigned variables after an opaque block (issue 1083)
+
+After an opaque block, the verifier forgets the values of the variables that the block may assign, and assumes the
+block's `ensures` clauses, with `assigned(x)` for each assigned variable `x` that they mention. It did not forget whether
+the variables were assigned. So the block's postcondition said something about the state before the block, and
+`if !assigned(x) { opaque ensures x == 5 { x := 5; } assert false; }` had no error.
+
+The definite-assignment trackers of these variables, and of the fields that a constructor assigns before `new;`, are now
+forgotten together with their values. What was assigned before the block still is after it, and that is assumed, as for
+a loop. For the block, the kind is **only weakens**: the old translation kept the whole value of a tracker, of which the
+new assumption is one half.
+
+There is one addition, a free loop invariant: if an opaque block in a loop assigns a field before `new;`, a field that
+was assigned before the loop stays assigned. Loops already said this for local variables. It is true because no
+statement makes a field unassigned. Without it, a constructor that assigns the field before the loop would be rejected,
+since Boogie no longer infers it for a tracker that the block forgets.
+
+The other statements do not need the change. A loop already forgets the trackers of what it assigns. A `by` proof, a
+`calc` hint, an `assert ... by` and a `forall` proof cannot assign a variable declared outside of them.
+
+The hidden `--legacy-opaque-block-assignment` option restores the old rule. The regression is `github-issue-1083.dfy`; the
+release note is `docs/dev/news/1083.fix`.
+
+
+## Calls in the constraint of a type (issue 1067)
+
+For `type Bits = x: int32 | AtLeast81(x)`, the verifier knew `AtLeast81(b)` of a variable `b: Bits`, but not what it
+means: the definition of a function can be used only for a call that is known to be allowed (`#canCall`), and that was not
+known. So `assert 81 <= b;` failed until an assertion mentioned `AtLeast81(b)`. This holds for subset types and newtypes
+over numbers, `bool` and bitvectors, whose constraint `GetWhereClause` writes out. With `--additional-axioms` it now adds
+the `#canCall`s of the constraint. The change ports upstream pull request 6978, which does this always.
+
+The kind is **additional axiom**, off by default. Without the option the generated Boogie program is the same. The facts
+hold because the constraint is checked to be well-formed for every value of the base type; the `$Is` axioms of subset
+types already contain them. The argument is in `docs/dev/additional-axioms.md`.
+
+**With `{:termination false}` on a trait, a type whose constraint calls through the trait can be contradictory.** The
+attribute turns off the check that rejects such a circular type, and a variable of the type then gives `false`. This is so
+without the option too (it is the unchecked assumption of issue 211, about which Dafny warns), but the option lets the
+contradiction be found without a hint, that is, without an assertion that mentions the called function. Without the
+attribute the program is rejected, and `--modular-termination` rejects it also with the attribute.
+
+The regressions are `github-issue-1067-constraint.dfy`, `github-issue-1067-constraint-newtypes.dfy` and
+`github-issue-1067-constraint-termination.dfy`; the release note is `docs/dev/news/1067-constraint-can-call.feat`.

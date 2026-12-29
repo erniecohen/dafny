@@ -211,8 +211,10 @@ public partial class BoogieGenerator {
       .ToHashSet();
 
     var daTrackersMonotonicity = new List<Tuple<Bpl.IdentifierExpr, Bpl.IdentifierExpr>>();
-    foreach (var local in assignedVariables) {
-      if (local.UniqueName == null || !DefiniteAssignmentTrackers.TryGetValue(local.UniqueName, out var dat)) {
+    var trackedNames = assignedVariables.Select(local => local.UniqueName).
+      Concat(OpaqueBlockVerifier.FieldsWithForgottenTrackers(this, loop));
+    foreach (var trackedName in trackedNames) {
+      if (trackedName == null || !DefiniteAssignmentTrackers.TryGetValue(trackedName, out var dat)) {
         continue;
       }
 

@@ -175,7 +175,7 @@ TAIL_CALL_START:
 		}
 	} else {
 		if !(false) {
-			panic("dafnyRuntime.dfy(801,6): " + (SeqOfString("Unsupported Sequence implementation")).String())
+			panic("dafnyRuntime.dfy(803,6): " + (SeqOfString("Unsupported Sequence implementation")).String())
 		}
 	}
 }

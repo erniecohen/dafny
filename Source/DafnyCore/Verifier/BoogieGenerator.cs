@@ -4804,10 +4804,11 @@ namespace Microsoft.Dafny {
         (verificationType.IsNumericBased() || verificationType.IsBitVectorType || verificationType.IsBoolType)) {
         var constraint = ModuleResolver.GetImpliedTypeConstraint(new BoogieWrapper(x, normType), normType);
         isPred = etran.TrExpr(constraint);
-        if (HasInvariantTypeDeclInConstraints(normType)) {
-          // Issue 105: the constraint calls the invariant functions of a newtype, whose definition axioms need their
-          // "canCall"s. Its well-formedness was checked for every value of the base type, so they hold, as the $Is
-          // axioms of a subset type say.
+        if (options.Get(CommonOptionBag.AdditionalAxioms) || HasInvariantTypeDeclInConstraints(normType)) {
+          // The definition axioms of the functions that the constraint calls, like the invariant functions of a newtype
+          // (issue 105), need their "canCall"s. The well-formedness of the constraint was checked for every value of the
+          // base type, so they hold, as the $Is axioms of a subset type say. For other types than those with member
+          // invariants, this is an additional axiom.
           isPred = BplAnd(etran.CanCallAssumption(constraint), isPred);
         }
       } else {

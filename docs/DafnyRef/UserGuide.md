@@ -3190,6 +3190,9 @@ and what information it produces about the verification process.
   axiom described under `--function-extensionality-axiom` below; that option
   remains available independently. It currently supplies the bounded
   integer/bitvector round trip: for `0 <= a < 2^N`, `(a as bvN) as int == a`.
+  It also lets the verifier unfold the functions that the constraint of a subset
+  type or newtype over a number, `bool` or bitvector type calls, for a variable of
+  the type, without an assertion that mentions the call.
   It does not relax conversion fit checks. Additional axioms can change proof
   costs and stability. Use `additional-axioms = true` in a project file's
   `[options]` section; `--additional-axioms=false` overrides that setting.
