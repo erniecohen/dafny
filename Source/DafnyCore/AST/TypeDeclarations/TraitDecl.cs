@@ -26,6 +26,13 @@ public class TraitDecl : ClassLikeDecl {
   public override bool IsReferenceTypeDecl => NonNullTypeDecl != null;
 
   /// <summary>
+  /// Whether a value of this trait records the newtype it was converted from, so that the "this" of a member of the
+  /// trait is not replaced by the unconverted value (see Substituter).  False under the hidden
+  /// --legacy-newtype-override-checks.  Set together with IsReferenceTypeDecl, before any substitution.
+  /// </summary>
+  [FilledInDuringResolution] public bool ValuesRecordNewtype { get; internal set; }
+
+  /// <summary>
   /// This constructor creates a TraitDecl object. However, before the object really functions as a TraitDecl, it is necessary
   /// to call SetUpAsReferenceType, which sets .NonNullTypeDecl (if necessary) and calls NewSelfSynonym().
   /// </summary>

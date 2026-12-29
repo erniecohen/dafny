@@ -148,11 +148,27 @@ public class ModuleWindowTests {
     Assert.DoesNotContain(baseline.Results, r => r.StartsWith("M4.") || r.StartsWith("M5."));
     Assert.Contains(proverFailure ? "the solver failed" : "Internal error occurred during verification: broken",
       windowed.Output);
-    if (proverFailure) {
-      Assert.Null(windowed.Thrown);
-    } else {
-      Assert.NotNull(windowed.Thrown);
-    }
+    // The failure ends the results; it does not escape to the observers of `dafny verify`, which take no error.
+    Assert.Null(windowed.Thrown);
+    Assert.Equal(ExitValue.VERIFICATION_ERROR, windowed.Exit);
+  }
+
+  // The requests of a batch share their solver sessions, so an internal error must reach the batch, which then ends.
+  [Theory]
+  [InlineData(1)]
+  [InlineData(4)]
+  public async Task InternalErrorOfABatchRequestReachesTheBatch(int window) {
+    using var directory = new TemporaryDirectory();
+    var source = directory.Write("input.dfy", Program());
+    var cli = CliCompilation.Create(Options(source, window), new HookedVerifier((module, _) =>
+      module.Name == "M4" ? Task.FromException(new InvalidOperationException("broken")) : Task.CompletedTask));
+    using var compilation = cli.Compilation;
+    cli.Start();
+    Assert.NotNull(await cli.Resolution);
+    var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => {
+      await foreach (var _ in cli.VerifyAllLazily(repeatVerification: true)) { }
+    });
+    Assert.Equal("broken", error.Message);
   }
 
   [Fact]

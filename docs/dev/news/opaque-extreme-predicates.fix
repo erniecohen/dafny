@@ -1,0 +1,1 @@
+An opaque extreme predicate no longer crashes the verifier, nor does an extreme predicate that is not recursive but whose fuel is set with `{:fuel}`. The prefix predicate `P#` of an opaque extreme predicate `P` is opaque, too, and `reveal P()` reveals both. The `opaque` modifier is no longer ignored on an extreme predicate that refines another one.

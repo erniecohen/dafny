@@ -64,6 +64,12 @@ public class GoBackend : ExecutableBackend {
     return new GoCodeGenerator(Options, Reporter);
   }
 
+  protected override TranslationRecord CreateTranslationRecord(Program program) {
+    var record = base.CreateTranslationRecord(program);
+    ((GoCodeGenerator)CodeGenerator).RecordRenamedMembers(program, record);
+    return record;
+  }
+
   public override void OnPreCompile(ErrorReporter reporter, ReadOnlyCollection<string> otherFileNames) {
     base.OnPreCompile(reporter, otherFileNames);
     if (Options.Compile && GoModuleMode && Options.Get(CommonOptionBag.UseStandardLibraries)) {

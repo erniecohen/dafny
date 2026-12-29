@@ -1,0 +1,15 @@
+github-issue-1003.dfy(12,25): Error: To prevent the creation of non-terminating functions, iterator 'Reads' cannot store 'f' in a field: type '() ~> bool' may contain functions that read the heap
+github-issue-1003.dfy(13,19): Error: To prevent the creation of non-terminating functions, iterator 'Reaches' cannot store 'f' in a field: type 'object -> int' may contain a function that takes an argument from which it can reach a 'Reaches' object, which may be the one that holds the function, without reading the heap
+github-issue-1003.dfy(14,18): Error: To prevent the creation of non-terminating functions, iterator 'Itself' cannot store 'f' in a field: type 'Itself -> int' may contain a function that takes an argument from which it can reach a 'Itself' object, which may be the one that holds the function, without reading the heap
+github-issue-1003.dfy(15,28): Error: To prevent the creation of non-terminating functions, iterator 'Yields' cannot store 'p' in a field: type 'seq<Pack>' may contain functions that read the heap
+github-issue-1003.dfy(20,36): Error: To prevent the creation of non-terminating functions, type parameter 'T' of 'Generic' cannot be instantiated with '() ~> bool': values of 'T' may be stored in memory, because the constant field 't' of 'Generic' has a type that mentions it, and type '() ~> bool' may contain functions that read the heap
+github-issue-1003.dfy(21,41): Error: To prevent the creation of non-terminating functions, type parameter 'T' of 'Generic' cannot be instantiated with 'object -> int': values of 'T' may be stored in memory, because the constant field 't' of 'Generic' has a type that mentions it, and type 'object -> int' may contain a function that takes an argument from which it can reach a 'Generic' object, which may be the one that holds the function, without reading the heap
+6 resolution/type errors detected in github-issue-1003.dfy
+
+Dafny program verifier finished with 3 verified, 0 errors
+github-issue-1003-constant.dfy(4,12): Error: To prevent the creation of non-terminating functions, iterator 'It' cannot store 'f' in a field: type 'object -> int' may contain a function that takes an argument from which it can reach a 'It' object, which may be the one that holds the function, without reading the heap
+1 resolution/type errors detected in github-issue-1003-constant.dfy
+
+Dafny program verifier finished with 2 verified, 0 errors
+github-issue-1003-memory.dfy(5,18): Error: To prevent the creation of non-terminating functions, iterator 'It' cannot store 'f' in a field: type '() ~> bool' may contain functions that read the heap
+1 resolution/type errors detected in github-issue-1003-memory.dfy

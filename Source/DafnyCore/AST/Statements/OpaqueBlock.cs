@@ -38,6 +38,7 @@ public class OpaqueBlock : BlockStmt, ICanResolveNewAndOld, ICloneable<OpaqueBlo
   }
 
   public override void GenResolve(INewOrOldResolver resolver, ResolutionContext resolutionContext) {
+    LegacySubstitution = resolver.Options.Get(CommonOptionBag.LegacyStatementSubstitution);
 
     resolver.Scope.PushMarker();
     foreach (Statement ss in Body) {
@@ -49,6 +50,15 @@ public class OpaqueBlock : BlockStmt, ICanResolveNewAndOld, ICloneable<OpaqueBlo
     foreach (var fe in Modifies.Expressions!) {
       resolver.ResolveFrameExpression(fe, FrameExpressionUse.Modifies, resolutionContext);
     }
+    if (Modifies.Expressions.Count != 0 && CodeContextWrapper.Unwrap(resolutionContext.CodeContext) is not IMethodCodeContext) {
+      // Outside of a method, a block can only be in a proof, and no statement in a proof may change the heap. In a method,
+      // the clause is allowed also in a proof, and checked against the frame of the method. Elsewhere there is no such
+      // frame (https://github.com/erniecohen/dafny/issues/866). This is not checked in ResolveGhostness, because that is
+      // not called for the proofs in the value of a constant.
+      resolver.Reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_opaque_block_outside_method_may_not_use_modifies,
+        Modifies.Expressions[0].Origin,
+        "an opaque block outside of a method is not allowed to use 'modifies' clauses");
+    }
 
     foreach (var ensure in Ensures) {
       resolver.ResolveAttributes(ensure, resolutionContext);
@@ -57,6 +67,23 @@ public class OpaqueBlock : BlockStmt, ICanResolveNewAndOld, ICloneable<OpaqueBlo
     }
     base.GenResolve(resolver, resolutionContext);
   }
+
+  public override void ResolveGhostness(ModuleResolver resolver, ErrorReporter reporter, bool mustBeErasable,
+    ICodeContext codeContext, string? proofContext,
+    bool allowAssumptionVariables, bool inConstructorInitializationPhase) {
+    base.ResolveGhostness(resolver, reporter, mustBeErasable, codeContext, proofContext, allowAssumptionVariables,
+      inConstructorInitializationPhase);
+    if (reporter.Options.Get(CommonOptionBag.OpaqueBlockContracts)) {
+      // Unlike other blocks, the block is not ghost because its statements are: like that of a call, its effect on the
+      // code after it does not depend on its body.
+      IsGhost = mustBeErasable;
+    }
+  }
+
+  /// <summary>
+  /// True if the block compiles to nothing, because its statements are all ghost or it has none.
+  /// </summary>
+  public bool CompilesToNothing => Body.All(s => s.IsGhost || s is OpaqueBlock { CompilesToNothing: true });
 
   public new OpaqueBlock Clone(Cloner cloner) {
     return new OpaqueBlock(cloner, this);

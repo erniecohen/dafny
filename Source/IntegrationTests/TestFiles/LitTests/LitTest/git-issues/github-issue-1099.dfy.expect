@@ -1,0 +1,5 @@
+github-issue-1099.dfy(13,47): Error: the given witness expression might not satisfy constraint
+github-issue-1099.dfy(14,64): Error: the given witness expression might not satisfy constraint
+github-issue-1099.dfy(19,58): Error: value does not satisfy the subset constraints of 'S'
+
+Dafny program verifier finished with 6 verified, 3 errors

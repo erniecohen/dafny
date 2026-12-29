@@ -1,0 +1,43 @@
+[0, 1, 2, 3]
+[0, 0, 1, 2]
+32 1
+99 11 99 99
+ok
+{18446744073709551615}
+0
+{-9223372036854775808}
+{9223372036854775807}
+0 0
+{255} {-128}
+{79228162514264337593543950335}
+0 0 true false
+[8, 9]
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+ok
+6 6 4 6 10 12 30
+0 0 0 0 true false true true
+3 33 6 3 true true true true
+ok
+ok
+ok
+123 3 true
+true -5 true 3 3
+true false true false true true

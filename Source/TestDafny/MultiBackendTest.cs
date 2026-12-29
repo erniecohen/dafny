@@ -399,6 +399,8 @@ public class MultiBackendTest {
       // When DAFNY_INTEGRATION_TESTS_IN_PROCESS is set to true, Dafny runs in the same process
       // so we catch the exception manually
       (exitCode, outputString, error) = (3, "", e.ToString());
+    } finally {
+      DeleteBuildOutput(tempOutputDirectory);
     }
 
     var compilationOutputPrior = new Regex("\r?\nDafny program verifier[^\r\n]*\r?\n").Match(outputString);
@@ -510,6 +512,19 @@ public class MultiBackendTest {
     await output.WriteLineAsync($"Error (code={exitCode}):");
     await output.WriteLineAsync(error);
     return exitCode;
+  }
+
+  /// <summary>
+  /// The output of one backend is up to tens of megabytes, and nothing reads it after the run.
+  /// </summary>
+  private static void DeleteBuildOutput(string directory) {
+    try {
+      if (Directory.Exists(directory)) {
+        Directory.Delete(directory, true);
+      }
+    } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+      // Leftover output is no reason to fail a test
+    }
   }
 
   private async Task<int> UpdateBackendCheckFile(ForEachCompilerOptions options, IExecutableBackend backend,
