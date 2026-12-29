@@ -2890,3 +2890,33 @@ enumerated later, or `x < low || high < x`.
 `i` was left out. No program that reached this is known without the new calls.
 
 The regression is `github-issue-1067-native-ranges.dfy`; the release note is `docs/dev/news/1067-native-ranges.fix`.
+
+## Bounds that are defined under a condition (issue 1078)
+
+The verifier checks each conjunct of a range where the conjuncts to its left hold. Compiled code evaluates the bound of a
+variable before it has values for the later variables, so in `set i: nat, j: Odd | j < k && i < 100 / (k - 1)` it divided by
+zero for `k == 1`, where no `j` satisfies `j < k`. The same happened for a collection, as in `k < |s| && x in s[k]`, in
+the constructs that test the range only for given values of all of the variables: quantifiers, `forall` statements, `:|`,
+let-such-that expressions and binding guards. Set and map comprehensions test a conjunct as soon as its variables have
+values, and did so also if a conjunct to its left mentions a later variable and was not tested yet.
+
+Where evaluating a bound can fail, bounds discovery now records with it the conjuncts to its left (`BoundDefinedness`).
+Compiled code first evaluates the condition that some values of the variables without values satisfy these, here
+`exists j: Odd :: j < k`, and enumerates nothing if it is false. The early test of a conjunct gets the same condition. The
+verifier does not read what is recorded, so the kind is **no verdict changes**. Two properties are needed:
+
+- **No value is missed.** If the condition is false, then no values satisfy the conjuncts to the left of the bound, so none
+  satisfy the range. The condition uses conjuncts to the right only to find values to try, and only such whose evaluation
+  cannot fail; it may then be false where only these exclude all values, which is also right.
+- **Evaluating the condition cannot fail.** It has the conjuncts in the order in which the verifier checked them, and a bound
+  in it that can fail gets a condition of its own.
+
+A bound that cannot fail, like `n + 1` or `|s|`, or that has no condition to its left, compiles as before
+(`CompiledIntegerRange.CannotFail`, which now knows more expressions). No program that compiled is rejected.
+
+A gap remains. The condition has to enumerate the later variables. If the conjuncts to the left of the bound, and those to
+the right that cannot fail, give no finite set of values for one of them, as for `j` in
+`j * j < n && i < 100 / n && 0 <= j < 100 / n`, then the conjuncts that mention it are left out, and evaluating the bound can
+still fail. An early test of a conjunct waits in that case.
+
+The regression is `github-issue-1078.dfy`; the release note is `docs/dev/news/1078.fix`.

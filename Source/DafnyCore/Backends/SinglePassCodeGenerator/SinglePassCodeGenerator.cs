@@ -4029,7 +4029,8 @@ namespace Microsoft.Dafny.Compilers {
         var bv = bvs[i];
         var tmpVar = ProtectedFreshId("_guard_loop_");
         var wStmtsLoop = wr.Fork();
-        var elementType = CompileCollection(bound, bv, false, false, null, out var collection, out var newtypeConversionsWereExplicit, wStmtsLoop, bounds, bvs, i);
+        var elementType = CompileCollection(bound, bv, false, false, null, out var collection, out var newtypeConversionsWereExplicit, wStmtsLoop,
+          BoundDefinedness.Guard(bound, bvs, i, false), bounds, bvs, i);
         wr = CreateGuardedForeachLoop(tmpVar, elementType, bv, newtypeConversionsWereExplicit, true, false, range.Origin, collection, wr);
       }
 
@@ -4057,10 +4058,12 @@ namespace Microsoft.Dafny.Compilers {
     /// The output value of "collectionWriter" is an action that emits the enumeration.
     /// Note that, while the values returned by the enumeration have the target representation of "bv.Type", they may
     /// not be legal "bv.Type" values -- that is, it could be that "bv.Type" has further constraints that need to be checked.
+    /// If "guard" is not null, then the bound can be evaluated only where "guard" holds. If it does not hold, then the
+    /// enumeration has no values.
     /// </summary>
     Type CompileCollection(BoundedPool bound, IVariable bv, bool inLetExprBody, bool includeDuplicates,
         Substituter/*?*/ su, out Action<ConcreteSyntaxTree> collectionWriter, out bool newtypeConversionsWereExplicit,
-        ConcreteSyntaxTree wStmts,
+        ConcreteSyntaxTree wStmts, Expression/*?*/ guard,
         List<BoundedPool>/*?*/ bounds = null, List<BoundVar>/*?*/ boundVars = null, int boundIndex = 0) {
       Contract.Requires(bound != null);
       Contract.Requires(bounds == null || (boundVars != null && bounds.Count == boundVars.Count && 0 <= boundIndex && boundIndex < bounds.Count));
@@ -4081,29 +4084,21 @@ namespace Microsoft.Dafny.Compilers {
         return new CharType();
       } else if (bound is IntBoundedPool) {
         var b = (IntBoundedPool)bound;
-        var res = EmitIntegerRange(bv.Type, wLo => {
-          if (b.LowerBound == null) {
-            EmitNull(bv.Type, wLo);
-          } else if (b.CompiledLowerBound != null) {
-            EmitExpr(su.Substitute(b.CompiledLowerBound), inLetExprBody, wLo, wStmts);
-          } else if (bounds != null) {
-            var low = SubstituteBound(b, bounds, boundVars, boundIndex, true);
-            EmitExpr(su.Substitute(low), inLetExprBody, wLo, wStmts);
+        var low = b.LowerBound == null ? null : b.CompiledLowerBound ??
+          (bounds != null ? SubstituteBound(b, bounds, boundVars, boundIndex, true) : b.LowerBound);
+        var high = b.UpperBound == null ? null : b.CompiledUpperBound ??
+          (bounds != null ? SubstituteBound(b, bounds, boundVars, boundIndex, false) : b.UpperBound);
+        if (guard != null) {
+          (low, high) = BoundDefinedness.GuardedRange(guard, b, low, high);
+        }
+        void EmitBound(Expression end, ConcreteSyntaxTree wr) {
+          if (end == null) {
+            EmitNull(bv.Type, wr);
           } else {
-            EmitExpr(su.Substitute(b.LowerBound), inLetExprBody, wLo, wStmts);
+            EmitExpr(su.Substitute(end), inLetExprBody, wr, wStmts);
           }
-        }, wHi => {
-          if (b.UpperBound == null) {
-            EmitNull(bv.Type, wHi);
-          } else if (b.CompiledUpperBound != null) {
-            EmitExpr(su.Substitute(b.CompiledUpperBound), inLetExprBody, wHi, wStmts);
-          } else if (bounds != null) {
-            var high = SubstituteBound(b, bounds, boundVars, boundIndex, false);
-            EmitExpr(su.Substitute(high), inLetExprBody, wHi, wStmts);
-          } else {
-            EmitExpr(su.Substitute(b.UpperBound), inLetExprBody, wHi, wStmts);
-          }
-        });
+        }
+        var res = EmitIntegerRange(bv.Type, wLo => EmitBound(low, wLo), wHi => EmitBound(high, wHi));
 
         collectionWriter = res.Item2;
 
@@ -4125,39 +4120,46 @@ namespace Microsoft.Dafny.Compilers {
           var seqType = new SeqType(bv.Type);
           var one = new SeqDisplayExpr(origin, [WithIntegerRepresentation(id, bv.Type)]) { Type = seqType };
           var none = new SeqDisplayExpr(origin, []) { Type = seqType };
-          var pool = BindConvertedValue(candidate, value, Expression.CreateITE(inRange, one, none));
+          var pool = BoundDefinedness.GuardedCollection(guard == null ? null : su.Substitute(guard),
+            BindConvertedValue(candidate, value, Expression.CreateITE(inRange, one, none)));
           collectionWriter = wr => EmitSeqBoundedPool(pool, includeDuplicates, propertySuffix, inLetExprBody, wr, wStmts);
           return bv.Type;
+        }
+        if (guard != null) {
+          var single = new SeqDisplayExpr(value.Origin, [value]) { Type = new SeqType(value.Type) };
+          var pool = BoundDefinedness.GuardedCollection(su.Substitute(guard), single);
+          collectionWriter = wr => EmitSeqBoundedPool(pool, includeDuplicates, propertySuffix, inLetExprBody, wr, wStmts);
+          return b.E.Type;
         }
         collectionWriter = wr => EmitSingleValueGenerator(value, inLetExprBody, TypeName(value.Type, wr, value.Origin), wr, wStmts);
         return b.E.Type;
       } else if (bound is SetBoundedPool setBoundedPool) {
         collectionWriter = (wr) => {
-          EmitSetBoundedPool(su.Substitute(setBoundedPool.Set), propertySuffix, inLetExprBody, wr, wStmts);
+          EmitSetBoundedPool(su.Substitute(BoundDefinedness.GuardedCollection(guard, setBoundedPool.Set)), propertySuffix, inLetExprBody, wr, wStmts);
         };
         return setBoundedPool.CollectionElementType;
       } else if (bound is MultiSetBoundedPool) {
         var b = (MultiSetBoundedPool)bound;
         collectionWriter = (wr) => {
-          EmitMultiSetBoundedPool(su.Substitute(b.MultiSet), includeDuplicates, propertySuffix, inLetExprBody, wr, wStmts);
+          EmitMultiSetBoundedPool(su.Substitute(BoundDefinedness.GuardedCollection(guard, b.MultiSet)), includeDuplicates, propertySuffix, inLetExprBody, wr, wStmts);
         };
         return b.CollectionElementType;
       } else if (bound is SubSetBoundedPool) {
         var b = (SubSetBoundedPool)bound;
         collectionWriter = (wr) => {
-          EmitSubSetBoundedPool(su.Substitute(b.UpperBound), propertySuffix, inLetExprBody, wr, wStmts);
+          EmitSubSetBoundedPool(su.Substitute(BoundDefinedness.GuardedCollection(guard, b.UpperBound)), propertySuffix, inLetExprBody, wr, wStmts);
         };
         return b.UpperBound.Type;
       } else if (bound is MapBoundedPool) {
         var b = (MapBoundedPool)bound;
         collectionWriter = (wr) => {
-          EmitMapBoundedPool(su.Substitute(b.Map), propertySuffix, inLetExprBody, wr, wStmts);
+          EmitMapBoundedPool(su.Substitute(BoundDefinedness.GuardedCollection(guard, b.Map)), propertySuffix, inLetExprBody, wr, wStmts);
         };
         return b.CollectionElementType;
       } else if (bound is SeqBoundedPool) {
         var b = (SeqBoundedPool)bound;
         collectionWriter = (wr) => {
-          EmitSeqBoundedPool(su.Substitute(b.Seq), includeDuplicates, propertySuffix, inLetExprBody, wr, wStmts);
+          EmitSeqBoundedPool(su.Substitute(BoundDefinedness.GuardedCollection(guard, b.Seq)), includeDuplicates, propertySuffix, inLetExprBody, wr, wStmts);
         };
         return b.CollectionElementType;
       } else if (bound is DatatypeBoundedPool) {
@@ -4466,7 +4468,8 @@ namespace Microsoft.Dafny.Compilers {
           copyInstrWriters.Push(currentBlock.Fork());
         }
         var wStmts = currentBlock.Fork();
-        var elementType = CompileCollection(bound, bv, inLetExprBody, true, null, out var collection, out var newtypeConversionsWereExplicit, wStmts);
+        var elementType = CompileCollection(bound, bv, inLetExprBody, true, null, out var collection, out var newtypeConversionsWereExplicit, wStmts,
+          BoundDefinedness.Guard(bound, lhss, i, false));
         wr = CreateGuardedForeachLoop(tmpVar, elementType, bv, newtypeConversionsWereExplicit, false, inLetExprBody, bv.Origin, collection, wr);
         if (needCopiesHere) {
           copyInstrWriters.Pop();

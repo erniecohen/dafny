@@ -332,14 +332,14 @@ class CompiledIntegerRange {
   /// <summary>
   /// Returns whether "expr" is "variable", possibly converted, as in "x as int &lt; |s|". A conversion keeps the value.
   /// </summary>
-  private static bool IsVariable(Expression expr, IVariable variable) {
+  public static bool IsVariable(Expression expr, IVariable variable) {
     while (expr.Resolved is ConversionExpr conversion) {
       expr = conversion.E;
     }
     return expr.Resolved is IdentifierExpr { Var: var v } && v == variable;
   }
 
-  private static bool IsIntegerComparison(Expression expr, out BinaryExpr comparison) {
+  public static bool IsIntegerComparison(Expression expr, out BinaryExpr comparison) {
     comparison = expr as BinaryExpr;
     return comparison is { ResolvedOp: BinaryExpr.ResolvedOpcode.Lt or BinaryExpr.ResolvedOpcode.Le } &&
            IsInteger(comparison.E0.Type) && IsInteger(comparison.E1.Type);
@@ -358,7 +358,7 @@ class CompiledIntegerRange {
   /// <summary>
   /// Returns the value of an exact expression that "Literal" made, or null if "exact" is another expression.
   /// </summary>
-  private static BigInteger? AsConstant(Expression exact) => exact switch {
+  public static BigInteger? AsConstant(Expression exact) => exact switch {
     LiteralExpr { Value: BigInteger value } => value,
     BinaryExpr {
       ResolvedOp: BinaryExpr.ResolvedOpcode.Sub, E0: LiteralExpr { Value: BigInteger { IsZero: true } }, E1: LiteralExpr { Value: BigInteger value }
@@ -454,34 +454,51 @@ class CompiledIntegerRange {
   /// <summary>
   /// Returns whether evaluating "expr" can be moved to where the conjuncts before it need not hold. That is not so for a
   /// division by a variable, an index, a call of a function with a precondition or a constrained parameter, or arithmetic
-  /// that can leave the range of its type.
+  /// that can leave the range of its type. The answer is "false" for any other expression that is not known here.
   /// </summary>
-  private static bool CannotFail(Expression expr) {
+  public static bool CannotFail(Expression expr) {
     expr = expr.Resolved;
     return expr switch {
       LiteralExpr or IdentifierExpr or ThisExpr => true,
       MemberSelectExpr { Member: DatatypeDestructor destructor } select =>
         destructor.EnclosingClass is IndDatatypeDecl datatype && destructor.EnclosingCtors.Count == datatype.Ctors.Count &&
         CannotFail(select.Obj),
+      MemberSelectExpr { Member: DatatypeDiscriminator } select => CannotFail(select.Obj),
+      MemberSelectExpr { Member: SpecialField { SpecialId: SpecialField.ID.Keys or SpecialField.ID.Values or SpecialField.ID.Items or SpecialField.ID.Floor } }
+        select => CannotFail(select.Obj),
       MemberSelectExpr { Member: SpecialField } select => select.Obj.Type.IsArrayType && IsDefinedReceiver(select.Obj),
       MemberSelectExpr { Member: Field { IsStatic: true } } => true,
       MemberSelectExpr { Member: Field } select => IsDefinedReceiver(select.Obj),
       UnaryOpExpr {
         ResolvedOp: UnaryOpExpr.ResolvedOpcode.SeqLength or UnaryOpExpr.ResolvedOpcode.SetCard
-          or UnaryOpExpr.ResolvedOpcode.MultiSetCard or UnaryOpExpr.ResolvedOpcode.MapCard
+          or UnaryOpExpr.ResolvedOpcode.MultiSetCard or UnaryOpExpr.ResolvedOpcode.MapCard or UnaryOpExpr.ResolvedOpcode.BoolNot
       } unary => CannotFail(unary.E),
       ConversionExpr conversion => conversion.Type.IsIntegerType &&
         (IsInteger(conversion.E.Type) || conversion.E.Type.IsBitVectorType) && CannotFail(conversion.E),
       BinaryExpr { ResolvedOp: BinaryExpr.ResolvedOpcode.Add or BinaryExpr.ResolvedOpcode.Sub or BinaryExpr.ResolvedOpcode.Mul } binary =>
-        binary.Type.IsIntegerType && CannotFail(binary.E0) && CannotFail(binary.E1),
+        (binary.Type.IsIntegerType || binary.Type.IsRealType || binary.Type.IsBitVectorType) && CannotFail(binary.E0) && CannotFail(binary.E1),
       BinaryExpr { ResolvedOp: BinaryExpr.ResolvedOpcode.Div or BinaryExpr.ResolvedOpcode.Mod } binary =>
         IsInteger(binary.Type) && AsConstant(ExactInInt(binary.E1)) is { Sign: > 0 } && CannotFail(binary.E0),
+      BinaryExpr binary => IsTotal(binary.ResolvedOp) && CannotFail(binary.E0) && CannotFail(binary.E1),
+      SetDisplayExpr or MultiSetDisplayExpr or SeqDisplayExpr => expr.SubExpressions.All(CannotFail),
+      MultiSetFormingExpr forming => CannotFail(forming.E),
+      DatatypeValue value => value.Arguments.All(CannotFail),
+      ApplyExpr apply => apply.Function.Type.NormalizeExpandKeepConstraints() is UserDefinedType arrow &&
+        ArrowType.IsTotalArrowTypeName(arrow.Name) && CannotFail(apply.Function) &&
+        arrow.AsArrowType.Args.Zip(apply.Args).All(pair => CannotFail(pair.Second) && pair.Second.Type.Equals(pair.First, true)),
       FunctionCallExpr call => IsTotal(call.Function) && (call.Function.IsStatic || IsDefinedReceiver(call.Receiver)) &&
         call.Function.Ins.Zip(call.Args).All(pair => CannotFail(pair.Second) &&
           pair.Second.Type.Equals(pair.First.Type.Subst(call.GetTypeArgumentSubstitutions()), true)),
       _ => false
     };
   }
+
+  private static bool IsTotal(BinaryExpr.ResolvedOpcode op) => op is
+    BinaryExpr.ResolvedOpcode.Iff or BinaryExpr.ResolvedOpcode.Imp or BinaryExpr.ResolvedOpcode.And or BinaryExpr.ResolvedOpcode.Or
+    or BinaryExpr.ResolvedOpcode.EqCommon or BinaryExpr.ResolvedOpcode.NeqCommon
+    or BinaryExpr.ResolvedOpcode.Lt or BinaryExpr.ResolvedOpcode.Le or BinaryExpr.ResolvedOpcode.Ge or BinaryExpr.ResolvedOpcode.Gt
+    or BinaryExpr.ResolvedOpcode.BitwiseAnd or BinaryExpr.ResolvedOpcode.BitwiseOr or BinaryExpr.ResolvedOpcode.BitwiseXor
+    or (>= BinaryExpr.ResolvedOpcode.LtChar and <= BinaryExpr.ResolvedOpcode.MapSubtraction);
 
   private static bool IsDefinedReceiver(Expression receiver) =>
     CannotFail(receiver) && (!receiver.Type.IsRefType || receiver.Type.IsNonNullRefType || receiver.Resolved is ThisExpr);
