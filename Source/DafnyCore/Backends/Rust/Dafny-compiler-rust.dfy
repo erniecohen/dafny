@@ -3595,7 +3595,9 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
     }
 
     /** Takes a lambda like 'move |x: &T| Y' and makes it into a
-        Rc::new(move |x: &T| Y) as Rc<dyn Fn(&_) -> _> */
+        Rc::new(move |x: &T| Y) as Rc<dyn Fn(&_) -> _>
+        If the lambda declares its result type, then the cast uses it in place of the last _,
+        because Rust does not infer it where a method is called on the result of the lambda. */
     method LambdaWrapRc(rInput: R.Expr) returns (r: R.Expr)
       requires rInput.Lambda?
     {
@@ -3609,7 +3611,8 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         typeShapeArgs := typeShapeArgs + [typeShapeArg];
       }
 
-      var typeShape := R.DynType(R.FnType(typeShapeArgs, R.TIdentifier("_")));
+      var resultShape := if rInput.retType.Some? then rInput.retType.value else R.TIdentifier("_");
+      var typeShape := R.DynType(R.FnType(typeShapeArgs, resultShape));
       if syncType.Sync? {
         typeShape := R.IntersectionType(typeShape, SyncSendType);
       }
