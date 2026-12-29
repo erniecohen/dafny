@@ -1,0 +1,1 @@
+After an opaque block, the verifier no longer assumes that a variable or field that the block assigns is still unassigned if it was unassigned before the block. This was unsound: `false` was provable in programs that use `assigned(x)`.

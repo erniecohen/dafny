@@ -69,7 +69,20 @@ public static class OpaqueBlockVerifier {
     generator.ApplyModifiesEffect(block, beforeBlockExpressionTranslator, etran, builder, block.Modifies, true, block.IsGhost);
     var havocTargets = assignedVariables.Select(v => new BoogieIdentifierExpr(v.Origin, v.UniqueName)).ToList();
     havocTargets.AddRange(generator.AssignedSurrogates.Skip(surrogateCount).DistinctBy(surrogate => surrogate.Name));
-    builder.Add(new HavocCmd(Token.NoToken, havocTargets));
+
+    // Also forget whether the targets are assigned, except that those assigned before the block still are
+    var trackers = havocTargets.Select(target => generator.DefiniteAssignmentTrackers.GetValueOrDefault(target.Name)).
+      Where(tracker => tracker != null).ToList();
+    var previousTrackers = trackers.ConvertAll(tracker => {
+      var previousTracker = new BoogieIdentifierExpr(block.Origin, locals.GetOrAdd(new Boogie.LocalVariable(block.Origin,
+        new TypedIdent(block.Origin, generator.CurrentIdGenerator.FreshId("preOpaque$" + tracker.Name + "#"), Boogie.Type.Bool))));
+      builder.Add(Cmd.SimpleAssign(block.Origin, previousTracker, tracker));
+      return previousTracker;
+    });
+    builder.Add(new HavocCmd(Token.NoToken, havocTargets.Concat(trackers).ToList()));
+    foreach (var (previousTracker, tracker) in previousTrackers.Zip(trackers)) {
+      builder.Add(BoogieGenerator.TrAssumeCmd(block.Origin, BoogieGenerator.BplImp(previousTracker, tracker)));
+    }
 
     foreach (var ensure in totalEnsures) {
       generator.CheckWellformedAndAssume(ensure.E, new WFOptions(null, false),
