@@ -118,7 +118,10 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
-  dropped. B3 writes a conditional as `if guard then-branch else else-branch`, with
+  dropped. A quantifier over no variables, as in Dafny's axioms for an extreme predicate
+  without parameters, is lowered to its body, as natively: B3's syntax has no empty
+  binder.
+  B3 writes a conditional as `if guard then-branch else else-branch`, with
   nothing between the guard and the branch, so the lowering parenthesizes the guard: a
   guard that ends in a name would otherwise read as a call when the branch starts with
   `(` ([issue 771](https://github.com/erniecohen/dafny/issues/771)). The right-hand
@@ -290,7 +293,8 @@ proves holds in every model of the Boogie program.
   equal, nor is a write of the value already there.
 - *Vacuity:* `assert false` fails with both laws instantiated.
 - *Structure:* five signatures give five sorts and exactly the eleven axioms R0 and R1
-  call for; a polymorphic map is unsupported, with its reason.
+  call for; a polymorphic map is unsupported, with its reason, as is a map type without
+  indexes (`[]int`), which Dafny never emits.
 
 ### Polymorphism
 
@@ -1862,7 +1866,10 @@ selection or the option checks at a time. Each change must be killed by a failin
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. The pattern of each mutation must occur exactly once in its source file, which
 `.github/review/test_b3_backend_mutations.py` checks without a build.
-P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+[Issue 783](https://github.com/erniecohen/dafny/issues/783) adds five, each with its
+narrowest control: a quantifier over no variables emitted as a binder, for either kind and for
+`exists` alone, replaced by a constant, or its body lowered apart from the binding around it;
+and a map type without indexes modeled. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
 control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
 dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
 replaced by native verification, the dependency's worker ignored or overriding the command line's,
