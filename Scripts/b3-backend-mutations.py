@@ -752,6 +752,12 @@ IDE_MUTATIONS = [
    (IDE_LS, LST + 'TheDisabledFeaturesAreNamedAndCounterexamplesAreRefused')),
   ('ide-cancel-not-stale', B, '        statuses.OnNext(new VerificationWorkStale());\n', '',
    (IDE_LS, LST + 'CancellingARunningB3SymbolLeavesItStale')),
+  ('ide-cancelled-run-blocks-the-next', B, 'if (latest is { Cancellation.IsCancellationRequested: false }) {', 'if (latest != null) {',
+   (IDE_LS, LST + 'AVerificationRequestedRightAfterACancellationIsNotLost')),
+  ('ide-queued-run-does-not-wait', B, '          await cancelled.Ended.Task.WaitAsync(run.Cancellation.Token);\n', '',
+   (IDE_UNIT, 'B3VerificationWorkTests')),
+  ('ide-queued-run-ends-early', B, '        if (cancelled != null) { await cancelled.Ended.Task; }\n', '',
+   (IDE_UNIT, 'B3VerificationWorkTests')),
   ('ide-superseded-run-kept', PMD, '              retired.Dispose();\n', '',
    (IDE_LS, LST + 'AProjectChangeRetiresTheRunningVerificationOfTheOtherBackend')),
   ('cache-backend-guard-dropped', VPP, '    if (backend != VerificationBackendOptions.Native) {\n      return null;\n    }\n', '',
@@ -958,6 +964,24 @@ ISSUE741_MUTATIONS = [
 ]
 M += [mutation[:4] for mutation in ISSUE741_MUTATIONS]
 ISSUE741_CONTROLS = {name: control for name, _, _, _, control in ISSUE741_MUTATIONS}
+
+# Issue 783: a quantifier over no variables is its body, and a map type without indexes is not modeled.
+EMPTY_BINDER = ('Source/DafnyDriver.Test', 'B3LoweringTests.AQuantifierOverNoVariables')
+EMPTY_BINDER_SITE = 'if (quantifier.Dummies.Count == 0) { return Lower(quantifier.Body); }'
+ISSUE783_MUTATIONS = [
+  ('empty-binder-emitted', L, EMPTY_BINDER_SITE, '', EMPTY_BINDER),
+  ('empty-binder-forall-only', L, EMPTY_BINDER_SITE,
+   'if (quantifier.Dummies.Count == 0 && quantifier is ForallExpr) { return Lower(quantifier.Body); }', EMPTY_BINDER),
+  ('empty-binder-vacuous', L, EMPTY_BINDER_SITE,
+   'if (quantifier.Dummies.Count == 0) { return quantifier is ForallExpr ? "true" : "false"; }', EMPTY_BINDER),
+  ('empty-binder-body-not-floated', L, EMPTY_BINDER_SITE,
+   'if (quantifier.Dummies.Count == 0) { return new ExprLowering(symbols, environment, types, Root, old: old).Lower(quantifier.Body); }',
+   EMPTY_BINDER),
+  ('map-without-indexes-modeled', L, 'if (map.Arguments.Count == 0) {', 'if (false) {',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.AMapWithoutIndexesIsNotModeled')),
+]
+M += [mutation[:4] for mutation in ISSUE783_MUTATIONS]
+ISSUE783_CONTROLS = {name: control for name, _, _, _, control in ISSUE783_MUTATIONS}
 
 # Issue 747: a variable that stands for a quantifier keeps every right-hand side that reads it unbound, what is
 # substituted is bounded, and a halt of the snapshot is named. Each mutant has its narrowest control.
@@ -1168,6 +1192,8 @@ def main():
       suites = RECOVERY_CONTROLS[name]
     if name in ISSUE741_CONTROLS:
       suites = [ISSUE741_CONTROLS[name]]
+    if name in ISSUE783_CONTROLS:
+      suites = [ISSUE783_CONTROLS[name]]
     if name in ISSUE747_CONTROLS:
       suites = [ISSUE747_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
@@ -1192,6 +1218,7 @@ def main():
       driver_only |= name in PROPAGATION_CONTROLS
       driver_only |= name in DEADLINE_CONTROLS and relative == B
       driver_only |= name in ISSUE741_CONTROLS and relative == L
+      driver_only |= name in ISSUE783_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L

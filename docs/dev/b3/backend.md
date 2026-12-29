@@ -118,7 +118,10 @@ the types in use (M4; see "Polymorphism" below). Within it, the lowering covers:
   every modeled sort; map reads and writes; lambdas (M5, see "Lambdas" below); `old`; and `forall`/`exists` over the modeled sorts, with their
   positive triggers. Each trigger stays one multi-term pattern; one that cannot be
   lowered is dropped whole, which only steers instantiation. Negative triggers are
-  dropped. B3 writes a conditional as `if guard then-branch else else-branch`, with
+  dropped. A quantifier over no variables, as in Dafny's axioms for an extreme predicate
+  without parameters, is lowered to its body, as natively: B3's syntax has no empty
+  binder.
+  B3 writes a conditional as `if guard then-branch else else-branch`, with
   nothing between the guard and the branch, so the lowering parenthesizes the guard: a
   guard that ends in a name would otherwise read as a call when the branch starts with
   `(` ([issue 771](https://github.com/erniecohen/dafny/issues/771)). The right-hand
@@ -290,7 +293,8 @@ proves holds in every model of the Boogie program.
   equal, nor is a write of the value already there.
 - *Vacuity:* `assert false` fails with both laws instantiated.
 - *Structure:* five signatures give five sorts and exactly the eleven axioms R0 and R1
-  call for; a polymorphic map is unsupported, with its reason.
+  call for; a polymorphic map is unsupported, with its reason, as is a map type without
+  indexes (`[]int`), which Dafny never emits.
 
 ### Polymorphism
 
@@ -1608,9 +1612,11 @@ backend-neutral path and their status through the usual verification status. The
 evidence the IDE also shows, the line status, the verification details on hover,
 counterexamples and proof-dependency warnings, needs native assertion batches, so a B3
 project disables them or refuses the request, and says which. A cancelled B3 run leaves its
-symbol stale, as a native one does, and a change to the project file starts a new project
-whose first compilation is fresh: the previous project and its running verification are
-retired, so a verdict of the other backend never arrives afterwards.
+symbol stale, as a native one does. A verification requested before the cancelled run has
+ended is queued and starts after it, so a symbol has at most one worker at a time. A change
+to the project file starts a new project whose first compilation is fresh: the previous
+project and its running verification are retired, so a verdict of the other backend never
+arrives afterwards.
 
 No verification result cache can answer a request of the other backend. B3 work is never
 cached; the native caches that the language server keeps (`--cache-verification`) and the
@@ -1701,8 +1707,9 @@ process with the B3 worker and the pinned Z3 (P9 M4):
 - **Disabled features:** the project warning names them, hover shows no verification
   details, and a counterexample request is refused.
 - **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
-  an error, and a project change retires a running B3 verification, which then publishes no
-  verdict.
+  an error, a verification requested while the cancelled one is still ending runs after it
+  and can itself be cancelled or retired while queued, and a project change retires a
+  running B3 verification, which then publishes no verdict.
 
 `Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
 and the gate on project options, and
@@ -1725,8 +1732,9 @@ process with the B3 worker and the pinned Z3 (P9 M4):
 - **Disabled features:** the project warning names them, hover shows no verification
   details, and a counterexample request is refused.
 - **Cancellation and supersession:** cancelling a running B3 symbol leaves it stale without
-  an error, and a project change retires a running B3 verification, which then publishes no
-  verdict.
+  an error, a verification requested while the cancelled one is still ending runs after it
+  and can itself be cancelled or retired while queued, and a project change retires a
+  running B3 verification, which then publishes no verdict.
 
 `Source/DafnyDriver.Test/B3IdeVerificationBackendsTests.cs` checks the server's precedence
 and the gate on project options, and
@@ -1855,7 +1863,10 @@ selection or the option checks at a time. Each change must be killed by a failin
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. The pattern of each mutation must occur exactly once in its source file, which
 `.github/review/test_b3_backend_mutations.py` checks without a build.
-P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
+[Issue 783](https://github.com/erniecohen/dafny/issues/783) adds five, each with its
+narrowest control: a quantifier over no variables emitted as a binder, for either kind and for
+`exists` alone, replaced by a constant, or its body lowered apart from the binding around it;
+and a map type without indexes modeled. P9 M5 adds fourteen at the sites of the project dependency's build, each with its narrowest
 control: the dependency left unconfigured, the command line's choice unrecorded or ignored, the
 dependency's project choice ignored, a B3 choice inherited from the root project, the legacy refusal
 replaced by native verification, the dependency's worker ignored or overriding the command line's,
@@ -1870,7 +1881,10 @@ or the disabled features' warning dropped, a native-only server that verifies a 
 natively, the native compilation used for B3, the B3 diagnostics dropped, the native gutter
 and hover kept, counterexamples answered, a cancellation not stale, a superseded run kept,
 the persistent cache's backend guard dropped, the request's backend not passed on, and the
-B3 request named native. It moves the command-gate mutation to its new site. Those twenty-two were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
+B3 request named native. It moves the command-gate mutation to its new site. Those twenty-two were run: all are killed.
+[Issue 785](https://github.com/erniecohen/dafny/issues/785) adds three: a run requested while the
+cancelled one is ending lost, started before that one has ended, and counted as ended before
+it. Those three were run: all are killed. P9 M3 adds seventeen at the sites of the compiling commands: native verification kept, the
 commands rejected, translate left without the options, a failure compiled, diagnostics dropped,
 capacity per module, a non-proof and a timeout counted as verified, a preparation failure verified
 and left silent, a failed or incomplete work item verified, the native logger used, the log dropped, a
