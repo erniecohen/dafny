@@ -4413,11 +4413,20 @@ namespace Microsoft.Dafny {
              Attributes.ContainsBoolAtAnyLevel(function, "autoReq");
     }
 
+    /// <summary>
+    /// Whether the value of "function" can read the heap, so that its type cannot be a partial or total arrow.  The
+    /// predicate Valid() of an iterator reads the iterator, but its "reads" clause is filled in only after the iterator
+    /// itself has been resolved, which may be after the function is selected.
+    /// </summary>
+    public static bool FunctionValueMayRead(Function function) {
+      return function.Reads.Expressions.Count != 0 || function.EnclosingClass is IteratorDecl;
+    }
+
     public static Type SelectAppropriateArrowTypeForFunction(Function function, Dictionary<TypeParameter, Type> subst, SystemModuleManager systemModuleManager) {
       return SelectAppropriateArrowType(function.Origin,
         function.Ins.ConvertAll(formal => formal.Type.Subst(subst)),
         function.ResultType.Subst(subst),
-        function.Reads.Expressions.Count != 0, FunctionValueMayHavePrecondition(function, systemModuleManager.Options),
+        FunctionValueMayRead(function), FunctionValueMayHavePrecondition(function, systemModuleManager.Options),
         systemModuleManager);
     }
 

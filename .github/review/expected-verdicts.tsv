@@ -1677,7 +1677,7 @@ git-issues/github-issue-850-legacy.dfy	0	3 verified, 0 errors
 git-issues/github-issue-877.dfy	4	24 verified, 26 errors	36,46,54,60,66,74,82,90,98,106,114,124,132,139,152,154,156,158,172,183,195,205,216,234,246,262
 git-issues/github-issue-877-frames.dfy	4	4 verified, 4 errors	18,30,39,56
 git-issues/github-issue-877-legacy.dfy	0	5 verified, 0 errors	
-git-issues/github-issue-884.dfy	4	73 verified, 17 errors	18,50,59,75,90,113,124,141,161,199,207,214,222,253,275,304,305
+git-issues/github-issue-884.dfy	4	73 verified, 17 errors	18,50,59,75,90,113,124,139,161,199,207,214,222,249,275,304,305
 git-issues/github-issue-884-legacy.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-884-consistent.dfy	4	6 verified, 1 error	7
 git-issues/github-issue-885.dfy	4	13 verified, 18 errors	19,23,27,31,35,45,67,89,94,101,107,116,137,155,176,187,196,209
@@ -1839,6 +1839,11 @@ git-issues/github-issue-1047b.dfy	0	10 verified, 0 errors
 git-issues/github-issue-1070.dfy	4	2 verified, 1 error	14
 git-issues/github-issue-1077.dfy	0	2 verified, 0 errors	
 git-issues/github-issue-1078.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-1092-consistent.dfy	4	12 verified, 3 errors	10,12,14
+git-issues/github-issue-1092-legacy.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-1092-positive.dfy	0	43 verified, 0 errors	
+git-issues/github-issue-1092.dfy	4	42 verified, 21 errors	16,35,37,39,41,43,45,47,49,51,55,59,62,67,72,75,78,82,86,90,92
+git-issues/github-issue-1097.dfy	4	5 verified, 2 errors	8,22
 git-issues/github-issue-1082.dfy	4	7 verified, 5 errors	21,37,52,65,71
 git-issues/github-issue-1083.dfy	4	1 verified, 13 errors	15,21,30,39,48,63,72,85,95,103,115,125,134
 git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
