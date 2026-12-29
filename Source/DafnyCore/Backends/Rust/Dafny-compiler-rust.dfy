@@ -941,7 +941,8 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
                      R.Block(
                        //"The newtype is marked as transparent",
                        R.std.MSel("mem").MSel("transmute").AsExpr().Apply1(R.Identifier("o")))))))]))];
-      if c.range.HasArithmeticOperations() {
+      // Collection operations use runtime methods through Deref.
+      if c.range.HasArithmeticOperations() && CollectionBaseType(c.base).None? {
         s := s + [
           OpsImpl('+', rTypeParamsDecls, resultingType, newtypeName),
           OpsImpl('-', rTypeParamsDecls, resultingType, newtypeName),
@@ -2573,6 +2574,28 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       }
     }
 
+    static method TranslateStringEscapes(literal: string) returns (result: string) {
+      if '\\' !in literal {
+        return literal;
+      }
+
+      result := "";
+      var start := 0;
+      var afterBackslash := false;
+      for i := 0 to |literal|
+        invariant 0 <= start <= i
+      {
+        var c := literal[i];
+        if afterBackslash && c == 'U' {
+          result := result + literal[start..i] + "u";
+          start := i + 1;
+        }
+        // A backslash that is itself escaped does not start another escape.
+        afterBackslash := !afterBackslash && c == '\\';
+      }
+      result := result + literal[start..];
+    }
+
     method GenExprLiteral(
       e: Expression,
       selfIdent: SelfInfo,
@@ -2638,7 +2661,11 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           return;
         }
         case Literal(StringLiteral(l, verbatim)) => {
-          r := R.dafny_runtime.MSel(string_of).AsExpr().Apply1(R.LiteralString(l, binary := false, verbatim := verbatim));
+          var characters := l;
+          if !verbatim {
+            characters := TranslateStringEscapes(l);
+          }
+          r := R.dafny_runtime.MSel(string_of).AsExpr().Apply1(R.LiteralString(characters, binary := false, verbatim := verbatim));
           r, resultingOwnership := FromOwned(r, expectedOwnership);
           readIdents := {};
           return;
@@ -2724,6 +2751,34 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       out := FromPrimitive(r, Primitive(Primitive.Int), typ, env);
     }
 
+    // The conversion of an int literal to a native type becomes a literal without a type
+    // (see ExpressionOptimization), on which Rust can't call a method.
+    method AscribeLiteral(r: R.Expr, typ: Type) returns (out: R.Expr)
+      modifies this
+    {
+      out := r;
+      match r {
+        case Call(obj, arguments) =>
+          if && obj == R.dafny_runtime.MSel("truncate!").AsExpr()
+             && |arguments| == 2
+             && arguments[0].Call?
+             && arguments[0].obj == R.dafny_runtime.MSel("int!").AsExpr() {
+            var tpe := GenType(typ, GenTypeContext.default());
+            out := R.TypeAscription(r, tpe);
+          }
+        case _ =>
+      }
+    }
+
+    // A shift by the full width, which Dafny defines to be 0, is out of range for the operators << and >> of Rust.
+    // "amount" is a u32.
+    method GenShift(name: string, left: R.Expr, leftType: Type, amount: R.Expr) returns (r: R.Expr)
+      modifies this
+    {
+      r := AscribeLiteral(left, leftType);
+      r := r.Sel(name).Apply1(amount).Sel("unwrap_or").Apply1(R.LiteralInt("0"));
+    }
+
     method GenExprBinary(
       e: Expression,
       selfIdent: SelfInfo,
@@ -2748,6 +2803,19 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         else OwnershipOwned;
       var left, _, recIdentsL := GenExpr(lExpr, selfIdent, env, expectedLeftOwnership);
       var right, _, recIdentsR := GenExpr(rExpr, selfIdent, env, expectedRightOwnership);
+
+      if op.SeqProperPrefix? || op.SeqPrefix? || op.Subset? || op.ProperSubset? || op.Submultiset? || op.ProperSubmultiset? {
+        var leftBase := CollectionBaseType(lType);
+        var rightBase := CollectionBaseType(rType);
+        if leftBase.Some? && leftBase.value != lType {
+          var converted, _ := GenExprConvertTo(left, OwnershipOwned, lType, leftBase.value, env, OwnershipOwned);
+          left := converted;
+        }
+        if rightBase.Some? && rightBase.value != rType {
+          var converted, _ := GenExprConvertTo(right, OwnershipOwned, rType, rightBase.value, env, OwnershipOwned);
+          right := converted;
+        }
+      }
 
       match op {
         case In() => {
@@ -2844,13 +2912,21 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
                 }
               }
               case Div(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_div").Apply1(right);
               case Plus(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_add").Apply1(right);
               case Times(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_mul").Apply1(right);
               case Minus(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_sub").Apply1(right);
+              case BitwiseShiftLeft() =>
+                r := GenShift("checked_shl", left, lType, right);
+              case BitwiseShiftRight() =>
+                r := GenShift("checked_shr", left, lType, right);
               case EuclidianDiv() => {
                 r := R.dafny_runtime.MSel("euclidian_division").AsExpr().Apply([left, right]);
               }
@@ -2867,7 +2943,12 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           }
         }
       }
-      r, resultingOwnership := FromOwned(r, expectedOwnership);
+      var collectionBase := CollectionBaseType(resType);
+      if becomesLeftCallsRight && collectionBase.Some? && IsNewtype(resType.RemoveSynonyms()) {
+        r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionBase.value, resType, env, expectedOwnership);
+      } else {
+        r, resultingOwnership := FromOwned(r, expectedOwnership);
+      }
       readIdents := recIdentsL + recIdentsR;
       return;
     }
@@ -3874,6 +3955,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           r := exprR.Sel("update_index").Apply([indexR, valueR]);
           // if exprType is a newtype, autoderef will take care of calling this method
           // However, we need to convert the result back to the newtype
+          r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionType, exprType, env, expectedOwnership);
+          readIdents := exprIdents + indexIdents + valueIdents;
+          return;
+        }
+        case MultisetUpdate(expr, index, value, collectionType, exprType) => {
+          var exprR, _, exprIdents := GenExpr(expr, selfIdent, env, OwnershipAutoBorrowed);
+          var indexR, _, indexIdents := GenExpr(index, selfIdent, env, OwnershipBorrowed);
+          var valueR, _, valueIdents := GenExpr(value, selfIdent, env, OwnershipBorrowed);
+          r := exprR.Sel("update_count").Apply([indexR, valueR]);
           r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionType, exprType, env, expectedOwnership);
           readIdents := exprIdents + indexIdents + valueIdents;
           return;

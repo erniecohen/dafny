@@ -31,7 +31,9 @@ public static class FakeSolver {
       using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
         ArgumentList = { typeof(FakeSolver).Assembly.Location, "hang-child" }, UseShellExecute = false
       })!;
-      File.WriteAllText(rest[0], $"{Environment.ProcessId},{child.Id}");
+      // Write and rename, so that a test that waits for the file never reads it empty.
+      File.WriteAllText(rest[0] + ".new", $"{Environment.ProcessId},{child.Id}");
+      File.Move(rest[0] + ".new", rest[0], overwrite: true);
     }
 
     if (mode is "late-stderr" or "held-stderr") {

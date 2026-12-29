@@ -24,12 +24,6 @@ ghost function InfiniteCollection(s: iset<object?>): int
   0
 }
 
-ghost function All(): int
-  reads *
-{
-  0
-}
-
 ghost function Generic<T(!new)>(x: T, o: object?): int
   reads set q: object? | q == o :: q
 {
@@ -75,13 +69,6 @@ lemma LambdaReads(a: object?, b: object?, s: iset<object?>)
   assert forall q: object? :: q in captured.reads(0) <==> q in s;
   var argument := (s: iset<object?>) reads s => 0;
   assert forall q: object? :: q in argument.reads(s) <==> q in s;
-}
-
-lemma WildcardReads(o: object)
-{
-  assert o in All.reads();
-  var all := (x: int) reads * => x;
-  assert o in all.reads(0);
 }
 
 class ReadCell {

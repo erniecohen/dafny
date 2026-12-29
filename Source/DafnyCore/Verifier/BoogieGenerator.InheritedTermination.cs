@@ -99,7 +99,7 @@ namespace Microsoft.Dafny {
           (TerminationVertices(declaration).Any(vertex =>
             ModularTermination.HasGlobalBound(vertex is Method { FunctionFromWhichThisIsByMethodDecl: { } function }
               ? function : vertex) || ModularTermination.HasCallbackBounds(vertex)) ||
-           UsesBoundedCallable(declaration))) {
+           UsesBoundedCallable(declaration, options))) {
         return true;
       }
       if (options.Get(CommonOptionBag.LegacyInheritedTerminationChecks)) {
@@ -110,7 +110,7 @@ namespace Microsoft.Dafny {
 
     // Even a caller at TOP must check a bounded argument against a callee's callback contract.
     // That contract can be acquired through refinement while this caller's signature stays unchanged.
-    private static bool UsesBoundedCallable(Declaration declaration) {
+    private static bool UsesBoundedCallable(Declaration declaration, DafnyOptions options) {
       var pending = new Stack<INode>([declaration]);
       var seen = new HashSet<INode>();
       while (pending.TryPop(out var node)) {
@@ -122,6 +122,9 @@ namespace Microsoft.Dafny {
           return true;
         }
         foreach (var child in node.Children) {
+          if (node is IteratorDecl iterator && child == iterator.Body && options.Get(CommonOptionBag.LegacyIteratorBodyChecks)) {
+            continue;
+          }
           pending.Push(child);
         }
       }

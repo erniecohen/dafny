@@ -1,0 +1,15 @@
+github-issue-1001.dfy(14,87): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Reads' may contain functions that read the heap ('Reader' extends trait 'Reads')
+github-issue-1001.dfy(15,94): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Parent' may contain functions that read the heap ('Reader' extends trait 'Parent')
+github-issue-1001.dfy(27,107): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Generic<Reads>' may contain functions that read the heap ('Reader' extends trait 'Reads')
+github-issue-1001.dfy(21,41): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Applies' may contain a function that takes an argument from which it can reach a 'Constant' object, which may be the one that holds the function, without reading the heap ('Function' extends trait 'Applies')
+github-issue-1001.dfy(36,13): Error: To prevent the creation of non-terminating functions, type parameter 'T' of 'Holder' cannot be instantiated with 'Shape -> int': values of 'T' may be stored in memory, because the constant field 't' of 'Holder' has a type that mentions it, and type 'Shape -> int' may contain a function that takes an argument from which it can reach a 'Holder' object, which may be the one that holds the function, without reading the heap ('Square' extends trait 'Shape')
+5 resolution/type errors detected in github-issue-1001.dfy
+
+Dafny program verifier finished with 4 verified, 0 errors
+github-issue-1001-constant.dfy(8,53): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'G' may contain a function that takes an argument from which it can reach a 'C' object, which may be the one that holds the function, without reading the heap ('W' extends trait 'G')
+1 resolution/type errors detected in github-issue-1001-constant.dfy
+
+Dafny program verifier finished with 2 verified, 0 errors
+github-issue-1001-memory.dfy(15,9): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'G' may contain functions that read the heap ('W' extends trait 'G')
+github-issue-1001-memory.dfy(8,39): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'G' may contain functions that read the heap ('W' extends trait 'G')
+2 resolution/type errors detected in github-issue-1001-memory.dfy

@@ -188,7 +188,7 @@ namespace Microsoft.Dafny {
 
       var subst = PreType.PreTypeSubstMap(dtd.TypeArgs, dpreType.Arguments);
       for (var i = 0; i < idPattern.Arguments.Count; i++) {
-        var argumentPreType = ctor.Formals[i].PreType.Substitute(subst);
+        var argumentPreType = DeclaredPreType(ctor.Formals[i]).Substitute(subst);
         ResolveExtendedPattern(sourceExprToken, idPattern.Arguments[i], argumentPreType, true, inDisjunctivePattern, resolutionContext);
       }
     }
@@ -206,11 +206,13 @@ namespace Microsoft.Dafny {
     private bool TryResolvingAsConst(IdPattern idPattern, PreType preType, bool reportErrors, ResolutionContext resolutionContext) {
       var e = new NameSegment(idPattern.Origin, idPattern.Id, null);
       ResolveNameSegment(e, true, null, resolutionContext, false, false);
-      if (e.ResolvedExpression is MemberSelectExpr { Member: ConstantField { IsStatic: true, Rhs: { } rhs } }) {
+      if (e.ResolvedExpression is MemberSelectExpr { Member: ConstantField { IsStatic: true, Rhs: { } rhs } constField }) {
         if (rhs is LiteralExpr lit) {
           // the ID refers to a const whose RHS is a literal
           idPattern.ResolvedLit = lit;
-          AddSubtypeConstraint(preType, lit.PreType, idPattern.Origin, "literal pattern (of type {1}) cannot be used with source type {0}");
+          // The literal has no pre-type until the const is resolved, which for a const with a declared type can come after
+          // the pattern. The const's pre-type stands in for it until then.
+          AddSubtypeConstraint(preType, lit.PreType ?? constField.PreType, idPattern.Origin, "literal pattern (of type {1}) cannot be used with source type {0}");
           return true;
         } else if (reportErrors) {
           ReportError(idPattern.Origin, $"{idPattern.Id} is not initialized as a constant literal");

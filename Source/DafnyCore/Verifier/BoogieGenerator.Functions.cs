@@ -19,6 +19,9 @@ public partial class BoogieGenerator {
 
     var ax = GetFunctionAxiom(f, body, null);
     AddOtherDefinition(boogieFunction, ax);
+    if (f is PrefixPredicate { IsOpaque: true, K.Type.IsBigOrdinalType: true }) {
+      AddOtherDefinition(boogieFunction, GetFunctionAxiom(f, body, null, true));
+    }
     // TODO(namin) Is checking f.Reads.Count==0 excluding Valid() of BinaryTree in the right way?
     //             I don't see how this in the decreasing clause would help there.
     if (!(f is ExtremePredicate) && f.CoClusterTarget == Function.CoCallClusterInvolvement.None && f.Reads.Expressions.Count == 0) {
@@ -256,8 +259,13 @@ public partial class BoogieGenerator {
   /// <summary>
   /// The list of formals "lits" is allowed to contain an object of type ThisSurrogate, which indicates that
   /// the receiver parameter of the function should be included among the lit formals.
+  ///
+  /// With "limitStageOnly", "f" is an opaque prefix predicate over ORDINAL, and the axiom gives only the meaning of f#[k] at a
+  /// limit ordinal k (see PrefixSubstitution). That meaning is the same for every extreme predicate, so the axiom holds
+  /// whether or not "f" is revealed. An extreme lemma needs it: what the lemma reveals in its body is not revealed where the
+  /// generated prefix lemma considers a limit ordinal.
   /// </summary>
-  private Axiom GetFunctionAxiom(Function f, Expression body, List<Formal> lits) {
+  private Axiom GetFunctionAxiom(Function f, Expression body, List<Formal> lits, bool limitStageOnly = false) {
     Contract.Requires(f != null);
     Contract.Requires(Predef != null);
     Contract.Requires(f.EnclosingClass != null);
@@ -472,7 +480,7 @@ public partial class BoogieGenerator {
     var useViaCanCall = new Bpl.NAryExpr(f.Origin, new Bpl.FunctionCall(canCallFuncID), Concat(tyargs, args));
 
     // Add the precondition function and its axiom (which is equivalent to the anteReqAxiom)
-    if (body == null || (RevealedInScope(f) && lits == null)) {
+    if (body == null || (RevealedInScope(f) && lits == null && !limitStageOnly)) {
       var precondF = new Bpl.Function(f.Origin,
         RequiresName(f), [],
         funcFormals.ConvertAll(v => (Bpl.Variable)BplFormalVar(null, v.TypedIdent.Type, true)),
@@ -486,9 +494,11 @@ public partial class BoogieGenerator {
         BplForall(forallFormals, trig, BplImp(anteReqAxiom, Bpl.Expr.Eq(appl, preReqAxiom))),
         "#requires axiom for " + f.FullSanitizedName));
 
-      AddOtherDefinition(precondF, new Bpl.Axiom(f.Origin,
-        BplForall(f.Origin, [], forallFormals, null, trig, Bpl.Expr.Imp(appl, useViaCanCall)),
-        "#requires ==> #canCall for " + f.FullSanitizedName));
+      if (!GuardsNullaryCanCall(reqFuncArguments)) {
+        AddOtherDefinition(precondF, new Bpl.Axiom(f.Origin,
+          BplForall(f.Origin, [], forallFormals, null, trig, Bpl.Expr.Imp(appl, useViaCanCall)),
+          "#requires ==> #canCall for " + f.FullSanitizedName));
+      }
     }
 
     if (body == null || !RevealedInScope(f)) {
@@ -512,7 +522,10 @@ public partial class BoogieGenerator {
         //}
       }
 
-      if (reveal != null) {
+      if (limitStageOnly) {
+        forallFormals.Add(reveal);
+        funcArgs.Add(new Bpl.IdentifierExpr(f.Origin, reveal));
+      } else if (reveal != null) {
         funcArgs.Add(new Bpl.LiteralExpr(f.Origin, true));
       }
 
@@ -528,7 +541,13 @@ public partial class BoogieGenerator {
       var bodyWithSubst = Substitute(body, receiverReplacement, substMap);
       if (f is PrefixPredicate) {
         var pp = (PrefixPredicate)f;
-        bodyWithSubst = PrefixSubstitution(pp, bodyWithSubst);
+        if (limitStageOnly) {
+          var (isLimit, limitCalls) = PrefixLimitStage(pp);
+          ante = BplAnd(ante, etran.TrExpr(isLimit));
+          bodyWithSubst = limitCalls;
+        } else {
+          bodyWithSubst = PrefixSubstitution(pp, bodyWithSubst);
+        }
       }
 
       Bpl.Expr ly = null;
@@ -554,7 +573,7 @@ public partial class BoogieGenerator {
     Bpl.Expr ax = BplForall(f.Origin, [], forallFormals, kv, tr,
       BplImp(ante, tastyVegetarianOption));
     string comment;
-    comment = "definition axiom for " + f.FullSanitizedName;
+    comment = (limitStageOnly ? "limit-stage axiom for " : "definition axiom for ") + f.FullSanitizedName;
     if (lits != null) {
       if (lits.Count == f.Ins.Count + (f.IsStatic ? 0 : 1)) {
         comment += " for all literals";
@@ -601,6 +620,18 @@ public partial class BoogieGenerator {
   }
 
 
+
+  /// <summary>
+  /// Whether the fact "F#requires(args) ==> F#canCall(args)" is stated only for the precondition of the function value F,
+  /// because "args" is empty.  With arguments the fact is a quantifier that is instantiated for a term F#requires(args),
+  /// and only the precondition of a function value gives such a term.  Without arguments there is nothing to quantify
+  /// over, and the fact would hold everywhere, also in the checks of F, which would then assume what they are to prove.
+  /// The hidden --legacy-unguarded-nullary-can-call states it everywhere.
+  /// See https://github.com/erniecohen/dafny/issues/819.
+  /// </summary>
+  private bool GuardsNullaryCanCall(List<Bpl.Expr> args) {
+    return args.Count == 0 && !options.Get(CommonOptionBag.LegacyUnguardedNullaryCanCall);
+  }
 
   public string FunctionHandle(Function f) {
     Contract.Requires(f != null);
@@ -741,6 +772,13 @@ public partial class BoogieGenerator {
           rhs = FunctionCall(f.Origin, RequiresName(f), Bpl.Type.Bool, Concat(SnocSelf(args_h), rhs_args));
           AddOtherDefinition(GetOrCreateFunction(f), new Axiom(f.Origin,
             BplForall(Concat(vars, bvars), BplTrigger(lhs), InDomain(Bpl.Expr.Eq(lhs, rhs)))));
+          if (GuardsNullaryCanCall(Concat(SnocSelf(args_h), rhs_args))) {
+            // axiom (forall .. :: { Requires0(.., F#Handle(..), $heap) } F#requires() ==> F#canCall());
+            var canCall = FunctionCall(f.Origin, f.FullSanitizedName + "#canCall", Bpl.Type.Bool);
+            AddOtherDefinition(GetOrCreateFunction(f), new Axiom(f.Origin,
+              BplForall(Concat(vars, bvars), BplTrigger(lhs), Bpl.Expr.Imp(rhs, canCall)),
+              "#requires ==> #canCall for " + f.FullSanitizedName));
+          }
         }
 
 
@@ -824,9 +862,11 @@ public partial class BoogieGenerator {
           sink.AddTopLevelDeclaration(new Axiom(f.Origin,
             BplForall(Concat(vars, bvars), BplTrigger(lhs_inner), BplImp(available, readsFacts))));
         }
-        sink.AddTopLevelDeclaration(new Axiom(f.Origin,
-          BplForall(Cons(bxVar, Concat(vars, bvars)), BplTrigger(lhs),
-            BplImp(BplAnd(available, finiteSupport), Bpl.Expr.Eq(lhs, rhs)))));
+        if (!LeavesReadsSetOpen(f.Reads.Expressions)) {
+          sink.AddTopLevelDeclaration(new Axiom(f.Origin,
+            BplForall(Cons(bxVar, Concat(vars, bvars)), BplTrigger(lhs),
+              BplImp(BplAnd(available, finiteSupport), Bpl.Expr.Eq(lhs, rhs)))));
+        }
       }
 
       {
@@ -871,6 +911,42 @@ public partial class BoogieGenerator {
 
 
   /// <summary>
+  /// Whether nothing is stated about the members of the reads set of a function value with this reads clause, because
+  /// the clause contains "*".
+  ///
+  /// "reads *" permits a function to read every allocated object.  The reads set of its value must not be defined as the
+  /// set of all allocated objects: that set grows with every allocation, whereas by the frame axioms of function values
+  /// a reads set, and the value of every function with a clause such as "reads f.reads(x)", stays the same until the
+  /// state of a member changes.  In the intended model the set consists of the objects that the evaluation reads, which
+  /// obeys those axioms.  That its members are allocated follows from the arrow allocation axiom, wherever the function
+  /// value and its arguments are allocated.
+  ///
+  /// The hidden --legacy-wildcard-reads defines the set as all allocated objects.
+  /// </summary>
+  private bool LeavesReadsSetOpen(List<FrameExpression> reads) {
+    return !options.Get(CommonOptionBag.LegacyWildcardReads) && reads.Exists(frame => frame.E is WildcardExpr);
+  }
+
+  private readonly HashSet<int> openReadsArities = [];
+
+  /// <summary>
+  /// The reads map of a lambda whose reads set LeavesReadsSetOpen leaves open: an uninterpreted function of the lambda's
+  /// application and precondition maps, which determine what its evaluation reads.
+  /// </summary>
+  private Bpl.Expr OpenReadsMap(IOrigin tok, int arity, Bpl.Expr applyMap, Bpl.Expr requiresMap) {
+    var name = "$OpenReads" + arity;
+    var mapArguments = Cons(Predef.HeapType, Map(Enumerable.Range(0, arity), _ => (Bpl.Type)Predef.BoxType));
+    var readsType = new Bpl.MapType(Token.NoToken, [], mapArguments, Predef.SetType);
+    if (openReadsArities.Add(arity)) {
+      sink.AddTopLevelDeclaration(new Bpl.Function(Token.NoToken, name, [
+        BplFormalVar(null, new Bpl.MapType(Token.NoToken, [], mapArguments, Predef.BoxType), true),
+        BplFormalVar(null, new Bpl.MapType(Token.NoToken, [], mapArguments, Bpl.Type.Bool), true)
+      ], BplFormalVar(null, readsType, false)));
+    }
+    return FunctionCall(tok, name, readsType, applyMap, requiresMap);
+  }
+
+  /// <summary>
   /// Generates:
   ///   axiom (forall s, h0: HeapType, h1: HeapType, formals... ::
   ///        { IsHeapAnchor(h0), HeapSucc(h0,h1), F(s,h1,formals) }
@@ -889,6 +965,8 @@ public partial class BoogieGenerator {
   ///   - /allocated:1, or
   ///   - /allocated:3, except if "reads" clause is "*" of if the function is a two-state function;
   /// see comments in AddArrowTypeAxioms
+  /// If the "reads" clause is "*", the formals must be allocated in h0, and for a two-state function the previous heap
+  /// must be h0 or precede it.  Otherwise F#canCall in either heap, or well-formed formals in either heap, suffice.
   /// Also, with /allocated:3, the frame axiom is omitted altogether if the (one-state) function has an
   /// empty "reads" clause (because then the function doesn't take a heap argument at all).
   /// </summary>
@@ -956,7 +1034,8 @@ public partial class BoogieGenerator {
     bvars.Add(h0Var); bvars.Add(h1Var);
     f0args.Add(h0); f1args.Add(h1); f0argsCanCall.Add(h0); f1argsCanCall.Add(h1);
 
-    var useAlloc = f.Reads.Expressions.Exists(fe => fe.E is WildcardExpr) ? ISALLOC : NOALLOC;
+    var readsEverything = f.Reads.Expressions.Exists(fe => fe.E is WildcardExpr);
+    var useAlloc = readsEverything ? ISALLOC : NOALLOC;
     if (!f.IsStatic) {
       Bpl.Expr th; var thVar = BplBoundVar("this", TrReceiverType(f), out th);
       bvars.Add(thVar);
@@ -987,9 +1066,22 @@ public partial class BoogieGenerator {
     var canCall = new Bpl.FunctionCall(new Bpl.IdentifierExpr(f.Origin, f.FullSanitizedName + "#canCall", Bpl.Type.Bool));
     var f0canCall = new Bpl.NAryExpr(f.Origin, canCall, f0argsCanCall);
     var f1canCall = new Bpl.NAryExpr(f.Origin, canCall, f1argsCanCall);
-    wellFormed = BplAnd(wellFormed, Bpl.Expr.Or(
-      BplOr(f0canCall, fwf0),
-      BplOr(f1canCall, fwf1)));
+    if (readsEverything && !options.Get(CommonOptionBag.LegacyWildcardReads)) {
+      // "reads *" stands for the objects allocated in h0, so the frame says nothing about any other object.  All that
+      // the function reads is allocated in h0 only if its arguments are and, for a two-state function, if the previous
+      // heap is h0 or precedes it.  These premises are about h0 alone: with $HeapSucc(h0, h1) they imply the same for
+      // h1, whereas the premises for h1 say nothing about h0.  Nor is F#canCall(h0, ..) enough: it also follows from
+      // F#requires(h0, ..), which is defined for arguments that are not allocated.
+      if (prevH != null) {
+        wellFormed = BplAnd(wellFormed, BplAnd(
+          FunctionCall(f.Origin, BuiltinFunction.IsGoodHeap, null, prevH), HeapSameOrSucc(prevH, h0)));
+      }
+      wellFormed = BplAnd(wellFormed, fwf0);
+    } else {
+      wellFormed = BplAnd(wellFormed, Bpl.Expr.Or(
+        BplOr(f0canCall, fwf0),
+        BplOr(f1canCall, fwf1)));
+    }
     /*
     JA: I conjecture that we don't need fwf0 or fwf1 here. But, we
         will need both can calls,

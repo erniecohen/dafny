@@ -1,0 +1,90 @@
+github-issue-818.dfy(33,6): Error: possible division by zero
+github-issue-818.dfy(38,4): Error: a postcondition could not be proved on this return path
+github-issue-818.dfy(37,32): Related location: this is the postcondition that could not be proved
+github-issue-818.dfy(44,4): Error: a postcondition could not be proved on this return path
+github-issue-818.dfy(43,12): Related location: this is the postcondition that could not be proved
+github-issue-818.dfy(54,15): Error: possible division by zero
+github-issue-818.dfy(59,25): Error: possible division by zero
+github-issue-818.dfy(73,47): Error: possible division by zero
+github-issue-818.dfy(82,6): Error: possible division by zero
+github-issue-818.dfy(93,30): Error: value of expression (of type '(int, int)') is not known to be an instance of type '(Empty, int)'
+github-issue-818.dfy(101,26): Error: value of expression (of type 'Option<int>') is not known to be an instance of type 'Option<Empty>'
+github-issue-818.dfy(106,41): Error: value of expression (of type 'Ghostly<int>') is not known to be an instance of type 'Ghostly<MaybePos>'
+github-issue-818.dfy(119,4): Error: assertion might not hold
+github-issue-818.dfy(126,28): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(130,34): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(132,32): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(134,41): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(136,36): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(138,39): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(140,32): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(140,32): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(143,29): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(146,33): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(149,45): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(160,37): Error: assertion might not hold
+github-issue-818.dfy(170,4): Error: a postcondition could not be proved on this return path
+github-issue-818.dfy(168,12): Related location: this is the postcondition that could not be proved
+github-issue-818.dfy(180,6): Error: assertion might not hold
+github-issue-818.dfy(186,4): Error: assertion might not hold
+github-issue-818.dfy(192,14): Error: assertion might not hold
+github-issue-818.dfy(220,36): Error: value does not satisfy the subset constraints of 'Pos'
+github-issue-818.dfy(225,15): Error: possible division by zero
+github-issue-818.dfy(230,15): Error: possible division by zero
+github-issue-818.dfy(240,15): Error: possible division by zero
+
+Dafny program verifier finished with 20 verified, 31 errors
+github-issue-818.dfy(33,6): Error: possible division by zero
+github-issue-818.dfy(38,4): Error: a postcondition could not be proved on this return path
+github-issue-818.dfy(37,32): Related location: this is the postcondition that could not be proved
+github-issue-818.dfy(44,4): Error: a postcondition could not be proved on this return path
+github-issue-818.dfy(43,12): Related location: this is the postcondition that could not be proved
+github-issue-818.dfy(54,15): Error: possible division by zero
+github-issue-818.dfy(59,25): Error: possible division by zero
+github-issue-818.dfy(73,47): Error: possible division by zero
+github-issue-818.dfy(82,6): Error: possible division by zero
+github-issue-818.dfy(93,9): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(101,13): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(106,22): Error: value does not satisfy the subset constraints of 'MaybePos'
+github-issue-818.dfy(119,4): Error: assertion might not hold
+github-issue-818.dfy(126,28): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(130,34): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(132,32): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(134,41): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(136,36): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(138,39): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(140,32): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(140,32): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(143,29): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(146,33): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(149,45): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818.dfy(160,37): Error: assertion might not hold
+github-issue-818.dfy(170,4): Error: a postcondition could not be proved on this return path
+github-issue-818.dfy(168,12): Related location: this is the postcondition that could not be proved
+github-issue-818.dfy(180,6): Error: assertion might not hold
+github-issue-818.dfy(186,4): Error: assertion might not hold
+github-issue-818.dfy(192,14): Error: assertion might not hold
+github-issue-818.dfy(220,36): Error: value does not satisfy the subset constraints of 'Pos'
+github-issue-818.dfy(225,15): Error: possible division by zero
+github-issue-818.dfy(230,15): Error: possible division by zero
+github-issue-818.dfy(240,15): Error: possible division by zero
+
+Dafny program verifier finished with 20 verified, 31 errors
+github-issue-818.dfy(73,47): Error: possible division by zero
+github-issue-818.dfy(82,6): Error: possible division by zero
+github-issue-818.dfy(106,41): Error: value of expression (of type 'Ghostly<int>') is not known to be an instance of type 'Ghostly<MaybePos>'
+github-issue-818.dfy(119,4): Error: assertion might not hold
+github-issue-818.dfy(160,37): Error: assertion might not hold
+github-issue-818.dfy(240,15): Error: possible division by zero
+
+Dafny program verifier finished with 45 verified, 6 errors
+
+Dafny program verifier finished with 5 verified, 0 errors
+p = 0, g = 0
+d = 0
+github-issue-818-run.dfy(8,28): Error: value of expression (of type '(int, int)') is not known to be an instance of type '(Empty, int)'
+github-issue-818-run.dfy(12,27): Error: value does not satisfy the subset constraints of 'Empty'
+github-issue-818-run.dfy(20,0): Error: a postcondition could not be proved on this return path
+github-issue-818-run.dfy(19,12): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 2 verified, 3 errors

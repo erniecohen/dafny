@@ -91,6 +91,11 @@ public class Function : MethodOrFunction, TypeParameter.ParentType, ICallable, I
 
   [FilledInDuringResolution] public bool IsRecursive;
 
+  /// <summary>
+  /// Whether {:autoReq} has added a precondition that comes from the body, rather than from a written precondition.
+  /// </summary>
+  [FilledInDuringResolution] public bool HasPreconditionFromBody;
+
   [FilledInDuringResolution]
   public TailStatus
     TailRecursion =
@@ -107,12 +112,12 @@ public class Function : MethodOrFunction, TypeParameter.ParentType, ICallable, I
       return ResultType;
     }
 
-    Contract.Assert(TypeArgs.Count == OverriddenFunction.TypeArgs.Count);
+    Contract.Assert(TypeArgs.Count == Original.TypeArgs.Count);
     var renamings = new Dictionary<TypeParameter, Type>();
     for (var i = 0; i < TypeArgs.Count; i++) {
-      renamings.Add(OverriddenFunction.TypeArgs[i], new UserDefinedType(Origin, TypeArgs[i]));
+      renamings.Add(Original.TypeArgs[i], new UserDefinedType(Origin, TypeArgs[i]));
     }
-    return OverriddenFunction.ResultType.Subst(renamings);
+    return Original.ResultType.Subst(renamings);
 
   }
   public Expression? Body; // an extended expression; Body is after construction, except for any kind of rewrite that may take place around the time of resolution
@@ -292,7 +297,11 @@ public class Function : MethodOrFunction, TypeParameter.ParentType, ICallable, I
   bool ICodeContext.MustReverify { get { return false; } }
 
   [Pure]
-  public bool IsFuelAware() { return IsRecursive || IsFueled || (OverriddenFunction != null && OverriddenFunction.IsFuelAware()); }
+  public bool IsFuelAware() {
+    return IsRecursive || IsFueled || (OverriddenFunction != null && OverriddenFunction.IsFuelAware()) ||
+           // The axioms that connect an extreme predicate and its prefix predicate give both the same layer.
+           (this is PrefixPredicate prefixPredicate && prefixPredicate.ExtremePred.IsFuelAware());
+  }
   public virtual bool ReadsHeap { get { return Reads.Expressions!.Count != 0; } }
 
   public static Option<string> FunctionSyntaxOption = new("--function-syntax",

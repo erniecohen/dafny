@@ -157,8 +157,10 @@ public class InvariantTypeDecl : SubsetTypeDecl {
   /// </summary>
   public override string GetCompileName(DafnyOptions options) {
     var name = base.GetCompileName(options); // this also determines the name of the enclosing module
-    return WitnessKind == WKind.Compiled ? NonglobalVariable.SanitizeName(Owner.Name + "#") : name;
+    return WitnessKind == WKind.Compiled ? NonglobalVariable.SanitizeName(Owner.Name + "#") + TargetNameSuffix : name;
   }
+
+  internal override string TargetNameSuffix => Owner.TargetNameSuffix;
 
   private static UserDefinedType RawType(TopLevelDeclWithMembers owner, List<TypeParameter> tps) {
     var typeArgs = tps.ConvertAll(tp => (Type)new UserDefinedType(tp));

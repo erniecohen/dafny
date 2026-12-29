@@ -1,0 +1,1 @@
+// CHECK: .*Feature not supported for this compilation target: .forall. statements that cannot be sequentialized.*

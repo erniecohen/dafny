@@ -1,0 +1,25 @@
+github-issue-982.dfy(13,21): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-982.dfy(26,24): Error: possible division by zero
+github-issue-982.dfy(43,11): Error: invariant might not hold
+github-issue-982.dfy(36,16): Related location: this is the invariant that might not hold
+github-issue-982.dfy(47,11): Error: invariant might not hold
+github-issue-982.dfy(36,16): Related location: this is the invariant that might not hold
+github-issue-982.dfy(55,32): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-982.dfy(66,21): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-982.dfy(74,45): Error: invariant might not hold
+github-issue-982.dfy(73,16): Related location: this is the invariant that might not hold
+github-issue-982.dfy(82,21): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-982.dfy(95,45): Error: invariant might not hold
+github-issue-982.dfy(92,16): Related location: this is the invariant that might not hold
+github-issue-982.dfy(108,37): Error: a postcondition could not be proved on this return path
+github-issue-982.dfy(108,31): Related location: this is the postcondition that could not be proved
+github-issue-982.dfy(109,11): Error: invariant might not hold
+github-issue-982.dfy(104,16): Related location: this is the invariant that might not hold
+github-issue-982.dfy(117,21): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-982.dfy(120,7): Related location: refining module
+github-issue-982.dfy(157,48): Error: a postcondition could not be proved on this return path
+github-issue-982.dfy(157,42): Related location: this is the postcondition that could not be proved
+github-issue-982.dfy(158,59): Error: a postcondition could not be proved on this return path
+github-issue-982.dfy(158,53): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 23 verified, 14 errors
