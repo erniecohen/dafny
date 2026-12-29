@@ -131,6 +131,7 @@ legacy-object-subset-types	miss	miss	miss	false | true
 legacy-old-in-new-heap	miss	miss	miss	false | true	
 legacy-old-state-domains	miss	miss	miss	false | true	
 legacy-opaque-block-frames	miss	miss	miss	false | true	
+legacy-opaque-block-assignment	miss	miss	miss	false | true	
 legacy-postcondition-self-calls	miss	miss	miss	false | true	
 legacy-reading-functions-in-datatypes	miss	miss	miss	false | true	
 legacy-recursive-module-invariants	miss	miss	miss	false | true	

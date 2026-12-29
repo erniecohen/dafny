@@ -83,8 +83,15 @@ public static class OpaqueBlockVerifier {
     if (!legacyFrames) {
       havocTargets.AddRange(generator.AssignedFieldSurrogates(block));
     }
+    var trackerValues = generator.Options.Get(CommonOptionBag.LegacyOpaqueBlockAssignment)
+      ? []
+      : SaveDefiniteAssignmentTrackers(generator, block, havocTargets, builder, locals);
+    havocTargets.AddRange(trackerValues.Select(pair => pair.Tracker));
     havocTargets.AddRange(generator.VariablesUpdatedByYield(block));
     builder.Add(new HavocCmd(Token.NoToken, havocTargets));
+    foreach (var (before, tracker) in trackerValues) {
+      builder.Add(BoogieGenerator.TrAssumeCmd(block.Origin, BoogieGenerator.BplImp(before, tracker)));
+    }
 
     // Every other statement in the proof of a function checks what it reads.  In a method with a reads clause, these
     // clauses are translated as they always were; there and here, --consistent-obligation-checks checks them above.
@@ -101,6 +108,46 @@ public static class OpaqueBlockVerifier {
         etran.ModifiesFrame(block.Origin), checkBuilder,
         new ModifyFrameSubset("opaque block", block.Modifies.Expressions, methodCodeContext.Modifies.Expressions), null);
     }
+  }
+
+  /// <summary>
+  /// Returns the names of the stand-ins of the fields whose definite-assignment trackers the opaque blocks in "loop"
+  /// forget. Boogie infers that a tracker which the loop only sets to true stays true, but not this one, so the loop has to
+  /// say that its fields stay assigned, as it does for local variables.
+  /// </summary>
+  public static IEnumerable<string> FieldsWithForgottenTrackers(BoogieGenerator generator, LoopStmt loop) {
+    if (generator.Options.Get(CommonOptionBag.LegacyOpaqueBlockAssignment) ||
+        generator.Options.Get(CommonOptionBag.LegacyOpaqueBlockFrames)) {
+      return [];
+    }
+    return loop.DescendantsAndSelf.OfType<OpaqueBlock>().SelectMany(generator.AssignedFieldSurrogates).
+      Select(field => field.Name).Distinct();
+  }
+
+  /// <summary>
+  /// Copies the definite-assignment trackers of "variables", and returns each copy with its tracker. The block may assign
+  /// the variables, on all paths or on some, so whether they are assigned is not known after it, except that a variable
+  /// that was assigned before the block still is, as for a loop (https://github.com/erniecohen/dafny/issues/1083).
+  /// </summary>
+  private static List<(BoogieIdentifierExpr Before, BoogieIdentifierExpr Tracker)> SaveDefiniteAssignmentTrackers(
+    BoogieGenerator generator, OpaqueBlock block, List<BoogieIdentifierExpr> variables, BoogieStmtListBuilder builder,
+    Variables locals) {
+    var result = new List<(BoogieIdentifierExpr, BoogieIdentifierExpr)>();
+    var prefix = "";
+    foreach (var variable in variables) {
+      if (!generator.DefiniteAssignmentTrackers.TryGetValue(variable.Name, out var tracker)) {
+        // There is no tracker for a variable that the block declares, or that needs no definite-assignment check.
+        continue;
+      }
+      if (prefix == "") {
+        prefix = generator.CurrentIdGenerator.FreshId("preOpaque$") + "$";
+      }
+      var before = new BoogieIdentifierExpr(block.Origin, locals.GetOrAdd(new Boogie.LocalVariable(block.Origin,
+        new TypedIdent(block.Origin, prefix + tracker.Name, Boogie.Type.Bool))));
+      builder.Add(Cmd.SimpleAssign(block.Origin, before, tracker));
+      result.Add((before, tracker));
+    }
+    return result;
   }
 
   private static BoogieGenerator.ExpressionTranslator GetBodyTranslator(BoogieGenerator generator, OpaqueBlock block, Variables locals,

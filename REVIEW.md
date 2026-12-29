@@ -2890,3 +2890,26 @@ enumerated later, or `x < low || high < x`.
 `i` was left out. No program that reached this is known without the new calls.
 
 The regression is `github-issue-1067-native-ranges.dfy`; the release note is `docs/dev/news/1067-native-ranges.fix`.
+
+## Assigned variables after an opaque block (issue 1083)
+
+After an opaque block, the verifier forgets the values of the variables that the block may assign, and assumes the
+block's `ensures` clauses, with `assigned(x)` for each assigned variable `x` that they mention. It did not forget whether
+the variables were assigned. So the block's postcondition said something about the state before the block, and
+`if !assigned(x) { opaque ensures x == 5 { x := 5; } assert false; }` had no error.
+
+The definite-assignment trackers of these variables, and of the fields that a constructor assigns before `new;`, are now
+forgotten together with their values. What was assigned before the block still is after it, and that is assumed, as for
+a loop. For the block, the kind is **only weakens**: the old translation kept the whole value of a tracker, of which the
+new assumption is one half.
+
+There is one addition, a free loop invariant: if an opaque block in a loop assigns a field before `new;`, a field that
+was assigned before the loop stays assigned. Loops already said this for local variables. It is true because no
+statement makes a field unassigned. Without it, a constructor that assigns the field before the loop would be rejected,
+since Boogie no longer infers it for a tracker that the block forgets.
+
+The other statements do not need the change. A loop already forgets the trackers of what it assigns. A `by` proof, a
+`calc` hint, an `assert ... by` and a `forall` proof cannot assign a variable declared outside of them.
+
+The hidden `--legacy-opaque-block-assignment` option restores the old rule. The regression is `github-issue-1083.dfy`; the
+release note is `docs/dev/news/1083.fix`.
