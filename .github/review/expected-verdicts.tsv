@@ -1835,6 +1835,7 @@ git-issues/github-issue-1070.dfy	4	2 verified, 1 error	14
 git-issues/github-issue-1077.dfy	0	2 verified, 0 errors	
 git-issues/github-issue-1078.dfy	0	10 verified, 0 errors	
 git-issues/github-issue-1082.dfy	4	7 verified, 5 errors	21,37,52,65,71
+git-issues/github-issue-1083.dfy	4	1 verified, 13 errors	15,21,30,39,48,63,72,85,95,103,115,125,134
 git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-992.dfy	0	176 verified, 0 errors	
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	
