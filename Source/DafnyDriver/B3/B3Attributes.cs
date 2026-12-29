@@ -41,7 +41,7 @@ public static class B3Attributes {
     new("identity", B3Disposition.Honored,
       "a call of a one-argument function is its argument, only where the program defines the function as the identity"),
     new("inline", B3Disposition.Honored,
-      "a function's body is its definition, as natively; a call to an inlined procedure makes the implementation unsupported"),
+      "a call of a function is expanded to its body, in a trigger too, as natively; a call to an inlined procedure makes the implementation unsupported"),
     new("always_assume", B3Disposition.Honored, "a free requires or ensures is assumed only with it, as natively"),
     new("verify", B3Disposition.Honored, "selects implementations exactly as natively"),
     new("include_dep", B3Disposition.Honored,
