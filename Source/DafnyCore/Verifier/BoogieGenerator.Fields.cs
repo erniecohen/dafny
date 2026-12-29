@@ -135,7 +135,8 @@ namespace Microsoft.Dafny {
           if (cf.Rhs != null && RevealedInScope(cf)) {
             var etran = new ExpressionTranslator(this, Predef, NewOneHeapExpr(f.Origin), null);
             if (!IsOpaque(cf, options)) {
-              var definitionAxiom = ff.CreateDefinitionAxiom(etran.TrExpr(cf.Rhs));
+              var definitionAxiom = ff.CreateDefinitionAxiom(
+                ConvertRepresentation(cf.Rhs.Origin, etran.TrExpr(cf.Rhs), cf.Rhs.Type, cf.Type));
               definitionAxiom.CanHide = true;
               sink.AddTopLevelDeclaration(definitionAxiom);
             }
@@ -190,7 +191,8 @@ namespace Microsoft.Dafny {
       // parameters of the procedure
       List<Variable> inParams = MkTyParamFormals(GetTypeParams(decl.EnclosingClass), true);
       if (!decl.IsStatic) {
-        var receiverType = ModuleResolver.GetThisType(decl.Origin, (TopLevelDeclWithMembers)decl.EnclosingClass);
+        // A constant that is a raw member is read from raw receivers, so its initializer is checked for them (issue 982)
+        var receiverType = ModuleResolver.GetReceiverType(decl.Origin, decl);
         Contract.Assert(VisibleInScope(receiverType));
 
         var th = new Bpl.IdentifierExpr(decl.Origin, "this", TrReceiverType(decl));

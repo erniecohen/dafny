@@ -6084,8 +6084,8 @@
      requires a < b
      ensures a + 1 < b + 1
    {
-@@ -156,7 +156,7 @@
-     PlusDefinition(b, 1);
+@@ -156,14 +156,14 @@
+     Succ(b, b + 1);
    }
  
 -  lemma SuccIncreasing(a: ORDINAL, b: ORDINAL)
@@ -6093,8 +6093,7 @@
      requires a <= b
      ensures a + 1 <= b + 1
    {
-@@ -164,7 +164,7 @@
-     PlusDefinition(b, 1);
+     PlusIncreasingOnLeft(a, b, 1);
    }
  
 -  lemma {:axiom} PlusIsAssociative(x: ORDINAL, y: ORDINAL, z: ORDINAL)
@@ -6102,7 +6101,7 @@
      decreases z
      ensures (x + y) + z == x + (y + z)
  
-@@ -174,7 +174,7 @@
+@@ -173,7 +173,7 @@
     The product of `left` and a limit `right`: the least ordinal above
     `Times(left, right')` for every `right'` below `right`.
     */
@@ -6111,7 +6110,7 @@
      ensures forall right' | right' < right :: Times(left, right') < result
      ensures forall result' {:trigger} | (forall right' | right' < right :: Times(left, right') < result') :: result <= result'
      decreases right, 0
-@@ -207,7 +207,7 @@
+@@ -206,7 +206,7 @@
      result
    }
  
@@ -6120,7 +6119,7 @@
      decreases right
    {
      if right == 0 then
-@@ -218,7 +218,7 @@
+@@ -217,7 +217,7 @@
        Times(left, right - 1) + left
    }
  
@@ -6129,7 +6128,7 @@
      ensures Times(1, o) == o
    {
      if o.IsLimit {
-@@ -228,34 +228,34 @@
+@@ -227,34 +227,34 @@
      }
    }
  
@@ -6147,7 +6146,7 @@
 -  lemma {:axiom} TimesIncreasingOnLeft(left: ORDINAL, left': ORDINAL, right: ORDINAL)
 +  lemma {:termination_closed} {:axiom} TimesIncreasingOnLeft(left: ORDINAL, left': ORDINAL, right: ORDINAL)
      requires left <= left'
-     ensures Times(left, right) < Times(left', right)
+     ensures Times(left, right) <= Times(left', right)
  
 -  lemma {:axiom} TimesDistributesOnLeft(left: ORDINAL, right: ORDINAL, right': ORDINAL)
 +  lemma {:termination_closed} {:axiom} TimesDistributesOnLeft(left: ORDINAL, right: ORDINAL, right': ORDINAL)
@@ -6386,8 +6385,8 @@
        requires TMTuple?
        requires base.DecreasesTo(second)
        ensures DecreasesTo(first)
-@@ -267,7 +267,7 @@
-       TimesLeftIdentity(first.Ordinal());
+@@ -275,7 +275,7 @@
+       }
      }
  
 -    lemma TupleDecreasesToSecond()
@@ -6395,8 +6394,8 @@
        requires TMTuple?
        requires base.DecreasesTo(second)
        ensures DecreasesTo(second)
-@@ -276,7 +276,7 @@
-       PlusIncreasingOnLeft(0, Times(base.Ordinal(), first.Ordinal()), second.Ordinal());
+@@ -286,7 +286,7 @@
+       Succ(term + second.Ordinal(), term + second.Ordinal() + 1);
      }
  
 -    lemma SuccDecreasesToSucc(other: TerminationMetric)
@@ -6404,7 +6403,7 @@
        requires TMSucc?
        requires other.TMSucc?
        requires original.DecreasesTo(other.original)
-@@ -286,7 +286,7 @@
+@@ -296,7 +296,7 @@
        SuccStrictlyIncreasing(other.original.Ordinal(), original.Ordinal());
      }
  
@@ -6413,7 +6412,7 @@
        requires TMSucc?
        requires other.TMSucc?
        requires original.NonIncreasesTo(other.original)
-@@ -298,14 +298,14 @@
+@@ -308,14 +308,14 @@
        }
      }
  
@@ -6430,7 +6429,7 @@
        requires TMNat?
        requires other.TMNat?
        requires natValue > other.natValue
-@@ -314,7 +314,7 @@
+@@ -324,7 +324,7 @@
        reveal Ordinal();
      }
  
@@ -6439,7 +6438,7 @@
        requires TMNat?
        requires other.TMNat?
        requires natValue >= other.natValue
-@@ -323,7 +323,7 @@
+@@ -333,7 +333,7 @@
        reveal Ordinal();
      }
  

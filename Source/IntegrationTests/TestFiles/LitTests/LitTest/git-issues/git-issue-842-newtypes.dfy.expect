@@ -1,0 +1,22 @@
+
+Dafny program verifier finished with 12 verified, 0 errors
+true true true
+true true true true
+true true
+true true true true
+
+Dafny program verifier finished with 12 verified, 0 errors
+true true true
+true true true true
+true true
+true true true true
+
+Dafny program verifier finished with 12 verified, 0 errors
+true true true
+true true true true
+true true
+true true true true
+git-issue-842-newtypes-negative.dfy(9,2): Error: assertion might not hold
+git-issue-842-newtypes-negative.dfy(13,2): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 2 errors

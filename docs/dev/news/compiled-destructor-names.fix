@@ -1,0 +1,1 @@
+A datatype with a destructor that has the name of the datatype now works in Python, JavaScript, Go and Rust. Such a program crashed or did not compile.

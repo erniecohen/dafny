@@ -1,0 +1,1 @@
+Fix C# code that does not compile for a type or member named `System`, `Dafny`, `BigInteger` or `Func`, for a datatype with a field whose type is a tuple with a ghost component, and for the conversion of an `ORDINAL` to a newtype with a native type (https://github.com/erniecohen/dafny/issues/1019).

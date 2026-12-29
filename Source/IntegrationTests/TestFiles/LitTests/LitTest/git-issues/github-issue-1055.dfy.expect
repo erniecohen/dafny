@@ -1,0 +1,42 @@
+
+Dafny program verifier finished with 3 verified, 0 errors
+4 5 6 7 7 8
+9 10 11 12
+
+Dafny program verifier finished with 3 verified, 0 errors
+4 5 6 7 7 8
+9 10 11 12
+github-issue-1055-rejected.dfy(6,51): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(7,62): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(8,52): Error: expect statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(9,63): Error: expect statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(10,61): Error: in a by block, calls are allowed only to lemmas
+github-issue-1055-rejected.dfy(11,72): Error: in a by block, calls are allowed only to lemmas
+github-issue-1055-rejected.dfy(12,58): Error: a by block is not allowed to use 'new'
+github-issue-1055-rejected.dfy(13,69): Error: a by block is not allowed to use 'new'
+github-issue-1055-rejected.dfy(17,71): Error: a possibly infinite loop is allowed only if the enclosing method is declared (with 'decreases *') to be possibly non-terminating
+github-issue-1055-rejected.dfy(18,82): Error: a possibly infinite loop is allowed only if the enclosing method is declared (with 'decreases *') to be possibly non-terminating
+github-issue-1055-rejected.dfy(25,59): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(29,52): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(29,52): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(31,7): Related location: refining module
+13 resolution/type errors detected in github-issue-1055-rejected.dfy
+github-issue-1055-rejected.dfy(6,51): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(7,62): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(8,52): Error: expect statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(9,63): Error: expect statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(10,61): Error: in a by block, calls are allowed only to lemmas
+github-issue-1055-rejected.dfy(11,72): Error: in a by block, calls are allowed only to lemmas
+github-issue-1055-rejected.dfy(12,58): Error: a by block is not allowed to use 'new'
+github-issue-1055-rejected.dfy(13,69): Error: a by block is not allowed to use 'new'
+github-issue-1055-rejected.dfy(17,71): Error: a possibly infinite loop is allowed only if the enclosing method is declared (with 'decreases *') to be possibly non-terminating
+github-issue-1055-rejected.dfy(18,82): Error: a possibly infinite loop is allowed only if the enclosing method is declared (with 'decreases *') to be possibly non-terminating
+github-issue-1055-rejected.dfy(25,59): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(29,52): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(29,52): Error: print statement is not allowed in this context (because this is a ghost method or because the statement is guarded by a specification-only expression)
+github-issue-1055-rejected.dfy(31,7): Related location: refining module
+13 resolution/type errors detected in github-issue-1055-rejected.dfy
+
+Dafny program verifier finished with 3 verified, 0 errors
+4 5 6 7 7 8
+9 10 11 12

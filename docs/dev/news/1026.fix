@@ -1,0 +1,1 @@
+Fix an internal error of the verifier for a function or lemma with `{:autoReq}` that calls a member whose precondition comes from a generic parent trait: the type parameters of the trait were not replaced in the copied precondition (https://github.com/erniecohen/dafny/issues/1026).

@@ -1,0 +1,1 @@
+`dafny build`, `run`, `test`, `translate` and `generate-tests` no longer crash when Z3 cannot be found and no project file is used; they report that Z3 is not found.
