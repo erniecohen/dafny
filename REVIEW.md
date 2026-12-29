@@ -322,7 +322,7 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch targets that fork's package revision `3.5.5-review.9cf256f5`.  The fork's
+This branch targets that fork's package revision `3.5.5-review.45a4b7fb`.  The fork's
 `REVIEW.md` says what it changes and how its version is computed.  Besides that fix, it brings:
 
 - **Printer fixes, on by default**, so that a printed program (`--bprint`, which is
@@ -382,10 +382,10 @@ This branch targets that fork's package revision `3.5.5-review.9cf256f5`.  The f
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.9cf256f5`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.45a4b7fb`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.9cf256f5`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.45a4b7fb`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -515,6 +515,19 @@ later in the preamble, because it is now also there in the modes that lacked it,
 `**` crashed.
 The test is `git-issues/github-issue-1070.dfy`, and the
 release note is `docs/dev/news/1070.fix`.
+
+The move from `9cf256f5` to `45a4b7fb` is a product change, and so a new version.  It adds
+one commit, `6aed3ba3` ([#1082](https://github.com/erniecohen/dafny/issues/1082),
+[erniecohen/boogie#28](https://github.com/erniecohen/boogie/pull/28)), which repairs a
+soundness fault that the default options reach.  Dafny gives each result of a method a
+`where` clause that states its type.  Boogie assumed those clauses before it checked the
+method's precondition, and about the state at the start of the caller.  So a call to a
+method that returns a value of an empty type proved its own precondition, and a method that
+creates an object could promise that one was allocated before.  Boogie now assumes the
+clauses only after the call.  The change only removes assumptions: it asserts no new fact.
+There is no option that restores the old order.
+The test is `git-issues/github-issue-1082.dfy`, and the release note is
+`docs/dev/news/1082.fix`.
 
 ## Tests, release notes and the manual
 

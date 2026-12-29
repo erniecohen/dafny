@@ -16,9 +16,9 @@ spec = importlib.util.spec_from_file_location('provenance', HERE / 'check-boogie
 provenance = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(provenance)
 
-COMMIT = '6001782a362f68bc16fd0c318a62678cf7ead142'
+COMMIT = '6aed3ba3aed17e7147abb65dd896f1231ec23632'
 OTHER = '0123456789abcdef0123456789abcdef01234567'
-VERSION = '3.5.5-review.9cf256f5'
+VERSION = '3.5.5-review.45a4b7fb'
 
 
 def sha(data):
