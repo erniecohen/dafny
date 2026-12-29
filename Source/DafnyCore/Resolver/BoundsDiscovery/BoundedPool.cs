@@ -62,15 +62,36 @@ public abstract class BoundedPool : ICloneable<BoundedPool> {
   /// </summary>
   public abstract int Preference(); // higher is better
 
+  /// <summary>
+  /// The position, among the conjuncts that bounds discovery looked at, of the conjunct that this pool comes from, or -1 if
+  /// it comes from the type of the variable.
+  /// </summary>
+  internal int Source = -1;
+
+  /// <summary>
+  /// Whether every value of this pool satisfies the conjunct at "Source". That is not so if the bound was obtained by
+  /// replacing a later variable in the conjunct by a bound of that variable.
+  /// </summary>
+  internal bool ImpliesSource = true;
+
+  /// <summary>
+  /// What has to hold for evaluating the bound of this pool, or null if that cannot fail. Only the compiler uses this.
+  /// </summary>
+  internal BoundDefinedness Definedness;
+
   public static BoundedPool GetBest(List<BoundedPool> bounds) {
     Contract.Requires(bounds != null);
     bounds = CombineIntegerBounds(bounds);
     BoundedPool best = null;
     foreach (var bound in bounds) {
       if (best is IntBoundedPool ibp0 && bound is IntBoundedPool ibp1) {
-        best = new IntBoundedPool(
+        var combined = new IntBoundedPool(
           ChooseBestIntegerBound(ibp0.LowerBound, ibp1.LowerBound, true),
           ChooseBestIntegerBound(ibp0.UpperBound, ibp1.UpperBound, false));
+        // If both bounds are literals, then the source of the result does not matter.
+        combined.LowerSource = ibp0.LowerBound != null ? ibp0.LowerSource : ibp1.LowerSource;
+        combined.UpperSource = ibp0.UpperBound != null ? ibp0.UpperSource : ibp1.UpperSource;
+        best = combined;
       } else if (best == null || bound.Preference() > best.Preference()) {
         best = bound;
       }
@@ -132,7 +153,10 @@ public abstract class BoundedPool : ICloneable<BoundedPool> {
     // pair up the bounds
     var n = Math.Min(lowerBounds.Count, upperBounds.Count);
     for (var i = 0; i < n; i++) {
-      others.Add(new IntBoundedPool(lowerBounds[i].LowerBound, upperBounds[i].UpperBound));
+      others.Add(new IntBoundedPool(lowerBounds[i].LowerBound, upperBounds[i].UpperBound) {
+        LowerSource = lowerBounds[i].LowerSource,
+        UpperSource = upperBounds[i].UpperSource
+      });
     }
     for (var i = n; i < lowerBounds.Count; i++) {
       others.Add(lowerBounds[i]);

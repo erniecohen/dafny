@@ -22,7 +22,8 @@ public class MultiSetBoundedPool : CollectionBoundedPool {
 
   public override BoundedPool Clone(Cloner cloner) {
     return new MultiSetBoundedPool(cloner.CloneExpr(MultiSet), BoundVariableType, CollectionElementType) {
-      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments
+      LegacyUncheckedTypeArguments = LegacyUncheckedTypeArguments,
+      Definedness = Definedness?.Map(cloner.CloneExpr)
     };
   }
 }
