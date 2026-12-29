@@ -2979,3 +2979,26 @@ attribute the program is rejected, and `--modular-termination` rejects it also w
 
 The regressions are `github-issue-1067-constraint.dfy`, `github-issue-1067-constraint-newtypes.dfy` and
 `github-issue-1067-constraint-termination.dfy`; the release note is `docs/dev/news/1067-constraint-can-call.feat`.
+
+
+## Shared access paths between modules
+
+`ModuleDefinition.AccessibleMembers` maps every declaration that a module reaches to the relative name by which the module
+can refer to it, and to whether the declaration is revealed. Each module had its own list of `NameSegment`s for every
+entry, so the names were stored again for each path of imports. An entry is now one `AccessibleMember.Step`, which all
+entries of the same import share, followed by the entry of the imported module. The kind is **no verdict changes**. It
+depends on the following:
+
+- **The same path is chosen.** The first path to a declaration is kept, unless it only provides the declaration and a later
+  one reveals it. `AddAccessibleMember` decides this before it allocates anything. It reports a change in the same cases as
+  before, so the rounds for modules that import each other end as before.
+- **A chosen path stays as it was.** Steps and entries are immutable, and a step copies the name and the number of type
+  parameters. If the entry of an imported module is replaced, the importing module keeps the path that it chose.
+- **Every use gets its own expressions.** Resolution changes the expressions that a path becomes part of. So `AccessPath`
+  makes new `NameSegment`s and type arguments each time. Before, some of these were shared between uses and modules.
+
+There is no shared object for the empty path, because the persistent resolution cache assigns each object of a module's
+graph to one module.
+
+The regression is `autoRevealDependencies/shared-access-paths.dfy`; the unit tests are `AccessibleMemberTests`; the release
+note is `docs/dev/news/shared-access-paths.fix`.
