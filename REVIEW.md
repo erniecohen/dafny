@@ -2349,6 +2349,42 @@ more must leave the loop with a `break`. The hidden `--legacy-iterator-ensures-s
 old check. `github-issue-884.dfy` has the programs and controls, `github-issue-884-consistent.dfy`
 tests the other form of the check, and `github-issue-884-legacy.dfy` tests the option.
 
+## The validity of a finished iterator (issue 1092)
+
+`MoveNext` requires `Valid()`, ensures it only if it returns `true`, and ensures the `ensures` clauses
+if it returns `false`. The body was checked for these clauses in a state in which `Valid()` could
+still hold, so `ensures Valid()` or `ensures unchanged(this)` let the caller call `MoveNext` on a
+finished iterator, which does nothing, and assume the `ensures` clauses again.
+
+The verifier now gives an arbitrary value to `this._finished` at the end of the body, before it
+checks the clauses; an iterator has no `return` statement. The field is a ghost field of the iterator that no program can name; it is not among
+the members of the class. Its only axioms are those of every ghost field. The caller is unchanged, and
+nothing is assumed except that the updated heap is well formed, as after every update.
+
+Why this is enough. `Valid()` has no definition; all that is known about it is its frame, which contains
+all fields of `this`. Read it as the old meaning together with `!this._finished`, let the constructor
+clear the field, and let `MoveNext` set it exactly when it returns `false`. In this model:
+
+- the frame axiom of `Valid()` holds, since the field is in the frame;
+- the constructor and a `MoveNext` that returns `true` give a valid iterator, and nothing that a
+  program can say in between sets the field;
+- the `ensures` clauses hold when `MoveNext` returns `false`, since the body proves them for every value of
+  the field, and so for `true`;
+- `Valid()` is false of a finished iterator, so no verified program calls `MoveNext` on one.
+
+This does not depend on how a clause reaches `Valid()`: directly, or through a user's predicate, a
+function value, a two-state function, an alias of `this`, or `unchanged` of a set that contains `this`.
+The assumption that a clause may still use is what holds in the old state, such as `old(Valid())`, which is true.
+
+What it costs: at the end of the body, the frame axiom no longer relates the value of an opaque or
+recursive function that reads `this` to its value before the update. Such a clause needs the
+function revealed. Functions that read other objects are not affected if these are known to differ
+from the iterator.
+
+The hidden `--legacy-finished-iterator-validity` option restores the old output.
+`github-issue-1092.dfy` has the programs that must fail, `github-issue-1092-positive.dfy` those that must
+verify, and `github-issue-1092-legacy.dfy` tests the option.
+
 ## Statements in lambda expressions and quantifiers (issues 885, 890 and 891)
 
 `Substituter` replaces the bound variables of a lambda expression or a quantifier before the

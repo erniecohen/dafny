@@ -371,10 +371,13 @@ namespace Microsoft.Dafny {
       Bpl.StmtList stmts;
       if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
         TrStmtList([iter.Body], builder, localVariables, etran, null, processLabels: false);
+        ForgetWhetherIteratorHasFinished(iter, iter.Origin, builder, localVariables, etran);
         CheckIteratorPostconditions(iter, iter.Origin, builder, localVariables, etran);
         stmts = builder.Collect(iter.Body.StartToken);
       } else {
-        stmts = TrStmt2StmtList(builder, iter.Body, localVariables, etran);
+        TrStmtList([iter.Body], builder, localVariables, etran, null, processLabels: false);
+        ForgetWhetherIteratorHasFinished(iter, iter.Origin, builder, localVariables, etran);
+        stmts = builder.Collect(iter.Body.StartToken);
       }
 
       if (EmitImplementation(iter.Attributes)) {
@@ -403,6 +406,39 @@ namespace Microsoft.Dafny {
     /// </summary>
     ExpressionTranslator YieldEtran(IteratorDecl iter, IOrigin tok, ExpressionTranslator etran) =>
       new(this, Predef, etran.HeapExpr, OldIterHeap(tok), iter);
+
+    /// <summary>
+    /// Generate, at the end of the body of an iterator, before its postconditions are checked:
+    ///   $Heap := update($Heap, this, _finished, $Box($IteratorFinished));  // an arbitrary value
+    ///   assume $IsGoodHeap($Heap);
+    /// Issue 1092: MoveNext must not be called on a finished iterator, but its caller may assume the "ensures" clauses, so
+    /// these must not say that the iterator is still Valid(). Valid() has no definition and reads all fields of "this".
+    /// Think of it as implying !this._finished, and of MoveNext as setting this._finished when it returns false. What is
+    /// proved here for an arbitrary value of the field holds for that one. No program can name the field, so a clause about
+    /// anything else than the validity of "this" is not affected, except that the frame axiom of a function that reads
+    /// "this" doesn't relate its values before and after this update.
+    /// </summary>
+    private void ForgetWhetherIteratorHasFinished(IteratorDecl iter, IOrigin tok, BoogieStmtListBuilder builder,
+      Variables locals, ExpressionTranslator etran) {
+      if (options.Get(CommonOptionBag.LegacyFinishedIteratorValidity)) {
+        return;
+      }
+      // The field is not a member of the class, so nothing else declares it. Without the declaration, the axiom that tells it
+      // from other fields would be pruned.
+      var declared = fields.ContainsKey(iter.FinishedField);
+      var field = GetField(iter.FinishedField);
+      if (!declared) {
+        sink.AddTopLevelDeclaration(field);
+      }
+      // Nothing is ever assigned to or assumed of this variable, so its value is arbitrary.
+      var finished = locals.GetOrAdd(new Bpl.LocalVariable(iter.Origin,
+        new Bpl.TypedIdent(iter.Origin, "$IteratorFinished", Bpl.Type.Bool)));
+      builder.Add(Bpl.Cmd.SimpleAssign(tok, etran.HeapCastToIdentifierExpr,
+        UpdateHeap(tok, etran.HeapExpr, new Bpl.IdentifierExpr(tok, etran.This, Predef.RefType),
+          new Bpl.IdentifierExpr(tok, field),
+          ApplyBox(tok, new Bpl.IdentifierExpr(tok, finished)))));
+      builder.Add(AssumeGoodHeap(tok, etran));
+    }
 
     private void CheckIteratorPostconditions(IteratorDecl iter, IOrigin exitOrigin, BoogieStmtListBuilder builder,
       Variables locals, ExpressionTranslator etran) {
