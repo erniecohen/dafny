@@ -2356,10 +2356,12 @@ if it returns `false`. The body was checked for these clauses in a state in whic
 still hold, so `ensures Valid()` or `ensures unchanged(this)` let the caller call `MoveNext` on a
 finished iterator, which does nothing, and assume the `ensures` clauses again.
 
-The verifier now gives an arbitrary value to `this._finished` at the end of the body, before it
-checks the clauses; an iterator has no `return` statement. The field is a ghost field of the iterator that no program can name; it is not among
-the members of the class. Its only axioms are those of every ghost field. The caller is unchanged, and
-nothing is assumed except that the updated heap is well formed, as after every update.
+At the end of the body (an iterator has no `return` statement), the verifier now copies the state to
+`$_FinishedIterHeap`, in which `this._finished` has an arbitrary value. The field is a ghost field of the
+iterator that no program can name; it is not among the members of the class. Its only axioms are those
+of every ghost field. A clause that may depend on the validity of an iterator is checked in this state,
+and every other clause in the final state of the body, as before. The caller is unchanged, and nothing is
+assumed except that the copy is a well-formed heap, as after every update.
 
 Why this is enough. `Valid()` has no definition; all that is known about it is its frame, which contains
 all fields of `this`. Read it as the old meaning together with `!this._finished`, let the constructor
@@ -2376,14 +2378,28 @@ This does not depend on how a clause reaches `Valid()`: directly, or through a u
 function value, a two-state function, an alias of `this`, or `unchanged` of a set that contains `this`.
 The assumption that a clause may still use is what holds in the old state, such as `old(Valid())`, which is true.
 
-What it costs: at the end of the body, the frame axiom no longer relates the value of an opaque or
-recursive function that reads `this` to its value before the update. Such a clause needs the
-function revealed. Functions that read other objects are not affected if these are known to differ
-from the iterator.
+A clause is checked in the final state only if its value cannot depend on the field, so that it has the
+same value for every value of the field. `MayDependOnIteratorValidity` decides this conservatively. The
+clause, and the bodies of all functions that it uses directly or indirectly, must not use a function that
+has no body and reads the heap (`Valid()` is one), apply a function value, contain a statement, or use
+`unchanged`. Everything else in a clause reads fields that a program can name. The bodies are used even if
+they are opaque or not exported, since they determine the value of the function in any case. Without this
+distinction, true clauses such as `ensures n.Valid()` for a linked data structure `n` failed: the verifier
+can't tell that the iterator is not in `n.Repr`, so the frame axiom doesn't relate the two states.
+
+What it costs: a clause that does depend on such a function, for example `ensures j.Valid()` for another
+iterator `j`, needs the frame axiom of the function, so the verifier must know that `this` is not in its
+`reads` clause.
+
+`Valid` as a function value had the type `() -> bool` where the iterator was not yet resolved, since its
+`reads` clause is only filled in after that. Under the legacy resolver, and in
+`--consistent-obligation-checks`, the value was then assumed to read nothing, which proves `false`.
+`FunctionValueMayRead` gives it the type `() ~> bool` (issue 1097, `github-issue-1097.dfy`).
 
 The hidden `--legacy-finished-iterator-validity` option restores the old output.
 `github-issue-1092.dfy` has the programs that must fail, `github-issue-1092-positive.dfy` those that must
-verify, and `github-issue-1092-legacy.dfy` tests the option.
+verify, `github-issue-1092-consistent.dfy` the check by assertions, and `github-issue-1092-legacy.dfy` tests
+the option.
 
 ## Statements in lambda expressions and quantifiers (issues 885, 890 and 891)
 

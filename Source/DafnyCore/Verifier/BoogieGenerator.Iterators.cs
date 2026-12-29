@@ -138,11 +138,18 @@ namespace Microsoft.Dafny {
             OldIterHeapWhereClause(iter.Origin, etran)), false));
           ensuresEtran = YieldEtran(iter, iter.Origin, etran);
         }
+        if (!options.Get(CommonOptionBag.LegacyFinishedIteratorValidity)) {
+          // Issue 1092: see FinishIterator
+          var finishedIterHeap = FinishedIterHeap(iter.Origin);
+          outParams.GetOrAdd(new Bpl.Formal(iter.Origin,
+            new Bpl.TypedIdent(iter.Origin, finishedIterHeap.Name, Predef.HeapType), false));
+        }
         foreach (var p in iter.Ensures) {
-          var canCalls = ensuresEtran.CanCallAssumptionForVerification(p.E);
+          var clauseEtran = IteratorEnsuresEtran(iter, p.E, ensuresEtran);
+          var canCalls = clauseEtran.CanCallAssumptionForVerification(p.E);
           AddEnsures(ens, FreeEnsures(p.E.Origin, canCalls, comment, true));
 
-          foreach (var split in TrSplitExprForMethodSpec(new BodyTranslationContext(false), p.E, ensuresEtran, kind)) {
+          foreach (var split in TrSplitExprForMethodSpec(new BodyTranslationContext(false), p.E, clauseEtran, kind)) {
             if (kind == MethodTranslationKind.Implementation && split.Tok.IsInherited(currentModule) && !MustReverifyInheritedCode) {
               // this postcondition was inherited into this module, so just ignore it
             } else {
@@ -358,7 +365,7 @@ namespace Microsoft.Dafny {
         new Bpl.TypedIdent(iter.Origin, iter.YieldCountVariable.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(iter.YieldCountVariable.Type))));
       yieldCountVariable.TypedIdent.WhereExpr = YieldCountAssumption(iter, etran);  // by doing this after setting "yieldCountVariable", the variable can be used by YieldCountAssumption
       builder.Add(TrAssumeCmd(iter.Origin, Bpl.Expr.Eq(new Bpl.IdentifierExpr(iter.Origin, yieldCountVariable), Bpl.Expr.Literal(0))));
-      if (outParams.Count == 0) {
+      if (options.Get(CommonOptionBag.LegacyIteratorEnsuresState)) {
         // add a variable $_OldIterHeap
         localVariables.GetOrAdd(new Bpl.LocalVariable(iter.Origin, new Bpl.TypedIdent(iter.Origin,
           OldIterHeap(iter.Origin).Name, Predef.HeapType, OldIterHeapWhereClause(iter.Origin, etran))));
@@ -371,12 +378,12 @@ namespace Microsoft.Dafny {
       Bpl.StmtList stmts;
       if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
         TrStmtList([iter.Body], builder, localVariables, etran, null, processLabels: false);
-        ForgetWhetherIteratorHasFinished(iter, iter.Origin, builder, localVariables, etran);
+        FinishIterator(iter, iter.Origin, builder, localVariables, etran);
         CheckIteratorPostconditions(iter, iter.Origin, builder, localVariables, etran);
         stmts = builder.Collect(iter.Body.StartToken);
       } else {
         TrStmtList([iter.Body], builder, localVariables, etran, null, processLabels: false);
-        ForgetWhetherIteratorHasFinished(iter, iter.Origin, builder, localVariables, etran);
+        FinishIterator(iter, iter.Origin, builder, localVariables, etran);
         stmts = builder.Collect(iter.Body.StartToken);
       }
 
@@ -407,18 +414,19 @@ namespace Microsoft.Dafny {
     ExpressionTranslator YieldEtran(IteratorDecl iter, IOrigin tok, ExpressionTranslator etran) =>
       new(this, Predef, etran.HeapExpr, OldIterHeap(tok), iter);
 
+    private Bpl.IdentifierExpr FinishedIterHeap(IOrigin tok) => new(tok, "$_FinishedIterHeap", Predef.HeapType);
+
     /// <summary>
     /// Generate, at the end of the body of an iterator, before its postconditions are checked:
-    ///   $Heap := update($Heap, this, _finished, $Box($IteratorFinished));  // an arbitrary value
-    ///   assume $IsGoodHeap($Heap);
+    ///   $_FinishedIterHeap := update($Heap, this, _finished, $Box($IteratorFinished));  // an arbitrary value
+    ///   assume $IsGoodHeap($_FinishedIterHeap);
     /// Issue 1092: MoveNext must not be called on a finished iterator, but its caller may assume the "ensures" clauses, so
     /// these must not say that the iterator is still Valid(). Valid() has no definition and reads all fields of "this".
     /// Think of it as implying !this._finished, and of MoveNext as setting this._finished when it returns false. What is
-    /// proved here for an arbitrary value of the field holds for that one. No program can name the field, so a clause about
-    /// anything else than the validity of "this" is not affected, except that the frame axiom of a function that reads
-    /// "this" doesn't relate its values before and after this update.
+    /// proved for an arbitrary value of the field holds for that one. No program can name the field, so only a clause that
+    /// says something about the validity of "this" can depend on it.
     /// </summary>
-    private void ForgetWhetherIteratorHasFinished(IteratorDecl iter, IOrigin tok, BoogieStmtListBuilder builder,
+    private void FinishIterator(IteratorDecl iter, IOrigin tok, BoogieStmtListBuilder builder,
       Variables locals, ExpressionTranslator etran) {
       if (options.Get(CommonOptionBag.LegacyFinishedIteratorValidity)) {
         return;
@@ -433,11 +441,66 @@ namespace Microsoft.Dafny {
       // Nothing is ever assigned to or assumed of this variable, so its value is arbitrary.
       var finished = locals.GetOrAdd(new Bpl.LocalVariable(iter.Origin,
         new Bpl.TypedIdent(iter.Origin, "$IteratorFinished", Bpl.Type.Bool)));
-      builder.Add(Bpl.Cmd.SimpleAssign(tok, etran.HeapCastToIdentifierExpr,
+      builder.Add(Bpl.Cmd.SimpleAssign(tok, FinishedIterHeap(tok),
         UpdateHeap(tok, etran.HeapExpr, new Bpl.IdentifierExpr(tok, etran.This, Predef.RefType),
           new Bpl.IdentifierExpr(tok, field),
           ApplyBox(tok, new Bpl.IdentifierExpr(tok, finished)))));
-      builder.Add(AssumeGoodHeap(tok, etran));
+      builder.Add(TrAssumeCmd(tok, FunctionCall(tok, BuiltinFunction.IsGoodHeap, null, FinishedIterHeap(tok))));
+    }
+
+    /// <summary>
+    /// The translator for a postcondition of an iterator, given the one for the final state of the body. A clause that may
+    /// depend on the validity of an iterator is evaluated in the state of FinishIterator. Any other clause has the same
+    /// value in both states. It is evaluated in the final state, because the verifier often can't show that the value is
+    /// the same: a frame axiom doesn't say so of a function that may read "this", for example by way of a set of objects.
+    /// </summary>
+    private ExpressionTranslator IteratorEnsuresEtran(IteratorDecl iter, Expression clause, ExpressionTranslator etran) {
+      if (options.Get(CommonOptionBag.LegacyFinishedIteratorValidity) || !MayDependOnIteratorValidity(clause)) {
+        return etran;
+      }
+      return new ExpressionTranslator(etran, FinishedIterHeap(iter.Origin)).WithOld(etran.Old);
+    }
+
+    /// <summary>
+    /// Returns false only if the value of "expression" is determined by the parts of the state that a program can name.
+    /// All other state is what a function without a body may read, such as Valid() of an iterator. So the result is true if
+    /// the expression or the body of a function it uses, directly or indirectly, uses such a function, applies a function
+    /// value (which may be such a function), or compares all fields of an object. Bodies are used even if they are opaque
+    /// or not exported: they determine the value, whether or not the verifier may use them.
+    /// </summary>
+    private static bool MayDependOnIteratorValidity(Expression expression) {
+      var visited = new HashSet<Function>();
+      var todo = new Stack<Expression>();
+      todo.Push(expression);
+      while (todo.TryPop(out var root)) {
+        foreach (var e in root.DescendantsAndSelf) {
+          Function function;
+          switch (e) {
+            case ApplyExpr or UnchangedExpr or StmtExpr or ConcreteSyntaxExpression { ResolvedExpression: null }:
+              return true;
+            case SeqConstructionExpr { Initializer: var initializer } when initializer.Resolved is not LambdaExpr:
+              return true;
+            case FunctionCallExpr call:
+              function = call.Function;
+              break;
+            case MemberSelectExpr { Member: Function member }:
+              function = member;
+              break;
+            default:
+              continue;
+          }
+          if (function.EnclosingClass is not ArrowTypeDecl && !function.ReadsHeap) {
+            continue; // the state is not an argument of the function
+          }
+          if (function.Body == null) {
+            return true;
+          }
+          if (visited.Add(function)) {
+            todo.Push(function.Body);
+          }
+        }
+      }
+      return false;
     }
 
     private void CheckIteratorPostconditions(IteratorDecl iter, IOrigin exitOrigin, BoogieStmtListBuilder builder,
@@ -445,7 +508,8 @@ namespace Microsoft.Dafny {
       if (!options.Get(CommonOptionBag.LegacyIteratorEnsuresState)) {
         etran = etran.WithVerificationOldHeap(OldIterHeap(exitOrigin));
       }
-      CheckExitPostconditions(iter.Ensures, exitOrigin, builder, locals, etran, false);
+      CheckExitPostconditions(iter.Ensures, exitOrigin, builder, locals, etran, false,
+        clause => IteratorEnsuresEtran(iter, clause, etran));
     }
 
     Bpl.Expr YieldCountAssumption(IteratorDecl iter, ExpressionTranslator etran) {
