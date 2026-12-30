@@ -163,6 +163,7 @@ public class ProgramResolver {
     if (!Options.Get(CommonOptionBag.LegacyReplacementCycles)) {
       ReplacementDependencyChecker.Check(Program, Reporter);
     }
+    ReplacementContractChecker.Check(Program, Reporter);
     CheckDuplicateModuleNames(Program);
     profile?.FrontEnd("resolve.global.replaceable", profileStart!.Value);
 
@@ -180,6 +181,12 @@ public class ProgramResolver {
       profileStart = profile?.BeginThread();
       CardinalityValidator.Validate(Program, cancellationToken);
       profile?.FrontEnd("resolve.global.cardinality", profileStart!.Value);
+    }
+    if (Reporter.ErrorCount == 0) {
+      cancellationToken.ThrowIfCancellationRequested();
+      profileStart = profile?.BeginThread();
+      StoredFunctionChecker.Check(Program, cancellationToken);
+      profile?.FrontEnd("resolve.global.storedFunctions", profileStart!.Value);
     }
     return Task.CompletedTask;
   }

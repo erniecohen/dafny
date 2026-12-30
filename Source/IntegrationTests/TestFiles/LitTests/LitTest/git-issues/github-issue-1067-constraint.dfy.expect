@@ -1,0 +1,102 @@
+github-issue-1067-constraint.dfy(92,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint.dfy(24,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(28,25): Error: value does not satisfy the subset constraints of 'Bits'
+github-issue-1067-constraint.dfy(35,9): Error: value does not satisfy the subset constraints of 'nat'
+github-issue-1067-constraint.dfy(42,6): Error: result of operation might violate newtype constraint for 'int32'
+github-issue-1067-constraint.dfy(47,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(51,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(56,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(65,25): Error: assertion might not hold
+github-issue-1067-constraint.dfy(67,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(74,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(79,15): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(84,30): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(87,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(96,11): Error: assertion might not hold
+github-issue-1067-constraint.dfy(96,21): Error: assertion might not hold
+github-issue-1067-constraint.dfy(101,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(110,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(111,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(116,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(125,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(130,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(169,18): Error: value does not satisfy the subset constraints of 'Three'
+github-issue-1067-constraint.dfy(143,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(152,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(159,4): Error: assertion might not hold
+
+Dafny program verifier finished with 10 verified, 25 errors
+github-issue-1067-constraint.dfy(92,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint.dfy(51,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(56,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(67,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(74,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(79,15): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(84,30): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(87,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(101,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(116,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(125,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(169,18): Error: value does not satisfy the subset constraints of 'Three'
+github-issue-1067-constraint.dfy(143,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(152,4): Error: assertion might not hold
+
+Dafny program verifier finished with 19 verified, 13 errors
+github-issue-1067-constraint.dfy(92,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint.dfy(51,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(56,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(67,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(74,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(79,15): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(84,30): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(87,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(101,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(116,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(125,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(169,18): Error: value does not satisfy the subset constraints of 'Three'
+github-issue-1067-constraint.dfy(143,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(152,4): Error: assertion might not hold
+
+Dafny program verifier finished with 19 verified, 13 errors
+github-issue-1067-constraint.dfy(92,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint.dfy(51,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(56,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(67,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(74,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(79,15): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(84,30): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(87,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(101,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(116,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(125,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(169,18): Error: value does not satisfy the subset constraints of 'Three'
+github-issue-1067-constraint.dfy(143,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(152,4): Error: assertion might not hold
+
+Dafny program verifier finished with 19 verified, 13 errors
+github-issue-1067-constraint.dfy(92,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint.dfy(51,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(56,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(67,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(74,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(79,15): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(84,30): Error: function precondition could not be proved
+github-issue-1067-constraint.dfy(61,34): Related location: this proposition could not be proved
+github-issue-1067-constraint.dfy(87,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(101,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(116,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(125,2): Error: assertion might not hold
+github-issue-1067-constraint.dfy(169,18): Error: value does not satisfy the subset constraints of 'Three'
+github-issue-1067-constraint.dfy(143,4): Error: assertion might not hold
+github-issue-1067-constraint.dfy(152,4): Error: assertion might not hold
+
+Dafny program verifier finished with 19 verified, 13 errors

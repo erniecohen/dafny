@@ -43,16 +43,17 @@ public partial class BoogieGenerator {
 
       var context = new BodyTranslationContext(f.ContainsHide);
       var ens = new List<Bpl.Ensures>();
+      var ensEtran = etran.WithSelfCallAllowance(f);
       foreach (AttributedExpression ensures in ConjunctsOf(f.Ens)) {
         var functionHeight = generator.currentModule.CallGraph.GetSCCRepresentativePredecessorCount(f);
         var splits = new List<SplitExprInfo>();
         if (generator.options.Get(CommonOptionBag.ConsistentObligationChecks)) {
-          splits.AddRange(generator.LowerProposition(context, ensures.E, etran, heightLimit: functionHeight).Pieces);
+          splits.AddRange(generator.LowerProposition(context, ensures.E, ensEtran, heightLimit: functionHeight).Pieces);
         } else {
-          generator.TrSplitExpr(context, ensures.E, splits, true, functionHeight, true, etran);
+          generator.TrSplitExpr(context, ensures.E, splits, true, functionHeight, true, ensEtran);
         }
         var (errorMessage, successMessage) = generator.CustomErrorMessage(ensures.Attributes);
-        var canCalls = etran.CanCallAssumptionForVerification(ensures.E, new CanCallOptions(true, f));
+        var canCalls = ensEtran.CanCallAssumptionForVerification(ensures.E, new CanCallOptions(true, f));
         generator.AddEnsures(ens, generator.FreeEnsures(ensures.E.Origin, canCalls, null, true));
         foreach (var s in splits) {
           if (s.IsChecked && !s.Tok.IsInherited(generator.currentModule)) {
@@ -87,6 +88,7 @@ public partial class BoogieGenerator {
       var locals = new Variables();
       var builder = new BoogieStmtListBuilder(generator, generator.options, context);
       var builderInitializationArea = new BoogieStmtListBuilder(generator, generator.options, context);
+      var parameterEtran = etran;
       if (f is TwoStateFunction) {
         // $Heap := current$Heap;
         var heap = ordinaryEtran.HeapCastToIdentifierExpr;
@@ -103,7 +105,7 @@ public partial class BoogieGenerator {
 
       // Check well-formedness of any default-value expressions (before assuming preconditions).
       delayer.DoWithDelayedReadsChecks(true, wfo => {
-        foreach (var formal in f.Ins.Where(formal => formal.DefaultValue != null)) {
+        generator.CheckDefaultValues(f.Ins, builder, formal => ParameterTypeAssumption(f, formal, parameterEtran), formal => {
           var e = formal.DefaultValue;
           generator.CheckWellformed(e, wfo, locals, builder,
             etran.WithReadsFrame(etran.readsFrame, null)); // No frame scope for default values
@@ -117,7 +119,7 @@ public partial class BoogieGenerator {
               builder.Add(generator.Assert(generator.GetToken(e), wh, desc, builder.Context));
             }
           }
-        }
+        });
       });
 
       // Check well-formedness of the preconditions (including termination), and then
@@ -346,9 +348,10 @@ public partial class BoogieGenerator {
         }
       }
       // Now for the ensures clauses
+      var ensEtran = etran.WithSelfCallAllowance(f);
       foreach (AttributedExpression p in f.Ens) {
         // assume the postcondition for the benefit of checking the remaining postconditions
-        generator.CheckWellformedAndAssume(p.E, new WFOptions(f, doReadsChecks), locals, postCheckBuilder, etran, "ensures clause");
+        generator.CheckWellformedAndAssume(p.E, new WFOptions(f, doReadsChecks), locals, postCheckBuilder, ensEtran, "ensures clause");
       }
 
       postCheckBuilder.Add(TrAssumeCmd(f.Origin, Expr.False));
@@ -415,14 +418,20 @@ public partial class BoogieGenerator {
 
       foreach (Formal parameter in f.Ins) {
         Bpl.Type varType = generator.TrType(parameter.Type);
-        Expr wh = generator.GetWhereClause(parameter.Origin,
-          new Bpl.IdentifierExpr(parameter.Origin, parameter.AssignUniqueName(f.IdGenerator), varType), parameter.Type,
-          parameter.IsOld ? etran.Old : etran, f is TwoStateFunction ? ISALLOC : NOALLOC);
+        var wh = generator.IsInhabitedByDefaultValue(parameter)
+          ? null // assumed after the check of the default value
+          : ParameterTypeAssumption(f, parameter, etran);
         inParams.Add(new Bpl.Formal(parameter.Origin,
           new TypedIdent(parameter.Origin, parameter.AssignUniqueName(f.IdGenerator), varType, wh), true));
       }
 
       return inParams;
+    }
+
+    private Expr ParameterTypeAssumption(Function f, Formal parameter, ExpressionTranslator etran) {
+      return generator.GetWhereClause(parameter.Origin,
+        new Bpl.IdentifierExpr(parameter.Origin, parameter.AssignUniqueName(f.IdGenerator), generator.TrType(parameter.Type)),
+        parameter.Type, parameter.IsOld ? etran.Old : etran, f is TwoStateFunction ? ISALLOC : NOALLOC);
     }
   }
 }

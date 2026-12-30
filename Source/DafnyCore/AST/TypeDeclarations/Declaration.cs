@@ -94,6 +94,11 @@ public abstract class Declaration : NodeWithOrigin, IAttributeBearingDeclaration
     if (HasVerifyFalseAttribute && !IsGeneratedByDafny && !IsPrefixDeclaration) {
       yield return new Assumption(this, Origin, AssumptionDescription.HasVerifyFalseAttribute);
     }
+
+    if (Attributes.Contains(Attributes, "selective_checking") && !IsGeneratedByDafny && !IsPrefixDeclaration) {
+      // Every assertion that no {:start_checking_here} reaches is assumed (issue 1016)
+      yield return new Assumption(this, Origin, AssumptionDescription.HasSelectiveCheckingAttribute);
+    }
   }
 
   public virtual bool CanBeExported() {

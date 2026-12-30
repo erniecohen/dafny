@@ -1,0 +1,1 @@
+With `--print`, a local variable that a refining method declares without a type now gets the type of the inherited declaration, as it does without `--print`. Before, a proof could be accepted although the value did not have that type, and `false` could be proved (https://github.com/erniecohen/dafny/issues/1058).

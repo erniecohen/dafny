@@ -1,0 +1,14 @@
+1 2 1 2
+3 4 3 4
+run Run
+run Run
+CLI: Warning: The file 'github-issue-1029-library.dfy' was passed to --library. Verification for that file might have used options incompatible with the current ones, or might have been skipped entirely. Use a .doo file to enable Dafny to check that compatible options were used
+
+Dafny program verifier did not attempt verification
+CLI: Error: the names in Go of these members of 'Library.Both' were chosen when module 'Library' was translated; use --translation-record with the record of that translation: 'Library.Func.C', 'Library.Constant.c'
+Translation was aborted because errors were found
+CLI: Warning: The file 'github-issue-1029-library.dfy' was passed to --library. Verification for that file might have used options incompatible with the current ones, or might have been skipped entirely. Use a .doo file to enable Dafny to check that compatible options were used
+
+Dafny program verifier did not attempt verification
+github-issue-1029-clash.dfy(4,8): Error: 'Client.C' has members with the same name in Go, 'Run', and neither name can be changed, because each member is extern or in a module that is not translated here: 'Library.Method.run', 'Library.OtherMethod.Run'
+Translation was aborted because errors were found

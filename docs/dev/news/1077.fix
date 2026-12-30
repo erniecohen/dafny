@@ -1,0 +1,1 @@
+Fix the check of `:|` with several variables: where it guessed a value for an earlier variable, it no longer required that the value of a later one is allocated.

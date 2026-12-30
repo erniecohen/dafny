@@ -1,0 +1,33 @@
+github-issue-995.dfy(107,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995.dfy(131,19): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995.dfy(132,16): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995.dfy(141,16): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995.dfy(50,4): Error: assertion might not hold
+github-issue-995.dfy(53,4): Error: assertion might not hold
+github-issue-995.dfy(57,20): Error: value does not satisfy the subset constraints of 'NotD'
+github-issue-995.dfy(76,13): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995.dfy(79,13): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995.dfy(83,13): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995.dfy(93,4): Error: assertion might not hold
+github-issue-995.dfy(112,4): Error: assertion might not hold
+github-issue-995.dfy(115,4): Error: assertion might not hold
+github-issue-995.dfy(124,4): Error: assertion might not hold
+github-issue-995.dfy(137,4): Error: assertion might not hold
+github-issue-995.dfy(141,4): Error: assertion might not hold
+github-issue-995.dfy(156,4): Error: assertion might not hold
+github-issue-995.dfy(160,14): Error: element might not be in domain
+github-issue-995.dfy(167,4): Error: assertion might not hold
+github-issue-995.dfy(185,4): Error: assertion might not hold
+github-issue-995.dfy(189,4): Error: assertion might not hold
+github-issue-995.dfy(214,4): Error: assertion might not hold
+github-issue-995.dfy(218,4): Error: assertion might not hold
+github-issue-995.dfy(223,8): Error: value does not satisfy the subset constraints of 'NotD'
+github-issue-995.dfy(238,15): Error: assertion might not hold
+github-issue-995.dfy(230,84): Related location: this proposition could not be proved
+github-issue-995.dfy(241,4): Error: assertion might not hold
+github-issue-995.dfy(244,17): Error: assertion might not hold
+github-issue-995.dfy(231,65): Related location: this proposition could not be proved
+github-issue-995.dfy(265,20): Error: the function must provide an equal or more detailed postcondition than in its parent trait
+github-issue-995.dfy(266,11): Error: the method must provide an equal or more detailed postcondition than in its parent trait
+
+Dafny program verifier finished with 30 verified, 25 errors

@@ -1,0 +1,1 @@
+An assertion that reads the heap in an `ensures` or `yield ensures` clause of an iterator no longer makes the verifier generate an ill-formed Boogie program (https://github.com/erniecohen/dafny/issues/1102).

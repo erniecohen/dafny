@@ -1,0 +1,1 @@
+A call could prove its own precondition when the type of one of its results is empty, and a method that created an object could prove that such an object was allocated when the method started. The verifier now assumes the types of a call's results only after the call.

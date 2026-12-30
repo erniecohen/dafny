@@ -144,7 +144,7 @@ namespace Microsoft.Dafny {
         };
         ResolveActualParameters(result.Bindings, lemma.Ins, applySuffix.Origin, lemma, resolutionContext, typeMap,
           lemma.IsStatic ? null : result.Receiver);
-        result.PreType = lemma.Outs[i].PreType.Substitute(typeMap);
+        result.PreType = DeclaredPreType(lemma.Outs[i]).Substitute(typeMap);
         results.Add(result);
       }
       Contract.Assert(ErrorCount == errorCountBefore); // the call statement was resolved from the same arguments, without error

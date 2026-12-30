@@ -91,6 +91,9 @@ namespace Microsoft.Dafny {
         }
         ResetAssertionOnlyFilter();
       }
+      if (c is NewtypeDecl newtype && RevealedInScope((RevealableTypeDecl)newtype)) {
+        AddInheritedNewtypeOverrides(newtype);
+      }
     }
 
     /**
@@ -339,10 +342,10 @@ namespace Microsoft.Dafny {
         // generate h[o,f]
         var ty = TrType(f.Type);
         oDotF = ReadHeap(c.Origin, h, o, new Bpl.IdentifierExpr(c.Origin, GetField(f)));
-        if (ty != Predef.BoxType) {
+        if (ty != Predef.BoxType || (CarriesNewtypeTag(f.Type) && !ModeledAsBoxType(f.Type))) {
           heapBox = oDotF;
         }
-        oDotF = ty == Predef.BoxType ? oDotF : ApplyUnbox(c.Origin, oDotF, ty);
+        oDotF = UnboxUnlessBoxType(c.Origin, oDotF, f.Type);
         bvsTypeAxiom.Add(hVar);
         bvsTypeAxiom.Add(oVar);
         bvsAllocationAxiom.Add(hVar);
@@ -367,12 +370,20 @@ namespace Microsoft.Dafny {
         // Note: for the allocation axiom, isGoodHeap is added back in for !f.IsMutable below
       }
 
+      var thisType = ModuleResolver.GetThisType(c.Origin, c);
       Bpl.Expr is_o = BplAnd(
         ReceiverNotNull(o),
         !o.Type.Equals(Predef.RefType) || c is TraitDecl
-          ? MkIs(o, o_ty, ModeledAsBoxType(ModuleResolver.GetThisType(c.Origin, c))) // $Is(o, ..)
+          ? CarriesNewtypeTag(thisType)
+            ? MkIs(BoxIfNecessary(c.Origin, o, thisType), o_ty, true)
+            : MkIs(o, o_ty, ModeledAsBoxType(thisType)) // $Is(o, ..)
           : DType(o, o_ty)); // dtype(o) == o_ty
       ante = BplAnd(ante, is_o);
+      if (f is ConstantField { Rhs: not null } && RawMemberInference.HasRawCounterpart(f) && !RawMemberInference.IsRawMember(f)) {
+        // The initializer of a constant that is not a raw member is checked only for a receiver that satisfies the
+        // member invariants, while o_ty is the raw type (issue 982)
+        ante = BplAnd(ante, MkIs(o, thisType));
+      }
 
       ante = BplAnd(ante, indexBounds);
 
@@ -620,7 +631,7 @@ namespace Microsoft.Dafny {
 
       // check well-formedness of any default-value expressions (before assuming preconditions)
       readsCheckDelayer.DoWithDelayedReadsChecks(true, wfo => {
-        foreach (var formal in m.Ins.Where(formal => formal.DefaultValue != null)) {
+        CheckDefaultValues(m.Ins, builder, formal => InParameterTypeAssumption(formal, etran), formal => {
           var e = formal.DefaultValue;
           CheckWellformed(e, wfo, localVariables, builder, etran.WithReadsFrame(etran.readsFrame, null)); // No scope for default parameters
           builder.Add(new Boogie.AssumeCmd(e.Origin, etran.CanCallAssumptionForVerification(e)));
@@ -633,7 +644,7 @@ namespace Microsoft.Dafny {
               builder.Add(Assert(e.Origin, wh, desc, builder.Context));
             }
           }
-        }
+        });
       });
 
       // check well-formedness of the preconditions, and then assume each one of them
@@ -702,6 +713,12 @@ namespace Microsoft.Dafny {
           outH.Add(new Boogie.IdentifierExpr(b.tok, b));
         }
         builder.Add(new Boogie.HavocCmd(m.Origin, outH));
+        foreach (var formal in m.Outs.Where(formal => MayHaveNoValue(formal.Type))) {
+          // omitted from the declaration of the out-parameter, where it would be assumed on entry
+          if (OutParameterTypeAssumption(formal, etran) is { } assumption) {
+            builder.Add(TrAssumeCmd(formal.Origin, assumption));
+          }
+        }
         if (m is Constructor) {
           var receiverType = ModuleResolver.GetReceiverType(m.Origin, m);
           var receiver = new Bpl.IdentifierExpr(m.Origin, "this", TrType(receiverType));
@@ -730,15 +747,22 @@ namespace Microsoft.Dafny {
 
     public void ApplyModifiesEffect(INode node, ExpressionTranslator beforeBlockExpressionTranslator,
       ExpressionTranslator etran, BoogieStmtListBuilder builder,
-      Specification<FrameExpression> modifies, bool allowsAllocation, bool isGhostContext) {
+      Specification<FrameExpression> modifies, bool allowsAllocation, bool isGhostContext, Statement iteratorStatement = null) {
+      var uncheckedChanges = iteratorStatement == null ? null : UncheckedIteratorChanges(iteratorStatement, etran);
       // play havoc with the heap according to the modifies clause
       builder.Add(new Boogie.HavocCmd(node.Origin, [etran.HeapCastToIdentifierExpr]));
       // assume the usual two-state boilerplate information
       foreach (BoilerplateTriple tri in GetTwoStateBoilerplate(node.Origin, modifies.Expressions, isGhostContext,
-                 allowsAllocation, beforeBlockExpressionTranslator, etran, beforeBlockExpressionTranslator)) {
+                 allowsAllocation, beforeBlockExpressionTranslator, etran, beforeBlockExpressionTranslator, uncheckedChanges)) {
         if (tri.IsFree) {
           builder.Add(TrAssumeCmd(node.Origin, tri.Expr));
         }
+      }
+      if (iteratorStatement != null && codeContext is IteratorDecl iter &&
+          (uncheckedChanges != null || !options.Get(CommonOptionBag.LegacyIteratorNewSet))) {
+        builder.Add(TrAssumeCmd(node.Origin, IteratorNewSetGrows(iteratorStatement, iter,
+          (o, f) => InRWClause(node.Origin, o, f, modifies.Expressions, beforeBlockExpressionTranslator, null, null),
+          beforeBlockExpressionTranslator, etran)));
       }
     }
 
@@ -860,9 +884,11 @@ namespace Microsoft.Dafny {
       Contract.Assert(m.Body != null);  // follows from method precondition and the if guard
 
       // $_reverifyPost := false;  Issue 105: true in a member that became raw (BecameRaw), whose inherited
-      // postconditions the refinement base proved for a "this" that satisfied the invariants
+      // postconditions the refinement base proved for a "this" that satisfied the invariants, in a member whose proof
+      // depends on an added invariant (ProofDependsOnAddedInvariants), and in a body to which
+      // the refining module adds a statement that may change the state of the inherited code (RefinementChangesState)
       builder.Add(Boogie.Cmd.SimpleAssign(m.Origin, new Boogie.IdentifierExpr(m.Origin, "$_reverifyPost", Boogie.Type.Bool),
-        BecameRaw(m) ? Boogie.Expr.True : Boogie.Expr.False));
+        BecameRaw(m) || ProofDependsOnAddedInvariants(m, options) || RefinementChangesState(m) ? Boogie.Expr.True : Boogie.Expr.False));
       // register output parameters with definite-assignment trackers
 
       var beforeOutTrackers = DefiniteAssignmentTrackers;
@@ -897,7 +923,7 @@ namespace Microsoft.Dafny {
       proofDependencies.SetCurrentDefinition(proc.VerboseName, m);
       currentModule = m.EnclosingClass.EnclosingModuleDefinition;
       codeContext = m;
-      reverifyInheritedOverrideCheck = MustReverifyInheritedOverrideCheck(m, options);
+      reverifyInheritedOverrideCheck = inheritedOverrideCheck?.Reverify ?? MustReverifyInheritedOverrideCheck(m, options);
       IsAllocContext = new IsAllocContext(options, m.IsGhost);
 
       List<Variable> inParams = Boogie.Formal.StripWhereClauses(proc.InParams);
@@ -1005,6 +1031,7 @@ namespace Microsoft.Dafny {
     public static bool MustVerifyCopy(Declaration copy, DafnyOptions options) {
       return copy is MemberDecl member &&
              (MustReverifyInheritedOverrideCheck(member, options) || MustCheckInheritedConstructorFields(member, options)) ||
+             MustReverifyInheritedNewtypeOverrides(copy, options) ||
              MustCheckInheritedTermination(copy, options) || MustCheckAddedInvariants(copy, options);
     }
 
@@ -1121,7 +1148,7 @@ namespace Microsoft.Dafny {
     /// a copy, so that the pipeline verifies that check and nothing else of the copy.
     /// </summary>
     private CanVerifyOrigin OverrideCheckToken(ICanVerify member) {
-      var token = GetToken(member);
+      var token = GetToken(inheritedOverrideCheck?.Newtype ?? member);
       return reverifyInheritedOverrideCheck ? new CanVerifyOrigin(token.CanVerify) { IsReverifiedInheritedCheck = true } : token;
     }
 
@@ -1129,7 +1156,7 @@ namespace Microsoft.Dafny {
     /// The member of the refinement base that a refining module copied as "member".  A member of a declaration that
     /// the refining module merges records it as RefinementBase; a declaration copied whole records only its own base.
     /// </summary>
-    private static MemberDecl RefinementBaseCounterpart(MemberDecl member) {
+    internal static MemberDecl RefinementBaseCounterpart(MemberDecl member) {
       return member.RefinementBase ??
              (member.EnclosingClass is TopLevelDeclWithMembers { CardinalityRefinementBase: TopLevelDeclWithMembers baseDeclaration }
                ? baseDeclaration.Members.Find(baseMember => baseMember.Name == member.Name)
@@ -1173,7 +1200,7 @@ namespace Microsoft.Dafny {
       //AddFunction(f);
       currentModule = f.EnclosingClass.EnclosingModuleDefinition;
       codeContext = f;
-      reverifyInheritedOverrideCheck = MustReverifyInheritedOverrideCheck(f, options);
+      reverifyInheritedOverrideCheck = inheritedOverrideCheck?.Reverify ?? MustReverifyInheritedOverrideCheck(f, options);
 
       Boogie.Expr prevHeap = null;
       Boogie.Expr currHeap = null;
@@ -1299,7 +1326,7 @@ namespace Microsoft.Dafny {
       AddFunctionOverrideSubsetChk(f, builder, etran, localVariables, substMap, typeMap);
 
       //adding assume Q; assert Post’;
-      AddFunctionOverrideEnsChk(f, builder, etran, substMap, typeMap, implInParams, implOutParams.Count == 0 ? null : implOutParams[0]);
+      AddFunctionOverrideEnsChk(f, builder, etran, substMap, typeMap, implInParams, implOutParams.Count == 0 ? null : implOutParams[0], pOut);
 
       var stmts = builder.Collect(f.Origin);
 
@@ -1322,9 +1349,10 @@ namespace Microsoft.Dafny {
 
     private void AddFunctionOverrideEnsChk(Function f, BoogieStmtListBuilder builder, ExpressionTranslator etran,
       Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap,
-      List<Bpl.Variable> implInParams, Bpl.Variable/*?*/ resultVariable) {
+      List<Bpl.Variable> implInParams, Bpl.Variable/*?*/ resultVariable, Formal/*?*/ result) {
       Contract.Requires(f.Ins.Count <= implInParams.Count);
 
+      etran = etran.WithSelfCallAllowance(f, alsoForOverride: true);
       var cco = new CanCallOptions(true, f);
       //generating class post-conditions
       foreach (var en in ConjunctsOf(f.Ens)) {
@@ -1333,7 +1361,9 @@ namespace Microsoft.Dafny {
       }
 
       //generating assume C.F(ins) == out, if a result variable was given
-      if (resultVariable != null) {
+      if (resultVariable != null && inheritedOverrideCheck != null) {
+        AssumeResultOfInheritedFunction(f, result, builder, etran);
+      } else if (resultVariable != null) {
         var funcIdC = new FunctionCall(new Bpl.IdentifierExpr(f.Origin, f.FullSanitizedName, TrType(f.ResultType)));
         var argsC = new List<Bpl.Expr>();
 
@@ -1370,8 +1400,7 @@ namespace Microsoft.Dafny {
         .Aggregate((Expression)Expression.CreateBoolLiteral(f.Origin, true), (e0, e1) => Expression.CreateAnd(e0, e1));
       //generating trait post-conditions with class variables
       cco = new CanCallOptions(true, f, true);
-      FunctionCallSubstituter sub = new FunctionCallSubstituter(substMap, typeMap,
-        (TraitDecl)f.OverriddenFunction.EnclosingClass, (TopLevelDeclWithMembers)f.EnclosingClass);
+      var sub = OverrideSubstituter(substMap, typeMap, f.OverriddenFunction.EnclosingClass, f.EnclosingClass);
       foreach (var en in ConjunctsOf(f.OverriddenFunction.Ens)) {
         var subEn = sub.Substitute(en.E);
         foreach (var s in (options.Get(CommonOptionBag.ConsistentObligationChecks)
@@ -1414,8 +1443,7 @@ namespace Microsoft.Dafny {
       Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap) {
       //getting framePrime
       List<FrameExpression> traitFrameExps = [];
-      FunctionCallSubstituter sub = new FunctionCallSubstituter(substMap, typeMap,
-        (TraitDecl)func.OverriddenFunction.EnclosingClass, (TopLevelDeclWithMembers)func.EnclosingClass);
+      var sub = OverrideSubstituter(substMap, typeMap, func.OverriddenFunction.EnclosingClass, func.EnclosingClass);
       foreach (var e in func.OverriddenFunction.Reads.Expressions) {
         var newE = sub.Substitute(e.E);
         FrameExpression fe = new FrameExpression(e.Origin, newE, e.FieldName);
@@ -1458,10 +1486,10 @@ namespace Microsoft.Dafny {
       Contract.Requires(builder != null);
       Contract.Requires(etran != null);
       Contract.Requires(substMap != null);
+      etran = etran.WithSelfCallAllowance(f, alsoForOverride: true);
       //generating trait pre-conditions with class variables
       var cco = new CanCallOptions(true, f, true);
-      FunctionCallSubstituter sub = new FunctionCallSubstituter(substMap, typeMap,
-        (TraitDecl)f.OverriddenFunction.EnclosingClass, (TopLevelDeclWithMembers)f.EnclosingClass);
+      var sub = OverrideSubstituter(substMap, typeMap, f.OverriddenFunction.EnclosingClass, f.EnclosingClass);
       var subReqs = new List<Expression>();
       foreach (var req in ConjunctsOf(f.OverriddenFunction.Req)) {
         var subReq = sub.Substitute(req.E);
@@ -1497,6 +1525,11 @@ namespace Microsoft.Dafny {
     /// trait's function, so we call FunctionAxiom to generate a conditional axiom (that is, we pass in the "overridingFunction"
     /// parameter to FunctionAxiom, which will add 'dtype(this) == class.C' as an additional antecedent) for a
     /// body of 'C.F(this, x#0)'.
+    ///
+    /// If "overridingFunction" is the function made for the override check of a function that a newtype C inherits from
+    /// its base type B (see AddInheritedNewtypeOverrides), the axiom is about B.F, applied to "this as B":
+    ///     J.F#canCall(args) && $Is(this, C) ==>
+    ///     B.F#canCall(args) && J.F(fuel, $heap, G(typeArgs), this, x#0) == B.F(fuel, $heap, H(typeArgs), this as B, x#0)
     /// </summary>
     private Boogie.Axiom FunctionOverrideAxiom(Function f, Function overridingFunction, bool callLayer = false) {
       Contract.Requires(f != null);
@@ -1507,6 +1540,8 @@ namespace Microsoft.Dafny {
       Contract.Requires(overridingFunction.EnclosingClass is TopLevelDeclWithMembers);
       Contract.Ensures(Contract.Result<Boogie.Axiom>() != null);
 
+      // the function that C.F stands for
+      var implementation = (Function)inheritedOverrideCheck?.Entry.Overriding ?? overridingFunction;
       bool readsHeap = f.ReadsHeap || overridingFunction.ReadsHeap;
 
       ExpressionTranslator etran;
@@ -1532,13 +1567,18 @@ namespace Microsoft.Dafny {
       var argsCF = new List<Boogie.Expr>();
       var argsCFCanCall = new List<Boogie.Expr>();
 
+      var inheritedReceiver = inheritedOverrideCheck == null ? null
+        : FunctionCallSubstituter.InheritedReceiver(inheritedOverrideCheck.Newtype, implementation, new ThisExpr(inheritedOverrideCheck.Newtype));
+
       // Add type arguments
       forallFormals.AddRange(MkTyParamBinders(GetTypeParams(overridingFunction), out _));
       {
         var typeArguments = GetTypeArguments(f, overridingFunction).ConvertAll(TypeToTy);
         argsJF.AddRange(typeArguments);
         argsJFCanCall.AddRange(typeArguments);
-        typeArguments = GetTypeArguments(overridingFunction, null).ConvertAll(TypeToTy);
+        typeArguments = (inheritedReceiver == null
+          ? GetTypeArguments(overridingFunction, null)
+          : Concat(inheritedReceiver.Type.TypeArgs, overridingFunction.TypeArgs.ConvertAll(tp => (Type)new UserDefinedType(tp)))).ConvertAll(TypeToTy);
         argsCF.AddRange(typeArguments);
         argsCFCanCall.AddRange(typeArguments);
       }
@@ -1550,12 +1590,12 @@ namespace Microsoft.Dafny {
 
       // Add the fuel argument
       if (f.IsFuelAware()) {
-        Contract.Assert(overridingFunction.IsFuelAware());  // f.IsFuelAware() ==> overridingFunction.IsFuelAware()
+        Contract.Assert(implementation.IsFuelAware());  // f.IsFuelAware() ==> overridingFunction.IsFuelAware()
         var fuel = new Boogie.BoundVariable(f.Origin, new Boogie.TypedIdent(f.Origin, "$fuel", Predef.LayerType));
         forallFormals.Add(fuel);
         layer = new Boogie.IdentifierExpr(f.Origin, fuel);
         argsJF.Add(layer);
-      } else if (overridingFunction.IsFuelAware()) {
+      } else if (implementation.IsFuelAware()) {
         // We can't use a bound variable $fuel, because then one of the triggers won't be mentioning this $fuel.
         // Instead, we do the next best thing: use the literal $LZ.
         layer = new Boogie.IdentifierExpr(f.Origin, "$LZ", Predef.LayerType); // $LZ
@@ -1574,8 +1614,8 @@ namespace Microsoft.Dafny {
         forallFormals.Add(revealVar);
         reveal = new Boogie.IdentifierExpr(f.Origin, revealVar);
         argsJF.Add(reveal);
-      } else if (overridingFunction.IsOpaque || overridingFunction.IsMadeImplicitlyOpaque(options)) {
-        reveal = GetRevealConstant(overridingFunction);
+      } else if (implementation.IsOpaque || implementation.IsMadeImplicitlyOpaque(options)) {
+        reveal = GetRevealConstant(implementation);
       }
 
       // Add heap arguments
@@ -1602,20 +1642,23 @@ namespace Microsoft.Dafny {
       forallFormals.Add(bvThis);
       var bvThisExpr = new Boogie.IdentifierExpr(f.Origin, bvThis);
       moreArgsJF.Add(BoxifyForTraitParent(f.Origin, bvThisExpr, f, thisType));
-      moreArgsCF.Add(bvThisExpr);
+      moreArgsCF.Add(inheritedReceiver == null ? bvThisExpr : etran.TrExpr(inheritedReceiver));
       // $Is(this, C)
       var isOfSubtype = GetWhereClause(overridingFunction.Origin, bvThisExpr, thisType, f is TwoStateFunction ? etran.Old : etran,
         IsAllocType.NEVERALLOC, alwaysUseSymbolicName: true);
 
       // Add other arguments
       var typeMap = GetTypeArgumentSubstitutionMap(f, overridingFunction);
-      foreach (Formal p in f.Ins) {
+      foreach (var (p, implementationFormal) in f.Ins.Zip(implementation.Ins)) {
         var pType = p.Type.Subst(typeMap);
         var bv = new Boogie.BoundVariable(p.Origin, new Boogie.TypedIdent(p.Origin, p.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(pType)));
         forallFormals.Add(bv);
         var jfArg = new Boogie.IdentifierExpr(p.Origin, bv);
         moreArgsJF.Add(ModeledAsBoxType(p.Type) ? BoxIfNotNormallyBoxed(p.Origin, jfArg, pType) : jfArg);
-        moreArgsCF.Add(new Boogie.IdentifierExpr(p.Origin, bv));
+        var cfArg = new Boogie.IdentifierExpr(p.Origin, bv);
+        // For an inherited function, the type may be a type parameter of the base type
+        moreArgsCF.Add(inheritedReceiver != null && ModeledAsBoxType(implementationFormal.Type)
+          ? BoxIfNotNormallyBoxed(p.Origin, cfArg, pType) : cfArg);
       }
 
       if (layer != null) {
@@ -1635,7 +1678,7 @@ namespace Microsoft.Dafny {
       {
         var callName = new Bpl.IdentifierExpr(f.Origin, f.FullSanitizedName + "#canCall", Bpl.Type.Bool);
         canCallFunc = new Bpl.NAryExpr(f.Origin, new Bpl.FunctionCall(callName), argsJFCanCall);
-        callName = new Bpl.IdentifierExpr(overridingFunction.Origin, overridingFunction.FullSanitizedName + "#canCall", Bpl.Type.Bool);
+        callName = new Bpl.IdentifierExpr(overridingFunction.Origin, implementation.FullSanitizedName + "#canCall", Bpl.Type.Bool);
         canCallOverridingFunc = new Bpl.NAryExpr(f.Origin, new Bpl.FunctionCall(callName), argsCFCanCall);
       }
 
@@ -1643,7 +1686,10 @@ namespace Microsoft.Dafny {
       Bpl.Expr useViaCanCall = canCallFunc;
 
       // ante := C.F#canCall(args) || (J.F#canCall(args) && $Is(this, C))
-      var ante = BplOr(canCallOverridingFunc, BplAnd(canCallFunc, isOfSubtype));
+      // For an inherited function, C.F#canCall(args) does not say that "this" is a value of the newtype.
+      var ante = inheritedReceiver == null
+        ? BplOr(canCallOverridingFunc, BplAnd(canCallFunc, isOfSubtype))
+        : BplAnd(canCallFunc, isOfSubtype);
 
       Boogie.Expr funcAppl;
       {
@@ -1652,17 +1698,22 @@ namespace Microsoft.Dafny {
       }
       Boogie.Expr overridingFuncAppl;
       {
-        var funcID = new Boogie.IdentifierExpr(overridingFunction.Origin, overridingFunction.FullSanitizedName, TrType(overridingFunction.ResultType));
+        var funcID = new Boogie.IdentifierExpr(overridingFunction.Origin, implementation.FullSanitizedName, TrType(implementation.ResultType));
         overridingFuncAppl = new Boogie.NAryExpr(overridingFunction.Origin, new Boogie.FunctionCall(funcID), argsCF);
       }
 
       // Build the triggers
       // { f'(Succ(s), args') }
-      Boogie.Trigger tr = BplTriggerHeap(this, overridingFunction.Origin,
+      Boogie.Trigger tr = inheritedReceiver != null ? null : BplTriggerHeap(this, overridingFunction.Origin,
         overridingFuncAppl,
         readsHeap ? etran.HeapExpr : null);
       // { f(Succ(s), args), $Is(this, T') }
-      var exprs = new List<Boogie.Expr>() { funcAppl, isOfSubtype };
+      // If "this" is boxed as a newtype without type parameters, the tag in f(Succ(s), args) already says that it is
+      // one of T'. (There may be no term $Is(this, T'), since a newtype without a constraint has no "where" clause.)
+      var exprs = new List<Boogie.Expr>() { funcAppl };
+      if (!IsNominalNewtype(overridingFunction.EnclosingClass) || overridingFunction.EnclosingClass.TypeArgs.Count != 0) {
+        exprs.Add(isOfSubtype);
+      }
       if (readsHeap) {
         exprs.Add(FunctionCall(overridingFunction.Origin, BuiltinFunction.IsGoodHeap, null, etran.HeapExpr));
       }
@@ -1671,7 +1722,7 @@ namespace Microsoft.Dafny {
       // The equality that is what it's all about
       var synonyms = Boogie.Expr.Eq(
         funcAppl,
-        ModeledAsBoxType(f.ResultType) ? BoxIfNotNormallyBoxed(overridingFunction.Origin, overridingFuncAppl, overridingFunction.ResultType) : overridingFuncAppl);
+        ModeledAsBoxType(f.ResultType) ? BoxIfNotNormallyBoxed(overridingFunction.Origin, overridingFuncAppl, implementation.ResultType) : overridingFuncAppl);
       // add overridingFunction#canCall ==> f#canCall to the axiom
       var canCallImp = BplImp(canCallFunc, canCallOverridingFunc);
 
@@ -1679,6 +1730,7 @@ namespace Microsoft.Dafny {
       Boogie.Expr ax = BplForall(f.Origin, [], forallFormals, null, tr,
         BplImp(ante, BplAnd(canCallImp, synonyms)));
       var comment = $"override axiom for {f.FullSanitizedName} in {overridingFunction.EnclosingClass.WhatKind} {overridingFunction.EnclosingClass.FullSanitizedName}" +
+                    (inheritedReceiver == null ? "" : $", inherited from {implementation.EnclosingClass.FullSanitizedName} (additional axioms)") +
                     (callLayer ? ", at the call layer $LS($LZ) (additional axioms)" : "");
       return new Boogie.Axiom(f.Origin, ax, comment);
     }
@@ -1741,8 +1793,7 @@ namespace Microsoft.Dafny {
         .Select(e => e.E)
         .Aggregate((Expression)Expression.CreateBoolLiteral(m.Origin, true), (e0, e1) => Expression.CreateAnd(e0, e1));
       //generating trait post-conditions with class variables
-      FunctionCallSubstituter sub = new FunctionCallSubstituter(substMap, typeMap,
-        (TraitDecl)m.OverriddenMethod.EnclosingClass, (TopLevelDeclWithMembers)m.EnclosingClass);
+      var sub = OverrideSubstituter(substMap, typeMap, m.OverriddenMethod.EnclosingClass, m.EnclosingClass);
       foreach (var en in ConjunctsOf(m.OverriddenMethod.Ens)) {
         var subEn = sub.Substitute(en.E);
         foreach (var s in (options.Get(CommonOptionBag.ConsistentObligationChecks)
@@ -1763,8 +1814,7 @@ namespace Microsoft.Dafny {
       Contract.Requires(etran != null);
       Contract.Requires(substMap != null);
       //generating trait pre-conditions with class variables
-      FunctionCallSubstituter sub = new FunctionCallSubstituter(substMap, typeMap,
-        (TraitDecl)m.OverriddenMethod.EnclosingClass, (TopLevelDeclWithMembers)m.EnclosingClass);
+      var sub = OverrideSubstituter(substMap, typeMap, m.OverriddenMethod.EnclosingClass, m.EnclosingClass);
       var subReqs = new List<Expression>();
       foreach (var req in ConjunctsOf(m.OverriddenMethod.Req)) {
         var subReq = sub.Substitute(req.E);
@@ -1791,23 +1841,26 @@ namespace Microsoft.Dafny {
       AddOverrideTerminationChk(original, overryd, overryd.Decreases.Expressions, original.Decreases.Expressions,
         builder, etran, substMap, typeMap);
       // Under --modular-termination, an override's global bound may be no greater than its parent's.
-      if (ModularTerminationActive &&
-          ModularTermination.DeclaredGlobalBound(original) is { } originalBound && GlobalBound(overryd) is { } overriddenBound) {
-        AddOverrideTerminationChk(original, overryd, overriddenBound, originalBound, builder, etran, substMap, typeMap, true);
+      var bound = !ModularTerminationActive ? null
+        : inheritedOverrideCheck == null ? ModularTermination.DeclaredGlobalBound(original)
+        : InheritedBound(GlobalBound((ICallable)inheritedOverrideCheck.Entry.Overriding));
+      if (bound != null && GlobalBound(overryd) is { } overriddenBound) {
+        AddOverrideTerminationChk(original, overryd, overriddenBound, bound, builder, etran, substMap, typeMap, null, true);
+      }
+      if (ModularTerminationActive && inheritedOverrideCheck != null) {
+        AddInheritedCallbackBoundChecks(original, overryd, builder, etran, substMap, typeMap);
       }
     }
 
     private void AddOverrideTerminationChk(ICallable original, ICallable overryd,
       List<Expression> contextDecreases, List<Expression> calleeDecreases, BoogieStmtListBuilder builder, ExpressionTranslator etran,
-      Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap, bool globalBounds = false) {
+      Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap, Formal callback = null, bool globalBounds = false) {
       Contract.Requires(original != null);
       Contract.Requires(overryd != null);
       Contract.Requires(builder != null);
       Contract.Requires(etran != null);
       Contract.Requires(substMap != null);
       // Note, it is as if the trait's method is calling the class's method.
-      var T = (TraitDecl)((MemberDecl)overryd).EnclosingClass;
-      var I = (TopLevelDeclWithMembers)((MemberDecl)original).EnclosingClass;
 
       // We want to check:  calleeDecreases <= contextDecreases (note, we can allow equality, since there is a bounded, namely 1, number of dynamic dispatches)
       if (Contract.Exists(contextDecreases, e => e is WildcardExpr)) {
@@ -1821,11 +1874,11 @@ namespace Microsoft.Dafny {
       var caller = new List<Expr>();
       var calleeDafny = new List<Expression>();
       var callerDafny = new List<Expression>();
-      FunctionCallSubstituter sub = new FunctionCallSubstituter(substMap, typeMap, T, I);
+      var sub = OverrideSubstituter(substMap, typeMap, ((MemberDecl)overryd).EnclosingClass, ((MemberDecl)original).EnclosingClass);
 
       for (int i = 0; i < N; i++) {
         Expression e0 = calleeDecreases[i];
-        Expression e1 = sub.Substitute(contextDecreases[i]);
+        Expression e1 = sub.SubstituteDecreases(contextDecreases[i]);
         if (!CompatibleDecreasesTypesForComparison(e0.Type, e1.Type)) {
           N = i;
           break;
@@ -1871,10 +1924,12 @@ namespace Microsoft.Dafny {
         null, allowNoChange, false);
       var assertedExpr = new DecreasesToExpr(
         Token.NoToken,
-        contextDecreases.Select(sub.Substitute).ToList(),
+        contextDecreases.Select(sub.SubstituteDecreases).ToList(),
         calleeDecreases,
         true);
-      ProofObligationDescription desc = globalBounds
+      ProofObligationDescription desc = callback != null
+        ? new InheritedCallbackDecreases(callback.Name, assertedExpr)
+        : globalBounds
         ? new TraitGlobalDecreases(original.WhatKind, assertedExpr)
         : new TraitDecreases(original.WhatKind, assertedExpr);
       builder.Add(Assert(original.Origin, decrChk, desc, builder.Context));
@@ -1902,7 +1957,7 @@ namespace Microsoft.Dafny {
           return;
         }
 
-        var sub = new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)m.OverriddenMethod.EnclosingClass, (TopLevelDeclWithMembers)m.EnclosingClass);
+        var sub = OverrideSubstituter(substMap, typeMap, m.OverriddenMethod.EnclosingClass, m.EnclosingClass);
         foreach (var e in originalTraitFrameExps) {
           var newE = sub.Substitute(e.E);
           var fe = new FrameExpression(e.Origin, newE, e.FieldName);

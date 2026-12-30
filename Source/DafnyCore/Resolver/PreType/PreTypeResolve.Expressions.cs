@@ -269,7 +269,7 @@ namespace Microsoft.Dafny {
             ResolveExpression(e.Index, resolutionContext);
             ResolveExpression(e.Value, resolutionContext);
             Constraints.AddGuardedConstraint(() => {
-              var ancestorPreType = e.Seq.PreType.NormalizeWrtScope() is not DPreType sourcePreType ? null : AncestorPreType(sourcePreType);
+              var ancestorPreType = e.Seq.PreType.NormalizeWrtScope() is not DPreType sourcePreType ? null : AncestorPreType(sourcePreType, this);
               var familyDeclName = ancestorPreType?.Decl.Name;
               if (familyDeclName == PreType.TypeNameSeq) {
                 var elementPreType = ancestorPreType.Arguments[0];
@@ -424,7 +424,7 @@ namespace Microsoft.Dafny {
             Constraints.AddGuardedConstraint(() => {
               if (e.E.PreType.NormalizeWrtScope() is DPreType dp) {
                 var familyDeclName = AncestorName(dp);
-                if (familyDeclName is PreType.TypeNameSet or PreType.TypeNameSeq && AncestorPreType(dp) is { } ancestorPreType) {
+                if (familyDeclName is PreType.TypeNameSet or PreType.TypeNameSeq && AncestorPreType(dp, this) is { } ancestorPreType) {
                   Contract.Assert(ancestorPreType.Arguments.Count == 1);
                   var sourceElementPreType = ancestorPreType.Arguments[0];
                   AddSubtypeConstraint(targetElementPreType, sourceElementPreType, e.E.Origin, "expecting element type {0} (got {1})");
@@ -589,6 +589,7 @@ namespace Microsoft.Dafny {
           }
         case LetExpr letExpr: {
             var e = letExpr;
+            e.InOld = resolutionContext.InOld;
             if (e.Exact) {
               foreach (var bv in e.BoundVars) {
                 int prevErrorCount = ErrorCount;
@@ -752,6 +753,7 @@ namespace Microsoft.Dafny {
           }
         case LambdaExpr lambdaExpr: {
             var e = lambdaExpr;
+            e.LegacyReadsSubstitution = resolver.Options.Get(CommonOptionBag.LegacyLambdaReadsSubstitution);
             scope.PushMarker();
             foreach (var v in e.BoundVars) {
               resolver.ResolveType(v.Origin, v.Type, resolutionContext, ResolveTypeOptionEnum.InferTypeProxies, null);
@@ -778,7 +780,9 @@ namespace Microsoft.Dafny {
         case StmtExpr stmtExpr: {
             var e = stmtExpr;
             int prevErrorCount = ErrorCount;
+            DominatingStatementLabels.PushProofMarker();
             ResolveStatement(e.S, resolutionContext);
+            AssertStmt.PushLabel(this, e.S);
             if (ErrorCount == prevErrorCount) {
               if (e.S is AssignStatement updateStmt && updateStmt.ResolvedStatements.Count == 1) {
                 var call = (CallStmt)updateStmt.ResolvedStatements[0];
@@ -788,6 +792,7 @@ namespace Microsoft.Dafny {
               }
             }
             ResolveExpression(e.E, resolutionContext);
+            DominatingStatementLabels.PopProofMarker();
             stmtExpr.PreType = e.E.PreType;
             break;
           }
@@ -1458,7 +1463,7 @@ namespace Microsoft.Dafny {
         while (dReceiver.DeclWithMembersBypassInternalSynonym() is NewtypeDecl nominal) {
           var nominalMembers = resolver.GetClassMembers(nominal);
           if (nominalMembers != null && nominalMembers.TryGetValue(memberName, out var declaredMember) &&
-              (declaredMember.EnclosingClass == nominal || declaredMember.EnclosingClass is TraitDecl trait && nominal.ParentTraitHeads.Contains(trait))) {
+              (declaredMember.EnclosingClass == nominal || declaredMember.EnclosingClass is TraitDecl trait && nominal.TraitAncestors().Contains(trait))) {
             break;
           }
           if (dReceiver.Decl is not NewtypeDecl || !nominal.IsRevealedInScope(Type.GetScope()) ||
@@ -1469,7 +1474,7 @@ namespace Microsoft.Dafny {
             return (null, null);
           }
           var substitution = PreType.PreTypeSubstMap(nominal.TypeArgs, dReceiver.Arguments);
-          if (nominal.BasePreType.Substitute(substitution).NormalizeWrtScope() is not DPreType visibleBase) {
+          if (PreTypeInScope(nominal.BasePreType, nominal.BaseType).Substitute(substitution).NormalizeWrtScope() is not DPreType visibleBase) {
             if (reportErrorOnMissingMember) {
               ReportError(tok, "type of the receiver is not fully determined at this program point");
             }
@@ -2065,7 +2070,7 @@ namespace Microsoft.Dafny {
           ReportError(tok, "a field ({0}) does not take any type arguments (got {1})", field.Name, optTypeArguments.Count);
         }
         subst = BuildPreTypeArgumentSubstitute(subst, receiverPreTypeBound);
-        rr.PreType = field.PreType.Substitute(subst);
+        rr.PreType = PreTypeInScope(field.PreType, field.Type).Substitute(subst);
       } else if (member is Function function) {
         if (function is TwoStateFunction && !resolutionContext.IsTwoState) {
           ReportError(tok, "two-state function ('{0}') can only be called in a two-state context", member.Name);
@@ -2088,9 +2093,10 @@ namespace Microsoft.Dafny {
         }
         subst = BuildPreTypeArgumentSubstitute(subst, receiverPreTypeBound);
         AddTypeBoundConstraints(tok, function.TypeArgs, subst);
-        var inParamTypes = function.Ins.ConvertAll(f => f.PreType.Substitute(subst));
+        var inParamTypes = function.Ins.ConvertAll(f => DeclaredPreType(f).Substitute(subst));
         var resultType = Type2PreType(function.ResultType).Substitute(subst);
-        rr.PreType = BuiltInArrowType(inParamTypes, resultType, function.Reads.Expressions.Count != 0, function.Req.Count != 0);
+        rr.PreType = BuiltInArrowType(inParamTypes, resultType, ModuleResolver.FunctionValueMayRead(function),
+          ModuleResolver.FunctionValueMayHavePrecondition(function, resolver.Options));
       } else {
         // the member is a method
         var method = (MethodOrConstructor)member;
@@ -2197,6 +2203,8 @@ namespace Microsoft.Dafny {
         atLabel = DominatingStatementLabels.Find(e.AtTok.val);
         if (atLabel == null) {
           ReportError(e.AtTok, "no label '{0}' in scope at this time", e.AtTok.val);
+        } else if (atLabel.WhyNoState is { } reason) {
+          ReportError(e.AtTok, reason);
         }
       }
       // The erased value is kept apart from the syntax: a refinement clones the syntax of a resolved module (issue 266)
@@ -2409,6 +2417,11 @@ namespace Microsoft.Dafny {
       List<DatatypeCtor> candidateResultCtors, Dictionary<string, Tuple<BoundVar, IdentifierExpr, Expression>> rhsBindings,
       ResolutionContext resolutionContext) {
 
+      // A constructor whose name is a duplicate or ends with '?' has no query field, and its name may not denote it, so the
+      // desugaring leaves it out. Registration reported the error.
+      if (candidateResultCtors.Exists(ctor => ctor.QueryField == null)) {
+        candidateResultCtors = candidateResultCtors.Where(ctor => ctor.QueryField != null).ToList();
+      }
       if (candidateResultCtors.Count == 0) {
         return root;
       }
@@ -2559,7 +2572,7 @@ namespace Microsoft.Dafny {
           foreach (var arg in pat.Arguments) {
             if (j < ctor.Formals.Count) {
               var formal = ctor.Formals[j];
-              var st = formal.PreType.Substitute(subst);
+              var st = DeclaredPreType(formal).Substitute(subst);
               ResolveCasePattern(arg, st, resolutionContext.WithGhost(resolutionContext.IsGhost || formal.IsGhost));
             }
             j++;
@@ -2621,7 +2634,7 @@ namespace Microsoft.Dafny {
       var resultPreType = CreatePreTypeProxy("selection []");
       Constraints.AddGuardedConstraint(() => {
         var sourcePreType = Constraints.ApproximateReceiverType(collectionPreType, null);
-        if (sourcePreType != null && AncestorPreType(sourcePreType) is { } ancestorPreType) {
+        if (sourcePreType != null && AncestorPreType(sourcePreType, this) is { } ancestorPreType) {
           var familyDeclName = ancestorPreType.Decl.Name;
           switch (familyDeclName) {
             case PreType.TypeNameArray:

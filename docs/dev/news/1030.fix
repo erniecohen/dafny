@@ -1,0 +1,1 @@
+Fix compiled code that does not build or crashes for a generic newtype that extends a trait, if a member of the trait needs the type descriptor of a type parameter of the newtype, as in `method Mk() returns (x: X) { x := *; }` (https://github.com/erniecohen/dafny/issues/1030).
