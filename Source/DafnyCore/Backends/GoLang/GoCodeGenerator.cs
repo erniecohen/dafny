@@ -3024,7 +3024,8 @@ namespace Microsoft.Dafny.Compilers {
     /// </summary>
     public string PublicModuleIdProtect(ModuleDefinition module) {
       var name = module.GetCompileName(Options);
-      return (name.ToLower() == "dafny" || name == "main") && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name);
+      return ((name.ToLower() == "dafny" || name == "main") && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name)) +
+             ModuleNameSuffix(module, 0);
     }
 
     public string PublicModuleIdProtect(string name) {

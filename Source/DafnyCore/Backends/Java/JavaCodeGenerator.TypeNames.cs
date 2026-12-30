@@ -46,6 +46,10 @@ public partial class JavaCodeGenerator {
     return IsRestrictedTypeName(name) ? name + "_" : base.IdName(tp);
   }
 
+  protected override void ChooseModuleNames(Program program) {
+    RenameModules(program, program.CompileModules, module => module.IsDefaultModule ? ["_System"] : PackageNameParts(module), "dafny");
+  }
+
   /// <summary>
   /// The types of the package java.lang. Such a simple name means the type, even where there is a package with that name.
   /// </summary>

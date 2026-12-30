@@ -440,13 +440,16 @@ namespace Microsoft.Dafny.Compilers {
     /// The name of the package of a module. A nested package named "java" or "dafny" hides nothing, and an extern module can be one
     /// like "java.util". Otherwise the program cannot add classes to the package "java".
     /// </summary>
-    private string PackageName(ModuleDefinition module) {
+    private string PackageName(ModuleDefinition module) =>
+      string.Join(".", PackageNameParts(module).Select((part, index) => part + ModuleNameSuffix(module, index)));
+
+    private string[] PackageNameParts(ModuleDefinition module) {
       var parts = module.GetCompileName(Options).Split(".").Select(name => name is "java" or "dafny" ? name : IdProtect(name)).ToArray();
       if (!IsInExternModule(module) && (parts[0] == "java" || JavaLangTypes.Contains(parts[0]))) {
         // A trailing underscore cannot clash, because an underscore in a Dafny name is doubled
         parts[0] += "_";
       }
-      return string.Join(".", parts);
+      return parts;
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,

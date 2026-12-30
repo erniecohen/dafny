@@ -25,6 +25,15 @@ partial class GoCodeGenerator {
   private readonly HashSet<Formal> renamedFormals = [];
 
   /// <summary>
+  /// Go does not allow to import packages whose paths differ only in case. A recursive group of modules has one package.
+  /// </summary>
+  protected override void ChooseModuleNames(Program program) {
+    RenameModules(program,
+      program.CompileModules.Where(module => module.RecursiveGroup is null || GroupMembers(module.RecursiveGroup).First() == module),
+      module => [CreateImport(PublicModuleIdProtect(module), null, null).Path]);
+  }
+
+  /// <summary>
   /// The file of a package. Go leaves out files like "a_test.go", and compiles files like "a_windows.go" and "a_arm64.go" only for that
   /// system. So such a file gets another name, on every system. The name of the package stays as it is.
   /// </summary>

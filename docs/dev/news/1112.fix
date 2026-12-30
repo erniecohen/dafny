@@ -1,0 +1,1 @@
+Go and Java: a program with modules whose names differ only in case, or, in Java, with a module whose name differs from `dafny` only in case, now compiles; all but one of them get a number after their name in the generated code (https://github.com/erniecohen/dafny/issues/1112).
