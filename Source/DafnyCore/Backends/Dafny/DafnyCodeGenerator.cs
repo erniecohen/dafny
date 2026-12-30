@@ -241,7 +241,7 @@ namespace Microsoft.Dafny.Compilers {
         List<DAST.TypeArgDecl> typeParams = typeParameters.Select(tp => GenTypeArgDecl(tp)).ToList();
 
         var classWriter = new ClassWriter(this, typeParams.Count > 0, builder.Class(
-          IdName(cls), moduleName, typeParams, superClasses.Select(t => GenType(t)).ToList(),
+          IdName(cls), moduleName, typeParams, superClasses.Where(t => !t.IsObject).Select(GenType).ToList(),
           ParseAttributes(cls.Attributes), GetDocString(cls))
           );
 
@@ -313,7 +313,8 @@ namespace Microsoft.Dafny.Compilers {
         if (trait.IsReferenceTypeDecl) {
           parents.Add((DAST.Type)DAST.Type.create_Object());
         }
-        foreach (var pt in trait.Traits) {
+        // "object" is not a trait in the generated code: create_Object stands for it.
+        foreach (var pt in trait.Traits.Where(parent => !parent.IsObject)) {
           var genType = GenType(pt);
 
           parents.Add(genType);
