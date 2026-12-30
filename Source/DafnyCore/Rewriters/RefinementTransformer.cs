@@ -1476,7 +1476,7 @@ namespace Microsoft.Dafny {
                 // skip up until the next thing that matches "nxt"
                 var hoverTextA = "";
                 var sepA = "";
-                while (nxt == null || !PotentialMatch(nxt, oldS)) {
+                while (nxt == null || !PotentialMatch(nxt, oldS, oldStmt.Skip(j))) {
                   // loop invariant:  oldS == oldStmt.Body[j]
                   var s = refinementCloner.CloneStmt(oldS, false);
                   body.Add(s);
@@ -1873,10 +1873,23 @@ namespace Microsoft.Dafny {
       return true;
     }
 
-    bool PotentialMatch(Statement nxt, Statement other) {
+    private static bool HasLabelOf(Statement statement, LabeledStatement template) {
+      return statement is LabeledStatement labelled &&
+        labelled.Labels.Any(a => a.Name != null && template.Labels.Any(b => a.Name == b.Name));
+    }
+
+    /// <summary>
+    /// "rest" is "other" and the inherited statements after it. A template such as "if ..." may have a label that none of them
+    /// has; then its label is new, and any inherited "if" statement matches.
+    /// </summary>
+    bool PotentialMatch(Statement nxt, Statement other, IEnumerable<Statement> rest) {
       Contract.Requires(nxt != null);
       Contract.Requires(!(nxt is SkeletonStatement) || ((SkeletonStatement)nxt).S != null);  // nxt is not "...;"
       Contract.Requires(other != null);
+
+      if (nxt is SkeletonStatement { S: LabeledStatement template } && rest.Any(s => HasLabelOf(s, template)) && !HasLabelOf(other, template)) {
+        return false;  // a later inherited statement has the label
+      }
 
       if (nxt is LabeledStatement nextLabelled && other is LabeledStatement otherLabelled && nextLabelled.Labels.Any()) {
         foreach (var olbl in otherLabelled.Labels) {
