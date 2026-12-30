@@ -323,7 +323,8 @@ namespace Microsoft.Dafny.Compilers {
         var traitType = trait.IsReferenceTypeDecl
           ? DAST.TraitType.create_ObjectTrait()
           : TraitType.create_GeneralTrait();
-        var downcastableTraits = trait.DowncastableSubTraitsIfMonomorphized();
+        // Rust has downcasts, other than those of the runtime, only between traits that aren't reference types
+        var downcastableTraits = trait.DowncastableSubTraitsIfMonomorphized().Where(subTrait => !subTrait.IsRefType);
         var downcastableTraitTypes = downcastableTraits.Select(GenType).ToList();
         return new ClassWriter(this, typeParameters.Any(), builder.Trait(name, typeParams, parents, ParseAttributes(trait.Attributes), GetDocString(trait), traitType, downcastableTraitTypes));
       } else {
@@ -412,7 +413,7 @@ namespace Microsoft.Dafny.Compilers {
         .Where(t => t != null).ToHashSet();
       foreach (var superClass in superClasses) {
         if (superClass.AsTraitType is { } traitDecl) {
-          var downcastableTraitTypes = traitDecl.DowncastableSubTraitsIfMonomorphized();
+          var downcastableTraitTypes = traitDecl.DowncastableSubTraitsIfMonomorphized().Where(subTrait => !subTrait.IsRefType);
           foreach (var downcastableTraitType in downcastableTraitTypes) {
             if (downcastableTraitType is { AsTraitType: { } downcastTraitDecl } &&
                 !traitDeclsNegative.Contains(downcastTraitDecl) && !traitDeclsImplemented.Contains(downcastTraitDecl)) {
