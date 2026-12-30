@@ -759,8 +759,8 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (dt.IsRecordType) {
-        // Also emit a "create_<ctor_name>" method that thunks to "create",
-        // to provide a more uniform interface.
+        // Also emit a "create_<ctor_name>" method that does the same as "create",
+        // to provide a more uniform interface. It does not call "create", since a field can have that name.
 
         var ctor = dt.Ctors[0];
         var typeDescriptorCount = EmitTypeDescriptorsForClass(dt.TypeArgs, dt, out _, out var wCtorParams, out var wCallArguments, out _);
@@ -769,7 +769,7 @@ namespace Microsoft.Dafny.Compilers {
         var formalCount = WriteFormals(typeDescriptorCount > 0 ? ", " : "", ctor.Formals, wr);
         var sep = typeDescriptorCount > 0 && formalCount > 0 ? ", " : "";
         wr.NewBlock(")")
-          .WriteLine($"return create({wCallArguments}{sep}{ctor.Formals.Where(f => !f.IsGhost).Comma(FormalName)});");
+          .WriteLine($"return new {DtCtorDeclarationName(ctor)}{DtT_TypeArgs}({wCallArguments}{sep}{ctor.Formals.Where(f => !f.IsGhost).Comma(FormalName)});");
       }
 
       // query properties
