@@ -74,6 +74,7 @@ public static class WorkerClient {
         }
       }
       await send;
+      process.StandardInput.BaseStream.Close();
       await process.WaitForExitAsync(timeout.Token);
       var receipt = await drain;
       timeout.Token.ThrowIfCancellationRequested();
@@ -102,6 +103,7 @@ public static class WorkerClient {
           try {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); }
           } catch (InvalidOperationException) { /* Already exited. */ }
+          process.StandardInput.BaseStream.Close();
           // Reaping has its own safety cap, independent of a cancelled request token.
           using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
           await reap(process, cleanup.Token);
@@ -116,9 +118,11 @@ public static class WorkerClient {
     }
   }
 
+  // A worker that verifies stops when its input ends, which the operating system sees to if this process is killed
+  // (issue 794). So its input stays open until it has answered. The version 1 scaffold reads to the end before it answers.
   private static async Task SendAsync(Stream stream, Request request, CancellationToken token) {
     await Protocol.WriteAsync(stream, request, token);
-    stream.Close();
+    if (request.Version == Protocol.Version) { stream.Close(); }
   }
 
   private static async Task ObserveAsync(Task? task) {

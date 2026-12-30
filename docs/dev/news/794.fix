@@ -1,0 +1,1 @@
+Killing Dafny under `--verification-backend b3` no longer leaves its B3 worker and solver running (https://github.com/erniecohen/dafny/issues/794).

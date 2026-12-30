@@ -50,6 +50,12 @@ if (Environment.GetEnvironmentVariable(B3BackendTests.ProverMarkerVariable) is {
 }
 if (args.Length == 0) { return 2; }
 var mode = args[0];
+// As a stand-in for Dafny: one request through the client, to the given worker. The test kills it.
+if (mode == "client") {
+  await WorkerClient.VerifyAsync(new WorkerCommand(args[2], args[3..]),
+    new Request(Protocol.SourceVersion, "r", "P", ["P"], args[1], ReportProgress: true), TimeSpan.FromMinutes(10));
+  return 0;
+}
 if (mode == "hang-child") { await Task.Delay(Timeout.Infinite); return 2; }
 if (mode is "late-stderr-child" or "held-stderr-child") {
   // Outlives the solver that started it, holding the solver's standard error; its own input ends with the solver.

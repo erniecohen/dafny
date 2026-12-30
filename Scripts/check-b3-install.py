@@ -97,8 +97,11 @@ def install_check(archive):
             worker.write_text(
                 '#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' -c ' + shlex.quote(
                     'import json, subprocess, sys\n'
-                    'output = subprocess.check_output(sys.argv[1:], input=sys.stdin.buffer.read())\n'
-                    'for line in output.splitlines():\n'
+                    # Dafny ends the worker's input only after the answer, and a worker whose input ends before it stops.
+                    'worker = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE)\n'
+                    'worker.stdin.write(sys.stdin.buffer.readline())\n'
+                    'worker.stdin.flush()\n'
+                    'for line in worker.stdout.read().splitlines():\n'
                     '    response = json.loads(line)\n'
                     '    response["Version"] = 1\n'
                     '    print(json.dumps(response))\n'
