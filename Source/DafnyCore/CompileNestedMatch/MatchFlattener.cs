@@ -43,6 +43,10 @@ public class MatchFlattener : IRewriter {
   private const string NoCasesMessage = "match has no cases and this is only allowed when the verifier can prove the match is unreachable";
   private ResolutionContext resolutionContext;
 
+  // The clauses of a subset type or newtype declaration have contexts of their own: a constraint is ghost, and a
+  // witness is ghost if it is declared so. The declaration itself is neither.
+  private readonly Dictionary<INode, ResolutionContext> clauseContexts = new();
+
   public MatchFlattener(ErrorReporter reporter)
     : base(reporter) {
   }
@@ -58,8 +62,18 @@ public class MatchFlattener : IRewriter {
         return false;
       }
 
-      if (node is ICallable callable) {
+      if (node is RedirectingTypeDecl typeDecl) {
+        resolutionContext = new ResolutionContext(new CodeContextWrapper(typeDecl, true), false);
+        if (typeDecl.Constraint != null) {
+          clauseContexts[typeDecl.Constraint] = resolutionContext;
+        }
+        if (typeDecl.Witness != null) {
+          clauseContexts[typeDecl.Witness] = resolutionContext.WithGhost(typeDecl.WitnessKind == SubsetTypeDecl.WKind.Ghost);
+        }
+      } else if (node is ICallable callable) {
         resolutionContext = new ResolutionContext(callable, false);
+      } else if (clauseContexts.TryGetValue(node, out var clauseContext)) {
+        resolutionContext = clauseContext;
       }
 
       if (node is NestedMatchStmt nestedMatchStmt) {
