@@ -3107,6 +3107,9 @@ impl<T: ?Sized> Debug for Ptr<T> {
 }
 impl<T: ?Sized> DafnyPrint for Ptr<T> {
     fn fmt_print(&self, f: &mut Formatter<'_>, _in_seq: bool) -> std::fmt::Result {
+        if self.is_null() {
+            return write!(f, "null");
+        }
         write!(f, "<object>")
     }
 }
@@ -3232,6 +3235,9 @@ impl<T: ?Sized + UpcastObject<DynAny>> Debug for Object<T> {
 }
 impl<T: ?Sized + UpcastObject<DynAny>> DafnyPrint for Object<T> {
     fn fmt_print(&self, f: &mut Formatter<'_>, _in_seq: bool) -> std::fmt::Result {
+        if self.is_null() {
+            return write!(f, "null");
+        }
         let obj_any = UpcastObject::<DynAny>::upcast(self.as_ref());
         let option_string = obj_any.as_ref().downcast_ref::<String>();
         match option_string {
@@ -3243,6 +3249,9 @@ impl<T: ?Sized + UpcastObject<DynAny>> DafnyPrint for Object<T> {
 
 impl<T: DafnyType> DafnyPrint for Object<[T]> {
     fn fmt_print(&self, f: &mut Formatter<'_>, _in_seq: bool) -> std::fmt::Result {
+        if self.is_null() {
+            return write!(f, "null");
+        }
         write!(f, "<object>")
     }
 }
