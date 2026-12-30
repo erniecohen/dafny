@@ -348,10 +348,30 @@ namespace Microsoft.Dafny.Compilers {
       return string.Join(".", moduleName.Split(".").Select(ProtectKeyword));
     }
 
+    /// <summary>
+    /// The name of the namespace of a module. The generated code uses the type BigInteger by its simple name and declares a class
+    /// FuncExtensions outside of all namespaces, so a namespace that is not extern cannot have these names. A trailing underscore
+    /// cannot clash, because an underscore in a Dafny name is doubled.
+    /// </summary>
+    private string NamespaceName(ModuleDefinition module) {
+      var name = module.GetCompileName(Options);
+      return IsInExternModule(module) ? IdProtectModule(name)
+        : string.Join(".", name.Split(".").Select((part, index) =>
+          part == "BigInteger" || (index == 0 && part == "FuncExtensions") ? part + "_" : ProtectKeyword(part)));
+    }
+
+    /// <summary>
+    /// What to write before the name of a type of "module". The namespace is looked up from the global one, since a type, a member, a
+    /// parameter or another namespace can have the same name where the type is used. Every class inherits the members of "object",
+    /// like GetType. Names of extern modules are written as given, since they refer to handwritten code.
+    /// </summary>
+    private string NamespacePrefix(ModuleDefinition module) =>
+      module.TryToAvoidName ? "" : (IsInExternModule(module) ? "" : "global::") + NamespaceName(module) + ".";
+
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
       ModuleDefinition externModule,
       string libraryName /*?*/, Attributes moduleAttributes, ConcreteSyntaxTree wr) {
-      var protectedModuleName = IdProtectModule(moduleName);
+      var protectedModuleName = module == null ? IdProtectModule(moduleName) : NamespaceName(module);
       return wr.NewBlock($"namespace {protectedModuleName}", " // end of " + $"namespace {protectedModuleName}");
     }
 
@@ -708,7 +728,7 @@ namespace Microsoft.Dafny.Compilers {
           var count = EmitTypeDescriptorsForClass(dt.TypeArgs, dt, out _, out _, out var lazyTypeDescriptorArguments, out _);
           var sep = count > 0 ? ", " : "";
           wDefault = new ConcreteSyntaxTree();
-          wCo.Format($"new {dt.GetFullCompileName(Options)}__Lazy{DtT_TypeArgs}({lazyTypeDescriptorArguments}{sep}() => {{ return {wDefault}; }})");
+          wCo.Format($"new {LazyClassName(dt)}{DtT_TypeArgs}({lazyTypeDescriptorArguments}{sep}() => {{ return {wDefault}; }})");
         }
 
         var wDefaultArguments = wDefault.Write(DtCreateName(groundingCtor)).ForkInParens();
@@ -830,7 +850,7 @@ namespace Microsoft.Dafny.Compilers {
         ? TypeName(innerType.Subst(typeSubstMap), wr, datatype.Origin)
         : "_I" + datatype.GetCompileName(Options) + uTypeArgs;
       var converters = $"{nonGhostTypeArgs.Comma((_, i) => $"converter{i}")}";
-      var lazyClass = $"{datatype.GetFullCompileName(Options)}__Lazy";
+      var lazyClass = LazyClassName(datatype);
       string PrintConverter(TypeParameter tArg, int i) {
         var name = IdName(tArg);
         return $"Func<{name}, __{name}> converter{i}";
@@ -1390,6 +1410,12 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
+    /// The class of the values of a codatatype that are not computed yet, for use in any module
+    /// </summary>
+    private string LazyClassName(DatatypeDecl dt) =>
+      NamespacePrefix(dt.EnclosingModuleDefinition) + dt.GetCompileName(Options) + "__Lazy";
+
+    /// <summary>
     /// Returns a protected name with type parameters.
     /// </summary>
     string DtCtorName(DatatypeCtor ctor, List<Type> typeArgs, ConcreteSyntaxTree wr) {
@@ -1412,11 +1438,7 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Ensures(Contract.Result<string>() != null);
 
       var dt = ctor.EnclosingDatatype;
-      var dtName = protectedTypeName(dt);
-      if (!dt.EnclosingModuleDefinition.TryToAvoidName) {
-        dtName = IdProtectModule(dt.EnclosingModuleDefinition.GetCompileName(Options)) + "." + dtName;
-      }
-
+      var dtName = NamespacePrefix(dt.EnclosingModuleDefinition) + protectedTypeName(dt);
       return dt.IsRecordType ? dtName : dtName + "_" + ctor.GetCompileName(Options);
     }
 
@@ -1990,7 +2012,9 @@ namespace Microsoft.Dafny.Compilers {
     internal override string TypeName_Companion(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl/*?*/ member) {
       type = UserDefinedType.UpcastToMemberEnclosingType(type, member);
       if (type is UserDefinedType udt) {
-        var name = udt.ResolvedClass is TraitDecl ? udt.GetFullCompanionCompileName(Options) : FullTypeName(udt, member, true);
+        var name = udt.ResolvedClass is TraitDecl trait
+          ? NamespacePrefix(trait.EnclosingModuleDefinition) + "_Companion_" + trait.GetCompileName(Options)
+          : FullTypeName(udt, member, true);
         return TypeName_UDT(name, udt, wr, tok);
       } else {
         return TypeName(type, wr, tok, member);
@@ -2036,8 +2060,11 @@ namespace Microsoft.Dafny.Compilers {
 
     private string BoxedNewtypeName(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       var udt = (UserDefinedType)type.NormalizeExpand();
-      return TypeName_UDT(udt.AsNewtype.GetFullCompileName(Options), udt, wr, tok);
+      return TypeName_UDT(NewtypeClassName(udt), udt, wr, tok);
     }
+
+    protected override string NewtypeClassName(Type type) =>
+      type.AsNewtype.IsExtern(Options) ? base.NewtypeClassName(type) : FullTypeName((UserDefinedType)type.NormalizeExpand());
 
     protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
@@ -2741,11 +2768,11 @@ namespace Microsoft.Dafny.Compilers {
       if ((cl is DatatypeDecl)
           && !ignoreInterface
           && (member is null || !NeedsCustomReceiver(member))) {
-        return (cl.EnclosingModuleDefinition.TryToAvoidName ? "" : IdProtectModule(cl.EnclosingModuleDefinition.GetCompileName(Options)) + ".") + DtTypeName(cl, false);
+        return NamespacePrefix(cl.EnclosingModuleDefinition) + DtTypeName(cl, false);
       }
 
       if (cl is DatatypeDecl) {
-        return (cl.EnclosingModuleDefinition.TryToAvoidName ? "" : IdProtectModule(cl.EnclosingModuleDefinition.GetCompileName(Options)) + ".") + protectedTypeName(cl as DatatypeDecl);
+        return NamespacePrefix(cl.EnclosingModuleDefinition) + protectedTypeName(cl as DatatypeDecl);
       }
 
       if (cl.EnclosingModuleDefinition.TryToAvoidName) {
@@ -2757,10 +2784,10 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (cl is ClassDecl) {
-        return (cl.EnclosingModuleDefinition.TryToAvoidName ? "" : IdProtectModule(cl.EnclosingModuleDefinition.GetCompileName(Options)) + ".") + protectedTypeName(cl as ClassDecl);
+        return NamespacePrefix(cl.EnclosingModuleDefinition) + protectedTypeName(cl as ClassDecl);
       }
 
-      return IdProtectModule(cl.EnclosingModuleDefinition.GetCompileName(Options)) + "." + IdName(cl);
+      return NamespacePrefix(cl.EnclosingModuleDefinition) + IdName(cl);
     }
 
     protected override void EmitThis(ConcreteSyntaxTree wr, bool callToInheritedMember) {
@@ -2775,7 +2802,9 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitDatatypeValue(DatatypeValue dtv, string typeDescriptorArguments, string arguments, ConcreteSyntaxTree wr) {
       var dt = dtv.Ctor.EnclosingDatatype;
-      var dtName = IdProtectModule(dt.EnclosingModuleDefinition.GetCompileName(Options)) + "." + protectedTypeName(dt);
+      // A field can have the name of the datatype, so this name has a namespace in the default module too
+      var dtName = (dt.EnclosingModuleDefinition.TryToAvoidName ? NamespaceName(dt.EnclosingModuleDefinition) + "."
+        : NamespacePrefix(dt.EnclosingModuleDefinition)) + protectedTypeName(dt);
 
       var nonGhostInferredTypeArgs = SelectNonGhost(dt, dtv.InferredTypeArgs);
       var typeParams = nonGhostInferredTypeArgs.Count == 0 ? "" : $"<{TypeNames(nonGhostInferredTypeArgs, wr, dtv.Origin)}>";
@@ -2790,7 +2819,7 @@ namespace Microsoft.Dafny.Compilers {
         //     new Dt__Lazy<T>( LAMBDA )
         // where LAMBDA is:
         //     () => { return Dt_Cons<T>( ...args... ); }
-        wr.Write($"new {dtName}__Lazy{typeParams}({typeDescriptorArguments}{sep0}");
+        wr.Write($"new {LazyClassName(dt)}{typeParams}({typeDescriptorArguments}{sep0}");
         wr.Write("() => { return ");
         wr.Write($"new {DtCtorName(dtv.Ctor, dtv.InferredTypeArgs, wr)}({typeDescriptorArguments}{sep}{arguments})");
         wr.Write("; })");
