@@ -1,0 +1,1 @@
+Compiled to JavaScript, collections of multi-dimensional arrays or iterators no longer crash when their elements are compared.

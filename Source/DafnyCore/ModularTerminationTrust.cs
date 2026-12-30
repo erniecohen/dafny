@@ -213,7 +213,7 @@ public static class ModularTerminationTrustList {
   /// </summary>
   public static string StatementSha256(MemberDecl member, DafnyOptions options) {
     var wr = new StringWriter { NewLine = "\n" };
-    var printer = new Printer(wr, options, PrintModes.Serialization);
+    var printer = new Printer(wr, options, PrintModes.Serialization, new PrintFlags(StoredText: true));
     switch (member) {
       case Function f:
         printer.PrintFunction(f, 0, false);
