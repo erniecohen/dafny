@@ -28,6 +28,9 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
 
   const reserved_rust := reserved_rust_1 + reserved_rust_2
 
+  // Keywords that cannot be raw identifiers
+  const reserved_rust_never_raw := {"self", "Self", "super", "crate"}
+
   // Method names that would automatically resolve to trait methods instead of inherent methods
   // Hence, full name is always required for these methods
   const builtin_trait_preferred_methods := {
@@ -101,7 +104,7 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
 
   predicate is_dafny_generated_id(i: string) {
     && |i| > 0 && i[0] == '_' && !has_special(i[1..])
-    && (i != "_self" && i != "_Self")
+    && i[1..] !in reserved_rust_never_raw
     && (|i| >= 2 ==> i[1] != 'T') // To avoid conflict with tuple builders _T<digits>
   }
 
@@ -119,7 +122,7 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
       i
     else if is_tuple_builder(i) then // ___hMake42 becomes _T42
       better_tuple_builder_name(i)
-    else if i == "self" || i == "Self" then // self becomes _self
+    else if i in reserved_rust_never_raw then // self becomes _self
       "_" + i
     else if i in reserved_rust then
       "r#" + i
