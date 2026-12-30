@@ -324,7 +324,8 @@ public sealed class B3Lowering {
     foreach (var declaration in emitter.Symbols.Declarations) { text.AppendLine(declaration); }
     foreach (var axiom in included) { text.AppendLine(axiom); }
     text.AppendLine($"procedure {UnitName}() {{");
-    text.Append(emitter.Body);
+    // Without the code that no check follows: B3 would explore every path through it (issue 793).
+    foreach (var line in B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms)) { text.AppendLine(line); }
     text.AppendLine("}");
     return (new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses) {
       ReturnPaths = emitter.TracksReturnPaths ? implicitReturns : []
@@ -1974,7 +1975,9 @@ public sealed class B3Lowering {
     private bool cutArmEntry;
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }
-    public readonly StringBuilder Body = new();
+    public readonly List<string> Body = [];
+    /// <summary>The line of <see cref="Body"/> that opens each arm whose guard is a constant that excludes it.</summary>
+    public readonly HashSet<int> InfeasibleArms = [];
     private readonly Dictionary<Variable, string> variables = new();
     private readonly Dictionary<Variable, string> procedureEnvironment = new();
 
@@ -2030,7 +2033,35 @@ public sealed class B3Lowering {
     public bool TracksReturnPaths => includeReturnPaths && target >= 0 && owner.implicitReturnPaths.Count != 0 &&
                                      ReferenceEquals(owner.Obligations[target].Site, owner.fallOffReturn);
 
-    private void Line(string text) => Body.Append(new string(' ', 2 * indent)).AppendLine(text);
+    private void Line(string text) => Body.Add(new string(' ', 2 * indent) + text);
+
+    /// <summary>Opens an arm of a conditional, entered where <paramref name="guard"/> is <paramref name="taken"/>.</summary>
+    private void Arm(string text, Expr? guard, bool taken) {
+      if (Constant(guard) == !taken) { InfeasibleArms.Add(Body.Count); }
+      Line(text);
+    }
+
+    /// <summary>The value of a condition that its connectives and literals decide, or null.</summary>
+    private bool? Constant(Expr? condition) {
+      switch (Bare(condition)) {
+        case LiteralExpr { IsTrue: true }:
+          return true;
+        case LiteralExpr { IsFalse: true }:
+          return false;
+        case NAryExpr { Fun: FunctionCall { Func: { } function } } call when owner.identities.Contains(function):
+          return Constant(call.Args[0]);
+        case NAryExpr { Fun: UnaryOperator { Op: UnaryOperator.Opcode.Not } } negation:
+          return !Constant(negation.Args[0]);
+        case NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.And } } and:
+          return Constant(and.Args[0]) & Constant(and.Args[1]);
+        case NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.Or } } or:
+          return Constant(or.Args[0]) | Constant(or.Args[1]);
+        case NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.Imp } } implication:
+          return !Constant(implication.Args[0]) | Constant(implication.Args[1]);
+        default:
+          return null;
+      }
+    }
 
     // These are the sources given to Boogie's GotoSuccessor. The marker records which original
     // ReturnCmd this path reaches. It leaves both the shared check and its solver context intact.
@@ -2364,7 +2395,7 @@ public sealed class B3Lowering {
       }
       var guard = ifCmd.Guard == null ? null : Lower(ifCmd.Guard);
       // An unknown or unlowerable guard is a nondeterministic choice: both branches stay possible.
-      Line(guard == null ? "choose {" : $"if {guard} {{");
+      Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);
       indent++;
       var incomingScopes = revealScopes;
       var incomingRoots = visibilityRoots;
@@ -2381,7 +2412,7 @@ public sealed class B3Lowering {
       revealScopes = incomingScopes;
       visibilityRoots = incomingRoots;
       indent--;
-      Line(guard == null ? "} or {" : "} else {");
+      Arm(guard == null ? "} or {" : "} else {", ifCmd.Guard, false);
       indent++;
       if (cutsArms && Expr.Not(ifCmd.Guard) is LiteralExpr { IsFalse: true }) { CutArm(); }
       if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) {
@@ -2450,7 +2481,7 @@ public sealed class B3Lowering {
       // Boogie's graph after the cut, on which its reveal-state analysis runs: the head is entered only from before the
       // loop, so the body starts, and the exit under the negated guard leaves, with the state on entry.
       var head = Visibility;
-      Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");
+      Arm(loopGuard == null ? "choose {" : $"if {loopGuard} {{", loop.Guard, true);
       indent++;
       // As at an if, the body starts with an assumption of the guard and the exit with one of its negation.
       if (owner.pruneInfeasibleEdges && loop.Guard is LiteralExpr { IsFalse: true }) { CutArm(); }
@@ -2475,7 +2506,7 @@ public sealed class B3Lowering {
         Line("return");
       }
       indent--;
-      Line(loopGuard == null ? "} or {" : "} else {");
+      Arm(loopGuard == null ? "} or {" : "} else {", loop.Guard, false);
       indent++;
       if (ends) { MarkReturnPath(loop.tok); }
       indent--;

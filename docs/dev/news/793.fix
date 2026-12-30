@@ -1,0 +1,2 @@
+The experimental B3 backend no longer explores the paths after the assertion it checks, nor those that a constant
+condition excludes. It used to spend minutes on a small method with several quantified assertions, with the solver idle.

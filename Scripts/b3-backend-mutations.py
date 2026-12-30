@@ -57,7 +57,7 @@ M = [
   ('havoc-keeps-value', L, '            Line($"reinit {variables[variable]}");', ''),
   ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
    'if (value != null) { Line($"{target} := {value}"); }'),
-  ('guard-dropped', L, 'Line(guard == null ? "choose {" : $"if {guard} {{");', 'Line("choose {");'),
+  ('guard-dropped', L, 'Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);', 'Line("choose {");'),
   ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock, ends);',
    '      var elseFalls = true;'),
   ('identity-unproven', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&',
@@ -383,7 +383,7 @@ M = [
   ('loop-free-invariant-checked', L, 'foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {',
    'foreach (var assert in loop.Invariants) {'),
   ('loop-back-edge-kept', L, 'out of what follows the loop.\n        Line("return");\n', 'out of what follows the loop.\n'),
-  ('loop-guard-dropped', L, 'Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");', 'Line("choose {");'),
+  ('loop-guard-dropped', L, 'Arm(loopGuard == null ? "choose {" : $"if {loopGuard} {{", loop.Guard, true);', 'Line("choose {");'),
   ('loop-break-falls-through', L, '          Line($"exit {innermost.Label}");\n', ''),
   ('loop-exit-only-by-break', L, 'return exits.Count != 0;', 'return frame.Exits.Count != 0;'),
   ('loop-options-ignored', L, 'if (owner.nonstandardLoops is { } why) {', 'if (false && owner.nonstandardLoops is { } why) {'),
@@ -796,8 +796,8 @@ ACCEPTANCE_MUTATIONS = [
   ('accept-else-if-chain-truncated', L, 'var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)\n',
    'var elseFalls = ifCmd.ElseIf != null ? If(new IfCmd(ifCmd.ElseIf.tok, ifCmd.ElseIf.Guard, ifCmd.ElseIf.Thn, null, null), ends)\n',
    (ACCEPT[0], ACCEPT[1] + 'NoBranchDropsAFailingPath')),
-  ('accept-guarded-then-vacuous', L, '      Line(guard == null ? "choose {" : $"if {guard} {{");\n',
-   '      Line(guard == null ? "choose {" : $"if {guard} {{");\n      if (guard != null) { Line("assume false"); }\n',
+  ('accept-guarded-then-vacuous', L, '      Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);\n',
+   '      Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);\n      if (guard != null) { Line("assume false"); }\n',
    (ACCEPT[0], ACCEPT[1] + 'ARarelyReachedAssertionIsChecked')),
   ('accept-free-invariant-on-entry', L, '        } else if (invariant is AssertCmd assert) {\n          Site(B3ObligationKind.InvariantEntry',
    '        } else if (invariant is not AssertCmd) {\n          Assume(invariant.Expr, variables, invariant.Attributes);\n'
@@ -1112,6 +1112,49 @@ M += [mutation[:4] for mutation in ISSUE792_MUTATIONS]
 ISSUE792_CONTROLS = {name: ('Source/DafnyDriver.Test' if relative == L else 'Source/DafnyB3.Test', control)
                      for name, relative, _, _, control in ISSUE792_MUTATIONS}
 
+# Issue 793: the code no check follows is left out, and so is an arm that a constant guard excludes. Each mutant has its
+# narrowest control.
+X = 'Source/DafnyDriver/B3/B3DeadCode.cs'
+DEAD_CODE, DEAD_ARM = 'WhatNoCheckFollowsIsLeftOut', 'AnArmThatNoPathEntersIsLeftOut'
+DEAD_PATHS, DEAD_GOALS = 'CodeAfterTheCheckAddsNoPaths', 'LeavingOutDeadCodeKeepsEveryGoal'
+CONSTANT_ARM, ONLY_EXCLUDED = 'AnArmExcludedByAConstantAddsNoGoals', 'ACheckThatNoPathReachesKeepsItsGoals'
+LOOP_ARM = 'ALoopArmExcludedByAConstantAddsNoGoals'
+ISSUE793_MUTATIONS = [
+  ('dead-code-kept', L, 'in B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms))', 'in emitter.Body)', DEAD_PATHS),
+  ('dead-code-runs-on', X, 'if (block.After) { output.Add(', 'if (false) { output.Add(', DEAD_GOALS),
+  ('dead-code-after-a-jump-kept', X, 'output.RemoveRange(block.List, output.Count - block.List);', '', DEAD_CODE),
+  ('dead-code-statement-dropped', X, '} else if (live) {', '} else if (live && blocks.Count == 1) {', DEAD_GOALS),
+  ('dead-code-statement-kept', X, '} else if (live) {', '} else {', DEAD_CODE),
+  ('dead-code-arm-ignored', X, 'live |= block.AnyArm;', '', DEAD_GOALS),
+  ('dead-code-arm-inherits', X, 'live = block.After;', '', DEAD_GOALS),
+  ('dead-code-exit-dead', X, 'if (labels[line[Exit.Length..]]) {', 'if (false) {', DEAD_GOALS),
+  ('dead-code-exit-live', X, 'if (labels[line[Exit.Length..]]) {', 'if (true) {', DEAD_CODE),
+  ('dead-code-label-dead', X, 'labels.Add(label, live);', 'labels.Add(label, false);', DEAD_GOALS),
+  ('dead-code-fallback-dropped', X, 'return feasible.Count != 0 ? feasible : ', 'return true ? feasible : ', ONLY_EXCLUDED),
+  ('dead-code-then-arm-kept', X, 'if (infeasible.Contains(i)) { Dead(i); }\n        var block = blocks.Pop();',
+   'var block = blocks.Pop();', DEAD_ARM),
+  ('dead-code-else-arm-kept', X, 'if (infeasible.Contains(i)) { Dead(i); }\n        var block = blocks.Peek();',
+   'var block = blocks.Peek();', DEAD_ARM),
+  ('constant-arm-swapped', L, 'if (Constant(guard) == !taken)', 'if (Constant(guard) == taken)', CONSTANT_ARM),
+  ('constant-arm-unknown', L, 'if (Constant(guard) == !taken)', 'if (Constant(guard) != taken)', CONSTANT_ARM),
+  ('constant-or-is-and', L, 'return Constant(or.Args[0]) | Constant(or.Args[1]);',
+   'return Constant(or.Args[0]) & Constant(or.Args[1]);', CONSTANT_ARM),
+  ('constant-and-is-or', L, 'return Constant(and.Args[0]) & Constant(and.Args[1]);',
+   'return Constant(and.Args[0]) | Constant(and.Args[1]);', CONSTANT_ARM),
+  ('constant-implies-is-or', L, 'return !Constant(implication.Args[0]) | ', 'return Constant(implication.Args[0]) | ',
+   CONSTANT_ARM),
+  ('constant-not-dropped', L, 'return !Constant(negation.Args[0]);', 'return Constant(negation.Args[0]);', CONSTANT_ARM),
+  ('constant-any-function', L, 'call when owner.identities.Contains(function):\n          return Constant',
+   'call when function.InParams.Count == 1:\n          return Constant', CONSTANT_ARM),
+  ('constant-loop-body', L, '"choose {" : $"if {loopGuard} {{", loop.Guard, true);',
+   '"choose {" : $"if {loopGuard} {{", loop.Guard, false);', LOOP_ARM),
+  ('constant-loop-exit', L, '"} or {" : "} else {", loop.Guard, false);', '"} or {" : "} else {", loop.Guard, true);',
+   LOOP_ARM),
+]
+M += [mutation[:4] for mutation in ISSUE793_MUTATIONS]
+ISSUE793_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
+                     for name, _, _, _, control in ISSUE793_MUTATIONS}
+
 # Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
 # worker's B3 rejects says why on one line. Each mutant has its narrowest control.
 RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
@@ -1308,6 +1351,8 @@ def main():
       suites = [ISSUE788_CONTROLS[name]]
     if name in ISSUE792_CONTROLS:
       suites = [ISSUE792_CONTROLS[name]]
+    if name in ISSUE793_CONTROLS:
+      suites = [ISSUE793_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1334,6 +1379,7 @@ def main():
       driver_only |= name in ISSUE788_CONTROLS
       driver_only |= name in ISSUE789_CONTROLS
       driver_only |= name in ISSUE792_CONTROLS and relative == L
+      driver_only |= name in ISSUE793_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L
