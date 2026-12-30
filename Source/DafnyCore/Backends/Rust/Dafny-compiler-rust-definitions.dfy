@@ -497,6 +497,14 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
     }
   }
 
+  predicate IsBasedOnChar(tpe: Type) {
+    match tpe {
+      case UserDefined(ResolvedType(_, _, Newtype(base, _, _), _, _, _)) => IsBasedOnChar(base)
+      case UserDefined(ResolvedType(_, _, SynonymType(base), _, _, _)) => IsBasedOnChar(base)
+      case _ => tpe == Primitive(Char)
+    }
+  }
+
   lemma CoveredAllNewtypeCases(tpe: Type)
     requires GetUnwrappedBoundedRustType(tpe).None?
     requires !NeedsUnwrappingConversion(tpe)

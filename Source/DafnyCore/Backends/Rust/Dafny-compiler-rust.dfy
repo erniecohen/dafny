@@ -961,10 +961,14 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         s := s + [
           OpsImpl('+', rTypeParamsDecls, resultingType, newtypeName),
           OpsImpl('-', rTypeParamsDecls, resultingType, newtypeName),
-          OpsImpl('*', rTypeParamsDecls, resultingType, newtypeName),
-          OpsImpl('/', rTypeParamsDecls, resultingType, newtypeName),
           PartialOrdImpl(rTypeParamsDecls, resultingType, newtypeName)
         ];
+        if !IsBasedOnChar(c.base) {
+          s := s + [
+            OpsImpl('*', rTypeParamsDecls, resultingType, newtypeName),
+            OpsImpl('/', rTypeParamsDecls, resultingType, newtypeName)
+          ];
+        }
       }
       if c.range.Bool? {
         s := s + [

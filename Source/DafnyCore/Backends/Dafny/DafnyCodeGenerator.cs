@@ -474,12 +474,15 @@ namespace Microsoft.Dafny.Compilers {
         var typeParams = GenTypeParams(nt.TypeArgs);
         return new ClassWriter(this, false, builder.Newtype(
           nt.GetCompileName(Options), typeParams,
-          GenType(nt.BaseType), NativeTypeToNewtypeRange(nt, false),
+          GenNewtypeBase(nt.BaseType), NativeTypeToNewtypeRange(nt, false),
             constraint, witnessStmts, witness, ParseAttributes(nt.Attributes), GetDocString(nt), equalitySupport));
       } else {
         throw new InvalidOperationException();
       }
     }
+
+    // Conversions go through the base types one by one, which must be the types that they are at run time, not subset types
+    private DAST.Type GenNewtypeBase(Type baseType) => GenType(baseType.NormalizeExpand());
 
     protected virtual DAST.Type GenType(Type typ) {
       if (witnessTypeArguments is { } typeArguments) {
@@ -2333,7 +2336,7 @@ namespace Microsoft.Dafny.Compilers {
         var range = NativeTypeToNewtypeRange(newType, false);
         var newtypeBase = newType.RhsWithArgument(typeArgs);
         resolvedTypeBase = (DAST.ResolvedTypeBase)DAST.ResolvedTypeBase.create_Newtype(
-          GenType(newtypeBase), range, erasedIfNewtype);
+          GenNewtypeBase(newtypeBase), range, erasedIfNewtype);
       } else if (topLevel is TypeSynonymDecl typeSynonym) { // Also SubsetTypeDecl
         resolvedTypeBase = (DAST.ResolvedTypeBase)DAST.ResolvedTypeBase.create_SynonymType(
           GenType(typeSynonym.RhsWithArgument(typeArgs)));
