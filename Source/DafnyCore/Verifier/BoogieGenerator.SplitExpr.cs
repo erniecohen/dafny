@@ -421,7 +421,7 @@ namespace Microsoft.Dafny {
                 List<Variable> bvars = [];
                 // In the state of evaluation, there is no need to use allocation antecedents here, because the well-founded
                 // less-than ordering assures kk are allocated.  In a previous state, it does not.
-                Bpl.Expr typeAntecedent = etran.TrBoundVariables(kvars, bvars, false,
+                Bpl.Expr typeAntecedent = etran.TrBoundVariables(kvars, bvars, null,
                   etran.RestrictsOldDomains ? kvars.ConvertAll(kv => !kv.Type.MayShowReferences) : null);
                 Bpl.Expr ih;
                 var tr = TrTrigger(etran, e.Attributes, expr.Origin, substMap);
@@ -455,7 +455,7 @@ namespace Microsoft.Dafny {
                 }
                 List<bool> freeOfAlloc = etran.FreeOfAlloc(e.BoundVars, e.Bounds);
                 bvars = [];
-                typeAntecedent = etran.TrBoundVariables(e.BoundVars, bvars, false, freeOfAlloc);
+                typeAntecedent = etran.TrBoundVariables(e.BoundVars, bvars, null, freeOfAlloc);
                 foreach (var kase in caseProduct) {
                   var ante = BplAnd(BplAnd(typeAntecedent, ih), kase);
                   var etranBody = etran.LayerOffset(1);

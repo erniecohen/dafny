@@ -38,7 +38,7 @@ public partial class BoogieGenerator {
       var tok = GetToken(comprehension);
       var variables = new List<Variable>();
       var freeOfAlloc = FreeOfAlloc(comprehension.BoundVars, comprehension.Bounds);
-      var domain = TrBoundVariables(comprehension.BoundVars, variables, false, freeOfAlloc);
+      var domain = TrBoundVariables(comprehension.BoundVars, variables, null, freeOfAlloc);
       var range = comprehension.Range == null ? Expr.True : TrExpr(comprehension.Range);
       var attributes = TrAttributes(comprehension.Attributes, "trigger");
       var triggers = BoogieGenerator.TrTrigger(this, comprehension.Attributes, tok, variables, null, null);
@@ -639,7 +639,7 @@ public partial class BoogieGenerator {
           // exists xs :: CorrectType(xs) && R && elmt==T[xs]
           List<bool> freeOfAlloc = FreeOfAlloc(compr.BoundVars, compr.Bounds);
           var bvars = new List<Variable>();
-          Expr typeAntecedent = TrBoundVariables(compr.BoundVars, bvars, false, freeOfAlloc) ?? Expr.True;
+          Expr typeAntecedent = TrBoundVariables(compr.BoundVars, bvars, null, freeOfAlloc) ?? Expr.True;
           var eq = Expr.Eq(elmtBox, BoxIfNecessary(GetToken(compr), extractObjectFromMemoryLocation != null ? extractObjectFromMemoryLocation(TrExpr(compr.Term)) : TrExpr(compr.Term), compr.Term.Type));
           var ebody = BplAnd(BplAnd(typeAntecedent, TrExpr(compr.Range)), eq);
           var triggers = BoogieGenerator.TrTrigger(this, compr.Attributes, GetToken(compr));
