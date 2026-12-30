@@ -40,15 +40,31 @@ partial class PythonCodeGenerator {
   }
 
   /// <summary>
+  /// The entry of a module in a translation record that is present if the name of its file is not the one that follows from the name of
+  /// the module, because it would differ from the name of another file only in case
+  /// </summary>
+  public const string FileSuffixKey = "python-file-suffix";
+
+  /// <summary>
+  /// By the name of the module in the target, since a module that is replaced has the file of the one that replaces it
+  /// </summary>
+  private readonly Dictionary<string, string> fileSuffixes = new(StringComparer.Ordinal);
+
+  /// <summary>
   /// Formals that are parameters or variables of Python functions that have a parameter "self"
   /// </summary>
   private readonly HashSet<IVariable> formalsBesideSelf = [];
 
   /// <summary>
-  /// The name of the file of "module" without the extension. No name of a module ends with one underscore, since the underscores in
-  /// its name are doubled.
+  /// The name of the file of "module" without the extension. No name of a module ends with one underscore, or with an underscore and a
+  /// number, since the underscores in its name are doubled.
   /// </summary>
   private string FileName(ModuleDefinition module, bool inPackage) {
+    var name = module.GetCompileName(Options);
+    return UnsuffixedFileName(module, inPackage) + fileSuffixes.GetValueOrDefault(name, "");
+  }
+
+  private string UnsuffixedFileName(ModuleDefinition module, bool inPackage) {
     var name = module.GetCompileName(Options);
     // Python has a module _typing
     var isTaken = !inPackage && LibraryModules.Contains(name) && (name == "typing" || !ReservedModuleNames.Contains(name));
@@ -57,9 +73,61 @@ partial class PythonCodeGenerator {
 
   protected override void ChooseTypeNames(Program program) {
     base.ChooseTypeNames(program);
+    ChooseFileNames(program);
     foreach (var member in TypesWithMembers(program.CompileModules.Concat(program.Replacements.Keys)).SelectMany(type => type.Members)) {
       if (!member.IsStatic) {
         formalsBesideSelf.UnionWith(FormalsOf(member));
+      }
+    }
+  }
+
+  /// <summary>
+  /// Many file systems ignore the case of names, so modules whose names differ only in case get files with different names, on every
+  /// file system, so that the output does not depend on the machine (https://github.com/erniecohen/dafny/issues/1112).
+  /// </summary>
+  private void ChooseFileNames(Program program) {
+    var records = program.Compilation.AlreadyTranslatedRecord.OptionsByModule;
+    var files = new List<(ModuleDefinition Module, bool IsFixed, string Path)>();
+    foreach (var module in program.CompileModules) {
+      if (!module.CanCompile() || TranslationRecord.ModuleEmptyForCompilation(module)) {
+        continue;
+      }
+      var package = PythonModuleName;
+      var isFixed = module.IsExtern(Options);
+      if (!module.ShouldCompile(program.Compilation)) {
+        records.TryGetValue(module.FullDafnyName, out var entries);
+        package = entries?.GetValueOrDefault(PythonBackend.PythonModuleNameCliOption.Name) as string;
+        if (entries != null) {
+          isFixed = true;
+          if (entries.TryGetValue(FileSuffixKey, out var suffix) && suffix is string recordedSuffix) {
+            fileSuffixes[module.GetCompileName(Options)] = recordedSuffix;
+          }
+        }
+      }
+      var inPackage = !string.IsNullOrEmpty(package);
+      files.Add((module, isFixed, (inPackage ? package + "." : "") + FileName(module, inPackage)));
+    }
+    // Modules of a library without a translation record are named first, as in the translation of the library
+    var usedPaths = files.Where(file => file.IsFixed).Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    foreach (var (module, _, path) in files.Where(file => !file.IsFixed)
+               .OrderBy(file => file.Module.ShouldCompile(program.Compilation))
+               .ThenBy(file => file.Module.GetCompileName(Options), StringComparer.Ordinal)) {
+      var suffix = "";
+      for (var i = 1; !usedPaths.Add(path + suffix); i++) {
+        suffix = $"_{i}";
+      }
+      if (suffix != "") {
+        fileSuffixes[module.GetCompileName(Options)] = suffix;
+      }
+    }
+  }
+
+  public void RecordFileNames(Program program, TranslationRecord record) {
+    ChooseTargetNames(program);
+    foreach (var module in program.CompileModules) {
+      if (fileSuffixes.TryGetValue(module.GetCompileName(Options), out var suffix) &&
+          record.OptionsByModule.TryGetValue(module.FullDafnyName, out var entries)) {
+        entries[FileSuffixKey] = suffix;
       }
     }
   }

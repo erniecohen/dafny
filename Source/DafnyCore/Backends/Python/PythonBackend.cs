@@ -54,6 +54,7 @@ public class PythonBackend : ExecutableBackend {
 
   protected override TranslationRecord CreateTranslationRecord(Program program) {
     var record = base.CreateTranslationRecord(program);
+    ((PythonCodeGenerator)CodeGenerator).RecordFileNames(program, record);
     if (Options.Get(CommonOptionBag.RecursiveModules) && Options.Get(PythonModuleNameCliOption) != null) {
       foreach (var module in program.CompileModules.Where(module => module.RecursiveGroup != null && module.CanCompile() &&
                  !ProgramResolver.ShouldCompile(module) && program.Compilation.UrisToCompile.Contains(module.Origin.Uri))) {
