@@ -857,7 +857,9 @@ namespace Microsoft.Dafny {
     }
 
     public LocalVariable CloneLocalVariable(CasePattern<LocalVariable> pat, Type tt, LocalVariable lv) {
-      return new LocalVariable(pat.Origin, pat.Id, tt, lv.IsGhost);
+      return new LocalVariable(pat.Origin, pat.Id, tt, lv.IsGhost) {
+        type = tt
+      };
     }
     public BoundVar CloneBoundVar(CasePattern<BoundVar> pat, Type tt, BoundVar bv) {
       return new BoundVar(pat.Origin, pat.Id, tt);
