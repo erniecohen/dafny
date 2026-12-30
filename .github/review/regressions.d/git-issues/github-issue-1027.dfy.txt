@@ -1,0 +1,2 @@
+# A newtype can use the trait members that it inherits through its base newtype, in every language (https://github.com/erniecohen/dafny/issues/1027).
+git-issues/github-issue-1027.dfy

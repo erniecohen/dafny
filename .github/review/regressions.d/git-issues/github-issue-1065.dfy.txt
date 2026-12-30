@@ -1,0 +1,3 @@
+# Std.Ordinal's Plus(o, 0) is o, and TimesIncreasingOnLeft concludes <=: each used to prove false
+# (https://github.com/erniecohen/dafny/issues/1065).
+git-issues/github-issue-1065.dfy

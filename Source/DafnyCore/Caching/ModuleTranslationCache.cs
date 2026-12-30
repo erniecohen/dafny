@@ -219,6 +219,10 @@ public sealed class ModuleTranslationCache {
     if (TranslationGlobalInputs.For(program, module) is { } global) {
       parts.Add(global.FinalIdentity);
     }
+    // This depends on the other modules of the program, which are not part of the key.
+    if (BoogieGenerator.MustRestoreNonlinearArithmetic(program, module)) {
+      parts.Add("restores " + DafnyOptions.NonlinearArithmeticOption);
+    }
     // Source coordinates and captureState strings are observable in BPL/reporting but deliberately
     // absent from a semantic resolution key. Bind source files from this module's closure only.
     var names = module.TranslationInputs!.ModuleNames;

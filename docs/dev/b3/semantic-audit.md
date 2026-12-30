@@ -75,8 +75,9 @@ During [havoc passification](https://github.com/erniecohen/boogie/blob/677b5f6cf
 **all** fresh incarnations are created first, then the affected variables' where
 clauses are assumed with that updated substitution (and the old-frame substitution).
 A simultaneous havoc with interdependent where predicates is therefore not a sequence
-of single-variable havoc/assume pairs. State-command locals also receive their where
-assumptions on entry. At calls, output-temporary where clauses are installed after
+of single-variable havoc/assume pairs. State-command locals also received their where
+assumptions on entry, until Boogie release `v3.5.5+review.45a4b7fb`
+([#1082](https://github.com/erniecohen/dafny/issues/1082)). At calls, output-temporary where clauses are installed after
 the full substitution map exists and before the frame/result havoc. Ordinary
 assignment is not a generic authorization to re-assume a variable's where predicate.
 Do not strengthen semantics by inserting where assumptions after every assignment.

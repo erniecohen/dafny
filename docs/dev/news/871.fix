@@ -1,0 +1,1 @@
+Where the type of `m` is a newtype based on a multiset (`--general-newtypes`), the multiplicity `m[x]` is now checked against the constraint of an integer newtype that it is used as (https://github.com/erniecohen/dafny/issues/871). Before, `false` was provable. The hidden option `--legacy-unchecked-newtype-multiplicity` restores the old, unsound rule.

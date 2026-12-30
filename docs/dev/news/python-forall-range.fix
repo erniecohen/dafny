@@ -1,0 +1,1 @@
+The Python code for a `forall` statement no longer fails with a `NameError` if the range contains, for example, a `var` or `match` expression.

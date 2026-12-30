@@ -237,7 +237,7 @@ namespace Microsoft.Dafny {
         Contract.Assert(subsetType.Var.PreType != null);
         var typeArguments = type.TypeArgs.ConvertAll(ty => Type2PreType(ty, null, option));
         var preTypeMap = PreType.PreTypeSubstMap(subsetType.TypeArgs, typeArguments);
-        return subsetType.Var.PreType.Substitute(preTypeMap);
+        return PreTypeInScope(subsetType.Var.PreType, subsetType.Var.Type).Substitute(preTypeMap);
       } else if (type is UserDefinedType { ResolvedClass: NewtypeDecl newtypeDecl }) {
         // Make sure the newtype declaration itself has been pre-type resolved
         ResolvePreTypeSignature(newtypeDecl);
@@ -252,6 +252,26 @@ namespace Microsoft.Dafny {
       var decl = Type2Decl(type);
       var arguments = type.TypeArgs.ConvertAll(ty => Type2PreType(ty, null, option));
       return new DPreType(decl, arguments);
+    }
+
+    /// <summary>
+    /// The pre-type of a declaration, given the pre-type "declared" that was computed in the scope of the declaration.
+    /// Where the current scope reveals the definition of a type that was opaque there, the pre-type is computed again
+    /// from "type", which names the type itself.
+    /// </summary>
+    internal PreType PreTypeInScope(PreType declared, Type type) {
+      return NamesRevealedSelfSynonym(declared) ? Type2PreType(type) : declared;
+    }
+
+    private PreType DeclaredPreType(Formal formal) {
+      return PreTypeInScope(formal.PreType, formal.Type);
+    }
+
+    private static bool NamesRevealedSelfSynonym(PreType preType) {
+      return preType.Normalize() is DPreType dPreType &&
+             (dPreType.Decl is InternalTypeSynonymDecl selfSynonym && selfSynonym.IsRevealedInScope(Type.GetScope()) ||
+              dPreType.Arguments.Exists(NamesRevealedSelfSynonym) ||
+              dPreType.PrintablePreType != null && NamesRevealedSelfSynonym(dPreType.PrintablePreType));
     }
 
     public TopLevelDecl Type2Decl(Type type) {
@@ -303,10 +323,12 @@ namespace Microsoft.Dafny {
     /// If the base type is a type parameter (of the newtype's) and that type parameter is not determined, then this method returns null.
     /// </summary>
     [CanBeNull]
-    public static DPreType AncestorPreType(DPreType preType) {
+    public static DPreType AncestorPreType(DPreType preType, PreTypeResolver preTypeResolver = null) {
       while (preType.Decl is NewtypeDecl newtypeDecl) {
         var subst = PreType.PreTypeSubstMap(newtypeDecl.TypeArgs, preType.Arguments);
-        if (newtypeDecl.BasePreType.Substitute(subst).Normalize() is DPreType baseWithSubstitution) {
+        var declaredBase = newtypeDecl.BasePreType;
+        var basePreType = preTypeResolver?.PreTypeInScope(declaredBase, newtypeDecl.BaseType) ?? declaredBase;
+        if (basePreType.Substitute(subst).Normalize() is DPreType baseWithSubstitution) {
           preType = baseWithSubstitution;
         } else {
           return null;
@@ -329,7 +351,7 @@ namespace Microsoft.Dafny {
           return null;
         }
         var substitution = PreType.PreTypeSubstMap(declaration.TypeArgs, current.Arguments);
-        current = declaration.BasePreType.Substitute(substitution).NormalizeWrtScope() as DPreType;
+        current = PreTypeInScope(declaration.BasePreType, declaration.BaseType).Substitute(substitution).NormalizeWrtScope() as DPreType;
       }
       return current;
     }
@@ -505,8 +527,8 @@ namespace Microsoft.Dafny {
     }
 
     public static bool IsBitvectorName(string name, out int width) {
-      Contract.Requires(name != null);
-      if (name.StartsWith(PreType.TypeNameBvPrefix)) {
+      // the name is null if it comes from AncestorName for a pre-type whose ancestor is not determined
+      if (name != null && name.StartsWith(PreType.TypeNameBvPrefix)) {
         var bits = name.Substring(2);
         width = 0; // set to 0, in case the first disjunct of the next line evaluates to true
         return bits == "0" || (bits.Length != 0 && bits[0] != '0' && int.TryParse(bits, out width));
@@ -555,7 +577,7 @@ namespace Microsoft.Dafny {
 
       scope = new Scope<IVariable>(resolver.Options);
       EnclosingStatementLabels = new Scope<LabeledStatement>(resolver.Options);
-      DominatingStatementLabels = new Scope<Label>(resolver.Options);
+      DominatingStatementLabels = new DominatingLabels(resolver.Options);
       EnclosingInputParameterFormals = new Scope<Formal>(resolver.Options);
       EnclosingMethodCall = null;
       Constraints = new PreTypeConstraints(this);
@@ -714,8 +736,8 @@ namespace Microsoft.Dafny {
 
     bool IsConversionCompatible(DPreType fromType, DPreType toType) {
       var extendedNewtypeBases = resolver.Options.Get(CommonOptionBag.ExtendedNewtypeBases);
-      var fromAncestor = extendedNewtypeBases ? OperationPreType(fromType) : AncestorPreType(fromType);
-      var toAncestor = extendedNewtypeBases ? OperationPreType(toType) : AncestorPreType(toType);
+      var fromAncestor = extendedNewtypeBases ? OperationPreType(fromType) : AncestorPreType(fromType, this);
+      var toAncestor = extendedNewtypeBases ? OperationPreType(toType) : AncestorPreType(toType, this);
       if (fromAncestor == null || toAncestor == null) {
         return false;
       }
@@ -905,6 +927,12 @@ namespace Microsoft.Dafny {
     }
 
     void ResolvePreTypeSignature(Declaration d) {
+      // the pre-types of a prefix predicate or prefix lemma are filled in with those of its extreme predicate or lemma
+      d = d switch {
+        PrefixPredicate prefixPredicate => prefixPredicate.ExtremePred,
+        PrefixLemma prefixLemma => prefixLemma.ExtremeLemma,
+        _ => d
+      };
       ResolvePreTypeSignature(d, preTypeInferenceModuleState, resolver);
     }
 
@@ -1011,7 +1039,6 @@ namespace Microsoft.Dafny {
       }
 
       void ComputePreTypeField(Field field) {
-        Contract.Assume(field.PreType == null); // precondition
         field.PreType = CreateTemporaryPreTypeProxy();
         field.PreType = Type2PreType(field.Type);
         if (field is ConstantField cfield) {
@@ -1027,13 +1054,19 @@ namespace Microsoft.Dafny {
       }
 
       void ComputePreTypeFormal(Formal formal) {
-        Contract.Assume(formal.PreType == null); // precondition
         formal.PreType = CreateTemporaryPreTypeProxy();
         formal.PreType = Type2PreType(formal.Type);
       }
 
+      // Through a cycle, computing one of these pre-types can read those of all the others (a call reads those of all
+      // the parameters), so they all get a proxy first.
+      void ComputePreTypeFormals(List<Formal> formals) {
+        formals.ForEach(formal => formal.PreType = CreateTemporaryPreTypeProxy());
+        formals.ForEach(ComputePreTypeFormal);
+      }
+
       void ComputePreTypeFunction(Function function) {
-        function.Ins.ForEach(ComputePreTypeFormal);
+        ComputePreTypeFormals(function.Ins);
         if (function.Result != null) {
           ComputePreTypeFormal(function.Result);
         } else if (function.ByMethodDecl != null) {
@@ -1046,8 +1079,7 @@ namespace Microsoft.Dafny {
       }
 
       void ComputePreTypeMethod(MethodOrConstructor method) {
-        method.Ins.ForEach(ComputePreTypeFormal);
-        method.Outs.ForEach(ComputePreTypeFormal);
+        ComputePreTypeFormals(method.Ins.Concat(method.Outs).ToList());
       }
 
       if (declaration is SubsetTypeDecl std) {
@@ -1069,8 +1101,12 @@ namespace Microsoft.Dafny {
           variable.PreType = nd.BasePreType;
         }
         var onProxyAction = () => {
-          resolver.ReportError(ResolutionErrors.ErrorId.r_newtype_base_undetermined, nd.Origin,
-            $"base type of {nd.WhatKindAndName} is not fully determined; add an explicit type for bound variable '{nd.WrittenVar.Name}'");
+          // Without a bound variable, the base type is a named type, whose declaration gets the error if its type is not
+          // determined, as in the legacy resolver.
+          if (nd.WrittenVar != null) {
+            resolver.ReportError(ResolutionErrors.ErrorId.r_newtype_base_undetermined, nd.Origin,
+              $"base type of {nd.WhatKindAndName} is not fully determined; add an explicit type for bound variable '{nd.WrittenVar.Name}'");
+          }
         };
         if (resolver.Options.Get(CommonOptionBag.ExtendedNewtypeBases) &&
             (AncestorName(nd.BasePreType) == PreType.TypeNameORDINAL ||
@@ -1096,17 +1132,13 @@ namespace Microsoft.Dafny {
         // the _ctor Method and for each Field of the iterator class.
         iter.Outs.ForEach(ComputePreTypeFormal);
       } else if (declaration is DatatypeDecl dtd) {
-        foreach (var ctor in dtd.Ctors) {
-          ctor.Formals.ForEach(ComputePreTypeFormal);
-          ComputePreTypeField(ctor.QueryField);
-          foreach (var dtor in ctor.Destructors) {
-            // The following "if" condition makes sure ComputePreTypeField is called just once (since a destructor
-            // can be shared among several constructors).
-            if (dtor.EnclosingCtors[0] == ctor) {
-              ComputePreTypeField(dtor);
-            }
-          }
-        }
+        // A destructor can be shared among several constructors. A constructor whose name is a duplicate or ends with '?'
+        // has no query field; registration reported the error.
+        var fields = dtd.Ctors.SelectMany(ctor => ctor.Destructors.Prepend<Field>(ctor.QueryField))
+          .Where(field => field != null).Distinct().ToList();
+        fields.ForEach(field => field.PreType = CreateTemporaryPreTypeProxy());
+        ComputePreTypeFormals(dtd.Ctors.SelectMany(ctor => ctor.Formals).ToList());
+        fields.ForEach(ComputePreTypeField);
       } else if (declaration is TopLevelDeclWithMembers or ValuetypeDecl or TypeSynonymDecl or ModuleDecl) {
         // nothing to do
       } else if (declaration is Field field) {
@@ -1116,14 +1148,18 @@ namespace Microsoft.Dafny {
           // This is a special case that, with the legacy type inference, handled the .Rotate{Left, Right} method of
           // bitvector types. That's now handled in a different way, which does not use SelfType.
         } else {
+          var prefixPredicate = (function as ExtremePredicate)?.PrefixPredicate;
+          prefixPredicate?.Ins.ForEach(formal => formal.PreType = CreateTemporaryPreTypeProxy());
           ComputePreTypeFunction(function);
-          if (function is ExtremePredicate { PrefixPredicate: { } prefixPredicate }) {
+          if (prefixPredicate != null) {
             ComputePreTypeFunction(prefixPredicate);
           }
         }
       } else if (declaration is MethodOrConstructor method) {
+        var prefixLemma = (method as ExtremeLemma)?.PrefixLemma;
+        prefixLemma?.Ins.ForEach(formal => formal.PreType = CreateTemporaryPreTypeProxy());
         ComputePreTypeMethod(method);
-        if (method is ExtremeLemma { PrefixLemma: { } prefixLemma }) {
+        if (prefixLemma != null) {
           ComputePreTypeMethod(prefixLemma);
         }
       } else {
@@ -1221,6 +1257,7 @@ namespace Microsoft.Dafny {
           Contract.Assert(usaa.Arg.Type != null); // Already resolved
           continue;
         }
+        IntegerAttributeRanges.Check(resolver.Reporter, attr);
         if (attr.Args != null) {
           foreach (var arg in attr.Args) {
             if (Attributes.Contains(attributeHost.Attributes, "opaque_reveal") && attr.Name is "revealedFunction" && arg is NameSegment nameSegment) {
@@ -1463,6 +1500,7 @@ namespace Microsoft.Dafny {
         // If the following type constraint does not hold, then: Bummer, there was a use--and a bad use--of the field before, so this won't be the best of error messages
         AddSubtypeConstraint(d.PreType, e.PreType, e.Origin, "type of field '" + d.Name + "' is {1}, but has been constrained elsewhere to be of type {0}");
       }
+      ResolveAttributes(iter.Reads, new ResolutionContext(iter, false), false);
       foreach (FrameExpression fe in iter.Reads.Expressions) {
         ResolveFrameExpression(fe, FrameExpressionUse.Reads, iter);
       }

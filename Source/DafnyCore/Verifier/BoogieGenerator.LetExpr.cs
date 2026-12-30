@@ -21,6 +21,7 @@ namespace Microsoft.Dafny {
         if (!expr.Exact) {
           // CanCall[[ var b0,b1 :| RHS(b0,b1,g); Body(b0,b1,g,h) ]] =
           //   $let$canCall(g) &&
+          //   CanCall[[ RHS($let$b0(g), $let$b1(g), g) ]] &&
           //   CanCall[[ Body($let$b0(g), $let$b1(g), h) ]]
           LetDesugaring(expr);  // call LetDesugaring to prepare the desugaring and populate letSuchThatExprInfo with something for e
           var info = BoogieGenerator.letSuchThatExprInfo[expr];
@@ -29,14 +30,16 @@ namespace Microsoft.Dafny {
           Dictionary<IVariable, Expression> substMap = new Dictionary<IVariable, Expression>();
           foreach (var bv in expr.BoundVars) {
             // create a call to $let$x(g)
-            var args = info.SkolemFunctionArgs(bv, BoogieGenerator, this);
-            var call = new BoogieFunctionCall(bv.Origin, info.SkolemFunctionName(bv), info.UsesHeap, info.UsesOldHeap, info.UsesHeapAt, args.Item1, args.Item2);
-            call.Type = bv.Type;
-            substMap.Add(bv, call);
+            substMap.Add(bv, info.SkolemFunctionCall(bv));
           }
           var p = Substitute(expr.Body, null, substMap);
-          var cc = BplAnd(canCall, CanCallAssumption(p, cco));
-          return cc;
+          var bodyFacts = CanCallAssumption(p, cco);
+          if (options.Get(CommonOptionBag.LegacyPostconditionSelfCalls)) {
+            // The RHS's CanCall is in the axiom (AddLetSuchThenCanCallAxiom).
+            return BplAnd(canCall, bodyFacts);
+          }
+          // Without cco, the RHS's CanCall keeps its $IsA# facts; the self-call allowance comes from the translator.
+          return BplAnd(canCall, BplAnd(CanCallAssumption(Substitute(expr.RHSs[0], null, substMap)), bodyFacts));
         } else {
           // CanCall[[ var b := RHS(g); Body(b,g,h) ]] =
           //   CanCall[[ RHS(g) ]] &&
@@ -170,6 +173,8 @@ namespace Microsoft.Dafny {
               Type usesThis = null;
               FreeVariablesUtil.ComputeFreeVariables(options, e.RHSs[0], FVs, ref usesHeap, ref usesOldHeap, FVsHeapAt,
                 ref usesThis, false);
+              var inOld = e.InOld && !options.Get(CommonOptionBag.LegacyOldStateDomains);
+              usesHeap |= inOld && FreeVariablesUtil.RangesOverPreviouslyAllocatedValues(options, e.RHSs[0]);
               var FTVs = new HashSet<TypeParameter>();
               foreach (var bv in e.BoundVars) {
                 FVs.Remove(bv);
@@ -178,7 +183,8 @@ namespace Microsoft.Dafny {
 
               ComputeFreeTypeVariables(e.RHSs[0], FTVs);
               info = new LetSuchThatExprInfo(e.Origin, BoogieGenerator.letSuchThatExprInfo.Count, FVs.ToList(), FTVs.ToList(), usesHeap,
-                usesOldHeap, FVsHeapAt, usesThis, BoogieGenerator.CurrentDeclaration);
+                usesOldHeap, FVsHeapAt, usesThis, inOld, e.BoundVars.ToDictionary(bv => bv.Name, bv => bv.Type),
+                BoogieGenerator.CurrentDeclaration);
               BoogieGenerator.letSuchThatExprInfo.Add(e, info);
             }
 
@@ -201,16 +207,7 @@ namespace Microsoft.Dafny {
 
             // now that we've declared the functions and axioms, let's prepare the let-such-that desugaring
             {
-              var etran = new ExpressionTranslator(BoogieGenerator, Predef, e.Origin, null);
-              var rhss = new List<Expression>();
-              foreach (var bv in e.BoundVars) {
-                var args = info.SkolemFunctionArgs(bv, BoogieGenerator, etran);
-                var rhs = new BoogieFunctionCall(bv.Origin, info.SkolemFunctionName(bv), info.UsesHeap, info.UsesOldHeap,
-                  info.UsesHeapAt, args.Item1, args.Item2);
-                rhs.Type = bv.Type;
-                rhss.Add(rhs);
-              }
-
+              var rhss = e.BoundVars.Select(bv => (Expression)info.SkolemFunctionCall(bv)).ToList();
               var expr = new LetExpr(e.Origin, e.LHSs, rhss, e.Body, true);
               expr.Type = e.Type; // resolve here
               e.SetTranslationDesugaring(BoogieGenerator, expr);
@@ -243,6 +240,14 @@ namespace Microsoft.Dafny {
         var heapCC = info.UsesHeap ? info.HeapExpr(BoogieGenerator, false) : BoogieGenerator.NewOneHeapExpr(e.Origin);
         var etranCC =
           new ExpressionTranslator(BoogieGenerator, Predef, heapCC, info.HeapExpr(BoogieGenerator, true), null);
+        var legacySelfCalls = options.Get(CommonOptionBag.LegacyPostconditionSelfCalls);
+        if (!legacySelfCalls && BoogieGenerator.CurrentDeclaration is Function f) {
+          // Unlike the function's own axioms, this one does not hold only under the function's CanCall, and the
+          // parameters are not in scope here, so a lambda in the constraint takes none of the function's CanCalls.
+          // The axiom is made once, when the :| is first desugared, so soundness relies on a :| in a function's
+          // specification being first desugared while that function, or an override of it, is being translated.
+          etranCC.SetSelfCallAllowance(new CanCallOptions(false, f, f.OverriddenFunction != null, anyArguments: true));
+        }
         Bpl.Expr typeAntecedents; // later ignored
         List<Variable> gg = info.GAsVars(BoogieGenerator, false, out typeAntecedents, etranCC);
         var gExprs = new List<Bpl.Expr>();
@@ -283,8 +288,12 @@ namespace Microsoft.Dafny {
 
         var canCall = FunctionCall(e.Origin, info.CanCallFunctionName(), Bpl.Type.Bool, gExprs);
         var p = Substitute(e.RHSs[0], receiverReplacement, substMap);
-        var canCallBody = etranCC.CanCallAssumption(p);
-        Bpl.Expr ax = BplImp(canCall, BplAnd(antecedent, BplAnd(canCallBody, etranCC.TrExpr(p))));
+        // This axiom cannot tell whose specification is being checked, so the constraint's CanCall is not part of it
+        // but of the CanCall of the :| expression (LetCanCallAssumption).
+        var constraint = legacySelfCalls
+          ? BplAnd(etranCC.CanCallAssumption(p), etranCC.TrExpr(p))
+          : etranCC.TrExpr(p);
+        Bpl.Expr ax = BplImp(canCall, BplAnd(antecedent, constraint));
         ax = BplForall(gg, tr, ax);
         BoogieGenerator.AddOtherDefinition(canCallFunction, new Bpl.Axiom(e.Origin, ax));
       }
@@ -306,10 +315,13 @@ namespace Microsoft.Dafny {
       public readonly bool UsesOldHeap;
       public readonly List<Label> UsesHeapAt;
       public readonly Type ThisType; // null if 'this' is not used
+      public readonly bool InOld; // the heap is that of a previous state
+      private readonly Dictionary<string, Type> resultTypes; // the declared result types of the $let functions
 
       public LetSuchThatExprInfo(IOrigin tok, int uniqueLetId,
         List<IVariable> freeVariables, List<TypeParameter> freeTypeVars,
-        bool usesHeap, bool usesOldHeap, ISet<Label> usesHeapAt, Type thisType, Declaration currentDeclaration) {
+        bool usesHeap, bool usesOldHeap, ISet<Label> usesHeapAt, Type thisType, bool inOld,
+        Dictionary<string, Type> resultTypes, Declaration currentDeclaration) {
         Tok = tok;
         LetId = uniqueLetId;
         FTVs = freeTypeVars;
@@ -328,6 +340,8 @@ namespace Microsoft.Dafny {
         // we convert the set of heap-at variables to a list here, once and for all; the order itself is not material, what matters is that we always use the same order
         UsesHeapAt = [.. usesHeapAt];
         ThisType = thisType;
+        InOld = inOld;
+        this.resultTypes = resultTypes;
       }
 
       public LetSuchThatExprInfo(LetSuchThatExprInfo template, BoogieGenerator boogieGenerator,
@@ -346,22 +360,30 @@ namespace Microsoft.Dafny {
         UsesOldHeap = template.UsesOldHeap;
         UsesHeapAt = template.UsesHeapAt;
         ThisType = template.ThisType;
+        InOld = template.InOld;
+        resultTypes = template.resultTypes;
       }
 
-      public Tuple<List<Expression>, List<Type>> SkolemFunctionArgs(BoundVar bv, BoogieGenerator boogieGenerator,
-        ExpressionTranslator etran) {
+      /// <summary>
+      /// The call $let$x(g), where "x" is "bv".
+      /// </summary>
+      internal BoogieFunctionCall SkolemFunctionCall(BoundVar bv) {
         Contract.Requires(bv != null);
-        Contract.Requires(boogieGenerator != null);
-        Contract.Requires(etran != null);
         var args = new List<Expression>();
+        var declaredArgTypes = new List<Type>();
         if (ThisType != null) {
           var th = new ThisExpr(bv.Origin);
           th.Type = ThisType;
           args.Add(th);
+          declaredArgTypes.Add(ThisType);
         }
 
         args.AddRange(FV_Exprs);
-        return Tuple.Create(args, new List<Type>(FTV_Types));
+        declaredArgTypes.AddRange(FVs.Select(v => v.Type));
+        return new BoogieFunctionCall(bv.Origin, SkolemFunctionName(bv), UsesHeap, UsesOldHeap, UsesHeapAt, args, [.. FTV_Types],
+          declaredArgTypes, resultTypes[bv.Name]) {
+          Type = bv.Type
+        };
       }
 
       public string SkolemFunctionName(BoundVar bv) {
@@ -394,8 +416,9 @@ namespace Microsoft.Dafny {
           gExprs.Add(th);
         }
 
-        foreach (var v in FV_Exprs) {
-          gExprs.Add(etran.TrExpr(v));
+        for (var i = 0; i < FVs.Count; i++) {
+          var argument = FV_Exprs[i];
+          gExprs.Add(boogieGenerator.ConvertRepresentation(Tok, etran.TrExpr(argument), argument.Type, FVs[i].Type));
         }
 
         return FunctionCall(Tok, CanCallFunctionName(), Bpl.Type.Bool, gExprs);
@@ -405,9 +428,12 @@ namespace Microsoft.Dafny {
         return string.Format("$let#{0}$canCall", LetId);
       }
 
+      // The name tells the translator of the condition whether the heap is a previous one (see InPreviousState)
+      private string HeapName => InOld ? "previous$Heap" : "$heap";
+
       public Bpl.Expr HeapExpr(BoogieGenerator boogieGenerator, bool old) {
         Contract.Requires(boogieGenerator != null);
-        return new Bpl.IdentifierExpr(Tok, old ? "$heap$old" : "$heap", boogieGenerator.Predef.HeapType);
+        return new Bpl.IdentifierExpr(Tok, old ? "$heap$old" : HeapName, boogieGenerator.Predef.HeapType);
       }
 
       /// <summary>
@@ -425,7 +451,7 @@ namespace Microsoft.Dafny {
         vv.AddRange(Map(FTVs, tp => NewVar(NameTypeParam(tp), boogieGenerator.Predef.Ty, wantFormals)));
         typeAntecedents = Bpl.Expr.True;
         if (UsesHeap) {
-          var nv = NewVar("$heap", boogieGenerator.Predef.HeapType, wantFormals);
+          var nv = NewVar(HeapName, boogieGenerator.Predef.HeapType, wantFormals);
           vv.Add(nv);
           if (etran != null) {
             var isGoodHeap = boogieGenerator.FunctionCall(Tok, BuiltinFunction.IsGoodHeap, null,

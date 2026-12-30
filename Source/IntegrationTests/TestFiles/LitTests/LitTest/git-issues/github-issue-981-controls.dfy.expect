@@ -1,0 +1,6 @@
+github-issue-981-controls.dfy(56,13): Error: invariant might not hold
+github-issue-981-controls.dfy(55,16): Related location: this is the invariant that might not hold
+github-issue-981-controls.dfy(58,32): Error: a postcondition could not be proved on this return path
+github-issue-981-controls.dfy(58,26): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 12 verified, 2 errors

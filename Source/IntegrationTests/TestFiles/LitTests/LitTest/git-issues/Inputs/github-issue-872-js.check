@@ -1,0 +1,28 @@
+// CHECK: static SetCardinality\(s\) \{
+// CHECK: return \(s\)\.length;
+// CHECK: static MultisetCardinality\(s\) \{
+// CHECK: return \(new BigNumber\(\(s\)\.cardinality\(\)\)\)\.toNumber\(\);
+// CHECK: static MultisetConversion\(s\) \{
+// CHECK: return \(new BigNumber\(\(s\)\.cardinality\(\)\)\)\.toNumber\(\);
+// CHECK: static Multiplicity\(s\) \{
+// CHECK: return \(\(s\)\.get\(new BigNumber\(7\)\)\)\.toNumber\(\);
+// CHECK: static Branches\(s, b, u\) \{
+// CHECK: \(b\) \? \(\(s\)\.get\(new BigNumber\(7\)\)\) : \(new BigNumber\(u\)\)\)\)\.toNumber\(\)\);
+// CHECK: static Cases\(s, b, u\) \{
+// CHECK: return \(s\)\.get\(new BigNumber\(7\)\);
+// CHECK: return new BigNumber\(u\);
+// CHECK: \}\(\)\)\.toNumber\(\)\);
+// CHECK: static Let\(s\) \{
+// CHECK: \}\(\(\(s\)\.get\(new BigNumber\(7\)\)\)\.toNumber\(\)\)\);
+// CHECK: static Sum\(s, u\) \{
+// CHECK: return \(\(\(s\)\.get\(new BigNumber\(7\)\)\)\.plus\(new BigNumber\(u\)\)\)\.toNumber\(\);
+// CHECK: return \(\(s\)\.get\(new BigNumber\(7\)\)\)\.isLessThan\(new BigNumber\(u\)\);
+// CHECK: \(s\)\.update\(7, new BigNumber\(3\)\)
+// CHECK: fromElements\(\(s\)\.get\(new BigNumber\(7\)\), new BigNumber\(u\)\)
+// CHECK: _dafny\.Seq\.of\(\(s\)\.get\(new BigNumber\(7\)\), new BigNumber\(u\)\)
+// CHECK: updateUnsafe\(\(s\)\.get\(new BigNumber\(7\)\),new BigNumber\(u\)\)\.updateUnsafe\(new BigNumber\(u\),\(s\)\.get\(new BigNumber\(7\)\)\)
+// CHECK: _dafny\.Seq\.update\(q, _dafny\.ZERO, \(s\)\.get\(new BigNumber\(7\)\)\)
+// CHECK: let _hi0 = \(\(s\)\.get\(new BigNumber\(7\)\)\)\.toNumber\(\);
+// CHECK: _n = \(s\)\.get\(new BigNumber\(7\)\);
+// CHECK: _u = \(\(s\)\.get\(new BigNumber\(7\)\)\)\.toNumber\(\);
+// CHECK: r = \(s\)\.get\(new BigNumber\(7\)\);

@@ -405,7 +405,10 @@ public class CliCompilation {
         } catch (Exception e) {
           Compilation.Reporter.Error(MessageSource.Verifier, ResolutionErrors.ErrorId.none, canVerify.Origin,
             $"Internal error occurred during verification: {e.Message}\n{e.StackTrace}");
-          throw;
+          if (repeatVerification) {
+            throw; // The batch reports the failure of the request and ends.
+          }
+          yield break;
         }
 
         yield return new CanVerifyResult(canVerify,
@@ -578,7 +581,10 @@ public class CliCompilation {
           } catch (Exception e) {
             Compilation.Reporter.Error(MessageSource.Verifier, ResolutionErrors.ErrorId.none, canVerify.Origin,
               $"Internal error occurred during verification: {e.Message}\n{e.StackTrace}");
-            throw;
+            if (repeatVerification) {
+              throw; // The batch reports the failure of the request and ends.
+            }
+            yield break;
           }
 
           yield return new CanVerifyResult(canVerify,

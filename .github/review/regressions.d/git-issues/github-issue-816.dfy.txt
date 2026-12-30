@@ -1,0 +1,2 @@
+# What a bound variable ranges over inside old, and the witness of a let-such-that expression there: only objects allocated in the old state, whatever the bound; --legacy-old-state-domains restores the old translation (https://github.com/erniecohen/dafny/issues/816, 817, 815).
+git-issues/github-issue-816.dfy
