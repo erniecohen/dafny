@@ -1261,7 +1261,8 @@ namespace Microsoft.Dafny.Compilers {
           } else {
             container.Builder.AddExpr(
               (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(type.AsTopLevelTypeWithMembers), typeArgs,
-                type.AsTopLevelTypeWithMembers is TraitDecl));
+                // A class forwards to the body of an instance member with T::m(self), where dyn T would be ambiguous
+                type.AsTopLevelTypeWithMembers is TraitDecl && member is not { IsStatic: false }));
           }
         }
       } else {
