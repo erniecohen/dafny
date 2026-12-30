@@ -49,7 +49,7 @@ module RSolvers {
     | FuncAppl(op: ROperator, args: seq<RExpr>)
     | IfThenElse(guard: RExpr, thn: RExpr, els: RExpr)
     | LetExpr(v: SolverExpr.SConstant, rhs: RExpr, body: RExpr)
-    | QuantifierExpr(univ: bool, vv: seq<SolverExpr.SConstant>, patterns: seq<RPattern>, body: RExpr)
+    | QuantifierExpr(univ: bool, vv: seq<SolverExpr.SConstant>, patterns: seq<RPattern>, body: RExpr, weight: nat := 1)
   {
     function ToSExpr(literalMapper: map<string, SExpr>): SExpr
       decreases this
@@ -69,12 +69,15 @@ module RSolvers {
       case LetExpr(v, rhs, body) =>
         var binding := SExpr.PP([SExpr.Id(v), rhs.ToSExpr(literalMapper)]);
         SExpr.FuncAppl("let", [SExpr.PP([binding]), body.ToSExpr(literalMapper)])
-      case QuantifierExpr(univ, vv, patterns, body) =>
+      case QuantifierExpr(univ, vv, patterns, body, weight) =>
         if |vv| == 0 then
           body.ToSExpr(literalMapper)
         else
           var boundVars := BoundVarsToSExpr(vv);
-          var annotations := PatternListToSAnnotationList(patterns, this, literalMapper);
+          // The solver's own default is 1, so an explicit 1 is not written.
+          var annotations :=
+            (if weight == 1 then [] else [SNumericAnnotation("weight", weight)]) +
+            PatternListToSAnnotationList(patterns, this, literalMapper);
           var sbody := Annotate(body.ToSExpr(literalMapper), annotations);
           SExpr.FuncAppl(if univ then "forall" else "exists", [SExpr.PP(boundVars), sbody])
     }
@@ -162,9 +165,10 @@ module RSolvers {
         "(if " + guard.ToString() + " " + thn.ToString() + " else " + els.ToString() + ")"
       case LetExpr(v, rhs, body) =>
         "(val " + v.name + ": " + v.typ.ToString() + " := " + rhs.ToString() + " " + body.ToString() + ")"
-      case QuantifierExpr(univ, vv, patterns, body) =>
+      case QuantifierExpr(univ, vv, patterns, body, weight) =>
         (if univ then "(forall " else "(exists ") +
         BoundVarsToString(vv) +
+        (if weight == 1 then "" else " weight " + Int2String(weight)) +
         PatternsToString(patterns, this) +
         " " + body.ToString() + ")"
     }
@@ -206,11 +210,18 @@ module RSolvers {
 
   datatype RPattern = RPattern(exprs: seq<RExpr>)
 
-  datatype SAnnotation = SAnnotation(name: string, args: seq<SExpr>)
+  datatype SAnnotation =
+    | SAnnotation(name: string, args: seq<SExpr>)
+    | SNumericAnnotation(name: string, value: nat)
   {
     function ToSExprs(): seq<SExpr> {
-      // :name (arg0 arg1 arg2 ...)
-      [SExpr.S(":" + name), SExpr.PP(args)]
+      match this
+      case SAnnotation(name, args) =>
+        // :name (arg0 arg1 arg2 ...)
+        [SExpr.S(":" + name), SExpr.PP(args)]
+      case SNumericAnnotation(name, value) =>
+        // :name value
+        [SExpr.S(":" + name), SExpr.S(Int2String(value))]
     }
   }
 
@@ -543,7 +554,7 @@ module RSolvers {
         DeclareNewSymbols(rhs, exclude);
         var exclude' := exclude + {v};
         DeclareNewSymbols(body, exclude');
-      case QuantifierExpr(_, vv, patterns, body) =>
+      case QuantifierExpr(_, vv, patterns, body, _) =>
         var exclude' := exclude;
         for i := 0 to |vv|
           invariant Valid() && state.Evolves()

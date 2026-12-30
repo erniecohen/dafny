@@ -106,7 +106,7 @@ function prepareWorkspace(workspace, runnerWorkspace) {
 function admissionArgs(cache, ready, owner, capacity, env = process.env) {
   return [path.join(__dirname, 'admit.py'), path.join(cache, 'active.lock'), ready,
     String(owner.pid), owner.identity, String(capacity), JSON.stringify(memoryPolicy(env)),
-    env.INPUT_KIND || `ci:${env.GITHUB_WORKFLOW || ''}`, env.GITHUB_REPOSITORY || '', callerPeak(env)];
+    env.INPUT_KIND || `ci:${env.GITHUB_WORKFLOW || ''}`, env.GITHUB_REPOSITORY || '', callerPeak(env), env['INPUT_SMALL-JOB'] || ''];
 }
 function configureBuildEnvironment() {
   for (const [key, value] of Object.entries({MSBUILDDISABLENODEREUSE: '1', UseSharedCompilation: 'false'})) {

@@ -170,7 +170,7 @@ dafny0/OpaqueRefinement.dfy	4	13 verified, 8 errors	47,48,49,50,51,52,53,59
 dafny0/OpaqueTypeWithMembers.dfy	4	17 verified, 9 errors	83,84,87,90,93,100,107,139,141
 dafny0/OpaqueTypeWithMembersE.dfy	0	4 verified, 0 errors	
 dafny0/ParameterResolution.dfy	2		17,18,19,20,21,27,30,31,41,51,52,53,54,58,60,62,66,68,73,74,79,86,88,95,97,99,101,104,109,127,133,147,161,163,169,172,174,193,194,196,197,198,211,213,216,217,225,226,227,239,246,247,252,259,260,261,278,281,284,285,286,290,297,301,305,308,312,313,314,323,328,329,333,336,337,340,343,351,355,356,368,369,370,377
-dafny0/ParseErrors.dfy	2		7,9,10,15,18,19,20,21,28,31,58,74,75,80,81,87,96,98,100,102,113,114,116,117,119,120,122,123,125,126,133,135,137,139,142,143,155,156,178,179,183,186,189,202,211,219,220,226,227,234,235,236,237,240,241,244,245,246,247,255,256,257,261,267,272,280,283,289,298
+dafny0/ParseErrors.dfy	2		7,9,10,15,18,19,20,21,28,31,58,74,75,80,81,87,96,98,100,102,113,114,116,117,119,120,122,123,125,126,133,135,137,139,142,143,155,156,178,179,183,186,189,202,211,219,220,226,227,234,235,236,237,240,241,244,245,246,247,255,256,257,261,267,272,280,283,289,298,302
 dafny0/ParserOptions.dfy	0	0 verified, 0 errors	
 dafny0/PredExpr.dfy	4	6 verified, 4 errors	7,39,52,77
 dafny0/Predicates.dfy	4	16 verified, 3 errors	62,66,105
@@ -1365,6 +1365,7 @@ git-issues/git-issue-6410a.dfy	0	4 verified, 0 errors
 git-issues/git-issue-643.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-643a.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-645-rprint-no-ghost.dfy	0	0 verified, 0 errors
+git-issues/git-issue-6491-js.dfy	1		
 git-issues/git-issue-6531.dfy	4	4 verified, 1 error	25
 git-issues/git-issue-6532.dfy	4	2 verified, 2 errors	21,31
 git-issues/git-issue-6533.dfy	4	1 verified, 1 error	15
@@ -1434,7 +1435,10 @@ git-issues/git-issue-762.dfy	4	0 verified, 8 errors	11,21,28,39,48,55,73,81
 git-issues/git-issue-779.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-783-b3-empty-binders.dfy	4	6 verified, 6 errors	19,21,23,25,39,43
 git-issues/git-issue-784.dfy	0	4 verified, 0 errors	
+git-issues/git-issue-788.dfy	4	10 verified, 10 errors	21,25,30,40,47,58,79,83,95,103
 git-issues/git-issue-789.dfy	4	8 verified, 5 errors	17,27,41,56,72
+git-issues/git-issue-792.dfy	4	6 verified, 7 errors	34,43,52,77,84,90,105
+git-issues/git-issue-793.dfy	4	2 verified, 3 errors	32,47,62
 git-issues/git-issue-808.dfy	4	0 verified, 9 errors	21,26,30,34,40,47,52
 git-issues/git-issue-809.dfy	4	1 verified, 5 errors	32,39,47,53,58
 git-issues/git-issue-810.dfy	4	2 verified, 8 errors	24,30,35,43,53,59,64,72
@@ -1565,6 +1569,8 @@ git-issues/github-issue-1067-constraint-termination.dfy	2		29
 git-issues/github-issue-1067-constraint.dfy	4	10 verified, 25 errors	24,28,35,42,47,51,56,65,67,74,79,84,87,96,101,110,111,116,125,130,143,152,159,169
 git-issues/github-issue-1067-native-ranges.dfy	0	31 verified, 0 errors	
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
+git-issues/github-issue-1109.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-1110.dfy	0	2 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19
 git-issues/github-issue-199-conclusions.dfy	4	4 verified, 3 errors	30,31,39

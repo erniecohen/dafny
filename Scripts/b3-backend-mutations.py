@@ -57,7 +57,7 @@ M = [
   ('havoc-keeps-value', L, '            Line($"reinit {variables[variable]}");', ''),
   ('unexpressed-value-kept', L, 'Line(value == null ? $"reinit {target}" : $"{target} := {value}");',
    'if (value != null) { Line($"{target} := {value}"); }'),
-  ('guard-dropped', L, 'Line(guard == null ? "choose {" : $"if {guard} {{");', 'Line("choose {");'),
+  ('guard-dropped', L, 'Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);', 'Line("choose {");'),
   ('else-dropped', L, '      var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)\n        : ifCmd.ElseBlock == null || Statements(ifCmd.ElseBlock, ends);',
    '      var elseFalls = true;'),
   ('identity-unproven', L, 'return call.Args.Count == 1 && symbols.Identities.Contains(function) &&',
@@ -283,8 +283,8 @@ M = [
    '          typeDeclarations.Add($"axiom (forall G.r0: {CarrierSort} pattern {fromU}(G.r0) ({toU}({fromU}(G.r0)) == G.r0))");'),
   # M5: lambdas lifted to functions of their captures.
   ('lambda-captures-not-parameters', L, '        var parameters = capturedNames;', '        var parameters = capturedNames.Take(0).ToList();'),
-  ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)} pattern {read} ({value} == {body}))"',
-   '$"axiom (forall {string.Join(", ", bindings)} ({value} == {body}))"'),
+  ('lambda-trigger-dropped', L, '$"axiom (forall {string.Join(", ", bindings)}{weight} pattern {read} ({value} == {body}))"',
+   '$"axiom (forall {string.Join(", ", bindings)}{weight} ({value} == {body}))"'),
   ('lambda-merged-by-body-text', L, 'var key = typeKey + "|" + map.Sort + "(" + string.Join(",", captureSorts) + ")";',
    'lambda = lifted.Keys.FirstOrDefault(k => k.Body.ToString() == lambda.Body.ToString()) ?? lambda; var key = "";'),
   ('lambda-key-ignores-types', L, 'var key = typeKey + "|" + map.Sort', 'var key = map.Sort'),
@@ -383,7 +383,7 @@ M = [
   ('loop-free-invariant-checked', L, 'foreach (var assert in loop.Invariants.OfType<AssertCmd>()) {',
    'foreach (var assert in loop.Invariants) {'),
   ('loop-back-edge-kept', L, 'out of what follows the loop.\n        Line("return");\n', 'out of what follows the loop.\n'),
-  ('loop-guard-dropped', L, 'Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");', 'Line("choose {");'),
+  ('loop-guard-dropped', L, 'Arm(loopGuard == null ? "choose {" : $"if {loopGuard} {{", loop.Guard, true);', 'Line("choose {");'),
   ('loop-break-falls-through', L, '          Line($"exit {innermost.Label}");\n', ''),
   ('loop-exit-only-by-break', L, 'return exits.Count != 0;', 'return frame.Exits.Count != 0;'),
   ('loop-options-ignored', L, 'if (owner.nonstandardLoops is { } why) {', 'if (false && owner.nonstandardLoops is { } why) {'),
@@ -796,8 +796,8 @@ ACCEPTANCE_MUTATIONS = [
   ('accept-else-if-chain-truncated', L, 'var elseFalls = ifCmd.ElseIf != null ? If(ifCmd.ElseIf, ends)\n',
    'var elseFalls = ifCmd.ElseIf != null ? If(new IfCmd(ifCmd.ElseIf.tok, ifCmd.ElseIf.Guard, ifCmd.ElseIf.Thn, null, null), ends)\n',
    (ACCEPT[0], ACCEPT[1] + 'NoBranchDropsAFailingPath')),
-  ('accept-guarded-then-vacuous', L, '      Line(guard == null ? "choose {" : $"if {guard} {{");\n',
-   '      Line(guard == null ? "choose {" : $"if {guard} {{");\n      if (guard != null) { Line("assume false"); }\n',
+  ('accept-guarded-then-vacuous', L, '      Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);\n',
+   '      Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);\n      if (guard != null) { Line("assume false"); }\n',
    (ACCEPT[0], ACCEPT[1] + 'ARarelyReachedAssertionIsChecked')),
   ('accept-free-invariant-on-entry', L, '        } else if (invariant is AssertCmd assert) {\n          Site(B3ObligationKind.InvariantEntry',
    '        } else if (invariant is not AssertCmd) {\n          Assume(invariant.Expr, variables, invariant.Attributes);\n'
@@ -1043,6 +1043,118 @@ ISSUE747_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE747_MUTATIONS]
 ISSUE747_CONTROLS = {name: control for name, _, _, _, control in ISSUE747_MUTATIONS}
 
+# Issue 788: a proven identity stays a function where a trigger needs it. Each mutant has its narrowest control.
+ISSUE788_MUTATIONS = [
+  ('literal-never-kept', L, 'while (needed.Count != 0) {', 'while (false) {', 'ACallAtALiteralIsUnrolled'),
+  # The smaller design: the literal axiom is used, and its trigger matches every call.
+  ('literal-erased-from-trigger', L, '      lowered = next;\n',
+   '      lowered = next with { Program = next.Program.Replace("F.Lit(G.q1)", "G.q1") };\n',
+   'ACallAtAnotherArgumentIsUnrolledOncePerLayer'),
+  ('literal-one-round', L, '(var next, needed) = Lower(index, includeReturnPaths, erased);',
+   '(var next, _) = Lower(index, includeReturnPaths, erased);\n      needed = new HashSet<Function>();',
+   'AnIdentityIsKeptWhereverATriggerNeedsIt'),
+  ('literal-overflow-not-erased', L, '      if (next.Program == null) { break; }\n', '',
+   'AnIdentityBeyondTheSpecializationBoundsIsErased'),
+  ('literal-not-a-root', L, 'Reachable(emitter.Symbols.Mentioned, B3Availability.AllRevealed)',
+   'Reachable(emitter.Symbols.Used, B3Availability.AllRevealed)', 'ACallAtALiteralIsUnrolled'),
+  ('literal-reflexive-axiom-needs-it', L, ' && !ErasesToReflexivity(axiom.Expr))', ')', 'AnIdentityNoTriggerNeedsIsErased'),
+  ('literal-needed-by-any-trigger', L,
+   'trigger.Overlaps(erased) && trigger.All(symbol => used.Contains(symbol) || erased.Contains(symbol))',
+   'trigger.Overlaps(erased)', 'AnIdentityNoTriggerNeedsIsErased'),
+]
+M += [mutation[:4] for mutation in ISSUE788_MUTATIONS]
+ISSUE788_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
+                     for name, _, _, _, control in ISSUE788_MUTATIONS}
+
+# Issue 792: a quantifier's weight, at each place that passes it on: dropped, constant, or another quantifier's.
+OWN_WEIGHT = 'B3LoweringTests.EachQuantifierHasItsOwnWeight'
+LAMBDA_WEIGHT = 'B3LoweringTests.ALambdasWeightIsReadAsNatively'
+READ_WEIGHT = 'B3LoweringTests.AWeightIsReadAsNatively'
+WEIGHT_TO_SOLVER = 'B3WorkerTests.AQuantifiersWeightReachesTheSolver'
+NESTED_WEIGHTS = 'B3WorkerTests.NestedQuantifiersKeepTheirOwnWeights'
+ISSUE792_MUTATIONS = [
+  ('weight-not-lowered', L, '{Weight(quantifier.Attributes)}', '', OWN_WEIGHT),
+  ('weight-lowered-constant', L, ' ? "" : $" weight {weight}";', ' ? "" : " weight 3";', OWN_WEIGHT),
+  ('weight-lowered-from-the-inner', L, '{Weight(quantifier.Attributes)}',
+   '{Weight((quantifier.Body as QuantifierExpr ?? quantifier).Attributes)}', OWN_WEIGHT),
+  ('weight-default-lowered', L, 'return weight == 1 ? "" : ', 'return ', OWN_WEIGHT),
+  ('weight-of-a-lambda-dropped', L, 'symbols.LambdaTemplates == null ? Weight(origin.Attributes) : ""', '""', LAMBDA_WEIGHT),
+  ('weight-of-a-lambda-kept', L, 'symbols.LambdaTemplates == null ? Weight(origin.Attributes) : ""',
+   'Weight(origin.Attributes)', LAMBDA_WEIGHT),
+  ('weight-out-of-range', L, 'literal.asBigNum is { InInt32: true, IsNegative: false } number ? number.ToInt : 1;',
+   'literal.asBigNum is { IsNegative: false } number ? unchecked((int)(uint)(number.ToBigInteger & uint.MaxValue)) : 1;', READ_WEIGHT),
+  ('weight-not-parsed', D + 'Parser/Parser.dfy', 'maybeWeight.GetOr(1)', '1', WEIGHT_TO_SOLVER),
+  ('weight-parsed-constant', D + 'Parser/Parser.dfy', 'maybeWeight.GetOr(1)', 'if maybeWeight.Some? then 5 else 1', WEIGHT_TO_SOLVER),
+  ('weight-parsed-from-the-inner', D + 'Parser/Parser.dfy',
+   'c("expr").M(body => QuantifierExpr(universal, bindings, patterns, body, maybeWeight.GetOr(1)))',
+   'c("expr").M((body: Expr) => QuantifierExpr(universal, bindings, patterns, body, if body.QuantifierExpr? then body.weight else maybeWeight.GetOr(1)))', WEIGHT_TO_SOLVER),
+]
+for site, path, before, now in [
+    ('resolved', D + 'Ast/ExprResolver.dfy', 'QuantifierExpr(univ, boundVars, trs, b, weight)', 'QuantifierExpr(univ, boundVars, trs, b, {})'),
+    ('substituted', D + 'Verifier/Incarnations.dfy', 'QuantifierExpr(univ, sVars, trs, b, weight)', 'QuantifierExpr(univ, sVars, trs, b, {})'),
+    ('emitted', D + 'Solver/RSolver.dfy', 'SNumericAnnotation("weight", weight)', 'SNumericAnnotation("weight", {})')]:
+  ISSUE792_MUTATIONS += [
+    (f'weight-not-{site}', path, before, now.format('1'), WEIGHT_TO_SOLVER),
+    (f'weight-{site}-constant', path, before, now.format('if weight == 1 then 1 else 5'), WEIGHT_TO_SOLVER),
+    (f'weight-{site}-from-the-inner', path, before, now.format('if body.QuantifierExpr? then body.weight else weight'), WEIGHT_TO_SOLVER)]
+ISSUE792_MUTATIONS += [
+  ('weight-default-emitted', D + 'Solver/RSolver.dfy', '(if weight == 1 then [] else [SNumericAnnotation("weight", weight)])',
+   '[SNumericAnnotation("weight", weight)]', WEIGHT_TO_SOLVER),
+  ('weight-zero-not-emitted', D + 'Solver/RSolver.dfy', '(if weight == 1 then [] else [SNumericAnnotation("weight", weight)])',
+   '(if weight <= 1 then [] else [SNumericAnnotation("weight", weight)])', WEIGHT_TO_SOLVER),
+  ('weight-parenthesized', D + 'Solver/RSolver.dfy', '[SExpr.S(":" + name), SExpr.S(Int2String(value))]',
+   '[SExpr.S(":" + name), SExpr.PP([SExpr.S(Int2String(value))])]', NESTED_WEIGHTS),
+  ('weight-is-a-keyword', D + 'Parser/Parser.dfy', 'Try(T("weight").e_I<nat>(Nat.I_e(W)))',
+   'Try(T("weight")).Then((keyword: Option<string>) => if keyword.Some? then Nat.I_e(W).M(n => Some(n)) else W.M(_ => None))',
+   'B3WorkerTests.WeightRemainsAnIdentifier'),
+]
+M += [mutation[:4] for mutation in ISSUE792_MUTATIONS]
+ISSUE792_CONTROLS = {name: ('Source/DafnyDriver.Test' if relative == L else 'Source/DafnyB3.Test', control)
+                     for name, relative, _, _, control in ISSUE792_MUTATIONS}
+
+# Issue 793: the code no check follows is left out, and so is an arm that a constant guard excludes. Each mutant has its
+# narrowest control.
+X = 'Source/DafnyDriver/B3/B3DeadCode.cs'
+DEAD_CODE, DEAD_ARM = 'WhatNoCheckFollowsIsLeftOut', 'AnArmThatNoPathEntersIsLeftOut'
+DEAD_PATHS, DEAD_GOALS = 'CodeAfterTheCheckAddsNoPaths', 'LeavingOutDeadCodeKeepsEveryGoal'
+CONSTANT_ARM, ONLY_EXCLUDED = 'AnArmExcludedByAConstantAddsNoGoals', 'ACheckThatNoPathReachesKeepsItsGoals'
+LOOP_ARM = 'ALoopArmExcludedByAConstantAddsNoGoals'
+ISSUE793_MUTATIONS = [
+  ('dead-code-kept', L, 'in B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms))', 'in emitter.Body)', DEAD_PATHS),
+  ('dead-code-runs-on', X, 'if (block.After) { output.Add(', 'if (false) { output.Add(', DEAD_GOALS),
+  ('dead-code-after-a-jump-kept', X, 'output.RemoveRange(block.List, output.Count - block.List);', '', DEAD_CODE),
+  ('dead-code-statement-dropped', X, '} else if (live) {', '} else if (live && blocks.Count == 1) {', DEAD_GOALS),
+  ('dead-code-statement-kept', X, '} else if (live) {', '} else {', DEAD_CODE),
+  ('dead-code-arm-ignored', X, 'live |= block.AnyArm;', '', DEAD_GOALS),
+  ('dead-code-arm-inherits', X, 'live = block.After;', '', DEAD_GOALS),
+  ('dead-code-exit-dead', X, 'if (labels[line[Exit.Length..]]) {', 'if (false) {', DEAD_GOALS),
+  ('dead-code-exit-live', X, 'if (labels[line[Exit.Length..]]) {', 'if (true) {', DEAD_CODE),
+  ('dead-code-label-dead', X, 'labels.Add(label, live);', 'labels.Add(label, false);', DEAD_GOALS),
+  ('dead-code-fallback-dropped', X, 'return feasible.Count != 0 ? feasible : ', 'return true ? feasible : ', ONLY_EXCLUDED),
+  ('dead-code-then-arm-kept', X, 'if (infeasible.Contains(i)) { Dead(i); }\n        var block = blocks.Pop();',
+   'var block = blocks.Pop();', DEAD_ARM),
+  ('dead-code-else-arm-kept', X, 'if (infeasible.Contains(i)) { Dead(i); }\n        var block = blocks.Peek();',
+   'var block = blocks.Peek();', DEAD_ARM),
+  ('constant-arm-swapped', L, 'if (Constant(guard) == !taken)', 'if (Constant(guard) == taken)', CONSTANT_ARM),
+  ('constant-arm-unknown', L, 'if (Constant(guard) == !taken)', 'if (Constant(guard) != taken)', CONSTANT_ARM),
+  ('constant-or-is-and', L, 'return Constant(or.Args[0]) | Constant(or.Args[1]);',
+   'return Constant(or.Args[0]) & Constant(or.Args[1]);', CONSTANT_ARM),
+  ('constant-and-is-or', L, 'return Constant(and.Args[0]) & Constant(and.Args[1]);',
+   'return Constant(and.Args[0]) | Constant(and.Args[1]);', CONSTANT_ARM),
+  ('constant-implies-is-or', L, 'return !Constant(implication.Args[0]) | ', 'return Constant(implication.Args[0]) | ',
+   CONSTANT_ARM),
+  ('constant-not-dropped', L, 'return !Constant(negation.Args[0]);', 'return Constant(negation.Args[0]);', CONSTANT_ARM),
+  ('constant-any-function', L, 'call when owner.identities.Contains(function):\n          return Constant',
+   'call when function.InParams.Count == 1:\n          return Constant', CONSTANT_ARM),
+  ('constant-loop-body', L, '"choose {" : $"if {loopGuard} {{", loop.Guard, true);',
+   '"choose {" : $"if {loopGuard} {{", loop.Guard, false);', LOOP_ARM),
+  ('constant-loop-exit', L, '"} or {" : "} else {", loop.Guard, false);', '"} or {" : "} else {", loop.Guard, true);',
+   LOOP_ARM),
+]
+M += [mutation[:4] for mutation in ISSUE793_MUTATIONS]
+ISSUE793_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
+                     for name, _, _, _, control in ISSUE793_MUTATIONS}
+
 # Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
 # worker's B3 rejects says why on one line. Each mutant has its narrowest control.
 RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
@@ -1235,6 +1347,12 @@ def main():
       suites = [ISSUE789_CONTROLS[name]]
     if name in ISSUE747_CONTROLS:
       suites = [ISSUE747_CONTROLS[name]]
+    if name in ISSUE788_CONTROLS:
+      suites = [ISSUE788_CONTROLS[name]]
+    if name in ISSUE792_CONTROLS:
+      suites = [ISSUE792_CONTROLS[name]]
+    if name in ISSUE793_CONTROLS:
+      suites = [ISSUE793_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1258,7 +1376,10 @@ def main():
       driver_only |= name in DEADLINE_CONTROLS and relative == B
       driver_only |= name in ISSUE741_CONTROLS and relative == L
       driver_only |= name in ISSUE783_CONTROLS
+      driver_only |= name in ISSUE788_CONTROLS
       driver_only |= name in ISSUE789_CONTROLS
+      driver_only |= name in ISSUE792_CONTROLS and relative == L
+      driver_only |= name in ISSUE793_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L

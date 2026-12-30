@@ -701,6 +701,72 @@ public class B3WorkerTests {
     Assert.Equal(Outcome.ResourceLimit, await Verify("P", "procedure P() { check true check false }", command));
   }
 
+  // Issue 792: a quantifier's weight, from the parser to the solver's command. The recording solver proves every goal.
+  // Without its weight, each command is the unweighted program's, and the default weight 1 is not written.
+  [Theory]
+  [InlineData("axiom forall x: int{0} pattern f(x) f(x) == x", "3", "weight 3 pattern")]
+  [InlineData("axiom forall x: int{0} pattern f(x) f(x) == x", "0", "weight 0 pattern")]
+  [InlineData("axiom forall x: int, b: bool{0} pattern f(x), p(b) pattern g(x, b) f(x) == x", "4294967295", "weight 4294967295 pattern")]
+  [InlineData("axiom forall x: int pattern f(x) f(x) == 0 ==> (forall y: int{0} pattern f(y) f(y) == x)", "7", "weight 7 pattern")]
+  [InlineData("axiom forall x: int{0} pattern f(x) f(x) == 0 ==> (forall y: int pattern f(y) f(y) == x)", "7", "weight 7 pattern")]
+  [InlineData("axiom forall x: int pattern f(x) (forall y: int{0} pattern g(y, x == 0) g(y, x == 0) == x)", "7", "weight 7 pattern")]
+  [InlineData("axiom forall x: int{0} pattern f(x) (forall y: int pattern g(y, x == 0) g(y, x == 0) == x)", "7", "weight 7 pattern")]
+  [InlineData("axiom !(exists x: int{0} pattern f(x) f(x) == 5)", "12", "weight 12 pattern")]
+  public async Task AQuantifiersWeightReachesTheSolver(string axiom, string weight, string text) {
+    Assert.Contains(text, axiom.Replace("{0}", " weight " + weight));
+    var plain = await Commands(axiom.Replace("{0}", ""));
+    Assert.DoesNotContain(plain, command => command.Contains(":weight"));
+    Assert.Equal(plain, await Commands(axiom.Replace("{0}", " weight 1")));
+    var weighted = await Commands(axiom.Replace("{0}", " weight " + weight));
+    var command = Assert.Single(weighted, command => command.Contains(":weight"));
+    Assert.Contains($" :weight {weight} :pattern (", command);
+    Assert.Equal(plain, weighted.Select(c => c.Replace($" :weight {weight}", "")));
+  }
+
+  [Fact]
+  public async Task NestedQuantifiersKeepTheirOwnWeights() {
+    var commands = await Commands("axiom forall x: int weight 5 pattern f(x) f(x) == 0 ==> (exists y: int weight 7 pattern p(y == x) p(y == x))");
+    var command = Assert.Single(commands, command => command.Contains(":weight"));
+    Assert.Matches(@"\(exists \(\(\S+ Int\)\) \(! \(p\S* \(= \S+ \S+\)\) :weight 7 :pattern \(\(p\S* \(= \S+ \S+\)\)\)\)\)\) :weight 5 :pattern \(", command);
+    // Without a trigger too.
+    commands = await Commands("axiom forall x: int weight 5 f(x) == x");
+    Assert.Matches(@"\(! \(= \(f\S* \S+\) \S+\) :weight 5\)\)\)$", Assert.Single(commands, command => command.Contains(":weight")));
+  }
+
+  // "weight" is no keyword elsewhere: without a number after it, it starts the quantifier's body.
+  [Theory]
+  [InlineData("check forall x: int weight || x == x", Outcome.Proved)]
+  [InlineData("check forall x: int weight", Outcome.Failed)]
+  [InlineData("check forall x: int weight 3 weight || x == x", Outcome.Proved)]
+  public async Task WeightRemainsAnIdentifier(string check, Outcome expected) =>
+    Assert.Equal(expected, await Verify("P", $"procedure P(weight: bool) {{ {check} }}"));
+
+  // With the pinned Z3: at weight 100 an axiom is not instantiated, unless the instance alone contradicts the goal.
+  [Theory]
+  [InlineData("", "f(1) >= 1", Outcome.Proved)]
+  [InlineData(" weight 0", "f(1) >= 1", Outcome.Proved)]
+  [InlineData(" weight 3", "f(1) >= 1", Outcome.Proved)]
+  [InlineData(" weight 3", "f(1) >= 3", Outcome.Failed)]
+  [InlineData(" weight 3", "f(1) >= 1 && false", Outcome.Failed)]
+  [InlineData(" weight 100", "f(1) >= 1", Outcome.Failed)]
+  public async Task TheSolverActsOnTheWeight(string weight, string condition, Outcome expected) {
+    var outcome = await Verify("P", $"function f(x: int): int axiom forall x: int{weight} pattern f(x) f(x) > x procedure P() {{ check {condition} }}");
+    Assert.Equal(expected == Outcome.Proved, outcome == Outcome.Proved);
+  }
+
+  /// <summary>The commands that the solver gets for a program with this axiom, without the synchronization.</summary>
+  private static async Task<List<string>> Commands(string axiom) {
+    var log = Path.GetTempFileName();
+    try {
+      var command = Worker(["--goal-deadline-seconds", "30"], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-record", log);
+      Assert.Equal(Outcome.Proved, await Verify("P", "function f(x: int): int function p(b: bool): bool function g(x: int, b: bool): int " +
+                                                     axiom + " procedure P() { check f(1) == 1 && p(true) && g(1, true) == 1 }", command));
+      return File.ReadLines(log).Where(line => !line.StartsWith("(echo ")).ToList();
+    } finally {
+      File.Delete(log);
+    }
+  }
+
   // A limit exhausted at a push ends the session: before a check, at a push of the axioms, and at the goal's own
   // push. Through the worker that is out of resource, with the limit configured; without it, or with a truncated
   // reply, a tool error.

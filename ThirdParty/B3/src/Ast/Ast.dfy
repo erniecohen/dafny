@@ -427,7 +427,7 @@ module Ast {
     | FunctionCallExpr(func: Function, args: seq<Expr>)
     | LabeledExpr(lbl: Label, body: Expr)
     | LetExpr(v: Variable, rhs: Expr, body: Expr)
-    | QuantifierExpr(univ: bool, vv: seq<Variable>, patterns: seq<Pattern>, body: Expr)
+    | QuantifierExpr(univ: bool, vv: seq<Variable>, patterns: seq<Pattern>, body: Expr, weight: nat := 1)
     | ClosureExpr(closureBindings: seq<ClosureBinding>, resultVar: string, resultType: Type, properties: seq<ClosureProperty>)
   {
     function ExprType(): Type {
@@ -460,7 +460,7 @@ module Ast {
       case FunctionCallExpr(func, args) => func.ResultType
       case LabeledExpr(_, body) => body.ExprType()
       case LetExpr(_, _, body) => body.ExprType()
-      case QuantifierExpr(_, _, _, _) => BoolType
+      case QuantifierExpr(_, _, _, _, _) => BoolType
       case ClosureExpr(_, _, resultType, _) => resultType
     }
 
@@ -485,7 +485,7 @@ module Ast {
         body.WellFormed()
       case LetExpr(_, rhs, body) =>
         rhs.WellFormed() && body.WellFormed()
-      case QuantifierExpr(_, vv, patterns, body) =>
+      case QuantifierExpr(_, vv, patterns, body, _) =>
         // SOON: && (forall i, j :: 0 <= i < j < |vv| ==> vv[i].name != vv[j].name)
         && (forall tr <- patterns :: tr.WellFormed())
         && body.WellFormed()
@@ -532,12 +532,13 @@ module Ast {
         PrintUtil.ParenthesisWrap(opStrength, context,
           v.DeclToString() + " := " + rhs.ToString() + " " + body.ToString(opStrength.SubexpressionPower(PrintUtil.Right, context))
         )
-      case QuantifierExpr(univ, vv, patterns, body) =>
+      case QuantifierExpr(univ, vv, patterns, body, weight) =>
         var opStrength := PrintUtil.BindingPower.EndlessOperator;
         PrintUtil.ParenthesisWrap(opStrength, context,
           var opStrength := PrintUtil.BindingPower.EndlessOperator;
           (if univ then "forall " else "exists ") +
           DeclsToString(vv) +
+          (if weight == 1 then "" else " weight " + Int2String(weight)) +
           Pattern.ListToString(patterns) + " " + body.ToString(opStrength.SubexpressionPower(PrintUtil.Right, context))
         )
       case ClosureExpr(closureBindings, resultVar, resultType, properties) =>
@@ -594,7 +595,7 @@ module Ast {
       case FunctionCallExpr(_, args) => FreeVariablesInList(args)
       case LabeledExpr(_, body) => body.FreeVariables()
       case LetExpr(_, rhs, body) => rhs.FreeVariables() + body.FreeVariables()
-      case QuantifierExpr(_, vv, _, body) =>
+      case QuantifierExpr(_, vv, _, body, _) =>
         // don't look in patterns
         body.FreeVariables() - set v <- vv :: v
       case ClosureExpr(closureBindings, _, _, properties) =>

@@ -207,7 +207,7 @@ public sealed class ModularTerminationContracts {
 
     void Add(string key, IEnumerable<TopLevelDecl> decls, IEnumerable<IOrigin>? prefixIds) {
       var wr = new StringWriter { NewLine = "\n" };
-      var printer = new Printer(wr, parseOptions, PrintModes.Everything, new PrintFlags(InterfaceOnly: true));
+      var printer = new Printer(wr, parseOptions, PrintModes.Everything, new PrintFlags(InterfaceOnly: true, StoredText: true));
       printer.PrintTopLevelDecls(program.Compilation, decls, 0, prefixIds);
       var text = wr.ToString();
       if (text.Trim().Length == 0) {
@@ -652,7 +652,7 @@ public static class ModularTerminationProducer {
       return (null, reporter.AllMessagesByLevel[ErrorLevel.Error].First().Message);
     }
     var tw = new StringWriter { NewLine = "\n" };
-    new Printer(tw, parseOptions, PrintModes.Serialization, new PrintFlags(CanonicalWildcards: true)).PrintProgram(parsed.Program, false);
+    new Printer(tw, parseOptions, PrintModes.Serialization, new PrintFlags(CanonicalWildcards: true, StoredText: true)).PrintProgram(parsed.Program, false);
     return (tw.ToString(), null);
   }
 }

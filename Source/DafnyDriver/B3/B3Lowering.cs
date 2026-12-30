@@ -276,10 +276,30 @@ public sealed class B3Lowering {
   /// </summary>
   public B3LoweredObligation Lower(int index, bool includeReturnPaths = true) {
     if (Unsupported != null) { return new B3LoweredObligation(null, Unsupported, []); }
-    var emitter = new Emitter(this, index, includeReturnPaths);
+    var (lowered, needed) = Lower(index, includeReturnPaths, identities);
+    // A proven identity whose application some trigger needs stays a function (issue 788). Keeping one can bring
+    // axioms into use that need another, so this repeats; each round keeps at least one more.
+    var erased = identities;
+    while (needed.Count != 0) {
+      erased = erased.Except(needed).ToHashSet();
+      (var next, needed) = Lower(index, includeReturnPaths, erased);
+      // An instance of the identity can exceed the bounds of specialization. The erased program is sound too.
+      if (next.Program == null) { break; }
+      lowered = next;
+    }
+    return lowered;
+  }
+
+  /// <summary>
+  /// The program with the calls of <paramref name="erased"/>, all proven identities, replaced by their arguments,
+  /// and which of them a trigger needs as functions (<see cref="Symbols.NeededIdentities"/>).
+  /// </summary>
+  private (B3LoweredObligation Lowered, IReadOnlySet<Function> Needed) Lower(int index, bool includeReturnPaths,
+    HashSet<Function> erased) {
+    var emitter = new Emitter(this, index, includeReturnPaths, erased);
     emitter.Procedure();
     if (emitter.TargetUnsupported != null) {
-      return new B3LoweredObligation(null, emitter.TargetUnsupported, emitter.Symbols.Losses);
+      return (new B3LoweredObligation(null, emitter.TargetUnsupported, emitter.Symbols.Losses), new HashSet<Function>());
     }
     if (!emitter.TargetEmitted) {
       throw new InvalidOperationException($"Obligation {index} was not emitted");
@@ -292,22 +312,24 @@ public sealed class B3Lowering {
     // Compute the ceiling before lowering any axioms. B3's own relevance fixpoint must not
     // introduce symbols that open paths the native pruner did not have.
     var reachable = restrictAxioms
-      ? available ?? axiomDependencies!.Reachable(emitter.Symbols.Used, B3Availability.AllRevealed)
+      ? available ?? axiomDependencies!.Reachable(emitter.Symbols.Mentioned, B3Availability.AllRevealed)
       : null;
     var included = emitter.Symbols.IncludeAxioms(axioms, axiomDependencies, available, reachable);
     // Specialization that does not reach a fixpoint within the bounds is never truncated.
     if (emitter.Symbols.Overflow is { } overflow) {
-      return new B3LoweredObligation(null, overflow, emitter.Symbols.Losses);
+      return (new B3LoweredObligation(null, overflow, emitter.Symbols.Losses), new HashSet<Function>());
     }
+    var needed = emitter.Symbols.NeededIdentities(axioms.Where(axiom => reachable?.Contains(axiom) != false));
     foreach (var declaration in emitter.Symbols.TypeDeclarations) { text.AppendLine(declaration); }
     foreach (var declaration in emitter.Symbols.Declarations) { text.AppendLine(declaration); }
     foreach (var axiom in included) { text.AppendLine(axiom); }
     text.AppendLine($"procedure {UnitName}() {{");
-    text.Append(emitter.Body);
+    // Without the code that no check follows: B3 would explore every path through it (issue 793).
+    foreach (var line in B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms)) { text.AppendLine(line); }
     text.AppendLine("}");
-    return new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses) {
+    return (new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses) {
       ReturnPaths = emitter.TracksReturnPaths ? implicitReturns : []
-    };
+    }, needed);
   }
 
   private sealed class UnsupportedException(string reason) : Exception(reason);
@@ -350,7 +372,50 @@ public sealed class B3Lowering {
   /// and the axioms that are relevant to them.
   /// </summary>
   internal sealed class Symbols(IReadOnlySet<Function> identities, B3LambdaTemplates? lambdaTemplates) {
+    /// <summary>The proven identities whose calls are lowered to their arguments.</summary>
     public IReadOnlySet<Function> Identities => identities;
+
+    /// <summary>Those of them that the program lowered so far applies.</summary>
+    private readonly HashSet<Declaration> erased = [];
+    public void Erase(Function identity) => erased.Add(identity);
+
+    /// <summary>The symbols in use, and the identities whose calls were erased: the native pruner's roots.</summary>
+    public IReadOnlySet<Declaration> Mentioned => used.Concat(erased).ToHashSet();
+
+    /// <summary>
+    /// The erased identities that the triggers of <paramref name="candidates"/> need: those of each trigger whose
+    /// other symbols are in use. Such a trigger matches only where the program applies the identity, as Dafny's axiom
+    /// that unrolls a function at literal arguments, <c>{ f($LS(ly), Lit(n)) }</c>, does only at a literal
+    /// (issue 788). Erased, the axiom is out of use, or its trigger matches every application of <c>f</c>. An axiom
+    /// that erasure makes a reflexive equation, as Dafny's that move <c>Lit</c> through <c>$Box</c>, needs nothing.
+    /// </summary>
+    public IReadOnlySet<Function> NeededIdentities(IEnumerable<Axiom> candidates) {
+      if (erased.Count == 0) { return new HashSet<Function>(); }
+      return candidates.Where(axiom => B3Attributes.Rejection(axiom.Attributes) == null && !ErasesToReflexivity(axiom.Expr))
+        .SelectMany(axiom => SymbolCollector.Triggers(axiom.Expr))
+        .Where(trigger => trigger.Overlaps(erased) && trigger.All(symbol => used.Contains(symbol) || erased.Contains(symbol)))
+        .SelectMany(trigger => trigger.Where(erased.Contains)).OfType<Function>()
+        .Where(identities.Contains).ToHashSet(); // so each round of Lower erases fewer identities, and the last ends
+    }
+
+    private bool ErasesToReflexivity(Expr expr) => expr switch {
+      ForallExpr forall => ErasesToReflexivity(forall.Body),
+      NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.Eq } } equality =>
+        SameErased(equality.Args[0], equality.Args[1]),
+      _ => false
+    };
+
+    private bool SameErased(Expr left, Expr right) => (Erased(left), Erased(right)) switch {
+      (IdentifierExpr first, IdentifierExpr second) => first.Decl == second.Decl,
+      (NAryExpr { Fun: FunctionCall first } a, NAryExpr { Fun: FunctionCall second } b) =>
+        first.Func == second.Func && a.Args.Zip(b.Args).All(pair => SameErased(pair.First, pair.Second)),
+      _ => false
+    };
+
+    private Expr Erased(Expr expr) =>
+      Bare(expr) is NAryExpr { Fun: FunctionCall { Func: { } function } } call && identities.Contains(function)
+        ? Erased(call.Args[0]) : Bare(expr)!;
+
     public B3LambdaTemplates? LambdaTemplates => lambdaTemplates;
     private readonly Dictionary<LambdaExpr, Dictionary<string, string>> lifted = new(ReferenceEqualityComparer.Instance);
     private int lambdas;
@@ -1564,6 +1629,7 @@ public sealed class B3Lowering {
         case FunctionCall { Func: { } function } when IsIdentity(function, nary):
           // The program defines the function as the identity (see ProvenIdentities), so a call is its
           // argument; the defining axiom is an assumption of the Boogie program in any case.
+          symbols.Erase(function);
           return args[0];
         case FunctionCall { Func: { } function }:
           var typeArguments = function.TypeParameters
@@ -1659,6 +1725,18 @@ public sealed class B3Lowering {
              SortOf(call.Type) is { } sort && sort == SortOf(call.Args[0].Type);
     }
 
+    /// <summary>
+    /// The weight of a quantifier with these attributes, as B3's syntax puts it after the bindings. It is read as
+    /// Boogie reads it: the first <c>{:weight}</c> with one argument, if that is an integer literal, and otherwise
+    /// the default 1, which is not written. A weight only steers instantiation, so one the solver would reject
+    /// (above 32 bits, where native verification breaks down) counts as the default.
+    /// </summary>
+    private static string Weight(QKeyValue? attributes) {
+      var weight = QKeyValue.FindExprAttribute(attributes, "weight") is LiteralExpr { isBigNum: true } literal &&
+                   literal.asBigNum is { InInt32: true, IsNegative: false } number ? number.ToInt : 1;
+      return weight == 1 ? "" : $" weight {weight}";
+    }
+
     private string? LowerQuantifier(QuantifierExpr quantifier) {
       if (quantifier is not (ForallExpr or ExistsExpr)) {
         return Fail($"a {quantifier.GetType().Name}");
@@ -1700,7 +1778,7 @@ public sealed class B3Lowering {
       }
       var kind = quantifier is ForallExpr ? "forall" : "exists";
       if (sink != null) { sink.Binder = true; }
-      return $"({kind} {string.Join(", ", bindings)}{patterns} {body})";
+      return $"({kind} {string.Join(", ", bindings)}{Weight(quantifier.Attributes)}{patterns} {body})";
     }
 
     /// <summary>
@@ -1809,9 +1887,12 @@ public sealed class B3Lowering {
           }
           value = cast;
         }
+        // Boogie gives the axiom the lambda's attributes. Its default lifting, over maximal holes, makes the literal of
+        // a weight a parameter, like any other literal, so only lifting over free variables keeps the weight.
+        var weight = symbols.LambdaTemplates == null ? Weight(origin.Attributes) : "";
         return [
           $"function {lifted}({string.Join(", ", formals)}): {map.Sort}",
-          $"axiom (forall {string.Join(", ", bindings)} pattern {read} ({value} == {body}))"
+          $"axiom (forall {string.Join(", ", bindings)}{weight} pattern {read} ({value} == {body}))"
         ];
       });
       return name == null ? null : $"{name}({string.Join(", ", arguments)})";
@@ -1868,8 +1949,9 @@ public sealed class B3Lowering {
   /// One traversal of the implementation. With a negative target it only collects the obligations; with
   /// target k it emits the body of the program that checks obligation k. Both use the same order.
   /// </summary>
-  private sealed class Emitter(B3Lowering owner, int target, bool includeReturnPaths = true) {
-    public readonly Symbols Symbols = new(owner.identities, owner.lambdaTemplates);
+  private sealed class Emitter(B3Lowering owner, int target, bool includeReturnPaths = true,
+    IReadOnlySet<Function>? erased = null) {
+    public readonly Symbols Symbols = new(erased ?? owner.identities, owner.lambdaTemplates);
     public readonly List<B3Obligation> Collected = [];
     public readonly List<B3Availability> Masks = [];
 
@@ -1893,7 +1975,9 @@ public sealed class B3Lowering {
     private bool cutArmEntry;
     public string? TargetUnsupported { get; private set; }
     public bool TargetEmitted { get; private set; }
-    public readonly StringBuilder Body = new();
+    public readonly List<string> Body = [];
+    /// <summary>The line of <see cref="Body"/> that opens each arm whose guard is a constant that excludes it.</summary>
+    public readonly HashSet<int> InfeasibleArms = [];
     private readonly Dictionary<Variable, string> variables = new();
     private readonly Dictionary<Variable, string> procedureEnvironment = new();
 
@@ -1949,7 +2033,35 @@ public sealed class B3Lowering {
     public bool TracksReturnPaths => includeReturnPaths && target >= 0 && owner.implicitReturnPaths.Count != 0 &&
                                      ReferenceEquals(owner.Obligations[target].Site, owner.fallOffReturn);
 
-    private void Line(string text) => Body.Append(new string(' ', 2 * indent)).AppendLine(text);
+    private void Line(string text) => Body.Add(new string(' ', 2 * indent) + text);
+
+    /// <summary>Opens an arm of a conditional, entered where <paramref name="guard"/> is <paramref name="taken"/>.</summary>
+    private void Arm(string text, Expr? guard, bool taken) {
+      if (Constant(guard) == !taken) { InfeasibleArms.Add(Body.Count); }
+      Line(text);
+    }
+
+    /// <summary>The value of a condition that its connectives and literals decide, or null.</summary>
+    private bool? Constant(Expr? condition) {
+      switch (Bare(condition)) {
+        case LiteralExpr { IsTrue: true }:
+          return true;
+        case LiteralExpr { IsFalse: true }:
+          return false;
+        case NAryExpr { Fun: FunctionCall { Func: { } function } } call when owner.identities.Contains(function):
+          return Constant(call.Args[0]);
+        case NAryExpr { Fun: UnaryOperator { Op: UnaryOperator.Opcode.Not } } negation:
+          return !Constant(negation.Args[0]);
+        case NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.And } } and:
+          return Constant(and.Args[0]) & Constant(and.Args[1]);
+        case NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.Or } } or:
+          return Constant(or.Args[0]) | Constant(or.Args[1]);
+        case NAryExpr { Fun: BinaryOperator { Op: BinaryOperator.Opcode.Imp } } implication:
+          return !Constant(implication.Args[0]) | Constant(implication.Args[1]);
+        default:
+          return null;
+      }
+    }
 
     // These are the sources given to Boogie's GotoSuccessor. The marker records which original
     // ReturnCmd this path reaches. It leaves both the shared check and its solver context intact.
@@ -2283,7 +2395,7 @@ public sealed class B3Lowering {
       }
       var guard = ifCmd.Guard == null ? null : Lower(ifCmd.Guard);
       // An unknown or unlowerable guard is a nondeterministic choice: both branches stay possible.
-      Line(guard == null ? "choose {" : $"if {guard} {{");
+      Arm(guard == null ? "choose {" : $"if {guard} {{", ifCmd.Guard, true);
       indent++;
       var incomingScopes = revealScopes;
       var incomingRoots = visibilityRoots;
@@ -2300,7 +2412,7 @@ public sealed class B3Lowering {
       revealScopes = incomingScopes;
       visibilityRoots = incomingRoots;
       indent--;
-      Line(guard == null ? "} or {" : "} else {");
+      Arm(guard == null ? "} or {" : "} else {", ifCmd.Guard, false);
       indent++;
       if (cutsArms && Expr.Not(ifCmd.Guard) is LiteralExpr { IsFalse: true }) { CutArm(); }
       if (ends && ifCmd.ElseIf == null && ifCmd.ElseBlock == null) {
@@ -2369,7 +2481,7 @@ public sealed class B3Lowering {
       // Boogie's graph after the cut, on which its reveal-state analysis runs: the head is entered only from before the
       // loop, so the body starts, and the exit under the negated guard leaves, with the state on entry.
       var head = Visibility;
-      Line(loopGuard == null ? "choose {" : $"if {loopGuard} {{");
+      Arm(loopGuard == null ? "choose {" : $"if {loopGuard} {{", loop.Guard, true);
       indent++;
       // As at an if, the body starts with an assumption of the guard and the exit with one of its negation.
       if (owner.pruneInfeasibleEdges && loop.Guard is LiteralExpr { IsFalse: true }) { CutArm(); }
@@ -2394,7 +2506,7 @@ public sealed class B3Lowering {
         Line("return");
       }
       indent--;
-      Line(loopGuard == null ? "} or {" : "} else {");
+      Arm(loopGuard == null ? "} or {" : "} else {", loop.Guard, false);
       indent++;
       if (ends) { MarkReturnPath(loop.tok); }
       indent--;

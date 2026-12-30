@@ -1,0 +1,2 @@
+The experimental B3 backend now computes calls with literal arguments, such as `Fib(5)`, as native verification does.
+It used to leave out the axioms that unroll such calls.

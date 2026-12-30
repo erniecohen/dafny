@@ -157,6 +157,43 @@ its body is its argument, or an axiom states exactly `forall x :: f(x) == x`, as
 Dafny's prelude does for each of the three. That axiom is an assumption of the
 Boogie program anyway.
 
+An identity stays a function, with its definition, in an obligation where a trigger
+needs it ([issue 788](https://github.com/erniecohen/dafny/issues/788)). Dafny unrolls
+a call at literal arguments without spending fuel, by an axiom triggered on
+`f($LS(ly), Lit(n))`. With `Lit` erased, that axiom was out of use, so `Fib(3)` could
+not be computed. Kept with the trigger `f($LS(ly), n)`, it would match every call and
+unroll without bound. So B3 lowers the obligation with the identities erased and looks at
+each axiom that the declaration graph admits. If one of its triggers
+mentions an erased identity, and every other symbol of that trigger is in use, B3 lowers the
+obligation again with the trigger's identities kept as functions, everywhere in the program,
+as natively. It repeats this until no trigger needs another. An axiom that erasure makes a
+reflexive equation, as Dafny's that move `Lit` through `$Box`, needs nothing by itself. Where
+keeping an identity exceeds the bounds of specialization, the program of the previous
+round is used. An erased identity still counts as a root of the declaration graph, as
+natively. No axiom is added that the Boogie program does not have. An obligation whose
+identities no trigger needs gets the same program as before.
+
+**Weights.** Dafny gives its literal axiom `{:weight 3}`, which limits how deep the solver unrolls it:
+each instance costs its weight on top of the cost of the terms that led to it, and the solver puts an
+instance off above a threshold. The lowering passes on a quantifier's weight as Boogie does. It reads the
+first `{:weight}` with one argument, if that is an integer literal, and writes it unless it is 1, the
+default; 0 is written. A quantifier inside another has its own weight. Boogie cannot read a weight above
+31 bits, and there B3 uses the default. The vendored B3 carries the weight as an optional part of a
+quantifier, `forall x: int weight 3 pattern f(x) ...`, from its parser to the solver's `:weight`
+([README](../../../ThirdParty/B3/README.md)). A quantifier without a weight gives the same text as before,
+and so do the axioms that B3 generates itself. A weight changes no meaning, only which instances the
+solver tries.
+
+A lambda's own weight counts only under `/freeVarLambdaLifting`, as natively: Boogie's default lifting makes the
+weight's literal a parameter of the lifted function, like any other literal.
+
+The threshold itself differs. Dafny raises Z3's `smt.qi.eager_threshold` from 10 to 44 for native
+verification. B3 passes no such option (see [the solver shim](solver-shim.md)), so it unrolls a call at a
+literal argument less deeply than native verification. It proves `Fib(10) == 55`, but neither `Fib(12) == 144` nor the
+assertion `G(10) == 5` in `dafny4/Bug120.dfy`; native verification proves all three, and B3 without weights did too.
+B3 with 44 proves them, but then exhausts a limit of 2,000,000 on `pow2` in `dafny1/pow2.dfy` and on
+`InsertBalanced_A` and `InsertBalanced_B` in `dafny4/Regression16.dfy`, which it proves with 10.
+
 `old(e)` reads each global variable in `e` in the old state: its value on entry to the
 implementation, or, in a callee's `ensures` at a call, its value before the call. Every
 other variable keeps its meaning inside `old`, as in Boogie ("State, old and calls").
@@ -944,6 +981,7 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:always_assume}` | honored | a free requires or ensures is assumed only with it, as natively |
 | `{:verify}` | honored | selects implementations exactly as natively |
 | `{:include_dep}` | honored | an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning |
+| `{:weight}` | honored | the solver gets a quantifier's weight, as natively; it only steers instantiation |
 | `{:keep}` | ignored | forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens |
 | `{:id}` | ignored | names or reports a site; no fact depends on it |
 | `{:verboseName}` | ignored | names or reports a site; no fact depends on it |
@@ -954,7 +992,6 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:error}` | ignored | names or reports a site; no fact depends on it |
 | `{:msg}` | ignored | names or reports a site; no fact depends on it |
 | `{:extern}` | ignored | marks a symbol as implemented elsewhere; no verification meaning |
-| `{:weight}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:never_pattern}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:nopats}` | ignored | steers the solver's search or instantiation; a fact never depends on it |
 | `{:trigger}` | ignored | Boogie itself ignores this attribute; the patterns are the quantifier's triggers |
@@ -1370,7 +1407,7 @@ description as a related message. Dafny's termination and frame checks are asser
 the body, and the loop's frame and termination facts are free invariants, so they are
 checked and assumed as Boogie checks and assumes them.
 
-Two rules keep B3 from exploring paths Boogie never builds, since B3 verifies each branch
+Four rules keep B3 from exploring paths Boogie never builds, or that decide nothing, since B3 verifies each branch
 of a choice with the rest of the program as its continuation, with no join. A block
 holding a literal `assume false` or `assert false` ends its path with `return`, as
 Boogie's pruning ends it: what follows it is not checked natively either. And an `if`
@@ -1378,6 +1415,24 @@ whose branches hold nothing but comments, which Dafny's well-formedness checks l
 numbers, is left out: it means only `assume guard` or its negation. Before these rules a
 loop with well-formedness checks in its invariants, such as `MMM` in the corpus case
 `git-issue-6158`, did not finish within the harness's limits.
+
+The other two rules ([issue 793](https://github.com/erniecohen/dafny/issues/793))
+apply to the emitted program of each obligation (`B3DeadCode`):
+
+- Where no check can be reached any more, the path ends. Each program has one
+  obligation's check, and B3 would otherwise take every path through the code after it,
+  asking the solver nothing. A resource limit did not stop that, and a method with seven
+  assertions of the shape `forall x :: true || Q(x)` did not finish.
+- A path ends where it enters the arm of an `if` or loop whose guard is a constant that
+  excludes it, by its literals and Boolean connectives alone, as in `if (!true)`. The
+  goals after such an arm have contradictory assumptions, so they hold. The arm is kept
+  where the check has no other path to it, since an obligation without goals is not
+  proved.
+
+The first rule sends the solver exactly what it was sent before. The second drops whole
+goals and leaves the others unchanged. Neither helps with paths *before* a check that
+the program can take: `n` branches on conditions that are not constant still give up to
+`2^n` goals (see "Path expansion at labels").
 
 Options that change how Boogie treats loops are not modeled: under `/loopUnroll`,
 `/kInductionDepth` (also the `{:kInductionDepth}` attribute, which is rejected as unknown),
@@ -1506,6 +1561,7 @@ natively verifies, never the reverse.
 | A type variable at `bv0` | The instance is not modeled: a check that needs it is unsupported, an axiom instance over it is dropped and recorded. |
 | Extensionality of maps | Not part of the pinned encoding either, so nothing is lost against native Dafny. |
 | Equality of alpha-equivalent lambdas where B3 does not share Boogie's templates: under `/freeVarLambdaLifting`, inside a declaration B3 specializes over types, and for the few bodies whose template B3 does not reproduce | Native Boogie merges them, and there B3 gives each occurrence its own function. Elsewhere they share one function, as natively (see "Lambdas"). |
+| The bounds Boogie infers at a loop head | Native Dafny runs Boogie's interval analysis, which adds, for instance, `0 <= j` for an `int` that starts at 0 and only grows. B3 knows about a loop only what its invariants, free or checked, and the where clauses of its variables say. So a loop without that invariant can lose a proof that needs the bound. The loop's own index often keeps it: with `decreases n - i`, Dafny's free termination invariant implies `0 <= i`. Writing the bound as an invariant restores it. |
 | A definition revealed on only some paths into a join | Not used after the join, where native Boogie's merge can make it available (see "Definition visibility"). |
 | A definition revealed by a hiding state at one assertion of a split | Used only at checks whose own state reveals it, where native Boogie's fold of hiding states makes it available to the whole split; not used at all where B3 bounds the fold instead of replaying it (see "Splits (issue 760)"). |
 | A free `requires {:always_assume}` that reads a wildcard argument | Dropped and recorded; native Boogie fails on it with an internal error. Dafny's translation has no wildcard. |
@@ -1900,6 +1956,15 @@ selection or the option checks at a time. Each change must be killed by a failin
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. The pattern of each mutation must occur exactly once in its source file, which
 `.github/review/test_b3_backend_mutations.py` checks without a build.
+[Issue 792](https://github.com/erniecohen/dafny/issues/792) adds one or more at each place that passes on a
+quantifier's weight, from the lowering through B3's parser, resolver, substitution and printer: the weight
+dropped, constant, or taken from the quantifier inside. Others write the default, drop a zero, accept a weight out of
+range, make `weight` a reserved word, or drop or keep a lambda's weight against the lifting in use.
+[Issue 788](https://github.com/erniecohen/dafny/issues/788) adds seven, each with its
+narrowest control: an identity never kept where a trigger needs it; the trigger of the literal
+axiom without `Lit`, which matches every call; the second round dropped; the previous round's
+program not used beyond the bounds of specialization; an erased identity not a root of the declaration
+graph; and an identity kept for a reflexive axiom, or for a trigger with other symbols out of use.
 [Issue 783](https://github.com/erniecohen/dafny/issues/783) adds five, each with its
 narrowest control: a quantifier over no variables emitted as a binder, for either kind and for
 `exists` alone, replaced by a constant, or its body lowered apart from the binding around it;
