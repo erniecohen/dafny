@@ -1820,8 +1820,10 @@ namespace Microsoft.Dafny.Compilers {
             return SuffixLvalue(obj, dest);
           }
         case ConstantField cf:
-          var protectedName = IdProtect(NonglobalVariable.SanitizeName(cf.Name));
-          var compiledNameConstantField = (protectedName.Length > 0 && internalAccess ? InternalFieldPrefix : "") + protectedName;
+          // An extern constant is not declared here. Its name in the target is the one that it has in Dafny.
+          var nameOfConstant = cf.IsExtern(Options) ? NonglobalVariable.SanitizeName(cf.Name) : cf.GetCompileName(Options);
+          // The backing field is declared without protecting the name
+          var compiledNameConstantField = internalAccess ? InternalFieldPrefix + nameOfConstant : IdProtect(nameOfConstant);
           return SpecialOrConstantField(obj, objType, member, typeArgs, cf, compiledNameConstantField);
         case SpecialField sf: {
             GetSpecialFieldInfo(sf.SpecialId, sf.IdParam, objType, out var compiledName, out _, out _);
