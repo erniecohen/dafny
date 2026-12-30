@@ -18,7 +18,7 @@ using System.Threading.Tasks;
 using JetBrains.Annotations;
 
 namespace Microsoft.Dafny.Compilers {
-  class JavaScriptCodeGenerator : SinglePassCodeGenerator {
+  partial class JavaScriptCodeGenerator : SinglePassCodeGenerator {
     protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
       ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var width = expression.IntegerBitwiseWidth.Value;
@@ -424,7 +424,7 @@ namespace Microsoft.Dafny.Compilers {
           !constructor.IsGhost && IsExternallyImported(constructor))
         ? ProtectedFreshId("_nativeArguments") : null;
       var nativeBase = HasQualifiedForeignOwner(cls) ? cls.GetFullCompileName(Options) : "$module." + name;
-      var w = wr.NewBlock($"$module.{name} = class {name}" + (isExtern ? $" extends {nativeBase}" : ""), ";");
+      var w = wr.NewBlock($"$module.{name} = class {NameInsideClass(name)}" + (isExtern ? $" extends {nativeBase}" : ""), ";");
       w.Write("constructor (");
       var sep = "";
       if (typeParameters != null && WriteRuntimeTypeDescriptorsFormals(typeParameters, false, w) > 0) {
@@ -497,7 +497,8 @@ namespace Microsoft.Dafny.Compilers {
           .WriteLine("Object.defineProperty($trait, name, Object.getOwnPropertyDescriptor($generated, name));");
         return new ClassWriter(this, generated, generated);
       }
-      var w = wr.NewBlock(string.Format("$module.{0} = class {0}", trait.EnclosingModuleDefinition.RecursiveGroup == null ? IdProtect(name) : IdName(trait)), ";");
+      var traitName = trait.EnclosingModuleDefinition.RecursiveGroup == null ? IdProtect(name) : IdName(trait);
+      var w = wr.NewBlock($"$module.{traitName} = class {NameInsideClass(traitName)}", ";");
       var fieldWriter = w;  // not used for traits, but we need a value to give to the ClassWriter
       var methodWriter = w;
       return new ClassWriter(this, methodWriter, fieldWriter);
@@ -552,7 +553,6 @@ namespace Microsoft.Dafny.Compilers {
       string sep = "";
       foreach (var p in ct.Ins) {
         if (!p.IsGhost) {
-          // here we rely on the parameters and the corresponding fields having the same names
           w.Write("{0}{1}", sep, IdName(p));
           sep = ", ";
         }
@@ -561,7 +561,7 @@ namespace Microsoft.Dafny.Compilers {
         var wBody = w.NewBlock(")");
         foreach (var p in ct.Ins) {
           if (!p.IsGhost) {
-            wBody.WriteLine("this.{0} = {0};", IdName(p));
+            wBody.WriteLine("this.{0} = {1};", FormalName(p, 0), IdName(p));
           }
         }
         wBody.WriteLine("this.__iter = this.TheIterator();");
@@ -700,7 +700,8 @@ namespace Microsoft.Dafny.Compilers {
       var simplifiedType = DatatypeWrapperEraser.SimplifyType(Options, UserDefinedType.FromTopLevelDecl(dt.Origin, dt));
 
       // from here on, write everything into the new block created here:
-      var btw = wr.NewNamedBlock("$module.{0} = class {0}", DtT_protected);
+      var classInside = NameInsideClass(DtT_protected, dt is CoDatatypeDecl);
+      var btw = wr.NewNamedBlock("$module.{0} = class {1}", DtT_protected, classInside);
       wr = btw;
 
       var wTypeDescriptors = new ConcreteSyntaxTree();
@@ -748,10 +749,10 @@ namespace Microsoft.Dafny.Compilers {
         if (argNames.Count != 0) {
           wr.Write(sep);
         }
-        wr.Write(Util.Comma(argNames, nm => nm));
+        wr.Write(Util.Comma(argNames, LocalName));
         var w = wr.NewBlock(")");
         // A parameter with the name of the datatype hides the class
-        var classInCreate = argNames.Contains(DtT_protected) ? $"$module.{DtT_protected}" : DtT_protected;
+        var classInCreate = argNames.Select(LocalName).Contains(classInside) ? $"$module.{DtT_protected}" : classInside;
         if (dt is CoDatatypeDecl) {
           var wThen = EmitIf("$dt === null", false, w);
           wThen.WriteLine($"$dt = new {classInCreate}({i}{typeDescriptorComma}{typeDescriptors});");
@@ -760,12 +761,12 @@ namespace Microsoft.Dafny.Compilers {
           w.WriteLine($"let $dt = new {classInCreate}({i}{typeDescriptorComma}{typeDescriptors});");
         }
         foreach (var arg in argNames) {
-          w.WriteLine("$dt.{0} = {0};", arg);
+          w.WriteLine("$dt.{0} = {1};", arg, LocalName(arg));
         }
         w.WriteLine("return $dt;");
         if (dt is CoDatatypeDecl) {
           wBody = wr.NewNamedBlock("static lazy_{0}(initializer)", ctor.GetCompileName(Options));
-          wBody.WriteLine("let dt = new {0}({1});", DtT_protected, i);
+          wBody.WriteLine("let dt = new {0}({1});", classInside, i);
           wBody.WriteLine("dt._initializer = initializer;");
           wBody.WriteLine("return dt;");
         }
@@ -793,7 +794,7 @@ namespace Microsoft.Dafny.Compilers {
             if (ctor.IsGhost) {
               w.WriteLine("yield {0};", ForcePlaceboValue(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), w, dt.Origin));
             } else {
-              w.WriteLine("yield {0}.create_{1}({2});", DtT_protected, ctor.GetCompileName(Options), dt is CoDatatypeDecl ? "null" : "");
+              w.WriteLine("yield {0}.create_{1}({2});", classInside, ctor.GetCompileName(Options), dt is CoDatatypeDecl ? "null" : "");
             }
           }
         }
@@ -808,7 +809,7 @@ namespace Microsoft.Dafny.Compilers {
             if (!arg.IsGhost && arg.HasName) {
               // datatype:   get dtor_Dtor0() { return this.Dtor0; }
               // codatatype: get dtor_Dtor0() { return this._D().Dtor0; }
-              wr.WriteLine("get dtor_{0}() {{ return this{2}.{1}; }}", arg.CompileName, IdName(arg), dt is CoDatatypeDecl ? "._D()" : "");
+              wr.WriteLine("get dtor_{0}() {{ return this{2}.{1}; }}", arg.CompileName, FormalName(arg, 0), dt is CoDatatypeDecl ? "._D()" : "");
             }
           }
         }
@@ -942,7 +943,7 @@ namespace Microsoft.Dafny.Compilers {
         var sep = typeDescriptors.Length != 0 && usedTypeParameters.Count != 0 ? ", " : "";
         var arguments = usedTypeParameters.Comma(
           tp => DefaultValue(new UserDefinedType(tp), wDefault, dt.Origin, true));
-        wDefault.WriteLine($"return {DtT_protected}.Default({typeDescriptors}{typeDescriptorComma}{arguments});");
+        wDefault.WriteLine($"return {classInside}.Default({typeDescriptors}{typeDescriptorComma}{arguments});");
       }
 
       var parentTraits = dt.ParentTypeInformation.UniqueParentTraits().Where(trait => !trait.IsObject).ToList();
@@ -1558,6 +1559,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override bool DeclareFormal(string prefix, string name, Type type, IOrigin tok, bool isInParam, ConcreteSyntaxTree wr) {
+      name = LocalName(name);
       if (isInParam) {
         wr.Write("{0}{1}", prefix, name);
         return true;
