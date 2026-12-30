@@ -1734,7 +1734,7 @@ namespace Microsoft.Dafny.Compilers {
 
       return (result, (wr) => {
         if (AsNativeType(type) != null) {
-          wr.Write("{0}.IntegerRange(", IdProtect(type.AsNewtype.GetFullCompileName(Options)));
+          wr.Write("{0}.IntegerRange(", NewtypeClassName(type));
         } else {
           wr.Write("{0}.IntegerRange(", GetHelperModuleName());
         }
@@ -1746,6 +1746,12 @@ namespace Microsoft.Dafny.Compilers {
       }
       );
     }
+
+    /// <summary>
+    /// The class of the newtype "type" in the target, without type arguments
+    /// </summary>
+    protected virtual string NewtypeClassName(Type type) => IdProtect(type.AsNewtype.GetFullCompileName(Options));
+
     protected abstract void EmitSingleValueGenerator(Expression e, bool inLetExprBody, string type,
       ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts);
     protected virtual void FinishModule() { }
