@@ -229,7 +229,12 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (wr is BuilderSyntaxTree<ExprContainer> builder) {
-        return new BuilderSyntaxTree<ExprContainer>(builder.Builder.Convert(GenType(from), GenType(to)), this);
+        var fromType = GenType(from);
+        var toType = GenType(to);
+        // Types that differ may be the same in the generated code. A conversion between them would hide what it converts.
+        return fromType.Equals(toType)
+          ? wr
+          : new BuilderSyntaxTree<ExprContainer>(builder.Builder.Convert(fromType, toType), this);
       } else {
         throw new UnsupportedInvalidOperationException(tok, "coercion not in the presence of an ExprContainer");
       }
@@ -612,7 +617,7 @@ namespace Microsoft.Dafny.Compilers {
       return SupportsTraitInstanceStorage
         ? owner.Members.Concat(owner.InheritedMembers).Where(member =>
           member is Field and not ConstantField { Rhs: not null } && !member.IsGhost && !member.IsStatic)
-        : owner.Members.Where(member => member is Field and not ConstantField { Rhs: not null });
+        : owner.Members.Where(member => member is Field { IsStatic: false } and not ConstantField { Rhs: not null });
     }
 
     private string StorageName(MemberDecl field) =>
@@ -1246,13 +1251,14 @@ namespace Microsoft.Dafny.Compilers {
 
         if (type.NormalizeExpandKeepConstraints() is UserDefinedType udt && udt.ResolvedClass is DatatypeDecl dt &&
             DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _)) {
-          container.Builder.AddExpr((DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs));
+          container.Builder.AddExpr((DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs, false));
         } else {
           if (type.AsTopLevelTypeWithMembers == null) { // git-issues/git-issue-697g.dfy while iterating over "nat"
             AddUnsupportedFeature(tok, Feature.SubtypeConstraintsInQuantifiers);
           } else {
             container.Builder.AddExpr(
-              (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(type.AsTopLevelTypeWithMembers), typeArgs));
+              (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(type.AsTopLevelTypeWithMembers), typeArgs,
+                type.AsTopLevelTypeWithMembers is TraitDecl));
           }
         }
       } else {
@@ -1444,7 +1450,8 @@ namespace Microsoft.Dafny.Compilers {
       inheritedMethod = GetTopMostOverriddenMemberDeclIfDifferent(method);
       var oldThisContext = thisContext;
       thisContext = null;
-      inheritedParameters = inheritedMethod is MethodOrFunction m ? GenFormals(m.Ins) : parameters;
+      // Without thisContext, so that they don't depend on the caller: a parent trait's X stays X in a class that extends it with bool
+      inheritedParameters = GenFormals(inheritedMethod is MethodOrFunction m ? m.Ins : method.Ins);
       thisContext = oldThisContext;
       witnessTypeArguments = typeArguments;
       return parameters;
@@ -2043,9 +2050,10 @@ namespace Microsoft.Dafny.Compilers {
 
             if (e.Type.NormalizeExpandKeepConstraints() is UserDefinedType udt && udt.ResolvedClass is DatatypeDecl dt &&
                 DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _)) {
-              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs);
+              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs, false);
             } else {
-              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(e.Type.AsTopLevelTypeWithMembers), typeArgs);
+              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(e.Type.AsTopLevelTypeWithMembers), typeArgs,
+                e.Type.AsTopLevelTypeWithMembers is TraitDecl);
             }
             break;
           default:

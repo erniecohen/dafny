@@ -589,14 +589,26 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       var name := escapeName(t.name);
       var traitFullType := R.TIdentifier(name).Apply(typeParams);
       var traitFullExpr := R.Identifier(name).ApplyType(typeParams);
-      var implBody, implBodyImplementingOtherTraits := GenClassImplBody(
-        t.body, true,
-        UserDefined(
-          ResolvedType(
-            fullPath, [],
-            ResolvedTypeBase.Trait(t.traitType), t.attributes,
-            [], [])),
-        typeParamsSeq);
+      // A trait with static methods is not dyn compatible, so these are methods of the type dyn Test instead
+      var instanceItems := [];
+      var staticItems := [];
+      for i := 0 to |t.body| {
+        match t.body[i] {
+          case Method(m) =>
+            if !m.isStatic {
+              instanceItems := instanceItems + [t.body[i]];
+            } else if m.hasBody {
+              staticItems := staticItems + [t.body[i]];
+            }
+        }
+      }
+      var traitType := UserDefined(
+        ResolvedType(
+          fullPath, [],
+          ResolvedTypeBase.Trait(t.traitType), t.attributes,
+          [], []));
+      var implBody, implBodyImplementingOtherTraits := GenClassImplBody(instanceItems, true, traitType, typeParamsSeq);
+      var staticMethods, _ := GenClassImplBody(staticItems, false, traitType, typeParamsSeq);
       if t.traitType.GeneralTrait? { // Cloning is boxed
         // fn _clone(&self) -> Box<dyn Test>;
         implBody := implBody + [
@@ -695,6 +707,9 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
             implBody
           ))];
       s := s + downcastDefinition;
+      if |staticMethods| > 0 {
+        s := s + [R.ImplDecl(R.Impl(rTypeParamsDecls, R.DynType(traitFullType), staticMethods))];
+      }
       if t.traitType.GeneralTrait? {
         s := s + [
           /*impl Clone for Box<dyn Test> {
@@ -2201,10 +2216,16 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           var onTypeExprs := GenTypeArgs(onTypeArgs, GenTypeContext.default());
           var onExpr, recOwnership, recIdents;
           if (base.Trait? && base.traitType.ObjectTrait?) || base.Class? {
-            // First we own a pointer, then we read it
-            onExpr, recOwnership, recIdents := GenExpr(on, selfIdent, env, OwnershipOwned);
-            onExpr := read_macro.Apply1(onExpr);
-            readIdents := readIdents + recIdents;
+            if on.IsThisUpcast() && selfIdent.IsSelf() && selfIdent.dafnyType.UserDefined? && selfIdent.dafnyType.resolved.kind.Trait? {
+              // The body of a trait doesn't know the size of self, so it cannot convert it, and it implements the parent trait
+              onExpr := R.self;
+              readIdents := readIdents + {"self"};
+            } else {
+              // First we own a pointer, then we read it
+              onExpr, recOwnership, recIdents := GenExpr(on, selfIdent, env, OwnershipOwned);
+              onExpr := read_macro.Apply1(onExpr);
+              readIdents := readIdents + recIdents;
+            }
           } else if base.Trait? && base.traitType.GeneralTrait? {
             // General traits borrow their self, from a Box<dyn TraitName>
             // The underlying type is a Box<dyn TraitName>, self: Datatype or Rc<Datatype>
@@ -2243,7 +2264,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           var renderedName := GetMethodName(on, name);
           // Pointers in the role of "self" must be converted to borrowed versions.
           match on {
-            case Companion(_, _) | ExternCompanion(_) => {
+            case Companion(_, _, _) | ExternCompanion(_) => {
               onExpr := onExpr.FSel(renderedName);
             }
             case _ => {
@@ -3657,7 +3678,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           readIdents := {};
           return;
         }
-        case Companion(path, typeArgs) => {
+        case Companion(path, typeArgs, isTrait) => {
           r := GenPathExpr(path);
           if |typeArgs| > 0 {
             var typeExprs := [];
@@ -3666,6 +3687,11 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
               typeExprs := typeExprs + [typeExpr];
             }
             r := r.ApplyType(typeExprs);
+          }
+          if isTrait {
+            var traitTypeArgs := GenTypeArgs(typeArgs, GenTypeContext.default());
+            var traitTpe := GenPathType(path);
+            r := R.ExprFromType(R.RawType("<" + R.DynType(traitTpe.Apply(traitTypeArgs)).ToString(R.IND) + ">"));
           }
           if expectedOwnership == OwnershipBorrowed {
             resultingOwnership := OwnershipBorrowed;

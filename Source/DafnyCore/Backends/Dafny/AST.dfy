@@ -491,7 +491,7 @@ module {:extern "DAST"} DAST {
   datatype Expression =
     Literal(Literal) |
     Ident(name: VarName) |
-    Companion(seq<Ident>, typeArgs: seq<Type>) |
+    Companion(seq<Ident>, typeArgs: seq<Type>, isTrait: bool) |
     ExternCompanion(seq<Ident>) |
     Tuple(seq<Expression>) |
     New(path: seq<Ident>, typeArgs: seq<Type>, args: seq<Expression>) |
