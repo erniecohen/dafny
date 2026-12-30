@@ -481,6 +481,7 @@ class AgedPriorityTests(AgeingFixture):
 
     def test_hold_uses_the_adjusted_delay_and_clears_on_error(self):
         path, delays = self.path(os.getpid()), []
+        self.live.add(1)
 
         def refuse(*args, waiter, **kwargs):
             if delays:
@@ -527,6 +528,46 @@ class AgedProcessTests(AdmissionFixture):
                 if child.poll() is None:
                     child.kill()
                 child.wait(timeout=5)
+
+
+class OwnerTests(unittest.TestCase):
+    """The keeper asks once a second whether its job still runs, and starts ps far less often."""
+
+    def setUp(self):
+        self.now, self.alive, self.name = 0, True, 'start'
+        self.owner = admission.Owner(7, 'start')
+        for target, attribute, value in ((admission.Owner, 'clock', lambda: self.now),
+                                         (admission, 'pid_alive', lambda pid: self.alive)):
+            patcher = patch.object(target, attribute, side_effect=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = patch.object(admission, 'identity', side_effect=lambda pid: self.name)
+        self.identity = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_ps_runs_once_per_refresh_and_a_reused_pid_is_then_noticed(self):
+        for self.now in range(admission.IDENTITY_REFRESH_SECONDS):
+            self.assertTrue(self.owner.running())
+        self.assertEqual(self.identity.call_count, 1)
+        self.name = 'later'
+        self.now = admission.IDENTITY_REFRESH_SECONDS
+        self.assertFalse(self.owner.running())
+        self.assertFalse(self.owner.running())
+
+    def test_a_dead_job_is_noticed_at_once(self):
+        self.assertTrue(self.owner.running())
+        self.alive = False
+        self.assertFalse(self.owner.running())
+        self.assertEqual(self.identity.call_count, 1)
+
+    def test_a_job_replaced_before_the_first_check_or_before_admission_is_noticed(self):
+        self.name = 'later'
+        self.assertFalse(self.owner.running())
+        self.name = 'start'
+        self.assertTrue(self.owner.running())
+        self.name = 'later'
+        self.assertTrue(self.owner.running())
+        self.assertFalse(self.owner.running(fresh=True))
 
 
 if __name__ == '__main__':

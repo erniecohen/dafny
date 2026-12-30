@@ -78,42 +78,95 @@ input	n/a	n/a	n/a	-	not an option of verify
 input-format	miss	miss	miss	Source | Binary	
 integer-bitwise	miss	miss	miss	false | true	
 invariant-constructor-inference	miss	miss	miss	false | true	
+iterator-body-triggers	miss	miss	miss	false | true	
 isolate-assertions	miss	miss	miss	false | true	
 javadoclike-docstring-plugin	n/a	n/a	n/a	-	not an option of verify
 json-diagnostics	miss	miss	miss	false | true	
 json-output	miss	miss	miss	false | true	
 legacy-allocated-in-lambdas	miss	miss	miss	false | true	
+legacy-assumed-inhabitants	miss	miss	miss	false | true	
 legacy-allow-unsound-bv-solver	miss	miss	miss	false | true	
 legacy-auto-generated-attributes	miss	miss	miss	false | true	
 legacy-b3-axiom-selection	miss	miss	miss	false | true	
+legacy-b3-check-visibility	miss	miss	miss	false | true	
 legacy-boogie-library-check	miss	miss	miss	false | true	
 legacy-boxed-newtype-obligations	miss	miss	miss	false | true	
+legacy-calc-wellformedness	miss	miss	miss	false | true	
+legacy-circular-inhabitants	miss	miss	miss	false | true	
 legacy-cs-datatype-equality	n/a	n/a	n/a	-	not an option of verify
 legacy-data-constructors	n/a	n/a	n/a	-	not an option of verify
 legacy-decreases-order	miss	miss	miss	false | true	
+legacy-definite-assignment-after-new	miss	miss	miss	false | true	
+legacy-dropped-inherited-statements	miss	miss	miss	false | true	
+legacy-default-values	miss	miss	miss	false | true	
 legacy-early-yield-parameter-check	miss	miss	miss	false | true	
 legacy-elided-override-checks	miss	miss	miss	false | true	
 legacy-first-phase-const-reads	miss	miss	miss	false | true	
+legacy-forall-call-conclusions	miss	miss	miss	false | true	
 legacy-function-store-locations	miss	miss	miss	false | true	
 legacy-generic-function-stores	miss	miss	miss	false | true	
+legacy-ghost-refined-constant	miss	miss	miss	false | true	
 legacy-inferred-newtype-base-conversions	miss	miss	miss	false | true	
 legacy-inherited-constructor-fields	miss	miss	miss	false | true	
 legacy-inherited-name-capture	miss	miss	miss	false | true	
 legacy-inherited-termination-checks	miss	miss	miss	false | true	
+legacy-iterator-ensures-state	miss	miss	miss	false | true	
+legacy-finished-iterator-validity	miss	miss	miss	false | true	
+legacy-iterator-body-checks	miss	miss	miss	false | true	
+legacy-iterator-new-set	miss	miss	miss	false | true	
+legacy-label-scope	miss	miss	miss	false | true	
+legacy-lambda-reads-substitution	miss	miss	miss	false | true	
+legacy-label-state	miss	miss	miss	false | true	
+legacy-lost-refined-labels	miss	miss	miss	false | true	
 legacy-member-invariant-dependence	miss	miss	miss	false | true	
+legacy-method-reads-checks	miss	miss	miss	false | true	
 legacy-module-names	n/a	n/a	n/a	-	not an option of verify
+legacy-newtype-override-checks	miss	miss	miss	false | true	
+legacy-newtype-trait-boxes	miss	miss	miss	false | true	
 legacy-no-modular-termination	miss	miss	miss	false | true	
 legacy-no-unchecked-termination-warning	miss	miss	miss	false | true	
 legacy-noncanonical-map-payloads	miss	miss	miss	false | true	
+legacy-opaque-decreases-to	miss	miss	miss	false | true	
+legacy-total-function-values	miss	miss	miss	false | true	
+legacy-object-subset-types	miss	miss	miss	false | true	
+legacy-old-in-new-heap	miss	miss	miss	false | true	
+legacy-old-state-domains	miss	miss	miss	false | true	
+legacy-opaque-block-frames	miss	miss	miss	false | true	
+legacy-opaque-block-assignment	miss	miss	miss	false | true	
+legacy-postcondition-self-calls	miss	miss	miss	false | true	
 legacy-reading-functions-in-datatypes	miss	miss	miss	false | true	
 legacy-recursive-module-invariants	miss	miss	miss	false | true	
+legacy-refined-local-types	miss	miss	miss	false | true	
+legacy-refinement-state	miss	miss	miss	false | true	
 legacy-replacement-cycles	miss	miss	miss	false | true	
+legacy-rewritten-quantifier-can-calls	miss	miss	miss	false | true	
 legacy-skeleton-modifying-calls	miss	miss	miss	false | true	
+legacy-statement-substitution	miss	miss	miss	false | true	
 legacy-stored-function-callbacks	miss	miss	miss	false | true	
+legacy-unchecked-function-stores	miss	miss	miss	false | true	
+legacy-type-argument-checks	miss	miss	miss	false | true	
+legacy-type-argument-dependencies	miss	miss	miss	false | true	
+legacy-unchecked-const-proofs	miss	miss	miss	false | true	
+legacy-unchecked-declared-witnesses	miss	miss	miss	false | true	
 legacy-unchecked-import-binding	miss	miss	miss	false | true	
+legacy-unchecked-replacement-contracts	miss	miss	miss	false | true	
+legacy-unchecked-refined-auto-req	miss	miss	miss	false | true	
+legacy-unchecked-iterator-postconditions	miss	miss	miss	false | true	
 legacy-unchecked-member-invariant-proofs	miss	miss	miss	false | true	Conservatively distinguish the legacy proof rule at every stage.
+legacy-unchecked-newtype-results	miss	miss	miss	false | true	
+legacy-unchecked-multiset-index	miss	miss	miss	false | true	
+legacy-unchecked-newtype-multiplicity	miss	miss	miss	false | true	
+legacy-unchecked-duplicate-lhs	miss	miss	miss	false | true	
+legacy-unchecked-type-arguments	miss	miss	miss	false | true	
 legacy-unchecked-type-variance	miss	miss	miss	false | true	
 legacy-unguarded-char	miss	miss	miss	false | true	
+legacy-refined-assign-or-return	miss	miss	miss	false | true	
+legacy-refined-variable-assignment	miss	miss	miss	false | true	
+legacy-unverified-refining-iterators	miss	miss	miss	false | true	
+legacy-unguarded-nullary-can-call	miss	miss	miss	false | true	
+legacy-such-that-allocation	miss	miss	miss	false | true	
+legacy-wildcard-reads	miss	miss	miss	false | true	
+legacy-yield-frames	miss	miss	miss	false | true	
 lemma-bindings	miss	miss	miss	false | true	
 length-limit	n/a	n/a	n/a	-	not an option of verify
 library	hit	miss	miss	{dir}/a.dfy | {dir}/b.dfy	resolution: library files are program inputs, whose content each module's resolution identity covers
@@ -138,6 +191,7 @@ no-verify	n/a	n/a	n/a	-	not an option of verify
 notify-ghostness	n/a	n/a	n/a	-	not an option of verify
 notify-line-verification-status	n/a	n/a	n/a	-	not an option of verify
 only-label	n/a	n/a	n/a	-	not an option of verify
+opaque-block-contracts	miss	miss	miss	false | true	
 optimize-erasable-datatype-wrapper	n/a	n/a	n/a	-	not an option of verify
 optimize-translation-copy	hit	hit	hit	false | true	graph-copy implementation only: preserves aliases, generated names, solver commands and resource counts
 outer-module	n/a	n/a	n/a	-	not an option of verify
@@ -173,6 +227,7 @@ recursive-modules	miss	miss	miss	--member-invariants | --member-invariants --rec
 referrers	miss	miss	miss	false | true	
 refinement-extends	miss	miss	miss	false | true	
 refinement-renaming	miss	miss	miss	false | true	
+reject-hide-reveal-arguments	miss	miss	miss	false | true	
 relax-definite-assignment	miss	miss	miss	false | true	
 release-cache-recordings	hit	hit	hit	false | true	releases completed recording buffers only after their cache publication; changes no cache key or payload
 release-verified-modules	miss	miss	miss	false | true	keyed by default: it changes no report, but it is not on the list of options that change no result, so records made with and without it are kept apart
@@ -245,6 +300,6 @@ warn-shadowing	miss	miss	miss	false | true
 warn-unchecked-termination	miss	miss	miss	false | true	
 worst-amount	n/a	n/a	n/a	-	not an option of verify
 boogie:/cacheUsedTypes	miss	miss	miss	(none) | /cacheUsedTypes	
-boogie:/normalizeDeclarationOrder	miss	miss	miss	(none) | /normalizeDeclarationOrder	
+boogie:/normalizeDeclarationOrder	miss	miss	miss	(none) | /normalizeDeclarationOrder:0	
 boogie:/structuralLiterals	miss	miss	miss	(none) | /structuralLiterals	
 persistent-ide-reports	hit	hit	hit	false | true	controls eligibility of complete IDE reports without changing solver inputs

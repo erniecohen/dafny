@@ -105,6 +105,52 @@ public class TransportTests {
       request, TimeSpan.FromMilliseconds(500)));
   }
 
+  [Theory]
+  [InlineData("tree")]
+  [InlineData("goal-progress-then-hang")]
+  public async Task WorkerThatStopsMakingGoalProgressIsKilledAsAToolError(string mode) {
+    var request = new Request(Protocol.SourceVersion, "r", "P", ["P"], "procedure P() {}", ReportProgress: true);
+    var pids = Path.GetTempFileName();
+    try {
+      using var emergency = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+      var error = await Assert.ThrowsAsync<ProtocolException>(() => WorkerClient.VerifyAsync(
+        DotnetPeer(mode, pids), request, TimeSpan.FromSeconds(2), emergency.Token));
+      Assert.Contains("Worker deadline expired", error.Message);
+      foreach (var pid in File.ReadAllText(pids).Split(',').Select(int.Parse)) {
+        using var reaped = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        while (IsRunning(pid) && !reaped.IsCancellationRequested) { await Task.Delay(10); }
+        Assert.False(IsRunning(pid), $"worker or descendant {pid} is still running");
+      }
+    } finally {
+      File.Delete(pids);
+    }
+  }
+
+  [Fact]
+  public void WorkerProgressBudgetIncludesTheGoalAndOverhead() {
+    Assert.Equal(TimeSpan.FromSeconds(31), WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(1)));
+    Assert.Equal(TimeSpan.FromSeconds(630), WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(600)));
+  }
+
+  [Fact]
+  public void GoalProgressCannotCompleteOrChangeTheManifest() {
+    var request = new Request(Protocol.SourceVersion, "r", "P", ["P"], "procedure P() {}", ReportProgress: true);
+    var progress = new Response(request.Version, request.RequestId, request.UnitId, 0, "goal-completed", null,
+      Outcome.Unknown, 0);
+    var ledger = new ResponseLedger(request);
+    ledger.Accept(progress);
+    Assert.False(ledger.AllProved);
+    Assert.Throws<ProtocolException>(() => ledger.RequireComplete());
+
+    foreach (var malformed in new[] { progress with { Outcome = Outcome.Proved }, progress with { Completed = 1 },
+               progress with { ResourceCount = 1 }, progress with { ObligationId = "P" } }) {
+      Assert.Throws<ProtocolException>(() => new ResponseLedger(request).Accept(malformed));
+    }
+    Assert.Throws<ProtocolException>(() => new ResponseLedger(request with { ReportProgress = false }).Accept(progress));
+    ledger.Accept(progress with { Sequence = 1, Kind = "result", ObligationId = "P", Outcome = Outcome.Proved });
+    Assert.Throws<ProtocolException>(() => ledger.Accept(progress with { Sequence = 2 }));
+  }
+
   // VerifyAsync reports outcomes, but the exit status must agree with them: 0 exactly when all were proved.
   [Fact]
   public async Task VerifyReportsOutcomesWhoseExitStatusAgrees() {

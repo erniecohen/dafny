@@ -1,0 +1,1 @@
+The experimental B3 verifier now reports solver limits and cancellations as inconclusive outcomes and leaves the remaining goals in the interrupted session unproved.

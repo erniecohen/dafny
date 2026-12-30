@@ -30,6 +30,7 @@ public class ObligationCoverageTests {
     ["BoogieGenerator.Types.cs"]="type-witness-conversion",
     ["BoogieGenerator.ExpressionTranslator.cs"]="value-permission-translation",
     ["BoogieGenerator.Methods.cs"]="method-override-contracts",
+    ["BoogieGenerator.InheritedNewtypeOverrides.cs"]="method-override-contracts",
     ["BoogieGenerator.DataTypes.cs"]="datatype-constructors",
     ["BoogieGenerator.ExpressionWellformed.cs"]="ordered-expression-wf",
     ["BoogieGenerator.Decreases.cs"]="termination",

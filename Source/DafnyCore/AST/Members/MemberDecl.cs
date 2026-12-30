@@ -14,7 +14,28 @@ public abstract class MemberDecl : Declaration, ISymbol {
   public abstract bool HasStaticKeyword { get; }
   public virtual bool IsStatic => HasStaticKeyword || EnclosingClass is DefaultClassDecl;
 
-  public virtual bool IsOpaque => false;
+  protected bool isOpaque;
+  public bool IsOpaque => isOpaque;
+
+  /// <summary>
+  /// Makes the verifier treat the member as if it had been declared without `opaque` or `{:opaque}`.
+  /// </summary>
+  public virtual void MakeTransparent() {
+    isOpaque = false;
+    Attributes = RemoveOpaque(Attributes);
+  }
+
+  private static Attributes? RemoveOpaque(Attributes? attributes) {
+    if (attributes == null) {
+      return null;
+    }
+    var prev = RemoveOpaque(attributes.Prev);
+    if (attributes.Name == "opaque") {
+      return prev;
+    }
+    attributes.Prev = prev;
+    return attributes;
+  }
 
   protected bool isGhost;
   public bool IsGhost { get { return isGhost; } }
@@ -92,6 +113,7 @@ public abstract class MemberDecl : Declaration, ISymbol {
   protected MemberDecl(Cloner cloner, MemberDecl original) : base(cloner, original) {
     this.EnclosingClass = original.EnclosingClass;
     this.isGhost = original.isGhost;
+    this.isOpaque = original.isOpaque;
   }
 
   [SyntaxConstructor]
@@ -122,11 +144,25 @@ public abstract class MemberDecl : Declaration, ISymbol {
     }
   }
 
-  public override string SanitizedName =>
-    (Name == EnclosingClass.Name ? "_" : "") + base.SanitizedName;
+  public bool HasNameOfEnclosingType => Name == EnclosingClass.Name;
 
-  public override string GetCompileName(DafnyOptions options) =>
-    (Name == EnclosingClass.Name ? "_" : "") + base.GetCompileName(options);
+  /// <summary>
+  /// Whether this member has the target name of a member with the name of its type. The code generators set it, since members that
+  /// override each other must have the same name. It is null as long as no code has been generated.
+  /// </summary>
+  internal bool? IsNamedLikeTypeInTarget;
+
+  public override string SanitizedName =>
+    (HasNameOfEnclosingType ? "_" : "") + base.SanitizedName;
+
+  public override string GetCompileName(DafnyOptions options) {
+    var name = (HasNameOfEnclosingType ? "_" : "") + base.GetCompileName(options);
+    if ((IsNamedLikeTypeInTarget ?? HasNameOfEnclosingType) == HasNameOfEnclosingType) {
+      return name;
+    }
+    this.IsExtern(options, out _, out var externName);
+    return externName ?? (HasNameOfEnclosingType ? "" : "__") + NonglobalVariable.SanitizeName(Name);
+  }
 
   public virtual string FullSanitizedName {
     get {

@@ -320,7 +320,7 @@ namespace Microsoft.Dafny {
         state.nextIndex = state.i;
         if (flag) {
           if (!ParseOption(state.s.Substring(1), state)) {
-            if (Path.DirectorySeparatorChar == '/' && state.s.StartsWith("/")) {
+            if (allowFile && Path.DirectorySeparatorChar == '/' && state.s.StartsWith("/")) {
               AddFile(file, state);
             } else {
               UnknownSwitch(state);
@@ -526,7 +526,7 @@ namespace Microsoft.Dafny {
     }
 
     public static bool TryParseResourceCount(string value, out uint result) {
-      return uint.TryParse(value, NumberStyles.AllowExponent, null, out result);
+      return uint.TryParse(value, NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out result);
     }
 
     /// <summary>
@@ -561,7 +561,7 @@ namespace Microsoft.Dafny {
     public virtual TestGenerationOptions TestGenOptions =>
       testGenOptions ??= new TestGenerationOptions();
 
-    protected override bool ParseOption(string name, Bpl.CommandLineParseState ps) {
+    private bool ParseAnyOption(string name, Bpl.CommandLineParseState ps) {
       if (ParseDafnySpecificOption(name, ps)) {
         return true;
       }
@@ -571,11 +571,30 @@ namespace Microsoft.Dafny {
         return true;
       }
 
-      return ParseBoogieOption(name, ps);
+      return base.ParseOption(name, ps);
     }
 
-    private bool ParseBoogieOption(string name, Bpl.CommandLineParseState ps) {
-      return base.ParseOption(name, ps);
+    /// <summary>
+    /// The largest time limit, in seconds. The verifier converts it to an unsigned 32-bit number of milliseconds.
+    /// </summary>
+    public const uint MaxTimeLimit = uint.MaxValue / 1000;
+
+    private static readonly HashSet<string> OldTimeLimits =
+      ["timeLimit", "smokeTimeout", "vcsFinalAssertTimeout", "vcsKeepGoingTimeout"];
+
+    /// <summary>
+    /// Whether an argument of --boogie was rejected. The error has been written already, and what the argument asks for,
+    /// such as a limit, is not in effect, so nothing should be verified with these options.
+    /// </summary>
+    public bool RejectedBoogieArguments { get; set; }
+
+    protected override bool ParseOption(string name, Bpl.CommandLineParseState ps) {
+      if (OldTimeLimits.Contains(name) && ps.i < ps.args.Length && uint.TryParse(ps.args[ps.i], out var seconds) && seconds > MaxTimeLimit) {
+        ps.ConfirmArgumentCount(1); // moves past the argument
+        ps.Error($"The argument {seconds} of option {ps.s} is too large (the maximum is {MaxTimeLimit})");
+        return true;
+      }
+      return ParseAnyOption(name, ps);
     }
 
     public override string Help => "Use 'dafny --help' to see help for the new Dafny CLI format.\n" +
@@ -1199,12 +1218,20 @@ namespace Microsoft.Dafny {
         string.Join(", ", DafnyAttributeOptions.KnownOptions));
 
     private static ConcurrentDictionary<string, Version> z3VersionPerPath = new();
+
+    private Version SetZ3ExecutablePath(ErrorReporter errorReporter, IOrigin token) {
+      return SetZ3ExecutablePath(errorReporter, token, Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
+        System.Environment.GetEnvironmentVariable("PATH"));
+    }
+
     /// <summary>
     /// Dafny releases come with their own copy of Z3, to save users the trouble of having to install extra dependencies.
     /// For this to work, Dafny first tries any prover path explicitly provided by the user, then looks for for the copy
     /// distributed with Dafny, and finally looks in any directory in the system PATH environment variable.
     /// </summary>
-    private Version SetZ3ExecutablePath(ErrorReporter errorReporter, IOrigin token) {
+    /// <param name="dafnyBinDir">The directory of the copy distributed with Dafny</param>
+    /// <param name="searchPath">The value of the system PATH environment variable</param>
+    internal Version SetZ3ExecutablePath(ErrorReporter errorReporter, IOrigin token, string dafnyBinDir, string searchPath) {
       string confirmedProverPath = null;
       string nextStepsMessage = $"Please either provide a path to the `z3` executable using the `--solver-path <path>` option, manually place the `z3` directory next to the `dafny` executable you are using (this directory should contain `bin/z3-{DefaultZ3Version}` or `bin/z3-{DefaultZ3Version}.exe`), or set the PATH environment variable to also include a directory containing the `z3` executable.";
 
@@ -1229,7 +1256,6 @@ namespace Microsoft.Dafny {
 
       // Next, try looking in a directory relative to Dafny itself.
       if (confirmedProverPath is null) {
-        var dafnyBinDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         var z3LocalBinName = isUnix
           ? $"z3-{DefaultZ3Version}"
           : $"z3-{DefaultZ3Version}.exe";
@@ -1243,8 +1269,7 @@ namespace Microsoft.Dafny {
       // Finally, try looking in the system PATH variable.
       var z3GlobalBinName = isUnix ? "z3" : "z3.exe";
       if (confirmedProverPath is null) {
-        confirmedProverPath = System.Environment
-          .GetEnvironmentVariable("PATH")?
+        confirmedProverPath = searchPath?
           .Split(isUnix ? ':' : ';')
           .Select(s => Path.Combine(s, z3GlobalBinName))
           .FirstOrDefault(File.Exists);
@@ -1257,7 +1282,7 @@ namespace Microsoft.Dafny {
           : Caching.SolverVersionCache.ReadOrProbe(Get(CommonOptionBag.VerificationCache), confirmedProverPath, path => { VerificationCacheVersionProbes++; return GetZ3Version(path); });
       }
 
-      errorReporter.Error(MessageSource.Verifier, DafnyProject.StartingToken, "Z3 is not found. " + nextStepsMessage);
+      errorReporter.Error(MessageSource.Verifier, token, "Z3 is not found. " + nextStepsMessage);
       return null;
     }
 
@@ -1331,7 +1356,7 @@ namespace Microsoft.Dafny {
       SetZ3Option("smt.case_split", "3");
 
       if (3 <= ArithMode) {
-        SetZ3Option("smt.arith.nl", "false");
+        SetZ3Option(NonlinearArithmeticOption, "false");
       }
 
       // Z3's preprocessing step that refines injectivity axioms is unsound for a quantifier
@@ -1349,6 +1374,14 @@ namespace Microsoft.Dafny {
     public string RefineInjAxiomsValue =>
       ProverOptions.LastOrDefault(o => o.StartsWith($"O:{RefineInjAxiomsOption}="))?
         .Substring($"O:{RefineInjAxiomsOption}=".Length) ?? "false";
+
+    public const string NonlinearArithmeticOption = "smt.arith.nl";
+
+    /// The value of smt.arith.nl that Z3 is given for the whole run: the last one of the solver options, and otherwise
+    /// Z3's default. @DisableNonlinearArithmetic overrides it for the implementations of a module.
+    public string NonlinearArithmeticValue =>
+      ProverOptions.LastOrDefault(o => o.StartsWith($"O:{NonlinearArithmeticOption}="))?
+        .Substring($"O:{NonlinearArithmeticOption}=".Length) ?? "true";
 
     protected override string HelpBody => DafnyHelpBody + BoogieHelpBody;
 

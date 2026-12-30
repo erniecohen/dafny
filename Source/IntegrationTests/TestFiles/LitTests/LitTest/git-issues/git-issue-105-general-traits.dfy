@@ -3,9 +3,9 @@
 // Member invariants (https://github.com/erniecohen/dafny/issues/105) of general traits and the
 // datatypes that extend them: section 4.1 of docs/dev/issue105-member-invariants-plan.md.  A trait 'G'
 // with invariants denotes the values of 'raw G' that satisfy them, and 'raw D' is a subtype of 'raw G'.
-// A 'raw D' converts to 'G' as a 'D', with all of D's invariants checked, but through 'raw G' only G's
-// are checked, so a 'G' may hold a value that is not a 'D'.  That is why a test of a 'G' against 'D'
-// is ghost (git-issue-105-trait-errors.dfy), and a test against 'raw D' is not.
+// A 'raw D' converts to 'G' as a 'D', with all of D's invariants checked.  A 'raw G' converts to 'G' if it
+// satisfies G's invariants and is known to be a value of a type like 'D', so that a 'G' that is a
+// 'raw D' is a 'D' (https://github.com/erniecohen/dafny/issues/980 and github-issue-980.dfy).
 
 module Shapes {
   trait Shape {
@@ -43,14 +43,12 @@ module Shapes {
   }
   method ThroughRawTrait(r: raw Square) returns (sh: Shape) {
     var x: raw Shape := r;
-    sh := x;                                           // Shape's invariant only, which holds
+    sh := x;                                           // error: Shape's invariant holds, but Square's might not
   }
-  lemma AShapeThatIsNotASquare() returns (sh: Shape)
-    ensures sh is raw Square && !(sh is Square)
+  lemma AShapeThatIsARawSquare(sh: Shape)
+    requires sh is raw Square
+    ensures sh is Square
   {
-    var x: raw Shape := Square(-1);
-    sh := x;
-    assert (sh as raw Square).s == -1;
   }
   method Test(sh: Shape) returns (b: bool) {
     b := sh is raw Square;
@@ -74,10 +72,14 @@ module Joins {
   }
   method RawJoin(a: raw A, b: B, c: bool) returns (h: G) {
     var g := if c then a else b;                       // a raw G
-    h := g;                                            // error: G's invariant
+    h := g;                                            // error: G's invariant, and A's
   }
   method RawJoinChecked(b: raw B, a: A, c: bool) returns (h: G) requires b.k > 0 {
-    var g := if c then b else a;                       // a raw G, which G's invariant alone makes a G
+    var g := if c then b else a;                       // a raw G
+    h := g;                                            // error: B's invariant
+  }
+  method RawJoinOfFinished(b: raw B, a: A, c: bool) returns (h: G) requires b.k > 0 && b.y > 0 {
+    var g := if c then b else a;                       // a raw G
     h := g;
   }
   method Seqs(a: A, b: B) returns (t: seq<G>) {

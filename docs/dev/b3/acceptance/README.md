@@ -106,3 +106,6 @@ both alarms and the lost failure included, on recorded output.
 alone, the base of every P4 milestone, and [`baseline-p3.json`](baseline-p3.json) is the same run's
 `results.json`, the reference for `--baseline`. A milestone that changes the corpus's results
 records its own run the same way, so the next milestone is compared with it.
+
+The broader [differential corpus](differential.md) reuses this harness for the
+P10 comparison and outcome-difference ledger.

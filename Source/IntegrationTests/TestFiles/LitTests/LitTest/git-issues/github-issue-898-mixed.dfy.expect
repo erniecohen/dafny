@@ -1,0 +1,24 @@
+
+Dafny program verifier finished with 3 verified, 0 errors
+
+Dafny program verifier did not attempt verification
+[2, 2, 1, 0] Opt.Some(2)
+Opt.Some(2) Tree.Node(Tree.Leaf, 2, Tree.Node(Tree.Leaf, 1, Tree.Leaf)) true
+true 2
+map[2 := [1]] true
+2 true
+2 1 true
+[0, 2, 1]
+(2, [2, 1]) [2]
+2
+
+Dafny program verifier did not attempt verification
+[2, 2, 1, 0] Opt.Some(2)
+Opt.Some(2) Tree.Node(Tree.Leaf, 2, Tree.Node(Tree.Leaf, 1, Tree.Leaf)) true
+true 2
+map[2 := [1]] true
+2 true
+2 1 true
+[0, 2, 1]
+(2, [2, 1]) [2]
+2

@@ -1,0 +1,1 @@
+An abstract import (`import X : A`) of a module with an iterator no longer makes `dafny build` and `dafny run` report "decreases expression might not decrease" for a loop of that iterator that keeps yielding (https://github.com/erniecohen/dafny/issues/1053).

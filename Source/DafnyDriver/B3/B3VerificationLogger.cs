@@ -17,11 +17,10 @@ namespace DafnyB3.Backend;
 
 /// <summary>Writes one run-wide log per configuration from the same results used by the CLI summary.</summary>
 internal sealed class B3VerificationLogger {
-  private sealed record Row(string Name, string Source, int Line, int Column, string Outcome,
-    TimeSpan? RunTime, long? ResourceCount) {
+  internal sealed record Row(string Name, string Source, int Line, int Column, string Outcome,
+    TimeSpan? RunTime, long? ResourceCount, string Backend) {
     [JsonIgnore]
     public DateTimeOffset? StartTime { get; init; }
-    public string Backend => "b3";
     public int? RandomSeed => null;
     public object? VcResults => null;
     [JsonIgnore]
@@ -65,27 +64,36 @@ internal sealed class B3VerificationLogger {
     }
   }
 
-  public void Report(VerificationWorkItemResult work) {
+  public void Report(VerificationWorkItemResult work) => rows.Add(ToRow(work));
+
+  internal static Row ToRow(VerificationWorkItemResult work) {
     var source = work.Task.Source;
     var token = source.ScopeOrigin;
     var result = work.Result;
     var b3 = result.Payload as B3VerificationResult;
     var outcome = b3?.StructuredOutcome ?? result.Outcome;
-    rows.Add(new Row(source.Id.Scope, token.Uri.LocalPath, token.line, token.col, outcome.ToString(),
-      result.Metrics?.RunTime, result.Metrics?.ResourceCount) { StartTime = b3?.StartTime });
+    return new Row(source.Id.Scope, token.Uri.LocalPath, token.line, token.col, outcome.ToString(),
+      result.Metrics?.RunTime, result.Metrics?.ResourceCount, VerificationBackendOptions.B3) { StartTime = b3?.StartTime };
+  }
+
+  internal static Row ToRow(DafnyConsolePrinter.ConsoleLogEntry entry) {
+    var (implementation, result) = entry;
+    var token = BoogieGenerator.ToDafnyToken(implementation.Tok);
+    // Boogie's totals can be zero when it received no resource count from a prover.
+    return new Row(implementation.Name, token.Uri.LocalPath, token.line, token.col, result.Outcome.ToString(),
+      result.RunTime, result.ResourceCount > 0 ? result.ResourceCount : null, VerificationBackendOptions.Native);
   }
 
   public async Task Finish() {
     // The run's project dependencies were built before its own verification; their implementations are logged too.
-    foreach (var dependencyResult in B3Dependencies.DependencyResults(options)) {
-      Report(dependencyResult);
-    }
+    rows.AddRange(B3Dependencies.DependencyResults(options));
     var ordered = rows.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.Line)
       .ThenBy(row => row.Column).ThenBy(row => row.Name, StringComparer.Ordinal).ToList();
+    var labelTextRows = options.Invocation?.UsesB3 != false;
     foreach (var (format, configuredPath) in configurations) {
       if (configuredPath == null && format is "text" or "json") {
         using var writer = output.StatusWriter();
-        await Write(writer, format, ordered);
+        await Write(writer, format, ordered, labelTextRows);
         continue;
       }
 
@@ -98,7 +106,7 @@ internal sealed class B3VerificationLogger {
       using (var stream = File.Open(path, FileMode.CreateNew)) {
         if (format != "trx") {
           using var writer = new StreamWriter(stream);
-          await Write(writer, format, ordered);
+          await Write(writer, format, ordered, labelTextRows);
         }
       }
       if (format == "trx") {
@@ -112,7 +120,7 @@ internal sealed class B3VerificationLogger {
     }
   }
 
-  private static Task Write(TextWriter writer, string format, IReadOnlyList<Row> ordered) {
+  private static Task Write(TextWriter writer, string format, IReadOnlyList<Row> ordered, bool labelTextRows) {
     if (format == "json") {
       return writer.WriteLineAsync(JsonSerializer.Serialize(new { backend = "b3", verificationResults = ordered },
         new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true }));
@@ -123,9 +131,10 @@ internal sealed class B3VerificationLogger {
     foreach (var row in ordered) {
       var resource = row.ResourceCount?.ToString(CultureInfo.InvariantCulture) ?? "unavailable";
       var duration = row.RunTime?.ToString("c", CultureInfo.InvariantCulture) ?? "unavailable";
+      var location = labelTextRows ? $"{row.Backend}, {row.Location}" : row.Location;
       writer.WriteLine(format == "csv"
-        ? FormattableString.Invariant($"{Csv(row.Name)},{row.Outcome},{duration},{resource},unavailable,b3,{Csv(row.Source)},{row.Line},{row.Column}")
-        : $"{row.Name} [{row.Location}]: {row.Outcome}, duration {duration}, resource count {resource}");
+        ? FormattableString.Invariant($"{Csv(row.Name)},{row.Outcome},{duration},{resource},unavailable,{row.Backend},{Csv(row.Source)},{row.Line},{row.Column}")
+        : $"{row.Name} [{location}]: {row.Outcome}, duration {duration}, resource count {resource}");
     }
     return writer.FlushAsync();
   }
@@ -140,10 +149,10 @@ internal sealed class B3VerificationLogger {
       ["LogFileName"] = Path.GetFileName(path)
     });
     foreach (var row in ordered) {
-      var testcase = new TestCase(row.Name, new Uri("executor://dafnyverifier/b3"), row.Source) {
+      var testcase = new TestCase(row.Name, new Uri($"executor://dafnyverifier/{row.Backend}"), row.Source) {
         DisplayName = row.Name, CodeFilePath = row.Source, LineNumber = row.Line
       };
-      var passed = row.Outcome == nameof(VerificationOutcome.Verified);
+      var passed = row.Outcome is nameof(VerificationOutcome.Verified) or nameof(VC.VcOutcome.Correct);
       var test = new TestResult(testcase) {
         DisplayName = row.Name,
         Outcome = passed ? TestOutcome.Passed : TestOutcome.Failed,
@@ -158,7 +167,7 @@ internal sealed class B3VerificationLogger {
       }
       // TRX serializes the messages, but omits custom TestResult properties.
       test.Messages.Add(new TestResultMessage(TestResultMessage.StandardOutCategory,
-        $"Backend: b3\nSource: {row.Location}\nOutcome: {row.Outcome}\n" +
+        $"Backend: {row.Backend}\nSource: {row.Location}\nOutcome: {row.Outcome}\n" +
         $"ResourceCount: {row.ResourceCount?.ToString(CultureInfo.InvariantCulture) ?? "unavailable"}\n" +
         "RandomSeed: unavailable\nAssertionBatch: unavailable"));
       events.RaiseTestResult(new TestResultEventArgs(test));

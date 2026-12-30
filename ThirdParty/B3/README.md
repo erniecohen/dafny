@@ -102,6 +102,18 @@ record, with the count of unreached reach statements, from each procedure, and
 adds `VerifyUnit`, which verifies exactly one named procedure. Printed output and
 `Verify` are unchanged.
 
+The verifier also records the implicit-return labels emitted by the Dafny
+backend, indexed by solver goal. These labels carry diagnostic metadata through
+the existing continuation and leave solver input intact.
+
+A quantifier may carry a weight, written `weight n` after its bindings
+([issue 792](https://github.com/erniecohen/dafny/issues/792)). The parser, the raw and
+resolved syntax, both printers, the resolver, substitution and the solver expression
+pass it on, and `RExpr.ToSExpr` writes it as `:weight n` before the patterns. The
+default is 1, the solver's own, and is not written, so a program without weights gives
+the same solver input as before. `weight` is not reserved: without a number after it, it
+starts the quantifier's body.
+
 ## Remaining issue 119 work
 
 This snapshot is not an opt-in backend. Still open: lowering Dafny units to B3,

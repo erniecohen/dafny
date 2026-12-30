@@ -2361,6 +2361,7 @@ module Std.Producers {
         }
       }
 
+      assert {:split_here} Valid();
       label beforeUpdatingHistory:
       if result.Some? {
         OutputsPartitionedAfterOutputtingSome(result.value);

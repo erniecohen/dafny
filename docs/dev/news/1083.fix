@@ -1,0 +1,1 @@
+After an opaque block, a variable that the block assigns is no longer taken to be unassigned because it was unassigned before the block. This allowed false claims about `assigned(x)` to be proved (https://github.com/erniecohen/dafny/issues/1083).

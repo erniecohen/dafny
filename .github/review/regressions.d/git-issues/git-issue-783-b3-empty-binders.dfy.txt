@@ -1,0 +1,1 @@
+git-issues/git-issue-783-b3-empty-binders.dfy

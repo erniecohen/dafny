@@ -152,6 +152,14 @@ in this case relevant to translation rather than verification.
 These files can be provided to future calls to `dafny translate` using the `--translation-record` option,
 in order to provide the details of how various libraries provided with the `--library` flag were translated.
 
+A `.dtr` file also lists the members that were renamed.
+If a class `K` implements a trait that has a member `K`, then the member is named `__K` (`K__` in Go and Python) in the class,
+since some target languages do not allow a class to have a member with its own name, and also in the trait.
+In Go there is another reason to rename members.
+Go capitalizes the names of members, so if a type inherits a constant `c` from one trait and a function `C` from another,
+the constant is named `Go__c` in both the trait and the type.
+A program that uses such a library must be translated with the `.dtr` file of the library.
+
 Currently `--outer-module` is the only option recorded in `.dtr` files,
 but more relevant options will be added in the future.
 A later version of Dafny will also require `.dtr` files that cover all modules
@@ -2285,6 +2293,32 @@ module FooImpl replaces Foo {
 
 A replacement may import any module that does not depend on the module it replaces, and it may use what the replaceable module itself imports.
 
+A client of a replaceable module is verified against that module, not against its replacement. So a replacement may promise more to the client than the module it replaces, but it may not ask more of it. This matters for a trait of the replaceable module that a type of the client extends. If a type outside the replaced module extends the trait, directly or not, then the replacement may not
+
+* add a postcondition to a method or function of the trait that such a type implements, or replace its `decreases *` by a clause that promises termination;
+* give a body to a function of the trait that such a type implements, or a value to a constant of the trait;
+* add a method, function or lemma without a body to the trait, or a field or constant without a value (a ghost one is allowed if its type is known to be nonempty);
+* add any other instance member to the trait whose name is that of a member of such a type.
+
+The same holds for the members of a parent that the replacement adds to the trait. In the following program, `Use` would divide by zero:
+
+<!-- %no-check -->
+```dafny
+replaceable module Shapes {
+  trait Shape extends object { method Area() returns (r: int) }
+  method Use(s: Shape)
+}
+module Client { import Shapes
+  class Point extends Shapes.Shape { constructor () {} method Area() returns (r: int) { r := 0; } }
+}
+module ShapesImpl replaces Shapes {
+  trait Shape ... { method Area() returns (r: int) ensures r > 0 } // error: Point was verified without this
+  method Use(s: Shape) { var r := s.Area(); print 10 / r; }
+}
+```
+
+To rely on such a contract, write it in the replaceable module. For the same reason, a replacement may not give a function a body from which `{:autoReq}` infers a precondition, and, with `--member-invariants`, it may not add an invariant to a type of the module it replaces, unless that type is an abstract type without invariants.
+
 Replaceable modules are particularly useful for defining behavior that depends on which target language Dafny is translated to.
 
 ### 13.8.4. C\#
@@ -2305,10 +2339,10 @@ Note that all input `.dfy` files and any needed runtime library code are combine
 which is then compiled by `dotnet` to a `.dll`.
 
 
-The opt-in option `--cs-replacement-types` uses the replacement module's concrete
-representation when C# code refers to an abstract type in the replaced module.
-This includes client signatures, type descriptors, and default values. The option
-is false by default and affects C# compilation only; it does not change verification.
+When C# code refers to an abstract type of a replaceable module, the compiler uses the
+type in the module that replaces it. This includes client signatures, type descriptors,
+and default values. The option `--cs-replacement-types`, which used to enable this,
+is still accepted but has no effect.
 
 Examples of how to integrate C# libraries and source code with Dafny source code
 are contained in [this separate document](integration-cs/IntegrationCS).
@@ -2583,8 +2617,9 @@ in the neighborhood of the error; the error location (file, line, column) is alw
   `LogFileName` option.
 
   The experimental B3 backend logs each selected implementation with
-  its source location, outcome and elapsed time. Its log files must be
-  new files. See [B3 structured logs](../dev/b3/backend.md#structured-logs)
+  its backend, source location, outcome and elapsed time, including implementations
+  verified while building project dependencies. B3 log files must be new files.
+  See [B3 structured logs](../dev/b3/backend.md#structured-logs)
   for the resource-count definition and format details.
 
   The `text` logger also includes a more detailed breakdown of what
@@ -2823,6 +2858,18 @@ or the Dafny 4 syntax (`ghost function` and `function`)
   option. Disabled by default. Use `copy-imports = true` in a project file's `[options]`
   section. See [copying imports](#sec-copying-imports).
 
+* `--opaque-block-contracts` - after an opaque block in compiled code, use only the
+  `modifies` and `ensures` clauses of the block, even if its statements are all ghost or it
+  has none. Without the option, the verifier uses that such a block cannot change the
+  non-ghost fields of the objects in its `modifies` clause. Disabled by default. Use
+  `opaque-block-contracts = true` in a project file's `[options]` section. See
+  [opaque blocks](#sec-opaque-block).
+
+* `--reject-hide-reveal-arguments` - report an error for arguments or type arguments in a
+  hide or reveal statement, such as `reveal F(5)`. Without the option, they are ignored.
+  Disabled by default. Use `reject-hide-reveal-arguments = true` in a project file's
+  `[options]` section. See [hiding and revealing function bodies](#hide-statement).
+
 * `--decreases-orders` - (experimental) accept a decreases component `e by O`, where `O`
   is a closed ghost expression of the standard library's trait type
   `Std.Termination.Orders.Wfo<T>` and `e` has type `T`. A call or loop iteration must make
@@ -3059,7 +3106,11 @@ and what information it produces about the verification process.
   ([issue 618](https://github.com/erniecohen/dafny/issues/618)). A solver option that selects it,
   whether given as `--solver-option`, as `--boogie /proverOpt:`, as the legacy `/proverOpt:` or
   in a project file, and in any spelling Z3 accepts (`O:SMT.BV.SOLVER=02`, `#x2`, `2.0`), is an
-  error before verification starts; a value that is not a number is rejected too. The other values,
+  error before verification starts; a value that is not a number is rejected too. The same holds for
+  the arguments that a `C:` option adds to the solver's command line (`C:smt.bv.solver=2`), and for forms
+  that Dafny does not read and that could select this solver: a file of solver commands
+  (`C:commands.smt2`, `--boogie /proverPreamble:`), a `C:` argument with a quote or a backslash, and an
+  `O:` or `LOGIC=` option whose text is more than one value. The other values,
   0 (the default) and 1, are accepted. The hidden `--legacy-allow-unsound-bv-solver`, kept for
   migration and comparison, accepts the option with a warning that the verification results
   are untrusted.
@@ -3139,6 +3190,9 @@ and what information it produces about the verification process.
   axiom described under `--function-extensionality-axiom` below; that option
   remains available independently. It currently supplies the bounded
   integer/bitvector round trip: for `0 <= a < 2^N`, `(a as bvN) as int == a`.
+  It also lets the verifier unfold the functions that the constraint of a subset
+  type or newtype over a number, `bool` or bitvector type calls, for a variable of
+  the type, without an assertion that mentions the call.
   It does not relax conversion fit checks. Additional axioms can change proof
   costs and stability. Use `additional-axioms = true` in a project file's
   `[options]` section; `--additional-axioms=false` overrides that setting.
@@ -3296,6 +3350,19 @@ and what information it produces about the verification process.
   `detect-witness-matching-loops = true` in a project file's `[options]`
   section.
 
+* `--iterator-body-triggers` - prepare the body of an iterator for the
+  verifier in the way the body of a method is prepared: split the quantifiers
+  in it, select triggers for them, and describe the effect of an aggregate
+  assignment such as `forall i | 0 <= i < a.Length { a[i] := i; }` by the
+  location that is assigned. Without the option, an assertion about `a[2]`
+  after this statement fails in an iterator, though it verifies in a method.
+  The specification of an iterator is not affected: it is always prepared
+  this way. With the option, Dafny also warns about a quantifier in the body
+  for which it finds no trigger. Disabled by default;
+  `iterator-body-triggers = true` in a project file's `[options]` section. It
+  can change proof costs, and a proof in an iterator can fail that verified
+  without it.
+
 * `--statement-expression-conclusions` - in the condition of an `assert`
   statement, use the conclusion of a statement expression `S; E` (the
   condition of an `assert`, `assume` or `expect` statement, the result of a
@@ -3357,6 +3424,15 @@ value. The hidden `--legacy-boxed-newtype-obligations` switch restores the old
 lowering, which omitted boxed base membership and could produce a type error
 for trait receivers in constraints or member invariants. It is for comparison
 and migration only.
+
+With `--general-traits=full`, a value of a newtype that extends a trait keeps its
+newtype when it is used as a value of the trait or of a type parameter, as in
+compiled code. So `5 as MyInt as Tr` and `5 as YourInt as Tr` are different values,
+and only the first one can be converted back to `MyInt`. The hidden
+`--legacy-newtype-trait-boxes` switch restores the old translation, which
+identified these values. It could prove `false` if the newtypes override a member
+differently, and could verify a program that divides by zero after it tests
+such values with `is`. It is for comparison and migration only.
 
 Native-result map read-over-write axioms require canonical stored payloads in
 the arguments type encoding. The hidden `--legacy-noncanonical-map-payloads`

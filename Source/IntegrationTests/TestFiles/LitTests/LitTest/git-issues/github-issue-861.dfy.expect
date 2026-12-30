@@ -1,0 +1,16 @@
+github-issue-861.dfy(23,0): Error: a postcondition could not be proved on this return path
+github-issue-861.dfy(22,10): Related location: this is the postcondition that could not be proved
+github-issue-861.dfy(51,2): Error: assertion might not hold
+github-issue-861.dfy(63,2): Error: assertion might not hold
+github-issue-861.dfy(81,2): Error: assertion might not hold
+
+Dafny program verifier finished with 5 verified, 4 errors
+github-issue-861.dfy(23,0): Error: a postcondition could not be proved on this return path
+github-issue-861.dfy(22,10): Related location: this is the postcondition that could not be proved
+github-issue-861.dfy(51,2): Error: assertion might not hold
+github-issue-861.dfy(63,2): Error: assertion might not hold
+github-issue-861.dfy(81,2): Error: assertion might not hold
+
+Dafny program verifier finished with 5 verified, 4 errors
+
+Dafny program verifier finished with 3 verified, 0 errors

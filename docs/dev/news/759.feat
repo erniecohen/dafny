@@ -1,0 +1,3 @@
+The experimental B3 backend now restarts an interrupted solver up to twice per
+unit and checks subsequent goals after verifying a byte-identical replay of
+the solver context. The interrupted goal keeps its original result.

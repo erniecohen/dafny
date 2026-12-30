@@ -1,0 +1,2 @@
+B3 verification logs now include results from project dependencies verified by Boogie.
+Each row identifies its verification backend.

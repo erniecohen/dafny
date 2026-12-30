@@ -406,6 +406,16 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
   }
 
   /// <summary>
+  /// Yields the bodies of the iterators in the given list of declarations if --iterator-body-triggers is on (issue 887).
+  /// "AllCallables" does not include iterators. Their specifications are shared with the members generated for them.
+  /// </summary>
+  public static IEnumerable<BlockStmt> IteratorBodiesForTriggers(DafnyOptions options, IEnumerable<TopLevelDecl> declarations) {
+    return options.Get(CommonOptionBag.IteratorBodyTriggers)
+      ? declarations.OfType<IteratorDecl>().Where(iter => iter.Body != null).Select(iter => iter.Body)
+      : [];
+  }
+
+  /// <summary>
   /// Yields all functions and methods that are members of some non-iterator type in the given
   /// list of declarations, as well as any IteratorDecl's in that list.
   /// </summary>
@@ -658,43 +668,17 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
         var exports = d is AliasModuleDecl ? ((AliasModuleDecl)d).Exports : ((AbstractModuleDecl)d).Exports;
         var exportSet = exports.Any() ? exports.First().val : null;
 
-        foreach (var (decl, accMember) in origMod.AccessibleMembers) {
-          if (IsDeclExported(origMod, exportSet, decl, out var isDeclRevealed)) {
-            var newAccMember = accMember.Clone();
-
-            newAccMember.AccessPath.Insert(0, TopLevelDeclToNameSegment(d, d.Origin));
-            newAccMember.IsRevealed = newAccMember.IsRevealed && isDeclRevealed;
-            AddAccessibleMember(decl, newAccMember);
-          }
-        }
-
-        var newAccessibleMember = new AccessibleMember();
-        AddAccessibleMember(d, newAccessibleMember);
+        AddAccessibleMembersOf(origMod, exportSet, d);
 
       } else if (d is LiteralModuleDecl) {
         var nested = (LiteralModuleDecl)d;
 
-        foreach (var (decl, accMember) in nested.ModuleDef.AccessibleMembers) {
-          if (IsDeclExported(nested.ModuleDef, null, decl, out var isDeclRevealed)) {
-            var newAccMember = accMember.Clone();
-
-            newAccMember.AccessPath.Insert(0, TopLevelDeclToNameSegment(d, d.Origin));
-            newAccMember.IsRevealed = newAccMember.IsRevealed && isDeclRevealed;
-
-            AddAccessibleMember(decl, newAccMember);
-          }
-        }
-
-        var newAccessibleMember = new AccessibleMember();
-        AddAccessibleMember(d, newAccessibleMember);
+        AddAccessibleMembersOf(nested.ModuleDef, null, d);
 
       } else if (d is TopLevelDeclWithMembers tld) {
-        var memberList = tld.Members;
-
-        foreach (var mem in memberList) {
-          var accessPath = new List<NameSegment> { TopLevelDeclToNameSegment(d, d.Origin) };
-          var newAccessibleMember = new AccessibleMember(accessPath);
-          AddAccessibleMember(mem, newAccessibleMember);
+        var step = new AccessibleMember.Step(d);
+        foreach (var mem in tld.Members) {
+          AddAccessibleMember(mem, step, null, true);
         }
       }
     }
@@ -703,44 +687,49 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
 
   private bool accessibleMembersChanged;
 
-  private static NameSegment TopLevelDeclToNameSegment(TopLevelDecl decl, IOrigin tok) {
-    var typeArgs = new List<Type>();
+  /// <summary>
+  /// Adds what the given module makes accessible through "d", an import of it or its declaration, and "d" itself.
+  /// </summary>
+  private void AddAccessibleMembersOf(ModuleDefinition module, string? exportSetName, TopLevelDecl d) {
+    exportSetName ??= module.Name;
+    var exportSet = module.TopLevelDecls.OfType<ModuleExportDecl>().FirstOrDefault(export => export.Name == exportSetName);
 
-    foreach (var arg in decl.TypeArgs) {
-      typeArgs.Add(new IntType());
+    var step = new AccessibleMember.Step(d);
+    foreach (var (decl, member) in module.AccessibleMembers) {
+      if (IsDeclExported(exportSet, decl, out var isDeclRevealed)) {
+        AddAccessibleMember(decl, step, member, member.IsRevealed && isDeclRevealed);
+      }
     }
 
-    return new NameSegment(tok, decl.Name, typeArgs);
+    AddAccessibleMember(d, null, null, true);
   }
 
-  private bool IsDeclExported(ModuleDefinition moduleDefinition, string? exportSetName, Declaration decl, out bool isItRevealed) {
+  private static bool IsDeclExported(ModuleExportDecl? exportSet, Declaration decl, out bool isItRevealed) {
     isItRevealed = true;
-
-    exportSetName ??= moduleDefinition.Name;
-
-    var moduleExports = moduleDefinition.TopLevelDecls.Where(decl => decl is ModuleExportDecl && decl.Name == exportSetName).ToList();
-
-    if (!moduleExports.Any()) {
+    if (exportSet == null) {
       return true;
     }
 
-    var exportSignatures = ((ModuleExportDecl)moduleExports.First()).Exports.Where(export => export.Decl == decl).ToList();
-
-    if (!exportSignatures.Any()) {
-      return false;
+    foreach (var export in exportSet.Exports) {
+      if (export.Decl == decl) {
+        isItRevealed = !export.Opaque;
+        return true;
+      }
     }
-
-    isItRevealed = !exportSignatures.First().Opaque;
-    return true;
+    return false;
   }
 
-  private void AddAccessibleMember(Declaration accessibleDecl, AccessibleMember newVal) {
-    if (AccessibleMembers.TryGetValue(accessibleDecl, out var oldVal)) {
-      newVal = !oldVal.IsRevealed && newVal.IsRevealed ? newVal : oldVal;
+  /// <summary>
+  /// The first path to a declaration is kept, unless it only provides the declaration and a later one reveals it.
+  /// This is decided before anything is allocated, since most of the paths through a large import graph are duplicates.
+  /// </summary>
+  private void AddAccessibleMember(Declaration accessibleDecl, AccessibleMember.Step? first, AccessibleMember? rest, bool isRevealed) {
+    if (AccessibleMembers.TryGetValue(accessibleDecl, out var old) && (old.IsRevealed || !isRevealed)) {
+      return;
     }
 
-    accessibleMembersChanged = accessibleMembersChanged || newVal != oldVal;
-    AccessibleMembers[accessibleDecl] = newVal;
+    accessibleMembersChanged = true;
+    AccessibleMembers[accessibleDecl] = new AccessibleMember(first, rest, isRevealed);
   }
 
   public void ProcessPrefixNamedModules() {
@@ -931,6 +920,9 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
         // nothing to do
       } else if (d is TypeSynonymDecl) {
         // nothing more to register
+        if (d is SubsetTypeDecl subsetTypeDecl) {
+          subsetTypeDecl.LegacyObjectSubsetType = resolver.Options.Get(CommonOptionBag.LegacyObjectSubsetTypes);
+        }
       } else if (d is NewtypeDecl or AbstractTypeDecl) {
         var cl = (TopLevelDeclWithMembers)d;
         if (cl.InvariantTypeDecl == null && InvariantTypeDecl.Applies(cl)) {
@@ -1277,6 +1269,10 @@ Generate module names in the older A_mB_mC style instead of the current A.B.C sc
     }
 
     traitDecl.SetUpAsReferenceType(resolver.Options.Get(CommonOptionBag.GeneralTraits) == CommonOptionBag.GeneralTraitsOptions.Legacy || inheritsFromObject);
+    traitDecl.ValuesRecordNewtype = !traitDecl.IsReferenceTypeDecl &&
+      resolver.Options.Get(CommonOptionBag.GeneralTraits) == CommonOptionBag.GeneralTraitsOptions.Full &&
+      !resolver.Options.Get(CommonOptionBag.LegacyNewtypeTraitBoxes) &&
+      !resolver.Options.Get(CommonOptionBag.LegacyNewtypeOverrideChecks);
     traitsProgress[traitDecl] = true; // indicate that traitDecl.IsReferenceTypeDecl can now be called
     return inheritsFromObject;
   }

@@ -111,6 +111,21 @@ canonical digits. The runtime declarations, mathematical definitions and contrac
 unchanged; the proof attribute changes their recorded contexts without changing the
 assumed runtime behavior.
 
+The refresh for [issue 1065](https://github.com/erniecohen/dafny/issues/1065) corrects a false
+premise, so this one changes a statement. `Std.Ordinal.TimesIncreasingOnLeft` concluded
+`Times(left, right) < Times(left', right)` from `left <= left'`, which is false for equal
+arguments, at `right == 0`, and at a limit (`1 * ω == 2 * ω`); it now concludes `<=`. The
+function `Plus`, which the context of all eight premises of `Std.Ordinal` includes, gave
+`Plus(left, 0) == 0`, against `PlusDefinition`; it now gives `left`. So both lists get a new
+statement fingerprint for `TimesIncreasingOnLeft` and a new context fingerprint for each of the
+eight. A library recorded with the old fingerprints relied on a contradiction and is no longer
+admitted. The other statements, and the premises of `Std.Axioms`, are unchanged. All ten ordinal
+premises were reviewed again as statements of ordinal arithmetic, at 0, successors, limits and
+equal arguments, and each one holds.
+
+The contexts of the two `ActionsExterns.MakeSetReader` runtime contracts reach the changed code, so they get
+new fingerprints. Their statement digests and assumed contracts are unchanged.
+
 ## 3. The option
 
 Add `--modular-termination-trust` with the values `none` (the default) and `standard-library`.

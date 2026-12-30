@@ -188,6 +188,12 @@ public static class DafnyNewCli {
         }
       }
 
+      if (dafnyOptions.RejectedBoogieArguments) {
+        // --boogie wrote the error, and would otherwise verify without what the argument asks for
+        context.ExitCode = (int)ExitValue.PREPROCESSING_ERROR;
+        return;
+      }
+
       if (b3Selected && B3Options.ConfigureSolver(dafnyOptions) is { } solverConflict) {
         ReportBackendConflict(solverConflict);
         return;
@@ -308,7 +314,7 @@ public static class DafnyNewCli {
 
       // A project dependency's build chooses its backend, and is gated, under this invocation.
       dafnyOptions.Invocation = new CliInvocation(command, command.Options.Where(FromCli).ToHashSet(),
-        dafnyOptions.DafnyProject?.Options.Keys.ToHashSet() ?? []);
+        dafnyOptions.DafnyProject?.Options.Keys.ToHashSet() ?? []) { UsesB3 = b3Selected };
       context.ExitCode = await continuation(dafnyOptions, context);
 
       void ReportBackendConflict(string message) {

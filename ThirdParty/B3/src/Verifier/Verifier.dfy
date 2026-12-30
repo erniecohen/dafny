@@ -20,7 +20,7 @@ module Verifier {
   // What one procedure's verification submitted and concluded, for a caller that must not rely on
   // printed diagnostics. goals lists every solver goal in submission order; unreachedReach counts the
   // reach statements reported as not reached.
-  datatype UnitReport = UnitReport(goals: seq<RSolvers.GoalRecord>, unreachedReach: nat)
+  datatype UnitReport = UnitReport(goals: seq<RSolvers.GoalRecord>, unreachedReach: nat, returnPaths: map<nat, string>)
 
   method Verify(b3: Ast.Program, options: CLI.CliOptions)
     requires AstValid.Program(b3)
@@ -107,9 +107,13 @@ module Verifier {
 
   class ProcedureOutcomes {
     var reachableReachStatements: set<Location>
+    var returnPath: string
+    var returnPaths: map<nat, string>
 
     constructor () {
       reachableReachStatements := {};
+      returnPath := "";
+      returnPaths := map[];
     }
   }
 
@@ -134,6 +138,7 @@ module Verifier {
     }
 
     var unreachedReach := 0;
+    var procOutcomes := new ProcedureOutcomes();
     if proc.Body.Some? {
       var body := proc.Body.value;
       var context := context_in;
@@ -143,11 +148,10 @@ module Verifier {
       context := ProcessPredicateStmts(preLearning, bodyIncarnations, context, smtEngine);
 
       var postCheck := SpecConversions.ToCheck(proc.Post);
-      var procOutcomes := new ProcedureOutcomes();
       Process([body] + postCheck, bodyIncarnations, context, BC.Empty(), smtEngine, procOutcomes);
       unreachedReach := ReportUnreachedReachStatements(body, procOutcomes);
     }
-    report := Success(UnitReport(smtEngine.Goals, unreachedReach));
+    report := Success(UnitReport(smtEngine.Goals, unreachedReach, procOutcomes.returnPaths));
   }
 
   method CreateProcIncarnations(parameters: seq<PParameter>, declMap: I.DeclMappings)
@@ -325,10 +329,17 @@ module Verifier {
       // `cont` is ignored, since a `loop` never has any normal exit
       ProcessLoop(stmt, incarnations, context, B, smtEngine, procOutcomes);
     case LabeledStmt(lbl, body) =>
+      // The Dafny backend emits these empty blocks at implicit returns. The recursive
+      // continuation carries the label to the check without modifying the solver context.
+      var previousReturnPath := procOutcomes.returnPath;
+      if body == Block([]) && |lbl.Name| > 12 && lbl.Name[..12] == "G.returnpath" {
+        procOutcomes.returnPath := lbl.Name;
+      }
       var B' := BC.Add(B, lbl, incarnations.Variables(), cont);
       BC.AboutContinuationsMeasureAdd(B, lbl, incarnations.Variables(), cont);
       BC.StmtPairMeasure(body, Exit(lbl));
       Process([body, Exit(lbl)], incarnations, context, B', smtEngine, procOutcomes);
+      procOutcomes.returnPath := previousReturnPath;
     case Exit(lbl) =>
       expect lbl in B, lbl.Name; // TODO
       var c := BC.Get(B, lbl);
@@ -359,6 +370,9 @@ module Verifier {
     match stmt
     case Check(cond, location) =>
       var rCond := incarnations.REval(cond);
+      if procOutcomes.returnPath != "" {
+        procOutcomes.returnPaths := procOutcomes.returnPaths[|smtEngine.Goals| := procOutcomes.returnPath];
+      }
       ProveAndReport(context, rCond, location, smtEngine);
     case Assume(cond) =>
       var rCond := incarnations.REval(cond);

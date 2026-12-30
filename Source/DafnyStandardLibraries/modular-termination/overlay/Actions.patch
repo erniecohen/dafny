@@ -3755,7 +3755,31 @@
        requires Requires(t)
        reads Reads(t)
        modifies Modifies(t)
-@@ -1678,9 +1929,8 @@
+@@ -1646,6 +1897,7 @@
+ 
+         OutputsPartitionedAfterOutputtingSome(result.value);
+         ProduceSome(result.value);
++        assert Repr == {this} + first.Repr + second.Repr;
+ 
+         old(DecreasesMetric()).TupleDecreasesToTuple(DecreasesMetric());
+       } else {
+@@ -1663,6 +1915,7 @@
+ 
+           OutputsPartitionedAfterOutputtingSome(result.value);
+           ProduceSome(result.value);
++          assert Repr == {this} + first.Repr + second.Repr;
+ 
+           old(DecreasesMetric()).TupleDecreasesToTuple(DecreasesMetric());
+         } else {
+@@ -1670,6 +1923,7 @@
+ 
+           OutputsPartitionedAfterOutputtingNone();
+           ProduceNone();
++          assert Repr == {this} + first.Repr + second.Repr;
+ 
+           assert Valid();
+           old(DecreasesMetric()).TupleNonIncreasesToTuple(DecreasesMetric());
+@@ -1678,9 +1932,8 @@
  
        assert history == old(history) + [((), result)];
        assert Outputs() == old(Outputs()) + [result];
@@ -3767,7 +3791,7 @@
            if result.Some? {
              assert 0 < old(Remaining()).value;
              assert Remaining() == Some(old(Remaining()).value - 1);
-@@ -1688,16 +1938,26 @@
+@@ -1688,16 +1941,26 @@
              assert old(Remaining()).value == 0;
              assert Remaining() == Some(0);
            }
@@ -3796,7 +3820,7 @@
        requires totalActionProof.Valid()
        requires totalActionProof.Action() == consumer
        reads this, Repr, consumer, consumer.Repr, totalActionProof, totalActionProof.Repr
-@@ -1711,11 +1972,13 @@
+@@ -1711,11 +1975,13 @@
      }
  
      method Fill(consumer: Consumer<T>, ghost totalActionProof: TotalActionProof<T, bool>)
@@ -3810,7 +3834,7 @@
        requires totalActionProof.Action() == consumer
        modifies Repr, consumer.Repr
        ensures ValidChange()
-@@ -1727,19 +1990,22 @@
+@@ -1727,19 +1993,22 @@
      }
    }
  
@@ -3840,7 +3864,7 @@
        requires mappingTotalProof.Valid()
        requires mappingTotalProof.Action() == mapping
        requires original.Repr !! mapping.Repr !! mappingTotalProof.Repr
-@@ -1748,6 +2014,10 @@
+@@ -1748,6 +2017,10 @@
        ensures history == []
        ensures fresh(Repr - original.Repr - mapping.Repr - mappingTotalProof.Repr)
      {
@@ -3851,7 +3875,7 @@
        this.original := original;
        this.mapping := mapping;
        this.mappingTotalProof := mappingTotalProof;
-@@ -1761,11 +2031,16 @@
+@@ -1761,11 +2034,16 @@
      }
  
      ghost predicate Valid()
@@ -3868,7 +3892,7 @@
        && this in Repr
        && ValidComponent(original)
        && ValidComponent(mapping)
-@@ -1779,19 +2054,27 @@
+@@ -1779,19 +2057,27 @@
      }
  
      twostate lemma ValidImpliesValidChange()
@@ -3898,7 +3922,7 @@
        reads this, Repr
        requires Valid()
        ensures ProducedCount() == |Produced()|
-@@ -1800,6 +2083,7 @@
+@@ -1800,6 +2086,7 @@
      }
  
      function Remaining(): Option<nat>
@@ -3906,7 +3930,7 @@
        reads this, Repr
        requires Valid()
      {
-@@ -1808,6 +2092,7 @@
+@@ -1808,6 +2095,7 @@
  
  
      ghost function DecreasesMetric(): TerminationMetric
@@ -3914,7 +3938,7 @@
        requires Valid()
        reads this, Repr
        decreases Repr, 3
-@@ -1817,6 +2102,7 @@
+@@ -1817,6 +2105,7 @@
  
      @ResourceLimit("1e7")
      method Invoke(t: ()) returns (result: Option<O>)
@@ -3922,7 +3946,7 @@
        requires Requires(t)
        reads Reads(t)
        modifies Modifies(t)
-@@ -1862,9 +2148,11 @@
+@@ -1862,9 +2151,11 @@
      }
  
      method ForEach(consumer: IConsumer<O>, ghost totalActionProof: TotalActionProof<O, ()>)
@@ -3934,7 +3958,7 @@
        requires totalActionProof.Valid()
        requires totalActionProof.Action() == consumer
        reads this, Repr, consumer, consumer.Repr, totalActionProof, totalActionProof.Repr
-@@ -1878,11 +2166,13 @@
+@@ -1878,11 +2169,13 @@
      }
  
      method Fill(consumer: Consumer<O>, ghost totalActionProof: TotalActionProof<O, bool>)
@@ -3948,7 +3972,7 @@
        requires totalActionProof.Action() == consumer
        modifies Repr, consumer.Repr
        ensures ValidChange()
-@@ -1895,11 +2185,21 @@
+@@ -1895,11 +2188,21 @@
    }
  
  
@@ -3971,7 +3995,7 @@
        requires Requires(())
        reads Reads(())
        modifies Modifies(())
-@@ -1909,8 +2209,12 @@
+@@ -1909,8 +2212,12 @@
        ensures r.Some? ==> ProducedFresh(r.value)
  
      twostate predicate ProducedFresh(new produced: Producer<T>)
@@ -3986,7 +4010,7 @@
        && produced.Valid()
        && fresh(produced.Repr)
        && Repr !! produced.Repr
-@@ -1919,16 +2223,30 @@
+@@ -1919,16 +2226,30 @@
      }
    }
  
@@ -4021,7 +4045,7 @@
        requires Requires(i)
        reads Reads(i)
        modifies Modifies(i)
-@@ -1937,8 +2255,12 @@
+@@ -1937,8 +2258,12 @@
        ensures OutputFresh(r)
  
      twostate predicate OutputFresh(new output: Producer<O>)
@@ -4036,7 +4060,7 @@
        && output.Valid()
        && fresh(output.Repr)
        && Repr !! output.Repr
-@@ -1947,14 +2269,17 @@
+@@ -1947,14 +2272,17 @@
      }
    }
  
@@ -4060,7 +4084,7 @@
        requires original.Valid()
        requires original.history == []
        requires mapping.Valid()
-@@ -1965,6 +2290,11 @@
+@@ -1965,6 +2293,11 @@
        ensures history == []
        ensures fresh(Repr - original.Repr - mapping.Repr)
      {
@@ -4072,7 +4096,7 @@
        this.original := original;
        this.mapping := mapping;
        this.base := TMSucc(original.DecreasesMetric());
-@@ -1977,11 +2307,19 @@
+@@ -1977,11 +2310,19 @@
      }
  
      ghost predicate Valid()
@@ -4092,7 +4116,7 @@
        && this in Repr
        && ValidComponent(original)
        && ValidComponent(mapping)
-@@ -1993,23 +2331,32 @@
+@@ -1993,23 +2334,32 @@
      }
  
      twostate lemma ValidImpliesValidChange()
@@ -4131,7 +4155,7 @@
        reads this, Repr
        requires Valid()
        ensures ProducedCount() == |Produced()|
-@@ -2018,6 +2365,7 @@
+@@ -2018,6 +2368,7 @@
      }
  
      function Remaining(): Option<nat>
@@ -4139,7 +4163,7 @@
        reads this, Repr
        requires Valid()
      {
-@@ -2026,6 +2374,7 @@
+@@ -2026,6 +2377,7 @@
  
  
      ghost function DecreasesMetric(): TerminationMetric
@@ -4147,7 +4171,7 @@
        requires Valid()
        reads this, Repr
        decreases Repr, 3
-@@ -2035,6 +2384,7 @@
+@@ -2035,6 +2387,7 @@
  
      @ResourceLimit("1e7")
      method Invoke(t: ()) returns (result: Option<Producer<O>>)
@@ -4155,7 +4179,7 @@
        requires Requires(t)
        reads Reads(t)
        modifies Modifies(t)
-@@ -2081,9 +2431,11 @@
+@@ -2081,9 +2434,11 @@
      }
  
      method ForEach(consumer: IConsumer<Producer<O>>, ghost totalActionProof: TotalActionProof<Producer<O>, ()>)
@@ -4167,7 +4191,7 @@
        requires totalActionProof.Valid()
        requires totalActionProof.Action() == consumer
        reads this, Repr, consumer, consumer.Repr, totalActionProof, totalActionProof.Repr
-@@ -2097,11 +2449,13 @@
+@@ -2097,11 +2452,13 @@
      }
  
      method Fill(consumer: Consumer<Producer<O>>, ghost totalActionProof: TotalActionProof<Producer<O>, bool>)
@@ -4181,7 +4205,7 @@
        requires totalActionProof.Action() == consumer
        modifies Repr, consumer.Repr
        ensures ValidChange()
-@@ -2113,18 +2467,22 @@
+@@ -2113,18 +2470,22 @@
      }
    }
  
@@ -4207,7 +4231,7 @@
        this.original := original;
        this.currentInner := None;
        this.producedCount := 0;
-@@ -2134,6 +2492,7 @@
+@@ -2134,6 +2495,7 @@
      }
  
      ghost function BaseMetric(): TerminationMetric
@@ -4215,7 +4239,7 @@
        requires Valid()
        reads this, Repr
        decreases Repr, 1
-@@ -2142,6 +2501,7 @@
+@@ -2142,6 +2504,7 @@
      }
  
      ghost function InnerDecreasesMetric(): TerminationMetric
@@ -4223,7 +4247,7 @@
        requires Valid()
        reads this, Repr
        decreases Repr, 2
-@@ -2157,6 +2517,7 @@
+@@ -2157,6 +2520,7 @@
      }
  
      twostate lemma InnerDecreasesMetricNonIncreases()
@@ -4231,7 +4255,7 @@
        requires old(Valid())
        requires old(currentInner.Some?)
        requires Valid()
-@@ -2169,6 +2530,7 @@
+@@ -2169,6 +2533,7 @@
      }
  
      twostate lemma InnerDecreasesMetricDecreases()
@@ -4239,7 +4263,7 @@
        requires old(Valid())
        requires old(currentInner.Some?)
        requires Valid()
-@@ -2181,6 +2543,7 @@
+@@ -2181,6 +2546,7 @@
      }
  
      twostate lemma InnerDecreasesMetricDecreases2()
@@ -4247,7 +4271,7 @@
        requires old(Valid())
        requires old(currentInner.Some?)
        requires Valid()
-@@ -2191,6 +2554,7 @@
+@@ -2191,6 +2557,7 @@
      }
  
      ghost function DecreasesMetric(): TerminationMetric
@@ -4255,7 +4279,7 @@
        requires Valid()
        reads this, Repr
        decreases Repr, 3
-@@ -2201,6 +2565,7 @@
+@@ -2201,6 +2568,7 @@
      // Makes it much easier to prove DecreasesMetric()
      // behaves correctly before updating the history at the end of Invoke()
      twostate lemma DecreasesMetricDoesntReadHistory()
@@ -4263,7 +4287,7 @@
        requires old(Valid())
        requires Valid()
        requires old(BaseMetric()) == BaseMetric()
-@@ -2210,11 +2575,14 @@
+@@ -2210,11 +2578,14 @@
      {}
  
      ghost predicate Valid()
@@ -4278,7 +4302,7 @@
        && this in Repr
        && ValidComponent(original)
        && (currentInner.Some? ==> ValidComponent(currentInner.value))
-@@ -2230,19 +2598,25 @@
+@@ -2230,19 +2601,25 @@
      }
  
      twostate lemma ValidImpliesValidChange()
@@ -4306,7 +4330,7 @@
        reads this, Repr
        requires Valid()
        ensures ProducedCount() == |Produced()|
-@@ -2251,6 +2625,7 @@
+@@ -2251,6 +2628,7 @@
      }
  
      function Remaining(): Option<nat>
@@ -4314,7 +4338,7 @@
        reads this, Repr
        requires Valid()
      {
-@@ -2259,6 +2634,7 @@
+@@ -2259,6 +2637,7 @@
  
      @ResourceLimit("1e8")
      method Invoke(t: ()) returns (result: Option<T>)
@@ -4322,7 +4346,7 @@
        requires Requires(t)
        reads this, Repr
        modifies Modifies(t)
-@@ -2300,7 +2676,7 @@
+@@ -2300,7 +2679,7 @@
              assert old@beforeOriginalNext(original.Valid());
              assert currentInner.value.history == [];
  
@@ -4331,7 +4355,7 @@
              assert !original.Done() && currentInner.Some? && !currentInner.value.Done();
              original.DoneIsOneWay();
  
-@@ -2344,10 +2720,10 @@
+@@ -2344,10 +2723,10 @@
            } else {
              assert currentInner == Seq.Last(original.Outputs());
              assert original.ValidHistory(original.history);
@@ -4345,7 +4369,7 @@
              assert !original.Done() && currentInner.Some? && !currentInner.value.Done();
  
              original.DoneIsOneWay();
-@@ -2380,9 +2756,11 @@
+@@ -2380,9 +2759,11 @@
  
  
      method ForEach(consumer: IConsumer<T>, ghost totalActionProof: TotalActionProof<T, ()>)
@@ -4357,7 +4381,7 @@
        requires totalActionProof.Valid()
        requires totalActionProof.Action() == consumer
        reads this, Repr, consumer, consumer.Repr, totalActionProof, totalActionProof.Repr
-@@ -2396,11 +2774,13 @@
+@@ -2396,11 +2777,13 @@
      }
  
      method Fill(consumer: Consumer<T>, ghost totalActionProof: TotalActionProof<T, bool>)
@@ -6084,8 +6108,8 @@
      requires a < b
      ensures a + 1 < b + 1
    {
-@@ -156,7 +156,7 @@
-     PlusDefinition(b, 1);
+@@ -156,14 +156,14 @@
+     Succ(b, b + 1);
    }
  
 -  lemma SuccIncreasing(a: ORDINAL, b: ORDINAL)
@@ -6093,8 +6117,7 @@
      requires a <= b
      ensures a + 1 <= b + 1
    {
-@@ -164,7 +164,7 @@
-     PlusDefinition(b, 1);
+     PlusIncreasingOnLeft(a, b, 1);
    }
  
 -  lemma {:axiom} PlusIsAssociative(x: ORDINAL, y: ORDINAL, z: ORDINAL)
@@ -6102,7 +6125,7 @@
      decreases z
      ensures (x + y) + z == x + (y + z)
  
-@@ -174,7 +174,7 @@
+@@ -173,7 +173,7 @@
     The product of `left` and a limit `right`: the least ordinal above
     `Times(left, right')` for every `right'` below `right`.
     */
@@ -6111,7 +6134,7 @@
      ensures forall right' | right' < right :: Times(left, right') < result
      ensures forall result' {:trigger} | (forall right' | right' < right :: Times(left, right') < result') :: result <= result'
      decreases right, 0
-@@ -207,7 +207,7 @@
+@@ -206,7 +206,7 @@
      result
    }
  
@@ -6120,7 +6143,7 @@
      decreases right
    {
      if right == 0 then
-@@ -218,7 +218,7 @@
+@@ -217,7 +217,7 @@
        Times(left, right - 1) + left
    }
  
@@ -6129,7 +6152,7 @@
      ensures Times(1, o) == o
    {
      if o.IsLimit {
-@@ -228,34 +228,34 @@
+@@ -227,34 +227,34 @@
      }
    }
  
@@ -6147,7 +6170,7 @@
 -  lemma {:axiom} TimesIncreasingOnLeft(left: ORDINAL, left': ORDINAL, right: ORDINAL)
 +  lemma {:termination_closed} {:axiom} TimesIncreasingOnLeft(left: ORDINAL, left': ORDINAL, right: ORDINAL)
      requires left <= left'
-     ensures Times(left, right) < Times(left', right)
+     ensures Times(left, right) <= Times(left', right)
  
 -  lemma {:axiom} TimesDistributesOnLeft(left: ORDINAL, right: ORDINAL, right': ORDINAL)
 +  lemma {:termination_closed} {:axiom} TimesDistributesOnLeft(left: ORDINAL, right: ORDINAL, right': ORDINAL)
@@ -6386,8 +6409,8 @@
        requires TMTuple?
        requires base.DecreasesTo(second)
        ensures DecreasesTo(first)
-@@ -267,7 +267,7 @@
-       TimesLeftIdentity(first.Ordinal());
+@@ -275,7 +275,7 @@
+       }
      }
  
 -    lemma TupleDecreasesToSecond()
@@ -6395,8 +6418,8 @@
        requires TMTuple?
        requires base.DecreasesTo(second)
        ensures DecreasesTo(second)
-@@ -276,7 +276,7 @@
-       PlusIncreasingOnLeft(0, Times(base.Ordinal(), first.Ordinal()), second.Ordinal());
+@@ -286,7 +286,7 @@
+       Succ(term + second.Ordinal(), term + second.Ordinal() + 1);
      }
  
 -    lemma SuccDecreasesToSucc(other: TerminationMetric)
@@ -6404,7 +6427,7 @@
        requires TMSucc?
        requires other.TMSucc?
        requires original.DecreasesTo(other.original)
-@@ -286,7 +286,7 @@
+@@ -296,7 +296,7 @@
        SuccStrictlyIncreasing(other.original.Ordinal(), original.Ordinal());
      }
  
@@ -6413,7 +6436,7 @@
        requires TMSucc?
        requires other.TMSucc?
        requires original.NonIncreasesTo(other.original)
-@@ -298,14 +298,14 @@
+@@ -308,14 +308,14 @@
        }
      }
  
@@ -6430,7 +6453,7 @@
        requires TMNat?
        requires other.TMNat?
        requires natValue > other.natValue
-@@ -314,7 +314,7 @@
+@@ -324,7 +324,7 @@
        reveal Ordinal();
      }
  
@@ -6439,7 +6462,7 @@
        requires TMNat?
        requires other.TMNat?
        requires natValue >= other.natValue
-@@ -323,7 +323,7 @@
+@@ -333,7 +333,7 @@
        reveal Ordinal();
      }
  
