@@ -1,4 +1,4 @@
-// RUN: %testDafnyForEachCompiler "%s" -- --allow-warnings
+// RUN: %testDafnyForEachCompiler "%s"
 
 // Matches in the clauses of newtypes and subset types, in compiled code
 // (https://github.com/erniecohen/dafny/issues/1129 and https://github.com/erniecohen/dafny/issues/1130).
@@ -17,6 +17,7 @@ method Default<T(0)>() returns (t: T) { t := *; }
 method Main() {
   var n := Default<N>();
   var w := Default<W>();
-  var s := set i: S | i in {1, 2, 0, 9} :: i;
+  var candidates := {1, 2, 0, 9};
+  var s := set i: S | i in candidates :: i;
   print n, " ", w, " ", |s|, "\n";
 }
