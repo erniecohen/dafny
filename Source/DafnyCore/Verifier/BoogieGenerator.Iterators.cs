@@ -129,17 +129,39 @@ namespace Microsoft.Dafny {
           }
         }
         comment = "user-defined postconditions";
+        var ensuresEtran = etran;
+        if (!options.Get(CommonOptionBag.LegacyIteratorEnsuresState)) {
+          // Issue 884: MoveNext promises the "ensures" clauses, so in them "old" denotes the state in which it was
+          // called. That state is in $_OldIterHeap, which is an out-parameter for the postconditions to mention it.
+          var oldIterHeap = OldIterHeap(iter.Origin);
+          outParams.GetOrAdd(new Bpl.Formal(iter.Origin, new Bpl.TypedIdent(iter.Origin, oldIterHeap.Name, Predef.HeapType,
+            OldIterHeapWhereClause(iter.Origin, etran)), false));
+          ensuresEtran = YieldEtran(iter, iter.Origin, etran);
+        }
+        if (!options.Get(CommonOptionBag.LegacyFinishedIteratorValidity)) {
+          // Issue 1092: see FinishIterator
+          var finishedIterHeap = FinishedIterHeap(iter.Origin);
+          outParams.GetOrAdd(new Bpl.Formal(iter.Origin,
+            new Bpl.TypedIdent(iter.Origin, finishedIterHeap.Name, Predef.HeapType), false));
+        }
         foreach (var p in iter.Ensures) {
-          var canCalls = etran.CanCallAssumptionForVerification(p.E);
+          var clauseEtran = IteratorEnsuresEtran(iter, p.E, ensuresEtran);
+          var canCalls = clauseEtran.CanCallAssumptionForVerification(p.E);
           AddEnsures(ens, FreeEnsures(p.E.Origin, canCalls, comment, true));
 
-          foreach (var split in TrSplitExprForMethodSpec(new BodyTranslationContext(false), p.E, etran, kind)) {
-            if (kind == MethodTranslationKind.Implementation && split.Tok.IsInherited(currentModule)) {
+          foreach (var split in TrSplitExprForMethodSpec(new BodyTranslationContext(false), p.E, clauseEtran, kind)) {
+            if (kind == MethodTranslationKind.Implementation && split.Tok.IsInherited(currentModule) && !MustReverifyInheritedCode) {
               // this postcondition was inherited into this module, so just ignore it
             } else {
               var nonchecking = options.Get(CommonOptionBag.ConsistentObligationChecks) &&
                 kind == MethodTranslationKind.Implementation && assertionOnlyFilter == null;
-              ens.Add(Ensures(split.Tok, split.IsOnlyFree || nonchecking, p.E, split.E, null, null, comment));
+              var ensures = Ensures(split.Tok, split.IsOnlyFree || nonchecking, p.E, split.E, null, null, comment);
+              if (options.Get(CommonOptionBag.LegacyUncheckedIteratorPostconditions)) {
+                ens.Add(ensures);
+              } else {
+                // Issue 826: count the obligation, or AddIteratorImpl omits an implementation that has no other one.
+                AddEnsures(ens, ensures);
+              }
               comment = null;
             }
           }
@@ -183,12 +205,12 @@ namespace Microsoft.Dafny {
       GenerateIteratorImplPrelude(iter, inParams, [], builder, localVariables, etran);
 
       // check well-formedness of any default-value expressions (before assuming preconditions)
-      foreach (var formal in iter.Ins.Where(formal => formal.DefaultValue != null)) {
+      CheckDefaultValues(iter.Ins, builder, formal => InParameterTypeAssumption(formal, etran), formal => {
         var e = formal.DefaultValue;
         CheckWellformed(e, new WFOptions(null, false, false, true), localVariables, builder, etran.WithReadsFrame(etran.readsFrame, null));
         builder.Add(new Bpl.AssumeCmd(e.Origin, etran.CanCallAssumptionForVerification(e)));
         CheckSubrange(e.Origin, etran.TrExpr(e), e.Type, formal.Type, e, builder, etran: etran);
-      }
+      });
       // check well-formedness of the preconditions, and then assume each one of them
       var wfOptions = new WFOptions();
       foreach (var p in iter.Requires) {
@@ -239,7 +261,8 @@ namespace Microsoft.Dafny {
         []));
       // assume the implicit postconditions promised by MoveNext:
       // assume fresh(_new - old(_new));
-      var yeEtran = new ExpressionTranslator(this, Predef, etran.HeapExpr, new Bpl.IdentifierExpr(iter.Origin, "$_OldIterHeap", Predef.HeapType), iter);
+      var yeEtran = new ExpressionTranslator(this, Predef, etran.HeapExpr, new Bpl.IdentifierExpr(iter.Origin, "$_OldIterHeap", Predef.HeapType), iter)
+        .WithReadsFrame(null); // as for "etran" above
       var old_nw = new OldExpr(iter.Origin, nw);
       old_nw.Type = nw.Type;  // resolve here
       var setDiff = new BinaryExpr(iter.Origin, BinaryExpr.Opcode.Sub, nw, old_nw);
@@ -305,7 +328,7 @@ namespace Microsoft.Dafny {
 
       List<Variable> inParams = Bpl.Formal.StripWhereClauses(proc.InParams);
       Contract.Assert(1 <= inParams.Count);  // there should at least be a receiver parameter
-      Contract.Assert(proc.OutParams.Count == 0);
+      var outParams = Bpl.Formal.StripWhereClauses(proc.OutParams);
 
       var builder = new BoogieStmtListBuilder(this, options, new BodyTranslationContext(iter.ContainsHide));
       var etran = new ExpressionTranslator(this, Predef, iter.Origin, iter);
@@ -329,17 +352,25 @@ namespace Microsoft.Dafny {
         // these postconditions are two-state predicates, but that's okay, because we haven't changed anything yet
         builder.Add(TrAssumeCmdWithDependencies(etran, p.E.Origin, p.E, "iterator constructor ensures clause"));
       }
+      if (!options.Get(CommonOptionBag.LegacyIteratorNewSet)) {
+        // assume this !in this._modifies;
+        // The constructor evaluates the modifies clause before it allocates "this", and the clause cannot mention "this".
+        // Without this fact, a call that may modify a set of objects from the clause might change _new.
+        var thisExpr = new ThisExpr(iter);
+        builder.Add(TrAssumeCmd(iter.Origin, Bpl.Expr.Not(FunctionCall(iter.Origin, BuiltinFunction.SetIsMember, null,
+          etran.TrExpr(new MemberSelectExpr(iter.Origin, thisExpr, iter.Member_Modifies)),
+          ApplyBox(iter.Origin, etran.TrExpr(thisExpr))))));
+      }
       // add the _yieldCount variable, and assume its initial value to be 0
       yieldCountVariable = (Bpl.LocalVariable)localVariables.GetOrAdd(new Bpl.LocalVariable(iter.Origin,
         new Bpl.TypedIdent(iter.Origin, iter.YieldCountVariable.AssignUniqueName(CurrentDeclaration.IdGenerator), TrType(iter.YieldCountVariable.Type))));
       yieldCountVariable.TypedIdent.WhereExpr = YieldCountAssumption(iter, etran);  // by doing this after setting "yieldCountVariable", the variable can be used by YieldCountAssumption
       builder.Add(TrAssumeCmd(iter.Origin, Bpl.Expr.Eq(new Bpl.IdentifierExpr(iter.Origin, yieldCountVariable), Bpl.Expr.Literal(0))));
-      // add a variable $_OldIterHeap
-      var oih = new Bpl.IdentifierExpr(iter.Origin, "$_OldIterHeap", Predef.HeapType);
-      Bpl.Expr wh = BplAnd(
-        FunctionCall(iter.Origin, BuiltinFunction.IsGoodHeap, null, oih),
-        HeapSucc(oih, etran.HeapExpr));
-      localVariables.GetOrAdd(new Bpl.LocalVariable(iter.Origin, new Bpl.TypedIdent(iter.Origin, "$_OldIterHeap", Predef.HeapType, wh)));
+      if (options.Get(CommonOptionBag.LegacyIteratorEnsuresState)) {
+        // add a variable $_OldIterHeap
+        localVariables.GetOrAdd(new Bpl.LocalVariable(iter.Origin, new Bpl.TypedIdent(iter.Origin,
+          OldIterHeap(iter.Origin).Name, Predef.HeapType, OldIterHeapWhereClause(iter.Origin, etran))));
+      }
 
       // do an initial YieldHavoc
       YieldHavoc(iter.Origin, iter, builder, etran);
@@ -348,10 +379,13 @@ namespace Microsoft.Dafny {
       Bpl.StmtList stmts;
       if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
         TrStmtList([iter.Body], builder, localVariables, etran, null, processLabels: false);
-        CheckExitPostconditions(iter.Ensures, iter.Origin, builder, localVariables, etran, false);
+        FinishIterator(iter, iter.Origin, builder, localVariables, etran);
+        CheckIteratorPostconditions(iter, iter.Origin, builder, localVariables, etran);
         stmts = builder.Collect(iter.Body.StartToken);
       } else {
-        stmts = TrStmt2StmtList(builder, iter.Body, localVariables, etran);
+        TrStmtList([iter.Body], builder, localVariables, etran, null, processLabels: false);
+        FinishIterator(iter, iter.Origin, builder, localVariables, etran);
+        stmts = builder.Collect(iter.Body.StartToken);
       }
 
       if (EmitImplementation(iter.Attributes)) {
@@ -359,11 +393,119 @@ namespace Microsoft.Dafny {
         QKeyValue kv = etran.TrAttributes(iter.Attributes, null);
 
         AddImplementationWithAttributes(IteratorBodyToken(iter), proc, inParams,
-          [], localVariables, stmts, kv);
+          outParams, localVariables, stmts, kv);
       }
 
       yieldCountVariable = null;
       Reset();
+    }
+
+    private Bpl.IdentifierExpr OldIterHeap(IOrigin tok) => new(tok, "$_OldIterHeap", Predef.HeapType);
+
+    private Bpl.Expr OldIterHeapWhereClause(IOrigin tok, ExpressionTranslator etran) {
+      return BplAnd(
+        FunctionCall(tok, BuiltinFunction.IsGoodHeap, null, OldIterHeap(tok)),
+        HeapSucc(OldIterHeap(tok), etran.HeapExpr));
+    }
+
+    /// <summary>
+    /// A translator for the postconditions of MoveNext in an iterator body: "old" denotes the state in which MoveNext was
+    /// called, which is the state after the last yield, or after the initial YieldHavoc.
+    /// </summary>
+    ExpressionTranslator YieldEtran(IteratorDecl iter, IOrigin tok, ExpressionTranslator etran) =>
+      new(this, Predef, etran.HeapExpr, OldIterHeap(tok), iter);
+
+    private Bpl.IdentifierExpr FinishedIterHeap(IOrigin tok) => new(tok, "$_FinishedIterHeap", Predef.HeapType);
+
+    /// <summary>
+    /// Generate, at the end of the body of an iterator, before its postconditions are checked:
+    ///   $_FinishedIterHeap := update($Heap, this, _finished, $Box($IteratorFinished));  // an arbitrary value
+    ///   assume $IsGoodHeap($_FinishedIterHeap);
+    /// Issue 1092: MoveNext must not be called on a finished iterator, but its caller may assume the "ensures" clauses, so
+    /// these must not say that the iterator is still Valid(). Valid() has no definition and reads all fields of "this".
+    /// Think of it as implying !this._finished, and of MoveNext as setting this._finished when it returns false. What is
+    /// proved for an arbitrary value of the field holds for that one. No program can name the field, so only a clause that
+    /// says something about the validity of "this" can depend on it.
+    /// </summary>
+    private void FinishIterator(IteratorDecl iter, IOrigin tok, BoogieStmtListBuilder builder,
+      Variables locals, ExpressionTranslator etran) {
+      if (options.Get(CommonOptionBag.LegacyFinishedIteratorValidity)) {
+        return;
+      }
+      // The field is not a member of the class, so nothing else declares it. Without the declaration, the axiom that tells it
+      // from other fields would be pruned.
+      var declared = fields.ContainsKey(iter.FinishedField);
+      var field = GetField(iter.FinishedField);
+      if (!declared) {
+        sink.AddTopLevelDeclaration(field);
+      }
+      // Nothing is ever assigned to or assumed of this variable, so its value is arbitrary.
+      var finished = locals.GetOrAdd(new Bpl.LocalVariable(iter.Origin,
+        new Bpl.TypedIdent(iter.Origin, "$IteratorFinished", Bpl.Type.Bool)));
+      builder.Add(Bpl.Cmd.SimpleAssign(tok, FinishedIterHeap(tok),
+        UpdateHeap(tok, etran.HeapExpr, new Bpl.IdentifierExpr(tok, etran.This, Predef.RefType),
+          new Bpl.IdentifierExpr(tok, field),
+          ApplyBox(tok, new Bpl.IdentifierExpr(tok, finished)))));
+      builder.Add(TrAssumeCmd(tok, FunctionCall(tok, BuiltinFunction.IsGoodHeap, null, FinishedIterHeap(tok))));
+    }
+
+    /// <summary>
+    /// The translator for a postcondition of an iterator, given the one for the final state of the body. A clause that may
+    /// depend on the validity of an iterator is evaluated in the state of FinishIterator. Any other clause has the same
+    /// value in both states. It is evaluated in the final state, because the verifier often can't show that the value is
+    /// the same: a frame axiom doesn't say so of a function that may read "this", for example by way of a set of objects.
+    /// </summary>
+    private ExpressionTranslator IteratorEnsuresEtran(IteratorDecl iter, Expression clause, ExpressionTranslator etran) {
+      if (options.Get(CommonOptionBag.LegacyFinishedIteratorValidity) || !MayDependOnIteratorValidity(clause)) {
+        return etran;
+      }
+      return new ExpressionTranslator(etran, FinishedIterHeap(iter.Origin)).WithOld(etran.Old);
+    }
+
+    /// <summary>
+    /// Returns false only if the value of "expression" is determined by the parts of the state that a program can name.
+    /// All other state is what a function without a body may read, such as Valid() of an iterator. So the result is true if
+    /// the expression or the body of a function it uses, directly or indirectly, uses such a function, applies a function
+    /// value (which may be such a function), or compares all fields of an object. Bodies are used even if they are opaque
+    /// or not exported: they determine the value, whether or not the verifier may use them.
+    /// </summary>
+    private static bool MayDependOnIteratorValidity(Expression expression) {
+      var visited = new HashSet<Function>();
+      var todo = new Stack<Expression>();
+      todo.Push(expression);
+      while (todo.TryPop(out var root)) {
+        foreach (var e in root.DescendantsAndSelf) {
+          switch (e) {
+            case ApplyExpr or UnchangedExpr or ConcreteSyntaxExpression { ResolvedExpression: null }:
+              return true;
+            case SeqConstructionExpr { Initializer: var initializer } when initializer.Resolved is not LambdaExpr:
+              return true;
+          }
+          // A function that is selected but not applied is not used: the value of the selection is the same in all states.
+          if (e is not FunctionCallExpr { Function: var function }) {
+            continue;
+          }
+          if (function.EnclosingClass is not ArrowTypeDecl && !function.ReadsHeap) {
+            continue; // the state is not an argument of the function
+          }
+          if (function.Body == null) {
+            return true;
+          }
+          if (visited.Add(function)) {
+            todo.Push(function.Body);
+          }
+        }
+      }
+      return false;
+    }
+
+    private void CheckIteratorPostconditions(IteratorDecl iter, IOrigin exitOrigin, BoogieStmtListBuilder builder,
+      Variables locals, ExpressionTranslator etran) {
+      if (!options.Get(CommonOptionBag.LegacyIteratorEnsuresState)) {
+        etran = etran.WithVerificationOldHeap(OldIterHeap(exitOrigin));
+      }
+      CheckExitPostconditions(iter.Ensures, exitOrigin, builder, locals, etran, false,
+        clause => IteratorEnsuresEtran(iter, clause, etran));
     }
 
     Bpl.Expr YieldCountAssumption(IteratorDecl iter, ExpressionTranslator etran) {
@@ -430,6 +572,202 @@ namespace Microsoft.Dafny {
       }
       // $_OldIterHeap := Heap;
       builder.Add(Bpl.Cmd.SimpleAssign(tok, new Bpl.IdentifierExpr(tok, "$_OldIterHeap", Predef.HeapType), etran.HeapExpr));
+    }
+
+    /// <summary>
+    /// An iterator body changes some heap locations without a check against the enclosing modifies clause: allocation
+    /// adds to this._new, and a yield adds to the yield-history fields and lets the caller change every object other
+    /// than "this" and those in this._reads and this._new. A frame condition assumed after a loop or an opaque block
+    /// must allow for these changes (https://github.com/erniecohen/dafny/issues/865).
+    /// Returns null if "statement" makes no such change. Otherwise, returns a function that says whether the location
+    /// (o, f), allocated before "statement", may be changed so. A null "f" stands for any field of "o".
+    ///
+    /// "etran" denotes the state after "statement" (or, for a loop, at the loop head), and it is the value of _new in
+    /// that state that is used. Since _new grows only by objects that are being allocated, a previously allocated object
+    /// that is in _new now has been there throughout, so every yield has preserved it.
+    /// </summary>
+    Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> UncheckedIteratorChanges(Statement statement, ExpressionTranslator etran) {
+      if (codeContext is not IteratorDecl iter || options.Get(CommonOptionBag.LegacyYieldFrames)) {
+        return null;
+      }
+      var yields = ContainsYield(statement);
+      if (!yields && !MayAllocate(statement)) {
+        return null;
+      }
+
+      var tok = statement.Origin;
+      var th = new ThisExpr(iter);
+      var updatedFields = new List<Field> { iter.Member_New };
+      if (yields) {
+        updatedFields.AddRange(iter.OutsHistoryFields);
+      }
+      return (o, f) => {
+        var isThis = Bpl.Expr.Eq(o, etran.TrExpr(th));
+        var changed = f == null ? isThis : BplAnd(isThis,
+          updatedFields.Select(field => (Bpl.Expr)Bpl.Expr.Eq(f, new Bpl.IdentifierExpr(tok, GetField(field)))).Aggregate(BplOr));
+        if (yields) {
+          Bpl.Expr In(Field set) => FunctionCall(tok, BuiltinFunction.SetIsMember, null,
+            etran.TrExpr(new MemberSelectExpr(tok, th, set)), ApplyBox(tok, o));
+          var preserved = BplOr(isThis, BplOr(In(iter.Member_Reads), In(iter.Member_New)));
+          changed = BplOr(changed, Bpl.Expr.Not(preserved));
+        }
+        return changed;
+      };
+    }
+
+    /// <summary>
+    /// What is still known about this._new if "statement" makes changes described by UncheckedIteratorChanges:
+    /// unless _new is in the frame, nothing was removed from it, and what was added is a newly allocated object.
+    /// For a loop, this holds even if _new is in the frame (as it is without a modifies clause) when no part of the loop
+    /// may do anything else to _new. An opaque block with _new in its frame must say in its ensures clause what is known.
+    /// </summary>
+    Bpl.Expr IteratorNewSetGrows(Statement statement, IteratorDecl iter, Func<Bpl.Expr, Bpl.Expr, Bpl.Expr> inFrame,
+      ExpressionTranslator etranPre, ExpressionTranslator etran) {
+      var tok = statement.Origin;
+      var th = new ThisExpr(iter);
+      var nw = new MemberSelectExpr(tok, th, iter.Member_New);
+      var oVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$o", Predef.RefType));
+      var o = new Bpl.IdentifierExpr(tok, oVar);
+      var before = FunctionCall(tok, BuiltinFunction.SetIsMember, null, etranPre.TrExpr(nw), ApplyBox(tok, o));
+      var after = FunctionCall(tok, BuiltinFunction.SetIsMember, null, etran.TrExpr(nw), ApplyBox(tok, o));
+      var trigger = new Bpl.Trigger(tok, true, [after], new Bpl.Trigger(tok, true, [before]));
+      var newlyAllocated = BplAnd(Bpl.Expr.Neq(o, Predef.Null), Bpl.Expr.Not(etranPre.IsAlloced(tok, o)));
+      var body = BplAnd(BplImp(before, after), BplImp(after, BplOr(before, newlyAllocated)));
+      var grows = new Bpl.ForallExpr(tok, [], [oVar], null, trigger, body);
+      if (statement is LoopStmt && !options.Get(CommonOptionBag.LegacyIteratorNewSet) && !MayUpdateNewSet(statement)) {
+        return grows;
+      }
+      return BplOr(inFrame(etran.TrExpr(th), new Bpl.IdentifierExpr(tok, GetField(iter.Member_New))), grows);
+    }
+
+    /// <summary>
+    /// Whether "loop" may change this._new other than by allocating objects. To be on the safe side, an assignment
+    /// to the _new field of any iterator counts, and so does every modifies clause that might contain an iterator.
+    /// </summary>
+    static bool MayUpdateNewSet(Statement loop) {
+      bool IsNewSet(Expression lhs) => lhs.Resolved is MemberSelectExpr { Member: SpecialField { SpecialId: SpecialField.ID.New } };
+
+      bool MayContainIterator(Type type) {
+        type = type.NormalizeExpand();
+        if (type.AsCollectionType is { } collectionType) {
+          return collectionType.TypeArgs.Any(MayContainIterator);
+        }
+        // An iterator is a class, so an object whose type is an ordinary class cannot be an iterator.
+        return !(type is UserDefinedType { ResolvedClass: var decl } &&
+                 (decl is NonNullTypeDecl nonNull ? nonNull.Class : decl) is ClassLikeDecl and not (TraitDecl or IteratorDecl));
+      }
+
+      return loop.DescendantsAndSelf.Any(s => s switch {
+        SingleAssignStmt assign => IsNewSet(assign.Lhs),
+        AssignSuchThatStmt suchThat => suchThat.Lhss.Any(IsNewSet),
+        CallStmt call => call.Lhs.Any(IsNewSet) ||
+                         call.Method.Mod.Expressions.Any(fe => !(call.Method is Constructor && fe.E is ThisExpr) && MayContainIterator(fe.E.Type)),
+        ModifyStmt { Body: null } modify => modify.Mod.Expressions.Any(fe => MayContainIterator(fe.E.Type)),
+        OneBodyLoopStmt { Body: null } => true,
+        _ => false
+      });
+    }
+
+    /// <summary>
+    /// The two checks below make an iterator body respect the modifies clause of MoveNext, which includes the value that
+    /// _new has when MoveNext is called. That is the state in $_OldIterHeap. The modifies frame of the body does not do
+    /// this: it allows every object allocated since the iterator was created, among them an object that the body has
+    /// removed from _new in an earlier call of MoveNext (https://github.com/erniecohen/dafny/issues/889).
+    ///
+    /// CheckIteratorNewSetGrowth makes sure that an object that was allocated in $_OldIterHeap does not get into _new.
+    /// Then, such an object that is in _new now was there when MoveNext was called, so CheckIteratorWrite can use the
+    /// current value of _new. Nothing about $_OldIterHeap needs to be known at the head of a loop that yields.
+    ///
+    /// Since these checks concern the whole body, they are also made for code inherited from a refined module.
+    /// </summary>
+    bool ChecksIteratorNewSet(out IteratorDecl iter) {
+      iter = codeContext as IteratorDecl;
+      return iter != null && yieldCountVariable != null && !options.Get(CommonOptionBag.LegacyIteratorNewSet);
+    }
+
+    static Bpl.Expr InIteratorNewSet(BoogieGenerator generator, IOrigin tok, IteratorDecl iter, Bpl.Expr o, Bpl.Expr heap) {
+      var set = generator.ApplyUnbox(tok, generator.ReadHeap(tok, heap, new Bpl.IdentifierExpr(tok, "this", generator.Predef.RefType),
+        new Bpl.IdentifierExpr(tok, generator.GetField(iter.Member_New))), generator.Predef.SetType);
+      return generator.FunctionCall(tok, BuiltinFunction.SetIsMember, null, set, generator.ApplyBox(tok, o));
+    }
+
+    /// <summary>
+    /// "o" was allocated when the iterator was created, or is in _new, or has been allocated by this call of MoveNext.
+    /// </summary>
+    Bpl.Expr IteratorMayWrite(IOrigin tok, IteratorDecl iter, Bpl.Expr o, ExpressionTranslator etran) {
+      return BplOr(etran.Old.IsAlloced(tok, o),
+        BplOr(InIteratorNewSet(this, tok, iter, o, etran.HeapExpr),
+          Bpl.Expr.Not(new ExpressionTranslator(this, Predef, OldIterHeap(tok), iter).IsAlloced(tok, o))));
+    }
+
+    /// <summary>
+    /// Check an assignment to a field or an array element of "obj".
+    /// </summary>
+    void CheckIteratorWrite(IOrigin tok, Expression dafnyObj, Bpl.Expr obj, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
+      if (ChecksIteratorNewSet(out var iter) && dafnyObj is not ThisExpr) {
+        builder.Add(Assert(new ForceCheckOrigin(tok), IteratorMayWrite(tok, iter, obj, etran),
+          new IteratorWriteAllowed("assignment"), builder.Context));
+      }
+    }
+
+    /// <summary>
+    /// Check the modifies clause of a call or a "modify" statement without a body. No such check is needed for a loop or
+    /// a block with a modifies clause, because every change that its body makes is checked.
+    /// </summary>
+    void CheckIteratorWrites(IOrigin tok, string whatKind, List<FrameExpression> frame, Expression receiverReplacement,
+      Dictionary<IVariable, Expression> substMap, BoogieStmtListBuilder builder, ExpressionTranslator etran) {
+      if (!ChecksIteratorNewSet(out var iter) || frame.Count == 0) {
+        return;
+      }
+      var oVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$o", Predef.RefType));
+      var o = new Bpl.IdentifierExpr(tok, oVar);
+      var fVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$f", Predef.FieldName(tok)));
+      var f = new Bpl.IdentifierExpr(tok, fVar);
+      var ante = BplAnd(BplAnd(Bpl.Expr.Neq(o, Predef.Null), etran.IsAlloced(tok, o)),
+        InRWClause(tok, o, f, frame, etran, receiverReplacement, substMap));
+      builder.Add(Assert(new ForceCheckOrigin(tok),
+        new Bpl.ForallExpr(tok, [], [oVar, fVar], BplImp(ante, IteratorMayWrite(tok, iter, o, etran))),
+        new IteratorWriteAllowed(whatKind), builder.Context));
+    }
+
+    /// <summary>
+    /// Check that every object that is in _new in the current heap, but not in "previousHeap", has been allocated by this
+    /// call of MoveNext. To be used after a change of the heap that is known only by its modifies clause, "frame"; an
+    /// assignment to _new is allowed only to shrink the set.
+    /// </summary>
+    void CheckIteratorNewSetGrowth(IOrigin tok, string whatKind, List<FrameExpression> frame, Bpl.Expr previousHeap,
+      BoogieStmtListBuilder builder, ExpressionTranslator etran) {
+      if (!ChecksIteratorNewSet(out var iter) || frame.Count == 0) {
+        return;
+      }
+      var oVar = new Bpl.BoundVariable(tok, new Bpl.TypedIdent(tok, "$o", Predef.RefType));
+      var o = new Bpl.IdentifierExpr(tok, oVar);
+      var after = InIteratorNewSet(this, tok, iter, o, etran.HeapExpr);
+      var body = BplImp(after, BplOr(InIteratorNewSet(this, tok, iter, o, previousHeap),
+        Bpl.Expr.Not(new ExpressionTranslator(this, Predef, OldIterHeap(tok), iter).IsAlloced(tok, o))));
+      builder.Add(Assert(new ForceCheckOrigin(tok),
+        new Bpl.ForallExpr(tok, [], [oVar], null, new Bpl.Trigger(tok, true, [after]), body),
+        new IteratorNewSetGrowth(whatKind), builder.Context));
+    }
+
+    /// <summary>
+    /// The Boogie variables, other than the heap, that a yield in "statement" updates.
+    /// </summary>
+    public IEnumerable<Bpl.IdentifierExpr> VariablesUpdatedByYield(Statement statement) {
+      if (codeContext is not IteratorDecl || options.Get(CommonOptionBag.LegacyYieldFrames) || !ContainsYield(statement)) {
+        return [];
+      }
+      return [
+        new Bpl.IdentifierExpr(statement.Origin, yieldCountVariable),
+        new Bpl.IdentifierExpr(statement.Origin, "$_OldIterHeap", Predef.HeapType)
+      ];
+    }
+
+    static bool ContainsYield(Statement statement) => statement.DescendantsAndSelf.OfType<YieldStmt>().Any();
+
+    static bool MayAllocate(Statement statement) {
+      return statement.DescendantsAndSelf.Any(s =>
+        s is SingleAssignStmt { Rhs: TypeRhs } || s is CallStmt { Method.AllowsAllocation: true });
     }
   }
 }

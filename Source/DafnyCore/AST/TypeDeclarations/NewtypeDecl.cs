@@ -39,6 +39,18 @@ public class NewtypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl, Redirect
   // Marks extended operations and equality behavior; reference freedom is checked for every newtype.
   [FilledInDuringResolution] public bool UseBaseReferenceCharacteristics;
   [FilledInDuringResolution] public bool InheritsBaseDefault;
+  /// <summary>
+  /// The default value of this type is that of its base type, witness included, since this type adds no constraint and
+  /// the verifier checked that the base type has a default, not that the zero of the ancestor type is a value of it.
+  /// </summary>
+  public bool HasDefaultOfBaseType => Constraint == null && (InheritsBaseDefault || MovedHeaderClauses != null);
+
+  /// <summary>
+  /// The members that this newtype inherits from its base types as implementations of members of its parent traits.
+  /// The verifier checks each against the trait's contract for the values of this newtype.  Empty under the hidden
+  /// --legacy-newtype-override-checks.
+  /// </summary>
+  [FilledInDuringResolution] public List<InheritedNewtypeOverride> InheritedOverrides { get; set; } = [];
 
   [FilledInDuringResolution] public bool TargetTypeCoversAllBitPatterns; // "target complete" -- indicates that any bit pattern that can fill the target type is a value of the newtype
 
@@ -173,10 +185,7 @@ public class NewtypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl, Redirect
   Expression RedirectingTypeDecl.Witness { get { return Witness; } }
   VerificationIdGenerator RedirectingTypeDecl.IdGenerator { get { return IdGenerator; } }
 
-  public bool ContainsHide {
-    get => throw new NotSupportedException();
-    set => throw new NotSupportedException();
-  }
+  public bool ContainsHide { get; set; }
 
   bool ICodeContext.IsGhost {
     get { throw new NotSupportedException(); }  // if .IsGhost is needed, the object should always be wrapped in an CodeContextWrapper

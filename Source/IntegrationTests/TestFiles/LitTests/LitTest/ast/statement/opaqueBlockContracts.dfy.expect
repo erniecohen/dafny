@@ -1,0 +1,8 @@
+
+Dafny program verifier finished with 7 verified, 0 errors
+opaqueBlockContracts.dfy(20,2): Error: assertion might not hold
+opaqueBlockContracts.dfy(33,2): Error: assertion might not hold
+opaqueBlockContracts.dfy(50,2): Error: assertion might not hold
+opaqueBlockContracts.dfy(63,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 4 errors

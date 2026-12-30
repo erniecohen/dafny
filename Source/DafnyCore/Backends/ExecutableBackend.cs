@@ -64,7 +64,11 @@ public abstract class ExecutableBackend : IExecutableBackend {
     translationRecord.Write(dtrWriter);
   }
 
-  protected virtual TranslationRecord CreateTranslationRecord(Program program) => new(program);
+  protected virtual TranslationRecord CreateTranslationRecord(Program program) {
+    var record = new TranslationRecord(program);
+    CodeGenerator.RecordTargetNames(program, record);
+    return record;
+  }
 
   protected void CheckInstantiationReplaceableModules(Program dafnyProgram) {
     foreach (var compiledModule in dafnyProgram.Modules()) {
@@ -136,7 +140,7 @@ public abstract class ExecutableBackend : IExecutableBackend {
     codeGenerator = CreateCodeGenerator();
   }
 
-  SinglePassCodeGenerator CodeGenerator {
+  protected SinglePassCodeGenerator CodeGenerator {
     get {
       if (codeGenerator == null) {
         codeGenerator = CreateCodeGenerator();

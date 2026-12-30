@@ -1,0 +1,16 @@
+github-issue-995-newtypes.dfy(46,19): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(47,20): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(61,19): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(24,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(27,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(37,11): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(40,11): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-995-newtypes.dfy(53,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(58,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(61,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(69,30): Error: element might not be in domain
+github-issue-995-newtypes.dfy(72,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(93,2): Error: assertion might not hold
+github-issue-995-newtypes.dfy(103,12): Error: possible division by zero
+
+Dafny program verifier finished with 10 verified, 11 errors

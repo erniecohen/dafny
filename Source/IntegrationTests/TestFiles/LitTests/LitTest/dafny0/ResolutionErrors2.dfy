@@ -535,3 +535,12 @@ module MiscTests {
     }
   }
 }
+
+// ----- new applied to a type that is not a class -----
+
+module NewNonClass {
+  method M() {
+    var x := new int();  // error: int is not a class
+    var s := new set<int>();  // error: set<int> is not a class
+  }
+}

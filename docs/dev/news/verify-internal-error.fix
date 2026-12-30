@@ -1,0 +1,1 @@
+`dafny verify` and `dafny measure-complexity` report an internal error during verification and exit with code 4, also with `--verification-module-window`, instead of failing with an unhandled exception (https://github.com/erniecohen/dafny/issues/1081).

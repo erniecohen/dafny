@@ -202,6 +202,7 @@ class WaitingClientTests(AdmissionFixture):
         self.waiting(waiting_since=self.NOW - 14400)
         output = io.StringIO()
         with patch.object(admission.time, 'time', return_value=self.NOW), \
+                patch.object(admission, 'IDENTITY_REFRESH_SECONDS', 0), \
                 patch.object(admission, 'identity', side_effect=['owner'] * 4 + ['gone']), \
                 patch.object(admission.time, 'monotonic', side_effect=[0, 1] * 2), \
                 patch.object(admission, 'memory_healthy', return_value=(False, 'deficit')), \
@@ -442,14 +443,14 @@ class BudgetTests(AdmissionFixture):
 
     def test_owner_lost_between_publication_and_ready_releases_reservation(self):
         stream = self.take()
-        with patch.object(admission, 'identity', side_effect=['owner', 'gone', 'gone', 'gone']), patch.object(admission, 'try_admit', return_value=(stream, None)):
+        with patch.object(admission, 'identity', side_effect=['owner', 'gone', 'gone', 'gone']), patch.object(admission, 'try_admit', return_value=(stream, None)), patch.object(time, 'sleep', side_effect=AssertionError('held for a lost owner')):
             admission.hold(self.locks / 'active.lock', self.root / 'ready', 1, 'owner', 2, POLICY)
         self.assertFalse((self.root / 'ready').exists())
         self.assertFalse(admission.sidecar_path(stream).exists())
         self.assert_free('active.lock.0')
 
     def test_wait_checks_cancellation_before_sleeping(self):
-        with patch.object(admission, 'identity', side_effect=['owner', 'gone']), patch.object(admission, 'try_admit', return_value=(None, 'budget')), patch.object(time, 'sleep', side_effect=AssertionError('slept after cancellation')):
+        with patch.object(admission, 'IDENTITY_REFRESH_SECONDS', 0), patch.object(admission, 'identity', side_effect=['owner', 'gone']), patch.object(admission, 'try_admit', return_value=(None, 'budget')), patch.object(time, 'sleep', side_effect=AssertionError('slept after cancellation')):
             admission.hold(self.locks / 'active.lock', self.root / 'ready', 1, 'owner', 2, POLICY)
         self.assertFalse((self.root / 'ready').exists())
 

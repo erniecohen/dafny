@@ -1,0 +1,41 @@
+github-issue-978-overrides.dfy(16,46): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(16,43): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(21,7): Related location: refining module
+github-issue-978-overrides.dfy(17,55): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(17,47): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(21,7): Related location: refining module
+github-issue-978-overrides.dfy(18,91): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(18,88): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(21,7): Related location: refining module
+github-issue-978-overrides.dfy(31,52): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(31,49): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(33,7): Related location: refining module
+github-issue-978-overrides.dfy(43,61): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(43,58): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(45,7): Related location: refining module
+github-issue-978-overrides.dfy(56,46): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(56,43): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(58,7): Related location: refining module
+github-issue-978-overrides.dfy(73,81): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(73,78): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(77,7): Related location: refining module
+github-issue-978-overrides.dfy(86,55): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(86,52): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(90,7): Related location: refining module
+github-issue-978-overrides.dfy(103,20): Error: the function must provide an equal or more detailed postcondition than in its parent trait
+github-issue-978-overrides.dfy(107,7): Related location: refining module
+github-issue-978-overrides.dfy(104,10): Error: the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-978-overrides.dfy(107,7): Related location: refining module
+github-issue-978-overrides.dfy(118,46): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(118,43): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(121,7): Related location: refining module
+github-issue-978-overrides.dfy(119,96): Error: assertion might not hold
+github-issue-978-overrides.dfy(121,7): Related location: refining module
+github-issue-978-overrides.dfy(132,35): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(132,30): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(134,7): Related location: refining module
+github-issue-978-overrides.dfy(149,39): Error: a postcondition could not be proved on this return path
+github-issue-978-overrides.dfy(149,32): Related location: this is the postcondition that could not be proved
+github-issue-978-overrides.dfy(151,7): Related location: refining module
+
+Dafny program verifier finished with 77 verified, 14 errors

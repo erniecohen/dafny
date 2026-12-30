@@ -32,6 +32,14 @@ public abstract class ExtremePredicate : Function {
   }
 
   /// <summary>
+  /// The prefix predicate is not in the member list of a declaration, and it is opaque if and only if this predicate is.
+  /// </summary>
+  public override void MakeTransparent() {
+    base.MakeTransparent();
+    PrefixPredicate?.MakeTransparent();
+  }
+
+  /// <summary>
   /// For the given call P(s), return P#[depth](s).  The resulting expression shares some of the subexpressions
   /// with 'fexp' (that is, what is returned is not necessarily a clone).
   /// </summary>
