@@ -3128,10 +3128,18 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         }
         // Now r is of type unwrappedFromType.value
         if toTpe == Primitive(Char) {
-          r, resultingOwnership := FromOwnership(
-            R.dafny_runtime.MSel(DafnyChar).AsExpr().Apply1(
-              R.TypeAscription(r, DafnyCharUnderlying)
-            ), exprOwnership, expectedOwnership);
+          if exprOwnership == OwnershipBorrowed {
+            r := match r { case UnaryOp("&", underlying, _) => underlying case _ => r.Clone() };
+          }
+          if charType.UTF16? {
+            r := R.TypeAscription(r, R.U16);
+          } else if unwrappedFromType.value.Expand() == R.Type.U8 {
+            r := R.TypeAscription(r, DafnyCharUnderlying);
+          } else {
+            // Rust converts only u8 to char directly
+            r := R.std.MSel("primitive").MSel("char").AsExpr().FSel("from_u32").Apply1(R.TypeAscription(r, R.U32)).Sel("unwrap").Apply0();
+          }
+          r, resultingOwnership := FromOwned(R.dafny_runtime.MSel(DafnyChar).AsExpr().Apply1(r), expectedOwnership);
           return;
         }
         if toTpe.IsPrimitiveInt() {
