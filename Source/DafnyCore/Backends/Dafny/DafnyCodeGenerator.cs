@@ -385,7 +385,7 @@ namespace Microsoft.Dafny.Compilers {
           ParseAttributes(dt.Attributes),
           GetDocString(dt),
           superTraitTypes,
-          superNegativeTraitTypes, equalitySupport);
+          superNegativeTraitTypes, equalitySupport, GenDatatypeDefault(dt));
 
         return new ClassWriter(this, typeParams.Count > 0, datatypeBuilder);
       } else {
@@ -1050,9 +1050,92 @@ namespace Microsoft.Dafny.Compilers {
         return (DAST.Expression)DAST.Expression.create_Tuple(Sequence<DAST.Expression>.FromArray(
           type.TypeArgs.Select(component => DefaultExpression(component, stmts)).ToArray()));
       }
+      if (type is UserDefinedType { ResolvedClass: IndDatatypeDecl datatype } && !RustDefaultIsInType(type)) {
+        var ctor = datatype.GetGroundingCtor();
+        return (DAST.Expression)DAST.Expression.create_DatatypeValue(
+          GenType(type).dtor_resolved, Sequence<DAST.Type>.FromArray(type.TypeArgs.Select(GenType).ToArray()),
+          Sequence<Rune>.UnicodeFromString(ctor.GetCompileName(Options)), false,
+          DefaultFields(ctor, TypeParameter.SubstitutionMap(datatype.TypeArgs, type.TypeArgs), stmts));
+      }
       return newtypeDecl is not { HasDefaultOfBaseType: true } && DefaultsToNewtypeWitness(type)
         ? ConvertedZero(type) : (DAST.Expression)DAST.Expression.create_InitializationValue(GenType(type));
     }
+
+    // The grounding constructor of the datatype applied to the defaults of its fields, as in the other backends
+    private Option<DAST._IDatatypeDefault> GenDatatypeDefault(DatatypeDecl dt) {
+      // The Rust runtime declares the tuple types
+      if (dt is TupleTypeDecl || !HasDefaultExpression(dt)) {
+        return (Option<DAST._IDatatypeDefault>)Option<DAST._IDatatypeDefault>.create_None();
+      }
+      var ctor = dt.GetGroundingCtor();
+      var stmts = new List<DAST.Statement>();
+      var fields = DefaultFields(ctor, [], stmts);
+      return (Option<DAST._IDatatypeDefault>)Option<DAST._IDatatypeDefault>.create_Some(
+        DAST.DatatypeDefault.create_DatatypeDefault(
+          Sequence<Rune>.UnicodeFromString(ctor.GetCompileName(Options)),
+          Sequence<bool>.FromArray(((IndDatatypeDecl)dt).TypeParametersUsedInConstructionByGroundingCtor),
+          Sequence<DAST.Statement>.FromArray(stmts.ToArray()),
+          fields));
+    }
+
+    private ISequence<_System._ITuple2<ISequence<Rune>, DAST.Expression>> DefaultFields(DatatypeCtor ctor,
+      Dictionary<TypeParameter, Type> typeArguments, List<DAST.Statement> stmts) {
+      return Sequence<_System._ITuple2<ISequence<Rune>, DAST.Expression>>.FromArray(
+        ctor.Formals.Where(formal => !formal.IsGhost).Select(formal =>
+          _System.Tuple2<ISequence<Rune>, DAST.Expression>.create(
+            Sequence<Rune>.UnicodeFromString(GetDestructorFormalName(formal)),
+            DefaultExpression(formal.Type.Subst(typeArguments), stmts))).ToArray());
+    }
+
+    private readonly Dictionary<DatatypeDecl, bool> datatypeHasDefaultExpression = [];
+
+    // Whether a datatype gets a Rust default. Codatatypes don't.
+    private bool HasDefaultExpression(DatatypeDecl dt) {
+      if (!datatypeHasDefaultExpression.TryGetValue(dt, out var result)) {
+        datatypeHasDefaultExpression[dt] = false;
+        result = dt is IndDatatypeDecl && dt.GetGroundingCtor() is { IsGhost: false } ctor &&
+                 ctor.Formals.All(formal => formal.IsGhost || HasDefaultExpression(formal.Type));
+        datatypeHasDefaultExpression[dt] = result;
+      }
+      return result;
+    }
+
+    /// <summary>
+    /// Whether DefaultExpression(type) is Rust code that compiles, given that the type parameters have defaults.
+    /// </summary>
+    private bool HasDefaultExpression(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      if (type is not UserDefinedType udt) {
+        return true;
+      }
+      switch (udt.ResolvedClass) {
+        case TypeParameter:
+          return true;
+        case SubsetTypeDecl or NewtypeDecl:
+          return ((RedirectingTypeDecl)udt.ResolvedClass).WitnessKind switch {
+            SubsetTypeDecl.WKind.Compiled => true,
+            SubsetTypeDecl.WKind.CompiledZero => HasDefaultExpression(type.NormalizeToAncestorType()),
+            _ => false
+          };
+        case TupleTypeDecl:
+          // Rust has no default for longer tuples
+          return type.TypeArgs.Count <= 12 && type.TypeArgs.All(HasDefaultExpression);
+        case DatatypeDecl dt:
+          return HasDefaultExpression(dt) && TypeArgumentsInDefault(dt, type.TypeArgs).All(HasDefaultExpression);
+        case TraitDecl trait:
+          return trait.IsReferenceTypeDecl; // null
+        case ClassLikeDecl:
+          return true; // null
+        default:
+          // A function type, for example
+          return false;
+      }
+    }
+
+    private static IEnumerable<Type> TypeArgumentsInDefault(DatatypeDecl dt, List<Type> typeArguments) =>
+      dt is IndDatatypeDecl ind
+        ? typeArguments.Where((_, i) => ind.TypeParametersUsedInConstructionByGroundingCtor[i])
+        : [];
 
     /// <summary>
     /// Whether the default of the Rust type of "type" is a value of "type". GenType erases subset types and some newtypes,
@@ -1064,6 +1147,8 @@ namespace Microsoft.Dafny.Compilers {
       switch ((type as UserDefinedType)?.ResolvedClass) {
         case TupleTypeDecl:
           return type.TypeArgs.All(RustDefaultIsInType);
+        case IndDatatypeDecl datatype:
+          return TypeArgumentsInDefault(datatype, type.TypeArgs).All(RustDefaultIsInType);
         case NewtypeDecl { HasDefaultOfBaseType: true } newtype:
           return RustDefaultIsInType(newtype.ConcreteBaseType(type.TypeArgs));
         case NewtypeDecl newtype when !IsNewtypeErased(newtype):
@@ -1088,6 +1173,7 @@ namespace Microsoft.Dafny.Compilers {
       return (type as UserDefinedType)?.ResolvedClass switch {
         TypeParameter => true,
         TupleTypeDecl => type.TypeArgs.Any(DefaultContainsDefaultOfTypeParameter),
+        IndDatatypeDecl datatype => TypeArgumentsInDefault(datatype, type.TypeArgs).Any(DefaultContainsDefaultOfTypeParameter),
         NewtypeDecl or SubsetTypeDecl => DefaultContainsDefaultOfTypeParameter(type.NormalizeToAncestorType()),
         _ => false
       };

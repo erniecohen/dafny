@@ -362,7 +362,16 @@ module {:extern "DAST"} DAST {
     equalitySupport: EqualitySupport,
     attributes: seq<Attribute>,
     superTraitTypes: seq<Type>,
-    superTraitNegativeTypes: seq<Type> // Traits that one or more superTraits know they can downcast to, but the datatype does not.
+    superTraitNegativeTypes: seq<Type>, // Traits that one or more superTraits know they can downcast to, but the datatype does not.
+    defaultValue: Option<DatatypeDefault> // None if a value needed for the default has no default in the target language
+  )
+
+  // The default value of a datatype: its grounding constructor applied to the defaults of the types of its fields.
+  datatype DatatypeDefault = DatatypeDefault(
+    ctorName: Name,
+    readsDefaultOf: seq<bool>, // for each type parameter, whether the default contains its default
+    stmts: seq<Statement>, // evaluated before the fields
+    fields: seq<(VarName, Expression)>
   )
 
   datatype DatatypeDtor = DatatypeDtor(

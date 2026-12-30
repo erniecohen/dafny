@@ -562,27 +562,17 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
   function DefaultDatatypeImpl(
     rTypeParamsDecls: seq<R.TypeParamDecl>,
     datatypeType: R.Type,
-    datatypeName: R.Expr,
-    structAssignments: seq<R.AssignIdentifier>
+    body: R.Expr
   ): R.ModDecl {
-    var defaultConstrainedTypeParams := R.TypeParamDecl.AddConstraintsMultiple(
-                                          rTypeParamsDecls, [R.DefaultTrait]
-                                        );
     R.ImplDecl(
       R.ImplFor(
-        defaultConstrainedTypeParams,
+        rTypeParamsDecls,
         R.DefaultTrait,
         datatypeType,
         [R.FnDecl(
            R.NoDoc, R.NoAttr,
            R.PRIV,
-           R.Fn(
-             "default", [], [], Some(datatypeType),
-             Some(
-               R.StructBuild(
-                 datatypeName,
-                 structAssignments
-               )))
+           R.Fn("default", [], [], Some(R.SelfOwned), Some(body))
          )]
       ))
   }

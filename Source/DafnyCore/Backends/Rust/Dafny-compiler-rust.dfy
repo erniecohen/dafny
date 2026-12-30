@@ -1057,6 +1057,34 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           hashImplBody)];
     }
 
+    method GenDatatypeDefault(
+      default: DatatypeDefault,
+      datatypeName: string,
+      datatypeType: R.Type,
+      rTypeParamsDecls: seq<R.TypeParamDecl>
+    ) returns (s: R.ModDecl)
+      modifies this
+    {
+      var constrainedTypeParams := [];
+      for i := 0 to |rTypeParamsDecls| {
+        var typeParam := rTypeParamsDecls[i];
+        if i < |default.readsDefaultOf| && default.readsDefaultOf[i] {
+          typeParam := typeParam.AddConstraints([R.DefaultTrait]);
+        }
+        constrainedTypeParams := constrainedTypeParams + [typeParam];
+      }
+      var stmts, _, env := GenStmts(default.stmts, NoSelf, Environment.Empty(), false, None);
+      var assignments: seq<R.AssignIdentifier> := [];
+      for i := 0 to |default.fields| {
+        var value, _, _ := GenExpr(default.fields[i].1, NoSelf, env, OwnershipOwned);
+        assignments := assignments + [R.AssignIdentifier(escapeVar(default.fields[i].0), value)];
+      }
+      s := DefaultDatatypeImpl(
+        constrainedTypeParams,
+        datatypeType,
+        stmts.Then(R.StructBuild(R.Identifier(datatypeName).FSel(escapeName(default.ctorName)), assignments)));
+    }
+
     method GenDatatype(c: Datatype, path: seq<Ident>) returns (s: seq<R.ModDecl>)
       modifies this
     {
@@ -1448,9 +1476,6 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         hashImplBodyCases := hashImplBodyCases + extraCases;
         coerceImplBodyCases := coerceImplBodyCases + extraCases;
       }
-      var defaultConstrainedTypeParams := R.TypeParamDecl.AddConstraintsMultiple(
-        rTypeParamsDecls, [R.DefaultTrait]
-      );
       var printImplBody := R.Match(
         R.self,
         printImplBodyCases);
@@ -1498,34 +1523,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         s := s + impls;
       }
 
+      match c.defaultValue {
+        case Some(default) => {
+          var defaultImpl := GenDatatypeDefault(default, datatypeName, datatypeType, rTypeParamsDecls);
+          s := s + [defaultImpl];
+        }
+        case None =>
+      }
+
       if |c.ctors| > 0 {
-        var structName := R.Identifier(datatypeName).FSel(escapeName(c.ctors[0].name));
-        var structAssignments: seq<R.AssignIdentifier> := [];
-        for i := 0 to |c.ctors[0].args| {
-          var dtor := c.ctors[0].args[i];
-          structAssignments := structAssignments + [
-            R.AssignIdentifier(
-              escapeVar(dtor.formal.name),
-              R.std.MSel("default").MSel("Default").AsExpr().FSel("default").Apply0())
-          ];
-        }
-
-        // Implementation of Default trait when c supports equality
-        if false && cIsAlwaysEq { // We don't emit default because datatype defaults are broken.
-          // - There should be no default when an argument is a lambda
-          // - There is no possiblity to define witness for datatypes so that we know if it's (0) or (00)
-          // - General traits don't have defaults but can be wrapped in datatypes and datatypes are assumed to have default values always
-          // Default values are not used in --enforce-determinism anyway, only placebos values are useful and they are implemented with
-          // a custom option type.
-          // Leaving this code here for when datatypes' defaults will be fixed
-          s := s +
-          [ DefaultDatatypeImpl(
-              rTypeParamsDecls,
-              datatypeType,
-              structName,
-              structAssignments)];
-        }
-
         // Implementation of AsRef trait
         s := s + [
           AsRefDatatypeImpl(

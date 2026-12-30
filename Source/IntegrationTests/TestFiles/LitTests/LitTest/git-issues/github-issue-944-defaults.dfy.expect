@@ -1,0 +1,11 @@
+
+Dafny program verifier finished with 8 verified, 0 errors
+P1.Box.Box(P1.Opt.Some(3), 0)
+7
+P3.Two.A(3, 6)P3.Opt.None0P3.Box.Box(3, false)P3.Box.Box(P3.Two.A(3, 6), false)
+P3.Box.Box(false, false)P3.Opt.NoneP3.Box.Box(P3.Box.Box(false, false), false)
+P3.Two.A(3, 6)P3.Late.Base(P3.Box.Box(3, false), 0)P3.W.W(3, 3)P3.Pair.Pair(3, 6)
+P3.Colls.Colls([], map[], {}, multiset{}, 'D', 0.0, 0)
+P3.Tup.Tup((3, false), 0)P3.Gh.Gh(3, 0)P3.Lst.NilP3.Ref.Ref(null, 0)P3.En.E1
+P3.Box.Box(P3.Box.Box(3, false), false)P3.Pair.Pair(false, P3.Box.Box(6, false))P3.Box.Box(P3.Two.A(3, 6), false)(P3.Two.A(3, 6), P3.Box.Box(3, false))
+P4.Q.Q(0, 0)P4.WithRef.WithRef(null, null)0P4.F.GP4.UseCo.N(3)4
