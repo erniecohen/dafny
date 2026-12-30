@@ -1,0 +1,1 @@
+`--rprint` no longer changes the program text that a `.doo` file stores and is checked against. A library built with `--rprint` could not be loaded, or, under `--modular-termination`, not be built, and a `--modular-termination` client run with `--rprint` rejected an unmodified library as modified (https://github.com/erniecohen/dafny/issues/1106).
