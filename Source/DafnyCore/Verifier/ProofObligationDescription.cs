@@ -849,6 +849,70 @@ public class TraitGlobalDecreases : ProofObligationDescription {
   }
 }
 
+/// <summary>
+/// Under --modular-termination, the bound that a trait member gives a callback is no greater than the bound that the
+/// member a newtype inherits as its implementation gives it.
+/// </summary>
+public class InheritedCallbackDecreases : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"the bound that the trait gives callback '{callback}' is below or equal to that in the inherited member";
+
+  public override string FailureDescription =>
+    $"the bound that the trait gives callback '{callback}' must be below or equal to that in the inherited member";
+
+  public override string ShortDescription => "inherited callback decreases";
+
+  public override bool ProvedOutsideUserCode => true;
+
+  private readonly string callback;
+  private readonly Expression expr;
+
+  public InheritedCallbackDecreases(string callback, Expression expr) {
+    this.callback = callback;
+    this.expr = expr;
+  }
+
+  public override Expression GetAssertedExpr(DafnyOptions options) {
+    return expr;
+  }
+}
+
+/// <summary>
+/// A part "inner" of the override check of a member that a newtype inherits from its base type, reported at the newtype.
+/// </summary>
+public class InheritedOverrideObligation : ProofObligationDescription {
+  public override string SuccessDescription => $"{Subject}: {inner.SuccessDescription}";
+
+  public override string FailureDescription => $"{Subject}: {inner.FailureDescription}";
+
+  public override string ShortDescription => inner.ShortDescription;
+
+  public override bool ProvedOutsideUserCode => inner.ProvedOutsideUserCode;
+
+  private readonly ProofObligationDescription inner;
+  private readonly NewtypeDecl newtype;
+  private readonly InheritedNewtypeOverride entry;
+
+  private string Subject =>
+    $"newtype '{newtype.Name}' inherits {entry.Overriding.WhatKind} '{entry.Overriding.Name}' from " +
+    $"{entry.Overriding.EnclosingClass.WhatKind} '{entry.Overriding.EnclosingClass.Name}' as its implementation of " +
+    $"'{entry.Overridden.EnclosingClass.Name}.{entry.Overridden.Name}'";
+
+  public InheritedOverrideObligation(ProofObligationDescription inner, NewtypeDecl newtype, InheritedNewtypeOverride entry) {
+    this.inner = inner;
+    this.newtype = newtype;
+    this.entry = entry;
+  }
+
+  public override Expression GetAssertedExpr(DafnyOptions options) {
+    return inner.GetAssertedExpr(options);
+  }
+
+  public override string GetExtraExplanation() {
+    return inner.GetExtraExplanation();
+  }
+}
+
 public class ModifyFrameSubset : ProofObligationDescription {
   public override string SuccessDescription =>
       $"{whatKind} is allowed by context's modifies clause";
@@ -1264,6 +1328,16 @@ public class InvariantCheck : ProofObligationDescription {
     this.targetType = targetType;
     this.prefix = prefix;
   }
+}
+
+public class FinishedValueCheck(string traitType) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"value of trait '{traitType}' satisfies the invariants of its own type";
+
+  public override string FailureDescription =>
+    $"value might not satisfy the invariants of its own type, which extends '{traitType}'";
+
+  public override string ShortDescription => "invariants of own type";
 }
 
 public class WitnessCheck : ProofObligationDescription {
@@ -1735,6 +1809,27 @@ public class AssignmentShrinks : ProofObligationDescription {
   }
 }
 
+public class IteratorWriteAllowed(string whatKind) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"every object that the {whatKind} might update is one that a caller of MoveNext expects to be updated";
+
+  public override string FailureDescription =>
+    $"{whatKind} might update an object that the iterator allocated before its last yield and that is no longer in _new; " +
+    "a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)";
+
+  public override string ShortDescription => "iterator updates only objects in _new";
+}
+
+public class IteratorNewSetGrowth(string whatKind) : ProofObligationDescription {
+  public override string SuccessDescription =>
+    $"the {whatKind} adds no object to _new that was allocated before the last yield";
+
+  public override string FailureDescription =>
+    $"{whatKind} might add an object to _new that was allocated before the last yield";
+
+  public override string ShortDescription => "iterator _new growth";
+}
+
 public class ConcurrentFrameEmpty : ProofObligationDescription {
   public override string SuccessDescription =>
     $"{frameName} clause is empty ({{:concurrent}} restriction)";
@@ -1884,7 +1979,8 @@ internal class Utils {
       var frameObjType = isSetFrame ? frame.E.Type.AsSetType.Arg : frame.E.Type;
       var isTypeRelated =
         objType.IsSubtypeOf(frameObjType, false, false) ||
-        frameObjType.IsSubtypeOf(objType, false, false);
+        frameObjType.IsSubtypeOf(objType, false, false) ||
+        frameObjType.IsObject || objType.IsObject; // an object of any type may satisfy the constraint of a subset type of "object"
       var isFieldRelated = field == null || frame.Field == null || field.Name.Equals(frame.Field.Name);
       if (!(isTypeRelated && isFieldRelated)) {
         continue;

@@ -153,7 +153,7 @@ public partial class BoogieGenerator {
         continue;
       }
       var upper = calleeBound.ConvertAll(e =>
-        DecreasesOrders.WithTypeOrder(Substitute(e, receiverReplacement, substMap, typeMap), e.Type.Subst(typeMap)));
+        DecreasesOrders.WithTypeOrder(SubstituteDecreases(e, receiverReplacement, substMap, typeMap), e.Type.Subst(typeMap)));
       var contextBound = upper;
       var comparedBound = lower;
       if (!UseConsistentDecreasesOrder) {
@@ -181,7 +181,7 @@ public partial class BoogieGenerator {
     }
     var select = (MemberSelectExpr)value.Resolved;
     var typeMap = select.TypeArgumentSubstitutionsWithParents();
-    return bound.ConvertAll(e => Substitute(e, g.IsStatic ? null : select.Obj, new Dictionary<IVariable, Expression>(), typeMap));
+    return bound.ConvertAll(e => SubstituteDecreases(e, g.IsStatic ? null : select.Obj, new Dictionary<IVariable, Expression>(), typeMap));
   }
 
   /// <summary>

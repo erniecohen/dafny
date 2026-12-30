@@ -1,0 +1,8 @@
+github-issue-1092-consistent.dfy(10,9): Error: this is the postcondition that could not be proved
+github-issue-1092-consistent.dfy(10,35): Related location
+github-issue-1092-consistent.dfy(12,9): Error: this is the postcondition that could not be proved
+github-issue-1092-consistent.dfy(12,29): Related location
+github-issue-1092-consistent.dfy(14,9): Error: this is the postcondition that could not be proved
+github-issue-1092-consistent.dfy(14,27): Related location
+
+Dafny program verifier finished with 12 verified, 3 errors

@@ -20,6 +20,11 @@ public record AssumptionDescription(
     Mitigation: "Remove [{:verify false}] attribute and prove if possible.",
     MitigationIetf: "MUST remove [{:verify false}] attribute and prove.",
     IsExplicit: false);
+  public static AssumptionDescription HasSelectiveCheckingAttribute = new(
+    Issue: "Declaration has [{:selective_checking}] attribute.",
+    Mitigation: "Remove [{:selective_checking}] attribute and prove if possible.",
+    MitigationIetf: "MUST remove [{:selective_checking}] attribute and prove.",
+    IsExplicit: false);
   public static AssumptionDescription ExternFunction = new(
     Issue: "Function with [{:extern}] attribute.",
     Mitigation: "Turn into a [method] with [modifies {}] and test thoroughly for lack of side effects.",

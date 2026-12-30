@@ -52,7 +52,8 @@ public class DafnySet<T> {
         // (for now) type descriptors are only used for default values
         return TypeDescriptor.referenceWithDefault(
                 (Class<DafnySet<? extends T>>) (Class<?>) DafnySet.class,
-                DafnySet.empty());
+                DafnySet.<T>empty())
+            .withPrinterFor(new TypeDescriptor<?>[]{elementType}, x -> ((DafnySet<?>) x).toString(elementType));
     }
 
     // Determines if the current object is a subset of the DafnySet passed in. Requires that the input DafnySet is not
@@ -195,10 +196,14 @@ public class DafnySet<T> {
 
     @Override
     public String toString() {
+        return toString(null);
+    }
+
+    private String toString(TypeDescriptor<?> elementType) {
         String s = "{";
         String sep = "";
         for (T elem : innerSet) {
-            s += sep + Helpers.toString(elem);
+            s += sep + Helpers.toString(elem, elementType);
             sep = ", ";
         }
         return s + "}";

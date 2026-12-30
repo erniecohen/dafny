@@ -322,7 +322,7 @@ that runs Boogie's own test jobs and packs Boogie's NuGet packages.  The same fi
 is offered to Boogie's master as
 [boogie-org/boogie#1169](https://github.com/boogie-org/boogie/pull/1169).
 
-This branch targets that fork's package revision `3.5.5-review.f252aed0`. The fork's
+This branch targets that fork's package revision `3.5.5-review.45a4b7fb`.  The fork's
 `REVIEW.md` says what it changes and how its version is computed.  Besides that fix, it brings:
 
 - **Printer fixes, on by default**, so that a printed program (`--bprint`, which is
@@ -382,10 +382,10 @@ This branch targets that fork's package revision `3.5.5-review.f252aed0`. The fo
   restores the old deadline for comparison, passed through Dafny's `--boogie`.
 
 `a48933e` made this branch build against the fork's packages, at
-`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.f252aed0`:
+`3.5.5-review.37e4435d`.  It now builds against `3.5.5-review.45a4b7fb`:
 
 - `Source/DafnyCore/DafnyCore.csproj` names `Boogie.ExecutionEngine`
-  `3.5.5-review.f252aed0`, and `dotnet-tools.json` names the `boogie` tool at the
+  `3.5.5-review.45a4b7fb`, and `dotnet-tools.json` names the `boogie` tool at the
   same version;
 - `nuget.config` adds a local package source, `Binaries/boogie-packages`, and maps
   every Boogie package to it and to nothing else, so a missing package stops the
@@ -481,6 +481,61 @@ between those release tags is:
 The regressions are `MemoryReleaseTests` and
 `git-issues/github-issue-241-release-verified-modules.dfy`; the release note is
 `docs/dev/news/241-memory-release.fix`.
+
+The move from `cd626498` to `9cf256f5` is a product change, and so a new version.  The
+complete commit range between those release tags is:
+
+- `8c00149c`: a change to CI only
+  ([erniecohen/boogie#22](https://github.com/erniecohen/boogie/pull/22));
+- `29519340` and `8765f036`: lambda lifting lists the holes in quantifier and let
+  attributes ([#796](https://github.com/erniecohen/dafny/issues/796),
+  [erniecohen/boogie#23](https://github.com/erniecohen/boogie/pull/23)), and keeps an
+  expression whose type arguments mention a bound type variable
+  ([#797](https://github.com/erniecohen/dafny/issues/797),
+  [erniecohen/boogie#24](https://github.com/erniecohen/boogie/pull/24));
+- `19c052c3`: a solver that is slow to accept a check gives a time-out, where it crashed
+  Boogie ([#805](https://github.com/erniecohen/dafny/issues/805),
+  [erniecohen/boogie#25](https://github.com/erniecohen/boogie/pull/25));
+- `13bfb464`: running tasks finish when a scheduler is disposed, where the process could
+  crash at its end ([#881](https://github.com/erniecohen/dafny/issues/881),
+  [erniecohen/boogie#26](https://github.com/erniecohen/boogie/pull/26));
+- `6001782a`: ports of three upstream fixes
+  ([#1070](https://github.com/erniecohen/dafny/issues/1070),
+  [erniecohen/boogie#27](https://github.com/erniecohen/boogie/pull/27)).
+
+The first fix of lambda lifting repairs a soundness fault that the default options reach.
+An attribute with a literal argument, such as `{:weight 3}`, on a quantifier inside a
+comprehension or lambda shifted the values of the captured variables, and Dafny proved
+false assertions.  The second needs a lambda that binds a type variable, which we have not
+seen Dafny produce.  Neither adds an axiom or an option: each changes which expression a
+parameter of a lifted lambda stands for, and only for the lambdas that were lifted wrongly.
+The test is `git-issues/git-issue-796.dfy`, and the release note is `docs/dev/news/796.fix`.
+
+The last fix also repairs a soundness fault that the default options reach.  Boogie infers
+intervals for the variables of a program with a loop and assumes them at loop heads.  For
+`x * y` with two negative lower bounds it took the product of those bounds as an upper
+bound, so a method that requires `-3.0 <= x` and `-3.0 <= y` could promise `x * y <= 9.0`,
+and a call with 4.0 and 4.0 proved `false`.  The change only removes or guards inference
+rules: it asserts no new fact.  A proof that relied on such a bound now needs a loop
+invariant.  There is no option that restores the old rules or turns the inference off.
+The solver's input changes in one more way: the declaration of `real_pow` comes two lines
+later in the preamble, because it is now also there in the modes that lacked it, where
+`**` crashed.
+The test is `git-issues/github-issue-1070.dfy`, and the
+release note is `docs/dev/news/1070.fix`.
+
+The move from `9cf256f5` to `45a4b7fb` is a product change, and so a new version.  It adds
+one commit, `6aed3ba3` ([#1082](https://github.com/erniecohen/dafny/issues/1082),
+[erniecohen/boogie#28](https://github.com/erniecohen/boogie/pull/28)), which repairs a
+soundness fault that the default options reach.  Dafny gives each result of a method a
+`where` clause that states its type.  Boogie assumed those clauses before it checked the
+method's precondition, and about the state at the start of the caller.  So a call to a
+method that returns a value of an empty type proved its own precondition, and a method that
+creates an object could promise that one was allocated before.  Boogie now assumes the
+clauses only after the call.  The change only removes assumptions: it asserts no new fact.
+There is no option that restores the old order.
+The test is `git-issues/github-issue-1082.dfy`, and the release note is
+`docs/dev/news/1082.fix`.
 
 ## Tests, release notes and the manual
 
@@ -744,6 +799,42 @@ extended ZIP attributes.
 See https://github.com/erniecohen/dafny/issues/256.
 `.github/review/release-macos.sh` remains as a manual fallback.
 
+### Run pull-request checks locally
+
+From the repository root, use Python 3.11 or newer:
+
+```sh
+python3 .github/review/local-checks.py list
+python3 .github/review/local-checks.py run runtime-verify runtime-format stdlib --dry-run
+python3 .github/review/local-checks.py run verdicts stdlib axiom-resources --out out/pr-checks
+```
+
+The list names the jobs and steps behind each check and gives the reason for
+each CI-only step. The runner reads the workflow commands and runs checks
+sequentially. A dry run prints the commands without executing them or creating
+output files.
+
+Supply a published build with `--dafny PATH/TO/Dafny.dll` (default
+`out/dafny/Dafny.dll`). The test commands use the checkout's .NET SDK,
+dependencies, and test assemblies. Build the assemblies needed by
+`--no-build` steps beforehand. The lit and obligation tests use the harness's
+own build and solver paths. The runner stages its selected solvers in
+`Binaries/z3/bin` and checks any binaries already present there for equality.
+
+By default, solver setup uses CI's checksum-pinned installer. `--z3 PATH`
+supplies Z3 5.1.0. Repeat it as `--z3 VERSION=PATH` to supply the harness
+solver as well. Add matching `--z3-archive VERSION=PATH` inputs to preserve
+archive provenance for overridden solvers in `axiom-resources`. That check
+reads the outputs from `suite` or `verdicts`, and from `stdlib`, under the
+same output directory. Use a fresh `--out` for each source and toolchain
+combination. The local solver platform can affect resource counts and verdicts.
+
+For the dispatch-only decreases-order comparison, run `decreases-order`
+and `decreases-stdlib`, then `decreases-report` with the same output
+directory. `decreases-identity` also needs `DAFNY_BASELINE` to name the
+absolute path of the matched pre-fix executable. Its exit status follows the
+identity comparison.
+
 ### Expected verdicts
 
 `.github/review/expected-verdicts.tsv` holds the verdict the suite expects for
@@ -937,6 +1028,55 @@ only**: it rejects programs and adds no fact or axiom.  The hidden `--legacy-all
 option restores the old rule for comparison and migration.  The regression is
 `git-issues/github-issue-457.dfy`; the release note is `docs/dev/news/457.fix`.
 
+## What a lemma call in a `forall` statement concludes ([issue 813](https://github.com/erniecohen/dafny/issues/813), [issue 814](https://github.com/erniecohen/dafny/issues/814), [issue 815](https://github.com/erniecohen/dafny/issues/815))
+
+`TrForallStmtCall` exports the postcondition of the lemma that a `forall` statement calls, and makes
+the induction hypothesis of a lemma.  It translated the whole fact in one pair of states, the state
+after the statement and the state before it.  Three things were wrong, and each proved `false`.
+
+- **813.** For a two-state lemma, `old` in the postcondition is the previous state of the call: the
+  state at the label of `L@A(..)`, or else the old state of the caller.  It was the state before the
+  statement.  `old` in an argument of the call was also read there, for every lemma.  Now the
+  postcondition is translated in the states of the call, and the arguments in those of the caller.
+  When the postcondition mentions its previous state, the fact is built from the declared
+  postcondition and the translated arguments, since the rewritten quantifier has the arguments
+  inside the postcondition's `old` and no longer tells the two apart.
+- **814.** The check of the call assumes that the bound variables are allocated, unless their bounds
+  make this needless.  The exported fact did not say so.  Now it does, under the same condition.
+- **815.** No check of the call precedes the induction hypothesis, so for a two-state lemma it now
+  requires what a call requires: the receiver and the parameters that are not `new` are allocated in
+  the old state, and the `new` ones in the current state.
+
+Its kind is **weakens** for 814 and 815, which add antecedents to an assumed fact, and **corrects** for
+813, which replaces an assumed fact by the one that the check of the call justifies.  No axiom is
+added.  The hidden `--legacy-forall-call-conclusions` option restores the old translation for
+comparison and migration.  The regression is `git-issues/github-issue-813.dfy`; the release notes are
+`docs/dev/news/813.fix`, `814.fix` and `815.fix`.
+
+## What bound variables range over inside `old` ([issue 816](https://github.com/erniecohen/dafny/issues/816), [issue 817](https://github.com/erniecohen/dafny/issues/817), [issue 815](https://github.com/erniecohen/dafny/issues/815))
+
+The well-formedness check of a quantifier or comprehension assumes that the bound variables are
+allocated in the state of evaluation.  The translation leaves that out when the bounds imply it, as
+`o in s` does.  In a previous state they do not, since `s` may hold objects that were allocated later.
+So inside `old`, the translation had objects that nothing was checked for, and proved `false`.  Now
+`ExpressionTranslator.FreeOfAlloc` keeps the antecedent there for every type that may show references.
+
+- **816.** This covers quantifiers, set and map comprehensions, direct membership in them, their call
+  facts (CanCall), the parts that a quantifier is split into, and lambda bodies inside `old`.
+- **817.** The existence check of a let-such-that expression has to find an allocated witness.  The
+  axiom for the chosen value translates the condition by the rule of the place of the expression, so
+  resolution records whether that is inside `old` (`LetExpr.InOld`), and the let functions take the
+  previous heap as an argument when a bound variable in the condition depends on it.
+- **815.** The induction hypothesis of a quantifier inside `old` has the same antecedent.  In the
+  current state it needs none, since the decrease of the bound variables implies it.
+
+Its kind is **corrects**: the value of `old(set o | o in s)` changes, to leave out the objects of `s`
+that are not allocated in the old state, and so does the condition of a let-such-that expression that
+has such a comprehension.  The other changes add antecedents to assumed facts, or a conjunct to a
+check.  No axiom is added.  The hidden `--legacy-old-state-domains` option restores the old
+translation for comparison and migration.  The regression is `git-issues/github-issue-816.dfy`; the
+release notes are `docs/dev/news/815.fix`, `816.fix` and `817.fix`.
+
 ## Override checks in refining modules ([issue 404](https://github.com/erniecohen/dafny/issues/404))
 
 A refining module could strengthen the contract of a trait member, or refine an abstract type into
@@ -977,6 +1117,74 @@ the standard library makes such a call (every refining program in both was resol
 the fix costs no proofs.  Still, as for every soundness fix, the hidden
 `--legacy-skeleton-modifying-calls` option restores the old rule for comparison and migration.  The regression is
 `git-issues/github-issue-412.dfy`; the release note is `docs/dev/news/412.fix`.
+
+## Statements, labels and local types kept by a statement skeleton ([issue 822](https://github.com/erniecohen/dafny/issues/822), [issue 823](https://github.com/erniecohen/dafny/issues/823), [issue 824](https://github.com/erniecohen/dafny/issues/824))
+
+The verifier assumes, rather than proves again, what an inherited body established when a statement
+skeleton refines it.  That is sound only if the merged body still contains the inherited statements, with
+their names and types unchanged.  Three faults in the merge broke this, each with a method whose verified
+postcondition was false at run time:
+
+* `MergeStmtList` dropped the inherited statement in the place of a new `for` loop, `if` or `while` with
+  cases, or label on its own (issue 822).  That rule was meant for a label on its own that repeats an inherited one.
+  Now only such a label replaces an inherited statement, and every other new statement is added.
+* A merged block, `if` or `while` lost the inherited label, and so did `assert ...;` (issue 823).  The refining module
+  could then declare the label again elsewhere, and `old@L` or `reveal L` in the inherited code
+  referred to the new label.  The merged statement now has the labels of both statements, so a second
+  declaration is the existing error "label shadows a dominating label".  `assert ...;` cannot declare a label.
+* A refined local variable could have another type than the inherited one, wider, narrower or unrelated
+  (issue 824).  A declaration without a type now gets the type written in the inherited declaration, so
+  the new value is checked against it.  Other types are compared after resolution
+  (`RefinementCaptureCheck.SameType`, which maps declarations to their counterparts in the refining
+  module), and a difference is the new error `ref_mismatched_local_variable_type`.
+
+The kind of all three is **asserts more**: they keep statements, labels and types, whose checks are then
+made, and reject programs.  They add no axiom.  Two existing tests are affected.
+In `dafny1/SchorrWaite-stages.dfy`, `label BeforePush:` had silently removed the inherited statement
+`stackNodes := stackNodes + [t];`, which is now there again, and the module still verifies.
+`dafny4/ClassRefinement.dfy` refined a variable of the inferred type `set<Counter?>` with one of type
+`set<object>`, which is now rejected, so the test declares the type in the base module.  The hidden options
+`--legacy-dropped-inherited-statements`, `--legacy-lost-refined-labels` and `--legacy-refined-local-types`
+restore the three old rules for comparison and migration.  The regressions are
+`git-issues/github-issue-822.dfy`, `-823.dfy` and `-824.dfy` with their inputs; the release notes are
+`docs/dev/news/822.fix`, `823.fix` and `824.fix`.
+
+## Postconditions of iterators with trivial bodies ([issue 826](https://github.com/erniecohen/dafny/issues/826))
+
+`AddIteratorImpl` emits the Boogie implementation of an iterator only if `assertionCount` is positive.
+`AddIteratorProc` added the checked postconditions to the procedure without counting them, so an
+iterator whose body has no other obligation, such as `iterator Empty() ensures false { }`, was not
+verified, while its clients assumed the postcondition of `MoveNext`.  The postconditions are now added
+with `AddEnsures`, which counts them, as `AddMethod` does.  `--consistent-obligation-checks` was not
+affected, since it asserts the postconditions at the end of the body.
+Its kind is **asserts more**: it emits an implementation that was omitted, and adds no fact or axiom.
+The hidden `--legacy-unchecked-iterator-postconditions` option restores the old rule for comparison and
+migration.  The regressions are `git-issues/github-issue-826.dfy` and its positive input; the release
+note is `docs/dev/news/826.fix`.
+
+## Iterators that refine an inherited iterator ([issue 821](https://github.com/erniecohen/dafny/issues/821))
+
+`RefinementTransformer.MergeIterator` had three faults.  It gave the merged iterator a refined origin,
+which marks a declaration as an unchanged copy of the base's, so `dafny verify` never scheduled it: not
+even `assert false` in the body of a refining iterator was reported (the compile commands, which verify
+the whole Boogie program, did report that one).  It cloned the inherited `ensures` and `yield ensures`
+clauses with inherited origins, which are assumed rather than checked, even when the base iterator has
+no body and so nothing had proved them; a body `{ }` under an inherited `ensures false` let a client
+prove `false`, under every command.  Third, a refining iterator without a body shared the base's body
+instead of cloning it with inherited origins; resolving the body twice made the verifier crash.
+A fourth fault was behind these: a yield statement took the origin of its `yield ensures` checks from
+the statement, so a clause that the refining module adds was assumed, not checked, at an inherited yield.
+The merged iterator now has the refining declaration's own origin, as a merged method does; the
+inherited clauses are checked when the base has no body, by the rule `CloneMethod` uses for methods
+(where the reproducer was already rejected); an inherited body is cloned, with or without the legacy
+option; and a yield checks each clause unless the clause itself is inherited.  When the base has a body, its
+clauses stay assumed: the base proved them, and a statement skeleton cannot change state that the base
+knows about ([issue 412](https://github.com/erniecohen/dafny/issues/412)).
+Its kind is **asserts more**: it adds assertions and adds no fact or axiom.  The alternative, rejecting a
+body for an iterator that inherits postconditions, would make such iterators impossible to implement
+in a refinement.  The hidden `--legacy-unverified-refining-iterators` option restores the old rule, except for
+the crash, for comparison and migration.  The regressions are `git-issues/github-issue-821.dfy` and its positive input;
+the release note is `docs/dev/news/821.fix`.
 
 ## Inherited constructors of classes with new fields ([issue 411](https://github.com/erniecohen/dafny/issues/411))
 
@@ -1138,6 +1346,112 @@ resolution outside its regression in the test suite, the standard library (its s
 `modular-termination`, `orders`) or the standard library's examples.  The hidden
 `--legacy-stored-function-callbacks` option restores the old check for comparison and migration.
 The regression is `git-issues/github-issue-453.dfy`; the release note is `docs/dev/news/453.fix`.
+
+## Variables of possibly empty types ([issue 818](https://github.com/erniecohen/dafny/issues/818))
+
+A variable has a value of its type only if the type has values.  For a type that may have none, such
+as `type Empty = x: int | false witness *` or a type parameter without `(00)`, that is a fact to be
+established: by checking what the variable is given, or by taking a branch.  The translation assumed
+it earlier in five places, and the checks after each were vacuous, so `false` was provable:
+
+- The body of a `forall` expression in a specification is checked for local copies of the bound
+  variables, whose types were assumed in the straight-line code.  For a possibly empty type the
+  check and the assumption of the body are now guarded by the type antecedent
+  (`CheckWellformedAndAssume`).  The quantified expression is assumed after that, as before.  An
+  `exists` expression is unchanged, because what is assumed there implies a value.
+- A pattern declaration `var (a: T, b) := E;` assumed the types of its variables before checking `E`
+  against them.  For a possibly empty type the assumption now follows the checks (`TrStmt`).
+- The check of a parameter's default value assumed the type of that parameter, through the `where`
+  clause of the well-formedness procedure.  For a possibly empty type the clause is omitted and the
+  assumption follows the check of the default value (`CheckDefaultValues`).  A default value may
+  mention other parameters, so such a parameter is checked before the default values that mention
+  it; default values cannot be cyclic.  This covers methods, functions, iterators and datatype
+  constructors.
+- A binding guard `if x: T :| P(x)` gave `x` a `where` clause, which also holds outside the branch.
+  For a possibly empty type its type is now assumed in the branch
+  (`IntroduceAndAssignExistentialVars`).
+- The specification of a method was checked with the `where` clauses of its out-parameters.  For a
+  possibly empty type the clause is omitted and the assumption is made for the post-state.
+  Functions already did so for a named result.
+
+"Possibly empty" is `!Type.IsNonempty`, as in `BplForallTrim`; it includes class types, since no object need
+exist.  The translation of variables of any other type is unchanged.  Its kind is **weakens only**:
+each change removes an assumption or moves it behind a check or a guard, and adds no axiom.  The
+hidden `--legacy-assumed-inhabitants` option restores the old translation for comparison and
+migration.  The regression is `git-issues/github-issue-818.dfy`; the release note is
+`docs/dev/news/818.fix`.
+
+## Functions without parameters in their own checks ([issue 819](https://github.com/erniecohen/dafny/issues/819))
+
+`F#canCall(args)` says that the caller has established what is needed to use `F(args)`; the
+definition and the postcondition of `F` are available under it.  For a function value, it follows
+from the precondition: `F#requires(args) ==> F#canCall(args)`, a quantifier with the trigger
+`F#requires(args)`.  Only the axiom about the precondition of the function value `F` gives such a
+term.  For a function with no parameters (value, type, receiver or heap), there is nothing to
+quantify over, and the fact held everywhere.  In the checks of `F` itself, where the precondition is
+assumed, `F#canCall()` followed, so the postcondition was an assumption of its own proof, and
+`ensures false` verified.  Dependency pruning hid the fault unless the precondition contained a
+quantifier, whose trigger brings the axioms in.
+
+For these functions the fact is now an axiom of the function value, with the trigger
+`Requires0(.., $heap, F#Handle(..))`, as it is in effect for a function with parameters
+(`GuardsNullaryCanCall`).  Its kind is **weakens only**: the same implication, instantiated in fewer
+places.  The hidden `--legacy-unguarded-nullary-can-call` option restores the old translation for
+comparison and migration.  The regression is `git-issues/github-issue-819.dfy`; the release note is
+`docs/dev/news/819.fix`.
+
+One recorded result depended on the fault.  `git-issues/git-issue-744.dfy` shows that
+`--legacy-b3-axiom-selection` misses two of its errors, a wrong `BadResult(): L { [] }` among them.
+It misses them because of this fact, and now reports them; that run therefore also uses
+`--legacy-unguarded-nullary-can-call`, and its expected output is unchanged.
+
+## Calls in a quantifier that trigger selection changed ([issue 847](https://github.com/erniecohen/dafny/issues/847))
+
+Assuming or asserting a formula also assumes `F#canCall(args)` for its calls, under the guards the
+calls have in the formula.  The well-formedness check justifies these facts, and it is made for the
+formula as written.  Trigger selection can change a quantifier afterwards.  To break a matching loop
+it names a term: `forall j :: 0 < j ==> F(j) <= F(j + F(j))` becomes
+`forall j, t :: t == j + F(j) ==> 0 < j ==> F(j) <= F(t)`, where `F(j)` has lost its guard.  It also
+merges the parts of a split quantifier that have the same triggers, which can move a part ahead of
+one that guards it.  The facts were computed from the result, so `F#canCall(j)` was assumed for every
+`j`, and with it the postcondition of `F` outside its precondition.
+
+A quantifier that trigger selection makes now records its source: the range and the term as written,
+and the equations that define the new variables (`QuantifierSource`).  The facts are computed from
+the source, under the equations, with the triggers and variables of the changed quantifier
+(`ComprehensionBodyCanCalls`).  This holds for assertions, specifications, function bodies, induction
+hypotheses and `forall` statements that call a lemma.  The quantifier itself is translated as before.
+Where the change cannot remove a guard (a named term without calls, such as `j + 1`, and no part
+moved), the output is the same as before.
+
+Its kind is **weakens only**: the same facts under more antecedents.  The hidden
+`--legacy-rewritten-quantifier-can-calls` option restores the old translation for comparison and
+migration.  The regressions are `git-issues/github-issue-847.dfy` and
+`RewrittenQuantifierCanCallTests`, which looks at the facts in the generated program, since whether a
+wrong fact proves `false` depends on the terms the solver happens to have; the release note is
+`docs/dev/news/847.fix`.
+
+`git-issue-6158.dfy`, where upstream found the fault with an older solver, was in the wishlist with an
+expected output that says it verifies.  With Z3 5.1.0 it does not, before or after this change: the two
+invariants that should fail do.  It cannot be proved through this fact any more, so it is now in
+`git-issues` and expects these errors.
+
+## Declared characteristics of subset types ([issue 820](https://github.com/erniecohen/dafny/issues/820))
+
+`type S(0) = x: B | P(x) witness W` declares that `S` is auto-initializable, and `(00)` that it is
+nonempty.  A module that imports `S` opaquely has only the declaration.  It was compared with the
+base type `B`, but whether `S` has a value, and a compiled one, is up to its witness clause: with
+`witness *`, `(00)` let a client prove `false`, and `(0)` let compiled code use 0 as a value of
+`x: int | x > 5`.  The resolver now also rejects `(0)` and `(00)` with `witness *`, and `(0)` with
+`ghost witness` (`CheckDeclaredWitness`).  With any other clause the verifier checks a value of the
+right kind against the constraint.  The comparison with the base type is unchanged, as are type
+synonyms, whose right-hand side has the witness, and types with member invariants, whose
+characteristics are computed from the witness (issue 105).
+
+Its kind is **weakens only**: it rejects programs and adds no fact or axiom.
+The hidden `--legacy-unchecked-declared-witnesses` option restores the old rule for comparison and
+migration.  The regression is `git-issues/github-issue-820.dfy`; the release note is
+`docs/dev/news/820.fix`.
 
 ## Opt-in inherited trait axioms ([issue 89](https://github.com/erniecohen/dafny/issues/89))
 
@@ -1674,20 +1988,6 @@ The dependency changes no command-line or prover option input. The provenance
 comment in `docs/dev/design/241-option-audit.tsv` records the adopted version;
 the complete option-inventory test checks that all classifications still match.
 
-The move from `cd626498` to `f252aed0` fixes two soundness bugs of Boogie's lambda
-lifting, [#796](https://github.com/erniecohen/dafny/issues/796)
-([erniecohen/boogie#23](https://github.com/erniecohen/boogie/pull/23)) and
-[#797](https://github.com/erniecohen/dafny/issues/797)
-([erniecohen/boogie#24](https://github.com/erniecohen/boogie/pull/24)). In the first, an
-attribute with a literal argument, such as `{:weight 3}`, on a quantifier inside a
-comprehension or lambda shifted the values of the captured variables, and Dafny proved
-false assertions. The second needs a lambda that binds a type variable, which we have
-not seen Dafny produce. Neither fix adds an axiom or an option: each changes which
-expression a parameter of a lifted lambda stands for, and only for the lambdas that
-were lifted wrongly. `--boogie /freeVarLambdaLifting`, which never had the faults,
-selects the other lifting. The test is `git-issues/git-issue-796.dfy`, and the release
-note is `docs/dev/news/796.fix`.
-
 ## Wide per-batch resource reporting (issue 118)
 
 Resource counts remain signed 64-bit integers from the native solver statistic
@@ -1698,3 +1998,1102 @@ cache entries. Existing JSON cache integers keep their field names and schema;
 obligation or solver command changes. Counts in the former range keep their
 numeric text. Synthetic controls exercise counts above the signed 32-bit limit
 without requiring expensive proofs.
+
+## Well-formedness of every line of a `calc` (issue 808)
+
+Each step of a calculation assumed that its left operand is well-formed and checked
+its right one, and a last branch checked the left operand of the calculation's result.
+For `<==`, the left operand is the lower line, so in a calculation that concludes with
+`<==` nothing checked the first line, and the steps assumed it: a function called there
+outside its precondition gave its postcondition, possibly `false`. The checks now start
+at the line below the last `<==` step, or at the first line if there is none. The steps
+above that line go upward and the others downward, so each line is checked once,
+assuming only lines that are checked closer to the start. This is a port of upstream
+pull request 6785, by Fabio Madge.
+
+The change asserts no new fact. The hidden `--legacy-calc-wellformedness` option
+restores the old order. `git-issue-6784.dfy` is the upstream test; `git-issue-808.dfy`
+adds the option, the legacy resolver, and controls.
+
+## Definite assignment after `new;` (issue 809)
+
+At `new;` a constructor's fields must have been assigned, and their
+definite-assignment trackers end there. The verifier restored the set of trackers
+from before the fields were added, which also dropped the trackers of the locals
+declared in the first part of the body; a later read of such a local was then not
+checked. Only the fields' trackers are removed now. This is a port of upstream pull
+request 6773, by Fabio Madge. It only adds proof obligations. The hidden
+`--legacy-definite-assignment-after-new` option restores the old rule.
+`git-issue-809.dfy` rejects the reads of unassigned locals; its positive input has
+locals that are assigned before or after `new;`, or never read.
+
+## A function's own calls in its postconditions (issue 810)
+
+While a function's postconditions are checked, a call to the function with its own
+arguments must not be assumed to be defined (`F#canCall`): that triggers the
+consequence axiom, which gives the postconditions being checked. The verifier
+guarded such calls with a self-call allowance that each caller of
+`CanCallAssumption` had to pass on, and some did not: the right-hand side of a
+constant, the constraint of a `:|`, the `requires` clause in a lambda's handle, an
+induction hypothesis, and the well-formedness check of a postcondition.
+
+The translator of a function's specification now carries the allowance, and
+`CanCallAssumption` uses it when it is given no options. The CanCall of a `:|`
+constraint moves from the global axiom of the `:|`, which cannot tell whose
+specification is being checked, to the CanCall and the well-formedness check of the
+`:|` expression. This is a port of upstream pull requests 6442 and 6798, by Fabio
+Madge. It differs in that this line already passed the allowance to `let` bodies and
+`seq` initializers, builds a lambda's handle and its facts from one environment
+(`BuildLambdaEnvironment`), and has a second splitter
+(`--consistent-obligation-checks`), which takes the same translator.
+
+The change weakens assumptions, except that the CanCall of a `:|` expression now
+states its constraint's CanCall itself, which the axiom gave before. The hidden
+`--legacy-postcondition-self-calls` option restores the old encoding.
+`git-issue-6405.dfy` and `git-issue-6783.dfy` are the upstream tests;
+`git-issue-810.dfy` adds the option, both splitters, and controls.
+
+## Constraints of type arguments (issue 811)
+
+Two rules lost the constraints of type arguments. The comparison of types took any two
+function types of the same arity as equal inside a non-variant type argument, so an
+assignment of a `Holder<int ~> int>` to a `Holder<int ~> nat>` needed no proof. And the
+check of a conversion or a witness looked at the constraint of the outer type only, so
+`[-1] as seq<nat>` verified. The comparison now looks at the argument and result types,
+the check of a conversion asserts membership in the instantiated type, and the base
+type of a generic newtype is instantiated before its constraint is checked. The
+membership predicates of a type like `Wrap<int>`, for `newtype Wrap<T> = x: T | ...`,
+are now stated on boxes, as their axioms are. This is a port of upstream pull request
+6827, by Fabio Madge.
+
+It differs in one rule: the check that a function stored in the heap cannot refer to
+its own container still compares function types by arity, since a finer comparison
+there would reject less. The box change asserts a fact that was unusable before, that
+a value of such a type satisfies its constraint; the axiom that gives it is not new.
+The hidden `--legacy-type-argument-checks` option restores the old checks. Type joins in
+the resolver and the choice of run-time type tests in compiled code use the finer
+comparison in both cases. `git-issue-6812.dfy` is the upstream test; `git-issue-811.dfy`
+adds the option, the legacy resolver, and controls, and `git-issue-811-destructors.dfy`
+covers shared destructors.
+
+## The default value of a type without a `witness` clause (issue 812)
+
+For a subset type or newtype without a `witness` clause, the verifier checks that the
+zero of its ancestor type satisfies the constraint, but compiled code used the default
+value of the base type, which is the base type's witness if it has one. For
+`type S = x: int | x >= 0 witness 5` and `type T = s: S | s != 5`, a new `T` was 5. The
+C# backend also filled a new array of a newtype without a witness with the all-zero bit
+pattern, which is `'\0'` or `null` for a newtype based on `char` or a collection. The
+compilers now produce the value that the verifier checks. This is a port of upstream
+pull requests 6808 and 6809 (the C# arrays), by Fabio Madge, and of 6807, which 6808
+needs: the type that a value has at run time lost the type arguments of a generic newtype
+behind a synonym or subset type, so the generated Java named a type parameter that is not in
+scope. That correction applies whatever the option says.
+
+It differs where this line has more kinds of newtypes: a newtype that adds no
+constraint and inherits the default of its base type (`--extended-newtype-bases`), or
+whose header moved into its member invariants, still gets the default of its base type,
+since that is what the verifier relies on. The verifier does not change. The hidden
+`--legacy-default-values` option restores the old values. The Rust backend takes its
+defaults from its runtime library and is not changed. `git-issue-6789.dfy`,
+`git-issue-6789-cpp.dfy` and `git-issue-6710.dfy` are the upstream tests; `git-issue-812.dfy` adds the option and
+controls.
+
+## Compiled C# newtypes and multisets, and ghost witnesses (issue 842)
+
+Three corrections of compiled code, ported from upstream. The verifier does not change, and
+there is no option for the old behavior: a program whose behavior changes did not do what
+was proved, or did not compile.
+
+- **Newtypes based on collections** (upstream pull request 6837, by Adam Beneš). The C# backend
+  compared every newtype with `==`, which for one based on a collection compares references.
+  Two values that the verifier proves equal could compare as different when they are fields of a
+  datatype, elements of a set or keys of a map. With `--extended-newtype-bases` this line already
+  compared the underlying type and was right. The other backends compare such values by value.
+- **Multiplicity 0** (upstream pull request 5497, by Fabio Madge). In C#, `m[x := 0]` kept an entry
+  for `x`, which equality skipped but the hash code did not, so a map lookup could throw. The
+  entry is now removed. The other runtimes do not have the fault: Java and Rust remove the
+  entry, Python ignores it in its hash code, JavaScript and Go do not hash, and C++ has no
+  multisets.
+- **`ghost witness`** (upstream pull request 6828, by Fabio Madge). For a newtype with a ghost
+  witness, the code generators named a `Witness` member that they declare only for a compiled
+  witness, so the C#, Java, Go and C++ code did not compile; nor did that of a `bool`-based subset
+  type in Java. Such a type now has the default it would have without a `witness` clause, which
+  no verified program reads. It relies on the correction of issue 812.
+
+`git-issue-6711.dfy`, `git-issue-4011.dfy`, `comp/GhostWitness.dfy` and `comp/GhostWitness-cpp.dfy`
+are the upstream tests; the last uses a 16-bit newtype here, because this line's C++ backend prints an
+8-bit one as a character. The `git-issue-842-*.dfy` tests add controls.
+
+## Constraints of newtypes on constructed values (issue 839)
+
+The verifier checks the constraint of a newtype where a value of it is built, with a
+separate check for each kind of expression. `seq(n, f)`, updates of sequences, maps and
+multisets, `decreases to`, `nonincreases to` and `unchanged` had no check, so for
+`newtype NonEmpty = s: seq<int> | |s| > 0`, a function returning `seq(0, i => i)` as a
+`NonEmpty` verified, and with it `false`. Every kind of expression is now checked unless
+its case says that its result is checked elsewhere or is not constructed there. This is
+a port of upstream pull request 6443, by Fabio Madge.
+
+It differs only where this line has other cases. The early exits for conversions
+(`--consistent-obligation-checks`, `--extended-newtype-bases`), the lemma result
+expression and `decreases ... by` skip the check, as before, since their results are
+checked elsewhere.
+
+The change only adds proof obligations; it adds no axiom or assumption beyond the
+asserted constraints. The hidden `--legacy-unchecked-newtype-results` option restores
+the old rule. `git-issue-6368.dfy` is the upstream test; `git-issue-839.dfy` adds
+`nonincreases to`, `imap` updates, nested updates, constraints on the elements, newtypes
+over newtypes, the option, and controls.
+
+## Reads clauses on methods (issue 840)
+
+With `--reads-clauses-on-methods`, the parts of statements that build their own
+well-formedness options were not checked against a method's reads clause: the sizes,
+initialization function and display of an array allocation, the bounds of a `for` loop,
+and the frames of a `modify` statement and of a loop's `modifies` clause. The
+`modifies` clause of an opaque block was not checked for well-formedness at all. They are
+now checked, and so is applying an array's initialization function to each index, as was
+already done for a sequence's. The change adds checks and assumes nothing new. A function
+whose type rules out reads, such as `nat -> int`, needs no such check, as at an
+application; the check for a sequence with such a function, which could not fail, is
+dropped. This is a port of upstream pull request 6446, by Fabio Madge.
+
+The bounds of a `for` loop in a proof inside a function, constant or type are checked whatever
+the options are, as upstream does and as the other expressions in such a proof always were
+(issue 867). `github-issue-867.dfy` tests this. One rule differs: upstream also drops the
+redundant sequence check whatever the options are. Here that needs `--reads-clauses-on-methods`, so that a program without the
+option is translated as before. The well-formedness of an opaque block's `modifies` clause is checked
+whatever the options are, as upstream does (see issue 849 below).
+The hidden `--legacy-method-reads-checks` option restores the old checks.
+`git-issue-6410.dfy` and `git-issue-6410a.dfy` are the upstream tests; `git-issue-840.dfy`
+adds the option, the legacy resolver, and controls.
+
+## Frames of opaque blocks (issues 849 and 864)
+
+An opaque block's `modifies` clause was compared with the enclosing frame after the body,
+while the frame condition assumed after the block evaluates it before the body. A body that
+changed the heap or a local variable that the clause mentions could so claim, and write, a
+frame outside the enclosing one, which proves `false` from the caller. The clause is now
+compared before the body, as loops and `modify` statements already did, and is first checked
+for well-formedness, which it was only with `--reads-clauses-on-methods`. Moving the check
+also accepts a block whose body moves its clause out of the enclosing frame. That is sound:
+the writes and the frame condition use the state before the body.
+
+Before `new;`, a constructor's fields are Boogie locals, and the variables havocked after an
+opaque block did not include them, so a field kept its value from before the block. The
+fields that the block assigns are now havocked. No part of the change assumes a new fact.
+The hidden `--legacy-opaque-block-frames` option restores all the old rules.
+`github-issue-849.dfy` has the controls and, under the option, two wrong proofs.
+
+## Scope of labels (issue 841)
+
+`reveal L` assumes the labelled assertion `L`. It was accepted in places that control can reach
+without having proved `L`: after a `forall` statement whose body declares it, after a `break` that
+skips it, and, with `--type-system-refresh`, after an expression that declares it, even in another
+declaration. This proved `false`. The label is now out of scope there, and after a `by` block that
+declares it. The change only rejects programs; it adds no assumption and changes no verification
+condition of a program that is still accepted. The hidden `--legacy-label-scope` option restores
+the old scopes. This is a port of upstream pull request 6291, by Fabio Madge, with the legacy option
+added.
+
+## Frames across a yield (issue 865)
+
+The frame conditions assumed after a loop or an opaque block rely on every heap change having
+been checked against the frame. An iterator makes changes that are not: allocation adds to
+`_new`; a `yield` adds to the yield-history fields and lets the caller change every object but
+the iterator and those in `_reads` and `_new`. `UncheckedIteratorChanges` adds exactly these
+locations to what may have changed, in both frame conditions of a loop, with or without a
+`modifies` clause, and in that of an opaque block. A statement that contains neither a `yield`
+nor an allocation is translated as before, as is everything outside iterators. `modify` with a
+body assumes nothing afterwards, and so was not affected.
+
+The value of `_new` that counts is the one after the statement. Only objects that are being
+allocated are added to `_new`, so an object that was allocated before the statement and is in
+`_new` after it was there at every `yield` between. Using the earlier value would be unsound,
+since an iterator may shrink `_new`. Unless `_new` is in the frame, it is assumed that nothing
+was removed from it and that only newly allocated objects were added. That follows from the old
+assumption that it was unchanged, so the frame part of the change only weakens assumptions.
+
+A `yield` also updates two Boogie variables, the yield count and the heap at the last resumption.
+Boogie havocs them for a loop, but nothing did for an opaque block, so a second `yield` after
+the block used stale values. They are now havocked, which again only weakens.
+The hidden `--legacy-yield-frames` option restores all the old rules.
+`github-issue-865.dfy` has the controls, eight wrong proofs under the option, and a run.
+
+## Bodies of iterators (issues 875 and 886)
+
+`IteratorDecl.Children` left out the iterator's body, so every pass that walks the tree skipped it.
+`MatchFlattener` did, which crashed the verifier on a `match`. `Children` now includes the body.
+The specifications are still reached through the generated members, which share them, so nothing
+is visited twice. `PreResolveChildren` is unchanged. Passes that iterate over members still skip the
+body: the compiler's check for a loop or `forall` statement without a body, the redirection of calls
+for `--test-assumptions`, and the auditor now visit it explicitly. Issue 887 lists those that remain,
+which only lose precision or warnings.
+
+A program that is rejected as a result was accepted wrongly: one that compiles a loop or `forall`
+statement without a body in an iterator, or whose refining module inherits an iterator that passes
+a `bounded` callable to a method or function that has got a lower bound. The hidden
+`--legacy-iterator-body-checks` option restores the old rules for these and for `--test-assumptions`.
+`dafny audit` has no such option, since it only reports; a stored report can need an update.
+No verification condition is changed, and nothing new is assumed. `github-issue-875.dfy` has the
+controls.
+
+
+## Proofs in the value of a constant (issue 896)
+
+`ResolveClassMembers_Pass1` calls `CheckExpression` for the `SubExpressions` of each member. That
+rejects a proof that contains a compiled statement, `new`, a heap update or a call of a method that
+is not a lemma. `SubExpressions` leaves out the value of a constant, so such a proof was accepted there:
+`const k: nat := assert false by { expect false; } -1` verified, since the verifier assumes what
+`expect` tests while the compiler erases the proof. Other such proofs crashed the verifier. The value
+is now checked as a function body is. The change only rejects programs; it adds no assumption.
+The hidden `--legacy-unchecked-const-proofs` option restores the old rule.
+
+Default values, constraints, witnesses and specifications were already checked. The arguments of
+attributes of declarations are still not checked: they are neither verified nor compiled.
+`github-issue-896.dfy` has the controls.
+
+## The value of a constant that a refining module makes ghost (issue 1055)
+
+A refining module can declare an inherited constant again to make it ghost. `RefinementTransformer.MergeClass` gave the
+new constant the resolved value of the old one, so its names kept the meaning that they have in the refined module: with
+`const x := f()`, the refining `x` was the `f()` of the refined module. Two refinements that define `f` differently, in
+abstract modules that import the refined one, then proved `false`. Other programs crashed the verifier. The value is now
+cloned with `refinementCloner` and resolved in the refining module, as that of an inherited constant is.
+
+Its kind is **asserts more**: the definition of the refining constant is replaced by the right one. As for an inherited
+constant, assertions in the value are proved again only if the refinement affects them. The hidden
+`--legacy-ghost-refined-constant` option shares the value again. `github-issue-1055-names.dfy` has the controls and a
+wrong proof that verifies under the option.
+
+Since the check of a ghost constant makes the variables in its value ghost, sharing the value also made them ghost in the
+compiled constant that it refines, whose C# code then used undeclared variables. The clone repairs that too, and the
+variables of a ghost constant stay ghost, so `var x: X :| true; x` needs only that `X(00)` has a value.
+`github-issue-1055.dfy` and `github-issue-1055-names.dfy` have the controls.
+
+
+## Opt-in triggers in the bodies of iterators (issue 887)
+
+`ForallStmtRewriter`, `QuantifierSplittingRewriter` and `TriggerGeneratingRewriter` iterate over
+`AllCallables`, which has no iterators, and so skip the bodies of iterators. With
+`--iterator-body-triggers` (default false), each also visits those bodies, through
+`ModuleDefinition.IteratorBodiesForTriggers`. The specifications are shared with the
+generated members and were always visited.
+
+The part that assumes is `ForallStmtRewriter`: it fills in `EffectiveEnsuresClauses`, which the
+verifier assumes after an aggregate assignment or call. Without them, it assumes only the
+general description of the new heap. These clauses are the same as for a method. The other two passes only change how
+quantifiers are given to the solver. With the option off, nothing changes. It is opt-in because it
+changes the resource counts of existing programs and adds warnings about quantifiers without triggers.
+`github-issue-887.dfy` has the controls.
+
+
+## Substitution in the `reads` clause of a lambda (issue 861)
+
+`Substituter` returned a lambda unchanged if its variables, precondition, body and attributes
+did not change, and did not look at its `reads` clause. A variable that occurs only
+there, as `n` in `(x: int) reads K(n, o) => 0`, was then not replaced. After a
+`forall m { L(m, o); }` statement, where a postcondition of `L(n, o)` mentions this lambda,
+the verifier assumed that postcondition for one unspecified `n` and every `m`, which
+proved `false`. For the default value of a parameter, the variable was undeclared in the
+generated Boogie program. The substituter now also builds a new lambda if the
+`reads` clause changes.
+
+This corrects formulas that the verifier assumes or checks, so it is neither only a weakening nor only a
+new check. A lambda whose `reads` clause does not change under a substitution is translated
+as before. The hidden `--legacy-lambda-reads-substitution` option restores the old
+rule. The substituter has no options, so the resolver records the option in the
+`LambdaExpr`. `github-issue-861.dfy` covers `forall` statements, default values,
+receivers, both resolvers and the option.
+
+
+## A multiplicity where the multiset's type is a newtype (issue 871)
+
+The type of a multiplicity `m[x]` is `nat`, so where the context expects an integer newtype,
+its constraint is checked. The refresh resolver recognized `m` as a multiset
+only if its type was not itself a newtype. For `newtype Bag = m: multiset<int> | true`, `m[x]` got
+the type that the context expects, for example `newtype u8 = x: int | 0 <= x < 256`, and
+nothing was checked: a multiplicity of 300 was a `u8`, which proved `false`. The type is
+now `nat` there as well.
+
+This adds a check, and no axiom. A program that relied on the missing check can now fail to verify. Only the refresh resolver
+with `--general-newtypes` allows a newtype based on a multiset, so nothing
+changes with the default options. The hidden
+`--legacy-unchecked-newtype-multiplicity` option restores the old type. `github-issue-871.dfy` covers
+assignments, arguments, results, arithmetic, newtypes and subset types of such a newtype, and the option.
+
+## The state of a revealed assertion (issues 850 and 876)
+
+`reveal L` assumes the assertion that `L` names. The verifier translates that assertion
+a second time, with copies, made at the assertion, of the heap and of the variables in
+it. Three parts of the state were wrong:
+
+- Out-parameters were not copied. After `r := 0; assert L: r == 0; r := 1;`, `reveal L`
+  assumed `1 == 0`. Now every mutable variable is copied (850).
+- `old` denoted the copied heap, not the old state of the method, so
+  `c.f := 1; assert L: old(c.f) == 0; reveal L;` assumed `1 == 0`. The same went for
+  `fresh`, `unchanged` and calls of two-state functions, which use the old state (876).
+- `assigned(x)` depends on a Boolean that the verifier keeps for each variable and, before
+  `new;`, for each field. For a local variable the translation crashed, since the copy of
+  the variable had no such Boolean; for an out-parameter or a field, it used the current
+  value. The Booleans that the assertion mentions are now copied too.
+
+The assumed fact is now the one that the assertion proved; nothing new is assumed. The
+in-parameters of methods, functions and iterators, the state of iterators, `old@Q`, bound
+variables and the variables of patterns were already treated correctly, and fields cannot
+be read before `new;`. The hidden `--legacy-label-state` option restores the old rules,
+except that `assigned(x)` does not crash. `github-issue-850.dfy` has the programs and
+controls, and `github-issue-850-legacy.dfy` tests the option.
+
+## The old state in a new heap (issues 877, 882 and 883)
+
+A translator for expressions has a heap and an old heap. If the old heap is not given, it is
+`old(H)` for the heap `H`. That is right for `$Heap`. If `H` is a local variable of Boogie,
+then `old(H)` is `H` itself, so `old` denotes the wrong state. Three places made
+a translator for a local variable without giving the old heap:
+
+- The check of a lambda expression, in an arbitrary heap (877). `c.f := 1;` followed by
+  `() requires c.f == 1 reads c => P(old(c.f) == 1)` passed the check of `P`'s precondition,
+  where `old(c.f)` is 0. The value of the lambda expression already used the right state.
+- The updates of a `forall` statement, which are stated about a copy of the heap (882).
+- The frame condition that is assumed after an `opaque` block with a `modifies` clause (883).
+
+`fresh`, `unchanged` and calls of two-state functions and lemmas use the old state, so they
+were wrong too. `old@L` names its heap and was correct. These places now use
+`ExpressionTranslator.InHeap`, or give the old heap explicitly. A translator that is given
+another `reads` or `modifies` frame also keeps its old heap; it used to drop it, which would undo
+the fix for lambda expressions. Use `InHeap` when a translator for another heap is needed.
+
+The check of a lambda expression now asserts the right facts, and the assumptions after `forall`
+statements and `opaque` blocks are the ones that were checked; there are no new axioms. The
+hidden `--legacy-old-in-new-heap` option restores the old rules. `github-issue-877.dfy` has the
+programs and controls, `github-issue-877-frames.dfy` those in which a frame mentions `old`,
+which only the legacy resolver allows, and `github-issue-877-legacy.dfy` tests the option.
+
+## `old` in the postconditions of an iterator (issue 884)
+
+The caller of `MoveNext` assumes the `ensures` clauses of the iterator with `old` denoting the
+state before that call, and so do the `yield ensures` clauses and the check that the clauses are
+well-formed. The end of the iterator's body was checked with `old` denoting the state at the
+start of the iterator. An iterator that yields could thus prove `ensures old(c.f) == 0` and give
+its caller a false fact. The same went for `fresh`, `unchanged` and calls of two-state functions.
+
+The body is now checked with `$_OldIterHeap`, the state after the last `yield` or, before the
+first `yield`, after the havoc at the first call. This variable is now an out-parameter of
+the Boogie procedure, so that the `ensures` clauses of the procedure can mention it. With
+`--consistent-obligation-checks` the same state is used in the assertions at the end of the body.
+The caller is unchanged and there are no new assumptions: the fix changes what is checked. The
+other clauses of iterators (`requires`, `yield requires`, `reads`, `modifies`, `decreases`)
+cannot contain `old`.
+
+At the head of a loop that yields, nothing relates `$_OldIterHeap` to the current heap, except
+that allocated objects stay allocated. This was already so for `yield ensures`. A body that needs
+more must leave the loop with a `break`. The hidden `--legacy-iterator-ensures-state` option restores the
+old check. `github-issue-884.dfy` has the programs and controls, `github-issue-884-consistent.dfy`
+tests the other form of the check, and `github-issue-884-legacy.dfy` tests the option.
+
+## The validity of a finished iterator (issue 1092)
+
+`MoveNext` requires `Valid()`, ensures it only if it returns `true`, and ensures the `ensures` clauses
+if it returns `false`. The body was checked for these clauses in a state in which `Valid()` could
+still hold, so `ensures Valid()` or `ensures unchanged(this)` let the caller call `MoveNext` on a
+finished iterator, which does nothing, and assume the `ensures` clauses again.
+
+At the end of the body (an iterator has no `return` statement), the verifier now copies the state to
+`$_FinishedIterHeap`, in which `this._finished` has an arbitrary value. The field is a ghost field of the
+iterator that no program can name; it is not among the members of the class. Its only axioms are those
+of every ghost field. A clause that may depend on the validity of an iterator is checked in this state,
+and every other clause in the final state of the body, as before. The caller is unchanged, and nothing is
+assumed except that the copy is a well-formed heap, as after every update.
+
+Why this is enough. `Valid()` has no definition; all that is known about it is its frame, which contains
+all fields of `this`. Read it as the old meaning together with `!this._finished`, let the constructor
+clear the field, and let `MoveNext` set it exactly when it returns `false`. In this model:
+
+- the frame axiom of `Valid()` holds, since the field is in the frame;
+- the constructor and a `MoveNext` that returns `true` give a valid iterator, and nothing that a
+  program can say in between sets the field;
+- the `ensures` clauses hold when `MoveNext` returns `false`, since the body proves them for every value of
+  the field, and so for `true`;
+- `Valid()` is false of a finished iterator, so no verified program calls `MoveNext` on one.
+
+This does not depend on how a clause reaches `Valid()`: directly, or through a user's predicate, a
+function value, a two-state function, an alias of `this`, or `unchanged` of a set that contains `this`.
+The assumption that a clause may still use is what holds in the old state, such as `old(Valid())`, which is true.
+
+A clause is checked in the final state only if its value cannot depend on the field, so that it has the
+same value for every value of the field. `MayDependOnIteratorValidity` decides this conservatively. The
+clause, and the bodies of all functions that it uses directly or indirectly, must not use a function that
+has no body and reads the heap (`Valid()` is one), apply a function value, or use `unchanged`. Everything
+else in a clause reads fields that a program can name. The bodies are used even if they are opaque or not
+exported, since they determine the value of the function in any case. Without this distinction, true clauses such as `ensures n.Valid()` for a linked data structure `n` failed: the verifier
+can't tell that the iterator is not in `n.Repr`, so the frame axiom doesn't relate the two states.
+
+What it costs: a clause that does depend on such a function, for example `ensures j.Valid()` for another
+iterator `j`, needs the frame axiom of the function, so the verifier must know that `this` is not in its
+`reads` clause.
+
+`Valid` as a function value had the type `() -> bool` where the iterator was not yet resolved, since its
+`reads` clause is only filled in after that. Under the legacy resolver, and in
+`--consistent-obligation-checks`, the value was then assumed to read nothing, which proves `false`.
+`FunctionValueMayRead` gives it the type `() ~> bool` (issue 1097, `github-issue-1097.dfy`).
+
+The hidden `--legacy-finished-iterator-validity` option restores the old output.
+`github-issue-1092.dfy` has the programs that must fail, `github-issue-1092-positive.dfy` those that must
+verify, `github-issue-1092-consistent.dfy` the check by assertions, and `github-issue-1092-legacy.dfy` tests
+the option.
+
+## Statements in lambda expressions and quantifiers (issues 885, 890 and 891)
+
+`Substituter` replaces the bound variables of a lambda expression or a quantifier before the
+body is checked. In the statements of the body (in `by` proofs and `calc` hints):
+
+- An `opaque` block became an ordinary block, so its `ensures` and `modifies` clauses were not
+  checked, and its body was visible after it (885).
+- A `for` loop was replaced by an empty statement, so neither its body nor its invariants were
+  checked and its effects were lost (890). For a loop without a body, the variables that it may
+  change were lost.
+- `:-`, `break` and `continue` crashed (891).
+- The attributes of the cases of an alternative statement were lost, and those of the cases of a
+  `match` statement were not substituted.
+
+All these are now substituted. More is checked, and nothing new is assumed except the
+clauses of opaque blocks and loops, as elsewhere. The hidden `--legacy-statement-substitution`
+option restores the old rules for opaque blocks and loops; the resolver records it in the
+statement, since a substituter has no options. `github-issue-885.dfy` has the programs and
+controls, and `github-issue-885-legacy.dfy` tests the option. A new kind of statement needs a case
+in `Substituter.SubstStmt`: the case for `LabeledStatement` accepts every subclass.
+
+## Updates of an iterator's own objects (issue 889)
+
+`MoveNext` modifies the iterator, `_modifies`, and the value that `_new` has when `MoveNext` is
+called. The modifies frame of the iterator's body allows every object allocated since the start of
+the iterator, so a body could remove an object from `_new`, yield, and then update it. The caller
+would still know the old value.
+
+Let H be the heap when `MoveNext` was called (`$_OldIterHeap`: the heap after the havoc at the last
+`yield` or, before the first one, at the start of the body). There are two more checks in a body.
+
+- `CheckIteratorWrite(s)`: an object that is updated was allocated at the start of the iterator (so
+  the old check decides), or is in the current `_new`, or was not allocated in H.
+- `CheckIteratorNewSetGrowth`: no object that was allocated in H gets into `_new`. An assignment
+  could already only shrink `_new`; the same check is now made for `_new := *` in a `forall`
+  statement. The new check is for calls and for `modify` statements without a body.
+
+By the second check, an object that is in the current `_new` and was allocated in H was in `_new` in
+H, so the first check is enough. No fact about H is needed at the head of a loop that yields, where
+none is known. Between calls, the caller cannot change `_new`, since `Valid()` reads it. Every
+update is checked where it is made, so the `modifies` clauses of loops and blocks need no check of
+their own. Both checks are repeated in a refining module, since a refinement may add an assignment
+to `_new` before inherited code.
+
+Two facts are assumed so that most iterators still verify without new annotations:
+
+- `this !in _modifies`: the constructor evaluates the clause before it allocates the iterator, and
+  the resolver does not allow `this` in it.
+- `_new` only grows, by newly allocated objects, in a loop in which nothing may update `_new` in
+  another way (`MayUpdateNewSet`). An opaque block with `modifies this` hides whether it does so,
+  and needs an `ensures` clause such as `d in _new`. A new kind of statement that can change the
+  heap needs a case there. Without this, every loop without a `modifies` clause would need an
+  invariant such as `d in _new`.
+
+The hidden `--legacy-iterator-new-set` option restores the old rule and drops these facts.
+`github-issue-889.dfy` has the programs that must fail, `github-issue-889-positive.dfy` those that
+must verify, and `github-issue-889-legacy.dfy` tests the option.
+
+## The index of a multiset selection (issue 895)
+
+The verifier checked the index of `s[e]` for a sequence and of `m[e]` for a map, but not for a
+multiset, since every element has a multiplicity. The index was not checked for well-formedness
+either, so `e` could call the enclosing function without a termination check:
+
+```dafny
+function F(x: int): (r: nat) ensures false { multiset{1}[F(x)] }
+```
+
+Preconditions, division by zero, `reads` clauses and assertions in `e` were not checked either.
+The index is now checked like any other subexpression. This only adds assertions; there are no
+new axioms, and the value of `m[e]` is unchanged. Both operands of an update `m[e := n]` were
+checked before. The hidden `--legacy-unchecked-multiset-index` option restores the old rule.
+
+`github-issue-895.dfy` has a program for each kind of check and for each place where
+a selection can occur, `Inputs/github-issue-895-positive.dfy` has accepted uses, and
+`Inputs/github-issue-895-legacy.dfy` tests the option.
+
+## `decreases to` over unknown types (issue 913)
+
+A termination check may treat values of a type parameter as unordered, since that only makes the
+check harder to pass. `a decreases to b` was translated in the same way, but it can be negated:
+
+```dafny
+ghost predicate P<T>(a: T, b: T) { a decreases to b }
+lemma L<T>(a: T, b: T) ensures !P(a, b) {}
+lemma False() ensures false { L<int>(2, 1); assert P<int>(2, 1); }
+```
+
+The same holds for abstract types that a module refines, opaquely exported types, two different type
+parameters, a type parameter against a known type (these were "incompatible", hence false), and one
+trait that is not a reference type with different type arguments. In an expression, such a pair is
+now compared by two uninterpreted functions of the types and the values (`UndeterminedComponent` in
+`BoogieGenerator.Decreases.cs`), and the comparison goes on to the next component. There are no
+axioms about the functions. The two facts that are emitted, that a value does not decrease to itself
+and that it nonincreases to itself, hold for every order; docs/dev/decreases-order.md has the
+argument. This only removes facts. Termination checks call `ConsistentDecreasesCheck` without
+`expressionForm` and are unchanged. A new kind of type whose order is not known in every scope needs
+a case in `HasUndeterminedDecreasesOrder`.
+
+The hidden `--legacy-opaque-decreases-to` option restores the old rule. `github-issue-913.dfy` and
+`github-issue-913-traits.dfy` have the programs that must fail, `github-issue-913-positive.dfy` those
+that must verify, and `github-issue-913-legacy.dfy` tests the option.
+
+## The arrow type of a two-state function's value (issue 914)
+
+A function without `requires` and `reads` clauses has a total arrow type as a value, and a total arrow
+can be applied to every argument without a check. A two-state function also requires that each parameter
+that is not `new` is allocated in the previous state, which the clauses do not show, so applying its
+value to a new object proved `false`. `ModuleResolver.FunctionValueMayHavePrecondition` now decides for
+both resolvers whether the value is partial. It is, if such a parameter's type may show references.
+The receiver needs no rule, since selecting an instance two-state function checks it.
+
+The value's precondition is stated for a current heap that succeeds the previous one. Where the two are
+the same, as at the start of a method, this needs the reflexivity of heap succession, which is given
+only with `--additional-axioms` (issue 94). So an application of such a value there, which used to be
+accepted without a check, now needs that option (`github-issue-914-axioms.dfy`) or a direct call.
+
+The hidden `--legacy-total-function-values` option restores the old rule. A new precondition that a
+function's clauses do not show must be added to `FunctionValueMayHavePrecondition`. The tests are
+`github-issue-914.dfy`, `github-issue-914-positive.dfy` and `github-issue-914-legacy.dfy`.
+
+`{:autoReq}` adds `requires` clauses in `PostResolveIntermediate`, after the arrow types were chosen, with
+the same result (issue 920). The value of a function to which the attribute applies is partial for the
+same function and option. Whether a clause is added is not known then, so the verifier decides whether
+the value is total. The tests are `github-issue-920.dfy`, `-positive` and `-legacy`.
+
+## Inherited code after added statements (issue 902)
+
+A refining module assumes the inherited assertions and postconditions. That is right only if the
+statements that it adds leave alone everything that the inherited code depends on.
+`CheckIsOkayNewStatement` in `RefinementTransformer.cs` rejects some statements that do not.
+`MayChangeInheritedState` in `BoogieGenerator.RefinementState.cs` lists the others. If an added
+statement (one whose origin is not inherited) is on that list, or if it assigns to an added field that
+the inherited code may observe, `RefinementChangesState` has the whole body checked again, as for a
+member that became raw (`MustReverifyInheritedCode`), with its postconditions and `yield ensures`
+clauses. This holds for an inherited body without statements too, if there is an inherited
+postcondition.
+
+The list of all statement classes. A new class, or a new effect of an old one, needs a decision here.
+
+| Added statement | Decision |
+|---|---|
+| `SkeletonStatement` without a counterpart, `YieldStmt` | rejected |
+| `BreakOrContinueStmt` | rejected if it leaves the added code; otherwise it only changes the path through the added code |
+| assignment (`AssignStatement`, `AssignSuchThatStmt`, `AssignOrReturnStmt`, also under `var`) to an inherited local variable, a parameter, a field that the refined module declares, or an array element | rejected, also if the refining module declares the variable or field again (issue 1045, below) |
+| the same to a new local variable | harmless: inherited code cannot mention it (capture of a name is an error) |
+| the same to a field of an imported class, or to `_new` | rechecked: inherited code can mention it |
+| the same to a field that the refining module adds | rechecked only if the inherited code may observe the field, see below |
+| `CallStmt` (`:=`, `:-`, `var`) of a method with a `modifies` clause | rejected |
+| `CallStmt` of another method | rechecked, since it may allocate; harmless for a lemma, unless the result goes to a field |
+| `new` (`AllocateClass`, `AllocateArray`) | rechecked |
+| `ReturnStmt`, also the one in `:-` (issue 1031, below) | its postconditions are checked (`ReverifyPost`); no other inherited code follows it, so its assignments to out-parameters matter only there |
+| `ModifyStmt` without a body | rechecked |
+| `WhileStmt`, `ForLoopStmt` without a body | rechecked: such a loop stands for any change to its `modifies` clause, and to all variables that its guard and specification mention, inherited local variables and out-parameters included |
+| `AlternativeLoopStmt` | always has a body |
+| `ModifyStmt`, loop, or `OpaqueBlock` with a body; `ForallStmt`, `IfStmt`, `AlternativeStmt`, `NestedMatchStmt`, `MatchStmt`, `BlockStmt`, `DividedBlockStmt`, `LabeledStatement`, `BlockByProofStmt` | no effect of their own: each statement in them is judged by itself. The verifier may forget more after such a statement than the body changes. That is not a fault: what is assumed then still holds in every execution |
+| `ForallStmt` without assignments (`ensures`, or a call) | harmless: the call can only be to a lemma |
+| `AssertStmt`, `CalcStmt`, `HideRevealStmt`, `PrintStmt` | harmless: no change of state |
+| `AssumeStmt`, `ExpectStmt`, `:\| assume` | harmless in the same sense: they only cut off executions. The assumption itself is the user's |
+| `TryRecoverStatement` | made only for the generated `Main` of `{:test}` methods |
+
+Inherited code cannot name an added field. `MayObserveAddedFields` looks for what may depend on one all the
+same: a function with a `reads` clause that has no body, or that the refining module declares or gives a body; the
+application of a function value that may read the heap (also in `seq(n, f)`, `f.requires` and `f.reads`); and
+`unchanged`. It follows the bodies and specifications of the functions, and the specifications of the methods, that
+the inherited code calls. In an iterator, and with `--member-invariants`, the answer is always yes. A new kind of
+expression that depends on more of the heap than its subexpressions show needs a case there. Without this
+distinction, all refinements that superpose new state would be checked twice; `dafny1/SchorrWaite-stages.dfy` ran
+out of resources in one more method.
+
+Statements that refine an inherited one have a new origin, and the same test applies to them:
+
+- `modify ... { S }` replaces the arbitrary change by `S`, whose statements are judged by themselves.
+  `modify ...;` keeps the arbitrary change, and is rechecked though it need not be.
+- `while ...` on a loop without a body, if it adds no body, is rechecked. It must be if it adds an
+  invariant that mentions more variables, since the loop then may change these. If it adds a body,
+  the statements in the body are judged by themselves.
+- `x := E` for `x := *` or `x :| P` picks one of the values that the refined module allows.
+
+The change only adds checks: inherited assertions are asserted instead of assumed. The hidden
+`--legacy-refinement-state` option restores the old rule. `github-issue-902.dfy` (allocation and
+`_new`) and `github-issue-902-state.dfy` (the rest) have the programs, and their last runs test the
+option. The recorded verdicts of five older
+programs change. `dafny2/MonotonicHeapstate.dfy` (18 to 19 verified), `dafny2/StoreAndRetrieve.dfy` (16 to 18),
+`dafny3/CachedContainer.dfy` (29 to 31) and `dafny4/ClassRefinement.dfy` (11 to 12) have bodies that are now checked
+again, and all are proved. In `dafny0/Refinement.dfy` (28 to 30, with the same 13 errors) the errors of two `assert
+...;` statements are now reported at the inherited assertions (lines 122 and 131) instead of at the refining
+statements (198 and 204), since the inherited assertions are themselves checked.
+
+## The return statement in an added `:-` statement (issue 1031)
+
+`CheckIsOkayNewStatement` marks each `return` statement that a refining module adds (`ReverifyPost`), and the
+inherited postconditions are checked there. The `return` in a `:-` statement does not exist yet at that point:
+resolution creates it. It was never marked, so an added `var x :- Failure;` could return a value that breaks an
+inherited postcondition. `AssignOrReturnStmt` now has a `ReverifyPost` of its own, which each of the two resolvers
+passes to the `return` that it creates. Cloning keeps it, so a second refinement of the body checks the
+postconditions there again, as it does for `return`.
+
+Its kind is **asserts more**: it adds checks and adds no fact or axiom. The forms `:- expect`, `:- assume` and
+`:- assert` contain no `return`, and need nothing. The hidden `--legacy-refined-assign-or-return` option restores the
+old rule. The regression is `git-issues/github-issue-1031.dfy`; the release note is `docs/dev/news/1031.fix`.
+
+## Assignments to a variable that the refining module declares again (issue 1045)
+
+A refining module cannot assign to the variables of the refined module, since the inherited code after the
+assignment is not checked again. `CheckIsOkayUpdateStmt` recognized them by the origin of their declaration. But
+the origin is new if the refining module declares the variable again to refine it: a local variable, to give it a value
+(`var x := E;` for the inherited `var x;`, `var x := *;` or `var x :| P;`), or a field, to make it ghost. Such a
+variable is now treated like the others. Local variables are found in `RefinedLocals`, where the merge of the two
+declarations records them, and fields by their `RefinementBase`. A constant that gets a value cannot be assigned to
+in any case, and one that becomes ghost is found like a field.
+
+The value `E` itself is allowed, since it is checked against `P`, and so is `x := E` in place of an inherited
+`x := *` or `x :| P`: these merge with an inherited statement, and are not added statements. In a second refinement
+the declaration is inherited, with an inherited origin.
+
+Its kind is **rejects more**: no obligation, fact or axiom changes. The hidden `--legacy-refined-variable-assignment`
+option restores the old rule. The regression is `git-issues/github-issue-1045.dfy` with its two inputs; the release
+note is `docs/dev/news/1045.fix`.
+
+## Type arguments and ghost constraints in compiled comprehensions (issue 888)
+
+A compiled quantifier, comprehension, forall statement or such-that enumerates candidate values and
+tests at run time whether each one has the type of the bound variable. `IsTypeTestCompilable`
+decides whether that test, or a compiled `is`, can be made. It looked at the constraint of the tested
+type itself, and it checked that the type arguments of the tested type are determined by those
+of the type of the candidates. It did not check that they are the ones so determined. No target language can
+tell a `set<nat>` from a `set<int>`, so no test was made, and the value of a compiled expression
+could contradict what the verifier proves:
+
+```dafny
+method M(s: set<int>) requires s == {-1} {
+  var b := exists x: set<nat> :: x == s;  // "false" for the verifier, "true" at run time
+}
+```
+
+This does not depend on the constraint being ghost, nor on where the comprehension is. There are two parts.
+
+- `IsTypeTestCompilable` moves the tested type up to the parent type that the candidates have, and now
+  requires that the type arguments make the type of the candidates a subtype of the result.
+- The bounds `x == E` and `x <= E` were taken to enumerate values of the parent type of the type of `x`.
+  For `x: set<nat>`, that is `set<nat>` itself. They now also consider the type of `E`.
+  This also rejects `exists x: Cell<nat> :: x == o` for a generic class `Cell` and an `o` of type `object`,
+  which was true at run time for a `Cell<int>`. A bound `x in S` already was rejected in this case.
+  `IteratorResolution.dfy` had a compiled forall statement of this form, and now uses another bound there.
+
+A bound may still be used if the type arguments can be tested element by element (issue 931).
+`NestedConstraintTest` makes that test, as an ordinary resolved expression, if the two types differ just by
+subset types with compilable constraints inside finite sets, multisets, sequences, maps, and tuples. For
+`x: set<Pos>`, where `Pos` is `x: int | x > 0`, it is `forall e: int :: e in x ==> e > 0`. `BoundedPool.IsCompilable`
+asks whether the test exists, and `MaybeInjectSubsetConstraint` emits it, before the constraint of the
+type of the bound variable itself, which may rely on it. There is no such test for `is`, for type arguments of
+other datatypes (they can be recursive), classes, traits, and newtypes, for arrow types, for infinite collections,
+or for a non-null type inside a collection: `seq<C>` is not reachable from `seq<C?>`.
+
+A comprehension that fails both checks is an error if it is compiled, and has no restriction in ghost code. A
+such-that is rejected by the compiler, as for other such-thats without usable bounds.
+
+The issue asked whether the check of ghost constraints in `SubsetConstraintGhostChecker`, which does not
+visit the members of classes, traits and iterators, is needed there. It is not, by a case split on the
+bound of a variable whose own type has a ghost constraint:
+
+- a collection: if its elements have the type of the variable, there is nothing to test. Otherwise
+  `IsTypeTestCompilable` finds the ghost constraint, and the comprehension is rejected;
+- an integer range, `x == E`, `x <= E` for sets, all values of `bool`, `char` or a datatype: the test starts
+  from the parent type, so the ghost constraint is found, and the comprehension is rejected;
+- the other bounds cannot be enumerated, and are rejected in compiled code.
+
+This check is made for every compiled comprehension, wherever it is. So, for module-level members, the
+error was a false alarm if the elements of a collection already have the type, and it is no longer
+reported there. This removes an error from `GeneralNewtypeResolution.dfy`. For such a bound the code
+generator called the run-time test of the constraint, which does not exist for a ghost constraint
+(the C# code did not compile); it no longer does.
+
+The hidden `--legacy-unchecked-type-arguments` option restores the old rule for type arguments.
+`github-issue-888.dfy`, `github-issue-888-is.dfy`, `github-issue-888-extended-newtypes.dfy` and
+`github-issue-888-such-that.dfy` have the programs that must be rejected, `github-issue-888-positive.dfy` those that must compile, with their output, and
+`github-issue-888-legacy.dfy` tests the option. `github-issue-931.dfy` runs programs that need the element tests.
+
+## Newtype values as trait values (issue 825)
+
+Under `--general-traits=full` a newtype can extend a trait. The verifier represented a trait value made
+from a newtype value by the box of its base value, so `5 as Pos` and `5 as Any` were one trait value.
+The override axioms of both newtypes applied to it, and proved `false` if the overrides disagreed:
+
+```dafny
+trait Tr { function f(): int }
+newtype Pos extends Tr = x: int | x > 0 witness 1 { function f(): int { 1 } }
+newtype Any extends Tr = int { function f(): int { 2 } }
+```
+
+Now the box of a value of a newtype that extends a trait is `$NewtypeBox(tag of the newtype, box of the
+base value)`. Every box that holds such a value has this form: trait values, values of type parameters,
+heap locations, and elements of collections. The verifier now agrees with compiled code, in which
+`5 as Pos as Tr` is a `Pos` and not an `Any`. The two trait values are therefore different. (Compiled code
+cannot compare trait values with `==`, which is ghost.)
+
+New axioms, declared only in a program that uses `$NewtypeBox`: its two projections, the rank of such a
+box, which is that of the base value's box, and `$Unbox(bx) == $Unbox($NewtypeBoxPayload(bx))` for datatype
+values, so that the rank axioms of the prelude apply to the elements of collections. For the newtypes concerned, the
+axiom `$IsBox(bx, N) ==> $Box($Unbox(bx)) == bx` is replaced by one that says `bx` is the tagged box of its
+payload, and `$Is` and `$IsAlloc` are stated on the tagged box. The comment at the top of
+`BoogieGenerator.NewtypeTraitBoxes.cs` has the soundness argument. Whoever adds a place that boxes or
+unboxes a value must pass the type of the value (`BoxIfNecessary`, `UnboxUnlessInherentlyBoxed`,
+`ConvertExpression`), and not apply `$Box` or `$Unbox` directly.
+
+The override axioms of such a newtype without type parameters are triggered by the tagged box alone. They used
+to need a term `$Is(this, N)` too, which a newtype without a constraint may lack.
+
+A conversion from a type parameter to such a newtype now also checks that the value belongs to it.
+Without `--general-traits=full`, or without a newtype that extends a trait, the translation is unchanged.
+The hidden `--legacy-newtype-trait-boxes` option restores the old rule.
+
+Under `--consistent-obligation-checks`, a conversion from a trait to such a newtype now has one check, that the
+trait value was made from this newtype. It replaces the separate checks of the base type and of each part of
+the constraint, so it reports one error where there could be several, without the location of the constraint.
+`--legacy-boxed-newtype-obligations` now has an effect on such a conversion only together with
+`--legacy-newtype-trait-boxes`.
+
+`github-issue-825.dfy` has the programs that must fail, with a vacuity control for each kind of newtype,
+`github-issue-825-datatypes.dfy` has newtypes that are based on a datatype,
+`github-issue-825-dispatch.dfy` has the uses that must verify, and compares them with a compiled run,
+`github-issue-825-obligations.dfy` has the uses that need `--member-invariants`, with and without
+`--consistent-obligation-checks`, and `github-issue-825-triggers.dfy` checks the shape of two triggers.
+
+## Types that depend on themselves through a type argument (issue 1015)
+
+The constraint and the witness of a subset type or newtype must not depend on the type
+itself, since the values of the type are known only after both are. The resolver
+enforces this with the call graph: a cycle through such a type is an error. The call
+graph has an edge for each type that is written for a variable, but it had none for a
+type that instantiates a generic declaration:
+
+```dafny
+type S = x: int | x > 5 && x < 5 ghost witness W()
+
+ghost function W(): int
+  ensures W() > 5 && W() < 5
+{ NonEmpty<S>(); 0 }
+
+lemma NonEmpty<X(00)>()
+  ensures exists x: X :: Id(x) == x
+{ var x: X :| true; assert Id(x) == x; }
+
+function Id<X>(x: X): X { x }
+
+lemma Bad() ensures false { var s: S :| true; }
+```
+
+`S` is empty, and the proof of `W` uses that `S` has a value, which is what `W` is there
+to show. A function call and a selected member (which includes the callee of a method
+call) now give an edge for each of their type arguments, and inferred types are followed
+to the types they stand for. A program is newly rejected only if the constraint or
+witness of a type reaches that type in this way. The hidden
+`--legacy-type-argument-dependencies` option restores the old call graph. The type
+arguments of a datatype value give no edge: the construction uses no other value of
+those types.
+
+## Selective checking in the audit (issue 1016)
+
+`{:selective_checking}` assumes every assertion that no `{:start_checking_here}`
+reaches, so a lemma with it can prove `false`. `dafny audit` did not list it, and a
+library that contains it could get a modular-termination record. Both now treat it like
+`{:verify false}`. `dafny verify` still gives no warning for `{:selective_checking}`, nor for
+`{:verify false}` on a constant, a type or an iterator.
+
+## Members that a newtype inherits from its base newtype (issue 991)
+
+Under `--general-traits=full`, `QQ` inherits the members of `Q` here, also as its implementations of the
+members of `Tr`:
+
+```dafny
+trait Tr { lemma L() ensures this is Q }
+newtype Q extends Tr = x: int | 0 <= x < 100 { lemma L() {} }
+newtype QQ extends Tr = q: Q | q < 50
+```
+
+The override check of `Q.L` is about trait values made from a `Q`. The trait value of a `QQ` is another value
+(issue 825), for which `this is Q` is false. No check was made for it, so `(a as Tr).L()` proved `false` for an `a`
+of type `QQ`. This held for every kind of member and every clause: `requires`, `ensures`, `reads`, `modifies`,
+`decreases`, and the bounds of `--modular-termination`.
+
+- **The inherited members.** `ComputeInheritedNewtypeOverrides` records, for each newtype, the pairs of an
+  inherited member and the member of a parent trait that it implements. For each pair,
+  `BoogieGenerator.InheritedNewtypeOverrides.cs` makes the member that `QQ` would declare to call the inherited
+  one: its specification is that of `Q.L` for the receiver `this as Q`. The existing override check is then made
+  for that member, and reported at `QQ`. A check per pair is needed: `Q` may be in another module, which knows
+  nothing of `QQ`.
+- **Type tests of `this`.** The override check of a declared member translated the trait's `this` as the value of
+  the newtype, so `lemma L() ensures this is QQ` in `Tr` was accepted for `Q.L`, although a `Q` is not a `QQ` as a
+  trait value. The next section has the fix, which is not specific to override checks.
+- **Two new errors in the resolver**, where the check cannot be stated: `QQ` gives other type arguments to the
+  trait than `Q` does, so that the inherited member does not have the type of the trait member; or one of the two
+  members is not visible in the module of `QQ`.
+- **Refinement.** A refining module makes the check for its copy of `QQ` if it changes either member, as for
+  declared members (issue 404), and `--legacy-elided-override-checks` turns that off here too.
+
+`{:verify false}` on `QQ` suppresses the check, and on `Q.L` it does not. A derived newtype cannot redeclare an
+inherited member, so a program that is now rejected must change the contract, or not let `QQ` extend the trait.
+
+That `Tr.F` applied to a `QQ` is `Q.F` was not known, which is only incomplete. The axiom that says so is emitted under
+`--additional-axioms` (`docs/dev/additional-axioms.md`).
+
+Its kind is **asserts more**: it adds checks and strengthens the declared members' checks. Without
+`--additional-axioms`, the only new assumption is inside the added checks of functions: the result is that of the
+inherited function on the same value, as the check of a declared function assumes for its own result. The hidden `--legacy-newtype-override-checks` restores the old rule.
+`github-issue-991.dfy` has a program per clause and per shape of declaration, and its inputs have the positive
+controls, the resolver errors, refinement, the bounds, and the axiom with its vacuity controls. The release note is
+`docs/dev/news/991.fix`.
+
+## The `this` of a trait member, for a receiver of a newtype (issue 1013)
+
+Where the verifier or the resolver uses the body or the contract of a member at a call, `Substituter` puts the receiver
+in place of `this`. For `qq.IsQ()`, with `predicate IsQ() { this is Q }` in `Tr` and `qq` of type `QQ`, that gave
+`qq is Q`, a test of the representation that `Q` and `QQ` share. It is true, but `(qq as Tr) is Q` is false (issue 825).
+The call itself was translated with the trait value, so `assert qq.IsQ()` proved `false`.
+
+`Substituter` now replaces the `this` of a trait by `receiver as Tr` if the receiver has a newtype or a datatype as its
+type. This is one rule for every use: the body of a function where an assertion is split; `requires`, `reads`, `modifies`
+and `decreases` at calls; the bounds of `--modular-termination`; lemma calls in
+expressions, in `forall` statements and in lemma bindings; `{:autoReq}`; default
+values of parameters, also in compiled code; and the contract of the trait in an override check. Two uses keep `this`
+unconverted:
+
+- **The receiver of a member** (`this.IsQ()`). The translation of the member makes the conversion that it needs. A second
+  one would change nothing but the terms.
+- **A component of a decreases clause** (`decreases this`). It is compared with a component of the caller or of the
+  implementation, which is a value of the newtype. A value of a newtype is ordered as its base type and a trait value by
+  its rank, so a component of the one order never decreases to one of the other, and the trait value and the value it was
+  made from determine each other. Equality of the values is thus what matters, and it is the same in both. A `this`
+  inside a component (`decreases if this is Q then 0 else 1`) is converted.
+
+A datatype needs the conversion only for a newtype that is based on it (`--extended-newtype-bases`), as for any base type;
+two datatypes have different values. A receiver whose type is a trait is a trait value already. Without
+`--general-traits=full` no newtype extends a trait, and nothing changes.
+
+Its kind is **asserts more**: it adds no axiom and no assumption, and replaces a test that had the wrong value. More
+negative facts verify, such as `assert !qq.IsQ()`. `TraitDecl.ValuesRecordNewtype` is the switch; it is off under
+`--legacy-newtype-override-checks` and under `--legacy-newtype-trait-boxes`. `github-issue-1013.dfy` has a program per use
+that was accepted, and its inputs have the uses that were rejected before, the positive controls, a compiled run, datatypes,
+the bounds of `--modular-termination`, and an order given with `by`. The release note is `docs/dev/news/1013.fix`.
+
+## `this as C` for a receiver that is not a trait value (issue 1036)
+
+The contract of a trait member is checked against that of the override, and used at calls, for a receiver whose type may be
+a datatype or a class, not the trait. In `this as C` the receiver was then translated as a value of the datatype where
+Boogie expects a box, and Boogie rejected the program; likewise `this as D` for a class. `ConvertExpression` now boxes such
+a receiver first. Only casts between a class and a datatype, or between two datatypes, are affected, which the resolver
+accepts only through a trait, so no program that was translated before gets other verification conditions.
+`github-issue-1036-overrides.dfy` has each clause of functions, methods and two-state members, with overrides that must
+still be rejected.
+
+## Datatypes whose value depends on itself (issue 1036)
+
+`ModuleResolver.ComputeGroundingCtor` finds a constructor whose parameters all have values. It took every type that has a
+witness or promises a value, such as `type S<X(00)> = s: seq<X> | |s| == 1 ghost witness Get<X>()`, to have one. But `S<D>`
+has one only if `D` does, so for `datatype D = A(s: S<D>)` the answer was circular: `D` was nonempty, and
+`var d: D :| true` with a lemma that descends into `d` proved `false`. If `S` is opaque where `D` is declared, a module
+that knows its definition followed the grounding constructor without end, and overflowed the stack.
+
+`CheckGroundingCtors` now looks again, and asks a value of each type argument whose type parameter is declared `(0)` or
+`(00)`. A datatype keeps its grounding constructor, and so its default value, unless that depends on the datatype itself.
+Then another constructor is used if there is one; otherwise the datatype may be empty, and the declaration is an error, since
+`S` needs a nonempty argument. `Type.GetAutoInit` answers in the same way, and ends for every datatype. Codatatypes are
+unchanged. Its kind is **asserts more**. The hidden `--legacy-circular-inhabitants` option restores the old rule for
+comparison and migration. The regression is `git-issues/github-issue-1036.dfy`; the release note is
+`docs/dev/news/1036.fix`.
+
+
+## Members whose types are opaque where they are declared ([issue 1047](https://github.com/erniecohen/dafny/issues/1047))
+
+The refreshed resolver computes the pre-type of a field, a formal parameter, the variable of a subset type and the base
+of a newtype once, in the scope of the declaration.  Where that scope sees `M.T` only as an opaque type, the pre-type
+names the opaque type, and a module that sees the definition of `M.T` could not use a `d.x` of type `M.T<int>` as an
+`int`.  The type itself (`Type`) has no such problem, since it is expanded in the scope of its use.  So where the current
+scope reveals a synonym that a stored pre-type names as opaque, `PreTypeInScope` computes the pre-type from the type
+again.  The uses of a stored pre-type of another declaration go through it: member selection, function values, actual
+arguments, out-parameters of calls and of `:-`, lemma bindings, constructor patterns, subset types and the bases of
+newtypes.  The exceptions only feed constraints, which expand revealed synonyms themselves: the pre-type of an omitted
+default argument, and the type arguments that `GetTypeArgumentsForSuperType` takes from the base of a newtype.  In a scope
+that does not reveal the definition nothing changes, and its programs are still rejected.
+
+It is a **false-rejection fix** of the refreshed resolver, on by default as for issue 47: it accepts more programs, which
+the legacy resolver accepts, and adds no fact or axiom.  The regressions are `git-issues/github-issue-1047.dfy`, `1047a`
+(negative controls) and `1047b` (newtypes and lemma bindings, also compiled); the release note is `docs/dev/news/1047.fix`.
+
+
+## Distinct left-hand sides of `:-` in a copied statement (issue 1067)
+
+`x, y :- E;` assigns to a temporary variable and to `y`, and then to `x`. So the first left-hand side is not in the
+list that is checked for duplicates, and the call or update has it in `OriginalInitialLhs` instead. The field was lost
+in a copy of the statement, such as the body of a case of a match statement or a statement in an expression whose
+variables are substituted. And for an update (`x, x :- r, 2;`) the check got the unresolved expression, which never
+matched. Both are now fixed: `Cloner` and `Substituter` keep the field, and the check uses the resolved expression.
+
+The order of the assignments is the same in the proof and in compiled code, so no wrong result was accepted, only a
+statement that the language rejects. The kind is **asserts more**: there are only new distinctness assertions, for the
+copied statements and for updates. The hidden `--legacy-unchecked-duplicate-lhs` option leaves them out again. The
+regression is `github-issue-1067-duplicate-lhs.dfy`; the release note is `docs/dev/news/1067-duplicate-lhs.fix`.
+
+## Nonlinear arithmetic after a module that disables it (issue 1067)
+
+`@DisableNonlinearArithmetic` sets `smt.arith.nl` to `false` for the implementations of a module. A solver process keeps
+an option until it is set again, also after `(reset)`, so an implementation of another module that the same process
+verified later had no nonlinear arithmetic either. With `--cores 1` that was every later module.
+
+The other implementations now set the option to its value for the run (`MustRestoreNonlinearArithmetic`), but only if a
+module that is verified in the same program disables it. So the solver's input for every other program is unchanged. As
+the translation of a module then depends on the other modules, the answer is part of the key of the translation cache.
+
+No obligation, fact or axiom changes. The solver can prove more in the affected modules, and what it proves no longer
+depends on the order and the number of the solver processes, so there is no option for the old rule. The regression is
+`github-issue-1067-nonlinear-arithmetic.dfy`; the release note is `docs/dev/news/1067-nonlinear-arithmetic.fix`.
+
+## Allocated values for `:|` with several variables (issue 1077)
+
+The check of `var x, c :| P;` asserts a disjunction. Each disjunct guesses values for some of the variables and quantifies
+over the others, which must be allocated unless their bounds make that unnecessary. The list that says which variables
+need no such condition has an entry for each variable of the statement, but it was indexed by the position among the
+quantified ones. So with a guess for `x`, the variable `c` got the entry of `x`, and its quantifier did not require an
+allocated value, although the value that is chosen is then assumed to be allocated. The entry is now looked up by variable.
+
+No program is known that proves `false` through this. The kind is **asserts more**: a disjunct of an assertion can only get
+stronger or, if an earlier variable needs the condition and the quantified one does not, lose a condition that its bounds
+already imply. The hidden `--legacy-such-that-allocation` option restores the old lookup. The regression is
+`github-issue-1077.dfy`, which looks at the generated Boogie program; the release note is `docs/dev/news/1077.fix`.
+
+
+## Compiled ranges over constrained integer types (issue 1067)
+
+For `forall i: u64 | i < n`, bounds discovery finds the bounds that the type gives and the one that the range gives. If
+these are not both literals, then `BoundedPool.GetBest` keeps the first, so the compiled code looped over the whole type.
+`CompiledIntegerRange` now computes the range for the compiler from all of the inequalities, and records it beside the
+bounds that `GetBest` keeps. The verifier reads only the latter, so its output does not change, and the kind is **no
+verdict changes**. A side of a range is replaced only if its bound was a constant and there is something better, or if its
+bound can fail to evaluate and the conjuncts before it say when it does not, like the `10 / i` of
+`forall i, j | 0 <= i < 3 && i != 0 && 0 <= j < 10 / i`, which divided by zero also for `int`. Other ranges compile as
+before. Three properties are needed:
+
+- **No value is missed.** Every bound is a conjunct of the range (or follows from two of them, for `i < j < n`), computed
+  in `int`, so the `+ 1` for `x <= e` and terms moved across an inequality cannot overflow the type.
+- **Evaluating a bound cannot fail.** A range is computed before the conjuncts are checked. A bound that is defined only
+  where the conjuncts before it hold, like the `100 / k` of `i < k && i < 100 / k`, is evaluated only under the condition
+  that some value satisfies those (`0 < k`), or it is not used if that condition cannot be written down.
+- **The same values pass.** The whole range is still checked for each value, and the values keep their order, so `:|`
+  picks the same value as before.
+
+A side for which none of this gives a bound keeps the range of the type: for example `i` in `i < k * k` if `k: int` is
+enumerated later, or `x < low || high < x`.
+
+`ConstantFolder` now folds `s[i]` of a string only for a single character. It took `s[i..j]` for `s[i]`, and crashed if
+`i` was left out. No program that reached this is known without the new calls.
+
+The regression is `github-issue-1067-native-ranges.dfy`; the release note is `docs/dev/news/1067-native-ranges.fix`.
+
+## Bounds that are defined under a condition (issue 1078)
+
+The verifier checks each conjunct of a range where the conjuncts to its left hold. Compiled code evaluates the bound of a
+variable before it has values for the later variables, so in `set i: nat, j: Odd | j < k && i < 100 / (k - 1)` it divided by
+zero for `k == 1`, where no `j` satisfies `j < k`. The same happened for a collection, as in `k < |s| && x in s[k]`, in
+the constructs that test the range only for given values of all of the variables: quantifiers, `forall` statements, `:|`,
+let-such-that expressions and binding guards. Set and map comprehensions test a conjunct as soon as its variables have
+values, and did so also if a conjunct to its left mentions a later variable and was not tested yet.
+
+Where evaluating a bound can fail, bounds discovery now records with it the conjuncts to its left (`BoundDefinedness`).
+Compiled code first evaluates the condition that some values of the variables without values satisfy these, here
+`exists j: Odd :: j < k`, and enumerates nothing if it is false. The early test of a conjunct gets the same condition. The
+verifier does not read what is recorded, so the kind is **no verdict changes**. Two properties are needed:
+
+- **No value is missed.** If the condition is false, then no values satisfy the conjuncts to the left of the bound, so none
+  satisfy the range. The condition uses conjuncts to the right only to find values to try, and only such whose evaluation
+  cannot fail; it may then be false where only these exclude all values, which is also right.
+- **Evaluating the condition cannot fail.** It has the conjuncts in the order in which the verifier checked them, and a bound
+  in it that can fail gets a condition of its own.
+
+A bound that cannot fail, like `n + 1` or `|s|`, or that has no condition to its left, compiles as before
+(`CompiledIntegerRange.CannotFail`, which now knows more expressions). No program that compiled is rejected.
+
+A gap remains. The condition has to enumerate the later variables. If the conjuncts to the left of the bound, and those to
+the right that cannot fail, give no finite set of values for one of them, as for `j` in
+`j * j < n && i < 100 / n && 0 <= j < 100 / n`, then the conjuncts that mention it are left out, and evaluating the bound can
+still fail. An early test of a conjunct waits in that case.
+
+The regression is `github-issue-1078.dfy`; the release note is `docs/dev/news/1078.fix`.
+
+
+## Assigned variables after an opaque block (issue 1083)
+
+After an opaque block, the verifier forgets the values of the variables that the block may assign, and assumes the
+block's `ensures` clauses, with `assigned(x)` for each assigned variable `x` that they mention. It did not forget whether
+the variables were assigned. So the block's postcondition said something about the state before the block, and
+`if !assigned(x) { opaque ensures x == 5 { x := 5; } assert false; }` had no error.
+
+The definite-assignment trackers of these variables, and of the fields that a constructor assigns before `new;`, are now
+forgotten together with their values. What was assigned before the block still is after it, and that is assumed, as for
+a loop. For the block, the kind is **only weakens**: the old translation kept the whole value of a tracker, of which the
+new assumption is one half.
+
+There is one addition, a free loop invariant: if an opaque block in a loop assigns a field before `new;`, a field that
+was assigned before the loop stays assigned. Loops already said this for local variables. It is true because no
+statement makes a field unassigned. Without it, a constructor that assigns the field before the loop would be rejected,
+since Boogie no longer infers it for a tracker that the block forgets.
+
+The other statements do not need the change. A loop already forgets the trackers of what it assigns. A `by` proof, a
+`calc` hint, an `assert ... by` and a `forall` proof cannot assign a variable declared outside of them.
+
+The hidden `--legacy-opaque-block-assignment` option restores the old rule. The regression is `github-issue-1083.dfy`; the
+release note is `docs/dev/news/1083.fix`.
+
+
+## Calls in the constraint of a type (issue 1067)
+
+For `type Bits = x: int32 | AtLeast81(x)`, the verifier knew `AtLeast81(b)` of a variable `b: Bits`, but not what it
+means: the definition of a function can be used only for a call that is known to be allowed (`#canCall`), and that was not
+known. So `assert 81 <= b;` failed until an assertion mentioned `AtLeast81(b)`. This holds for subset types and newtypes
+over numbers, `bool` and bitvectors, whose constraint `GetWhereClause` writes out. With `--additional-axioms` it now adds
+the `#canCall`s of the constraint. The change ports upstream pull request 6978, which does this always.
+
+The kind is **additional axiom**, off by default. Without the option the generated Boogie program is the same. The facts
+hold because the constraint is checked to be well-formed for every value of the base type; the `$Is` axioms of subset
+types already contain them. The argument is in `docs/dev/additional-axioms.md`.
+
+**With `{:termination false}` on a trait, a type whose constraint calls through the trait can be contradictory.** The
+attribute turns off the check that rejects such a circular type, and a variable of the type then gives `false`. This is so
+without the option too (it is the unchecked assumption of issue 211, about which Dafny warns), but the option lets the
+contradiction be found without a hint, that is, without an assertion that mentions the called function. Without the
+attribute the program is rejected, and `--modular-termination` rejects it also with the attribute.
+
+The regressions are `github-issue-1067-constraint.dfy`, `github-issue-1067-constraint-newtypes.dfy` and
+`github-issue-1067-constraint-termination.dfy`; the release note is `docs/dev/news/1067-constraint-can-call.feat`.
+
+
+## Shared access paths between modules
+
+`ModuleDefinition.AccessibleMembers` maps every declaration that a module reaches to the relative name by which the module
+can refer to it, and to whether the declaration is revealed. Each module had its own list of `NameSegment`s for every
+entry, so the names were stored again for each path of imports. An entry is now one `AccessibleMember.Step`, which all
+entries of the same import share, followed by the entry of the imported module. The kind is **no verdict changes**. It
+depends on the following:
+
+- **The same path is chosen.** The first path to a declaration is kept, unless it only provides the declaration and a later
+  one reveals it. `AddAccessibleMember` decides this before it allocates anything. It reports a change in the same cases as
+  before, so the rounds for modules that import each other end as before.
+- **A chosen path stays as it was.** Steps and entries are immutable, and a step copies the name and the number of type
+  parameters. If the entry of an imported module is replaced, the importing module keeps the path that it chose.
+- **Every use gets its own expressions.** Resolution changes the expressions that a path becomes part of. So `AccessPath`
+  makes new `NameSegment`s and type arguments each time. Before, some of these were shared between uses and modules.
+
+There is no shared object for the empty path, because the persistent resolution cache assigns each object of a module's
+graph to one module.
+
+The regression is `autoRevealDependencies/shared-access-paths.dfy`; the unit tests are `AccessibleMemberTests`; the release
+note is `docs/dev/news/shared-access-paths.fix`.

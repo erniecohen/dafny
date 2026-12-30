@@ -850,10 +850,34 @@ a newtype or a type synonym. A type parameter may be stored in memory if it occu
 type of a mutable field of its class, trait or iterator; if a value whose type mentions it
 is stored in a mutable field or an array element, or placed in a new array by an
 initializer; or if it is passed to a type parameter that may be stored in memory.
-Constant fields do not count, and neither does the element type of an array type by itself.
+The element type of an array type does not count by itself.
 This check is made where the type parameter is instantiated, and also holds when the
 declaration comes from another module, a library, or an export set or abstract import that
 hides its body.
+
+A constant field and an in-parameter of an iterator are part of an object too, so they must not
+hold a value whose type contains `~>` either. And because a function can read them without
+reading the heap, they must not hold a function of any arrow type that takes an argument from
+which it can reach the object itself. For example, a class `C` cannot hold a function of type
+`object -> int` in a constant. A type parameter of a class counts here as what it is instantiated
+with:
+<!-- %check-resolve Types.28.expect -->
+```dafny
+class Holder<!T> {
+  const t: T
+  constructor (t: T) { this.t := t; }
+}
+method Client(f: int -> int, g: object -> int) {
+  var h := new Holder(f); // fine: an integer does not lead to the object h
+  var k := new Holder(g); // error: g could be applied to k
+}
+```
+
+These checks look at what the type of the stored value stands for in the whole program, which can
+be more than the code that stores it can see. A type that an export set hides may be a type of
+functions, and a value of a trait type may be a value of a datatype that holds a function. The error
+message then says that the type may contain such functions, and names the datatype that extends
+the trait.
 
 A trait member without a body, or a declaration in an abstract module, stores nothing, so
 callers that go through it would not see what an overriding member or a refining module
@@ -1939,6 +1963,10 @@ as a `ghost witness`. In this case, the Dafny verifier knows that the type
 is non-empty, but it will not be able to auto-initialize a variable of that
 type in compiled code.
 
+A subset type declared with the characteristic `(0)` or `(00)` needs a witness
+clause that supports it: `witness *` supports neither, and `ghost witness`
+supports only `(00)`.
+
 There is even room to do the following:
 <!-- %check-verify -->
 ```dafny
@@ -3013,6 +3041,12 @@ longer be called.  Note, the client is under no obligation to keep
 calling `MoveNext` until it returns `false`, and the body of the
 iterator is allowed to keep returning elements forever.
 
+An `ensures` clause of the iterator describes the state in which `MoveNext`
+returns `false`.  Since the iterator is then finished, the clause cannot be
+used to say that the iterator is still valid: at the end of the body, nothing is
+known about `Valid()`, and `unchanged(this)` cannot be proved.  Clauses about
+the individual fields of the iterator are not affected.
+
 The in-parameters of the iterator are stored in immutable fields of
 the iterator class.  To illustrate in terms of the example above, the
 iterator class `Gen` contains the following field:
@@ -3064,6 +3098,35 @@ ghost var _new: set<object>;
 to which any objects allocated on behalf of the iterator body are
 added.  The iterator body is allowed to remove elements from the
 `_new` set, but cannot by assignment to `_new` add any elements.
+
+The `modifies` clause of `MoveNext` consists of the iterator itself, the
+objects in `_modifies`, and the objects that are in `_new` when `MoveNext`
+is called.  Accordingly, the iterator body may update an object that it has
+allocated only if the object is still in `_new` or was allocated since the
+last `yield`.  For example, an iterator can give an object to its caller by
+removing it from `_new`; after the next `yield`, the iterator can no longer
+update the object:
+<!-- %check-verify Types.27.expect -->
+```dafny
+class Cell { var data: int }
+
+iterator Cells() yields (c: Cell?)
+{
+  var mine, yours := new Cell, new Cell;
+  _new := _new - {yours};
+  yours.data := 1;
+  yield yours;
+  mine.data := 2;
+  yours.data := 2; // error: yours is no longer in _new
+}
+```
+For the same reason, a call or a `modify` statement in the body must not add
+to `_new` an object that was allocated before the last `yield`.
+If something in a loop may remove objects from `_new` (an assignment to `_new`,
+or a call that may modify the iterator), then a loop invariant like
+`mine in _new` is needed to update the object `mine` in later iterations.
+Likewise, an `opaque` block with `modifies this` needs `ensures mine in _new` if
+the code after the block updates `mine`.
 
 [^fn-iterator-field-names]:  It would make sense to rename the special
     fields `_reads` and `_modifies` to have the same names as the
@@ -3179,6 +3242,13 @@ For example, the type of
 function F(x: int, b: bool): real
 ```
 is `(int, bool) -> real`.
+
+Two kinds of function have preconditions that their `requires` clauses do not show, and
+the type checker knows them as partial functions (`-->`, or `~>` with a `reads` clause):
+
+* a [two-state function](#sec-two-state) with a parameter that is not `new` and whose
+  type may contain references, since such a parameter must be allocated in the old state;
+* a function with the attribute [`{:autoReq}`](#sec-autoreq), which may add `requires` clauses.
 In addition to functions declared by name, Dafny also supports anonymous
 functions by means of _lambda expressions_ (see [Section 9.13](#sec-lambda-expression)).
 
@@ -4487,6 +4557,10 @@ method P(c: Cell) {
 }
 ```
 
+The requirement that a parameter is allocated in the old state is also a precondition of
+a two-state function that is used as a value. If such a parameter's type may contain
+references, the value is not a [total function](#sec-arrow-types).
+
 A _two-state lemma_ works in an analogous way. It is a lemma with both a current-heap
 parameter and an old-heap parameter, it can use `old` expressions in its
 specification (including in the precondition) and body, its parameters may
@@ -4738,6 +4812,11 @@ Outside the module where the function is declared, the function is
   with `reveals`, the rules are the same within the importing module as when the function is used inside
   its declaring module. If the function is exported only with `provides` it is
   always hidden and is not permitted to be used in a reveal statement.
+
+An extreme predicate `P` can be opaque, too. Then, its prefix predicate `P#` is also opaque, and a `reveal` statement
+that mentions `P` makes the bodies of both available. What does not depend on the body of `P` holds without a `reveal`
+statement: how `P` and `P#` are related, and the meaning of `P#[k]` where `k` is `0` or a limit ordinal.
+The option `--default-function-opacity` does not apply to extreme predicates.
 
 More information about the Boogie implementation of opaquenes is [here](https://github.com/dafny-lang/dafny/blob/master/docs/Compilation/Boogie.md).
 
@@ -5083,7 +5162,10 @@ lengths of arrays.
 A type has the invariants of the traits it extends as well as its own, and a
 declaration in a refining module has those of the declaration it refines as
 well as any it adds. An inherited invariant cannot be removed or changed: an
-invariant has no name, so it never overrides another.
+invariant has no name, so it never overrides another. An invariant that a
+refining module adds leaves its type with fewer values, so an inherited proof
+that may depend on which values the type has, such as one that there is a value
+with some property, is verified again in the refining module.
 
 The invariants of a type are, in order, those it inherits (section 6.6.6) and
 then its own. Each is well formed where the ones before it hold, as successive
@@ -5141,7 +5223,9 @@ method Widen(i: Interval) returns (j: Interval) {
   to a `raw D`. In every other instance member, `this` has type `D`. Raw
   members are inferred, not declared; `Ok` is one above, and `Width` is not.
   Where anything else applies a member that is not raw to a `raw D`, the
-  verifier checks that the value is a `D`.
+  verifier checks that the value is a `D`. A `const` with an initializer is
+  treated alike: if it is a raw member, its initializer is checked for every
+  `raw D`, and otherwise it is known to have its declared type only for a `D`.
 - Where `D` neither declares nor inherits an invariant, `raw D` is `D`.
 - Where `D` is exported by `provides` only, it is an abstract type, and `raw D`
   is not yet supported there.
@@ -5206,7 +5290,8 @@ component, a type argument, the base type of a subset type or newtype, or a
 parameter or result of an arrow. The invariants of `D`,
 and everything they reach (the specifications and bodies of the functions they
 call, the initializers of the constants they read, and the constraints of the
-types they use), must not:
+types they use; every clause of a specification counts, and so do the default
+values of parameters and the witness clauses of types), must not:
 
 1. quantify over a type that depends on `D` except through the elements of a
    collection: `forall k <- kids :: k.size < size` is allowed, and
@@ -5246,17 +5331,38 @@ bodies. In them, rules 1 to 5 apply, and moreover:
   is declared;
 - a `:|` or `forall` statement follows rule 1;
 - no lemma has an out-parameter of such a type, a bound lemma included;
-- no dynamically bound lemma is called, since its overrides are not all known.
+- no dynamically bound lemma is called, since its overrides are not all known;
+- no such variable is assigned `*`.
 
 Anywhere the check reaches, expressions and proofs alike, no field or array
 element of a type that depends on `D` is read from the heap, since the heap says
 that the value is in `D`: a function could pass it to another whose proof then
 learns `D`'s invariants. So the invariant of a class `C` may not read a field of
-type `C?`, although it may compare `null` with a value of that type.
+type `C?`, although it may compare `null` with a value of that type. Nor is a
+constant of a type that depends on `D` read if nothing gives it a value, that is,
+if it has no initializer and is static or belongs to a type that is not a
+reference type.
+
+The witness of `D` shows that `D` has a value, so it may not use that fact. The
+same check is made for the witness and everything it reaches: they must not
+choose a value from the set of values of `D`, as a quantifier, a `:|`, an
+uninitialized variable or constant, or a type argument that depends on `D` does. They
+may use the invariants of the values that they are given or construct: rules 3
+and 5, and the rule about the heap, do not apply.
+
+<!-- %no-check -->
+```dafny
+datatype D = D(f: int) {
+  invariant f > 0
+  ghost witness W()
+}
+ghost function W(): D { var d: D :| true; d }   // error: W needs D to have a value
+```
 
 The hidden `--legacy-unchecked-member-invariant-proofs` option restores the
 former, unsound check, which follows only the specifications of bound lemmas and
-none of the proofs above, for migration and comparison only.
+none of the proofs above, and which checks neither uninitialized constants nor
+the witness of `D`, for migration and comparison only.
 
 A bound
 variable whose type is inferred as `raw D` makes a test `k is D` a test of a raw
@@ -5415,11 +5521,21 @@ method Interest(a: Account) returns (x: int) {
   verifier checks the invariants of `P`.
 - A raw value reaches `P`, or a trait without invariants, or `object`, as a
   finished value of its own type: a `raw C` used where a `P` is expected checks
-  all the invariants of `C`, the inherited ones included. Through `raw P`, only
-  those of `P` are checked, so a `P` may hold a value that is a `raw C` and not
-  a `C`.
-- So, for a general trait `G` and a datatype `D` that extends it, `g is D` is
-  ghost, and `g is raw D` compiles. A class's objects satisfy its invariants,
+  all the invariants of `C`, the inherited ones included.
+- A value of a general trait `P` with invariants satisfies those of its own type
+  as well, since a member called through `P` may be an override that relies on
+  them. So a `raw P` used where a `P` is expected must satisfy the invariants of
+  `P` and also be known to be a value of a finished type that extends `P`. It is
+  known to be one if it is known to be in `P` or in such a type: from
+  `requires p is P`, from `p is D`, or because it was converted from a `raw D`
+  that satisfies the invariants of `D`. Otherwise, the error is "value might not
+  satisfy the invariants of its own type, which extends 'P'". This
+  can't be tested at run time, so `p is P` is ghost where `p` is a `raw P`.
+  A reference trait needs no such proof, since an object satisfies the
+  invariants of its class once it is constructed.
+- For a general trait `G` and a datatype `D` that extends it, `g is D` is
+  ghost, and `g is raw D` compiles. If `D` has no type parameters, a `G` that is
+  a `raw D` is a `D`. A class's objects satisfy its invariants,
   the inherited ones included, once they are constructed, so for a value that
   is not raw, a test against a class `C` or a reference trait `P` tests the
   dynamic type alone, and compiles. A test of a raw reference against `C` or

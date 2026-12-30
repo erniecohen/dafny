@@ -1,0 +1,62 @@
+github-issue-826.dfy(15,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(14,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(28,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(27,15): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(32,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(31,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(36,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(35,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(40,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(39,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(46,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(45,12): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(51,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(50,15): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(55,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(54,10): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 8 verified, 8 errors
+github-issue-826.dfy(55,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(54,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(15,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(14,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(28,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(27,15): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(32,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(31,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(36,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(35,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(40,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(39,10): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(46,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(45,12): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(51,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(50,15): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 8 verified, 8 errors
+github-issue-826.dfy(13,9): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(14,10): Related location
+github-issue-826.dfy(26,9): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(27,15): Related location
+github-issue-826.dfy(30,9): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(31,10): Related location
+github-issue-826.dfy(34,9): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(35,10): Related location
+github-issue-826.dfy(38,9): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(39,10): Related location
+github-issue-826.dfy(43,9): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(45,12): Related location
+github-issue-826.dfy(49,9): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(50,15): Related location
+github-issue-826.dfy(53,7): Error: this is the postcondition that could not be proved
+github-issue-826.dfy(54,10): Related location
+
+Dafny program verifier finished with 8 verified, 8 errors
+
+Dafny program verifier finished with 11 verified, 0 errors
+github-issue-826.dfy(51,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(50,15): Related location: this is the postcondition that could not be proved
+github-issue-826.dfy(55,0): Error: a postcondition could not be proved on this return path
+github-issue-826.dfy(54,10): Related location: this is the postcondition that could not be proved
+
+Dafny program verifier finished with 8 verified, 2 errors

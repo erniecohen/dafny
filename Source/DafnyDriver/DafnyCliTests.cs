@@ -12,6 +12,9 @@ public static class DafnyCliTests {
     "PATH",
     "HOME",
     "DOTNET_NOLOGO",
+    // Let the caller turn off the compiler and MSBuild servers that a test's "dotnet build" would otherwise leave running
+    "UseSharedCompilation",
+    "MSBUILDDISABLENODEREUSE",
     "DAFNY_INTEGRATION_TESTS_IN_PROCESS",
     "DAFNY_INTEGRATION_TESTS_MODE",
     "DAFNY_INTEGRATION_TESTS_ONLY_COMPILERS",

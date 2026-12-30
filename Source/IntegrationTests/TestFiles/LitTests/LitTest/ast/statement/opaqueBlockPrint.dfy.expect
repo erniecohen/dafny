@@ -1,0 +1,6 @@
+opaqueBlockPrint.dfy(23,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 1 error
+opaqueBlockPrint.dfy.tmp.dfy(21,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 1 error

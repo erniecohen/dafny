@@ -373,7 +373,7 @@ class CheckTypeCharacteristicsVisitor : ResolverTopDownVisitor<bool> {
       VisitType(tok, actual, inGhostContext);
       foreach (var typeBound in formal.TypeBounds) {
         var bound = typeBound.Subst(typeMap);
-        if (!Type.IsSupertype(bound, actual) || (actual.IsRefType && !actual.IsNonNullRefType && !bound.IsRefType)) {
+        if (!Type.IsSupertype(bound, actual, reporter.Options.Get(CommonOptionBag.LegacyTypeArgumentChecks)) || (actual.IsRefType && !actual.IsNonNullRefType && !bound.IsRefType)) {
           var index = actualTypeArgs.Count == 1 ? "" : " " + i;
           reporter.Error(MessageSource.Resolver, tok,
             $"type parameter{index} ('{formal.Name}') passed to {what} '{className}' must meet type bound '{bound}' (got '{actual}')");
@@ -440,6 +440,11 @@ class CheckTypeCharacteristicsVisitor : ResolverTopDownVisitor<bool> {
     var tp = (TopLevelDecl)(cl as TypeParameter) ?? cl as AbstractTypeDecl;
     if (tp != null) {
       return string.Format(" (perhaps try declaring {2} '{0}' on line {1} as '{0}(==)', which says it can only be instantiated with a type that supports equality)", tp.Name, tp.Origin.line, tp.WhatKind);
+    }
+
+    // The type arguments of a type synonym or subset type are not those of the type that it stands for.
+    if (cl is TypeSynonymDeclBase synonym && synonym.IsRevealedInScope(Type.GetScope())) {
+      return TypeEqualityErrorMessageHint(synonym.RhsWithArgumentIgnoringScope(argType.TypeArgs));
     }
 
     var typeArgs = argType.TypeArgs;

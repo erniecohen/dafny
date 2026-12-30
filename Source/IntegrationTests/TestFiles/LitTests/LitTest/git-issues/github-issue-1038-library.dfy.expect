@@ -1,0 +1,16 @@
+1 2 1 2
+3 10 3 4 10
+1 2 1 2
+3 10 3 4 10
+CLI: Warning: The file 'github-issue-1038-library.dfy' was passed to --library. Verification for that file might have used options incompatible with the current ones, or might have been skipped entirely. Use a .doo file to enable Dafny to check that compatible options were used
+
+Dafny program verifier did not attempt verification
+CLI: Error: the target name of member 'Library.T.K', which is also the name of a type that has this member, was chosen when module 'Library' was translated; use --translation-record with the record of that translation
+CLI: Error: the target name of member 'Library.K.K', which is also the name of a type that has this member, was chosen when module 'Library' was translated; use --translation-record with the record of that translation
+Translation was aborted because errors were found
+CLI: Warning: The file 'github-issue-1038-library.dfy' was passed to --library. Verification for that file might have used options incompatible with the current ones, or might have been skipped entirely. Use a .doo file to enable Dafny to check that compatible options were used
+
+Dafny program verifier did not attempt verification
+github-issue-1038-library.dfy(25,8): Error: type 'Client.F' has a member with the name of the type, which is not possible in the target language, and that name cannot be changed, because 'Library.Free.F' is extern or in a module that is not translated here
+github-issue-1038-library.dfy(30,8): Error: type 'Client.Heir' has a member with the name of the type, which is not possible in the target language, and that name cannot be changed, because 'Library.Free.Heir' is extern or in a module that is not translated here
+Translation was aborted because errors were found

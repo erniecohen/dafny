@@ -13,7 +13,7 @@ verify:
 	make -C src/Std/TargetSpecific verify-all
 
 build-binary:
-	$(DAFNY) build -t:lib --hidden-no-verify=$(NO_VERIFY) src/Std/dfyconfig.toml --output:${DOO_FILE_SOURCE}
+	$(DAFNY) build $(VERIFY_OPTIONS) -t:lib --hidden-no-verify=$(NO_VERIFY) src/Std/dfyconfig.toml --output:${DOO_FILE_SOURCE}
 
 # The certified core under --modular-termination (https://github.com/erniecohen/dafny/issues/211):
 # a library with a modular termination record, tied to this build of Dafny and its Z3.
@@ -28,7 +28,7 @@ ORDERS_DOO_SOURCE=build/DafnyStandardLibraries-orders.doo
 ORDERS_DOO_TARGET=binaries/DafnyStandardLibraries-orders.doo
 
 build-orders:
-	$(DAFNY) build -t:lib --hidden-no-verify=$(NO_VERIFY) orders/dfyconfig.toml --output:${ORDERS_DOO_SOURCE}
+	$(DAFNY) build $(VERIFY_OPTIONS) -t:lib --hidden-no-verify=$(NO_VERIFY) orders/dfyconfig.toml --output:${ORDERS_DOO_SOURCE}
 
 update-orders: build-orders
 	cp ${ORDERS_DOO_SOURCE} ${ORDERS_DOO_TARGET}
@@ -41,6 +41,63 @@ check-binary: build-binary
 	grep "hidden-no-verify = false" build/current/manifest.toml || \
 		(echo "ERROR: doo file built with --hidden-no-verify, rebuild without this option" && exit 1)
 	make -C src/Std/TargetSpecific check-binary-all
+
+# check-binary-contents and check-orders-contents compare a committed archive with one built from
+# the current sources. They compare contents, because zip metadata differs between builds.
+SOLVER_VERSION=5.1.0
+
+# $(call unpack-archives,<name>,<committed archive>), after a build into build/contents/<name>/rebuilt.doo
+define unpack-archives
+	mkdir build/contents/$(1)/committed build/contents/$(1)/rebuilt
+	unzip -qo $(2) -d build/contents/$(1)/committed
+	unzip -qo build/contents/$(1)/rebuilt.doo -d build/contents/$(1)/rebuilt
+endef
+
+# $(call compare-archives,<name>,<committed archive>,<target that rebuilds it>)
+define compare-archives
+	@if ! diff -r build/contents/$(1)/committed build/contents/$(1)/rebuilt > build/contents/$(1)/differences; then \
+		head -n 200 build/contents/$(1)/differences; \
+		echo "ERROR: $(2) does not match its sources. In the archive:"; \
+		diff -rq build/contents/$(1)/committed build/contents/$(1)/rebuilt; \
+		echo "If the sources are right, rebuild the archive with Z3 ${SOLVER_VERSION} and commit it:"; \
+		echo "  make -C Source/DafnyStandardLibraries $(3) VERIFY_OPTIONS=\"--solver-path <z3-${SOLVER_VERSION}>\""; \
+		exit 1; \
+	fi
+endef
+
+# The main archive is rebuilt without verifying it again: this is for CI, which has verified the
+# sources already. A build without verification writes "hidden-no-verify = true" and names no solver.
+# Replace these entries of the rebuilt manifest by those of a build verified with the pinned solver,
+# which the committed archive must have.
+check-binary-contents:
+	rm -rf build/contents/main
+	mkdir -p build/contents/main
+	$(MAKE) build-binary NO_VERIFY=true DOO_FILE_SOURCE=build/contents/main/rebuilt.doo
+	$(call unpack-archives,main,${DOO_FILE_TARGET})
+	awk '{ sub(/^hidden-no-verify = true$$/, "hidden-no-verify = false"); print } \
+		/^dafny_version = / { print "solver_identifier = \"Z3\""; print "solver_version = \"${SOLVER_VERSION}\"" }' \
+		build/contents/main/rebuilt/manifest.toml > build/contents/main/manifest.toml
+	mv build/contents/main/manifest.toml build/contents/main/rebuilt/manifest.toml
+	$(call compare-archives,main,${DOO_FILE_TARGET},update-binary)
+
+# The orders archive is rebuilt with verification, which it cannot be built without. Its manifest has
+# a modular termination record, which must be there but is not compared: it names the exact build of
+# Dafny and the solver binary, so it changes with nearly every change to Dafny, and loading the
+# library does not use it. Only the contents of the record's own table and of its table of semantic
+# options are left out; the exports, and any other table, are compared.
+check-orders-contents:
+	rm -rf build/contents/orders
+	mkdir -p build/contents/orders
+	$(MAKE) build-orders NO_VERIFY=false ORDERS_DOO_SOURCE=build/contents/orders/rebuilt.doo
+	$(call unpack-archives,orders,${ORDERS_DOO_TARGET})
+	@grep -qxF '[modular_termination]' build/contents/orders/committed/manifest.toml || \
+		(echo "ERROR: ${ORDERS_DOO_TARGET} has no modular termination record in manifest.toml; rebuild it with update-orders" && exit 1)
+	for side in committed rebuilt; do \
+		awk '/^\[/ { print; skip = ($$0 == "[modular_termination]" || $$0 == "[modular_termination.semantic_options]"); next } \
+			!skip { print }' build/contents/orders/$$side/manifest.toml > build/contents/orders/manifest.toml && \
+		mv build/contents/orders/manifest.toml build/contents/orders/$$side/manifest.toml || exit 1; \
+	done
+	$(call compare-archives,orders,${ORDERS_DOO_TARGET},update-orders)
 
 update-binary: build-binary
 	cp ${DOO_FILE_SOURCE} ${DOO_FILE_TARGET}

@@ -1,0 +1,28 @@
+github-issue-1067-constraint-newtypes.dfy(13,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint-newtypes.dfy(28,46): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint-newtypes.dfy(17,2): Error: assertion might not hold
+github-issue-1067-constraint-newtypes.dfy(18,2): Error: assertion might not hold
+github-issue-1067-constraint-newtypes.dfy(19,2): Error: assertion might not hold
+github-issue-1067-constraint-newtypes.dfy(20,2): Error: assertion might not hold
+github-issue-1067-constraint-newtypes.dfy(25,2): Error: assertion might not hold
+github-issue-1067-constraint-newtypes.dfy(30,44): Error: function precondition could not be proved
+github-issue-1067-constraint-newtypes.dfy(28,46): Related location: this proposition could not be proved
+github-issue-1067-constraint-newtypes.dfy(33,2): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 7 errors
+github-issue-1067-constraint-newtypes.dfy(13,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint-newtypes.dfy(28,46): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint-newtypes.dfy(25,2): Error: assertion might not hold
+github-issue-1067-constraint-newtypes.dfy(30,44): Error: function precondition could not be proved
+github-issue-1067-constraint-newtypes.dfy(28,46): Related location: this proposition could not be proved
+github-issue-1067-constraint-newtypes.dfy(33,2): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 3 errors
+github-issue-1067-constraint-newtypes.dfy(13,50): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint-newtypes.dfy(28,46): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1067-constraint-newtypes.dfy(25,2): Error: assertion might not hold
+github-issue-1067-constraint-newtypes.dfy(30,44): Error: function precondition could not be proved
+github-issue-1067-constraint-newtypes.dfy(28,46): Related location: this proposition could not be proved
+github-issue-1067-constraint-newtypes.dfy(33,2): Error: assertion might not hold
+
+Dafny program verifier finished with 4 verified, 3 errors

@@ -153,9 +153,20 @@ public abstract class DafnySequence<T> implements Iterable<T> {
 
     @SuppressWarnings("unchecked")
     public static <T> TypeDescriptor<DafnySequence<? extends T>> _typeDescriptor(TypeDescriptor<T> elementType) {
-        return TypeDescriptor.referenceWithDefault(
-                (Class<DafnySequence<? extends T>>) (Class<?>) DafnySequence.class,
-                DafnySequence.empty(elementType));
+        // "elementType" is null in a datatype value that a deprecated constructor without type descriptors created
+        return TypeDescriptor.<DafnySequence<? extends T>>referenceWithInitializer(
+                DafnySequence.class, () -> DafnySequence.<T>empty(elementType))
+            .withPrinterFor(new TypeDescriptor<?>[]{elementType}, x -> ((DafnySequence<?>) x).toString(elementType));
+    }
+
+    private String toString(TypeDescriptor<?> elementType) {
+        StringBuilder builder = new StringBuilder("[");
+        String sep = "";
+        for (T elem : this) {
+            builder.append(sep).append(Helpers.toString(elem, elementType));
+            sep = ", ";
+        }
+        return builder.append("]").toString();
     }
 
     public Array<T> toArray() {
@@ -517,7 +528,7 @@ final class ArrayDafnySequence<T> extends NonLazyDafnySequence<T> {
         assert t != null : "Precondition Violation";
         //todo: should we allow i=length, and return a new sequence with t appended to the sequence?
         assert 0 <= i && i < length(): "Precondition Violation";
-        Array<R> newArray = (Array<R>)seq.copy();
+        Array<R> newArray = ((Array<R>)seq).copyAdmitting(t);
         newArray.set(i, t);
         return new ArrayDafnySequence<>(newArray);
     }
@@ -531,7 +542,7 @@ final class ArrayDafnySequence<T> extends NonLazyDafnySequence<T> {
     @Override
     Copier<T> newCopier(final int length) {
         return new Copier<T>() {
-            private final Array<T> newArray = Array.newArray(seq.elementType(), length);
+            private Array<T> newArray = Array.newArray(seq.elementType(), length);
             private int nextIndex = 0;
 
             @Override
@@ -539,7 +550,7 @@ final class ArrayDafnySequence<T> extends NonLazyDafnySequence<T> {
                 source = source.force();
                 if (source instanceof ArrayDafnySequence<?>) {
                     Array<T> sourceArray = ((ArrayDafnySequence<T>) source).seq;
-                    sourceArray.copy(0, newArray, nextIndex, sourceArray.length());
+                    newArray = newArray.append(nextIndex, sourceArray);
                     nextIndex += sourceArray.length();
                 } else {
                     for (T t : source) {
@@ -717,7 +728,12 @@ final class StringDafnySequence extends NonLazyDafnySequence<Character> {
 
     @Override
     public int hashCode() {
-        return string.hashCode();
+        // This must be the hash code of an equal ArrayDafnySequence, which is that of a List
+        int hash = 1;
+        for (int i = 0; i < string.length(); i++) {
+            hash = 31 * hash + Character.hashCode(string.charAt(i));
+        }
+        return hash;
     }
 
     @Override

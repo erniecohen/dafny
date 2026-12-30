@@ -1,0 +1,5 @@
+github-issue-825-datatypes.dfy(18,2): Error: assertion might not hold
+github-issue-825-datatypes.dfy(58,27): Error: decreases clause might not decrease
+github-issue-825-datatypes.dfy(64,35): Error: cannot prove termination; try supplying a decreases clause
+
+Dafny program verifier finished with 9 verified, 3 errors

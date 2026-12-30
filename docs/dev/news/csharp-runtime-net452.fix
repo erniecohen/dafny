@@ -1,0 +1,1 @@
+The solution `Dafny.sln` builds again: the C# runtime library for .NET Framework 4.5.2 failed with error CS8179.
