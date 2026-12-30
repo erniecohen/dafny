@@ -437,11 +437,11 @@ namespace Microsoft.Dafny.Compilers {
 
 
     /// <summary>
-    /// The name of the package of a module. A nested package named "java" hides nothing, and an extern module can be one
+    /// The name of the package of a module. A nested package named "java" or "dafny" hides nothing, and an extern module can be one
     /// like "java.util". Otherwise the program cannot add classes to the package "java".
     /// </summary>
     private string PackageName(ModuleDefinition module) {
-      var parts = module.GetCompileName(Options).Split(".").Select(name => name == "java" ? name : IdProtect(name)).ToArray();
+      var parts = module.GetCompileName(Options).Split(".").Select(name => name is "java" or "dafny" ? name : IdProtect(name)).ToArray();
       if (!IsInExternModule(module) && (parts[0] == "java" || JavaLangTypes.Contains(parts[0]))) {
         // A trailing underscore cannot clash, because an underscore in a Dafny name is doubled
         parts[0] += "_";
@@ -486,7 +486,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private string TypeDescriptorVariableDeclaration(TypeParameter tp) {
-      return $"{DafnyTypeDescriptor}<{tp.GetCompileName(Options)}> {FormatTypeDescriptorVariable(tp.GetCompileName(Options))}";
+      return $"{DafnyTypeDescriptor}<{IdName(tp)}> {FormatTypeDescriptorVariable(tp.GetCompileName(Options))}";
     }
 
     protected class ClassWriter : IClassWriter {
@@ -952,7 +952,7 @@ namespace Microsoft.Dafny.Compilers {
         cl = nntd.Class;
       }
       if (cl is TypeParameter) {
-        return IdProtect(udt.GetCompileName(Options));
+        return IdName((TypeParameter)cl);
       } else if (cl is TupleTypeDecl tupleDecl) {
         return DafnyTupleClass(tupleDecl.NonGhostDims);
       } else if (cl is TraitDecl && useCompanionName) {
@@ -1712,7 +1712,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
-      wr.Write($"{source}.is_{ctor.GetCompileName(Options)}()");
+      wr.Write($"{source}.{IdProtect("is_" + ctor.GetCompileName(Options))}()");
     }
 
     internal override string TypeName_Companion(Type type, ConcreteSyntaxTree wr, IOrigin tok, MemberDecl/*?*/ member) {
@@ -2170,7 +2170,7 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         wr.Write($"public static{justTypeArgs} {simplifiedTypeName} Default(");
         defaultMethodTypeDescriptorCount = EmitTypeDescriptorsForClass(dt.TypeArgs, dt, null, wr, wDefaultTypeArguments, null);
-        var typeParameters = usedTypeArgs.Comma(tp => $"{tp.GetCompileName(Options)} {FormatDefaultTypeParameterValue(tp)}");
+        var typeParameters = usedTypeArgs.Comma(tp => $"{IdName(tp)} {FormatDefaultTypeParameterValue(tp)}");
         var sep = defaultMethodTypeDescriptorCount != 0 && typeParameters.Length != 0 ? ", " : "";
         wr.Write($"{sep}{typeParameters}");
         var w = wr.NewBlock(")");
@@ -2260,9 +2260,9 @@ namespace Microsoft.Dafny.Compilers {
       // query properties
       foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
         if (dt.IsRecordType) {
-          wr.WriteLine($"public boolean is_{ctor.GetCompileName(Options)}() {{ return true; }}");
+          wr.WriteLine($"public boolean {IdProtect("is_" + ctor.GetCompileName(Options))}() {{ return true; }}");
         } else {
-          wr.WriteLine($"public boolean is_{ctor.GetCompileName(Options)}() {{ return this instanceof {DtCtorDeclarationName(ctor)}; }}");
+          wr.WriteLine($"public boolean {IdProtect("is_" + ctor.GetCompileName(Options))}() {{ return this instanceof {DtCtorDeclarationName(ctor)}; }}");
         }
       }
       if (dt is CoDatatypeDecl) {
@@ -2296,7 +2296,7 @@ namespace Microsoft.Dafny.Compilers {
             continue;
           }
 
-          var wDtor = wr.NewNamedBlock($"public {TypeName(arg.Type, wr, arg.Origin)} dtor_{arg.GetOrCreateCompileName(currentIdGenerator)}()");
+          var wDtor = wr.NewNamedBlock($"public {TypeName(arg.Type, wr, arg.Origin)} {IdProtect("dtor_" + arg.GetOrCreateCompileName(currentIdGenerator))}()");
           if (dt.IsRecordType) {
             wDtor.WriteLine($"return this.{FieldName(arg, 0)};");
           } else {
@@ -2354,9 +2354,9 @@ namespace Microsoft.Dafny.Compilers {
         wr.WriteLine();
         EmitSuppression(wr); //TODO: Fix implementations so they do not need this suppression
         var w = wr.NewNamedBlock($"public class {dt.GetCompileName(Options)}__Lazy{typeParams} extends {IdName(dt)}{typeParams}");
-        w.WriteLine($"public interface Computer {{ {dt.GetCompileName(Options)} run(); }}");
+        w.WriteLine($"public interface Computer {{ {IdName(dt)} run(); }}");
         w.WriteLine("Computer c;");
-        w.WriteLine($"{dt.GetCompileName(Options)}{typeParams} d;");
+        w.WriteLine($"{IdName(dt)}{typeParams} d;");
 
         var wCtorParams = new ConcreteSyntaxTree();
         var wBaseCallArguments = new ConcreteSyntaxTree();
@@ -2365,7 +2365,7 @@ namespace Microsoft.Dafny.Compilers {
         var wCtorBody = w.NewBlock($"public {dt.GetCompileName(Options)}__Lazy({wCtorParams}{sep}Computer c)");
         wCtorBody.WriteLine($"super({wBaseCallArguments});");
         wCtorBody.WriteLine("this.c = c;");
-        w.WriteLine($"public {dt.GetCompileName(Options)}{typeParams} Get() {{ if (c != null) {{ d = c.run(); c = null; }} return d; }}");
+        w.WriteLine($"public {IdName(dt)}{typeParams} Get() {{ if (c != null) {{ d = c.run(); c = null; }} return d; }}");
         w.WriteLine("public java.lang.String toString() { return Get().toString(); }");
       }
     }
@@ -2407,7 +2407,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (dt is CoDatatypeDecl) {
         string typeParams = TypeParameters(dt.TypeArgs);
-        wr.WriteLine($"public {dt.GetCompileName(Options)}{typeParams} Get() {{ return this; }}");
+        wr.WriteLine($"public {IdName(dt)}{typeParams} Get() {{ return this; }}");
       }
       // Equals method
       wr.WriteLine();
@@ -2672,6 +2672,7 @@ namespace Microsoft.Dafny.Compilers {
         // https://docs.oracle.com/javase/tutorial/java/nutsandbolts/_keywords.html
         case "abstract":
         case "assert":
+        case "boolean":
         case "break":
         case "byte":
         case "case":
@@ -2700,6 +2701,7 @@ namespace Microsoft.Dafny.Compilers {
         case "new":
         case "package":
         case "private":
+        case "protected":
         case "public":
         case "return":
         case "short":
@@ -2732,8 +2734,10 @@ namespace Microsoft.Dafny.Compilers {
         case "toString":
         case "equals":
         case "hashCode":
-        // the generated code refers to classes by names like "java.lang.String", which a declaration named "java" would hide
+        // the generated code refers to classes by names like "java.lang.String" and "dafny.TypeDescriptor", which a declaration named
+        // "java" or "dafny" would hide
         case "java":
+        case "dafny":
         case "Default":
           return name + "_"; // TODO: figure out what to do here (C# uses @, Go uses _, JS uses _$$_)
         default:
@@ -3037,7 +3041,7 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         var sep0 = typeDescriptorArguments.Length != 0 ? ", " : "";
 
-        wr.Write($"new {modname}{IdName(dt)}__Lazy({typeDescriptorArguments}{sep0}");
+        wr.Write($"new {modname}{dt.GetCompileName(Options)}__Lazy({typeDescriptorArguments}{sep0}");
         wr.Write("() -> { return ");
         wr.Write($"new {DtCtorName(ctor)}{typeParams}({typeDescriptorArguments}{sep}{arguments})");
         wr.Write("; })");

@@ -1,0 +1,1 @@
+Java: a program now compiles if it uses the names `boolean` or `protected`; a type named `record`, `sealed`, `permits` or `dafny`; a member without parameters named like a method of `java.lang.Object`, such as `notify` or `wait`; or a destructor named `module_` (https://github.com/erniecohen/dafny/issues/1121).
