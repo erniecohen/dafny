@@ -1798,7 +1798,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
             if recursiveForeign && !forTrait && !m.hasBody &&
                (!m.overridingPath.Some? ||
                 !(exists item <- body :: (match item case Method(other) =>
-                  other.hasBody && other.overridingPath == m.overridingPath))) {
+                                            other.hasBody && other.overridingPath == m.overridingPath))) {
               continue;
             }
             match m.overridingPath {
