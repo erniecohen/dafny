@@ -46,6 +46,8 @@ public static class B3Attributes {
     new("verify", B3Disposition.Honored, "selects implementations exactly as natively"),
     new("include_dep", B3Disposition.Honored,
       "an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning"),
+    new("weight", B3Disposition.Honored,
+      "the solver gets a quantifier's weight, as natively; it only steers instantiation"),
     // Ignored: pruning. Leaving out an axiom that Boogie would keep only weakens what the solver may use.
     new("keep", B3Disposition.Ignored, "forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens"),
     // Ignored: naming and reporting.
@@ -59,7 +61,6 @@ public static class B3Attributes {
     new("msg", B3Disposition.Ignored, Naming),
     new("extern", B3Disposition.Ignored, "marks a symbol as implemented elsewhere; no verification meaning"),
     // Ignored: search steering.
-    new("weight", B3Disposition.Ignored, Steering),
     new("never_pattern", B3Disposition.Ignored, Steering),
     new("nopats", B3Disposition.Ignored, Steering),
     new("trigger", B3Disposition.Ignored, "Boogie itself ignores this attribute; the patterns are the quantifier's triggers"),

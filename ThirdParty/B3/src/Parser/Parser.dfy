@@ -428,7 +428,7 @@ module Parser {
    *               | AtomicExpr
    * EndlessExpr ::= "if" Expr Expr "else" Expr
    *               | "var" Id ":" Type ":=" Expr ";" Expr
-   *               | ( "forall" | "exists" ) (Id ":" Type)+, ( "pattern" Expr*, )* Expr
+   *               | ( "forall" | "exists" ) (Id ":" Type)+, ( "weight" nat )? ( "pattern" Expr*, )* Expr
    *               | Id ":" Expr
    * AtomicExpr ::= "false" | "true"
    *              | nat
@@ -532,8 +532,11 @@ module Parser {
       ),
       Or([T("forall").M(_ => true), T("exists").M(_ => false)]).Then(universal =>
         parseNonemptyCommaDelimitedSeq(parseIdType.M2(MId, (name: string, typ: Types.TypeName) => Binding(name, typ))).Then(bindings =>
-          parsePattern(c).Rep().Then(patterns =>
-            c("expr").M(body => QuantifierExpr(universal, bindings, patterns, body))
+          // Without a number after it, "weight" is an identifier in the body.
+          Try(T("weight").e_I<nat>(Nat.I_e(W))).Then((maybeWeight: Option<nat>) =>
+            parsePattern(c).Rep().Then(patterns =>
+              c("expr").M(body => QuantifierExpr(universal, bindings, patterns, body, maybeWeight.GetOr(1)))
+            )
           )
         )
       ),

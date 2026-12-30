@@ -1724,6 +1724,18 @@ public sealed class B3Lowering {
              SortOf(call.Type) is { } sort && sort == SortOf(call.Args[0].Type);
     }
 
+    /// <summary>
+    /// The weight of a quantifier with these attributes, as B3's syntax puts it after the bindings. It is read as
+    /// Boogie reads it: the first <c>{:weight}</c> with one argument, if that is an integer literal, and otherwise
+    /// the default 1, which is not written. A weight only steers instantiation, so one the solver would reject
+    /// (above 32 bits, where native verification breaks down) counts as the default.
+    /// </summary>
+    private static string Weight(QKeyValue? attributes) {
+      var weight = QKeyValue.FindExprAttribute(attributes, "weight") is LiteralExpr { isBigNum: true } literal &&
+                   literal.asBigNum is { InInt32: true, IsNegative: false } number ? number.ToInt : 1;
+      return weight == 1 ? "" : $" weight {weight}";
+    }
+
     private string? LowerQuantifier(QuantifierExpr quantifier) {
       if (quantifier is not (ForallExpr or ExistsExpr)) {
         return Fail($"a {quantifier.GetType().Name}");
@@ -1765,7 +1777,7 @@ public sealed class B3Lowering {
       }
       var kind = quantifier is ForallExpr ? "forall" : "exists";
       if (sink != null) { sink.Binder = true; }
-      return $"({kind} {string.Join(", ", bindings)}{patterns} {body})";
+      return $"({kind} {string.Join(", ", bindings)}{Weight(quantifier.Attributes)}{patterns} {body})";
     }
 
     /// <summary>
@@ -1874,9 +1886,12 @@ public sealed class B3Lowering {
           }
           value = cast;
         }
+        // Boogie gives the axiom the lambda's attributes. Its default lifting, over maximal holes, makes the literal of
+        // a weight a parameter, like any other literal, so only lifting over free variables keeps the weight.
+        var weight = symbols.LambdaTemplates == null ? Weight(origin.Attributes) : "";
         return [
           $"function {lifted}({string.Join(", ", formals)}): {map.Sort}",
-          $"axiom (forall {string.Join(", ", bindings)} pattern {read} ({value} == {body}))"
+          $"axiom (forall {string.Join(", ", bindings)}{weight} pattern {read} ({value} == {body}))"
         ];
       });
       return name == null ? null : $"{name}({string.Join(", ", arguments)})";

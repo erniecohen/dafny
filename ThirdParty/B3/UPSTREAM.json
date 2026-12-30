@@ -13,15 +13,15 @@
   "patches": [
     {
       "path": "src/Verifier/Incarnations.dfy",
-      "change": "Replace the inconsistent pure Expect helper with checked method lookups and substitution; use structural decreases and iterative sequence traversal; expose substitution for controls. Carry real sorts and exact decimals into solver expressions. Carry bitvector sorts into the solver declarations."
+      "change": "Replace the inconsistent pure Expect helper with checked method lookups and substitution; use structural decreases and iterative sequence traversal; expose substitution for controls. Carry real sorts and exact decimals into solver expressions. Carry bitvector sorts into the solver declarations. Keep a quantifier's weight in substitution."
     },
     {
       "path": "src/Ast/TypeChecker.dfy",
-      "change": "Check both automatic invariants and return Fail for malformed expressions. Check native numeric operand sorts and arithmetic coercion signatures. Check bitvector applications against their static signatures."
+      "change": "Check both automatic invariants and return Fail for malformed expressions. Check native numeric operand sorts and arithmetic coercion signatures. Check bitvector applications against their static signatures. Match quantifiers with a weight."
     },
     {
       "path": "src/Solver/RSolver.dfy",
-      "change": "Record every solver goal the engine submits, in order, with its polarity and result (REngine.Goals), for a caller that must not rely on printed diagnostics. Emit exact SMT decimal literals and the typed real operators. Emit SMT bitvector operators and literals."
+      "change": "Record every solver goal the engine submits, in order, with its polarity and result (REngine.Goals), for a caller that must not rely on printed diagnostics. Emit exact SMT decimal literals and the typed real operators. Emit SMT bitvector operators and literals. Represent a quantifier's weight and write it as an SMT :weight annotation unless it is 1."
     },
     {
       "path": "src/Verifier/Verifier.dfy",
@@ -57,15 +57,15 @@
     },
     {
       "path": "src/Ast/Ast.dfy",
-      "change": "Represent typed real arithmetic, coercions, and exact decimal literals. Represent native bitvector sorts and give each bitvector operator its checked signature."
+      "change": "Represent typed real arithmetic, coercions, and exact decimal literals. Represent native bitvector sorts and give each bitvector operator its checked signature. Represent and print a quantifier's weight."
     },
     {
       "path": "src/Ast/ExprResolver.dfy",
-      "change": "Resolve decimal literals and reject custom literals at real. Reject custom literals at bitvector sorts."
+      "change": "Resolve decimal literals and reject custom literals at real. Reject custom literals at bitvector sorts. Keep a quantifier's weight in resolution."
     },
     {
       "path": "src/Ast/ResolvedPrinter.dfy",
-      "change": "Print exact decimals and explicit arithmetic coercions. Print typed bitvector operator applications."
+      "change": "Print exact decimals and explicit arithmetic coercions. Print typed bitvector operator applications. Print a quantifier's weight."
     },
     {
       "path": "src/Ast/TypeResolver.dfy",
@@ -73,15 +73,15 @@
     },
     {
       "path": "src/Parser/Parser.dfy",
-      "change": "Parse exact decimals, real division and explicit arithmetic coercions. Parse positive-width bitvector types and the allowlisted applications, build the whitespace parser only when it is applied and the bitvector application parsers only for an atom that starts with @, since translated module constants are evaluated at every use."
+      "change": "Parse exact decimals, real division and explicit arithmetic coercions. Parse positive-width bitvector types and the allowlisted applications, build the whitespace parser only when it is applied and the bitvector application parsers only for an atom that starts with @, since translated module constants are evaluated at every use. Parse an optional quantifier weight."
     },
     {
       "path": "src/RawAst/Printer.dfy",
-      "change": "Print exact decimals and explicit arithmetic coercions. Print bitvector operators in the raw program."
+      "change": "Print exact decimals and explicit arithmetic coercions. Print bitvector operators in the raw program. Print a quantifier's weight."
     },
     {
       "path": "src/RawAst/RawAst.dfy",
-      "change": "Represent decimal literals and real operators with their arity and binding power. Represent bitvector applications, literal values, and indices."
+      "change": "Represent decimal literals and real operators with their arity and binding power. Represent bitvector applications, literal values, and indices. Represent a quantifier's weight."
     },
     {
       "path": "src/RawAst/Types.dfy",
@@ -113,7 +113,7 @@
       "path": "src/Ast/Ast.dfy",
       "upstream_path": "src/Ast/Ast.dfy",
       "upstream_sha256": "3ce88221fb417dc0e10c1d0e2d0e9618fcc39013253d1f08e23557f13a5f3f2d",
-      "sha256": "e1b845e1a23b74fae50eec0d974907a7a5baaf91c87cf16717ca35bb90211dc0"
+      "sha256": "eb6a03452f524d8d63178b366d851a64af4bed078fa64dc4194069cf79b53e6c"
     },
     {
       "path": "src/Ast/AstValid.dfy",
@@ -125,7 +125,7 @@
       "path": "src/Ast/ExprResolver.dfy",
       "upstream_path": "src/Ast/ExprResolver.dfy",
       "upstream_sha256": "57088167860e8cef324d6ef3638a9aed93ff4efa9bd5cbcc2c6935b7ebb22c9d",
-      "sha256": "5c34de3b0819da222c763f3e8e9d0f7ac816fc6941807dc83e619b57aacd9c86"
+      "sha256": "d4719d4bae10a3dd856fe97e0cf1bfe02b7cf47ff2f3a02d7c7819e67dddcdf0"
     },
     {
       "path": "src/Ast/FunctionDesugaring.dfy",
@@ -143,7 +143,7 @@
       "path": "src/Ast/ResolvedPrinter.dfy",
       "upstream_path": "src/Ast/ResolvedPrinter.dfy",
       "upstream_sha256": "59ff3bb90ab428092805d465c30278af8eac2bdee0278b496233c2dfafe85f49",
-      "sha256": "f513ce0fe747200101e068a68bae67b09ea06853cfc7f7fac5def5690fe8cb07"
+      "sha256": "1ec3d1d416745a6cbd04688a410fd0d41f61dcd4a58a5ae2743916ab4311d68a"
     },
     {
       "path": "src/Ast/Resolver.dfy",
@@ -167,7 +167,7 @@
       "path": "src/Ast/TypeChecker.dfy",
       "upstream_path": "src/Ast/TypeChecker.dfy",
       "upstream_sha256": "b696360ca70270cbb4a0f6785809e29ddd64769a783f331e39ce6e4529469ab1",
-      "sha256": "ec77ef69584890f594a0e6bd465a8fe165c284cc4007f103de7d5a532b16342a"
+      "sha256": "fca33bd36d493a9b87e7122f6fda5fa8821b17cd98c352351567f56df5670adb"
     },
     {
       "path": "src/Ast/TypeResolver.dfy",
@@ -191,19 +191,19 @@
       "path": "src/Parser/Parser.dfy",
       "upstream_path": "src/Parser/Parser.dfy",
       "upstream_sha256": "d5760d8b759a1cc8ad8b95c9ae340bf814e93c483505fab94d76ee7d6e7f9b20",
-      "sha256": "de44912328883538c26115db39791f37e33d0068fb62c05e4a0be4bee7bf161e"
+      "sha256": "abc0924dab293aa6f8db3195f92448abe52e43f446b9565e4a952925dcd7bc46"
     },
     {
       "path": "src/RawAst/Printer.dfy",
       "upstream_path": "src/RawAst/Printer.dfy",
       "upstream_sha256": "b4ba67c79fa7bc8e978fc6242a056c3a552c8f2f5e4bade5e3baacd71e80c4c1",
-      "sha256": "aa4187b71aea775106579bfbf82400aadb3502d426a089556626a2f577c87564"
+      "sha256": "ca0adeea2aa3fc11822afae1d534df43fa5238019ad1ba326242a951303412b0"
     },
     {
       "path": "src/RawAst/RawAst.dfy",
       "upstream_path": "src/RawAst/RawAst.dfy",
       "upstream_sha256": "fa6dff25366ada70b1fedb90e4bbfca00ff059dafe3a627d2680e865b5342731",
-      "sha256": "c17738ca22304289bcb5888b79b8300f59f42d32104868e497a5dd58e259aa3b"
+      "sha256": "47f31240a495f6e9d5c8e9c43de729d3132272d7f0f4f17003c882231aecc100"
     },
     {
       "path": "src/RawAst/Types.dfy",
@@ -245,7 +245,7 @@
       "path": "src/Solver/RSolver.dfy",
       "upstream_path": "src/Solver/RSolver.dfy",
       "upstream_sha256": "82fadbf1be1f6e6e75546e9b0b6c9a3419f6507ba155d44432481c7e2f1291df",
-      "sha256": "536547d3e937b0a499ea3d56b7317725c38ab3ba4355aa6884cb897e23533670"
+      "sha256": "522a99a4e6eedcc2456aa35cacc0273879a4a869e22b6a1da3b81f00a378757e"
     },
     {
       "path": "src/Solver/SmtEngines.dfy",
@@ -311,7 +311,7 @@
       "path": "src/Verifier/Incarnations.dfy",
       "upstream_path": "src/Verifier/Incarnations.dfy",
       "upstream_sha256": "72242bc900d558ccb7fcbbd2a8fb9863024fe97eb37324dd43c23850b21eb360",
-      "sha256": "12d5a7143d03c7a442e7af337b5b5ca43a599167a0847942826eab1f6fc6ed9e"
+      "sha256": "6cf412b73d4ca01a446f6299715dc7f8d40954d86e993066932fa1777092dd73"
     },
     {
       "path": "src/Verifier/SpecConversions.dfy",

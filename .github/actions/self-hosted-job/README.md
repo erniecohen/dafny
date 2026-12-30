@@ -14,9 +14,9 @@ failure; admission failure also removes it. Existing job-temp cleanup is separat
 
 Workflow pins follow the implementation-commit-then-caller-update procedure used
 by https://github.com/erniecohen/dafny/pull/596 and
-https://github.com/erniecohen/dafny/pull/652. Keep the
-`issue-782/admission-ageing` branch as a retained reference after squash merge:
-its history contains the pinned implementation commit. Do not delete this branch
+https://github.com/erniecohen/dafny/pull/652. Keep the branches
+`issue-782/admission-ageing` and `ci/small-job-admission` after their squash merge:
+their history contains pinned implementation commits. Do not delete a branch
 while either fork references that commit. Repository automatic branch deletion is
 disabled, and scheduled scratch cleanup applies only to `scratch/**` branches.
 
@@ -192,6 +192,25 @@ uses the same expected peak checked at admission, even when the independent regi
 without `expected_mb` use their declaration.
 This rule does not limit RSS or guarantee against unsampled spikes, reparented
 processes, unmanaged work or background system growth.
+
+## Small jobs
+
+A job that only merges or compares files would wait for hours behind the growth
+reserved by large jobs, and hold up everything that needs it. Such a job sets
+`expected-peak-mb` to at most 400 and `small-job` to its display name. If the rule
+above refuses it, it is still admitted when all of these hold:
+
+- **Measured small.** No completed job of the same project, kind and name in the
+  last 7 days of history peaked above 400 MiB. After one such peak, neither the
+  declaration nor this rule applies: the job's peak comes from history.
+- **Bounded together.** The expected peaks of the running small jobs, this one
+  included, total at most 1024 MiB.
+- **Room now.** Pressure is normal (1), and `available_mb - expected_peak_mb >=
+  reserve_mb`. Only the other jobs' outstanding growth is left out.
+
+Waiting local clients, priority claims, slots and the declared budget apply as
+for any job. The log says `Admitting a small job on actual free memory`, and the
+holder's sidecar has `"small": true`.
 
 ## Host-level declared budget
 

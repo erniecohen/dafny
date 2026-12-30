@@ -146,7 +146,7 @@ module Incarnations {
         var sVar;
         r, sVar := Update(v);
         r := r.CreateForBoundVariables(body);
-      case QuantifierExpr(_, vv, patterns, body) =>
+      case QuantifierExpr(_, vv, patterns, body, _) =>
         expect forall v <- vv :: v !in r.m.Keys;
         r := this;
         for i := 0 to |vv| {
@@ -218,12 +218,12 @@ module Incarnations {
         var rhsValue := Substitute(rhs);
         var bodyValue := Substitute(body);
         r := RExpr.LetExpr(sVar, rhsValue, bodyValue);
-      case QuantifierExpr(univ, vv, patterns, body) =>
+      case QuantifierExpr(univ, vv, patterns, body, weight) =>
         expect forall v <- vv :: v in m, "quantifier-vars";
         var sVars := SeqMap(vv, v requires v in m => m[v]);
         var trs := SubstitutePatterns(patterns);
         var b := Substitute(body);
-        r := RExpr.QuantifierExpr(univ, sVars, trs, b);
+        r := RExpr.QuantifierExpr(univ, sVars, trs, b, weight);
       case ClosureExpr(_, _, _, _) =>
         // Closures must be elaborated before verification
         expect false, "closure-not-elaborated";

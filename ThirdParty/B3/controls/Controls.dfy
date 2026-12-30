@@ -71,6 +71,15 @@ module CheckedB3Controls {
       expect expr.LetExpr?;
       var t := mapping.Type2SType(BoolType);
       expect t == SolverExpr.SBool;
+    } else if mode == "positive-weight" {
+      // A quantifier keeps its own weight through substitution, and the default is 1.
+      var w := new LocalVariable("y", false, IntType);
+      var inner := QuantifierExpr(false, [v], [Pattern([IdExpr(v)])], IdExpr(v), 7);
+      var expr := inc.REval(QuantifierExpr(true, [w], [], inner, 3));
+      expect expr.QuantifierExpr? && expr.weight == 3;
+      expect expr.body.QuantifierExpr? && expr.body.weight == 7;
+      expr := inc.REval(QuantifierExpr(true, [w], [], BLiteral(true)));
+      expect expr.QuantifierExpr? && expr.weight == 1;
     } else if mode == "verifier-parameter" {
       var p := new PParameter("x", Raw.In, BoolType, None);
       p.maybeAutoInv := Some(bad);
