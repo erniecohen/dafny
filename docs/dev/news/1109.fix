@@ -1,0 +1,1 @@
+A `break` out of a labelled `if` statement no longer produces code that does not compile or that fails when it runs.

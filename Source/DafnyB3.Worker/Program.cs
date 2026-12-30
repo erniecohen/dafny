@@ -8,6 +8,8 @@ using DafnyB3.Solver;
 //                                     verify one B3 procedure with the checked B3 snapshot, through a
 //                                     hardened session on exactly that solver executable, started with
 //                                     exactly those arguments (by default Z3's "-in"). No PATH lookup.
+//                                     Its input must stay open: if it ends before the answer, the client
+//                                     has gone, and the worker stops the solver and exits without a result.
 var v1 = args is ["--protocol-v1"];
 var v2 = ParseV2(args);
 if (!v1 && v2 == null) { return 2; }
@@ -20,11 +22,11 @@ try {
   if (request.Version != (v1 ? Protocol.Version : Protocol.SourceVersion)) {
     throw new ProtocolException("Request version does not match the worker mode");
   }
-  if (await Protocol.ReadAsync<Request>(input, deadline.Token) != null) {
-    throw new ProtocolException("Only one request is permitted");
-  }
   var output = Console.OpenStandardOutput();
   if (v1) {
+    if (await Protocol.ReadAsync<Request>(input, deadline.Token) != null) {
+      throw new ProtocolException("Only one request is permitted");
+    }
     var sequence = 0;
     foreach (var obligation in request.Obligations) {
       await Protocol.WriteAsync(output, new Response(Protocol.Version, request.RequestId, request.UnitId,
@@ -43,10 +45,22 @@ try {
     await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
       sequenceV2++, kind, obligation, outcome, completed, resources, returnPath), outputDeadline.Token);
   }
+  // The client sends nothing after its request, and holds the pipe open until it has the answer. The end of input is
+  // therefore the client's end, however it came (issue 794), and anything else is not permitted. Either stops the run.
+  using var abandoned = new CancellationTokenSource();
+  _ = Task.Run(async () => {
+    try { await input.ReadAsync(new byte[1]); } finally { await abandoned.CancelAsync(); }
+  });
   var (result, diagnostics) = await B3Runner.VerifyAsync(request.Source!, request.UnitId, v2!.Value.Solver,
-    v2.Value.Options, CancellationToken.None, request.ReportProgress
-      ? () => SendV2("goal-completed", null, Outcome.Unknown, 0).GetAwaiter().GetResult()
+    v2.Value.Options, abandoned.Token, request.ReportProgress
+      ? () => {
+        // Stopping the solver completes its goal, too, which is not progress.
+        if (abandoned.IsCancellationRequested) { return; }
+        SendV2("goal-completed", null, Outcome.Unknown, 0).GetAwaiter().GetResult();
+      }
       : null);
+  // No outcome of a run that was cut short is reported, whatever it is.
+  abandoned.Token.ThrowIfCancellationRequested();
   // Diagnostics go to standard error, which the client bounds. They are never parsed for a result.
   Console.Error.WriteLine($"B3 unit {request.UnitId}: {result.Outcome}: {result.Reason}");
   if (diagnostics.Length != 0) { Console.Error.Write(diagnostics); }

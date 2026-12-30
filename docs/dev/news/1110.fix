@@ -1,0 +1,1 @@
+No longer crash on a label before a `while` statement with certain parse errors. After `...;` in a refining method body, a labelled `if ...` or `while ...` now refines the inherited statement with the same label.
