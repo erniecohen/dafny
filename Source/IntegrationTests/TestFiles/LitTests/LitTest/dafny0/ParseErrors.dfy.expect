@@ -82,5 +82,6 @@ ParseErrors.dfy(272,35): Error: arrow-type arguments may not be declared as 'gho
 ParseErrors.dfy(280,0): Error: openparen expected
 ParseErrors.dfy(283,17): Error: openparen expected
 ParseErrors.dfy(289,17): Error: openparen expected
-ParseErrors.dfy(298,10): Error: invalid NewtypeDecl
-80 parse errors detected in ParseErrors.dfy
+ParseErrors.dfy(298,49): Error: invalid WhileStmt
+ParseErrors.dfy(302,10): Error: invalid NewtypeDecl
+81 parse errors detected in ParseErrors.dfy
