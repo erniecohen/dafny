@@ -2668,14 +2668,18 @@ namespace Microsoft.Dafny.Compilers {
 
         // A function-valued field is still storage, not a selected method.
         // Constructor writes must retain its assignable field lvalue.
-        if (expectedType.IsArrowType && member is Function) {
+        if (expectedType.IsArrowType && member is Function function) {
+          var formals = GetParameters(function, out var inheritedFormals, out _);
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_SelectFn(
             objExpr,
             Sequence<Rune>.UnicodeFromString(member.GetCompileName(Options)),
-            member.EnclosingClass is DatatypeDecl,
+            member.EnclosingClass is DatatypeDecl or NewtypeDecl,
             member.IsStatic,
             member.IsInstanceIndependentConstant,
-            Sequence<DAST.Type>.FromElements(expectedType.AsArrowType.Args.Select(GenType).ToArray())
+            Sequence<DAST.Type>.FromElements(expectedType.AsArrowType.Args.Select(GenType).ToArray()),
+            Sequence<DAST.Type>.FromArray(typeArgs.Where(arg => arg.Formal.Parent is not TopLevelDecl)
+              .Select(arg => GenType(arg.Actual)).ToArray()),
+            formals, inheritedFormals
           ), null, this);
         } else if (internalAccess && (member is ConstantField || member.EnclosingClass is TraitDecl)) {
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_Select(

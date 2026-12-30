@@ -4106,7 +4106,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           r, resultingOwnership := FromOwned(r, expectedOwnership);
           return;
         }
-        case SelectFn(on, field, isDatatype, isStatic, isConstant, arguments) => {
+        case SelectFn(on, field, isDatatype, isStatic, isConstant, arguments, typeArgs, formals, inheritedFormals) => {
           // Transforms a function member into a lambda
           var onExpr, onOwned, recIdents := GenExpr(on, selfIdent, env, OwnershipBorrowed);
 
@@ -4135,10 +4135,17 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           if isConstant {
             body := body.Apply0();
           }
+          if |typeArgs| > 0 {
+            var typeExprs := GenTypeArgs(typeArgs, GenTypeContext.default());
+            body := body.ApplyType(typeExprs);
+          }
+          // The declaration decides whether a parameter is borrowed. In H<U>(u: U), it is, also if U is bool.
+          var rFormals := GenParams(formals, inheritedFormals);
           var onExprArgs := [];
           for i := 0 to |args| {
             var (name, ty) := args[i];
-            var rIdent, _, _ := GenIdent(name, selfIdent, lEnv, if !isConstant && ty.CanReadWithoutClone() then OwnershipOwned else OwnershipBorrowed);
+            var owned := !isConstant && i < |rFormals| && !rFormals[i].tpe.Borrowed?;
+            var rIdent, _, _ := GenIdent(name, selfIdent, lEnv, if owned then OwnershipOwned else OwnershipBorrowed);
             onExprArgs := onExprArgs + [rIdent];
           }
           body := body.Apply(onExprArgs);

@@ -519,7 +519,8 @@ module {:extern "DAST"} DAST {
     MapValues(expr: Expression) |
     MapItems(expr: Expression) |
     Select(expr: Expression, field: VarName, fieldMutability: FieldMutability, selectContext: SelectContext, isfieldType: Type) |
-    SelectFn(expr: Expression, field: VarName, onDatatype: bool, isStatic: bool, isConstant: bool, arguments: seq<Type>) |
+    SelectFn(expr: Expression, field: VarName, onDatatype: bool, isStatic: bool, isConstant: bool, arguments: seq<Type>,
+             typeArgs: seq<Type>, formals: seq<Formal>, inheritedFormals: seq<Formal>) | // The type arguments and the declared parameters of the function
     Index(expr: Expression, collKind: CollKind, indices: seq<Expression>) |
     IndexRange(expr: Expression, isArray: bool, low: Option<Expression>, high: Option<Expression>) |
     TupleSelect(expr: Expression, index: nat, fieldType: Type) |
