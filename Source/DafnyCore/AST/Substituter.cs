@@ -966,11 +966,17 @@ namespace Microsoft.Dafny {
       } else if (stmt is NestedMatchStmt nestedMatchStmt) {
         if (nestedMatchStmt.Flattened != null) {
           // Verification uses the resolved decision tree, including all proof bodies.
-          return SubstStmt(nestedMatchStmt.Flattened);
+          var decisionTree = SubstStmt(nestedMatchStmt.Flattened);
+          if (nestedMatchStmt.Labels.Count == 0) {
+            return decisionTree;
+          }
+          // The decision tree may be any statement. The block gets the labels, below.
+          r = new BlockStmt(stmt.Origin, [decisionTree], []);
+        } else {
+          // {:autoReq} copies preconditions before the match statements in them are turned into decision trees.
+          r = new NestedMatchStmt(stmt.Origin, Substitute(nestedMatchStmt.Source),
+            nestedMatchStmt.Cases.ConvertAll(SubstNestedMatchCaseStmt), nestedMatchStmt.UsesOptionalBraces, []);
         }
-        // {:autoReq} copies preconditions before the match statements in them are turned into decision trees.
-        r = new NestedMatchStmt(stmt.Origin, Substitute(nestedMatchStmt.Source),
-          nestedMatchStmt.Cases.ConvertAll(SubstNestedMatchCaseStmt), nestedMatchStmt.UsesOptionalBraces);
       } else if (stmt is MatchStmt) {
         var s = (MatchStmt)stmt;
         var rr = new MatchStmt(s.Origin, Substitute(s.Source), s.Cases.ConvertAll(SubstMatchCaseStmt), s.UsesOptionalBraces);

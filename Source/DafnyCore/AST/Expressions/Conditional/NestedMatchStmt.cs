@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Microsoft.Dafny;
 
-public class NestedMatchStmt : Statement, ICloneable<NestedMatchStmt>, ICanFormat, INestedMatch, ICanResolve {
+public class NestedMatchStmt : LabeledStatement, ICloneable<NestedMatchStmt>, ICanFormat, INestedMatch, ICanResolve {
   public Expression Source { get; }
   public string MatchTypeName => "statement";
   public List<NestedMatchCaseStmt> Cases { get; }
@@ -74,8 +74,9 @@ public class NestedMatchStmt : Statement, ICloneable<NestedMatchStmt>, ICanForma
   }
 
   [SyntaxConstructor]
-  public NestedMatchStmt(IOrigin origin, Expression source, [Captured] List<NestedMatchCaseStmt> cases, bool usesOptionalBraces, Attributes? attributes = null)
-    : base(origin, attributes) {
+  public NestedMatchStmt(IOrigin origin, Expression source, [Captured] List<NestedMatchCaseStmt> cases, bool usesOptionalBraces,
+    List<Label> labels, Attributes? attributes = null)
+    : base(origin, labels, attributes) {
     Source = source;
     Cases = cases;
     UsesOptionalBraces = usesOptionalBraces;

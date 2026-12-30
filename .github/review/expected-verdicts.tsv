@@ -1571,6 +1571,8 @@ git-issues/github-issue-1067-native-ranges.dfy	0	31 verified, 0 errors
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1109.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-1110.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-1123.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-1123-verification.dfy	4	7 verified, 3 errors	11,19,28
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19
 git-issues/github-issue-199-conclusions.dfy	4	4 verified, 3 errors	30,31,39
