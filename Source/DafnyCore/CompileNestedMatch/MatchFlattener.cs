@@ -62,6 +62,12 @@ public class MatchFlattener : IRewriter {
         return false;
       }
 
+      if (node is TopLevelDeclWithMembers { InvariantTypeDecl: { } invariantTypeDecl }) {
+        // This declaration follows from "node" and is not among the children of the module. It has the constraint and
+        // the witness of a newtype with member invariants.
+        FlattenNode(invariantTypeDecl);
+      }
+
       if (node is RedirectingTypeDecl typeDecl) {
         resolutionContext = new ResolutionContext(new CodeContextWrapper(typeDecl, true), false);
         if (typeDecl.Constraint != null) {
