@@ -1569,6 +1569,8 @@ git-issues/github-issue-1067-constraint.dfy	4	10 verified, 25 errors	24,28,35,42
 git-issues/github-issue-1067-native-ranges.dfy	0	31 verified, 0 errors	
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
 git-issues/github-issue-1111-python-constants.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-1119-javascript-module.dfy	0	0 verified, 0 errors	
+git-issues/github-issue-1119-javascript-names.dfy	0	8 verified, 0 errors	
 git-issues/github-issue-1120-javascript-names.dfy	0	9 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19

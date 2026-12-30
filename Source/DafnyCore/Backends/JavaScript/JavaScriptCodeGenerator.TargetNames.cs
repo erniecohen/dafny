@@ -39,6 +39,45 @@ partial class JavaScriptCodeGenerator {
   }
 
   /// <summary>
+  /// Names of JavaScript that only bignumber.js refers to. It is in the same scope as the modules if the program is not split into files.
+  /// </summary>
+  private static readonly HashSet<string> NamesUsedByBigNumber = new(StringComparer.Ordinal) { "Infinity", "NaN", "define", "isFinite", "isNaN" };
+
+  /// <summary>
+  /// The name of the variable that refers to a module. An extern module is a name that JavaScript code declares.
+  /// </summary>
+  private string NameOfModuleObject(ModuleDefinition module) {
+    var name = IdProtect(module.GetCompileName(Options));
+    return !module.IsExtern(Options) && (name == ReservedInClasses || UsedGlobalNames.Contains(name) || NamesUsedByBigNumber.Contains(name))
+      ? RenamingPrefix + name : name;
+  }
+
+  protected override (Type, Action<ConcreteSyntaxTree>) EmitIntegerRange(Type type, Action<ConcreteSyntaxTree> wLo, Action<ConcreteSyntaxTree> wHi) {
+    var (result, emit) = base.EmitIntegerRange(type, wLo, wHi);
+    if (AsNativeType(type) == null) {
+      return (result, emit);
+    }
+    return (result, wr => {
+      wr.Write($"{FullDeclarationName(type.AsNewtype)}.IntegerRange(");
+      wLo(wr);
+      wr.Write(", ");
+      wHi(wr);
+      wr.Write(")");
+    });
+  }
+
+  /// <summary>
+  /// A static member of a JavaScript class cannot have the name "prototype"
+  /// </summary>
+  private string StaticName(MemberDecl member, string name) =>
+    name == "prototype" && !member.IsExtern(Options) ? RenamingPrefix + name : name;
+
+  protected override string IdName(MemberDecl member) =>
+    member.IsStatic || member is ConstantField && NeedsCustomReceiver(member) ? CompanionMemberIdName(member) : base.IdName(member);
+
+  protected override string CompanionMemberIdName(MemberDecl member) => StaticName(member, base.IdName(member));
+
+  /// <summary>
   /// The name of a parameter or variable whose name is "name" in other languages. The names of parameters cannot be seen elsewhere.
   /// </summary>
   private string LocalName(string name) =>

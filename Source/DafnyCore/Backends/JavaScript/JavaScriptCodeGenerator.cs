@@ -244,8 +244,8 @@ namespace Microsoft.Dafny.Compilers {
           type.Members.Any(m => m.IsExtern(Options, out _, out _))));
 
     internal string ModuleName(ModuleDefinition module) =>
-      IdProtect((module.RecursiveGroup == null || UsesForeignModuleObjects(module)
-        ? module : GroupMembers(module.RecursiveGroup).First()).GetCompileName(Options));
+      NameOfModuleObject(module.RecursiveGroup == null || UsesForeignModuleObjects(module)
+        ? module : GroupMembers(module.RecursiveGroup).First());
 
     protected override string IdName(TopLevelDecl declaration) =>
       declaration.EnclosingModuleDefinition.RecursiveGroup is { } group && !UsesForeignModuleObjects(declaration.EnclosingModuleDefinition)
@@ -277,7 +277,8 @@ namespace Microsoft.Dafny.Compilers {
           ? GeneratedClassName(declaration)
           : declaration.GetFullCompileName(Options);
       }
-      return declaration.EnclosingModuleDefinition.RecursiveGroup == null
+      return declaration.EnclosingModuleDefinition.RecursiveGroup == null &&
+          declaration.IsExtern(Options, out var qualifier, out _) && qualifier != null
         ? declaration.GetFullCompileName(Options)
         : ModuleName(declaration.EnclosingModuleDefinition) + "." + IdName(declaration);
     }
@@ -1142,7 +1143,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       var customReceiver = !forBodyInheritance && NeedsCustomReceiver(m);
-      wr.Write("{0}{1}(", m.IsStatic || customReceiver ? "static " : "", IdName(m));
+      wr.Write("{0}{1}(", m.IsStatic || customReceiver ? "static " : "", customReceiver ? CompanionMemberIdName(m) : IdName(m));
       var sep = "";
       WriteRuntimeTypeDescriptorsFormals(ForTypeDescriptors(typeArgs, m.EnclosingClass, m, lookasideBody), wr, ref sep, tp => $"rtd$_{tp.GetCompileName(Options)}");
       if (customReceiver) {
@@ -1172,7 +1173,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       var customReceiver = !forBodyInheritance && NeedsCustomReceiver(member);
-      wr.Write("{0}{1}(", isStatic || customReceiver ? "static " : "", name);
+      wr.Write("{0}{1}(", isStatic || customReceiver ? "static " : "", customReceiver ? CompanionMemberIdName(member) : name);
       var sep = "";
       WriteRuntimeTypeDescriptorsFormals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, lookasideBody), wr, ref sep,
         tp => $"rtd$_{tp.GetCompileName(Options)}");
@@ -2061,7 +2062,7 @@ namespace Microsoft.Dafny.Compilers {
         return IdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options));
       } else {
         return cl.EnclosingModuleDefinition.RecursiveGroup == null
-          ? IdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options)) + "." + IdProtect(cl.GetCompileName(Options))
+          ? ModuleName(cl.EnclosingModuleDefinition) + "." + IdProtect(cl.GetCompileName(Options))
           : FullDeclarationName(cl);
       }
     }
@@ -2203,7 +2204,7 @@ namespace Microsoft.Dafny.Compilers {
           // (T0 a0, T1 a1, ...) -> obj.F(rtd0, rtd1, ..., additionalCustomParameter, a0, a1, ...)
           // Start by writing to the suffix:  F(rtd0, rtd1, ...
           var suffixWr = new ConcreteSyntaxTree();
-          suffixWr.Write(IdName(member));
+          suffixWr.Write(additionalCustomParameter != null ? CompanionMemberIdName(member) : IdName(member));
           suffixWr.Write("(");
           var suffixSep = "";
           EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), fn.Origin, suffixWr, ref suffixSep);
