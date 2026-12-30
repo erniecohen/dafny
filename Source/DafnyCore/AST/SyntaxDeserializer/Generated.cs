@@ -980,11 +980,12 @@ namespace Microsoft.Dafny
         public NestedMatchStmt ReadNestedMatchStmt()
         {
             var parameter0 = ReadAbstract<IOrigin>();
-            var parameter4 = ReadAttributesOption();
+            var parameter5 = ReadAttributesOption();
+            var parameter4 = ReadList<Label>(() => ReadLabel());
             var parameter1 = ReadAbstract<Expression>();
             var parameter2 = ReadList<NestedMatchCaseStmt>(() => ReadNestedMatchCaseStmt());
             var parameter3 = ReadBoolean();
-            return new NestedMatchStmt(parameter0, parameter1, parameter2, parameter3, parameter4);
+            return new NestedMatchStmt(parameter0, parameter1, parameter2, parameter3, parameter4, parameter5);
         }
 
         public NestedMatchStmt ReadNestedMatchStmtOption()

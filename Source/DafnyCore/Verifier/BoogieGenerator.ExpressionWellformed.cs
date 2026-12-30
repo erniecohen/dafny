@@ -1901,6 +1901,7 @@ namespace Microsoft.Dafny {
           var nm = varNameGen.FreshId($"#{i}#");
           var r = locals.GetOrAdd(new Bpl.LocalVariable(pat.Origin, new Bpl.TypedIdent(pat.Origin, nm, TrType(pat.Expr.Type))));
           var rIe = new Bpl.IdentifierExpr(rhs.Origin, r);
+          HavocInUnrolledLoops(rIe, builder);
 
           void CheckPostconditionForRhs(BoogieStmtListBuilder innerBuilder, Expression body) {
             // Check the original RHS before a generated binding supplies type facts.

@@ -5442,7 +5442,7 @@ namespace Microsoft.Dafny.Compilers {
         //   <prelude>   // filled via copyInstrWriters -- copies out-parameters used in letexpr to local variables
         //   ss          // translation of ss has side effect of filling the top copyInstrWriters
         var w = writer;
-        if (ss is LabeledStatement labelledStatement and (BlockLikeStmt or LoopStmt or IfStmt or AlternativeStmt)) {
+        if (ss is LabeledStatement labelledStatement and (BlockLikeStmt or LoopStmt or IfStmt or AlternativeStmt or NestedMatchStmt)) {
           // Other labels are only useful for verification, because no "break" can jump out of the statement
           if (labelledStatement.Labels.Any()) {
             w = CreateLabeledCode(labelledStatement.Labels.First().AssignUniqueId(idGenerator), false, w);

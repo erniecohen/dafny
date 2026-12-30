@@ -134,8 +134,7 @@ public partial class BoogieGenerator {
         // a substMap to a statement (in particular, to s.Body), so that doesn't work here.
         List<bool> freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
         List<Variable> bvars = [];
-        var ante = etran.TrBoundVariables(boundVars, bvars, true, freeOfAlloc);
-        locals.AddRange(bvars);
+        var ante = etran.TrBoundVariables(boundVars, bvars, locals, freeOfAlloc);
         var havocIds = new List<Bpl.IdentifierExpr>();
         foreach (Bpl.Variable bv in bvars) {
           havocIds.Add(new Bpl.IdentifierExpr(tok, bv));
@@ -543,7 +542,7 @@ public partial class BoogieGenerator {
     Bpl.Expr oldHeapOF = ReadHeap(s.Origin, prevHeap, o, f);
     List<bool> freeOfAlloc = BoundedPool.HasBounds(s.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
     List<Variable> xBvars = [];
-    var xBody = etran.TrBoundVariables(s.BoundVars, xBvars, false, freeOfAlloc);
+    var xBody = etran.TrBoundVariables(s.BoundVars, xBvars, null, freeOfAlloc);
     xBody = BplAnd(xBody, prevEtran.TrExpr(s.Range));
     GetObjFieldDetails(s0.Lhs.Resolved, prevEtran, out var xObj, out var xField);
     xBody = BplAnd(xBody, Bpl.Expr.Eq(o, xObj));
@@ -647,7 +646,7 @@ public partial class BoogieGenerator {
 
     List<bool> freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
     var xBvars = new List<Variable>();
-    Bpl.Expr typeAntecedent = etran.TrBoundVariables(boundVars, xBvars, false, freeOfAlloc);
+    Bpl.Expr typeAntecedent = etran.TrBoundVariables(boundVars, xBvars, null, freeOfAlloc);
     Bpl.Expr xAnte = prevEtran.TrExpr(range);
     var g = prevEtran.TrExpr(rhs);
     GetObjFieldDetails(lhs, prevEtran, out var obj, out var field);
@@ -723,8 +722,7 @@ public partial class BoogieGenerator {
       List<bool> freeOfAlloc = BoundedPool.HasBounds(forallStmt.Bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
 
       var bVars = new List<Variable>();
-      var typeAntecedent = etran.TrBoundVariables(forallStmt.BoundVars, bVars, true, freeOfAlloc);
-      locals.AddRange(bVars);
+      var typeAntecedent = etran.TrBoundVariables(forallStmt.BoundVars, bVars, locals, freeOfAlloc);
       var havocIds = new List<Bpl.IdentifierExpr>();
       foreach (Bpl.Variable bv in bVars) {
         havocIds.Add(new Bpl.IdentifierExpr(forallStmt.Origin, bv));

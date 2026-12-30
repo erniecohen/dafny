@@ -1577,6 +1577,10 @@ git-issues/github-issue-1118-python-names.dfy	0	12 verified, 0 errors
 git-issues/github-issue-1119-javascript-module.dfy	0	0 verified, 0 errors	
 git-issues/github-issue-1119-javascript-names.dfy	0	8 verified, 0 errors	
 git-issues/github-issue-1120-javascript-names.dfy	0	9 verified, 0 errors	
+git-issues/github-issue-1123-resolution.dfy	2		9,10,11,13,20
+git-issues/github-issue-1123-verification.dfy	4	7 verified, 3 errors	11,19,28
+git-issues/github-issue-1123.dfy	0	7 verified, 0 errors	
+||||||| e9cfaee94
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19
 git-issues/github-issue-199-conclusions.dfy	4	4 verified, 3 errors	30,31,39
@@ -1862,6 +1866,14 @@ git-issues/github-issue-1097.dfy	4	5 verified, 2 errors	8,22
 git-issues/github-issue-1099.dfy	4	6 verified, 3 errors	13,14,19
 git-issues/github-issue-1100.dfy	4	3 verified, 2 errors	8,22
 git-issues/github-issue-1102.dfy	4	6 verified, 2 errors	20,21
+git-issues/github-issue-1129.dfy	4	5 verified, 3 errors	25,28,31
+git-issues/github-issue-1130-invariants.dfy	4	2 verified, 2 errors	19,23
+git-issues/github-issue-1130-run.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-1130.dfy	4	7 verified, 5 errors	28,32,35,37,40
+git-issues/github-issue-1131.dfy	4	7 verified, 5 errors	59,63,67,72,76
+git-issues/github-issue-1132.dfy	4	6 verified, 3 errors	39,43,47
+git-issues/github-issue-1137.dfy	4	4 verified, 2 errors	28,33
+git-issues/github-issue-1142.dfy	4	1 verified, 5 errors	18,28,38,48,59
 git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-992.dfy	0	176 verified, 0 errors	
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	

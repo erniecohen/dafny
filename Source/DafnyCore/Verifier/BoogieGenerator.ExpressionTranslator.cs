@@ -932,7 +932,7 @@ namespace Microsoft.Dafny {
         } else {
           // lambda y: BoxType :: (exists xs :: CorrectType(xs) && R && y==Box(T))
           List<Variable> bvars = [];
-          Boogie.Expr typeAntecedent = TrBoundVariables(e.BoundVars, bvars, false, freeOfAlloc);
+          Boogie.Expr typeAntecedent = TrBoundVariables(e.BoundVars, bvars, null, freeOfAlloc);
 
           var eq = Boogie.Expr.Eq(y, BoxIfNecessary(GetToken(comprehension), TrExpr(e.Term), e.Term.Type));
           var ebody = BplAnd(BplAnd(typeAntecedent, TrExpr(e.Range)), eq);
@@ -1019,7 +1019,7 @@ namespace Microsoft.Dafny {
           Boogie.Expr antecedent = Boogie.Expr.True;
 
           List<bool> freeOfAlloc = FreeOfAlloc(e.BoundVars, e.Bounds);
-          antecedent = BplAnd(antecedent, bodyEtran.TrBoundVariables(e.BoundVars, bvars, false, freeOfAlloc)); // initHeapForAllStmt
+          antecedent = BplAnd(antecedent, bodyEtran.TrBoundVariables(e.BoundVars, bvars, null, freeOfAlloc)); // initHeapForAllStmt
 
           Boogie.QKeyValue kv = TrAttributes(e.Attributes, "trigger");
           Boogie.Trigger tr = BoogieGenerator.TrTrigger(bodyEtran, e.Attributes, GetToken(e), bvars, null, null);
@@ -2128,10 +2128,14 @@ namespace Microsoft.Dafny {
       }
 
       public Boogie.Expr TrBoundVariables(List<BoundVar/*!*/> boundVars, List<Variable> bvars) {
-        return TrBoundVariables(boundVars, bvars, false);
+        return TrBoundVariables(boundVars, bvars, null);
       }
 
-      public Boogie.Expr TrBoundVariables(List<BoundVar/*!*/> boundVars, List<Variable> bvars, bool translateAsLocals, List<bool>/*?*/ freeOfAlloc = null) {
+      /// <summary>
+      /// If "locals" is given, the variables are translated as local variables and added to "locals". Those of a
+      /// statement that has been translated before in the same implementation are shared with that translation.
+      /// </summary>
+      public Boogie.Expr TrBoundVariables(List<BoundVar/*!*/> boundVars, List<Variable> bvars, Variables/*?*/ locals, List<bool>/*?*/ freeOfAlloc = null) {
         Contract.Requires(boundVars != null);
         Contract.Requires(bvars != null);
         Contract.Requires(freeOfAlloc == null || freeOfAlloc.Count == boundVars.Count);
@@ -2142,8 +2146,8 @@ namespace Microsoft.Dafny {
         foreach (BoundVar bv in boundVars) {
           var tid = new Boogie.TypedIdent(bv.Origin, bv.AssignUniqueName(BoogieGenerator.CurrentDeclaration.IdGenerator), BoogieGenerator.TrType(bv.Type));
           Boogie.Variable bvar;
-          if (translateAsLocals) {
-            bvar = new Boogie.LocalVariable(bv.Origin, tid);
+          if (locals != null) {
+            bvar = locals.GetOrAdd(new Boogie.LocalVariable(bv.Origin, tid));
           } else {
             bvar = new Boogie.BoundVariable(bv.Origin, tid);
           }

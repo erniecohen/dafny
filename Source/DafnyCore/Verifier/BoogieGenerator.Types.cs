@@ -680,7 +680,7 @@ public partial class BoogieGenerator {
           }
         }
         var bvs = new List<Variable>();
-        var typeAntecedent = etran.TrBoundVariables(undetermined, bvs, false, freeOfAlloc);
+        var typeAntecedent = etran.TrBoundVariables(undetermined, bvs, null, freeOfAlloc);
         var triggers = TrTrigger(etran, triggerAttributes, tok, substMap, undetermined);
         body = new Bpl.ExistsExpr(tok, bvs, triggers, BplAnd(typeAntecedent, body));
       }
