@@ -1858,6 +1858,7 @@ git-issues/github-issue-1130-invariants.dfy	4	2 verified, 2 errors	19,23
 git-issues/github-issue-1130-run.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-1130.dfy	4	7 verified, 5 errors	28,32,35,37,40
 git-issues/github-issue-1131.dfy	4	7 verified, 5 errors	59,63,67,72,76
+git-issues/github-issue-1132.dfy	4	6 verified, 3 errors	39,43,47
 git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-992.dfy	0	176 verified, 0 errors	
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	

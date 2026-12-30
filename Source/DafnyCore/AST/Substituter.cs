@@ -391,35 +391,11 @@ namespace Microsoft.Dafny {
         var cases = new List<NestedMatchCaseExpr>();
         foreach (var mc in nestedMatchExpr.Cases) {
 
-          List<BoundVar> discoveredBvs = [];
-          ExtendedPattern SubstituteForPattern(ExtendedPattern pattern) {
-            switch (pattern) {
-              case DisjunctivePattern disjunctivePattern:
-                return new DisjunctivePattern(disjunctivePattern.Origin,
-                  disjunctivePattern.Alternatives.Select(SubstituteForPattern).ToList(), disjunctivePattern.IsGhost);
-              case IdPattern idPattern:
-                if (idPattern.BoundVar == null) {
-                  return new IdPattern(idPattern.Origin, idPattern.Id, idPattern.Type,
-                    idPattern.Arguments?.Select(SubstituteForPattern).ToList(), idPattern.IsGhost) {
-                    Ctor = idPattern.Ctor
-                  };
-                }
-
-                discoveredBvs.Add((BoundVar)idPattern.BoundVar);
-                var result = new IdPattern(idPattern.Origin, idPattern.Id, idPattern.Type, null, idPattern.IsGhost) {
-                  BoundVar = CreateBoundVarSubstitutions(new[] { (BoundVar)idPattern.BoundVar }.ToList(), false)[0]
-                };
-                if (idPattern.BoundVar != result.BoundVar) {
-                  anythingChanged = true;
-                }
-                return result;
-              case LitPattern litPattern:
-                return litPattern;
-              default:
-                throw new ArgumentOutOfRangeException(nameof(pattern));
-            }
+          List<IVariable> discoveredBvs = [];
+          var pattern = SubstitutePattern(mc.Pat, discoveredBvs);
+          if (discoveredBvs.Any(substMap.ContainsKey)) {
+            anythingChanged = true;
           }
-          var pattern = SubstituteForPattern(mc.Pat);
           var body = Substitute(mc.Body);
           // undo any changes to substMap (could be optimized to do this only if newBoundVars != mc.Arguments)
           foreach (var bv in discoveredBvs) {
@@ -986,8 +962,13 @@ namespace Microsoft.Dafny {
         rr.Result = Substitute(s.Result);
         r = rr;
       } else if (stmt is NestedMatchStmt nestedMatchStmt) {
-        // Verification uses the resolved decision tree, including all proof bodies.
-        return SubstStmt(nestedMatchStmt.Flattened);
+        if (nestedMatchStmt.Flattened != null) {
+          // Verification uses the resolved decision tree, including all proof bodies.
+          return SubstStmt(nestedMatchStmt.Flattened);
+        }
+        // {:autoReq} copies preconditions before the match statements in them are turned into decision trees.
+        r = new NestedMatchStmt(stmt.Origin, Substitute(nestedMatchStmt.Source),
+          nestedMatchStmt.Cases.ConvertAll(SubstNestedMatchCaseStmt), nestedMatchStmt.UsesOptionalBraces);
       } else if (stmt is MatchStmt) {
         var s = (MatchStmt)stmt;
         var rr = new MatchStmt(s.Origin, Substitute(s.Source), s.Cases.ConvertAll(SubstMatchCaseStmt), s.UsesOptionalBraces);
@@ -1151,6 +1132,63 @@ namespace Microsoft.Dafny {
       }
       c.Attributes = SubstAttributes(rhs.Attributes);
       return c;
+    }
+
+    /// <summary>
+    /// Substitute in a pattern. The variables that the pattern binds are added to "boundVars"; the caller is
+    /// responsible for removing them from "substMap" once the scope of the pattern has been substituted.
+    /// </summary>
+    private ExtendedPattern SubstitutePattern(ExtendedPattern pattern, List<IVariable> boundVars) {
+      switch (pattern) {
+        case DisjunctivePattern disjunctivePattern:
+          return new DisjunctivePattern(disjunctivePattern.Origin,
+            disjunctivePattern.Alternatives.Select(p => SubstitutePattern(p, boundVars)).ToList(), disjunctivePattern.IsGhost);
+        case IdPattern { BoundVar: null } idPattern:
+          return new IdPattern(idPattern.Origin, idPattern.Id, idPattern.Type,
+            idPattern.Arguments?.Select(p => SubstitutePattern(p, boundVars)).ToList(), idPattern.IsGhost) {
+            Ctor = idPattern.Ctor,
+            ResolvedLit = idPattern.ResolvedLit
+          };
+        case IdPattern idPattern:
+          boundVars.Add(idPattern.BoundVar);
+          // A wildcard without a type binds nothing, and the proxy is what says that it has no type.
+          var type = idPattern.IsWildcardPattern && idPattern.Type is TypeProxy ? idPattern.Type : idPattern.Type.Subst(typeMap);
+          return new IdPattern(idPattern.Origin, idPattern.Id, type, null, idPattern.IsGhost) {
+            BoundVar = idPattern.BoundVar is LocalVariable local
+              ? SubstitutePatternVariable(local)
+              : CreateBoundVarSubstitutions([(BoundVar)idPattern.BoundVar], false)[0]
+          };
+        case LitPattern litPattern:
+          return litPattern;
+        default:
+          throw new ArgumentOutOfRangeException(nameof(pattern));
+      }
+    }
+
+    /// <summary>
+    /// Unlike a variable that a statement declares, a variable that a pattern of a "match" statement binds has no
+    /// syntactic type, so its type is what tells whether it needs a substitution.
+    /// </summary>
+    private LocalVariable SubstitutePatternVariable(LocalVariable variable) {
+      var type = variable.Type.Subst(typeMap);
+      if (type == variable.Type) {
+        return variable;
+      }
+      var newVariable = new LocalVariable(variable.Origin, variable.Name, type, variable.IsGhost) {
+        type = type
+      };
+      substMap.Add(variable, new IdentifierExpr(newVariable.Origin, newVariable.Name) { Var = newVariable, Type = type });
+      return newVariable;
+    }
+
+    private NestedMatchCaseStmt SubstNestedMatchCaseStmt(NestedMatchCaseStmt c) {
+      List<IVariable> boundVars = [];
+      var pattern = SubstitutePattern(c.Pat, boundVars);
+      var r = new NestedMatchCaseStmt(c.Origin, pattern, c.Body.ConvertAll(SubstStmt), SubstAttributes(c.Attributes));
+      foreach (var bv in boundVars) {
+        substMap.Remove(bv);
+      }
+      return r;
     }
 
     protected MatchCaseStmt SubstMatchCaseStmt(MatchCaseStmt c) {
