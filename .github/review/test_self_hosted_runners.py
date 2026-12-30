@@ -226,6 +226,22 @@ function admitted(j) {
             count += len(calls)
         self.assertEqual(count, 85)
 
+    def test_small_jobs_declare_their_own_name_and_peak(self):
+        """Admission looks a small job up in its history by this name."""
+        import re
+        found = []
+        for workflow in sorted((Path(__file__).parents[1] / 'workflows').glob('*.yml')):
+            for job in re.split(r'^(?=  [\w-]+:\n)', workflow.read_text(), flags=re.M):
+                small = re.findall(r'^          small-job: (.+)$', job, re.M)
+                if small:
+                    self.assertEqual(small, re.findall(r'^    name: (.+)$', job, re.M), workflow.name)
+                    self.assertEqual(re.findall(r'^          expected-peak-mb: (.+)$', job, re.M), ['400'], small)
+                    found.append((workflow.name, small[0]))
+        self.assertEqual(found, [
+            ('obligation-proofs.yml', 'Tree reuse'), ('obligation-proofs.yml', 'Verdict'),
+            ('review.yml', 'Tree reuse'), ('review.yml', 'Verdicts (axioms ${{ matrix.axioms }})'),
+            ('review.yml', 'Additional-axiom resource comparisons'), ('review.yml', 'Verdict')])
+
     def test_admission_prepares_workspace_after_acquiring_slot(self):
         action = Path(__file__).parents[1] / 'actions/self-hosted-job/index.cjs'
         text = action.read_text()
