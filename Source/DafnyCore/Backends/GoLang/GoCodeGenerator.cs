@@ -420,7 +420,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         RegisterGroupExterns(group, goModuleName);
         var groupImport = CreateImport(ModuleName, null, null);
-        groupWriter = wr.NewFile($"{groupImport.Path}/{groupImport.Path}.go");
+        groupWriter = wr.NewFile(PackageFile(groupImport.Path));
         EmitModuleHeader(groupWriter);
         GroupWriters.Add(group, groupWriter);
         groupImport.Path = goModuleName + groupImport.Path;
@@ -431,7 +431,7 @@ namespace Microsoft.Dafny.Compilers {
         return groupWriter;
       }
       var import = CreateImport(ModuleName, externModule, libraryName);
-      var filename = string.Format("{0}/{0}.go", import.Path);
+      var filename = externModule == null ? PackageFile(import.Path) : string.Format("{0}/{0}.go", import.Path);
       var w = wr.NewFile(filename);
       EmitModuleHeader(w);
 
@@ -3019,12 +3019,13 @@ namespace Microsoft.Dafny.Compilers {
     ];
 
     /// <summary>
-    /// The runtime library is the package "dafny", so a module of that name gets another one. An extern module names
-    /// a package that exists, which may be the runtime library itself.
+    /// The runtime library is the package "dafny", and Go does not allow to import a package "main", so modules of these names get
+    /// other ones. An extern module names a package that exists, which may be the runtime library itself.
     /// </summary>
     public string PublicModuleIdProtect(ModuleDefinition module) {
       var name = module.GetCompileName(Options);
-      return name.ToLower() == "dafny" && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name);
+      return ((name.ToLower() == "dafny" || name == "main") && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name)) +
+             ModuleNameSuffix(module, 0);
     }
 
     public string PublicModuleIdProtect(string name) {

@@ -1,0 +1,1 @@
+C#: a program that has a datatype with several constructors named `Main`, `Default`, `ToString`, `GetHashCode`, `System`, `Dafny`, `BigInteger` or `Func` now compiles (https://github.com/erniecohen/dafny/issues/1113).

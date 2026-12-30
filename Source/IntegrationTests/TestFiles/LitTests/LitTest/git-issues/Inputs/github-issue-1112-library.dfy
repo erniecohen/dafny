@@ -1,12 +1,7 @@
-module Util {
-  function F(): int { 1 }
-}
-module util {
-  import Util
-  function F(): int { 2 + Util.F() }
-}
-module copy {
-  import util
-  datatype D = D(x: int)
-  function F(): int { 3 + util.F() }
+// A library with modules whose names differ only in case
+module Util { function F(): int { 1 } }
+module util { function F(): int { 2 } }
+module Library {
+  module Part { function F(): int { 3 } }
+  module part { datatype D = D(x: int) function F(): int { 4 } }
 }
