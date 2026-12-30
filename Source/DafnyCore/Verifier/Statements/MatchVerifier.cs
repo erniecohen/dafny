@@ -219,7 +219,11 @@ public class MatchStmtVerifier {
     for (int i = me.Cases.Count; 0 <= --i;) {
       MatchCaseExpr mc = me.Cases[i];
       var b = new BoogieStmtListBuilder(boogieGenerator, boogieGenerator.Options, builder.Context);
-      Expr ct = CtorInvocation(boogieGenerator, mc, me.Source.Type, etran, locals, b, BoogieGenerator.NOALLOC);
+      var caseLocals = new Variables();
+      Expr ct = CtorInvocation(boogieGenerator, mc, me.Source.Type, etran, locals, b, BoogieGenerator.NOALLOC, caseLocals);
+      foreach (var local in caseLocals.Values) {
+        boogieGenerator.HavocInUnrolledLoops(new IdentifierExpr(local.tok, local), builder);
+      }
       // generate:  if (src == ctor(args)) { assume args-is-well-typed; mc.Body is well-formed; assume Result == TrExpr(case); } else ...
 
       boogieGenerator.CheckWellformedWithResult(mc.Body, wfOptions, locals, b, etran, addResultCommands);
