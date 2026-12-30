@@ -168,7 +168,8 @@ for (const [name, value] of [['aged_wait_s', 1800], ['aged_priority_max_s', 3600
   assert.equal(memoryPolicy({...env, [input]: '60'})[name], 60);
   for (const bad of ['0', '-1', 'true', '"2"', 'oops']) assert.throws(() => memoryPolicy({...env, [input]: bad}));
 }
-assert.deepEqual(args.slice(7), ['ci:Exact key', 'example/repo', '']);
+assert.deepEqual(args.slice(7), ['ci:Exact key', 'example/repo', '', '']);
+assert.equal(admissionArgs('/cache', '/ready', {pid: 1, identity: 'w'}, 1, {...env, 'INPUT_SMALL-JOB': 'Verdict'})[10], 'Verdict');
 assert.equal(callerPeak({}), '');
 assert.equal(callerPeak({'INPUT_EXPECTED-PEAK-MB': '2048.5'}), '2048.5');
 assert.equal(admissionArgs('/cache', '/ready', {pid: 1, identity: 'w'}, 1,
