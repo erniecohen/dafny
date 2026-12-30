@@ -1438,8 +1438,7 @@ namespace Microsoft.Dafny.Compilers {
       Contract.Ensures(Contract.Result<string>() != null);
 
       var dt = ctor.EnclosingDatatype;
-      var dtName = NamespacePrefix(dt.EnclosingModuleDefinition) + protectedTypeName(dt);
-      return dt.IsRecordType ? dtName : dtName + "_" + ctor.GetCompileName(Options);
+      return NamespacePrefix(dt.EnclosingModuleDefinition) + DtCtorDeclarationName(ctor);
     }
 
     string DtCreateName(DatatypeCtor ctor) {
