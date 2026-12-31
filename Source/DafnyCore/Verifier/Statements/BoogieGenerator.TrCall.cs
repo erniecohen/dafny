@@ -47,7 +47,9 @@ public partial class BoogieGenerator {
       }
     }
     Bpl.IdentifierExpr initHeap = null;
-    if (codeContext is IteratorDecl) {
+    // Inside an "old" expression, the heap is old($Heap), and the call (of a lemma) allocates nothing.
+    var recordNewObjects = codeContext is IteratorDecl && etran.HeapExpr is Bpl.IdentifierExpr;
+    if (recordNewObjects) {
       // var initHeap := $Heap;
       var initHeapVar = new Bpl.LocalVariable(s.Origin, new Bpl.TypedIdent(s.Origin, CurrentIdGenerator.FreshId("$initHeapCallStmt#"), Predef.HeapType));
       locals.Add(initHeapVar);
@@ -90,7 +92,7 @@ public partial class BoogieGenerator {
 
       lhsBuilders[i](bRhs, false, builder, etran);
     }
-    if (codeContext is IteratorDecl) {
+    if (recordNewObjects) {
       var iter = (IteratorDecl)codeContext;
       Contract.Assert(initHeap != null);
       CheckIteratorNewSetGrowth(s.Origin, "call", s.Method.Mod.Expressions, initHeap, builder, etran);

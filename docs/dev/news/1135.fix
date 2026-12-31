@@ -1,0 +1,1 @@
+Inside `old`, a `forall` statement that calls a lemma, an `opaque` block, a loop without a body, a local variable whose type has references, and, in an iterator, any lemma call no longer crash the verifier (https://github.com/erniecohen/dafny/issues/1135)
