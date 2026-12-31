@@ -134,8 +134,6 @@ public class AuditReport {
         text.AppendLine("");
         if (topLevelDecl is DefaultClassDecl) {
           text.AppendLine($"## Top level");
-        } else if (topLevelDecl is ModuleDecl) {
-          text.AppendLine($"## Module `{topLevelDecl.Name}`");
         } else {
           text.AppendLine($"## Type `{topLevelDecl.Name}`");
         }

@@ -1,5 +1,6 @@
 github-issue-1136.dfy(50,7): Warning: assume keyword in assign-such-that statement has no {:axiom} annotation
 github-issue-1136.dfy(17,46): Warning: assume statement has no {:axiom} annotation
+github-issue-1136.dfy(64,45): Warning: SubsetType: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
 github-issue-1136.dfy(23,19): Warning: Constant: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
 github-issue-1136.dfy(32,40): Warning: DefaultValueAndBody: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
 github-issue-1136.dfy(33,2): Warning: DefaultValueAndBody: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
@@ -24,11 +25,16 @@ github-issue-1136.dfy(37,29): Warning: Iterator: Definition has `assume {:axiom}
 github-issue-1136.dfy(37,9): Warning: _ctor: Declaration has explicit `{:axiom}` attribute. Possible mitigation: Provide a proof or test.
 github-issue-1136.dfy(37,9): Warning: Valid: Declaration has explicit `{:axiom}` attribute. Possible mitigation: Provide a proof or test.
 github-issue-1136.dfy(37,9): Warning: MoveNext: Declaration has explicit `{:axiom}` attribute. Possible mitigation: Provide a proof or test.
-Dafny auditor completed with 24 findings
+Dafny auditor completed with 25 findings
 
 Dafny program verifier did not attempt verification
 github-issue-1136.dfy(50,7): Warning: assume keyword in assign-such-that statement has no {:axiom} annotation
 github-issue-1136.dfy(17,46): Warning: assume statement has no {:axiom} annotation
+# Module `OnlySubsetType`
+
+## Type `SubsetType`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
 # Default module
 
 ## Top level
@@ -125,7 +131,7 @@ github-issue-1136.dfy(17,46): Warning: assume statement has no {:axiom} annotati
 
 * Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
 
-Dafny auditor completed with 24 findings
+Dafny auditor completed with 25 findings
 
 Dafny program verifier did not attempt verification
 

@@ -58,3 +58,8 @@ datatype PlainDatatype = Plain(x: int := (assert 0 <= 0; 0))
 method PlainSuchThat() {
   ghost var x: int :| x == 0;
 }
+
+// The IETF report lists a module with no finding but one in a type that has no members
+module OnlySubsetType {
+  type SubsetType = x: int | 0 <= x witness (assume {:axiom} false; 0)
+}
