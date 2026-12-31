@@ -46,6 +46,12 @@ module Create {
     static function lazy'(head: int): Lazy { Lazy.k(head, lazy'(head + 1)) }
     function Get(): int { if B? then 0 else head }
   }
+  codatatype Cell<+T> = Cell(Get: T, next: Cell<T>) {
+    static function From(x: T): Cell<T> { Cell(x, From(x)) }
+  }
+  codatatype Cells = More(Get: int, next: Cells) | Done {
+    static function Down(x: nat): Cells { if x == 0 then Done else More(x, Down(x - 1)) }
+  }
 
   method Test() {
     print Record.create(3), " ", Record(3), "\n";
@@ -58,6 +64,8 @@ module Create {
     print Overloaded.create("abc", true), " ", Overloaded(3), "\n";
     print OtherType.create(true), " ", OtherType(3), "\n";
     print Lazy.create'(3, Lazy.B), " ", Lazy.lazy'(3).tail.Get(), " ", Lazy.lazy'(3).tail.k?, " ", Lazy.B.Get(), "\n";
+    assert Cells.Down(1) == More(1, Cells.Down(0));
+    print Cell.From(3).next.Get, " ", Cells.Down(2).next.Get, Cells.Down(2).next.More?, Cells.Down(1).next.Done?, "\n";
   }
 }
 

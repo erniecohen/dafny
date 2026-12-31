@@ -1,1 +1,2 @@
 C#, Java, Go, JavaScript and Python: a member of a datatype or newtype can now have the name of a generated member of the target class, like `create`, `Witness` or `AllSingletonConstructors`. The member keeps its name, and the generated one gets another (https://github.com/erniecohen/dafny/issues/1145).
+C# backend: a codatatype can now have a destructor with the name `Get`. The program did not build before (https://github.com/erniecohen/dafny/issues/1145).

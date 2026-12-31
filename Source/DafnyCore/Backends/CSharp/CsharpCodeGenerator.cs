@@ -744,8 +744,8 @@ namespace Microsoft.Dafny.Compilers {
       EmitTypeDescriptorMethod(dt, wr);
 
       if (dt is CoDatatypeDecl) {
-        interfaceTree.WriteLine($"{DtTypeName(dt)} _Get();");
-        wr.WriteLine($"public abstract {DtTypeName(dt)} _Get();");
+        interfaceTree.WriteLine($"{DtTypeName(dt)} {GetName(dt)}();");
+        wr.WriteLine($"public abstract {DtTypeName(dt)} {GetName(dt)}();");
       }
 
       // create methods
@@ -784,7 +784,7 @@ namespace Microsoft.Dafny.Compilers {
             // public bool is_Ctor0 { get { return true; } }
             ? "true"
             // public bool is_Ctor0 { get { return this is Dt_Ctor0; } }  // for co-datatypes: this._Get() is Dt_Ctor0
-            : $"this{(dt is CoDatatypeDecl ? "._Get()" : "")} is {dt.GetCompileName(Options)}_{ctor.GetCompileName(Options)}{DtT_TypeArgs}";
+            : $"this{(dt is CoDatatypeDecl ? $".{GetName(dt)}()" : "")} is {dt.GetCompileName(Options)}_{ctor.GetCompileName(Options)}{DtT_TypeArgs}";
           wr.WriteLine($"public bool {ConstructorCheckName(ctor)} {{ get {{ return {returnValue}; }} }}");
         }
       }
@@ -972,10 +972,10 @@ namespace Microsoft.Dafny.Compilers {
           var sep0 = typeDescriptorCount != 0 ? ", " : "";
           var sep1 = converters.Length != 0 ? ", " : "";
           constructorArgs =
-            $"() => {protectedTypeName(datatype)}{typeArgs}.{DowncastCloneName(datatype)}{uTypeArgs}({typeDescriptorArgumentsStrings}{sep0}_this._Get(){sep1}{converters})";
+            $"() => {protectedTypeName(datatype)}{typeArgs}.{DowncastCloneName(datatype)}{uTypeArgs}({typeDescriptorArgumentsStrings}{sep0}_this.{GetName(datatype)}(){sep1}{converters})";
         } else {
           var sep0 = typeDescriptorCount != 0 && converters.Length != 0 ? ", " : "";
-          constructorArgs = $"() => _Get().{DowncastCloneName(datatype)}{uTypeArgs}({typeDescriptorArgumentsStrings}{sep0}{converters})";
+          constructorArgs = $"() => {GetName(datatype)}().{DowncastCloneName(datatype)}{uTypeArgs}({typeDescriptorArgumentsStrings}{sep0}{converters})";
         }
         var sep = typeDescriptorCount != 0 && (lazy || ctor.Formals.Any(f => !f.IsGhost)) ? ", " : "";
         var className = lazy ? lazyClass : DtCtorDeclarationName(ctor);
@@ -1013,13 +1013,13 @@ namespace Microsoft.Dafny.Compilers {
               var wGet = wDtor.NewBlock("get");
               if (dt.IsRecordType) {
                 if (dt is CoDatatypeDecl) {
-                  wGet.WriteLine($"return this._Get().{IdProtect(DtorM)};");
+                  wGet.WriteLine($"return this.{GetName(dt)}().{IdProtect(DtorM)};");
                 } else {
                   wGet.WriteLine($"return this.{IdProtect(DtorM)};");
                 }
               } else {
                 if (dt is CoDatatypeDecl) {
-                  wGet.WriteLine("var d = this._Get();");
+                  wGet.WriteLine($"var d = this.{GetName(dt)}();");
                 } else {
                   wGet.WriteLine("var d = this;");
                 }
@@ -1131,8 +1131,8 @@ namespace Microsoft.Dafny.Compilers {
         w.NewBlock($"public {dt.GetCompileName(Options)}__Lazy({wCtorParams}{sep}Computer c) : base({wBaseCallArguments})")
           .WriteLine("this.c = c;");
         CompileDatatypeDowncastClone(dt, w, nonGhostTypeArgs, lazy: true);
-        w.WriteLine($"public override {DtTypeName(dt)} _Get() {{ if (c != null) {{ d = c(); c = null; }} return d; }}");
-        w.WriteLine("public override string ToString() { return _Get().ToString(); }");
+        w.WriteLine($"public override {DtTypeName(dt)} {GetName(dt)}() {{ if (c != null) {{ d = c(); c = null; }} return d; }}");
+        w.WriteLine($"public override string ToString() {{ return {GetName(dt)}().ToString(); }}");
       }
 
       if (dt.IsRecordType) {
@@ -1253,7 +1253,7 @@ namespace Microsoft.Dafny.Compilers {
       var nonGhostTypeArgs = SelectNonGhost(dt, dt.TypeArgs);
 
       if (dt is CoDatatypeDecl) {
-        wr.WriteLine($"public override {DtTypeName(dt)} _Get() {{ return this; }}");
+        wr.WriteLine($"public override {DtTypeName(dt)} {GetName(dt)}() {{ return this; }}");
       }
 
       CompileDatatypeDowncastClone(dt, wr, nonGhostTypeArgs, ctor: ctor);
@@ -3246,6 +3246,13 @@ namespace Microsoft.Dafny.Compilers {
       }
       return w;
     }
+
+    /// <summary>
+    /// The name of the method that computes a value of a codatatype. A value can have a field with the name "_Get", for a destructor
+    /// "Get". No member in the program has a name that starts with a single underscore.
+    /// </summary>
+    private string GetName(DatatypeDecl dt) =>
+      dt.Ctors.Any(ctor => ctor.Formals.Any(formal => !formal.IsGhost && formal.HasName && formal.CompileName == "Get")) ? "_Get_0" : "_Get";
 
     private string DowncastCloneName(DatatypeDecl dt) {
       var typeParameters = SelectNonGhost(dt, dt.TypeArgs);
