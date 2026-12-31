@@ -28,6 +28,9 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
 
   const reserved_rust := reserved_rust_1 + reserved_rust_2
 
+  // Keywords that cannot be raw identifiers
+  const reserved_rust_never_raw := {"self", "Self", "super", "crate"}
+
   // Method names that would automatically resolve to trait methods instead of inherent methods
   // Hence, full name is always required for these methods
   const builtin_trait_preferred_methods := {
@@ -101,7 +104,7 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
 
   predicate is_dafny_generated_id(i: string) {
     && |i| > 0 && i[0] == '_' && !has_special(i[1..])
-    && (i != "_self" && i != "_Self")
+    && i[1..] !in reserved_rust_never_raw
     && (|i| >= 2 ==> i[1] != 'T') // To avoid conflict with tuple builders _T<digits>
   }
 
@@ -119,7 +122,7 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
       i
     else if is_tuple_builder(i) then // ___hMake42 becomes _T42
       better_tuple_builder_name(i)
-    else if i == "self" || i == "Self" then // self becomes _self
+    else if i in reserved_rust_never_raw then // self becomes _self
       "_" + i
     else if i in reserved_rust then
       "r#" + i
@@ -494,6 +497,14 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
     }
   }
 
+  predicate IsBasedOnChar(tpe: Type) {
+    match tpe {
+      case UserDefined(ResolvedType(_, _, Newtype(base, _, _), _, _, _)) => IsBasedOnChar(base)
+      case UserDefined(ResolvedType(_, _, SynonymType(base), _, _, _)) => IsBasedOnChar(base)
+      case _ => tpe == Primitive(Char)
+    }
+  }
+
   lemma CoveredAllNewtypeCases(tpe: Type)
     requires GetUnwrappedBoundedRustType(tpe).None?
     requires !NeedsUnwrappingConversion(tpe)
@@ -559,27 +570,17 @@ module {:extern "Defs"} DafnyToRustCompilerDefinitions {
   function DefaultDatatypeImpl(
     rTypeParamsDecls: seq<R.TypeParamDecl>,
     datatypeType: R.Type,
-    datatypeName: R.Expr,
-    structAssignments: seq<R.AssignIdentifier>
+    body: R.Expr
   ): R.ModDecl {
-    var defaultConstrainedTypeParams := R.TypeParamDecl.AddConstraintsMultiple(
-                                          rTypeParamsDecls, [R.DefaultTrait]
-                                        );
     R.ImplDecl(
       R.ImplFor(
-        defaultConstrainedTypeParams,
+        rTypeParamsDecls,
         R.DefaultTrait,
         datatypeType,
         [R.FnDecl(
            R.NoDoc, R.NoAttr,
            R.PRIV,
-           R.Fn(
-             "default", [], [], Some(datatypeType),
-             Some(
-               R.StructBuild(
-                 datatypeName,
-                 structAssignments
-               )))
+           R.Fn("default", [], [], Some(R.SelfOwned), Some(body))
          )]
       ))
   }

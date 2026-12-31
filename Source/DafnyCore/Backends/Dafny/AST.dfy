@@ -362,7 +362,16 @@ module {:extern "DAST"} DAST {
     equalitySupport: EqualitySupport,
     attributes: seq<Attribute>,
     superTraitTypes: seq<Type>,
-    superTraitNegativeTypes: seq<Type> // Traits that one or more superTraits know they can downcast to, but the datatype does not.
+    superTraitNegativeTypes: seq<Type>, // Traits that one or more superTraits know they can downcast to, but the datatype does not.
+    defaultValue: Option<DatatypeDefault> // None if a value needed for the default has no default in the target language
+  )
+
+  // The default value of a datatype: its grounding constructor applied to the defaults of the types of its fields.
+  datatype DatatypeDefault = DatatypeDefault(
+    ctorName: Name,
+    readsDefaultOf: seq<bool>, // for each type parameter, whether the default contains its default
+    stmts: seq<Statement>, // evaluated before the fields
+    fields: seq<(VarName, Expression)>
   )
 
   datatype DatatypeDtor = DatatypeDtor(
@@ -482,7 +491,7 @@ module {:extern "DAST"} DAST {
   datatype Expression =
     Literal(Literal) |
     Ident(name: VarName) |
-    Companion(seq<Ident>, typeArgs: seq<Type>) |
+    Companion(seq<Ident>, typeArgs: seq<Type>, isTrait: bool) |
     ExternCompanion(seq<Ident>) |
     Tuple(seq<Expression>) |
     New(path: seq<Ident>, typeArgs: seq<Type>, args: seq<Expression>) |
@@ -510,7 +519,8 @@ module {:extern "DAST"} DAST {
     MapValues(expr: Expression) |
     MapItems(expr: Expression) |
     Select(expr: Expression, field: VarName, fieldMutability: FieldMutability, selectContext: SelectContext, isfieldType: Type) |
-    SelectFn(expr: Expression, field: VarName, onDatatype: bool, isStatic: bool, isConstant: bool, arguments: seq<Type>) |
+    SelectFn(expr: Expression, field: VarName, onDatatype: bool, isStatic: bool, isConstant: bool, arguments: seq<Type>,
+             typeArgs: seq<Type>, formals: seq<Formal>, inheritedFormals: seq<Formal>) | // The type arguments and the declared parameters of the function
     Index(expr: Expression, collKind: CollKind, indices: seq<Expression>) |
     IndexRange(expr: Expression, isArray: bool, low: Option<Expression>, high: Option<Expression>) |
     TupleSelect(expr: Expression, index: nat, fieldType: Type) |

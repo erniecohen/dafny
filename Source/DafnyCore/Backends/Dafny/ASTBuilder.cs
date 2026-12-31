@@ -350,8 +350,9 @@ namespace Microsoft.Dafny.Compilers {
 
     public DatatypeBuilder Datatype(string name, string enclosingModule, List<TypeArgDecl> typeParams,
       List<DAST.DatatypeCtor> ctors, bool isCo, ISequence<_IAttribute> attributes, string docString,
-      List<DAST.Type> superTraitTypes, List<DAST.Type> superNegativeTraitTypes, _IEqualitySupport equalitySupport) {
-      return new DatatypeBuilder(this, name, docString, enclosingModule, typeParams, ctors, isCo, attributes, superTraitTypes, superNegativeTraitTypes, equalitySupport);
+      List<DAST.Type> superTraitTypes, List<DAST.Type> superNegativeTraitTypes, _IEqualitySupport equalitySupport,
+      _IOption<_IDatatypeDefault> defaultValue) {
+      return new DatatypeBuilder(this, name, docString, enclosingModule, typeParams, ctors, isCo, attributes, superTraitTypes, superNegativeTraitTypes, equalitySupport, defaultValue);
     }
   }
 
@@ -368,8 +369,10 @@ namespace Microsoft.Dafny.Compilers {
     readonly List<DAST.Type> superTraitTypes;
     readonly List<DAST.Type> superNegativeTraitTypes;
     private _IEqualitySupport equalitySupport;
+    readonly _IOption<_IDatatypeDefault> defaultValue;
 
-    public DatatypeBuilder(DatatypeContainer parent, string name, string docString, string enclosingModule, List<DAST.TypeArgDecl> typeParams, List<DAST.DatatypeCtor> ctors, bool isCo, ISequence<_IAttribute> attributes, List<DAST.Type> superTraitTypes, List<DAST.Type> superNegativeTraitTypes, _IEqualitySupport equalitySupport) {
+    public DatatypeBuilder(DatatypeContainer parent, string name, string docString, string enclosingModule, List<DAST.TypeArgDecl> typeParams, List<DAST.DatatypeCtor> ctors, bool isCo, ISequence<_IAttribute> attributes, List<DAST.Type> superTraitTypes, List<DAST.Type> superNegativeTraitTypes, _IEqualitySupport equalitySupport,
+      _IOption<_IDatatypeDefault> defaultValue) {
       this.parent = parent;
       this.name = name;
       this.docString = docString;
@@ -381,6 +384,7 @@ namespace Microsoft.Dafny.Compilers {
       this.superTraitTypes = superTraitTypes;
       this.superNegativeTraitTypes = superNegativeTraitTypes;
       this.equalitySupport = equalitySupport;
+      this.defaultValue = defaultValue;
     }
 
     public void AddMethod(DAST.Method item) {
@@ -401,7 +405,8 @@ namespace Microsoft.Dafny.Compilers {
         Sequence<DAST.Method>.FromArray(body.ToArray()),
         this.isCo, equalitySupport, attributes,
         Sequence<DAST.Type>.FromArray(superTraitTypes.ToArray()),
-          Sequence<DAST.Type>.FromArray(superNegativeTraitTypes.ToArray())
+          Sequence<DAST.Type>.FromArray(superNegativeTraitTypes.ToArray()),
+        defaultValue
       ));
       return parent;
     }

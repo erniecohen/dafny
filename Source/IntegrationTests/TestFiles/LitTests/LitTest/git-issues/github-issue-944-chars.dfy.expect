@@ -1,0 +1,11 @@
+
+Dafny program verifier finished with 11 verified, 0 errors
+'A'
+'B'
+'C'
+'D'
+'A''B''C''D''E''F'
+'A'BC
+'G''H''I''J''K'
+'G'
+true
