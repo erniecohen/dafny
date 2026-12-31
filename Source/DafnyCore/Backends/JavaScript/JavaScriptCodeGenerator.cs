@@ -901,7 +901,7 @@ namespace Microsoft.Dafny.Compilers {
       // static Default(defaultValues...) {  // where defaultValues are the parameters to the grounding constructor
       //   return Dt.create_GroundingCtor(defaultValues...);
       // }
-      wr.Write($"static Default(");
+      wr.Write($"static {DefaultMethodName(dt)}(");
       var usedTypeParameters = UsedTypeParameters(dt);
       if (WriteRuntimeTypeDescriptorsFormals(dt.TypeArgs, false, wr) != 0 && usedTypeParameters.Count != 0) {
         wr.Write(", ");
@@ -944,7 +944,7 @@ namespace Microsoft.Dafny.Compilers {
         var sep = typeDescriptors.Length != 0 && usedTypeParameters.Count != 0 ? ", " : "";
         var arguments = usedTypeParameters.Comma(
           tp => DefaultValue(new UserDefinedType(tp), wDefault, dt.Origin, true));
-        wDefault.WriteLine($"return {classInside}.Default({typeDescriptors}{typeDescriptorComma}{arguments});");
+        wDefault.WriteLine($"return {classInside}.{DefaultMethodName(dt)}({typeDescriptors}{typeDescriptorComma}{arguments});");
       }
 
       var parentTraits = dt.ParentTypeInformation.UniqueParentTraits().Where(trait => !trait.IsObject).ToList();
@@ -987,14 +987,14 @@ namespace Microsoft.Dafny.Compilers {
       // type descriptor for the newtype. The Default() method for that type descriptor is declared here.
       if (genericNewtype) {
         var udt = UserDefinedType.FromTopLevelDecl(nt.Origin, nt);
-        var wDefault = w.NewBlock($"static Default({descriptorNames})");
+        var wDefault = w.NewBlock($"static {NewtypeDefaultName(nt)}({descriptorNames})");
         var d = TypeInitializationValue(udt, wDefault, nt.Origin, false, true);
         wDefault.WriteLine("return {0};", d);
         var wRtd = w.NewBlock($"static {RtdName(nt)}({descriptorNames})");
         var wClass = wRtd.NewBlock("return class", ";");
-        wClass.NewBlock("static get Default()").WriteLine($"return {FullTypeName(udt)}.Default({descriptorNames});");
+        wClass.NewBlock("static get Default()").WriteLine($"return {FullTypeName(udt)}.{NewtypeDefaultName(nt)}({descriptorNames});");
       } else {
-        var wDefault = w.NewBlock("static get Default()");
+        var wDefault = w.NewBlock($"static get {NewtypeDefaultName(nt)}()");
         var udt = new UserDefinedType(nt.Origin, nt.Name, nt, []);
         var d = TypeInitializationValue(udt, wr, nt.Origin, false, false);
         wDefault.WriteLine("return {0};", d);
@@ -1304,6 +1304,10 @@ namespace Microsoft.Dafny.Compilers {
               .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
             return $"{name}.{RtdName(cl)}({arguments})";
           }
+          if (cl is NewtypeDecl newtype && NewtypeDefaultName(newtype) is var defaultName && defaultName != "Default") {
+            // The class is not a type descriptor, since its member "Default" is one in the program
+            return $"(class {{ static get Default() {{ return {name}.{defaultName}; }} }})";
+          }
           return name;
         }
       } else {
@@ -1507,7 +1511,7 @@ namespace Microsoft.Dafny.Compilers {
 
         var sep = typeDescriptors.Length != 0 && relevantTypeArgs.Count != 0 ? ", " : "";
         var arguments = relevantTypeArgs.Comma(arg => DefaultValue(arg, wr, tok, constructTypeParameterDefaultsFromTypeDescriptors));
-        return string.Format($"{s}.Default({typeDescriptors}{sep}{arguments})");
+        return string.Format($"{s}.{DefaultMethodName(dt)}({typeDescriptors}{sep}{arguments})");
       } else {
         Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected type
       }

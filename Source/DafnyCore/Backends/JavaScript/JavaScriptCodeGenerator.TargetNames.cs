@@ -58,6 +58,7 @@ partial class JavaScriptCodeGenerator {
   private string CreateName(DatatypeCtor ctor) => CreateMethodName(ctor, "create_" + ctor.GetCompileName(Options));
   private string LazyName(DatatypeCtor ctor) => CreateMethodName(ctor, "lazy_" + ctor.GetCompileName(Options));
   private string RtdName(TopLevelDecl type) => HelperName(type, "Rtd", true);
+  private string NewtypeDefaultName(NewtypeDecl newtype) => HelperName(newtype, "Default", true);
 
   protected override (Type, Action<ConcreteSyntaxTree>) EmitIntegerRange(Type type, Action<ConcreteSyntaxTree> wLo, Action<ConcreteSyntaxTree> wHi) {
     var (result, emit) = base.EmitIntegerRange(type, wLo, wHi);

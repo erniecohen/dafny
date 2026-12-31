@@ -1,0 +1,1 @@
+JavaScript and Python: a static member named `Default` or `default` of a datatype or newtype is no longer used in place of the generated one that returns the default value of the type (https://github.com/erniecohen/dafny/issues/1141).

@@ -715,7 +715,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       btw.WriteLine($"@classmethod");
-      var wDefault = btw.NewBlockPy($"def default(cls, {UsedTypeParameters(dt, true).Comma(FormatDefaultTypeParameterValue)}):");
+      var wDefault = btw.NewBlockPy($"def {DefaultName(dt)}(cls, {UsedTypeParameters(dt, true).Comma(FormatDefaultTypeParameterValue)}):");
       var groundingCtor = dt.GetGroundingCtor();
       if (groundingCtor.IsGhost) {
         wDefault.WriteLine($"return lambda: {ForcePlaceboValue(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), wDefault, dt.Origin)}");
@@ -853,7 +853,7 @@ namespace Microsoft.Dafny.Compilers {
       var hasDescriptors = genericNewtype || (d is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType));
       var parameters = hasDescriptors ? d.TypeArgs.Where(NeedsTypeDescriptor).Comma(FormatDefaultTypeParameterValue) : "";
       w.WriteLine("@staticmethod");
-      var block = w.NewBlockPy($"def default({parameters}):");
+      var block = w.NewBlockPy($"def {DefaultName(d)}({parameters}):");
       var wStmts = block.Fork();
       block.Write(hasDescriptors ? "return lambda: " : "return ");
       if (witnessKind == SubsetTypeDecl.WKind.Compiled) {
@@ -978,6 +978,8 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override bool DestructorsAreFields => true;
+
+    private string DefaultName(TopLevelDecl type) => HelperName(type, "default", true);
 
     protected override string CompanionMemberIdName(MemberDecl member) {
       if (member is Method { FunctionFromWhichThisIsByMethodDecl: { } function }) {
@@ -1127,7 +1129,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       string CustomDescriptor(UserDefinedType userDefinedType) {
-        var descriptor = $"{TypeName_UDT(FullTypeName(userDefinedType), userDefinedType, wr, userDefinedType.Origin)}.default";
+        var descriptor = $"{TypeName_UDT(FullTypeName(userDefinedType), userDefinedType, wr, userDefinedType.Origin)}.{DefaultName(userDefinedType.ResolvedClass)}";
         if (userDefinedType.ResolvedClass is NewtypeDecl declaration &&
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && declaration.TypeArgs.Count != 0) {
           var arguments = TypeArgumentInstantiation.ListFromClass(declaration, userDefinedType.TypeArgs)
@@ -1145,7 +1147,7 @@ namespace Microsoft.Dafny.Compilers {
         if (dt is TupleTypeDecl) {
           w.Write($"{DafnyDefaults}.tuple(");
         } else {
-          w.Write($"{TypeName_UDT(FullTypeName(udt), udt, wr, tok)}.default(");
+          w.Write($"{TypeName_UDT(FullTypeName(udt), udt, wr, tok)}.{DefaultName(dt)}(");
         }
         EmitTypeDescriptorsActuals(UsedTypeParameters(dt, typeArgs, true), tok, w, true);
         w.Write(")");
@@ -1301,9 +1303,9 @@ namespace Microsoft.Dafny.Compilers {
                   if (Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0) {
                     var arguments = TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs)
                       .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
-                    return $"{name}.default({arguments})()";
+                    return $"{name}.{DefaultName(td)}({arguments})()";
                   }
-                  return name + ".default()";
+                  return $"{name}.{DefaultName(td)}()";
                 } else {
                   return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
                 }
@@ -1312,7 +1314,7 @@ namespace Microsoft.Dafny.Compilers {
                 var relevantTypeArgs = UsedTypeParameters(dt, udt.TypeArgs, true).ConvertAll(ta => ta.Actual);
                 return dt is TupleTypeDecl
                   ? $"({relevantTypeArgs.Comma(arg => DefaultValue(arg, wr, tok, constructTypeParameterDefaultsFromTypeDescriptors))}{(relevantTypeArgs.Count == 1 ? "," : "")})"
-                  : $"{FullName(cl)}.default({relevantTypeArgs.Comma(arg => TypeDescriptor(arg, wr, tok))})()";
+                  : $"{FullName(cl)}.{DefaultName(dt)}({relevantTypeArgs.Comma(arg => TypeDescriptor(arg, wr, tok))})()";
 
               case TypeParameter tp:
                 return constructTypeParameterDefaultsFromTypeDescriptors
