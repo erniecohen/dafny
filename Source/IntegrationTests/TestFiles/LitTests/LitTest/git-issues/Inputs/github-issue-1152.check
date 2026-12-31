@@ -1,0 +1,3 @@
+// CHECK-NOT: \.Keys\)?\.Elements
+// CHECK: Dafny\.Helpers\.MapKeys
+// CHECK-NOT: \.Keys\)?\.Elements

@@ -3094,6 +3094,20 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write(includeDuplicates ? ".CloneAsArray()" : ".UniqueElements");
     }
 
+    protected override void EmitMapBoundedPool(Expression map, string _, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      // ".Keys.Elements" would copy the keys into a new set first
+      wr.Write($"{DafnyHelpersClass}.MapKeys");
+      TrParenExpr(map, wr, inLetExprBody, wStmts);
+    }
+
+    protected override void EmitSetBoundedPool(Expression of, string propertySuffix, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      if (of.Resolved is MemberSelectExpr { Member: SpecialField { SpecialId: SpecialField.ID.Keys } } keys) {
+        EmitMapBoundedPool(keys.Obj, propertySuffix, inLetExprBody, wr, wStmts);
+      } else {
+        base.EmitSetBoundedPool(of, propertySuffix, inLetExprBody, wr, wStmts);
+      }
+    }
+
     // Construct a sequence for the Dafny expression seq(N, F) in the common
     // case that f is a lambda expression.  In that case, rather than
     // something like
