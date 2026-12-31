@@ -1,0 +1,1 @@
+A `match` expression or statement in the constraint or the witness of a newtype no longer crashes the verifier (https://github.com/erniecohen/dafny/issues/1130)

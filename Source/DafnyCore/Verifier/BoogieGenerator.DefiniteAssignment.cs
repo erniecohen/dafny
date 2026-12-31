@@ -42,6 +42,19 @@ namespace Microsoft.Dafny {
       return true;
     }
 
+    /// <summary>
+    /// Some generated local variables are never assigned: what is known about their values is only assumed. That is
+    /// enough while each statement of the generated code is executed at most once. If Boogie unrolls loops, one
+    /// variable stands for a different value in each copy of the loop body, so every copy must give it a new value.
+    /// Otherwise the assumptions of two copies can contradict each other, and what follows seems to be unreachable.
+    /// Without loop unrolling, this method does nothing.
+    /// </summary>
+    internal void HavocInUnrolledLoops(Bpl.IdentifierExpr variable, BoogieStmtListBuilder builder) {
+      if (options.LoopUnrollCount != -1) {
+        builder.Add(new Bpl.HavocCmd(variable.tok, [variable]));
+      }
+    }
+
     Bpl.Expr /*?*/ AddDefiniteAssignmentTracker(IVariable p, Variables localVariables, bool isOutParam = false,
       bool forceGhostVar = false) {
       Contract.Requires(p != null);

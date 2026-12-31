@@ -30,6 +30,7 @@ partial class SinglePassCodeGenerator {
           type.TargetNameSuffix = "";
         }
       }
+      ChooseModuleNames(program);
       ChooseTypeNames(program);
       foreach (var (original, replacement) in program.Replacements) {
         var suffixes = replacement.TopLevelDecls.Where(type => type.TargetNameSuffix != "").ToDictionary(type => type.Name, type => type.TargetNameSuffix);
@@ -77,6 +78,7 @@ partial class SinglePassCodeGenerator {
 
   public void RecordTargetNames(Program program, TranslationRecord record) {
     ChooseTargetNames(program);
+    RecordModuleNames(program, record);
     foreach (var module in program.CompileModules) {
       var renamed = TypesWithMembers([module]).SelectMany(type => type.Members)
         .Where(member => member.IsNamedLikeTypeInTarget == !member.HasNameOfEnclosingType).ToList();

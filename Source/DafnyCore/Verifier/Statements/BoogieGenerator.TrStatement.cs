@@ -488,6 +488,7 @@ public partial class BoogieGenerator {
           var boogieTupleLocal =
             locals.GetOrAdd(new Bpl.LocalVariable(pat.Origin, new TypedIdent(pat.Origin, nm, TrType(rhs.Type))));
           var boogieTupleReference = new Bpl.IdentifierExpr(rhs.Origin, boogieTupleLocal);
+          HavocInUnrolledLoops(boogieTupleReference, builder);
 
           void AddResultCommands(BoogieStmtListBuilder returnBuilder, Expression result) {
             Contract.Assert(pat.Expr.Type != null);
@@ -591,6 +592,9 @@ public partial class BoogieGenerator {
       }
       if (needDefiniteAssignmentTracking) {
         var defassExpr = AddDefiniteAssignmentTracker(local, locals);
+        if (defassExpr is Bpl.IdentifierExpr tracker) {
+          HavocInUnrolledLoops(tracker, builder);
+        }
         if (wh != null && defassExpr != null) {
           // make the "where" expression be "defass ==> wh", because we don't want to assume anything
           // before the variable has been assigned (for a variable that needs definite-assignment tracking
