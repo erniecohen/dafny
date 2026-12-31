@@ -1,0 +1,1 @@
+Go: a program now compiles with a module named `main`, or with one whose name ends in `_test` or in an underscore and a system or processor that Go knows, such as `_windows` (https://github.com/erniecohen/dafny/issues/1117).

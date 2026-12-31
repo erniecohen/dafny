@@ -1,0 +1,8 @@
+github-issue-1130.dfy(28,2): Error: assertion might not hold
+github-issue-1130.dfy(32,13): Error: result of operation might violate newtype constraint for 'NestedPatterns'
+github-issue-1130.dfy(35,8): Error: cannot find witness that shows type is inhabited (only tried 0); try giving a hint through a 'witness' or 'ghost witness' clause, or use 'witness *' to treat as a possibly empty type
+github-issue-1130.dfy(35,52): Related location: this proposition could not be proved
+github-issue-1130.dfy(37,78): Error: the given witness expression might not satisfy constraint
+github-issue-1130.dfy(40,52): Error: assertion might not hold
+
+Dafny program verifier finished with 7 verified, 5 errors

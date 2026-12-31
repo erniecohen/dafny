@@ -16,7 +16,11 @@ using System.Numerics;
 using System.Collections;
 #endif
 
+// The namespaces below import those of .NET themselves, since a module of the program can have the name of a type of .NET, and
+// a namespace of that name hides the types that are imported outside of all namespaces.
 namespace DafnyAssembly {
+  using global::System;
+
   [AttributeUsage(AttributeTargets.Assembly)]
   public class DafnySourceAttribute : Attribute {
     public readonly string dafnySourceText;
@@ -25,6 +29,9 @@ namespace DafnyAssembly {
 }
 
 namespace Dafny {
+  using global::System;
+  using global::System.Collections;
+  using global::System.Numerics;
   using System.Collections.Generic;
   using System.Collections.Immutable;
   using System.Linq;

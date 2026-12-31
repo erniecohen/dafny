@@ -1,0 +1,3 @@
+Go and Java: a program with modules whose names differ only in case, or, in Java, with a module whose name differs from `dafny` only in case, now compiles; all but one of them get a number after their name in the generated code (https://github.com/erniecohen/dafny/issues/1112).
+
+Python: modules whose names differ only in case, such as `Util` and `util`, have files with different names (`Util.py` and `util_1.py`), so that programs with such modules also run on file systems that ignore case (https://github.com/erniecohen/dafny/issues/1112).

@@ -1,0 +1,1 @@
+Python: a constant with the name of its class, trait, datatype or newtype can be read, and so can a constant with a name that is reserved in Python before a constructor assigns it (https://github.com/erniecohen/dafny/issues/1111).

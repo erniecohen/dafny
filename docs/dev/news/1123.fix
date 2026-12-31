@@ -1,0 +1,1 @@
+`break` can leave a labelled `match` statement again (https://github.com/erniecohen/dafny/issues/1123)

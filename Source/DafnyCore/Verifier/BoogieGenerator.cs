@@ -1887,6 +1887,7 @@ namespace Microsoft.Dafny {
         tok = new CanVerifyOrigin(tok.CanVerify) { IsReverifiedInheritedCheck = true };
       }
       addedInvariantChecks = 0;
+      DistinctBlockLabels.Establish(stmts);
       Bpl.Implementation impl = new Bpl.Implementation(tok, proc.Name,
         [], inParams, outParams,
         localVariables.Values.ToList<Variable>(), stmts, kv);

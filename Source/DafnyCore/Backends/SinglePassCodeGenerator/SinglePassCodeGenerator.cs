@@ -1734,7 +1734,7 @@ namespace Microsoft.Dafny.Compilers {
 
       return (result, (wr) => {
         if (AsNativeType(type) != null) {
-          wr.Write("{0}.IntegerRange(", IdProtect(type.AsNewtype.GetFullCompileName(Options)));
+          wr.Write("{0}.IntegerRange(", NewtypeClassName(type));
         } else {
           wr.Write("{0}.IntegerRange(", GetHelperModuleName());
         }
@@ -1746,6 +1746,12 @@ namespace Microsoft.Dafny.Compilers {
       }
       );
     }
+
+    /// <summary>
+    /// The class of the newtype "type" in the target, without type arguments
+    /// </summary>
+    protected virtual string NewtypeClassName(Type type) => IdProtect(type.AsNewtype.GetFullCompileName(Options));
+
     protected abstract void EmitSingleValueGenerator(Expression e, bool inLetExprBody, string type,
       ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts);
     protected virtual void FinishModule() { }
@@ -5442,7 +5448,7 @@ namespace Microsoft.Dafny.Compilers {
         //   <prelude>   // filled via copyInstrWriters -- copies out-parameters used in letexpr to local variables
         //   ss          // translation of ss has side effect of filling the top copyInstrWriters
         var w = writer;
-        if (ss is LabeledStatement labelledStatement and (BlockLikeStmt or LoopStmt or IfStmt or AlternativeStmt)) {
+        if (ss is LabeledStatement labelledStatement and (BlockLikeStmt or LoopStmt or IfStmt or AlternativeStmt or NestedMatchStmt)) {
           // Other labels are only useful for verification, because no "break" can jump out of the statement
           if (labelledStatement.Labels.Any()) {
             w = CreateLabeledCode(labelledStatement.Labels.First().AssignUniqueId(idGenerator), false, w);
