@@ -43,6 +43,8 @@ method Null() {
   var m: map<Cell?, int> := map[c := 1, null := 2];
   print |set k | k in m|, " ", null in (set k | k in m), " ", (map k | k in m :: k := m[k])[null], "\n";
   print set k | k in m :: if k == null then 0 else k.id, " ", forall k | k in m :: k != null, "\n";
+  var some :| some in m;  // "null" comes first
+  print some == null, "\n";
   var only: map<Cell?, int> := map[null := 3];
   print Keys(only), " ", exists k | k in only :: k == null, "\n";
 }
