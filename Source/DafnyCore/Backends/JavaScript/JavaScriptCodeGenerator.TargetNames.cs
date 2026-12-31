@@ -52,13 +52,20 @@ partial class JavaScriptCodeGenerator {
       ? RenamingPrefix + name : name;
   }
 
+  protected override bool StaticAndInstanceMembersShareNames => false;
+  protected override bool DestructorsAreFields => true;
+
+  private string CreateName(DatatypeCtor ctor) => CreateMethodName(ctor, "create_" + ctor.GetCompileName(Options));
+  private string LazyName(DatatypeCtor ctor) => CreateMethodName(ctor, "lazy_" + ctor.GetCompileName(Options));
+  private string RtdName(TopLevelDecl type) => HelperName(type, "Rtd", true);
+
   protected override (Type, Action<ConcreteSyntaxTree>) EmitIntegerRange(Type type, Action<ConcreteSyntaxTree> wLo, Action<ConcreteSyntaxTree> wHi) {
     var (result, emit) = base.EmitIntegerRange(type, wLo, wHi);
     if (AsNativeType(type) == null) {
       return (result, emit);
     }
     return (result, wr => {
-      wr.Write($"{FullDeclarationName(type.AsNewtype)}.IntegerRange(");
+      wr.Write($"{FullDeclarationName(type.AsNewtype)}.{IntegerRangeName(type.AsNewtype)}(");
       wLo(wr);
       wr.Write(", ");
       wHi(wr);

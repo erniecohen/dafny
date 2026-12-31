@@ -740,7 +740,7 @@ namespace Microsoft.Dafny.Compilers {
         // codatatype:
         //   static create_Ctor0(params) { if ($dt === null) { $dt = new Dt(tag); $dt._d = $dt; } $dt.param0 = param0; ...; return $dt; }
         //   static lazy_Ctor0(initializer) { let dt = new Dt(tag); dt._initializer = initializer; return dt; }
-        wr.Write($"static create_{ctor.GetCompileName(Options)}(");
+        wr.Write($"static {CreateName(ctor)}(");
         wr.Write(typeDescriptors);
         var sep = typeDescriptorComma;
         if (dt is CoDatatypeDecl) {
@@ -766,7 +766,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         w.WriteLine("return $dt;");
         if (dt is CoDatatypeDecl) {
-          wBody = wr.NewNamedBlock("static lazy_{0}(initializer)", ctor.GetCompileName(Options));
+          wBody = wr.NewNamedBlock("static {0}(initializer)", LazyName(ctor));
           wBody.WriteLine("let dt = new {0}({1});", classInside, i);
           wBody.WriteLine("dt._initializer = initializer;");
           wBody.WriteLine("return dt;");
@@ -778,14 +778,14 @@ namespace Microsoft.Dafny.Compilers {
       i = 0;
       foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
         // get is_Ctor0() { return _D is Dt_Ctor0; }
-        wr.WriteLine("get is_{0}() {{ return this.$tag === {1}; }}", ctor.GetCompileName(Options), i);
+        wr.WriteLine("get {0}() {{ return this.$tag === {1}; }}", ConstructorCheckName(ctor), i);
         i++;
       }
 
       if (dt.HasFinitePossibleValues) {
         Contract.Assert(dt.TypeArgs.Count == 0);
         {
-          var w = wr.NewNamedBlock("static get AllSingletonConstructors()");
+          var w = wr.NewNamedBlock($"static get {AllSingletonConstructorsName(dt)}()");
           w.WriteLine("return this.AllSingletonConstructors_();");
         }
         {
@@ -795,7 +795,7 @@ namespace Microsoft.Dafny.Compilers {
             if (ctor.IsGhost) {
               w.WriteLine("yield {0};", ForcePlaceboValue(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), w, dt.Origin));
             } else {
-              w.WriteLine("yield {0}.create_{1}({2});", classInside, ctor.GetCompileName(Options), dt is CoDatatypeDecl ? "null" : "");
+              w.WriteLine("yield {0}.{1}({2});", classInside, CreateName(ctor), dt is CoDatatypeDecl ? "null" : "");
             }
           }
         }
@@ -810,7 +810,7 @@ namespace Microsoft.Dafny.Compilers {
             if (!arg.IsGhost && arg.HasName) {
               // datatype:   get dtor_Dtor0() { return this.Dtor0; }
               // codatatype: get dtor_Dtor0() { return this._D().Dtor0; }
-              wr.WriteLine("get dtor_{0}() {{ return this{2}.{1}; }}", arg.CompileName, FormalName(arg, 0), dt is CoDatatypeDecl ? "._D()" : "");
+              wr.WriteLine("get {0}() {{ return this{2}.{1}; }}", DestructorName(dt, "dtor_" + arg.CompileName), FormalName(arg, 0), dt is CoDatatypeDecl ? "._D()" : "");
             }
           }
         }
@@ -935,7 +935,7 @@ namespace Microsoft.Dafny.Compilers {
       //     static get Default() { return Dt.create_CtorK(...); }
       //   };
       // }
-      wr.Write("static Rtd(");
+      wr.Write($"static {RtdName(dt)}(");
       WriteRuntimeTypeDescriptorsFormals(UsedTypeParameters(dt, true), true, wr);
       var wRtd = wr.NewBlock(")");
       var wClass = wRtd.NewBlock("return class", ";");
@@ -959,7 +959,7 @@ namespace Microsoft.Dafny.Compilers {
       var cw = (ClassWriter)CreateClass(IdProtect(nt.EnclosingModuleDefinition.GetCompileName(Options)), nt, wr);
       var w = cw.MethodWriter;
       if (nt.NativeType != null) {
-        var wIntegerRangeBody = w.NewBlock("static *IntegerRange(lo, hi)");
+        var wIntegerRangeBody = w.NewBlock($"static *{IntegerRangeName(nt)}(lo, hi)");
         var wLoopBody = wIntegerRangeBody.NewBlock("while (lo.isLessThan(hi))");
         wLoopBody.WriteLine("yield lo.toNumber();");
         EmitIncrementVar("lo", wLoopBody);
@@ -968,7 +968,7 @@ namespace Microsoft.Dafny.Compilers {
       var descriptorParams = nt.TypeArgs.Where(NeedsTypeDescriptor).ToList();
       var descriptorNames = descriptorParams.Comma(tp => $"rtd$_{tp.GetCompileName(Options)}");
       if (nt.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-        var witnessWriter = genericNewtype ? w.NewBlock($"static Witness({descriptorNames})") : w;
+        var witnessWriter = genericNewtype ? w.NewBlock($"static {WitnessName(nt)}({descriptorNames})") : w;
         var witness = new ConcreteSyntaxTree(witnessWriter.RelativeIndentLevel);
         var wStmts = witnessWriter.Fork();
         if (nt.NativeType == null) {
@@ -980,7 +980,7 @@ namespace Microsoft.Dafny.Compilers {
         if (genericNewtype) {
           witnessWriter.WriteLine($"return {witness};");
         } else {
-          DeclareField("Witness", true, true, nt.BaseType, nt.Origin, witness.ToString(), w);
+          DeclareField(WitnessName(nt), true, true, nt.BaseType, nt.Origin, witness.ToString(), w);
         }
       }
       // In JavaScript, the companion class of a newtype (which is what is being declared here) doubles as a
@@ -990,7 +990,7 @@ namespace Microsoft.Dafny.Compilers {
         var wDefault = w.NewBlock($"static Default({descriptorNames})");
         var d = TypeInitializationValue(udt, wDefault, nt.Origin, false, true);
         wDefault.WriteLine("return {0};", d);
-        var wRtd = w.NewBlock($"static Rtd({descriptorNames})");
+        var wRtd = w.NewBlock($"static {RtdName(nt)}({descriptorNames})");
         var wClass = wRtd.NewBlock("return class", ";");
         wClass.NewBlock("static get Default()").WriteLine($"return {FullTypeName(udt)}.Default({descriptorNames});");
       } else {
@@ -1281,7 +1281,7 @@ namespace Microsoft.Dafny.Compilers {
         } else if (cl is DatatypeDecl) {
           var dt = (DatatypeDecl)cl;
           var w = new ConcreteSyntaxTree();
-          w.Write("{0}.Rtd(", dt is TupleTypeDecl ? "_dafny.Tuple" : FullTypeName(udt));
+          w.Write("{0}.{1}(", dt is TupleTypeDecl ? "_dafny.Tuple" : FullTypeName(udt), RtdName(dt));
           EmitTypeDescriptorsActuals(UsedTypeParameters(dt, udt.TypeArgs, true), udt.Origin, w, true);
           w.Write(")");
           return w.ToString();
@@ -1302,7 +1302,7 @@ namespace Microsoft.Dafny.Compilers {
           if (cl is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases) && cl.TypeArgs.Count != 0) {
             var arguments = TypeArgumentInstantiation.ListFromClass(cl, udt.TypeArgs)
               .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
-            return $"{name}.Rtd({arguments})";
+            return $"{name}.{RtdName(cl)}({arguments})";
           }
           return name;
         }
@@ -1454,7 +1454,7 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + ".Witness";
+          var witness = TypeName_UDT(FullTypeName(udt), udt, wr, udt.Origin) + "." + WitnessName(td);
           return Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? $"{witness}({TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok))})"
             : witness;
@@ -2082,8 +2082,6 @@ namespace Microsoft.Dafny.Compilers {
 
     void EmitDatatypeValue(DatatypeDecl dt, DatatypeCtor ctor, bool isCoCall, string typeDescriptorArguments, string arguments, ConcreteSyntaxTree wr) {
       var dtName = FullDeclarationName(dt);
-      var ctorName = ctor.GetCompileName(Options);
-
       var sep = typeDescriptorArguments.Length != 0 && arguments.Length != 0 ? ", " : "";
       if (dt is TupleTypeDecl) {
         Contract.Assert(typeDescriptorArguments.Length == 0);
@@ -2092,13 +2090,13 @@ namespace Microsoft.Dafny.Compilers {
         // Ordinary constructor (that is, one that does not guard any co-recursive calls)
         // Generate: Dt.create_Ctor(arguments)
         var lazyArgument = dt is IndDatatypeDecl ? "" : arguments.Length == 0 ? "null" : "null, ";
-        wr.Write($"{dtName}.create_{ctorName}({lazyArgument}{typeDescriptorArguments}{sep}{arguments})");
+        wr.Write($"{dtName}.{CreateName(ctor)}({lazyArgument}{typeDescriptorArguments}{sep}{arguments})");
       } else {
         var sep0 = typeDescriptorArguments.Length != 0 ? ", " : "";
         // Co-recursive call
         // Generate:  Dt.lazy_Ctor(($dt) => Dt.create_Ctor($dt, args))
-        wr.Write($"{dtName}.lazy_{ctorName}(($dt{sep0}{typeDescriptorArguments}) => ");
-        wr.Write("{0}.create_{1}($dt{2}{3}{4}{5})", dtName, ctorName, arguments.Length == 0 ? "" : ", ", typeDescriptorArguments, sep, arguments);
+        wr.Write($"{dtName}.{LazyName(ctor)}(($dt{sep0}{typeDescriptorArguments}) => ");
+        wr.Write("{0}.{1}($dt{2}{3}{4}{5})", dtName, CreateName(ctor), arguments.Length == 0 ? "" : ", ", typeDescriptorArguments, sep, arguments);
         wr.Write(")");
       }
     }
@@ -2178,7 +2176,7 @@ namespace Microsoft.Dafny.Compilers {
         var formal = dtor.CorrespondingFormals[0];
         return SuffixLvalue(obj, "[{0}]", formal.NameForCompilation);
       } else if (member is SpecialField sf && !(member is ConstantField)) {
-        GetSpecialFieldInfo(sf.SpecialId, sf.IdParam, objType, out var compiledName, out var preStr, out var postStr);
+        GetSpecialFieldInfo(sf.SpecialId, IdParamInTarget(sf), objType, out var compiledName, out var preStr, out var postStr);
         if (compiledName.Length != 0) {
           return SuffixLvalue(obj, ".{0}", compiledName);
         } else {

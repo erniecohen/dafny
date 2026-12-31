@@ -706,7 +706,7 @@ namespace Microsoft.Dafny.Compilers {
       if (dt.HasFinitePossibleValues) {
         btw.WriteLine($"@{DafnyRuntimeModule}.classproperty");
         var w = btw.NewBlockPy(
-          $"def AllSingletonConstructors(cls):");
+          $"def {AllSingletonConstructorsName(dt)}(cls):");
         var values = dt.Ctors.Select(ctor =>
           ctor.IsGhost
           ? ForcePlaceboValue(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), w, dt.Origin)
@@ -764,8 +764,8 @@ namespace Microsoft.Dafny.Compilers {
         }
         foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
           w.WriteLine("@property");
-          w.NewBlockPy($"def is_{ctor.GetCompileName(Options)}(self) -> bool:")
-            .WriteLine($"return self._get().is_{ctor.GetCompileName(Options)}");
+          w.NewBlockPy($"def {ConstructorCheckName(ctor)}(self) -> bool:")
+            .WriteLine($"return self._get().{ConstructorCheckName(ctor)}");
         }
       }
 
@@ -786,7 +786,7 @@ namespace Microsoft.Dafny.Compilers {
         // def is_Ctor0(self) -> bool:
         //   return isinstance(self, Dt_Ctor0) }
         btw.WriteLine("@property");
-        btw.NewBlockPy($"def is_{ctor.GetCompileName(Options)}(self) -> bool:")
+        btw.NewBlockPy($"def {ConstructorCheckName(ctor)}(self) -> bool:")
           .WriteLine($"return isinstance(self, {DtCtorDeclarationName(ctor)})");
       }
 
@@ -976,6 +976,8 @@ namespace Microsoft.Dafny.Compilers {
 
       }
     }
+
+    protected override bool DestructorsAreFields => true;
 
     protected override string CompanionMemberIdName(MemberDecl member) {
       if (member is Method { FunctionFromWhichThisIsByMethodDecl: { } function }) {
@@ -1829,7 +1831,7 @@ namespace Microsoft.Dafny.Compilers {
           var compiledNameConstantField = internalAccess ? InternalFieldPrefix + nameOfConstant : IdProtect(nameOfConstant);
           return SpecialOrConstantField(obj, objType, member, typeArgs, cf, compiledNameConstantField);
         case SpecialField sf: {
-            GetSpecialFieldInfo(sf.SpecialId, sf.IdParam, objType, out var compiledName, out _, out _);
+            GetSpecialFieldInfo(sf.SpecialId, IdParamInTarget(sf), objType, out var compiledName, out _, out _);
             if (sf.EnclosingClass is DatatypeDecl && sf.SpecialId == SpecialField.ID.UseIdParam) {
               // Datatype discriminators are boolean properties. Their value does
               // not depend on default descriptors for the datatype's parameters.
