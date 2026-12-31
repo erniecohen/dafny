@@ -131,7 +131,18 @@ public class AssignSuchThatStmt : ConcreteAssignStatement, ICloneable<AssignSuch
             "cannot assign to {0} in a ghost context", SingleAssignStmt.NonGhostKind_To_String(gk));
         }
       }
-    } else if (!mustBeErasable && AssumeToken == null && ExpressionTester.UsesSpecFeatures(Expr)) {
+      SingleAssignStmt.CheckNoHeapUpdateInProof(reporter, Lhss.Where(SingleAssignStmt.LhsIsToGhost), codeContext, proofContext);
+    } else if (mustBeErasable) {
+      SingleAssignStmt.CheckNoHeapUpdateInProof(reporter, Lhss, codeContext, proofContext);
+      if (proofContext == null && !reporter.Options.Get(CommonOptionBag.LegacyUncheckedGhostTargets)) {
+        foreach (var lhs in Lhss) {
+          if (SingleAssignStmt.IsCompiledStateInGhostContext(lhs, codeContext, inConstructorInitializationPhase)) {
+            reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_no_assign_to_var_in_ghost, lhs,
+              "cannot assign to {0} in a ghost context", SingleAssignStmt.NonGhostKind_To_String(SingleAssignStmt.LhsIsToGhost_Which(lhs)));
+          }
+        }
+      }
+    } else if (AssumeToken == null && ExpressionTester.UsesSpecFeatures(Expr)) {
       foreach (var lhs in Lhss) {
         var gk = SingleAssignStmt.LhsIsToGhost_Which(lhs);
         if (gk != SingleAssignStmt.NonGhostKind.IsGhost) {
