@@ -1,0 +1,13 @@
+git-issue-796.dfy(18,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-796.dfy(31,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-796.dfy(43,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-796.dfy(55,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-796.dfy(71,11): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-796.dfy(23,4): Error: assertion might not hold
+git-issue-796.dfy(36,4): Error: assertion might not hold
+git-issue-796.dfy(48,4): Error: assertion might not hold
+git-issue-796.dfy(57,2): Error: assertion might not hold
+git-issue-796.dfy(65,2): Error: assertion might not hold
+git-issue-796.dfy(78,4): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 6 errors

@@ -503,7 +503,15 @@ complete commit range between those release tags is:
   ([#1070](https://github.com/erniecohen/dafny/issues/1070),
   [erniecohen/boogie#27](https://github.com/erniecohen/boogie/pull/27)).
 
-The last of these repairs a soundness fault that the default options reach.  Boogie infers
+The first fix of lambda lifting repairs a soundness fault that the default options reach.
+An attribute with a literal argument, such as `{:weight 3}`, on a quantifier inside a
+comprehension or lambda shifted the values of the captured variables, and Dafny proved
+false assertions.  The second needs a lambda that binds a type variable, which we have not
+seen Dafny produce.  Neither adds an axiom or an option: each changes which expression a
+parameter of a lifted lambda stands for, and only for the lambdas that were lifted wrongly.
+The test is `git-issues/git-issue-796.dfy`, and the release note is `docs/dev/news/796.fix`.
+
+The last fix also repairs a soundness fault that the default options reach.  Boogie infers
 intervals for the variables of a program with a loop and assumes them at loop heads.  For
 `x * y` with two negative lower bounds it took the product of those bounds as an upper
 bound, so a method that requires `-3.0 <= x` and `-3.0 <= y` could promise `x * y <= 9.0`,
