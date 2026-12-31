@@ -1,4 +1,6 @@
 ﻿using System.CommandLine;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -66,6 +68,14 @@ public class MultiBackendTest {
   private static readonly string? IntegrationTestsRootDir =
     Environment.GetEnvironmentVariable("DAFNY_INTEGRATION_TESTS_ROOT_DIR");
   private static readonly bool UpdateTargetExpectFile = DiffCommand.UpdateExpectFile;
+
+  /// <summary>
+  /// Names the tests whose output with the Rust backend must match, one path per line, relative to its own directory.
+  /// It is looked up in the directories above the test file. Rust is an internal backend, so for other tests
+  /// a Rust failure or a different output does not count.
+  /// </summary>
+  private const string RustTestsFile = "rust-tests.txt";
+  private const string RustTargetId = "rs";
 
   public MultiBackendTest(TextReader input, TextWriter output, TextWriter errorWriter) {
     this.input = input;
@@ -224,6 +234,15 @@ public class MultiBackendTest {
           checkFile = originalCheckFile;
         }
 
+        if (compiler.TargetId == RustTargetId) {
+          // Unlisted tests run Rust in earnest only when the environment asks for it, because each run builds with cargo.
+          var rustRequested = options.Compilers == null && compilerFilter.Contains(RustTargetId);
+          if (await RunWithRust(options, compiler, expectedOutput, checkFile, rustRequested) != 0) {
+            success = false;
+          }
+          continue;
+        }
+
         var result = await RunWithCompiler(options, compiler, expectedOutput, checkFile);
         if (result != 0) {
           success = false;
@@ -249,6 +268,68 @@ public class MultiBackendTest {
     }
 
     return -1;
+  }
+
+  private async Task<int> RunWithRust(ForEachCompilerOptions options, IExecutableBackend backend, string expectedOutput,
+    string? checkFile, bool requested) {
+    var listed = await IsListedRustTest(options.TestFile!);
+    if (!listed && !requested) {
+      return await RunWithCompiler(options, backend, expectedOutput, checkFile);
+    }
+
+    // These notes go to standard error: standard output may be compared with an expect file.
+    if (options.OtherArgs.Any(option => option == "--relax-definite-assignment")) {
+      const string reason = "--relax-definite-assignment conflicts with --enforce-determinism, which the Rust code generator requires";
+      if (listed) {
+        await output.WriteLineAsync($"{options.TestFile} is listed in {RustTestsFile}, but it cannot run on Rust: {reason}.");
+        return 1;
+      }
+      await errorWriter.WriteLineAsync($"Rust was not tested: {reason}.");
+      return 0;
+    }
+
+    if (!CargoIsInstalled()) {
+      await errorWriter.WriteLineAsync("Rust was not tested: cargo was not found." +
+        (listed ? $" This test is listed in {RustTestsFile}, so its Rust output still has to be checked elsewhere." : ""));
+      return 0;
+    }
+
+    return await RunWithCompiler(options, backend, expectedOutput, checkFile,
+      rustRun: listed ? RustRun.MustMatch : RustRun.ReportMatch);
+  }
+
+  private enum RustRun {
+    MustMatch, // The test is listed: anything but the expected exit code and output is a failure
+    ReportMatch // The test is not listed: say whether it could be
+  }
+
+  private static async Task<bool> IsListedRustTest(string testFile) {
+    var path = Path.GetFullPath(testFile);
+    for (var directory = Path.GetDirectoryName(path); directory != null; directory = Path.GetDirectoryName(directory)) {
+      var list = Path.Combine(directory, RustTestsFile);
+      if (File.Exists(list)) {
+        var name = Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/');
+        return (await File.ReadAllLinesAsync(list)).Any(line => line.Trim() == name);
+      }
+    }
+    return false;
+  }
+
+  /// <summary>
+  /// A cargo that is there but does not work counts as installed, so that the tests that need it fail.
+  /// </summary>
+  private static bool CargoIsInstalled() {
+    try {
+      using var process = Process.Start(new ProcessStartInfo("cargo", "--version") {
+        RedirectStandardOutput = true,
+        RedirectStandardError = true
+      })!;
+      process.StandardOutput.ReadToEnd();
+      process.WaitForExit();
+      return true;
+    } catch (Win32Exception) {
+      return false;
+    }
   }
 
   private static bool GetSourceCheckFile(string checkFileForBackend, out string originalCheckFile) {
@@ -352,7 +433,7 @@ public class MultiBackendTest {
   }
 
   private async Task<int> RunWithCompiler(ForEachCompilerOptions options, IExecutableBackend backend, string expectedOutput,
-    string? checkFile, bool includeRuntime = true) {
+    string? checkFile, bool includeRuntime = true, RustRun? rustRun = null) {
     var expectFailure = options.RunShouldFail;
     await output.WriteAsync($"Executing on {backend.TargetName}");
     if (!includeRuntime) {
@@ -378,6 +459,9 @@ public class MultiBackendTest {
       $"--build:{Path.Combine(tempOutputDirectory, randomFilename)}",
       options.TestFile!,
     }.Concat(DafnyCliTests.NewDefaultArgumentsForTesting).Concat(options.OtherArgs);
+    if (rustRun != null && !options.OtherArgs.Any(option => option.StartsWith("--enforce-determinism"))) {
+      dafnyArgs = dafnyArgs.Append("--enforce-determinism");
+    }
     if (!includeRuntime) {
       // We have to provide the path to DafnyRuntime.dll manually, since the program will be run
       // in the directory containing the DLL built from Dafny code, not the Dafny distribution.
@@ -410,6 +494,23 @@ public class MultiBackendTest {
 
     var exitCodeAsExpected = expectFailure == (exitCode != 0);
     var diffMessage = exitCodeAsExpected ? AssertWithDiff.GetDiffMessage(expectedOutput, outputString) : null;
+    var matches = exitCodeAsExpected && diffMessage == null;
+    if (rustRun == RustRun.ReportMatch && matches) {
+      await errorWriter.WriteLineAsync($"The Rust output matches: add this test to {RustTestsFile}.");
+    }
+    if (rustRun == RustRun.MustMatch && !matches) {
+      await output.WriteLineAsync($"This test is listed in {RustTestsFile}, so its Rust output must match the expected output.");
+      if (exitCodeAsExpected) {
+        await output.WriteLineAsync(diffMessage);
+      } else {
+        await output.WriteLineAsync($"The Rust run did not end as expected (exit code {exitCode}). Output:");
+        await output.WriteLineAsync(outputString);
+        await output.WriteLineAsync("Error:");
+        await output.WriteLineAsync(error);
+      }
+      return 1;
+    }
+
     if (checkFile == null && !exitCodeAsExpected) {
       if (UpdateTargetExpectFile && backend.TargetName != "dfy") {
         if (string.IsNullOrEmpty(IntegrationTestsRootDir)) {
