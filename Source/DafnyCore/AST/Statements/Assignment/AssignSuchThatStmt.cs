@@ -123,7 +123,10 @@ public class AssignSuchThatStmt : ConcreteAssignStatement, ICloneable<AssignSuch
             "cannot assign to {0} in a ghost context", SingleAssignStmt.NonGhostKind_To_String(gk));
         }
       }
-    } else if (!mustBeErasable && AssumeToken == null && ExpressionTester.UsesSpecFeatures(Expr)) {
+      SingleAssignStmt.CheckNoHeapUpdateInProofOutsideMethod(reporter, Lhss.Where(SingleAssignStmt.LhsIsToGhost), codeContext, proofContext);
+    } else if (mustBeErasable) {
+      SingleAssignStmt.CheckNoHeapUpdateInProofOutsideMethod(reporter, Lhss, codeContext, proofContext);
+    } else if (AssumeToken == null && ExpressionTester.UsesSpecFeatures(Expr)) {
       foreach (var lhs in Lhss) {
         var gk = SingleAssignStmt.LhsIsToGhost_Which(lhs);
         if (gk != SingleAssignStmt.NonGhostKind.IsGhost) {

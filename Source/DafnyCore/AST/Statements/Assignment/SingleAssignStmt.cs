@@ -125,6 +125,23 @@ public class SingleAssignStmt : Statement, ICloneable<SingleAssignStmt> {
     return NonGhostKind.IsGhost;
   }
 
+  /// <summary>
+  /// Reports each of "lhss" that denotes a field or an array element, if the assignment to it is in a proof outside of a
+  /// method or iterator. There, no modifies clause exists that the assignment could be checked against. In a proof in a
+  /// method or iterator, the verifier checks the assignment against the enclosing modifies clause, so nothing is
+  /// reported here (https://github.com/erniecohen/dafny/issues/1154).
+  /// </summary>
+  public static void CheckNoHeapUpdateInProofOutsideMethod(ErrorReporter reporter, IEnumerable<Expression> lhss,
+    ICodeContext codeContext, string proofContext) {
+    if (proofContext == null || CodeContextWrapper.Unwrap(codeContext) is IMethodCodeContext) {
+      return;
+    }
+    foreach (var lhs in lhss.Select(lhs => lhs.Resolved).Where(lhs => lhs is not IdentifierExpr)) {
+      reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_no_heap_update_in_proof, lhs.Origin,
+        $"{proofContext} is not allowed to make heap updates");
+    }
+  }
+
   public override void ResolveGhostness(ModuleResolver resolver, ErrorReporter reporter, bool mustBeErasable,
     ICodeContext codeContext,
     string proofContext,

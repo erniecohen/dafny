@@ -99,6 +99,7 @@ public class CallStmt : Statement, ICloneable<CallStmt> {
         reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_only_ghost_calls, this,
           "only ghost methods can be called from this context");
       }
+      SingleAssignStmt.CheckNoHeapUpdateInProofOutsideMethod(reporter, this.Lhs, codeContext, proofContext);
     } else {
       int j;
       if (!callee.IsGhost) {
