@@ -2718,6 +2718,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override bool TypesCannotHaveMembersOfTheSameName => true;
+    protected override bool MethodsHideTypes => true;
 
     protected override string IdName(MemberDecl member) {
       return member.IsExtern(Options, out _, out _) ? ProtectKeyword(member.GetCompileName(Options)) : base.IdName(member);
@@ -2771,11 +2772,11 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (cl is DatatypeDecl) {
-        return NamespacePrefix(cl.EnclosingModuleDefinition) + protectedTypeName(cl as DatatypeDecl);
+        return QualifierInDefaultModule(cl) + NamespacePrefix(cl.EnclosingModuleDefinition) + protectedTypeName(cl as DatatypeDecl);
       }
 
       if (cl.EnclosingModuleDefinition.TryToAvoidName) {
-        return IdName(cl);
+        return QualifierInDefaultModule(cl) + IdName(cl);
       }
 
       if (cl.IsExtern(Options, out _, out _)) {
@@ -2788,6 +2789,13 @@ namespace Microsoft.Dafny.Compilers {
 
       return NamespacePrefix(cl.EnclosingModuleDefinition) + IdName(cl);
     }
+
+    /// <summary>
+    /// The namespace of a type in the default module, if a member or parameter may hide the type. Otherwise, that is not written.
+    /// </summary>
+    private string QualifierInDefaultModule(TopLevelDecl cl) =>
+      cl.EnclosingModuleDefinition.IsDefaultModule && !cl.IsExtern(Options) && MayHideType(cl.EnclosingModuleDefinition, IdName(cl))
+        ? NamespaceName(cl.EnclosingModuleDefinition) + "." : "";
 
     protected override void EmitThis(ConcreteSyntaxTree wr, bool callToInheritedMember) {
       var custom =

@@ -961,10 +961,25 @@ namespace Microsoft.Dafny.Compilers {
       } else if (cl is TraitDecl && useCompanionName) {
         return CompanionName(cl);
       } else if (PackageName(cl.EnclosingModuleDefinition) == ModuleName || cl.EnclosingModuleDefinition.TryToAvoidName) {
-        return IdProtect(cl.GetCompileName(Options));
+        return QualifierInPackage(cl) + IdProtect(cl.GetCompileName(Options));
       } else {
         return PackageName(cl.EnclosingModuleDefinition) + "." + IdProtect(cl.GetCompileName(Options));
       }
+    }
+
+    /// <summary>
+    /// What to write before the name of a class in its own package. That is nothing, unless a field or parameter may hide the class.
+    /// </summary>
+    private string QualifierInPackage(TopLevelDecl cl) {
+      var module = cl.EnclosingModuleDefinition;
+      if (cl.IsExtern(Options) || (module.TryToAvoidName && !module.IsDefaultModule) ||
+          !MayHideType(module, IdProtect(cl.GetCompileName(Options)))) {
+        return "";
+      }
+      var package = module.IsDefaultModule ? "_System" : PackageName(module);
+      var root = package.Split('.')[0];
+      // The name of the package can be hidden too
+      return MayHideType(module, root) || module.TopLevelDecls.Any(type => IdName(type) == root) ? "" : package + ".";
     }
 
     /// <summary>
@@ -3034,7 +3049,7 @@ namespace Microsoft.Dafny.Compilers {
       modname = (modname == ModuleName ? "" : modname + ".");
       var dtName = dt is TupleTypeDecl tupleDecl
         ? DafnyTupleClass(tupleDecl.NonGhostDims)
-        : modname + IdName(dt);
+        : (modname == "" ? QualifierInPackage(dt) : modname) + IdName(dt);
       var typeParams = typeArgs.Count == 0 ? "" : $"<{BoxedTypeNames(typeArgs, wr, dt.Origin)}>";
       var sep = typeDescriptorArguments.Length != 0 && arguments.Length != 0 ? ", " : "";
       if (!isCoCall) {
