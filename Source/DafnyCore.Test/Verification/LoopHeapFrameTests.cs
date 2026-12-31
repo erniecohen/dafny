@@ -9,9 +9,9 @@ namespace DafnyCore.Test.Verification;
 
 /// <summary>
 /// With --additional-axioms, a loop that cannot change the heap gets a free invariant that says so
-/// (https://github.com/erniecohen/dafny/issues/1133). These tests look at the generated Boogie program, because the
-/// resolver lets a function, a constant and a type clause assign the result of a lemma to a field, and Boogie rejects
-/// what the verifier generates for that. The decision not to assume the invariant must not depend on that rejection.
+/// (https://github.com/erniecohen/dafny/issues/1133). These tests look at the generated Boogie program. The resolver
+/// rejects a proof that updates the heap, but the hidden --legacy-unchecked-ghost-targets still allows it in a method.
+/// The decision not to assume the invariant must not depend on that rejection.
 /// </summary>
 [Collection("Obligation translation")]
 public class LoopHeapFrameTests {
@@ -26,25 +26,36 @@ public class LoopHeapFrameTests {
   /// <summary>
   /// The number of loops for which the program assumes that they leave the heap unchanged.
   /// </summary>
-  private static async Task<int> Frames(string source, bool additionalAxioms = true) {
-    Microsoft.Dafny.Type.ResetScopes();
-    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
-    options.ApplyDefaultOptionsWithoutSettingsDefault();
-    options.Set(CommonOptionBag.AdditionalAxioms, additionalAxioms);
-    var reporter = new BatchErrorReporter(options);
-    var result = await ProgramParser.Parse(Declarations + source, new Uri("untitled:loops.dfy"), reporter);
-    await new ProgramResolver(result.Program).Resolve(CancellationToken.None);
-    Assert.True(reporter.ErrorCount == 0, string.Join("\n", reporter.AllMessages.Select(message => message.Message)));
+  private static async Task<int> Frames(string source, bool additionalAxioms = true, bool legacyGhostTargets = false) {
+    var (program, reporter) = await Resolve(source, additionalAxioms, legacyGhostTargets);
+    Assert.True(reporter.ErrorCount == 0, Messages(reporter));
     var frames = 0;
     var loops = 0;
-    foreach (var (_, program) in BoogieGenerator.Translate(result.Program, reporter)) {
-      foreach (var loop in program.Implementations.SelectMany(implementation => Loops(implementation.StructuredStmts))) {
+    foreach (var (_, boogieProgram) in BoogieGenerator.Translate(program, reporter)) {
+      foreach (var loop in boogieProgram.Implementations.SelectMany(implementation => Loops(implementation.StructuredStmts))) {
         loops++;
         frames += loop.Invariants.Count(IsFrame);
       }
     }
     Assert.NotEqual(0, loops);
     return frames;
+  }
+
+  private static string Messages(BatchErrorReporter reporter) {
+    return string.Join("\n", reporter.AllMessages.Select(message => message.Message));
+  }
+
+  private static async Task<(Microsoft.Dafny.Program, BatchErrorReporter)> Resolve(string source, bool additionalAxioms,
+    bool legacyGhostTargets) {
+    Microsoft.Dafny.Type.ResetScopes();
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    options.ApplyDefaultOptionsWithoutSettingsDefault();
+    options.Set(CommonOptionBag.AdditionalAxioms, additionalAxioms);
+    options.Set(CommonOptionBag.LegacyUncheckedGhostTargets, legacyGhostTargets);
+    var reporter = new BatchErrorReporter(options);
+    var result = await ProgramParser.Parse(Declarations + source, new Uri("untitled:loops.dfy"), reporter);
+    await new ProgramResolver(result.Program).Resolve(CancellationToken.None);
+    return (result.Program, reporter);
   }
 
   private static IEnumerable<WhileCmd> Loops(StmtList? statements) {
@@ -81,7 +92,10 @@ public class LoopHeapFrameTests {
     };
   }
 
-  // The verifier cannot translate an assignment to a field inside "old".
+  private static string InMethod(string statements) {
+    return $"ghost method M(c: Cell) modifies c {{ var i := 0; {statements} }}";
+  }
+
   private static readonly string[] ContextNames = [
     "function", "twostate function", "precondition", "constant", "subset type", "witness", "newtype", "default value"
   ];
@@ -98,8 +112,17 @@ public class LoopHeapFrameTests {
 
   [Theory]
   [MemberData(nameof(Contexts))]
-  public async Task LoopThatAssignsAField(string context) {
-    Assert.Equal(0, await Frames(In(context, Assigns)));
+  [InlineData("old")]
+  public async Task ProofThatAssignsAFieldIsRejected(string context) {
+    var (_, reporter) = await Resolve(In(context, Assigns), true, false);
+    Assert.Contains("is not allowed to make heap updates", Messages(reporter));
+  }
+
+  [Fact]
+  public async Task LoopThatAssignsAField() {
+    Assert.Equal(0, await Frames(InMethod(Assigns)));
+    Assert.Equal(0, await Frames(InMethod($"assert true by {{ {Assigns} }}"), legacyGhostTargets: true));
+    Assert.Equal(1, await Frames(InMethod($"assert true by {{ {Harmless} }}"), legacyGhostTargets: true));
   }
 
   [Theory]
@@ -128,16 +151,14 @@ public class LoopHeapFrameTests {
   [InlineData("while i < 1 invariant c.data == c.data decreases (assert true by { c.data := One(); } i)")]
   [InlineData("for j := 0 to (assert true by { c.data := One(); } 1) invariant c.data == c.data")]
   public async Task LoopWithoutBodyThatAssignsAField(string loop) {
-    foreach (var context in ContextNames) {
-      Assert.Equal(0, await Frames(In(context, loop)));
-    }
+    Assert.Equal(0, await Frames(InMethod(loop), legacyGhostTargets: true));
   }
 
   [Fact]
   public async Task OnlyTheInnerLoopLeavesTheHeapUnchanged() {
     var nested = $"while i < 1 {{ c.data := One(); var j := i; i := 0; {Harmless} i := j + 1; }}";
-    Assert.Equal(1, await Frames(In("function", nested)));
-    Assert.Equal(1, await Frames($"ghost method M(c: Cell) modifies c {{ var i := 0; {nested} }}"));
+    Assert.Equal(1, await Frames(InMethod(nested)));
+    Assert.Equal(1, await Frames(InMethod($"assert true by {{ {nested} }}"), legacyGhostTargets: true));
   }
 
   /// <summary>
@@ -147,7 +168,7 @@ public class LoopHeapFrameTests {
   public async Task MethodThatModifiesNothing() {
     Assert.Equal(0, await Frames($"lemma L() {{ var i := 0; {Harmless} }}"));
     Assert.Equal(1, await Frames($"method M() {{ var i := 0; {Harmless} }}"));
-    Assert.Equal(1, await Frames($"ghost method M(c: Cell) modifies c {{ var i := 0; {Harmless} }}"));
+    Assert.Equal(1, await Frames(InMethod(Harmless)));
   }
 
   [Fact]
