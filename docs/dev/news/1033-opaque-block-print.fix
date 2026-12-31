@@ -1,0 +1,1 @@
+Printing a program, as `--print` does and as `dafny build` does for a library, now keeps opaque blocks. They used to become plain blocks, without their `modifies` and `ensures` clauses.

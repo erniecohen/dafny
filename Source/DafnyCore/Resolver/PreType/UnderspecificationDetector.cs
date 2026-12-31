@@ -86,7 +86,7 @@ namespace Microsoft.Dafny {
               var rolemodel = dtor.CorrespondingFormals[0];
               for (int i = 1; i < dtor.CorrespondingFormals.Count; i++) {
                 var other = dtor.CorrespondingFormals[i];
-                if (!Type.Equal_Improved(rolemodel.Type, other.Type)) {
+                if (!Type.Equal_Improved(rolemodel.Type, other.Type, resolver.Options.Get(CommonOptionBag.LegacyTypeArgumentChecks))) {
                   ReportError(ResolutionErrors.ErrorId.r_shared_destructors_have_different_types, other.Origin,
                     "shared destructors must have the same type, but '{0}' has type '{1}' in constructor '{2}' and type '{3}' in constructor '{4}'",
                     rolemodel.Name, rolemodel.Type, dtor.EnclosingCtors[0].Name, other.Type, dtor.EnclosingCtors[i].Name);

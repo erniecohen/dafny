@@ -20,7 +20,8 @@ let _dafny = (function() {
       return a === b;
     } else if (BigNumber.isBigNumber(a)) {
       return a.isEqualTo(b);
-    } else if (a._tname !== undefined || (Array.isArray(a) && a.constructor.name == "Array")) {
+    } else if (a._tname !== undefined || (Array.isArray(a) && a.constructor.name == "Array") ||
+               typeof a.equals !== "function") {
       return a === b;  // pointer equality
     } else {
       return a.equals(b);  // value-type equality
@@ -76,8 +77,68 @@ let _dafny = (function() {
   $module.Rtd_ref = class {
     static get Default() { return null; }
   }
+  $module.Rtd_function = function(rtdResult) {
+    // The default of a total arrow type: a function that always returns the same value
+    return class {
+      static get Default() {
+        const result = rtdResult.Default;
+        return function() { return result; };
+      }
+    };
+  }
   $module.Rtd_array = class {
     static get Default() { return []; }
+  }
+  // Add the name of the Dafny type to a type descriptor, which may be null. A program needs it to tell instantiations of a generic constant apart.
+  $module.WithTypeKey = function(rtd, typeKey) {
+    return {
+      get Default() { return rtd.Default; },
+      _typeKey: typeKey,
+      _box: rtd === null ? undefined : rtd._box,
+      _unbox: rtd === null ? undefined : rtd._unbox
+    };
+  }
+  $module.TypeKey = function(rtd) {
+    return rtd._typeKey === undefined ? "?" : rtd._typeKey;
+  }
+  // This runs before the modules of the program are defined, and one of them may be called "Map"
+  const constantDefaults = new globalThis.Map();
+  // The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is kept.
+  // "key" identifies the constant, and its type arguments if there are any.
+  $module.ConstantDefault = function(key, compute) {
+    if (!constantDefaults.has(key)) {
+      constantDefaults.set(key, compute());
+    }
+    return constantDefaults.get(key);
+  }
+  // A type descriptor for a newtype that extends a trait. Its functions convert between the representation of the newtype and
+  // the boxed one of the trait. "rtd" is null if there is no default value.
+  $module.BoxedNewtypeDescriptor = function(rtd, box, unbox) {
+    const descriptor = Object.create(rtd);
+    Object.defineProperty(descriptor, "_box", { value: box });
+    Object.defineProperty(descriptor, "_unbox", { value: unbox });
+    return descriptor;
+  }
+  $module.ToTraitValue = function(rtd, x) {
+    return rtd === null || rtd._box === undefined ? x : rtd._box(x);
+  }
+  $module.FromTraitValue = function(rtd, x) {
+    return rtd === null || rtd._unbox === undefined ? x : rtd._unbox(x);
+  }
+  // The following three functions support conversions of values that contain values of such a newtype
+  $module.ConvertSequence = function(s, f) {
+    return $module.Seq.from(s, x => f(x));
+  }
+  $module.ConvertMapValues = function(m, f) {
+    const result = new $module.Map();
+    for (const [k, v] of m) {
+      result.push([k, f(v)]);
+    }
+    return result;
+  }
+  $module.RecursiveConversion = function(f) {
+    const convert = x => f(convert)(x);
+    return convert;
   }
   $module.ZERO = new BigNumber(0);
   $module.ONE = new BigNumber(1);
@@ -167,7 +228,7 @@ let _dafny = (function() {
       } else if (that.length === 0) {
         return this;
       } else {
-        let s = Set.of(...this);
+        let s = this.slice();
         for (let k of that) {
           s.add(k);
         }
@@ -304,7 +365,7 @@ let _dafny = (function() {
     }
     static FromArray(arr) {
       let s = new MultiSet();
-      for (let e of arr) {
+      for (let e of _dafny.Seq.ElementsOf(arr)) {
         s.add(e, _dafny.ONE);
       }
       return s;
@@ -505,7 +566,7 @@ let _dafny = (function() {
       return Seq.from({length: n}, (_, i) => init(new BigNumber(i)));
     }
     static UnicodeFromString(s) {
-      return new Seq(...([...s].map(c => new _dafny.CodePoint(c.codePointAt(0)))))
+      return Seq.from(s, c => new _dafny.CodePoint(c.codePointAt(0)));
     }
     toString() {
       return "[" + arrayElementsToString(this) + "]";
@@ -557,7 +618,19 @@ let _dafny = (function() {
       return this;
     }
     get UniqueElements() {
-      return _dafny.Set.fromElements(...this);
+      return Seq.UniqueElementsOf(this);
+    }
+    // With --unicode-char:false, a sequence of characters may be a string of JavaScript. Its elements are UTF-16 code
+    // units, whereas the iterator of a string yields code points.
+    static ElementsOf(s) {
+      return typeof s === "string" ? s.split("") : s;
+    }
+    static UniqueElementsOf(s) {
+      let r = new _dafny.Set();
+      for (let x of Seq.ElementsOf(s)) {
+        r.add(x);
+      }
+      return r;
     }
     static Concat(a, b) {
       if (typeof a === "string" || typeof b === "string") {
@@ -573,13 +646,17 @@ let _dafny = (function() {
         return a + b;
       } else {
         // ordinary concatenation
-        let r = Seq.of(...a);
-        r.push(...b);
-        return r;
+        // (a and b are not spread into the arguments of a call, because the number of those is limited)
+        return Seq.of().concat(a, b);
       }
     }
     static JoinIfPossible(x) {
       try { return x.join(""); } catch(_error) { return x; }
+    }
+    // For a sequence whose static element type is a type parameter. A character is a JavaScript string of length 1, so a
+    // sequence of strings of length 1 is taken for a string.
+    static JoinIfChars(x) {
+      return x instanceof Array && 0 < x.length && x.every(c => typeof c === "string" && c.length === 1) ? x.join("") : x;
     }
     static IsPrefixOf(a, b) {
       if (b.length < a.length) {
@@ -1041,7 +1118,7 @@ let _dafny = (function() {
     for (let i = 0; i < 0xD800; i++) {
       yield new _dafny.CodePoint(i);
     }
-    for (let i = 0xE0000; i < 0x110000; i++) {
+    for (let i = 0xE000; i < 0x110000; i++) {
       yield new _dafny.CodePoint(i);
     }
   }

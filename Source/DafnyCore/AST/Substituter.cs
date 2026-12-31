@@ -29,6 +29,65 @@ namespace Microsoft.Dafny {
       this.oldHeapLabel = oldHeapLabel;
       this.SystemModuleManager = systemModuleManager;
     }
+
+    /// <summary>
+    /// Substitute in the receiver of a member selection or call.  A receiver "this" is not converted to the trait (see
+    /// TraitTypeOfThis): the translation of the selection makes the conversion that the selected member needs.
+    /// The "this" in the reads clauses of the built-in members of arrow types has no type, so it does not count as resolved.
+    /// </summary>
+    protected Expression SubstituteReceiver(Expression receiver) {
+      return receiverReplacement != null && receiver.WasResolved() && receiver.Resolved is ThisExpr thisExpr
+        ? ReplaceThis(thisExpr)
+        : Substitute(receiver);
+    }
+
+    /// <summary>
+    /// Substitute in a component of a decreases clause.  As a component of its own, "this" is not converted to the trait
+    /// (see TraitTypeOfThis): it is compared with the "this" of the caller or of the implementation, and the conversion
+    /// would only make the two incomparable, since a value of a newtype is ordered as its base type, and a trait value by
+    /// its rank.  It is not needed: a component of the one order never decreases to a component of the other, and the
+    /// trait value and the value it was made from determine each other.  "this by O" is not such a component: Substitute
+    /// keeps its order, and the elements of an order are never trait values, so there is nothing to convert.
+    /// </summary>
+    public Expression SubstituteDecreases(Expression component) {
+      return DecreasesByExpr.OrderOf(component) == null ? SubstituteReceiver(component) : Substitute(component);
+    }
+
+    private Expression ReplaceThis(Expression thisExpr) {
+      return new ParensExpression(thisExpr.Origin, receiverReplacement) {
+        ResolvedExpression = receiverReplacement,
+        Type = receiverReplacement.Type
+      };
+    }
+
+    /// <summary>
+    /// If "thisExpr" is the "this" of a trait and is replaced by a value whose representation is not that of a trait
+    /// value, the trait type to convert the replacement to; otherwise null.
+    /// A trait value records which newtype it was converted from, so in the body or the contract of a member of the trait,
+    /// "this is N" must be evaluated on that value, not on the replacement, whose representation a newtype shares with its
+    /// base type and with other newtypes.  See https://github.com/erniecohen/dafny/issues/991 and
+    /// https://github.com/erniecohen/dafny/issues/1013.
+    /// </summary>
+    private Type TraitTypeOfThis(Expression thisExpr) {
+      if (thisExpr.Type?.NormalizeExpand() is not UserDefinedType { ResolvedClass: TraitDecl { ValuesRecordNewtype: true } trait }) {
+        return null;
+      }
+      var type = receiverReplacement.Type?.NormalizeExpand() as UserDefinedType;
+      if (type is not { ResolvedClass: NewtypeDecl or DatatypeDecl }) {
+        return null;
+      }
+      // The type arguments come from the replacement, since not every caller gives those of the trait in "typeMap".
+      // A newtype that does not extend the trait inherits the member from a base type that does.
+      while (!((TopLevelDeclWithMembers)type.ResolvedClass).TraitAncestors().Contains(trait)) {
+        if (type.ResolvedClass is not NewtypeDecl newtype ||
+            newtype.ConcreteBaseType(type.TypeArgs).NormalizeExpand() is not UserDefinedType { ResolvedClass: TopLevelDeclWithMembers } baseType) {
+          return thisExpr.Type.Subst(typeMap);
+        }
+        type = baseType;
+      }
+      return type.AsParentType(trait);
+    }
+
     public virtual Expression Substitute(Expression expr) {
       Contract.Requires(expr != null);
       Contract.Ensures(Contract.Result<Expression>() != null);
@@ -64,12 +123,11 @@ namespace Microsoft.Dafny {
       } else if (expr is ThisExpr) {
         if (receiverReplacement == null) {
           return expr;
-        } else {
-          return new ParensExpression(expr.Origin, receiverReplacement) {
-            ResolvedExpression = receiverReplacement,
-            Type = receiverReplacement.Type
-          };
         }
+        var replacement = ReplaceThis(expr);
+        return TraitTypeOfThis(expr) is { } traitType
+          ? new ConversionExpr(expr.Origin, replacement, traitType) { Type = traitType }
+          : replacement;
       } else if (expr is IdentifierExpr) {
         IdentifierExpr e = (IdentifierExpr)expr;
         if (substMap.TryGetValue(e.Var, out var substExpr)) {
@@ -121,7 +179,7 @@ namespace Microsoft.Dafny {
         }
       } else if (expr is MemberSelectExpr) {
         var mse = (MemberSelectExpr)expr;
-        var newObj = Substitute(mse.Obj);
+        var newObj = SubstituteReceiver(mse.Obj);
         var newTypeApplicationAtEnclosingClass = SubstituteTypeList(mse.TypeApplicationAtEnclosingClass);
         var newTypeApplicationJustMember = SubstituteTypeList(mse.TypeApplicationJustMember);
         if (newObj != mse.Obj ||
@@ -162,7 +220,7 @@ namespace Microsoft.Dafny {
 
       } else if (expr is FunctionCallExpr) {
         var e = (FunctionCallExpr)expr;
-        Expression receiver = Substitute(e.Receiver);
+        Expression receiver = SubstituteReceiver(e.Receiver);
         List<Expression> newArgs = SubstituteExprList(e.Args);
         var newTypeApplicationAtEnclosingClass = SubstituteTypeList(e.TypeApplication_AtEnclosingClass);
         var newTypeApplicationJustFunction = SubstituteTypeList(e.TypeApplication_JustFunction);
@@ -187,7 +245,7 @@ namespace Microsoft.Dafny {
         }
 
       } else if (expr is LemmaResultExpr lemmaResultExpr) {
-        var receiver = Substitute(lemmaResultExpr.Receiver);
+        var receiver = SubstituteReceiver(lemmaResultExpr.Receiver);
         var newArgs = SubstituteExprList(lemmaResultExpr.Args);
         var newTypeApplicationAtEnclosingClass = SubstituteTypeList(lemmaResultExpr.TypeApplicationAtEnclosingClass);
         var newTypeApplicationJustMember = SubstituteTypeList(lemmaResultExpr.TypeApplicationJustMember);
@@ -264,6 +322,13 @@ namespace Microsoft.Dafny {
         if (se != e.E || fromType != e.FromType || toType != e.ToType) {
           newExpr = new BoxingCastExpr(se, fromType, toType);
         }
+      } else if (expr is UnboxingCastExpr unboxingCast) {
+        var se = Substitute(unboxingCast.E);
+        var fromType = unboxingCast.FromType.Subst(typeMap);
+        var toType = unboxingCast.ToType.Subst(typeMap);
+        if (se != unboxingCast.E || fromType != unboxingCast.FromType || toType != unboxingCast.ToType) {
+          newExpr = new UnboxingCastExpr(se, fromType, toType);
+        }
       } else if (expr is UnaryExpr) {
         var e = (UnaryExpr)expr;
         var se = Substitute(e.E);
@@ -277,7 +342,9 @@ namespace Microsoft.Dafny {
               };
             } else if (e is TypeTestExpr) {
               var ee = (TypeTestExpr)e;
-              newExpr = new TypeTestExpr(expr.Origin, se, toType);
+              newExpr = new TypeTestExpr(expr.Origin, se, toType) {
+                LegacyUncheckedTypeArguments = ee.LegacyUncheckedTypeArguments
+              };
             } else {
               Contract.Assert(false); // unexpected UnaryExpr subtype
             }
@@ -452,7 +519,8 @@ namespace Microsoft.Dafny {
           newArgs.Add(newArg);
         }
         if (anythingChanged) {
-          newExpr = new BoogieGenerator.BoogieFunctionCall(e.Origin, e.FunctionName, e.UsesHeap, e.UsesOldHeap, e.HeapAtLabels, newArgs, newTyArgs);
+          newExpr = new BoogieGenerator.BoogieFunctionCall(e.Origin, e.FunctionName, e.UsesHeap, e.UsesOldHeap, e.HeapAtLabels, newArgs, newTyArgs,
+            e.DeclaredArgTypes, e.DeclaredResultType);
         }
 
       } else if (expr is DecreasesToExpr decreasesToExpr) {
@@ -557,11 +625,21 @@ namespace Microsoft.Dafny {
     }
 
     public BoundedPool SubstituteBoundedPool(BoundedPool bound) {
+      var result = SubstituteBoundedPoolExpressions(bound);
+      if (result != bound) {
+        result.Definedness = bound.Definedness?.Map(Substitute);
+      }
+      return result;
+    }
+
+    private BoundedPool SubstituteBoundedPoolExpressions(BoundedPool bound) {
       if (bound == null) {
         return null;
       } else if (bound is ExactBoundedPool) {
         var b = (ExactBoundedPool)bound;
-        return new ExactBoundedPool(Substitute(b.E));
+        return new ExactBoundedPool(Substitute(b.E)) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is BoolBoundedPool) {
         return bound;  // nothing to substitute
       } else if (bound is CharBoundedPool) {
@@ -570,25 +648,38 @@ namespace Microsoft.Dafny {
         var b = (IntBoundedPool)bound;
         return new IntBoundedPool(
           b.LowerBound == null ? null : Substitute(b.LowerBound),
-          b.UpperBound == null ? null : Substitute(b.UpperBound));
+          b.UpperBound == null ? null : Substitute(b.UpperBound)) {
+          CompiledLowerBound = b.CompiledLowerBound == null ? null : Substitute(b.CompiledLowerBound),
+          CompiledUpperBound = b.CompiledUpperBound == null ? null : Substitute(b.CompiledUpperBound)
+        };
       } else if (bound is SetBoundedPool) {
         var b = (SetBoundedPool)bound;
-        return new SetBoundedPool(Substitute(b.Set), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection);
+        return new SetBoundedPool(Substitute(b.Set), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is MultiSetBoundedPool) {
         var b = (MultiSetBoundedPool)bound;
-        return new MultiSetBoundedPool(Substitute(b.MultiSet), b.BoundVariableType, b.CollectionElementType);
+        return new MultiSetBoundedPool(Substitute(b.MultiSet), b.BoundVariableType, b.CollectionElementType) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is SubSetBoundedPool) {
         var b = (SubSetBoundedPool)bound;
-        return new SubSetBoundedPool(Substitute(b.UpperBound), b.IsFiniteCollection);
+        return new SubSetBoundedPool(Substitute(b.UpperBound), b.IsFiniteCollection) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is SuperSetBoundedPool) {
         var b = (SuperSetBoundedPool)bound;
         return new SuperSetBoundedPool(Substitute(b.LowerBound));
       } else if (bound is MapBoundedPool) {
         var b = (MapBoundedPool)bound;
-        return new MapBoundedPool(Substitute(b.Map), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection);
+        return new MapBoundedPool(Substitute(b.Map), b.BoundVariableType, b.CollectionElementType, b.IsFiniteCollection) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is SeqBoundedPool) {
         var b = (SeqBoundedPool)bound;
-        return new SeqBoundedPool(Substitute(b.Seq), b.BoundVariableType, b.CollectionElementType);
+        return new SeqBoundedPool(Substitute(b.Seq), b.BoundVariableType, b.CollectionElementType) {
+          LegacyUncheckedTypeArguments = b.LegacyUncheckedTypeArguments
+        };
       } else if (bound is DatatypeBoundedPool) {
         return bound;  // nothing to substitute
       } else if (bound is DatatypeInclusionBoundedPool) {
@@ -822,9 +913,9 @@ namespace Microsoft.Dafny {
           rr = new BreakOrContinueStmt(s.Origin, s.BreakAndContinueCount, s.IsContinue);
         }
         // r.TargetStmt will be filled in as later
-        if (!breaksToBeResolved.TryGetValue(s, out var breaks)) {
+        if (!breaksToBeResolved.TryGetValue(s.TargetStmt, out var breaks)) {
           breaks = [];
-          breaksToBeResolved.Add(s, breaks);
+          breaksToBeResolved.Add(s.TargetStmt, breaks);
         }
         breaks.Add(rr);
         r = rr;
@@ -833,7 +924,10 @@ namespace Microsoft.Dafny {
         r = new SingleAssignStmt(s.Origin, Substitute(s.Lhs), SubstRHS(s.Rhs));
       } else if (stmt is CallStmt) {
         var s = (CallStmt)stmt;
-        var rr = new CallStmt(s.Origin, s.Lhs.ConvertAll(Substitute), (MemberSelectExpr)Substitute(s.MethodSelect), s.Args.ConvertAll(Substitute));
+        var rr = new CallStmt(s.Origin, s.Lhs.ConvertAll(Substitute), (MemberSelectExpr)Substitute(s.MethodSelect), s.Args.ConvertAll(Substitute)) {
+          OriginalInitialLhs = s.OriginalInitialLhs == null ? null : Substitute(s.OriginalInitialLhs),
+          OriginalInitialLhsIsCopied = true
+        };
         r = rr;
       } else if (stmt is DividedBlockStmt) {
         r = SubstDividedBlockStmt((DividedBlockStmt)stmt);
@@ -848,7 +942,20 @@ namespace Microsoft.Dafny {
         r = new AlternativeStmt(s.Origin, s.Alternatives.ConvertAll(SubstGuardedAlternative), s.UsesOptionalBraces);
       } else if (stmt is WhileStmt) {
         var s = (WhileStmt)stmt;
-        r = new WhileStmt(s.Origin, Substitute(s.Guard), s.Invariants.ConvertAll(SubstMayBeFreeExpr), SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), SubstBlockStmt(s.Body));
+        r = new WhileStmt(s.Origin, Substitute(s.Guard), s.Invariants.ConvertAll(SubstMayBeFreeExpr), SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), SubstBlockStmt(s.Body)) {
+          BodySurrogate = s.LegacySubstitution ? null : SubstLoopBodySurrogate(s.BodySurrogate)
+        };
+      } else if (stmt is ForLoopStmt { LegacySubstitution: false }) {
+        var s = (ForLoopStmt)stmt;
+        var start = Substitute(s.Start);
+        var end = Substitute(s.End);
+        var newLoopIndex = CreateBoundVarSubstitutions([s.LoopIndex], false)[0];
+        // The specification, the body and the attributes are in the scope of the index variable.
+        r = new ForLoopStmt(s.Origin, newLoopIndex, start, end, s.GoingUp, s.Invariants.ConvertAll(SubstMayBeFreeExpr),
+          SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), SubstBlockStmt(s.Body), s.Labels, SubstAttributes(s.Attributes)) {
+          BodySurrogate = SubstLoopBodySurrogate(s.BodySurrogate)
+        };
+        substMap.Remove(s.LoopIndex);
       } else if (stmt is AlternativeLoopStmt) {
         var s = (AlternativeLoopStmt)stmt;
         r = new AlternativeLoopStmt(s.Origin, s.Invariants.ConvertAll(SubstMayBeFreeExpr), SubstSpecExpr(s.Decreases), SubstSpecFrameExpr(s.Mod), s.Alternatives.ConvertAll(SubstGuardedAlternative), s.UsesOptionalBraces);
@@ -905,7 +1012,16 @@ namespace Microsoft.Dafny {
         if (s.ResolvedStatements != null) {
           rr.ResolvedStatements = s.ResolvedStatements.ConvertAll(SubstStmt);
         }
+        rr.OriginalInitialLhs = s.OriginalInitialLhs == null ? null : Substitute(s.OriginalInitialLhs);
+        rr.OriginalInitialLhsIsCopied = true;
         r = rr;
+      } else if (stmt is AssignOrReturnStmt) {
+        var s = (AssignOrReturnStmt)stmt;
+        // Only the resolved statements are used later.
+        r = new AssignOrReturnStmt(s.Origin, s.Lhss, s.Rhs, s.KeywordToken, s.Rhss) {
+          ReverifyPost = s.ReverifyPost,
+          ResolvedStatements = s.ResolvedStatements.ConvertAll(SubstStmt)
+        };
       } else if (stmt is VarDeclStmt) {
         var s = (VarDeclStmt)stmt;
         var lhss = CreateLocalVarSubstitutions(s.Locals, false);
@@ -938,7 +1054,12 @@ namespace Microsoft.Dafny {
         Contract.Assert(false); throw new Cce.UnreachableException();  // unexpected statement
       }
 
-      r.Attributes = SubstAttributes(stmt.Attributes);
+      if (r is LoopStmt newLoop) {
+        newLoop.InferredDecreases = ((LoopStmt)stmt).InferredDecreases;
+      }
+      if (r is not ForLoopStmt) {
+        r.Attributes = SubstAttributes(stmt.Attributes);
+      }
       r.IsGhost = stmt.IsGhost;
       if (stmt is LabeledStatement labelledStatement2) {
         ((LabeledStatement)r).Labels = labelledStatement2.Labels.ToList();
@@ -965,7 +1086,7 @@ namespace Microsoft.Dafny {
         return null;
       }
       var prevSubstMap = new Dictionary<IVariable, Expression>(substMap);
-      var b = new BlockStmt(stmt.Origin, stmt.Body.ConvertAll(SubstStmt));
+      var body = stmt.Body.ConvertAll(SubstStmt);
       if (substMap.Count != prevSubstMap.Count) {
         // reset substMap to what it was (note that substMap is a readonly field, so we can't just change it back to prevSubstMap)
         substMap.Clear();
@@ -973,13 +1094,24 @@ namespace Microsoft.Dafny {
           substMap.Add(item.Key, item.Value);
         }
       }
-      return b;
+      if (stmt is OpaqueBlock { LegacySubstitution: false } opaqueBlock) {
+        // The variables that the body declares are not in the scope of the clauses.
+        return new OpaqueBlock(stmt.Origin, body, opaqueBlock.Ensures.ConvertAll(SubstMayBeFreeExpr),
+          SubstSpecFrameExpr(opaqueBlock.Modifies), stmt.Labels);
+      }
+      return new BlockStmt(stmt.Origin, body);
+    }
+
+    private WhileStmt.LoopBodySurrogate SubstLoopBodySurrogate(WhileStmt.LoopBodySurrogate surrogate) {
+      return surrogate == null ? null : new WhileStmt.LoopBodySurrogate(
+        surrogate.LocalLoopTargets.ConvertAll(v => substMap.TryGetValue(v, out var e) && e is IdentifierExpr ie ? ie.Var : v),
+        surrogate.UsesHeap);
     }
 
     protected GuardedAlternative SubstGuardedAlternative(GuardedAlternative alt) {
       Contract.Requires(alt != null);
       var guard = alt.IsBindingGuard ? SubstituteComprehensionExpr((ExistsExpr)alt.Guard, false) : Substitute(alt.Guard);
-      return new GuardedAlternative(alt.Origin, alt.IsBindingGuard, guard, alt.Body.ConvertAll(SubstStmt));
+      return new GuardedAlternative(alt.Origin, alt.IsBindingGuard, guard, alt.Body.ConvertAll(SubstStmt), SubstAttributes(alt.Attributes));
     }
 
     protected AttributedExpression SubstMayBeFreeExpr(AttributedExpression expr) {
@@ -1024,7 +1156,7 @@ namespace Microsoft.Dafny {
     protected MatchCaseStmt SubstMatchCaseStmt(MatchCaseStmt c) {
       Contract.Requires(c != null);
       var newBoundVars = CreateBoundVarSubstitutions(c.Arguments, false);
-      var r = new MatchCaseStmt(c.Origin, c.Ctor, c.FromBoundVar, newBoundVars, c.Body.ConvertAll(SubstStmt), c.Attributes);
+      var r = new MatchCaseStmt(c.Origin, c.Ctor, c.FromBoundVar, newBoundVars, c.Body.ConvertAll(SubstStmt), SubstAttributes(c.Attributes));
       r.Ctor = c.Ctor;
       // undo any changes to substMap (could be optimized to do this only if newBoundVars != e.Vars)
       foreach (var bv in c.Arguments) {
@@ -1106,8 +1238,14 @@ namespace Microsoft.Dafny {
       var newTermLeft = originalTermLeft == null ? null : Substitute(originalTermLeft);
       var newAttrs = SubstAttributes(e.Attributes);
       var newBounds = SubstituteBoundedPoolList(e.Bounds);
+      var source = (e as QuantifierExpr)?.Source;
+      var newSource = source?.Map(Substitute);
+      var lambda = e as LambdaExpr;
+      var newReads = lambda == null ? null : SubstSpecFrameExpr(lambda.Reads);
+      var readsChanged = lambda is { LegacyReadsSubstitution: false, Reads.Expressions: { } reads } &&
+                         reads.Zip(newReads.Expressions).Any(pair => pair.First.E != pair.Second.E);
       if (newBoundVars != e.BoundVars || newRange != e.Range || newTerm != e.Term || newTermLeft != originalTermLeft || newAttrs != e.Attributes ||
-          newBounds != e.Bounds || !forceSubstituteOfBoundVars) {
+          newBounds != e.Bounds || newSource != source || readsChanged || !forceSubstituteOfBoundVars) {
         if (e is SetComprehension) {
           newExpr = new SetComprehension(e.Origin, ((SetComprehension)e).Finite, newBoundVars,
             newRange, newTerm, newAttrs);
@@ -1125,15 +1263,18 @@ namespace Microsoft.Dafny {
           newExpr = new ForallExpr(e.Origin, newBoundVars, newRange, newTerm, newAttrs);
         } else if (expr is ExistsExpr existsExpr) {
           newExpr = new ExistsExpr(e.Origin, newBoundVars, newRange, newTerm, newAttrs);
-        } else if (expr is LambdaExpr) {
-          var l = (LambdaExpr)expr;
-          newExpr = new LambdaExpr(e.Origin, newBoundVars, newRange,
-            SubstSpecFrameExpr(l.Reads), newTerm);
+        } else if (lambda != null) {
+          newExpr = new LambdaExpr(e.Origin, newBoundVars, newRange, newReads, newTerm) {
+            LegacyReadsSubstitution = lambda.LegacyReadsSubstitution
+          };
         } else {
           Contract.Assert(false); // unexpected ComprehensionExpr
         }
 
         ((ComprehensionExpr)newExpr).Bounds = newBounds;
+        if (newExpr is QuantifierExpr newQuantifier) {
+          newQuantifier.Source = newSource;
+        }
       }
 
       // undo any changes to substMap (could be optimized to do this only if newBoundVars != e.BoundVars)

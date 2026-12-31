@@ -1,0 +1,2 @@
+# A boxed value of a generic newtype has the type descriptors that the members of its trait need (https://github.com/erniecohen/dafny/issues/1030).
+git-issues/github-issue-1030.dfy

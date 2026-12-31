@@ -1,0 +1,8 @@
+git-issue-811-destructors.dfy(10,8): Error: shared destructors must have the same type, but 'f' has type 'int ~> nat' in constructor 'Fn0' and type 'int ~> int' in constructor 'Fn1'
+git-issue-811-destructors.dfy(18,13): Error: shared destructors must have the same type, but 'f' has type 'int ~> nat' in constructor 'Control0' and type 'nat' in constructor 'Control1'
+2 resolution/type errors detected in git-issue-811-destructors.dfy
+git-issue-811-destructors.dfy(10,8): Error: shared destructors must have the same type, but 'f' has type 'int ~> nat' in constructor 'Fn0' and type 'int ~> int' in constructor 'Fn1'
+git-issue-811-destructors.dfy(18,13): Error: shared destructors must have the same type, but 'f' has type 'int ~> nat' in constructor 'Control0' and type 'nat' in constructor 'Control1'
+2 resolution/type errors detected in git-issue-811-destructors.dfy
+git-issue-811-destructors.dfy(18,13): Error: shared destructors must have the same type, but 'f' has type 'int ~> nat' in constructor 'Control0' and type 'nat' in constructor 'Control1'
+1 resolution/type errors detected in git-issue-811-destructors.dfy

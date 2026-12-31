@@ -9,7 +9,7 @@
       ]
     },
     "boogie": {
-      "version": "3.5.5-review.f252aed0",
+      "version": "3.5.5-review.45a4b7fb",
       "commands": [
         "boogie"
       ]

@@ -123,7 +123,8 @@ will have its default behavior, which is to choose a native type that can hold a
 value satisfying the constraints, if possible, and otherwise to use BigInteger.
 * `{:nativeType true}` - Also gives default behavior,
 but gives an error if the base type is not integral.
-* `{:nativeType false}` - Inhibits using a native type. BigInteger is used.
+* `{:nativeType false}` - Inhibits choosing a native type. BigInteger is used,
+unless the base type is itself compiled to a native type, which is then used.
 * `{:nativeType "typename"}` - This form has an native integral
 type name as a string literal. Acceptable values are:
    * `"byte"`      8 bits, unsigned
@@ -192,7 +193,7 @@ The `{:abstemious}` attribute is appropriate for functions on codatatypes.
 If appropriate to a function, the attribute can aid in proofs that the function is _productive_.
 See [the section on abstemious functions](#sec-abstemious) for more description.
 
-### 11.2.2. `{:autoReq}`
+### 11.2.2. `{:autoReq}` {#sec-autoreq}
 For a function declaration, if this attribute is set true at the nearest
 level, then its `requires` clause is strengthened sufficiently so that
 it may call the functions that it calls.
@@ -226,6 +227,29 @@ function g(y:int, b:bool) : bool
   requires if b then y + 2 > 3 else 2 * y > 3
 {
   if b then f(y + 2) else f(2*y)
+}
+```
+
+The clauses are added after types have been inferred, so the type of the function used as a
+value is a partial arrow type (`-->`, or `~>` if the function has a `reads` clause), even if
+nothing is added. Where a total function is needed, the verifier checks that the function has
+no precondition.
+
+In a module that refines another, a function that comes from the refined module keeps the
+precondition that it has there, and `{:autoReq}` adds nothing to it, because the inherited code
+that calls the function is not verified again. So if the refining module gives the function a body,
+the calls in that body must be allowed by the precondition in the refined module:
+<!-- %check-verify Attributes.5.expect -->
+```dafny
+abstract module A {
+  function Div(x: int): int requires x != 0 { 10 / x }
+  function {:autoReq} f(x: int): int
+  function {:autoReq} g(x: int): int
+    requires x > 0
+}
+module B refines A {
+  function {:autoReq} f(x: int): int { Div(x) } // error: x may be 0
+  function {:autoReq} g(x: int): int { Div(x) }
 }
 ```
 
@@ -521,6 +545,9 @@ assertions marked with the attribute `{:start_checking_here}`.
 Thus, `assume {:start_checking_here} something;` becomes an inverse
 of `assume false;`: the first one disables all verification before
 it, and the second one disables all verification after.
+
+`dafny audit` lists the declarations with this attribute, since the assertions
+that it turns into assumptions are not proved.
 
 ### 11.2.17. `{:tailrecursion}`
 This attribute is used on method or function declarations. It has a boolean argument.

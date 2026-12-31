@@ -1,0 +1,1 @@
+Fix Python code that fails at start with a NameError, for a class or datatype declared before a trait that it extends (https://github.com/erniecohen/dafny/issues/1028).

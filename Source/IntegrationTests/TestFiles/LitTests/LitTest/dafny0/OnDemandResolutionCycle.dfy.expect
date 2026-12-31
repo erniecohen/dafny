@@ -9,5 +9,12 @@ OnDemandResolutionCycle.dfy(17,8): Error: Cyclic dependency among declarations: 
 OnDemandResolutionCycle.dfy(22,9): Error: Cyclic dependency among declarations: f -> F -> f
 OnDemandResolutionCycle.dfy(21,8): Error: Cyclic dependency among declarations: F -> F -> f
 OnDemandResolutionCycle.dfy(24,6): Error: Cyclic dependency among declarations: g -> g
+OnDemandResolutionCycle.dfy(29,9): Error: Cyclic dependency among declarations: FJ -> J -> FJ
+OnDemandResolutionCycle.dfy(33,9): Error: Cyclic dependency among declarations: FK -> K -> FK
+OnDemandResolutionCycle.dfy(35,19): Error: Cyclic dependency among declarations: PL -> L -> PL
+OnDemandResolutionCycle.dfy(38,6): Error: Cyclic dependency among declarations: LO -> O -> LO
+OnDemandResolutionCycle.dfy(41,15): Error: Cyclic dependency among declarations: LQ -> Q -> LQ
+OnDemandResolutionCycle.dfy(26,9): Error: Cyclic dependency among declarations: H -> HN -> H
+OnDemandResolutionCycle.dfy(27,8): Error: base type of newtype 'HN' is not fully determined; add an explicit type for bound variable 'x'
 OnDemandResolutionCycle.dfy(15,14): Error: integer literal used as if it had type D
-12 resolution/type errors detected in OnDemandResolutionCycle.dfy
+19 resolution/type errors detected in OnDemandResolutionCycle.dfy

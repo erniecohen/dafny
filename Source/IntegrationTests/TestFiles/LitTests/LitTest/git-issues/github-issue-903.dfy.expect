@@ -1,0 +1,15 @@
+github-issue-903.dfy(65,6): Error: assertion might not hold
+github-issue-903.dfy(86,7): Related location: refining module
+github-issue-903.dfy(78,8): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-903.dfy(86,7): Related location: refining module
+
+Dafny program verifier finished with 19 verified, 2 errors
+github-issue-903.dfy(65,6): Error: assertion might not hold
+github-issue-903.dfy(86,7): Related location: refining module
+github-issue-903.dfy(78,8): Error: assignment might update an object that the iterator allocated before its last yield and that is no longer in _new; a caller of MoveNext does not expect that (if the object is still in _new, it may help to say so, for example in a loop invariant)
+github-issue-903.dfy(86,7): Related location: refining module
+
+Dafny program verifier finished with 19 verified, 2 errors
+
+Dafny program verifier did not attempt verification
+0 1 2 done
