@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using Microsoft.Dafny.Auditor;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Microsoft.Dafny;
@@ -48,6 +49,10 @@ public class SubsetTypeDecl : TypeSynonymDecl, RedirectingTypeDecl, ICanAutoReve
   }
 
   public override Type Rhs => Var.Type;
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    return base.Assumptions(this).Concat(AssumptionsWithin(Constraint, Witness));
+  }
 
   public override IEnumerable<INode> Children =>
     base.Children.Concat(new[] { Constraint }).Concat(
