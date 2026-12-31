@@ -429,6 +429,7 @@ public partial class BoogieGenerator {
     }
 
     Bpl.StmtList body = loopBodyBuilder.Collect(loop.Origin);
+    AddLoopHeapFrame(loop, invariants, body, builder, locals, etran, suffix);
     builder.Add(new Bpl.WhileCmd(loop.Origin, Bpl.Expr.True, invariants, [], body));
   }
 

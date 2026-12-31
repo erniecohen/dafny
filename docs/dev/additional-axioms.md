@@ -885,6 +885,65 @@ program in both cases.
 
 The first two run with the option off, and with it on under pinned Z3 5.1.0 and 4.12.1.
 
+## Loops that leave the heap unchanged (#1133, #1134)
+
+A call of a lemma assigns `$Heap` in the generated Boogie program, since every procedure for a Dafny declaration
+modifies it. The free postcondition of the lemma, `$Heap == old($Heap)`, takes that back after a call, but not at the
+head of a loop, where Boogie forgets the value of every variable that the loop assigns. What is assumed there instead
+comes from the enclosing modifies clause. In a function, constant or type clause there is none, so a loop that calls a
+lemma forgot the whole heap. In a method with a modifies clause it forgot the locations of that clause.
+
+With the shared option such a loop gets a free invariant, `$Heap == $LoopHeap$...`, where the new variable is `$Heap`
+just before the loop. It is emitted by `AddLoopHeapFrame`, only if the Boogie loop assigns `$Heap`. A loop of a lemma or
+of another method that modifies and allocates nothing already has invariants that say so, and does not get it, except
+inside `old`. With the option off the emitted program is unchanged.
+
+### Derivation
+
+The invariant is added only if no statement in the loop can change the heap. `HeapChangeVisitor` decides that from the
+resolved statements of the loop, including those in its guard, specification and body, at any depth, also inside
+expressions. It accepts these, and rejects a loop that has anything else:
+
+- an assignment to local variables, except of `new`;
+- a call of a lemma whose results go to local variables. A lemma does not even allocate. A ghost method with an empty
+  modifies clause may allocate, so its calls are not accepted;
+- a statement that only contains others, and a loop. So a `forall` statement that calls a lemma is accepted, and one
+  that assigns is not, because of the assignment in it.
+
+By induction on the iterations, the heap at each arrival at the head of the loop is then the heap before the loop. The
+generated program says the same: each accepted command either does not assign `$Heap` or has the postcondition of a
+lemma, and an accepted inner loop has this invariant itself. So for a loop with a body the invariant would also pass as
+a checked one, which was tried on the tests below. It is free because the check adds nothing.
+
+**The resolver is not relied on.** Functions, constants and type clauses are not supposed to contain a statement that
+changes the heap, but the resolver does accept `c.f := L();` for a lemma `L` in them. The check of the statements is the
+same as in methods, so a loop with that assignment gets no invariant.
+
+**A loop without a body** stands for a loop with any body that its context and specification allow. In a method, that
+body may change what the modifies clause permits, so neither such a loop nor a loop that contains one gets the
+invariant. A function, constant or type clause has no modifies clause, and an omitted body can neither assign nor
+allocate there. Such a loop gets the invariant, unless a statement in its guard or specification may change the heap, or
+it has a modifies clause, or a statement around it has one. The resolver rejects these two kinds of modifies clauses at
+present, so no test can show that exclusion.
+
+**An iterator** can be resumed in another heap, at `yield`. No loop of an iterator gets the invariant.
+
+**Inside `old`**, the translation sets `$Heap` to the old heap for the statements, and back afterwards. The invariant is
+about `$Heap` itself, so it relates the old heap to the old heap.
+
+### Controls
+
+- `git-issues/github-issue-1133.dfy`: functions, two-state functions, `old`, constants, and each clause of a type or
+  parameter that can contain a statement. A constant or type clause cannot read a field, so its test calls a function
+  that depends on the heap. In each context there is an assertion that needs the invariant, which fails without the
+  option, and an `assert false` that fails with it.
+- `git-issues/github-issue-1134.dfy`: the same for methods and a lemma, and one declaration for each excluded kind of
+  statement, for loops without a body, and for iterators. The assertion after each of these fails with the option.
+- `LoopHeapFrameTests` counts the invariants in the generated program. It has the loops that assign the result of a lemma
+  to a field in a function, constant or type clause, for which Boogie rejects the program.
+
+The first two run with the option off, and with it on under pinned Z3 5.1.0 and 4.12.1 and both resolvers.
+
 ## Body permissions of heap-free lambdas in every heap (own option)
 
 This member has its own default-off option, `--heap-free-lambda-facts` (also
