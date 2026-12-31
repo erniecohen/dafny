@@ -58,7 +58,16 @@ public class MatchFlattener : IRewriter {
         return false;
       }
 
-      if (node is ICallable callable) {
+      if (node is TopLevelDeclWithMembers { InvariantTypeDecl: { } invariantTypeDecl }) {
+        // This declaration follows from "node" and is not among the children of the module. It has the constraint and
+        // the witness of a newtype with member invariants.
+        FlattenNode(invariantTypeDecl);
+      }
+
+      if (node is RedirectingTypeDecl typeDecl) {
+        // The declaration cannot tell whether its clauses are ghost. Every statement in them is.
+        resolutionContext = new ResolutionContext(new CodeContextWrapper(typeDecl, true), false);
+      } else if (node is ICallable callable) {
         resolutionContext = new ResolutionContext(callable, false);
       }
 

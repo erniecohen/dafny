@@ -1,0 +1,105 @@
+github-issue-1013.dfy(28,17): Error: assertion might not hold
+github-issue-1013.dfy(22,27): Related location: this proposition could not be proved
+github-issue-1013.dfy(43,32): Error: assertion might not hold
+github-issue-1013.dfy(38,30): Related location: this proposition could not be proved
+github-issue-1013.dfy(44,32): Error: assertion might not hold
+github-issue-1013.dfy(39,60): Related location: this proposition could not be proved
+github-issue-1013.dfy(56,35): Error: function precondition could not be proved
+github-issue-1013.dfy(50,36): Related location: this proposition could not be proved
+github-issue-1013.dfy(57,35): Error: function precondition could not be proved
+github-issue-1013.dfy(51,36): Related location: this proposition could not be proved
+github-issue-1013.dfy(58,41): Error: function precondition could not be proved
+github-issue-1013.dfy(52,41): Related location: this proposition could not be proved
+github-issue-1013.dfy(70,35): Error: function precondition could not be proved
+github-issue-1013.dfy(64,36): Related location: this proposition could not be proved
+github-issue-1013.dfy(71,32): Error: function precondition could not be proved
+github-issue-1013.dfy(64,36): Related location: this proposition could not be proved
+github-issue-1013.dfy(82,10): Error: the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-1013.dfy(95,39): Error: insufficient reads clause to invoke function
+github-issue-1013.dfy(96,32): Error: call might violate context's modifies clause
+github-issue-1013.dfy(110,53): Error: decreases clause might not decrease
+github-issue-1013.dfy(121,32): Error: assertion might not hold
+github-issue-1013.dfy(116,31): Related location: this proposition could not be proved
+github-issue-1013.dfy(122,39): Error: assertion might not hold
+github-issue-1013.dfy(137,33): Error: assertion might not hold
+github-issue-1013.dfy(128,27): Related location: this proposition could not be proved
+github-issue-1013.dfy(138,33): Error: assertion might not hold
+github-issue-1013.dfy(132,25): Related location: this proposition could not be proved
+github-issue-1013.dfy(128,27): Related location: this proposition could not be proved
+github-issue-1013.dfy(139,33): Error: function precondition could not be proved
+github-issue-1013.dfy(129,36): Related location: this proposition could not be proved
+github-issue-1013.dfy(151,35): Error: assertion might not hold
+github-issue-1013.dfy(145,27): Related location: this proposition could not be proved
+github-issue-1013.dfy(152,35): Error: function precondition could not be proved
+github-issue-1013.dfy(146,36): Related location: this proposition could not be proved
+
+Dafny program verifier finished with 30 verified, 19 errors
+
+Dafny program verifier finished with 49 verified, 0 errors
+github-issue-1013-uses.dfy(37,18): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1013-uses.dfy(14,42): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1013-uses.dfy(25,36): Error: assertion might not hold
+github-issue-1013-uses.dfy(5,39): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(26,42): Error: assertion might not hold
+github-issue-1013-uses.dfy(6,45): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(26,42): Error: assertion might not hold
+github-issue-1013-uses.dfy(6,61): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(27,32): Error: assertion might not hold
+github-issue-1013-uses.dfy(7,42): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(28,34): Error: assertion might not hold
+github-issue-1013-uses.dfy(8,27): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(21,28): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(29,38): Error: assertion might not hold
+github-issue-1013-uses.dfy(9,28): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(30,22): Error: assertion might not hold
+github-issue-1013-uses.dfy(31,36): Error: function precondition could not be proved
+github-issue-1013-uses.dfy(11,37): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(32,42): Error: assertion might not hold
+github-issue-1013-uses.dfy(33,36): Error: assertion might not hold
+github-issue-1013-uses.dfy(13,53): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(34,36): Error: assertion might not hold
+github-issue-1013-uses.dfy(34,29): Related location: this proposition could not be proved
+github-issue-1013-uses.dfy(35,22): Error: assertion might not hold
+github-issue-1013-uses.dfy(36,25): Error: a precondition for this call could not be proved
+github-issue-1013-uses.dfy(16,27): Related location: this is the precondition that could not be proved
+github-issue-1013-uses.dfy(37,40): Error: a precondition for this call could not be proved
+github-issue-1013-uses.dfy(17,36): Related location: this is the precondition that could not be proved
+github-issue-1013-uses.dfy(38,42): Error: a precondition for this call could not be proved
+github-issue-1013-uses.dfy(17,36): Related location: this is the precondition that could not be proved
+github-issue-1013-uses.dfy(39,39): Error: assertion might not hold
+github-issue-1013-uses.dfy(40,39): Error: assertion might not hold
+github-issue-1013-uses.dfy(41,54): Error: assertion might not hold
+github-issue-1013-uses.dfy(42,54): Error: a precondition for this call could not be proved
+github-issue-1013-uses.dfy(18,44): Related location: this is the precondition that could not be proved
+
+Dafny program verifier finished with 7 verified, 19 errors
+github-issue-1013-positive.dfy(37,20): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1013-positive.dfy(15,44): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 48 verified, 0 errors
+
+Dafny program verifier finished with 5 verified, 0 errors
+false false false false
+true true true true
+
+Dafny program verifier finished with 5 verified, 0 errors
+false false false false
+true true true true
+github-issue-1013-datatypes.dfy(10,43): Error: function precondition could not be proved
+github-issue-1013-datatypes.dfy(6,36): Related location: this proposition could not be proved
+github-issue-1013-datatypes.dfy(11,42): Error: assertion might not hold
+github-issue-1013-datatypes.dfy(23,43): Error: function precondition could not be proved
+github-issue-1013-datatypes.dfy(19,36): Related location: this proposition could not be proved
+github-issue-1013-datatypes.dfy(24,42): Error: assertion might not hold
+
+Dafny program verifier finished with 3 verified, 4 errors
+github-issue-1013-bounds.dfy(33,73): Error: decreases clause might not decrease (modular termination: the callee can reach a call dispatched to implementations that other modules may provide, so its 'decreases {:global}' bound must not exceed the caller's)
+github-issue-1013-bounds.dfy(35,93): Error: decreases clause might not decrease (modular termination: the callee can reach a call dispatched to implementations that other modules may provide, so its 'decreases {:global}' bound must not exceed the caller's)
+github-issue-1013-bounds.dfy(37,114): Error: decreases clause might not decrease (modular termination: the 'decreases {:callback}' bound of 'f' must not exceed that of the parameter it is passed for)
+github-issue-1013-bounds.dfy(39,126): Error: decreases clause might not decrease (--modular-termination: the bound of the bounded value must not exceed the 'decreases {:callback}' bound of the parameter 'f' it is passed for)
+github-issue-1013-bounds.dfy(41,93): Error: decreases clause might not decrease (--modular-termination: the 'decreases {:global}' bound of the certified function must not exceed the bound it is certified under)
+
+Dafny program verifier finished with 20 verified, 5 errors
+github-issue-1013-order.dfy(28,75): Error: decreases clause might not decrease
+
+Dafny program verifier finished with 68 verified, 1 error

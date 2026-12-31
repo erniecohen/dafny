@@ -1,0 +1,4 @@
+github-issue-1130-invariants.dfy(19,2): Error: assertion might not hold
+github-issue-1130-invariants.dfy(23,21): Error: result of operation might violate newtype constraint for 'WrongWitness'
+
+Dafny program verifier finished with 2 verified, 2 errors

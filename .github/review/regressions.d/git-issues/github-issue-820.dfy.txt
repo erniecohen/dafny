@@ -1,0 +1,2 @@
+# A subset type could be declared auto-initializable or nonempty although its witness clause says otherwise, so a client that imports it opaquely proved false (https://github.com/erniecohen/dafny/issues/820).
+git-issues/github-issue-820.dfy

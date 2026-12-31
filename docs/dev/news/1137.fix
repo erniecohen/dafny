@@ -1,0 +1,1 @@
+A call of a generic function no longer crashes the verifier when a statement in the precondition of the function declares variables by a pattern (https://github.com/erniecohen/dafny/issues/1137)

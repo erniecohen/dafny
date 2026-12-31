@@ -1,0 +1,8 @@
+github-issue-977.dfy(14,37): Error: 'M' is used by the invariant of 'D' and uses the constant 'c', which has no initializer, so its value is chosen from the set of values of 'D'
+github-issue-977.dfy(25,39): Error: 'M' is used by the invariant of 'D' and uses the constant 'c', which has no initializer, so its value is chosen from the set of values of 'D'
+github-issue-977.dfy(36,42): Error: 'M' is used by the invariant of 'D' and uses the constant 'c', which has no initializer, so its value is chosen from the set of values of 'D'
+github-issue-977.dfy(48,37): Error: 'M' is used by the invariant of 'D' and uses the constant 'e', which has no initializer, so its value is chosen from the set of values of 'E', which depends on 'D'
+github-issue-977.dfy(59,43): Error: 'M' is used by the invariant of 'D' and uses the constant 'z', which has no initializer, so its value is chosen from the set of values of 'D'
+github-issue-977.dfy(70,43): Error: 'M' is used by the invariant of 'D' and uses the constant 'z', which has no initializer, so its value is chosen from the set of values of 'D'
+github-issue-977.dfy(80,37): Error: 'M' is used by the invariant of 'D' and assigns '*' to a variable of type 'D', so its value is chosen from the set of values of 'D'
+7 resolution/type errors detected in github-issue-977.dfy

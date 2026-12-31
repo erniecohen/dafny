@@ -518,9 +518,11 @@ public partial class BoogieGenerator {
             ==> $Box($Unbox(bx): DatatypeType) == bx
              && $Is($Unbox(bx): DatatypeType, List(T)));
     */
-    if (!ModeledAsBoxType(UserDefinedType.FromTopLevelDecl(td.Origin, td))) {
+    // For a type whose boxes carry a newtype, see AddNewtypeBoxAxiom.
+    var tdType = UserDefinedType.FromTopLevelDecl(td.Origin, td);
+    if (!ModeledAsBoxType(tdType) && !CarriesNewtypeTag(tdType)) {
       var args = MkTyParamBinders(td.TypeArgs, out var argExprs);
-      var ty_repr = TrType(UserDefinedType.FromTopLevelDecl(td.Origin, td));
+      var ty_repr = TrType(tdType);
       var typeTerm = FunctionCall(tok, name, Predef.Ty, argExprs);
       AddBoxUnboxAxiom(tok, name, typeTerm, ty_repr, args);
     }
@@ -651,7 +653,14 @@ public partial class BoogieGenerator {
           undetermined.Add(be.Item1);
         } else {
           substMap.Add(be.Item1, be.Item2);
-          typeConstraints = BplAnd(typeConstraints, MkIs(etran.TrExpr(be.Item2), be.Item1.Type));
+          var guess = etran.TrExpr(be.Item2);
+          typeConstraints = BplAnd(typeConstraints, be.Item2 is BoxingCastExpr cast
+            ? BoxOfValueIs(etran.TrExpr(cast.E), cast.FromType, guess, be.Item1.Type)
+            : MkIs(guess, be.Item1.Type));
+          if (etran.RestrictsOldDomains && be.Item1.Type.MayShowReferences) {
+            // The body of the expression is checked for a witness that is allocated in the previous state
+            typeConstraints = BplAnd(typeConstraints, MkIsAlloc(guess, be.Item1.Type, etran.HeapExpr));
+          }
         }
       }
       var canCalls = etran.CanCallAssumption(tup.Item2);
@@ -659,9 +668,19 @@ public partial class BoogieGenerator {
       body = BplAnd(typeConstraints, body);
 
       if (undetermined.Count != 0) {
-        List<bool> freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+        List<bool> freeOfAlloc;
+        if (etran.RestrictsOldDomains) {
+          freeOfAlloc = undetermined.ConvertAll(bv => !bv.Type.MayShowReferences);
+        } else {
+          freeOfAlloc = BoundedPool.HasBounds(bounds, BoundedPool.PoolVirtues.IndependentOfAlloc_or_ExplicitAlloc);
+          if (!options.Get(CommonOptionBag.LegacySuchThatAllocation)) {
+            // The list has an entry for each of "bvars", not only for the undetermined ones
+            var freeOfAllocByVariable = freeOfAlloc;
+            freeOfAlloc = undetermined.ConvertAll(bv => freeOfAllocByVariable[bvars.IndexOf(bv)]);
+          }
+        }
         var bvs = new List<Variable>();
-        var typeAntecedent = etran.TrBoundVariables(undetermined, bvs, false, freeOfAlloc);
+        var typeAntecedent = etran.TrBoundVariables(undetermined, bvs, null, freeOfAlloc);
         var triggers = TrTrigger(etran, triggerAttributes, tok, substMap, undetermined);
         body = new Bpl.ExistsExpr(tok, bvs, triggers, BplAnd(typeAntecedent, body));
       }
@@ -841,7 +860,7 @@ public partial class BoogieGenerator {
         if (!keep(i, j)) {
           continue;
         }
-        var guess = guesses[i][j];
+        var guess = AsValueOfType(guesses[i][j], x.Type);
         var g = Substitute(tup.Item2, x, guess);
         List<(BoundVar, Expression)> vs = [(x, guess)];
         AddRangeSubst(vs, tup.Item1, x, guess);
@@ -946,6 +965,18 @@ public partial class BoogieGenerator {
     }
 
     return (a, b);
+  }
+
+  /// <summary>
+  /// "e", with the representation of a value of type "type". Its membership in "type" is not checked.
+  /// </summary>
+  private Expression AsValueOfType(Expression e, Type type) {
+    if (HaveSameRepresentation(e.Type, type)) {
+      return e;
+    }
+    return ModeledAsBoxType(type)
+      ? new BoxingCastExpr(e, e.Type, type) { Type = type }
+      : new UnboxingCastExpr(e, e.Type, type) { Type = type };
   }
 
   private void AddRangeSubst(List<(BoundVar, Expression)> vs, List<(BoundVar, Expression)> aa, IVariable v, Expression e) {
@@ -1248,10 +1279,21 @@ public partial class BoogieGenerator {
     var c = new BoundVar(dd.Origin, CurrentIdGenerator.FreshId("c"), baseType);
     var o = BplBoundVar((dd.Var ?? c).AssignUniqueName((dd.IdGenerator)), oBplType, vars);
 
+    // The predicates are stated on "o" itself, or on its box if the box is known to need a tag (see NewtypeTraitBoxes)
+    var subject = o;
+    var subjectIsBox = ModeledAsBoxType(baseType);
+    if (IsNominalNewtype(dd) || CarriesNewtypeTag(baseType)) {
+      subject = BoxIfNecessary(dd.Origin, o, baseType);
+      subjectIsBox = true;
+      if (IsNominalNewtype(dd)) {
+        subject = MkNewtypeBox(dd.Origin, typeTerm, subject);
+      }
+    }
+
     if (generateIsAlloc) {
       var h = BplBoundVar("$h", Predef.HeapType, vars);
       // $IsAlloc(o, ..)
-      var isAlloc = MkIsAlloc(o, typeTerm, h, ModeledAsBoxType(baseType));
+      var isAlloc = MkIsAlloc(subject, typeTerm, h, subjectIsBox);
       Bpl.Expr body;
       var trigger = BplTrigger(isAlloc);
       if (baseType.IsNumericBased() || baseType.IsBitVectorType || baseType.IsBoolType || baseType.IsCharType) {
@@ -1270,7 +1312,7 @@ public partial class BoogieGenerator {
 
     } else {
       // $Is(o, ..)
-      var isPredicate = MkIs(o, typeTerm, ModeledAsBoxType(baseType));
+      var isPredicate = MkIs(subject, typeTerm, subjectIsBox);
       var trigger = BplTrigger(isPredicate);
       var etran = new ExpressionTranslator(this, Predef, NewOneHeapExpr(dd.Origin), null);
       Bpl.Expr parentConstraint;
@@ -1288,6 +1330,13 @@ public partial class BoogieGenerator {
           trigger.Next = BplTrigger(parentConstraint);
         }
         condition = dd.Constraint ?? Expression.CreateBoolLiteral(dd.Origin, true);
+      }
+      if (dd is InvariantTypeDecl invariantTypeDecl) {
+        var box = subjectIsBox ? subject : BoxIfNecessary(dd.Origin, o, baseType);
+        AddFinishedValueAxioms(invariantTypeDecl, vars, o, box, isPredicate);
+        if (RequiresFinishedValue(dd)) {
+          parentConstraint = BplAnd(parentConstraint, OfFinishedType(dd.Origin, box, typeTerm));
+        }
       }
 
       var constraintCanCall = etran.CanCallAssumption(condition);
@@ -1362,6 +1411,10 @@ public partial class BoogieGenerator {
     Contract.Requires(r != null);
     Contract.Requires(fromType != null);
     Contract.Requires(toType != null);
+    if ((CarriesNewtypeTag(fromType) || CarriesNewtypeTag(toType)) && (ModeledAsBoxType(fromType) || ModeledAsBoxType(toType))) {
+      // The ancestor types do not show the newtypes
+      return ConvertNewtypeBox(r.tok, r, fromType, toType);
+    }
     toType = CachedAncestorType(toType);
     fromType = CachedAncestorType(fromType);
     if (fromType.IsTypeParameter) {
@@ -1480,11 +1533,15 @@ public partial class BoogieGenerator {
       return r;
     } else if (fromType.IsRefType && toType.IsRefType) {
       return r;
+    } else if (!fromType.IsTraitType && !toType.IsTraitType &&
+               (fromType.IsRefType || toType.IsRefType || (fromType.IsDatatype && toType.IsDatatype && !Type.SameHead(fromType, toType)))) {
+      // A cast from a non-reference trait whose operand is the "this" of the trait, where the contract or the body of a
+      // member of the trait is used for a class or datatype that extends the trait. So "r" is not a trait value, but the
+      // value it was made from. See https://github.com/erniecohen/dafny/issues/1036.
+      return UnboxUnlessInherentlyBoxed(BoxIfNecessary(r.tok, r, fromType), toType);
     } else if (fromType.IsRefType) {
-      Contract.Assert(toType.IsTraitType);
       return BoxIfNecessary(r.tok, r, fromType);
     } else if (toType.IsRefType) {
-      Contract.Assert(fromType.IsTraitType);
       return UnboxUnlessInherentlyBoxed(r, toType);
     } else if (toType.IsTraitType) {
       // cast to a non-reference trait
@@ -1492,7 +1549,7 @@ public partial class BoogieGenerator {
     } else if (fromType.IsTraitType) {
       // cast from a non-reference trait
       return UnboxUnlessInherentlyBoxed(r, toType);
-    } else if (fromType.IsSubtypeOf(toType, false, false)) {
+    } else if (fromType.IsSubtypeOf(toType, false, false, options.Get(CommonOptionBag.LegacyTypeArgumentChecks))) {
       return AdaptBoxing(r.tok, r, fromType, toType);
     } else {
       // In all other legal cases, the representations of "fromType" and "toType" are the same.
@@ -1685,6 +1742,13 @@ public partial class BoogieGenerator {
       // already checked that BigOrdinal is integral
     }
 
+    if (!options.Get(CommonOptionBag.LegacyTypeArgumentChecks) &&
+        toTypeFamily.TypeArgs.Count != 0 && !Type.IsSupertype(toTypeFamily, fromTypeFamily)) {
+      // The type arguments may be constrained, as in "[-1] as seq<nat>" (issue 811)
+      PutSourceIntoLocal();
+      CheckSubrange(tok, o, fromType, toTypeFamily, expr, builder, errorMsgPrefix, etran: etran);
+    }
+
     if (toType.NormalizeExpandKeepConstraints().AsRedirectingType != null) {
       PutSourceIntoLocal();
       Bpl.Expr be;
@@ -1731,8 +1795,9 @@ public partial class BoogieGenerator {
       kind = "subset type";
     } else if (rdt is NewtypeDecl) {
       // Issue 105: with member invariants, the base type is instantiated, since the check of an invariant of a
-      // generic type in it uses its type arguments
-      baseType = options.Get(CommonOptionBag.ConsistentObligationChecks) || options.Get(CommonOptionBag.ExtendedNewtypeBases) ||
+      // generic type in it uses its type arguments. Issue 811: so does the check of a base type that is constrained,
+      // like the base type T of Wrap<T>.
+      baseType = !options.Get(CommonOptionBag.LegacyTypeArgumentChecks) || options.Get(CommonOptionBag.ConsistentObligationChecks) || options.Get(CommonOptionBag.ExtendedNewtypeBases) ||
                  options.Get(CommonOptionBag.MemberInvariants)
         ? ((NewtypeDecl)rdt).ConcreteBaseType(udt.TypeArgs)
         : ((NewtypeDecl)rdt).BaseType;
@@ -1756,6 +1821,10 @@ public partial class BoogieGenerator {
       if (!options.Get(CommonOptionBag.LegacyInferredNewtypeBaseConversions)) {
         baseType = baseType.Normalize();
       }
+      // A base type that is a type parameter was instantiated above, possibly with a type synonym (issue 811).
+      if (!options.Get(CommonOptionBag.LegacyTypeArgumentChecks) && baseType is not TypeProxy) {
+        baseType = baseType.NormalizeExpandKeepConstraints();
+      }
     }
     if (baseType.AsRedirectingType != null) {
       CheckResultToBeInType_Aux(tok, boogieExpr, origExpr, baseType, builder, etran, errorMsgPrefix, establishedArrowBase);
@@ -1766,7 +1835,10 @@ public partial class BoogieGenerator {
       // as at a conversion to the type. The value is one of "raw N<A>", which has the representation of the base type,
       // so that each invariant, applied to it, has the type arguments A.
       var typeMap = TypeParameter.SubstitutionMap(rdt.TypeArgs, udt.TypeArgs);
-      var rawValue = new BoogieWrapper(etran.TrExpr(boogieExpr), rdt.Var.Type.Subst(typeMap));
+      var rawType = rdt.Var.Type.Subst(typeMap);
+      var rawValue = new BoogieWrapper(CarriesNewtypeTag(rawType)
+        ? ConvertExpression(tok, etran.TrExpr(boogieExpr), boogieExpr.Type, rawType)
+        : etran.TrExpr(boogieExpr), rawType);
       var invariantConstraint = Substitute(rdt.Constraint, null, new() { { rdt.Var, rawValue } }, typeMap);
       CheckInvariantConjuncts(tok, invariantTypeDecl, invariantConstraint, toType, builder, etran, b => b, false, Bpl.Expr.True,
         errorMsgPrefix);
@@ -1795,6 +1867,11 @@ public partial class BoogieGenerator {
           // The existing handle is unchanged; no membership fact is assumed.
           constraintValue = new BoogieWrapper(wrapper.Expr, formalType);
         }
+      }
+      var variableType = rdt.Var.Type.Subst(typeMap);
+      if (CarriesNewtypeTag(variableType)) {
+        // "boogieExpr" has the ancestor type. The constraint may use the value as one of a trait of its newtype.
+        constraintValue = new BoogieWrapper(ConvertExpression(tok, etran.TrExpr(boogieExpr), boogieExpr.Type, variableType), variableType);
       }
       var dafnyConstraint = Substitute(rdt.Constraint, null, new() { { rdt.Var, origExpr } }, typeMap);
       var boogieConstraint = Substitute(rdt.Constraint, null, new() { { rdt.Var, constraintValue } }, typeMap);
@@ -1938,7 +2015,7 @@ public partial class BoogieGenerator {
     } else if (decl is NewtypeDecl { InheritsBaseDefault: true } && decl.Constraint == null) {
       // Only an unconstrained declaration can inherit an established base default.
       // No source witness or existence assumption is fabricated for an empty base.
-      witnessCheckBuilder.Add(Assert(decl.Tok, Bpl.Expr.Literal(baseType.HasCompilableValue),
+      witnessCheckBuilder.Add(Assert(InheritedInhabitanceOrigin(decl.Tok, baseType), Bpl.Expr.Literal(baseType.HasCompilableValue),
         new WitnessCheck("the base type has no known compiled default; provide a witness or witness *"), builder.Context));
     } else if (decl.WitnessKind == SubsetTypeDecl.WKind.CompiledZero) {
       var witness = Zero(decl.Tok, baseType);

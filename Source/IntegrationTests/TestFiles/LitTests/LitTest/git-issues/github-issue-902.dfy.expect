@@ -1,0 +1,40 @@
+github-issue-902.dfy(18,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(23,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(104,27): Error: a postcondition could not be proved on this return path
+github-issue-902.dfy(27,12): Related location: this is the postcondition that could not be proved
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(35,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(40,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(47,4): Error: possible violation of yield-ensures condition
+github-issue-902.dfy(44,23): Related location: this is the yield ensures that could not be proved
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(131,23): Error: a postcondition could not be proved on this return path
+github-issue-902.dfy(51,17): Related location: this is the postcondition that could not be proved
+github-issue-902.dfy(81,7): Related location: refining module
+
+Dafny program verifier finished with 23 verified, 7 errors
+github-issue-902.dfy(18,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(23,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(104,27): Error: a postcondition could not be proved on this return path
+github-issue-902.dfy(27,12): Related location: this is the postcondition that could not be proved
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(35,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(40,4): Error: assertion might not hold
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(47,4): Error: possible violation of yield-ensures condition
+github-issue-902.dfy(44,23): Related location: this is the yield ensures that could not be proved
+github-issue-902.dfy(81,7): Related location: refining module
+github-issue-902.dfy(131,23): Error: a postcondition could not be proved on this return path
+github-issue-902.dfy(51,17): Related location: this is the postcondition that could not be proved
+github-issue-902.dfy(81,7): Related location: refining module
+
+Dafny program verifier finished with 23 verified, 7 errors
+
+Dafny program verifier finished with 30 verified, 0 errors

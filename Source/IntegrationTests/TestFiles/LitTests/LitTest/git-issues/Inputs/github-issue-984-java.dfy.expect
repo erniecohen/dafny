@@ -1,0 +1,11 @@
+
+Dafny program verifier finished with 6 verified, 0 errors
+truefalse
+truetruefalse
+falsetrue'z'
+Data.Data(1, 2, 'c', "s")falsetrue{Data.Data(1, 2, 'c', "s")}Data.Data(true, 2, 'c', "")
+'y''x'falsetruecdab
+3true'p'true
+(1, true)'w'
+[1, 2]map[1 := true]multiset{'a'}1.5
+'c'

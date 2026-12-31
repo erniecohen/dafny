@@ -77,6 +77,57 @@ public final class Array<T> implements Cloneable {
         return newArray;
     }
 
+    // A Java array checks at run time what is stored into it. In "seq<A>" that was converted to "seq<P>", for a class A
+    // that extends the trait P, the array is still an A[] and the descriptor still says A, but the Dafny program may now
+    // combine its elements with any other P. The two methods below, unlike set() and copy(), move the elements to an
+    // array of a wider type if the new ones do not fit. The descriptor of the result admits all of its elements, so that
+    // copyOfRange() can use it.
+
+    /**
+     * Returns a copy with room for "value", which need not be an instance of the element type.
+     */
+    Array<T> copyAdmitting(T value) {
+        if (eltType.isPrimitive() || value == null) {
+            return copy();
+        }
+        boolean isElement = eltType.boxedClass.isInstance(value);
+        if (isElement && array.getClass().getComponentType().isInstance(value)) {
+            return copy();
+        }
+        return widen(isElement ? eltType : objectType(), length());
+    }
+
+    /**
+     * Copies "source" to position "offset" of this array, and returns this array. If the elements do not fit into this
+     * array, returns a wider one instead, which has the first "offset" elements of this array and those of "source".
+     */
+    Array<T> append(int offset, Array<T> source) {
+        try {
+            source.copy(0, this, offset, source.length());
+            return this;
+        } catch (ArrayStoreException e) {
+            if (eltType.isPrimitive() || source.eltType.isPrimitive()) {
+                throw e;
+            }
+            boolean sourceIsWider = source.eltType.boxedClass.isAssignableFrom(eltType.boxedClass);
+            Array<T> wider = widen(sourceIsWider ? source.eltType : objectType(), offset);
+            source.copy(0, wider, offset, source.length());
+            return wider;
+        }
+    }
+
+    // Returns a new array of the length of this one, with its first "count" elements
+    private Array<T> widen(TypeDescriptor<T> newType, int count) {
+        Array<T> wider = newArray(newType, length());
+        copy(0, wider, 0, count);
+        return wider;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> TypeDescriptor<T> objectType() {
+        return (TypeDescriptor<T>) TypeDescriptor.OBJECT;
+    }
+
     public boolean shallowEquals(Array<T> other) {
         return eltType.arrayShallowEquals(this.array, other.array);
     }

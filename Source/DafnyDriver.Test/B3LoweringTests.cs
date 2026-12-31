@@ -1879,13 +1879,9 @@ public class B3LoweringTests {
 
   /// <summary>
   /// The where clause of a callee's output formal is assumed after the call's havoc, over the global's new value,
-  /// and never before the call's requires is checked. Natively, Boogie also assumes it at the start of the call
-  /// (TurnIntoPassiveCmd assumes the where clauses of a StateCmd's locals when it enters one), without substituting
-  /// the current incarnations: a global is read at its entry value, the value old reads, and the call's temporaries
-  /// are unconstrained. Where the global is unchanged since entry, that proves the requires, and old(g) > 0 after
-  /// the call, from the output's where clause; the lowering does not take that premature assumption, and is the
-  /// weaker of the two. Where the global has changed (review finding W3), the premature assumption is about the
-  /// entry value, so it does not prove the requires natively either.
+  /// and never before the call's requires is checked. Older releases of Boogie also assumed it at the start of the
+  /// call, about the state on entry to the caller, and so proved the requires from the where clause of an output of
+  /// an empty type (https://github.com/erniecohen/dafny/issues/1082).
   /// </summary>
   [Fact]
   public async Task ACalleeOutputsWhereClauseIsNeverAssumedEarly() {
@@ -1894,13 +1890,13 @@ public class B3LoweringTests {
     // After the call: the where clause holds of the new state.
     await Agree(callee.Replace("{0}", "").Replace("{1}", "g > 0"), VerificationOutcome.Verified);
     // Before the call: neither the requires nor anything else about the state before the call follows from the
-    // output's where clause. Native Boogie proves both.
-    foreach (var premature in new[] {
+    // output's where clause.
+    foreach (var early in new[] {
                callee.Replace("{0}", "requires g > 0;").Replace("{1}", "true"),
-               callee.Replace("{0}", "").Replace("{1}", "old(g) > 0")
+               callee.Replace("{0}", "").Replace("{1}", "old(g) > 0"),
+               callee.Replace("where g > 0", "where false").Replace("{0}", "requires g > 0;").Replace("{1}", "true")
              }) {
-      Assert.Equal(VerificationOutcome.Verified, await Native(premature));
-      Assert.Equal(VerificationOutcome.Failed, (await Verify(premature)).Outcome);
+      await Agree(early, VerificationOutcome.Failed);
     }
     await Agree(callee.Replace("{0}", "requires g > 0;").Replace("{1}", "true").Replace("var x: int; call", "var x: int; g := 0; call"),
       VerificationOutcome.Failed);

@@ -1,0 +1,1 @@
+A module that disables nonlinear arithmetic, for example with `@DisableNonlinearArithmetic`, no longer disables it for the other modules that the same solver process verifies later, such as with `--cores 1` (https://github.com/erniecohen/dafny/issues/1067).

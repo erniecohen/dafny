@@ -612,11 +612,11 @@ in the body and in the implementation's `ensures`, before the call in a callee's
 other variable keeps its current value, so it is an ordinary capture; and inside the
 lifted body `old(g)` reads the old-state capture. A lambda under an `old` reads its globals
 in the old state, as any expression there does. This is how Boogie reads a lambda, from
-its source (release `v3.5.5+review.cd626498`, commit `9687b100`; the pinned
-`v3.5.5+review.f252aed0` differs only in two fixes of the same lifting,
-[796](https://github.com/erniecohen/dafny/issues/796) and
-[797](https://github.com/erniecohen/dafny/issues/797), which make it follow these rules
-where it did not):
+its source (release `v3.5.5+review.cd626498`, commit `9687b100`). The release this line
+now builds against, `v3.5.5+review.45a4b7fb` (commit `6aed3ba3`), lifts the same way,
+except that an expression that mentions a type variable bound in the lambda is no longer
+a hole, that arguments of attributes in the body are lifted too, and that holes are told
+apart by node, not by structural equality, which ignores triggers and type arguments:
 
 - Boogie lifts every lambda before it verifies anything
   ([PreProcessProgramVerification](https://github.com/erniecohen/boogie/blob/9687b10068385531bd84c50c224de963ddb66dc7/Source/ExecutionEngine/ExecutionEngine.cs#L682)
@@ -768,8 +768,9 @@ subset check can now use the membership fact before comparing the sequence ranks
 the calls' frames. Each rule below is the pinned Boogie's (release
 `v3.5.5+review.1f559969` of erniecohen/boogie, commit `11a0df7b`, which this line built
 against when P5 began), read from its source, not presumed; the links are to that commit.
-The line now builds against `v3.5.5+review.f252aed0` (commit `8765f036`); none of the
-files cited here differs between the two commits.
+The line now builds against `v3.5.5+review.45a4b7fb` (commit `6aed3ba3`); of the
+files cited here only `ConditionGeneration.cs` differs between the two commits, in what a
+call assumes early (below).
 
 - **Globals.** Each global variable of a modeled sort is a variable of the B3 program,
   `S.e`, arbitrary at the start: an implementation may start in any state. Dafny's heap
@@ -870,8 +871,7 @@ files cited here differs between the two commits.
   so natively a havoc of an output assumes the procedure's where clause. The lowering
   assumes that clause only on entry, and is the weaker of the two: with
   `returns (r: int where r > 0)` on the procedure, `havoc r; assert r > 0` verifies
-  natively and fails under B3. Apart from these, and the premature assumption below, a
-  where clause is assumed nowhere else.
+  natively and fails under B3. Apart from these, a where clause is assumed nowhere else.
 - **Assignment to a map location.** `m[i] := v` assigns `m := m[i := v]`, by Boogie's own
   rewriting ([AsSimpleAssignCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/Core/AST/Commands/AbsyCmd.cs#L603), which passification
   applies, [L1116](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1116)). Before P5 the lowering
@@ -879,28 +879,21 @@ files cited here differs between the two commits.
   (`assume a[0] == 0; a[0] := 1; assert a[0] == 0` verified). Dafny's translation does
   not emit one into a modeled map, so no Dafny program was affected.
 
-**Where the lowering is weaker than Boogie.** When Boogie enters the block of a call, it
-assumes the where clauses of the call's local temporaries, the outputs among them,
-before it checks the `requires` and before the havoc
+**A where clause assumed early, in older Boogie releases.** Before release
+`v3.5.5+review.45a4b7fb`, Boogie also assumed the where clauses of a call's outputs when it
+entered the block of the call, before it checked the `requires` and before the havoc
 ([TurnIntoPassiveCmd](https://github.com/erniecohen/boogie/blob/11a0df7ba28204bb5ba9546cd5076e2ffa9db192/Source/VCGeneration/ConditionGeneration.cs#L1335)).
-It assumes them as written, without substituting the current incarnations, which it
-does for every other passive command. So a global is read at its initial incarnation,
-its value on entry to the implementation, the value `old` reads; and the call's
-temporaries are raw variables, distinct from their incarnations and otherwise
-unconstrained. With `returns (r: int where g > 0)`, the assumption is that `g` was
-positive on entry: where `g` has not changed since entry, native Boogie proves the
-callee's `requires g > 0`, and `old(g) > 0` after the call; after `g := 0` it does not
-prove the `requires`. The lowering never takes that premature assumption, and assumes
-the where clause only after the havoc, so there it is the weaker of the two. A where
-clause that reads only the outputs, as Dafny's do, is unaffected: the raw outputs are
-arbitrary.
+A global in such a clause was read at its value on entry to the implementation. That was
+unsound ([#1082](https://github.com/erniecohen/dafny/issues/1082)): an output of an empty
+type proved the callee's `requires`. The lowering never took that assumption, and now
+agrees with Boogie.
 
 **Why it is sound.** Every assumption the lowering adds is one Boogie makes at the same
 point of the same path, over the same values: the B3 program's states are Boogie's, with
 the frame value and the entry value as the incarnations Boogie keeps for them. So each
 B3 program is Boogie's program for that site, after Boogie's removal of unused locals,
-less the assumptions it cannot lower (and less the premature one and the output where
-clause at a havoc above), and whatever it proves, Boogie proves. The one exception is
+less the assumptions it cannot lower (and less the output where clause at a havoc
+above), and whatever it proves, Boogie proves. The one exception is
 an assertion Dafny marks `{:subsumption 0}`, which B3 assumes after checking it and
 Boogie does not ("Obligations"): that assumption holds on every execution that reaches
 a later site, so it proves nothing false, but it may let B3 verify a correct program that
@@ -934,9 +927,9 @@ native Boogie rejects.
   arithmetic alone is not proved; vacuity: `assert false` fails after the call. Structure:
   one obligation, an assertion of an existential, per call; an always-assumed free
   `requires` over a wildcard is dropped and recorded, where native Boogie fails.
-- *Weaker than native:* the premature where clause above, where native proves the
-  `requires` only while the global is unchanged since entry (after `g := 0` both fail);
-  the procedure's output where clause at a havoc of the output.
+- *Weaker than native:* the procedure's output where clause at a havoc of the output.
+- *An output's where clause before the call* proves neither the `requires` nor a fact about
+  the state on entry, with B3 or natively.
 - *Unused locals (review of this note, W1), each compared with native Boogie prepared as
   Dafny prepares it:* negative: the two counterexamples, `var dead: int where g > 0` with
   `ensures g > 0`, and `var d: bool where false; assert false`; a local read only in
@@ -2070,7 +2063,7 @@ check itself) were run: all 13 are killed. P5 adds twelve: globals left unmodele
 frame not havocked, the callee's `old` read as the entry state, and as the state after
 the call, a frame global's where clause not assumed, the targets assigned before the
 `ensures` are assumed, a callee output's where clause assumed before the `requires`
-(the premature assumption above), a havoc's where clauses assumed between its
+(as older Boogie releases did, above), a havoc's where clauses assumed between its
 variables, a `free call` checking its `requires`, and assuming them, and a map location
 assignment skipped. It changes two: the targets not assigned the outputs (the old
 "outputs kept"), and the `requires` check of a call, which a free call now skips. For P5
@@ -2085,7 +2078,7 @@ not arbitrary (zero), and an always-assumed free `requires` assumed over a wildc
 moves the `requires` check mutation to its new site. Those nine and the eleven earlier
 mutations at the call's sites (the check itself, an unlowerable site kept silent, the
 `requires` check, the free call's checks and assumptions, the outputs, the callee's where
-clauses, the frame's havoc, the callee's `old`, the premature where clause and the order
+clauses, the frame's havoc, the callee's `old`, the early where clause and the order
 of targets and `ensures`) were run: all 20 are killed. P6 M1 adds twenty-four, for
 loops: the entry check, the maintenance check, the entry check reported as an assertion,
 the havoc, its where clauses, the head's assumptions, a free invariant not assumed and

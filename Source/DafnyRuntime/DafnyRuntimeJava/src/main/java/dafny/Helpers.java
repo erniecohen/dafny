@@ -11,12 +11,36 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.function.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.lang.Iterable;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 public class Helpers {
+
+    private static final java.util.Map<String, Object> constantDefaults = new java.util.HashMap<>();
+
+    /**
+     * The value of a constant that is declared without an initializer. "compute" may allocate, so its first result is
+     * kept. "key" identifies the constant, and its type arguments if there are any.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> T constantDefault(String key, Supplier<T> compute) {
+        synchronized (constantDefaults) {
+            if (constantDefaults.containsKey(key)) {
+                return (T) constantDefaults.get(key);
+            }
+        }
+        // Not under the lock, since a default can depend on another constant
+        T value = compute.get();
+        synchronized (constantDefaults) {
+            if (!constantDefaults.containsKey(key)) {
+                constantDefaults.put(key, value);
+            }
+            return (T) constantDefaults.get(key);
+        }
+    }
 
     public static DafnySequence<? extends DafnySequence<? extends Character>> FromMainArguments(String[] args) {
        @SuppressWarnings("unchecked")
@@ -92,6 +116,47 @@ public class Helpers {
             }
         }
         return frall;
+    }
+
+    // The type descriptor of a newtype that extends a trait, with the conversions between its representation and the boxed one of the trait
+    public static <T> TypeDescriptor<T> BoxedNewtypeDescriptor(TypeDescriptor<T> descriptor,
+            Function<Object, Object> box, Function<Object, Object> unbox) {
+        return descriptor.withTraitValueConversions(box, unbox);
+    }
+
+    public static Object ToTraitValue(TypeDescriptor<?> descriptor, Object x) {
+        return descriptor.toTraitValue(x);
+    }
+
+    public static Object FromTraitValue(TypeDescriptor<?> descriptor, Object x) {
+        return descriptor.fromTraitValue(x);
+    }
+
+    // The following three functions support conversions of values that contain values of such a newtype
+
+    @SuppressWarnings("unchecked")
+    public static <T> Object ConvertSequence(TypeDescriptor<T> elementType, Object sequence, Function<Object, Object> f) {
+        ArrayList<T> result = new ArrayList<>();
+        for (Object element : (DafnySequence<Object>) sequence) {
+            result.add((T) f.apply(element));
+        }
+        return DafnySequence.fromList(elementType, result);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Object ConvertMapValues(Object map, Function<Object, Object> f) {
+        HashMap<Object, Object> result = new HashMap<>();
+        ((DafnyMap<Object, Object>) map).forEach((k, v) -> result.put(k, f.apply(v)));
+        return new DafnyMap<Object, Object>(result);
+    }
+
+    public static Function<Object, Object> RecursiveConversion(Function<Function<Object, Object>, Function<Object, Object>> f) {
+        return new Function<Object, Object>() {
+            @Override
+            public Object apply(Object x) {
+                return f.apply(this).apply(x);
+            }
+        };
     }
 
     public static <T> T Id(T t) {
@@ -181,6 +246,14 @@ public class Helpers {
         } else {
             return g.toString();
         }
+    }
+
+    /**
+     * The text that "print" writes for a value of the type that "type" describes. It differs from the result of
+     * toString() if the type has a component of an unsigned native type, which Java represents by a signed one.
+     */
+    public static String toString(Object x, TypeDescriptor<?> type) {
+        return x == null || type == null || !type.hasPrinter() ? toString(x) : type.print(x);
     }
 
     public static int toInt(BigInteger i) {
@@ -303,6 +376,9 @@ public class Helpers {
     // (int)a & 0xFF = 0000,0000,...,0000,1XXX,YYYY
     // Now right-shift works nicely
     public static int bv8ShiftRight(byte a, byte amount) {
+        return bv8ShiftRight(a, (int) amount);
+    }
+    public static int bv8ShiftRight(byte a, int amount) {
         if(a < 0)  {
           return (((int)a) & 0xFF) >>> amount;
         } else {
@@ -310,6 +386,9 @@ public class Helpers {
         }
     }
     public static int bv16ShiftRight(short a, byte amount) {
+        return bv16ShiftRight(a, (int) amount);
+    }
+    public static int bv16ShiftRight(short a, int amount) {
         if(a < 0)  {
           return (((int)a) & 0xFFFF) >>> amount;
         } else {
@@ -317,6 +396,9 @@ public class Helpers {
         }
     }
     public static int bv32ShiftRight(int a, byte amount) {
+        return bv32ShiftRight(a, (int) amount);
+    }
+    public static int bv32ShiftRight(int a, int amount) {
         if(amount == 32) { // Only the 5 lower bits are considered and Dafny goes up to 32
           return 0;
         }
@@ -327,18 +409,27 @@ public class Helpers {
         }
     }
     public static long bv64ShiftRight(long a, byte amount) {
+        return bv64ShiftRight(a, (int) amount);
+    }
+    public static long bv64ShiftRight(long a, int amount) {
         if(amount == 64) { // Only the 6 lower bits are considered and Dafny goes up to 64
           return 0;
         }
         return a >>> amount;
     }
     public static int bv32ShiftLeft(int a, byte amount) {
+        return bv32ShiftLeft(a, (int) amount);
+    }
+    public static int bv32ShiftLeft(int a, int amount) {
         if(amount == 32) { // Only the 5 lower bits are considered and Dafny goes up to 32
           return 0;
         }
         return a << amount;
     }
     public static long bv64ShiftLeft(long a, byte amount) {
+        return bv64ShiftLeft(a, (int) amount);
+    }
+    public static long bv64ShiftLeft(long a, int amount) {
         if(amount == 64) { // Only the 6 lower bits are considered and Dafny goes up to 64
           return 0;
         }

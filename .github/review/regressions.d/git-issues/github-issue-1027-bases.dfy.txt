@@ -1,0 +1,2 @@
+# With --extended-newtype-bases, a newtype also has the members of the parents of its parent trait (https://github.com/erniecohen/dafny/issues/1027).
+git-issues/github-issue-1027-bases.dfy

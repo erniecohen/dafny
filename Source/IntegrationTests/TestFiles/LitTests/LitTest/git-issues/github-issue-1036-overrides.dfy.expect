@@ -1,0 +1,36 @@
+github-issue-1036-overrides.dfy(12,38): Error: function's (possibly automatically generated) decreases clause must be below or equal to that in the trait
+github-issue-1036-overrides.dfy(104,13): Error: function might read an object not in the parent trait context's reads clause
+github-issue-1036-overrides.dfy(105,13): Error: the function must provide an equal or more permissive precondition than in its parent trait
+github-issue-1036-overrides.dfy(106,13): Error: the function must provide an equal or more detailed postcondition than in its parent trait
+github-issue-1036-overrides.dfy(107,13): Error: function's (possibly automatically generated) decreases clause must be below or equal to that in the trait
+github-issue-1036-overrides.dfy(108,11): Error: method might modify an object not in the parent trait context's modifies clause
+github-issue-1036-overrides.dfy(109,11): Error: the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-1036-overrides.dfy(110,19): Error: the method must provide an equal or more permissive precondition than in its parent trait
+github-issue-1036-overrides.dfy(130,44): Error: a precondition for this call could not be proved
+github-issue-1036-overrides.dfy(119,28): Related location: this is the precondition that could not be proved
+github-issue-1036-overrides.dfy(117,95): Related location: this proposition could not be proved
+github-issue-1036-overrides.dfy(131,28): Error: call might violate context's modifies clause
+github-issue-1036-overrides.dfy(131,28): Error: a precondition for this call could not be proved
+github-issue-1036-overrides.dfy(119,28): Related location: this is the precondition that could not be proved
+github-issue-1036-overrides.dfy(117,95): Related location: this proposition could not be proved
+github-issue-1036-overrides.dfy(131,32): Error: assertion might not hold
+
+Dafny program verifier finished with 62 verified, 12 errors
+github-issue-1036-overrides.dfy(12,38): Error: function's (possibly automatically generated) decreases clause must be below or equal to that in the trait
+github-issue-1036-overrides.dfy(104,13): Error: function might read an object not in the parent trait context's reads clause
+github-issue-1036-overrides.dfy(105,13): Error: the function must provide an equal or more permissive precondition than in its parent trait
+github-issue-1036-overrides.dfy(106,13): Error: the function must provide an equal or more detailed postcondition than in its parent trait
+github-issue-1036-overrides.dfy(107,13): Error: function's (possibly automatically generated) decreases clause must be below or equal to that in the trait
+github-issue-1036-overrides.dfy(108,11): Error: method might modify an object not in the parent trait context's modifies clause
+github-issue-1036-overrides.dfy(109,11): Error: the method must provide an equal or more detailed postcondition than in its parent trait
+github-issue-1036-overrides.dfy(110,19): Error: the method must provide an equal or more permissive precondition than in its parent trait
+github-issue-1036-overrides.dfy(130,44): Error: a precondition for this call could not be proved
+github-issue-1036-overrides.dfy(119,28): Related location: this is the precondition that could not be proved
+github-issue-1036-overrides.dfy(117,95): Related location: this proposition could not be proved
+github-issue-1036-overrides.dfy(131,28): Error: call might violate context's modifies clause
+github-issue-1036-overrides.dfy(131,28): Error: a precondition for this call could not be proved
+github-issue-1036-overrides.dfy(119,28): Related location: this is the precondition that could not be proved
+github-issue-1036-overrides.dfy(117,95): Related location: this proposition could not be proved
+github-issue-1036-overrides.dfy(131,32): Error: assertion might not hold
+
+Dafny program verifier finished with 62 verified, 12 errors

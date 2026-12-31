@@ -1,0 +1,1 @@
+Using a cardinality `|s|` or a multiplicity `m[x]` directly as a value of an integer newtype no longer generates code that the target compiler rejects or that computes a wrong result (https://github.com/erniecohen/dafny/issues/872). For JavaScript, `|m| as T` for a multiset `m` and a native newtype `T` is no longer `undefined`.

@@ -477,7 +477,7 @@ class LocalVariable : NodeWithOrigin
     Boolean isGhost;
 }
 
-class NestedMatchStmt : Statement
+class NestedMatchStmt : LabeledStatement
 {
     Expression source;
     List<NestedMatchCaseStmt> cases;

@@ -1,0 +1,10 @@
+// CHECK: implementation \{.*\} Impl\$\$_module.__default.GuessedFirst\(
+// CHECK: exists \$as#c0#0: ref ::
+// CHECK-NEXT: \$Is\(\$as#c0#0, Tclass._module.C\(\)\)
+// CHECK-NEXT: \$IsAlloc\(\$as#c0#0, Tclass._module.C\(\), \$Heap\)
+// CHECK: \$Is\(LitInt\(3\), TInt\)
+// CHECK: implementation \{.*\} Impl\$\$_module.__default.GuessedLast\(
+// CHECK: exists \$as#c0#0: ref ::
+// CHECK-NEXT: \$Is\(\$as#c0#0, Tclass._module.C\(\)\)
+// CHECK-NEXT: \$IsAlloc\(\$as#c0#0, Tclass._module.C\(\), \$Heap\)
+// CHECK: \$Is\(LitInt\(3\), TInt\)
