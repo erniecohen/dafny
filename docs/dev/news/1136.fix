@@ -1,0 +1,1 @@
+`dafny audit` also reports an `assume` in the constraint or witness of a type, in the value of a constant, in a default value of a datatype constructor and in the specification of an iterator, and an assign-such-that statement with `assume`; so a library with such a statement is refused a termination record (https://github.com/erniecohen/dafny/issues/1136)

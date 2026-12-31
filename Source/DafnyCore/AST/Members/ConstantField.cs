@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using Microsoft.Dafny.Auditor;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Microsoft.Dafny;
@@ -60,6 +61,10 @@ public class ConstantField : Field, ICallable, ICanAutoRevealDependencies, ICanV
     set { throw new Cce.UnreachableException(); }
   }
   public bool AllowsAllocation => true;
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    return base.Assumptions(this).Concat(AssumptionsWithin(Rhs));
+  }
 
   public override IEnumerable<INode> Children => base.Children.Concat(Rhs == null ? [] : [Rhs]);
 

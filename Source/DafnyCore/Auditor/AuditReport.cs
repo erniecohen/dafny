@@ -30,7 +30,7 @@ public class AuditReport {
       case MemberDecl memberDecl:
         UseDecl(memberDecl.EnclosingClass);
         break;
-      case TopLevelDeclWithMembers topDecl:
+      case TopLevelDecl topDecl:
         modulesWithEntries.Add(topDecl.EnclosingModuleDefinition);
         break;
     }
@@ -134,6 +134,8 @@ public class AuditReport {
         text.AppendLine("");
         if (topLevelDecl is DefaultClassDecl) {
           text.AppendLine($"## Top level");
+        } else if (topLevelDecl is ModuleDecl) {
+          text.AppendLine($"## Module `{topLevelDecl.Name}`");
         } else {
           text.AppendLine($"## Type `{topLevelDecl.Name}`");
         }
@@ -196,8 +198,8 @@ public class AuditReport {
     foreach (var moduleDefinition in program.Modules()) {
       foreach (var topLevelDecl in moduleDefinition.TopLevelDecls) {
         var declAssumptions = report.AllAssumptionsForDecl(topLevelDecl);
-        if (topLevelDecl is IteratorDecl && topLevelDecl.Origin.FromIncludeDirective(program)) {
-          // As for a member below, don't audit an included body
+        if (topLevelDecl.Origin.FromIncludeDirective(program)) {
+          // As for a member below, don't audit the bodies and clauses of included code
           declAssumptions = declAssumptions.Where(a => a.Tok == topLevelDecl.Origin);
         }
         report.AddAssumptions(topLevelDecl, declAssumptions);

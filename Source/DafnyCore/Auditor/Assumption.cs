@@ -59,6 +59,16 @@ public record AssumptionDescription(
       IsExplicit: false
     );
   }
+
+  public static AssumptionDescription AssignSuchThatAssume(bool hasAxiomAttribute) {
+    return new(
+      Issue: $"Definition has assign-such-that statement with [assume{(hasAxiomAttribute ? " {:axiom}" : "")}] in body.",
+      Mitigation: "Remove the [assume] and prove that there is such a value.",
+      MitigationIetf: (hasAxiomAttribute ? "SHOULD" : "MUST") + " remove the [assume] and prove that there is such a value.",
+      IsExplicit: false
+    );
+  }
+
   public static AssumptionDescription MayNotTerminate = new(
     Issue: "Method may not terminate (uses [decreases *]).",
     Mitigation: "Provide a valid [decreases] clause.",
