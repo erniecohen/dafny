@@ -96,6 +96,10 @@ public class LoopHeapFrameTests {
     return $"ghost method M(c: Cell) modifies c {{ var i := 0; {statements} }}";
   }
 
+  private static string InProof(string statements) {
+    return $"ghost method M(c: Cell) modifies c {{ assert true by {{ var i := 0; {statements} }} }}";
+  }
+
   private static readonly string[] ContextNames = [
     "function", "twostate function", "precondition", "constant", "subset type", "witness", "newtype", "default value"
   ];
@@ -121,8 +125,8 @@ public class LoopHeapFrameTests {
   [Fact]
   public async Task LoopThatAssignsAField() {
     Assert.Equal(0, await Frames(InMethod(Assigns)));
-    Assert.Equal(0, await Frames(InMethod($"assert true by {{ {Assigns} }}"), legacyGhostTargets: true));
-    Assert.Equal(1, await Frames(InMethod($"assert true by {{ {Harmless} }}"), legacyGhostTargets: true));
+    Assert.Equal(0, await Frames(InProof(Assigns), legacyGhostTargets: true));
+    Assert.Equal(1, await Frames(InProof(Harmless), legacyGhostTargets: true));
   }
 
   [Theory]
@@ -158,7 +162,7 @@ public class LoopHeapFrameTests {
   public async Task OnlyTheInnerLoopLeavesTheHeapUnchanged() {
     var nested = $"while i < 1 {{ c.data := One(); var j := i; i := 0; {Harmless} i := j + 1; }}";
     Assert.Equal(1, await Frames(InMethod(nested)));
-    Assert.Equal(1, await Frames(InMethod($"assert true by {{ {nested} }}"), legacyGhostTargets: true));
+    Assert.Equal(1, await Frames(InProof(nested), legacyGhostTargets: true));
   }
 
   /// <summary>
