@@ -1,0 +1,11 @@
+
+Dafny program verifier finished with 10 verified, 0 errors
+true
+D truetruetruefalsetrue
+Dfalsetrue
+DE truetruetruetruefalse
+DEtruetrue
+OnlyB truefalsefalsefalsefalse
+OnlyA falsefalsefalsefalsefalse
+truetruefalsetrue
+2true

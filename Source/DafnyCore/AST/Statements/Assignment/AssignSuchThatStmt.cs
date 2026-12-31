@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using Microsoft.Dafny.Auditor;
 
 namespace Microsoft.Dafny;
 
@@ -29,6 +30,13 @@ public class AssignSuchThatStmt : ConcreteAssignStatement, ICloneable<AssignSuch
 
   public override IEnumerable<IdentifierExpr> GetAssignedLocals() {
     return Lhss.Select(lhs => lhs.Resolved).OfType<IdentifierExpr>();
+  }
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    if (AssumeToken != null) {
+      yield return new Assumption(decl, Origin, AssumptionDescription.AssignSuchThatAssume(
+        Attributes.Contains(AssumeToken.Attrs, Attributes.AxiomAttributeName)));
+    }
   }
 
   public override IEnumerable<INode> Children => Lhss.Concat<Node>(new[] { Expr });

@@ -1,0 +1,13 @@
+github-issue-1135.dfy(64,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-1135.dfy(19,31): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1135.dfy(29,2): Error: assertion might not hold
+github-issue-1135.dfy(37,52): Error: assertion might not hold
+github-issue-1135.dfy(46,2): Error: assertion might not hold
+github-issue-1135.dfy(54,42): Error: a precondition for this call could not be proved
+github-issue-1135.dfy(14,15): Related location: this is the precondition that could not be proved
+github-issue-1135.dfy(67,4): Error: assertion might not hold
+github-issue-1135.dfy(86,4): Error: assertion might not hold
+github-issue-1135.dfy(104,4): Error: assertion might not hold
+github-issue-1135.dfy(117,24): Error: assertion might not hold
+
+Dafny program verifier finished with 13 verified, 8 errors

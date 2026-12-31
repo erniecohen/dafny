@@ -1132,7 +1132,7 @@ namespace Microsoft.Dafny.Compilers {
         wCreateBody.WriteLine($"return {name}{{{typeDescriptorUses}{sep}{co}{ctorStructName}{{{Util.Comma(argNames)}}}}}");
 
         wr.WriteLine();
-        var wCheck = wr.NewNamedBlock("func (_this {0}) {1}() bool", name, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)));
+        var wCheck = wr.NewNamedBlock("func (_this {0}) {1}() bool", name, ConstructorCheckMethodName(ctor));
         wCheck.WriteLine("_, ok := _this.Get_().({0})", StructOfCtor(ctor));
         wCheck.WriteLine("return ok");
 
@@ -1174,7 +1174,7 @@ namespace Microsoft.Dafny.Compilers {
 
       if (dt.HasFinitePossibleValues) {
         wr.WriteLine();
-        var wSingles = wr.NewNamedBlock("func (_ {0}) AllSingletonConstructors() _dafny.Iterator", companionTypeName);
+        var wSingles = wr.NewNamedBlock("func (_ {0}) {1}() _dafny.Iterator", companionTypeName, AllSingletonConstructorsName(dt));
         wSingles.WriteLine("i := -1");
         wSingles = wSingles.NewNamedBlock("return func() (interface{{}}, bool)");
         wSingles.WriteLine("i++");
@@ -1195,7 +1195,7 @@ namespace Microsoft.Dafny.Compilers {
             var arg = dtor.CorrespondingFormals[0];
             if (!arg.IsGhost && arg.HasName) {
               wr.WriteLine();
-              var wDtor = wr.NewNamedBlock("func (_this {0}) {1}() {2}", name, FormatDatatypeDestructorName(arg.CompileName), TypeName(arg.Type, wr, arg.Origin));
+              var wDtor = wr.NewNamedBlock("func (_this {0}) {1}() {2}", name, DestructorName(dt, FormatDatatypeDestructorName(arg.CompileName)), TypeName(arg.Type, wr, arg.Origin));
               var n = dtor.EnclosingCtors.Count;
               if (n == 1) {
                 wDtor.WriteLine("return _this.Get_().({0}).{1}", StructOfCtor(dtor.EnclosingCtors[0]), DatatypeFieldName(arg));
@@ -1337,7 +1337,7 @@ namespace Microsoft.Dafny.Compilers {
       var nativeType = nt.NativeType != null ? GetNativeTypeName(nt.NativeType) : null;
       if (nt.NativeType != null) {
         var intType = $"{HelperModulePrefix}Int";
-        var wIntegerRangeBody = w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(nt))}) IntegerRange(lo {intType}, hi {intType}) {HelperModulePrefix}Iterator");
+        var wIntegerRangeBody = w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(nt))}) {IntegerRangeName(nt)}(lo {intType}, hi {intType}) {HelperModulePrefix}Iterator");
         wIntegerRangeBody.WriteLine($"iter := {HelperModulePrefix}IntegerRange(lo, hi)");
         var wIterFuncBody = wIntegerRangeBody.NewBlock($"return func() ({AnyType}, bool)");
         wIterFuncBody.WriteLine("next, ok := iter()");
@@ -1351,7 +1351,7 @@ namespace Microsoft.Dafny.Compilers {
           WriteRuntimeTypeDescriptorsFormals(nt.TypeArgs, false, out var formals, out _);
           parameters = formals.ToString();
         }
-        var wWitness = w.NewNamedBlock("func (_this *{0}) Witness({1}) {2}", FormatCompanionTypeName(IdName(nt)), parameters, retType);
+        var wWitness = w.NewNamedBlock("func (_this *{0}) {1}({2}) {3}", FormatCompanionTypeName(IdName(nt)), WitnessName(nt), parameters, retType);
         var wStmts = wWitness.Fork();
         wWitness.Write("return ");
         if (nt.NativeType == null) {
@@ -2036,7 +2036,7 @@ namespace Microsoft.Dafny.Compilers {
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var arguments = Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok)) : "";
-          return TypeName_Companion(cl, wr, tok) + $".Witness({arguments})";
+          return TypeName_Companion(cl, wr, tok) + $".{WitnessName(td)}({arguments})";
         } else {
           return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
@@ -2112,6 +2112,9 @@ namespace Microsoft.Dafny.Compilers {
       string.Format("Create_{0}_", ctorName);
     protected static string FormatDatatypeConstructorCheckName(string ctorName) =>
       string.Format("Is_{0}", ctorName);
+    private string ConstructorCheckMethodName(DatatypeCtor ctor) =>
+      HelperName(ctor.EnclosingDatatype, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)), false);
+    protected override bool StaticAndInstanceMembersShareNames => false;
     protected static string FormatDatatypeDestructorName(string dtorName) =>
       string.Format("Dtor_{0}", dtorName);
     protected static string FormatDatatypeInterfaceName(string typeName) =>
@@ -3237,7 +3240,7 @@ namespace Microsoft.Dafny.Compilers {
             wr.Write(").IndexInt({0}))", formal.NameForCompilation);
           } else {
             obj(wr);
-            wr.Write(".{0}()", FormatDatatypeDestructorName(dtor.CorrespondingFormals[0].CompileName));
+            wr.Write(".{0}()", DestructorName(dtor.EnclosingClass, FormatDatatypeDestructorName(dtor.CorrespondingFormals[0].CompileName)));
           }
         });
       } else if (member is SpecialField sf && sf.SpecialId != SpecialField.ID.UseIdParam) {
@@ -3257,7 +3260,7 @@ namespace Microsoft.Dafny.Compilers {
           wr = EmitCoercionIfNecessary(sf2.Type, expectedType, Token.NoToken, wr);
           obj(wr);
           // FIXME This is a pretty awful string hack.
-          wr.Write(".{0}()", FormatDatatypeConstructorCheckName(fieldName.Substring(3)));
+          wr.Write(".{0}()", HelperName(sf2.EnclosingClass, FormatDatatypeConstructorCheckName(fieldName.Substring(3)), false));
         });
       } else if (member is Function fn) {
         typeArgs = typeArgs.Where(ta => NeedsTypeDescriptor(ta.Formal)).ToList();
@@ -3713,7 +3716,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
-      wr.Write("{0}.{1}()", source, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)));
+      wr.Write("{0}.{1}()", source, ConstructorCheckMethodName(ctor));
     }
 
     protected override void EmitDestructor(Action<ConcreteSyntaxTree> source, Formal dtor, int formalNonGhostIndex,
@@ -4586,7 +4589,7 @@ namespace Microsoft.Dafny.Compilers {
 
       return (result, (wr) => {
         if (AsNativeType(type) != null) {
-          wr.Write("{0}.IntegerRange(", TypeName_Companion(type.AsNewtype, wr, tok: Token.NoToken));
+          wr.Write("{0}.{1}(", TypeName_Companion(type.AsNewtype, wr, tok: Token.NoToken), IntegerRangeName(type.AsNewtype));
         } else {
           wr.Write($"{HelperModulePrefix}IntegerRange(");
         }

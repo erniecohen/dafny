@@ -1507,7 +1507,7 @@ namespace Microsoft.Dafny.Compilers {
     protected abstract ConcreteSyntaxTree EmitBetaRedex(List<string> boundVars, List<Expression> arguments, List<Type> boundTypes,
       Type resultType, IOrigin resultTok, bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts);
     protected virtual void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
-      wr.Write("{0}.is_{1}", source, ctor.GetCompileName(Options));
+      wr.Write("{0}.{1}", source, ConstructorCheckName(ctor));
     }
     /// <summary>
     /// EmitDestructor is somewhat similar to following "source" with a call to EmitMemberSelect.
@@ -1734,7 +1734,7 @@ namespace Microsoft.Dafny.Compilers {
 
       return (result, (wr) => {
         if (AsNativeType(type) != null) {
-          wr.Write("{0}.IntegerRange(", NewtypeClassName(type));
+          wr.Write("{0}.{1}(", NewtypeClassName(type), IntegerRangeName(type.AsNewtype));
         } else {
           wr.Write("{0}.IntegerRange(", GetHelperModuleName());
         }
@@ -4218,7 +4218,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected virtual void EmitDatatypeBoundedPool(IVariable bv, string propertySuffix, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
-      wr.Write("{0}.AllSingletonConstructors{1}", TypeName_Companion(bv.Type, wr, bv.Origin, null), propertySuffix);
+      wr.Write("{0}.{1}{2}", TypeName_Companion(bv.Type, wr, bv.Origin, null), AllSingletonConstructorsName(bv.Type.AsDatatype), propertySuffix);
     }
 
     private Expression SubstituteBound(IntBoundedPool b, List<BoundedPool> bounds, List<BoundVar> boundVars, int index, bool lowBound) {

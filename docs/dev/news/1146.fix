@@ -1,0 +1,1 @@
+Java and C#: a field or parameter can now have the name of a type that is used where the field or parameter is in scope (https://github.com/erniecohen/dafny/issues/1146).

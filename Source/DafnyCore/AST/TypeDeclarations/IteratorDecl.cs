@@ -58,6 +58,16 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
         }
       }
     }
+
+    // The members that Dafny declares for the iterator share its clauses (see Children), but they are marked {:axiom}, and
+    // that is all that most reports say about them.
+    var clauses = new[] { Requires, Ensures, YieldRequires, YieldEnsures }.SelectMany(clause => clause).Select(e => e.E)
+      .Concat(Reads.Expressions!.Concat(Modifies.Expressions!).Select(e => e.E))
+      .Concat(Decreases.Expressions!)
+      .Concat(Ins.Select(formal => formal.DefaultValue));
+    foreach (var a in AssumptionsWithin(clauses.ToArray())) {
+      yield return a;
+    }
   }
 
   public bool SignatureIsOmitted => SignatureEllipsis != null;

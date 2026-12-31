@@ -121,6 +121,7 @@ public partial class BoogieGenerator {
     //   }
     // where Post(this,args) is the postcondition of method M and
     // INIT is the substitution [old($Heap),$Heap := old($Heap),initHeap].
+    // Inside an "old" expression, the heap is old($Heap), which the call (of a lemma) does not advance.
     //
     // "old" has two meanings here. In Post, it is the previous state of the call: initHeap for a method or a
     // one-state lemma, and for a two-state lemma the state in which the call M@L says it is, or else old($Heap).
@@ -162,18 +163,19 @@ public partial class BoogieGenerator {
       var initEtran = new ExpressionTranslator(this, Predef, initHeap, etran.Old.HeapExpr, etran.scope);
       // initHeap := $Heap;
       exporter.Add(Bpl.Cmd.SimpleAssign(tok, initHeap, etran.HeapExpr));
-      var heapIdExpr = etran.HeapCastToIdentifierExpr;
-      // advance $Heap;
-      exporter.Add(new Bpl.HavocCmd(tok, [heapIdExpr]));
       Contract.Assert(s0.Method.Mod.Expressions.Count == 0);  // checked by the resolver
-      foreach (BoilerplateTriple tri in GetTwoStateBoilerplate(tok, [], s0.IsGhost, s0.Method.AllowsAllocation, initEtran, etran, initEtran)) {
-        if (tri.IsFree) {
-          exporter.Add(TrAssumeCmd(tok, tri.Expr));
+      if (etran.HeapExpr is Bpl.IdentifierExpr heapIdExpr) {
+        // advance $Heap;
+        exporter.Add(new Bpl.HavocCmd(tok, [heapIdExpr]));
+        foreach (BoilerplateTriple tri in GetTwoStateBoilerplate(tok, [], s0.IsGhost, s0.Method.AllowsAllocation, initEtran, etran, initEtran)) {
+          if (tri.IsFree) {
+            exporter.Add(TrAssumeCmd(tok, tri.Expr));
+          }
         }
-      }
-      if (codeContext is IteratorDecl) {
-        var iter = (IteratorDecl)codeContext;
-        RecordNewObjectsIn_New(tok, iter, initHeap, heapIdExpr, exporter, locals, etran);
+        if (codeContext is IteratorDecl) {
+          var iter = (IteratorDecl)codeContext;
+          RecordNewObjectsIn_New(tok, iter, initHeap, heapIdExpr, exporter, locals, etran);
+        }
       }
 
       // Note, in the following, we need to do a bit of a song and dance.  The actual arguments of the
