@@ -126,14 +126,40 @@ public class SingleAssignStmt : Statement, ICloneable<SingleAssignStmt> {
   }
 
   /// <summary>
-  /// Reports each of "lhss" that denotes a field or an array element, if the assignment to it is in a proof outside of a
-  /// method or iterator. There, no modifies clause exists that the assignment could be checked against. In a proof in a
-  /// method or iterator, the verifier checks the assignment against the enclosing modifies clause, so nothing is
-  /// reported here (https://github.com/erniecohen/dafny/issues/1154).
+  /// Whether "lhs" denotes compiled state, which a statement in a ghost context must not assign, since it is erased.
+  /// The variables of a ghost member are never compiled, even if they aren't marked as ghost.
   /// </summary>
-  public static void CheckNoHeapUpdateInProofOutsideMethod(ErrorReporter reporter, IEnumerable<Expression> lhss,
+  public static bool IsCompiledStateInGhostContext(Expression lhs, ICodeContext codeContext, bool inConstructorInitializationPhase) {
+    var gk = LhsIsToGhost_Which(lhs);
+    if (gk == NonGhostKind.IsGhost || (gk == NonGhostKind.Variable && codeContext.IsGhost)) {
+      return false;
+    }
+    // In the first division (before "new;") of a ghost constructor, allow assignment to non-ghost field of the object being constructed
+    return !(inConstructorInitializationPhase && codeContext is Constructor && codeContext.IsGhost &&
+             lhs.Resolved is MemberSelectExpr mse && mse.Obj.Resolved is ThisExpr);
+  }
+
+  public static string AssignmentForbiddenInGhostContext(Expression lhs, ICodeContext codeContext) {
+    string reason;
+    if (codeContext.IsGhost) {
+      reason = string.Format("this is a ghost {0}", codeContext is MemberDecl member ? member.WhatKind : "context");
+    } else {
+      reason = "the statement is in a ghost context; e.g., it may be guarded by a specification-only expression";
+    }
+    return $"assignment to {NonGhostKind_To_String(LhsIsToGhost_Which(lhs))} is not allowed in this context, because {reason}";
+  }
+
+  /// <summary>
+  /// Reports each of "lhss" that denotes a field or an array element, if the assignment to it is in a proof. The goal of
+  /// a proof is checked in the state in which the proof ends, but is then assumed in the state before the proof, so a
+  /// proof that updated the heap could prove anything (https://github.com/erniecohen/dafny/issues/1160). The hidden
+  /// --legacy-unchecked-ghost-targets reports only a proof outside of a method or iterator, where no modifies clause
+  /// exists that the assignment could be checked against (https://github.com/erniecohen/dafny/issues/1154).
+  /// </summary>
+  public static void CheckNoHeapUpdateInProof(ErrorReporter reporter, IEnumerable<Expression> lhss,
     ICodeContext codeContext, string proofContext) {
-    if (proofContext == null || CodeContextWrapper.Unwrap(codeContext) is IMethodCodeContext) {
+    if (proofContext == null || (reporter.Options.Get(CommonOptionBag.LegacyUncheckedGhostTargets) &&
+                                 CodeContextWrapper.Unwrap(codeContext) is IMethodCodeContext)) {
       return;
     }
     foreach (var lhs in lhss.Select(lhs => lhs.Resolved).Where(lhs => lhs is not IdentifierExpr)) {
@@ -181,19 +207,15 @@ public class SingleAssignStmt : Statement, ICloneable<SingleAssignStmt> {
         tRhs.InitCall.ResolveGhostness(resolver, reporter, true, codeContext, proofContext, allowAssumptionVariables, inConstructorInitializationPhase);
       }
     } else if (gk == NonGhostKind.Variable && codeContext.IsGhost) {
-      // cool
+      // cool, but the constructor must be ghost here, too
+      if (mustBeErasable && Rhs is AllocateClass { InitCall: not null } tRhs &&
+          !reporter.Options.Get(CommonOptionBag.LegacyUncheckedGhostTargets)) {
+        tRhs.InitCall.ResolveGhostness(resolver, reporter, true, codeContext, proofContext, allowAssumptionVariables, inConstructorInitializationPhase);
+      }
     } else if (mustBeErasable) {
-      if (inConstructorInitializationPhase && codeContext is Constructor && codeContext.IsGhost && lhs is MemberSelectExpr mse &&
-          mse.Obj.Resolved is ThisExpr) {
-        // in this first division (before "new;") of a ghost constructor, allow assignment to non-ghost field of the object being constructed
-      } else {
-        string reason;
-        if (codeContext.IsGhost) {
-          reason = string.Format("this is a ghost {0}", codeContext is MemberDecl member ? member.WhatKind : "context");
-        } else {
-          reason = "the statement is in a ghost context; e.g., it may be guarded by a specification-only expression";
-        }
-        reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_assignment_forbidden_in_context, this, $"assignment to {NonGhostKind_To_String(gk)} is not allowed in this context, because {reason}");
+      if (IsCompiledStateInGhostContext(lhs, codeContext, inConstructorInitializationPhase)) {
+        reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_assignment_forbidden_in_context, this,
+          AssignmentForbiddenInGhostContext(lhs, codeContext));
       }
     } else {
       if (gk == NonGhostKind.Field) {

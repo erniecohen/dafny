@@ -1,4 +1,4 @@
-// See ../github-issue-1154.dfy. In a method or an iterator, the verifier checks these updates against the modifies clause.
+// See ../github-issue-1154.dfy. The option allows these updates in a method or an iterator, checked against its modifies clause (issue 1160).
 
 class Cell { ghost var g: int  constructor() { } }
 

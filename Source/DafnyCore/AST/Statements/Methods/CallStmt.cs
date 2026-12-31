@@ -99,7 +99,16 @@ public class CallStmt : Statement, ICloneable<CallStmt> {
         reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_only_ghost_calls, this,
           "only ghost methods can be called from this context");
       }
-      SingleAssignStmt.CheckNoHeapUpdateInProofOutsideMethod(reporter, this.Lhs, codeContext, proofContext);
+      SingleAssignStmt.CheckNoHeapUpdateInProof(reporter, this.Lhs, codeContext, proofContext);
+      if (!reporter.Options.Get(CommonOptionBag.LegacyUncheckedGhostTargets)) {
+        // The call is erased, so its results can't go to compiled state (https://github.com/erniecohen/dafny/issues/1160)
+        foreach (var lhs in this.Lhs.Where(lhs => proofContext == null || lhs.Resolved is IdentifierExpr)) {
+          if (SingleAssignStmt.IsCompiledStateInGhostContext(lhs, codeContext, inConstructorInitializationPhase)) {
+            reporter.Error(MessageSource.Resolver, ResolutionErrors.ErrorId.r_assignment_forbidden_in_context, lhs.Origin,
+              SingleAssignStmt.AssignmentForbiddenInGhostContext(lhs, codeContext));
+          }
+        }
+      }
     } else {
       int j;
       if (!callee.IsGhost) {

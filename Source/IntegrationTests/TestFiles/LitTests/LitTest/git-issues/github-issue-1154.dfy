@@ -1,7 +1,7 @@
 // RUN: %exits-with 2 %verify "%s" > "%t"
-// RUN: %exits-with 2 %verify --type-system-refresh "%s" >> "%t"
-// RUN: %exits-with 4 %verify "%S/Inputs/github-issue-1154-valid.dfy" >> "%t"
-// RUN: %exits-with 4 %verify --type-system-refresh "%S/Inputs/github-issue-1154-valid.dfy" >> "%t"
+// RUN: %exits-with 2 %verify --type-system-refresh=false --general-newtypes=false --general-traits=legacy "%s" >> "%t"
+// RUN: %exits-with 4 %verify --legacy-unchecked-ghost-targets "%S/Inputs/github-issue-1154-valid.dfy" >> "%t"
+// RUN: %exits-with 4 %verify --legacy-unchecked-ghost-targets --type-system-refresh=false --general-newtypes=false --general-traits=legacy "%S/Inputs/github-issue-1154-valid.dfy" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 // Regression (https://github.com/erniecohen/dafny/issues/1154): in a proof outside of a method, an update of the heap by
 // the call of a lemma or by an assign-such-that statement was not reported, and crashed the verifier.
