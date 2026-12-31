@@ -20,6 +20,8 @@ module {:goGroupPackage "Foreign"} A {
   const End: int := 7
   const Start: int := B.Middle + Identity(1)
   function Count(n: nat): nat { if n == 0 then 0 else Identity(1) + B.Count(n - 1) }
+  // In Go, a parameter must not hide a foreign function or variable of the package
+  function Hiding(Plain: int, Tools: int): int { B.Plain(Plain) + Identity(Tools) }
 }
 module {:extern "Foreign"} {:goGroupPackage "Foreign"} {:dummyImportMember "Owned", true} B {
   import C
