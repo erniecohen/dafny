@@ -73,6 +73,10 @@ public partial class JavaCodeGenerator {
     "UnsupportedClassVersionError", "UnsupportedOperationException", "VerifyError", "VirtualMachineError", "Void"
   ];
 
+  protected override bool MethodsCanBeOverloaded => true;
+  protected override bool TypeArgumentsAreErased => true;
+  protected override bool ConstantsAreMethods => true;
+
   protected override string IdName(MemberDecl member) {
     var name = member.GetCompileName(Options);
     if (member.IsExtern(Options)) {
