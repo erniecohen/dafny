@@ -25,7 +25,7 @@ public class ModularTerminationOptionDecisionTest {
     ("no record is written if something wasn't verified, whatever the reason",
       "dont-verify-dependencies filter-position filter-position-batch filter-symbol hidden-no-verify no-verify verify-included-files"),
     ("no record is written with the B3 backend, and it accepts none",
-      "b3-solver b3-worker legacy-b3-axiom-selection legacy-b3-check-visibility verification-backend"),
+      "b3-join-threshold b3-solver b3-worker legacy-b3-axiom-selection legacy-b3-check-visibility verification-backend"),
     ("it bounds, splits or orders the search for a proof, and a proof found with one value is one with every value",
       "arithmetic-solver cores error-limit isolate-assertions resource-limit verification-time-limit"),
     ("it only selects how the --boogie arguments of a library are compared, and a record allows none",
