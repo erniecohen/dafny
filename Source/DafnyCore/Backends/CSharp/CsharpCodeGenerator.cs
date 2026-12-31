@@ -642,7 +642,7 @@ namespace Microsoft.Dafny.Compilers {
       //   }
       //   ...
       //
-      //   public bool is_Ctor0 { get { return this is Dt_Ctor0; } }  // for record types: return true
+      //   public bool is_Ctor0 { get { return this is Dt_Ctor0; } }  // for record types: return true; for co-datatypes: this._Get() is
       //   ...
       //
       //   // if the datatype HasFinitePossibleValues
@@ -782,8 +782,8 @@ namespace Microsoft.Dafny.Compilers {
           var returnValue = dt.IsRecordType
             // public bool is_Ctor0 { get { return true; } }
             ? "true"
-            // public bool is_Ctor0 { get { return this is Dt_Ctor0; } }
-            : $"this is {dt.GetCompileName(Options)}_{ctor.GetCompileName(Options)}{DtT_TypeArgs}";
+            // public bool is_Ctor0 { get { return this is Dt_Ctor0; } }  // for co-datatypes: this._Get() is Dt_Ctor0
+            : $"this{(dt is CoDatatypeDecl ? "._Get()" : "")} is {dt.GetCompileName(Options)}_{ctor.GetCompileName(Options)}{DtT_TypeArgs}";
           wr.WriteLine($"public bool is_{ctor.GetCompileName(Options)} {{ get {{ return {returnValue}; }} }}");
         }
       }

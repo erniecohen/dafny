@@ -2265,7 +2265,7 @@ namespace Microsoft.Dafny.Compilers {
         if (dt.IsRecordType) {
           wr.WriteLine($"public boolean {IdProtect("is_" + ctor.GetCompileName(Options))}() {{ return true; }}");
         } else {
-          wr.WriteLine($"public boolean {IdProtect("is_" + ctor.GetCompileName(Options))}() {{ return this instanceof {DtCtorDeclarationName(ctor)}; }}");
+          wr.WriteLine($"public boolean is_{ctor.GetCompileName(Options)}() {{ return this{(dt is CoDatatypeDecl ? ".Get()" : "")} instanceof {DtCtorDeclarationName(ctor)}; }}");
         }
       }
       if (dt is CoDatatypeDecl) {

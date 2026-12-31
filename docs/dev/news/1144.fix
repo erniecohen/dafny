@@ -1,0 +1,1 @@
+C#, Java and Python: a test for a constructor of a codatatype, like `s.Cons?` or a case of a `match`, no longer gives the wrong result for a value that was not computed yet (https://github.com/erniecohen/dafny/issues/1144).

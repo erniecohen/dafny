@@ -762,6 +762,11 @@ namespace Microsoft.Dafny.Compilers {
           w.NewBlockPy($"def {destructor}(self):")
             .WriteLine($"return self._get().{destructor}");
         }
+        foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
+          w.WriteLine("@property");
+          w.NewBlockPy($"def is_{ctor.GetCompileName(Options)}(self) -> bool:")
+            .WriteLine($"return self._get().is_{ctor.GetCompileName(Options)}");
+        }
       }
 
       foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
