@@ -247,6 +247,10 @@ namespace Microsoft.Dafny.Compilers {
     private struct Import {
       public string Name, Path;
       public ModuleDefinition ExternModule;
+      // Whether the Go code of this package is written by hand, as for a {:compile false} module, which Dafny emits no
+      // code for, and an {:extern} module, whose Go file is passed on the command line or comes from a pre-existing
+      // package.
+      public bool IsWrittenByHand;
     }
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
@@ -501,6 +505,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void AddImport(ModuleDefinition module, Import import) {
+      import.IsWrittenByHand = import.ExternModule != null || !ProgramResolver.ShouldCompile(module);
       // Import in root module
       EmitImport(import, RootImportWriter, RootImportDummyWriter);
       // Import in all subsequent modules
@@ -2506,7 +2511,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (boundVarType.IsRefType) {
-        if (boundVarType.IsObject || boundVarType.IsObjectQ) {
+        if (boundVarType.NormalizeExpand().IsObjectQ) {
           // Nothing more to test
         } else if (boundVarType.IsTraitType) {
           var trait = boundVarType.AsTraitType;
@@ -3083,7 +3088,7 @@ namespace Microsoft.Dafny.Compilers {
         Contract.Assert(!cl.EnclosingModuleDefinition.IsDefaultModule);  // default module is not marked ":extern"
         return IsLocalForeignModule(cl.EnclosingModuleDefinition) ? "" : enclosingModuleDefinitionId;
       } else {
-        if (cl.IsExtern(Options, out var qual, out _) && !(qual == null && IsAlwaysDeclared(cl))) {
+        if (UsesExternName(cl, out var qual)) {
           // No need to take into account the second argument to extern, since
           // it'll already be cl.CompileName
           if (qual != null && cl.EnclosingModuleDefinition.RecursiveGroup != null && qual != "") {
@@ -3107,10 +3112,16 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
-    /// Whether the generated code declares "cl", with a capitalized name, even if it is extern
+    /// Whether Go code refers to "cl" by its extern name, qualified by "qual" if that is not null, rather than by
+    /// IdName, under which Dafny-generated Go code declares datatypes, newtypes and subset types even if they are
+    /// extern. This reads attributes rather than whether this run translates the module, as the types of a module in a
+    /// --library file are declared by that library's own translation.
     /// </summary>
-    private static bool IsAlwaysDeclared(TopLevelDecl cl) =>
-      cl is DatatypeDecl or NewtypeDecl or SubsetTypeDecl && ProgramResolver.ShouldCompile(cl);
+    private bool UsesExternName(TopLevelDecl cl, out string qual) =>
+      cl.IsExtern(Options, out qual, out _) &&
+      (qual != null || cl is not (DatatypeDecl or NewtypeDecl or SubsetTypeDecl) ||
+       !ProgramResolver.ShouldCompile(cl) ||
+       ModuleImports.GetValueOrDefault(cl.EnclosingModuleDefinition).IsWrittenByHand);
 
     private bool IsExternMemberOfExternModule(MemberDecl/*?*/ member, TopLevelDecl cl) {
       return cl is DefaultClassDecl && Attributes.Contains(cl.EnclosingModuleDefinition.Attributes, "extern") &&
@@ -3162,7 +3173,8 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         // Co-recursive call
         // Generate:  Companion_Dt_.LazyDt(func () Dt => Companion_Dt_.CreateCtor(args))
-        wr.Write("{0}.{1}({2}{3}func () {4} ", companionName, FormatLazyConstructorName(IdName(dt)),
+        var datatypeName = UsesExternName(dt, out _) ? dt.GetCompileName(Options) : IdName(dt);
+        wr.Write("{0}.{1}({2}{3}func () {4} ", companionName, FormatLazyConstructorName(datatypeName),
           typeDescriptorArguments, sep,
           TypeName(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), wr, dt.Origin));
         wr.Write("{{ return {0}.{1}({2}{3}{4}) }}", companionName, FormatDatatypeConstructorName(ctorName), typeDescriptorArguments, sep, arguments);

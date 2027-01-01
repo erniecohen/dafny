@@ -451,7 +451,13 @@ namespace Dafny {
     IMultiSet<U> DowncastClone<U>(Func<T, U> converter);
   }
 
-  public class MultiSet<T> : IMultiSet<T> {
+  // Lets MultiSet.FromIMultiSet copy a multiset of a subtype of its type argument without enumerating equal elements
+  internal interface IMultiSetMultiplicities {
+    IEnumerable<KeyValuePair<object, BigInteger>> Multiplicities { get; }  // the elements other than null
+    BigInteger OccurrencesOfNull { get; }
+  }
+
+  public class MultiSet<T> : IMultiSet<T>, IMultiSetMultiplicities {
     readonly ImmutableDictionary<T, BigInteger> dict;  // every multiplicity is positive
     readonly BigInteger occurrencesOfNull;  // stupidly, a Dictionary in .NET cannot use "null" as a key
     readonly ElementsAsObjects<T> elementsAsObjects = ElementsAsObjects<T>.Needed ? new ElementsAsObjects<T>() : null;
@@ -467,8 +473,21 @@ namespace Dafny {
     }
 
     public static MultiSet<T> FromIMultiSet(IMultiSet<T> s) {
-      return s as MultiSet<T> ?? FromCollection(s.Elements);
+      if (s is MultiSet<T> ms) {
+        return ms;
+      }
+      if (!(s is IMultiSetMultiplicities other)) {
+        return FromCollection(s.Elements);
+      }
+      var d = ImmutableDictionary<T, BigInteger>.Empty.ToBuilder();
+      foreach (var entry in other.Multiplicities) {
+        d[(T)entry.Key] = entry.Value;
+      }
+      return new MultiSet<T>(d, other.OccurrencesOfNull);
     }
+    IEnumerable<KeyValuePair<object, BigInteger>> IMultiSetMultiplicities.Multiplicities =>
+      dict.Select(entry => new KeyValuePair<object, BigInteger>(entry.Key, entry.Value));
+    BigInteger IMultiSetMultiplicities.OccurrencesOfNull => occurrencesOfNull;
     public static MultiSet<T> FromElements(params T[] values) {
       var d = ImmutableDictionary<T, BigInteger>.Empty.ToBuilder();
       var occurrencesOfNull = BigInteger.Zero;
@@ -1555,6 +1574,10 @@ namespace Dafny {
   }
 
   public partial class Helpers {
+    public static IMultiSet<T> MultiSetUpdate<T>(IMultiSet<T> m, T t, BigInteger i) {
+      return MultiSet<T>.Update(m, t, i);
+    }
+
     public static int GetHashCode<G>(G g) {
       return g == null ? 1001 : g.GetHashCode();
     }

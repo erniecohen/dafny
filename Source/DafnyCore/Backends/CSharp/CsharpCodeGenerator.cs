@@ -1869,6 +1869,7 @@ namespace Microsoft.Dafny.Compilers {
 
     public string TypeHelperName(Type type, ConcreteSyntaxTree wr, IOrigin tok, Type/*?*/ otherType = null) {
       var xType = type.NormalizeToAncestorType();
+      otherType = otherType?.NormalizeToAncestorType();
       if (xType is SeqType seqType) {
         return "Dafny.Sequence" + "<" + CommonTypeName(seqType.Arg, otherType?.AsSeqType?.Arg, wr, tok) + ">";
       } else if (xType is SetType setType) {
@@ -1888,15 +1889,12 @@ namespace Microsoft.Dafny.Compilers {
       if (b == null) {
         return TypeName(a, wr, tok);
       }
-      a = a.NormalizeExpand();
-      b = b.NormalizeExpand();
-      if (a.Equals(b)) {
-        return TypeName(a, wr, tok);
+      var aName = TypeName(a, wr, tok);
+      if (aName == TypeName(b, wr, tok)) {
+        return aName;
       }
       // It would be nice to use Meet(a, b) here. Unfortunately, Resolver.Meet also needs a Builtins argument, which we
-      // don't have here.
-      Contract.Assert(a.IsRefType);
-      Contract.Assert(b.IsRefType);
+      // don't have here. C# represents both types by reference types if their names differ.
       return "object";
     }
 
@@ -3050,10 +3048,13 @@ namespace Microsoft.Dafny.Compilers {
           CoercedExpr(index, resultMapType.Domain, inLetExprBody, wStmts),
           CoercedExpr(value, resultMapType.Range, inLetExprBody, wStmts)));
       } else {
-        wr.Write(TypeHelperName(resultCollectionType, wr, source.Origin) + ".Update");
+        // The C# compiler infers the element type, because "source" can have a C# type with another element type than
+        // "resultCollectionType"
+        var elementType = TypeName(resultCollectionType.ValueArg, wr, source.Origin);
+        wr.Write($"{DafnyHelpersClass}.MultiSetUpdate");
         wr.Append(ParensList(
           Expr(source, inLetExprBody, wStmts),
-          CoercedExpr(index, resultCollectionType.ValueArg, inLetExprBody, wStmts),
+          ConcreteSyntaxTree.Create($"({elementType})({CoercedExpr(index, resultCollectionType.ValueArg, inLetExprBody, wStmts)})"),
           Expr(value, inLetExprBody, wStmts)));
       }
     }
@@ -3599,9 +3600,9 @@ namespace Microsoft.Dafny.Compilers {
 
         case BinaryExpr.ResolvedOpcode.Union:
         case BinaryExpr.ResolvedOpcode.MultiSetUnion:
-          staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Union"; break;
+          staticCallString = CombinedTypeHelperName(resultType, e0Type, e1Type, errorWr, tok) + ".Union"; break;
         case BinaryExpr.ResolvedOpcode.MapMerge:
-          staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Merge"; break;
+          staticCallString = CombinedTypeHelperName(resultType, e0Type, e1Type, errorWr, tok) + ".Merge"; break;
         case BinaryExpr.ResolvedOpcode.Intersection:
         case BinaryExpr.ResolvedOpcode.MultiSetIntersection:
           staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Intersect"; break;
@@ -3617,7 +3618,7 @@ namespace Microsoft.Dafny.Compilers {
         case BinaryExpr.ResolvedOpcode.Prefix:
           staticCallString = TypeHelperName(e0Type, errorWr, e0Type.Origin, e1Type) + ".IsPrefixOf"; break;
         case BinaryExpr.ResolvedOpcode.Concat:
-          staticCallString = TypeHelperName(resultType, errorWr, tok) + ".Concat"; break;
+          staticCallString = CombinedTypeHelperName(resultType, e0Type, e1Type, errorWr, tok) + ".Concat"; break;
 
         default:
           base.CompileBinOp(op, e0Type, e1Type, tok, resultType,
@@ -3794,6 +3795,27 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write(" && ");
     }
 
+    /// <summary>
+    /// The type inferred for the union, merge, or concatenation of two collections can be narrower than the type of one of the operands.
+    /// That operand can then have elements that aren't values of the inferred element type, so it can't be converted to the inferred type.
+    /// </summary>
+    private bool IsNarrowerThanAnOperand(Type resultType, Type e0Type, Type e1Type) {
+      var result = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, resultType);
+      return new[] { e0Type, e1Type }.Any(operandType => {
+        var operand = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, operandType);
+        return Type.SameHead(operand, result) && !IsTargetSupertype(result, operand) && IsTargetSupertype(operand, result);
+      });
+    }
+
+    /// <summary>
+    /// Returns the C# class whose methods compute the union, merge, or concatenation of operands that come from "OperandInTargetType".
+    /// </summary>
+    private string CombinedTypeHelperName(Type resultType, Type e0Type, Type e1Type, ConcreteSyntaxTree wr, IOrigin tok) {
+      return IsNarrowerThanAnOperand(resultType, e0Type, e1Type)
+        ? TypeHelperName(e0Type, wr, tok, e1Type)
+        : TypeHelperName(resultType, wr, tok);
+    }
+
     protected override ConcreteSyntaxTree OperandInTargetType(BinaryExpr binary, Expression operand, ConcreteSyntaxTree code) {
       if (binary.ResolvedOp is not (BinaryExpr.ResolvedOpcode.Union or BinaryExpr.ResolvedOpcode.MultiSetUnion or
           BinaryExpr.ResolvedOpcode.MapMerge or BinaryExpr.ResolvedOpcode.Concat)) {
@@ -3801,7 +3823,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       var from = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, operand.Type);
       var to = DatatypeWrapperEraser.SimplifyTypeAndTrimNewtypes(Options, binary.Type);
-      if (!Type.SameHead(from, to) || IsTargetSupertype(to, from)) {
+      if (!Type.SameHead(from, to) || IsTargetSupertype(to, from) || IsNarrowerThanAnOperand(binary.Type, binary.E0.Type, binary.E1.Type)) {
         return code;
       }
       // Each element of the operand is also an element of the result, so it can be converted

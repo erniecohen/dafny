@@ -414,6 +414,7 @@ public class ExpressionTester {
   /// (Actually, this could be improved in a future version of Dafny, because we're given that any constraints of
   /// "fromType" already hold. Thus, we really just need to check that the constraints _between_ "fromType" and "toType"
   /// are compilable.)
+  /// If "toType" is a subset type, then a type test for its base type has to be compilable as well.
   ///
   /// 2. The third part is to check that "toType" is injective in its type parameters. That is, we want to check that the
   /// type arguments of "toType" are uniquely determined from the type arguments of "fromType".
@@ -473,6 +474,12 @@ public class ExpressionTester {
       // the constraint can't be evaluated at run time, so the type test cannot be compiled
       return false;
     }
+    if (!legacyUncheckedTypeArguments &&
+        toType.NormalizeExpandKeepConstraints() is UserDefinedType { ResolvedClass: SubsetTypeDecl and not NonNullTypeDecl } &&
+        !IsTypeTestCompilable(fromType, toType.AsNonNullRefType ?? toType.NormalizeExpand())) {
+      // a compiled test for a subset type also tests for its base type, which must be possible too
+      return false;
+    }
 
     // part 2
     if (toType.NormalizeExpandKeepConstraints() is UserDefinedType udtTo) {
@@ -489,6 +496,12 @@ public class ExpressionTester {
       if (toType.IsObject && A.IsRefType) {
         // "object" is not a declared parent of "fromType", but every reference can be tested against a subset type of "object"
         A = toType.NormalizeExpand();
+      } else if (toType.NormalizeExpand() is var toBase && !Type.SameHead(A, toBase) && A.IsSubtypeOf(toBase, true, true)) {
+        if (!A.IsSubtypeOf(toBase, false, true)) {
+          // "toType" is based on a parent type of "A" with other type arguments, so the test would depend on type arguments
+          return false;
+        }
+        A = toBase; // "toType" is based on a parent type of "A", so B<T> has to be represented in that parent type
       }
       Type A_U;
       var operationB = NewtypeOperationView.Get(B_T);

@@ -1789,6 +1789,8 @@ namespace Microsoft.Dafny.Compilers {
     protected override Action<ConcreteSyntaxTree> GetSubtypeCondition(string tmpVarName, Type boundVarType, IOrigin tok, ConcreteSyntaxTree preconditions) {
       string typeTest;
       if (boundVarType.IsRefType) {
+        // The constraints of a subset type are tested separately
+        boundVarType = boundVarType.AsNonNullRefType ?? boundVarType.NormalizeExpand();
         if (boundVarType.IsObject || boundVarType.IsObjectQ) {
           typeTest = "true";
         } else if (boundVarType.IsTraitType) {

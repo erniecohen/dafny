@@ -838,6 +838,10 @@ namespace Microsoft.Dafny {
       }
     }
 
+    public bool CanBeNewtypeBase(PreType preType) {
+      return ConfirmConstraint(CommonConfirmationBag.IsNewtypeBaseTypeGeneral, preType, null);
+    }
+
     /// <summary>
     /// If "super" is an ancestor of "sub.Decl", then return a list "L" of arguments for "super" such that
     /// "super<L>" is a supertype of "sub".
@@ -874,7 +878,7 @@ namespace Microsoft.Dafny {
           return null;
         }
         var subst = PreType.PreTypeSubstMap(newtypeDecl.TypeArgs, sub.Arguments);
-        var substitutedBase = newtypeDecl.BasePreType.Substitute(subst);
+        var substitutedBase = (extendedNewtypeBases ? newtypeDecl.BasePreType : PreTypeResolver.BasePreTypeInScope(newtypeDecl)).Substitute(subst);
         var visibleBase = extendedNewtypeBases ? substitutedBase.NormalizeWrtScope() : substitutedBase;
         if (visibleBase is DPreType basePreType) {
           var arguments = GetTypeArgumentsForSuperType(super, basePreType, true);
