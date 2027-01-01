@@ -1,0 +1,1 @@
+With `--additional-axioms`, the verifier knows that a loop in a function, constant or type clause does not change the heap (https://github.com/erniecohen/dafny/issues/1133)

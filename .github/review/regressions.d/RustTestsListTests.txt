@@ -1,0 +1,2 @@
+# %testDafnyForEachCompiler checks the Rust output of the tests in rust-tests.txt (issue 1126).
+RustTestsListTests

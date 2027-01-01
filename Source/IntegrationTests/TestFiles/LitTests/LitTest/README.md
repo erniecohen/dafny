@@ -62,6 +62,35 @@ This command will run the program with each backend
 and assert that the program output matches the content of `<test file>.expect`.
 See [the TestDafny utility](../../../../TestDafny/README.md) for more details.
 
+### Tests of the Rust backend
+
+Rust is an internal backend, and many tests do not work with it yet. `%testDafnyForEachCompiler` therefore checks
+the Rust output only of the tests listed in [`rust-tests.txt`](rust-tests.txt). A listed test fails if its Rust run
+does not end as expected, or if its output differs from `<test file>.rs.expect`, or, without such a file, from
+`<test file>.expect`. A `<test file>.rs.check` file does not excuse a listed test.
+
+The Rust code generator requires `--enforce-determinism`, so the command adds this option for Rust. What happens
+with an unlisted test depends on `DAFNY_INTEGRATION_TESTS_ONLY_COMPILERS`:
+
+* If the variable is not set, the option is not added. The Rust run stops before it builds, unless the test itself
+  gives the option, and its result does not count.
+* If the variable includes `rs`, the option is added. The result does not count, but if the output matches, the test's
+  log says "add this test to rust-tests.txt".
+* If the variable names only other backends, Rust does not run, for listed tests either.
+
+A test with `--relax-definite-assignment` never reaches the Rust code generator, because that option conflicts with
+`--enforce-determinism`. It cannot be listed, and its log says that Rust was not tested. Without `cargo` on the `PATH`
+Rust is not tested either; this fails no test, but the log says so.
+
+To look for tests to add, run this and search the output for `rust-tests.txt`:
+
+```
+DAFNY_INTEGRATION_TESTS_MODE=only-multi-backend DAFNY_INTEGRATION_TESTS_ONLY_COMPILERS=rs \
+  dotnet test --logger "console;verbosity=detailed" Source/IntegrationTests
+```
+
+### Tests of a single backend
+
 Any test that manually compiles and/or executes a program against one or more backends
 will be flagged by CI, and should be fixed by either converting it to use
 `%testDafnyForEachCompiler` or adding a `// NONUNIFORM: <reason>` command
