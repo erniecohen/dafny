@@ -12,6 +12,32 @@ namespace DafnyDriver.Test;
 
 /// <summary>Cancelling and running one B3 work item again: at most one run is under way, and none is lost.</summary>
 public class B3VerificationWorkTests {
+  /// <summary>
+  /// The gate finds an existing log before verification. A file that another run creates in the meantime is not
+  /// overwritten either.
+  /// </summary>
+  [Fact]
+  public async Task ALogCreatedDuringTheRunIsNotOverwritten() {
+    var directory = Directory.CreateTempSubdirectory("b3-log-");
+    try {
+      var path = Path.Combine(directory.FullName, "status.csv");
+      var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+      options.Set(CommonOptionBag.VerificationLogFormat, [$"csv;LogFileName={path}"]);
+      Assert.Null(B3VerificationLogger.ConfigurationConflict(options));
+      var logger = new B3VerificationLogger(options);
+      File.WriteAllText(path, "other run");
+      Assert.Contains("already exists", B3VerificationLogger.ConfigurationConflict(options));
+      await Assert.ThrowsAsync<IOException>(logger.Finish);
+      Assert.Equal("other run", File.ReadAllText(path));
+      // Control: without the file, the same logger writes its log.
+      File.Delete(path);
+      await logger.Finish();
+      Assert.StartsWith("TestResult.DisplayName,", File.ReadAllText(path));
+    } finally {
+      directory.Delete(true);
+    }
+  }
+
   private static readonly TimeSpan Limit = TimeSpan.FromMinutes(2);
 
   /// <summary>
@@ -50,12 +76,12 @@ public class B3VerificationWorkTests {
   }
 
   private static B3VerificationWork Work(IReadOnlyList<string> arguments) {
-    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null);
+    var options = new DafnyOptions(TextReader.Null, TextWriter.Null, TextWriter.Null) { TimeLimit = 60 };
     Assert.Equal(0, Bpl.Parser.Parse("procedure Q(); implementation Q() { assert false; }", "input.bpl", out var program));
     Assert.Equal(0, program.Resolve(options));
     Assert.Equal(0, program.Typecheck(options));
     var missing = Path.Combine(AppContext.BaseDirectory, "no-such-worker");
-    return new B3VerificationWork(options, new B3Configuration(new WorkerCommand(missing, arguments), 60, null), program,
+    return new B3VerificationWork(options, new B3Configuration(new WorkerCommand(missing, arguments)), program,
       Assert.Single(B3VerificationBackend.SelectedImplementations(options, program)));
   }
 

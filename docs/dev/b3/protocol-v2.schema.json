@@ -89,7 +89,8 @@
           "enum": [
             "goal-completed",
             "result",
-            "complete"
+            "complete",
+            "complete-and-ready"
           ]
         },
         "ObligationId": {
@@ -181,6 +182,28 @@
             },
             "Completed": {
               "minimum": 1
+            }
+          }
+        },
+        {
+          "not": {
+            "anyOf": [
+              {"required": ["ResourceCount"]},
+              {"required": ["ReturnPath"]}
+            ]
+          },
+          "properties": {
+            "Kind": {
+              "const": "complete-and-ready"
+            },
+            "ObligationId": {
+              "type": "null"
+            },
+            "Outcome": {
+              "enum": ["Proved", "Failed"]
+            },
+            "Completed": {
+              "const": 1
             }
           }
         }

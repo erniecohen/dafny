@@ -1,0 +1,12 @@
+true false
+Cons 4
+4
+true false true
+true false
+Cons 3
+Cons 2
+Cons 1
+Nil
+Nil
+false true
+true false true

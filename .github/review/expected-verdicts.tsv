@@ -6,7 +6,7 @@ dafny0/ArrayElementInit.dfy	4	9 verified, 14 errors	13,19,39,66,86,88,102,110,11
 dafny0/ArrayElementInitCompile.dfy	0	18 verified, 0 errors	
 dafny0/ArrayElementInitERR.dfy	4	9 verified, 14 errors	13,19,39,66,86,88,102,110,113,139,144,152,154,158
 dafny0/ArrayElementInitResolution.dfy	2		16,23,38,55,64,79,86,99,116,126
-dafny0/AsIs-Resolve.dfy	2		23,24,25,26,27,28,32,33,34,35,36,37,49,50,52,58,59,61,67,68,70,76,77,79,91,92,94,100,101,103,109,110,117,118,128,129,130,137,138,139,148,149,150,157,158,159,183,185,193,196,201,204,211,212,213,220,221,229,230,231,232,234,235,238,247,248,270,273,280,283,306,308
+dafny0/AsIs-Resolve.dfy	2		23,24,25,26,27,28,32,33,34,35,36,37,49,50,52,58,59,61,67,68,70,76,77,79,91,92,94,100,101,103,109,110,117,118,128,129,130,137,138,139,148,149,150,157,158,159,183,185,193,196,201,204,211,212,213,220,221,229,230,231,232,234,235,238,247,248,270,273,280,283,306,308,322,323,324,325,327,328,338,339,349,359,360,370
 dafny0/AsIs-SimplifiedExpanded-Resolve.dfy	2		405
 dafny0/AsIs-UnusedTypeParameters.dfy	2		38,43,56,61
 dafny0/AsIs-Verify.dfy	2		20
@@ -58,6 +58,7 @@ dafny0/DTypes.dfy	4	20 verified, 7 errors	18,56,121,127,137,156,179
 dafny0/DatatypeConstructorNames.dfy	2		4,5,6,7,8,9
 dafny0/DatatypeUpdate.dfy	4	5 verified, 2 errors	67,69
 dafny0/DatatypeUpdateResolution.dfy	2		13,14,18,20,29,53,55,61,63,70,71,72
+dafny0/DatatypeValues.dfy	0	3 verified, 0 errors	
 dafny0/Datatypes.dfy	4	29 verified, 15 errors	82,170,172,201,204,225,297,298,349,356,377,493,495
 dafny0/DecreasesTo0.dfy	4	4 verified, 13 errors	24,28,32,36,40,44,56,60,62,71,72,73,80
 dafny0/DecreasesTo1.dfy	4	2 verified, 12 errors	21,25,29,41,51,59,71,75,79,86,87,88
@@ -170,7 +171,7 @@ dafny0/OpaqueRefinement.dfy	4	13 verified, 8 errors	47,48,49,50,51,52,53,59
 dafny0/OpaqueTypeWithMembers.dfy	4	17 verified, 9 errors	83,84,87,90,93,100,107,139,141
 dafny0/OpaqueTypeWithMembersE.dfy	0	4 verified, 0 errors	
 dafny0/ParameterResolution.dfy	2		17,18,19,20,21,27,30,31,41,51,52,53,54,58,60,62,66,68,73,74,79,86,88,95,97,99,101,104,109,127,133,147,161,163,169,172,174,193,194,196,197,198,211,213,216,217,225,226,227,239,246,247,252,259,260,261,278,281,284,285,286,290,297,301,305,308,312,313,314,323,328,329,333,336,337,340,343,351,355,356,368,369,370,377
-dafny0/ParseErrors.dfy	2		7,9,10,15,18,19,20,21,28,31,58,74,75,80,81,87,96,98,100,102,113,114,116,117,119,120,122,123,125,126,133,135,137,139,142,143,155,156,178,179,183,186,189,202,211,219,220,226,227,234,235,236,237,240,241,244,245,246,247,255,256,257,261,267,272,280,283,289,298
+dafny0/ParseErrors.dfy	2		7,9,10,15,18,19,20,21,28,31,58,74,75,80,81,87,96,98,100,102,113,114,116,117,119,120,122,123,125,126,133,135,137,139,142,143,155,156,178,179,183,186,189,202,211,219,220,226,227,234,235,236,237,240,241,244,245,246,247,255,256,257,261,267,272,280,283,289,298,302
 dafny0/ParserOptions.dfy	0	0 verified, 0 errors	
 dafny0/PredExpr.dfy	4	6 verified, 4 errors	7,39,52,77
 dafny0/Predicates.dfy	4	16 verified, 3 errors	62,66,105
@@ -1365,6 +1366,7 @@ git-issues/git-issue-6410a.dfy	0	4 verified, 0 errors
 git-issues/git-issue-643.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-643a.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-645-rprint-no-ghost.dfy	0	0 verified, 0 errors
+git-issues/git-issue-6491-js.dfy	1		
 git-issues/git-issue-6531.dfy	4	4 verified, 1 error	25
 git-issues/git-issue-6532.dfy	4	2 verified, 2 errors	21,31
 git-issues/git-issue-6533.dfy	4	1 verified, 1 error	15
@@ -1395,6 +1397,8 @@ git-issues/git-issue-6789.dfy	0	14 verified, 0 errors
 git-issues/git-issue-684.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-686.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-686a.dfy	2		10,19
+git-issues/git-issue-6937.dfy	4	2 verified, 3 errors	11,16,31
+git-issues/git-issue-6958-go.dfy	1		
 git-issues/git-issue-697.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-697b.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-697c.dfy	2		21,22,26
@@ -1438,6 +1442,8 @@ git-issues/git-issue-788.dfy	4	10 verified, 10 errors	21,25,30,40,47,58,79,83,95
 git-issues/git-issue-789.dfy	4	8 verified, 5 errors	17,27,41,56,72
 git-issues/git-issue-792.dfy	4	6 verified, 7 errors	34,43,52,77,84,90,105
 git-issues/git-issue-793.dfy	4	2 verified, 3 errors	32,47,62
+git-issues/git-issue-796.dfy	4	0 verified, 6 errors	23,36,48,57,65,78
+git-issues/git-issue-806.dfy	4	3 verified, 3 errors	43,57,78
 git-issues/git-issue-808.dfy	4	0 verified, 9 errors	21,26,30,34,40,47,52
 git-issues/git-issue-809.dfy	4	1 verified, 5 errors	32,39,47,53,58
 git-issues/git-issue-810.dfy	4	2 verified, 8 errors	24,30,35,43,53,59,64,72
@@ -1568,6 +1574,30 @@ git-issues/github-issue-1067-constraint-termination.dfy	2		29
 git-issues/github-issue-1067-constraint.dfy	4	10 verified, 25 errors	24,28,35,42,47,51,56,65,67,74,79,84,87,96,101,110,111,116,125,130,143,152,159,169
 git-issues/github-issue-1067-native-ranges.dfy	0	31 verified, 0 errors	
 git-issues/github-issue-107.dfy	0	28 verified, 0 errors	
+git-issues/github-issue-1109.dfy	0	6 verified, 0 errors	
+git-issues/github-issue-1110.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-1111-python-constants.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-1112-python-modules.dfy	0	0 verified, 0 errors	
+git-issues/github-issue-1112.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-1113.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-1114.dfy	0	0 verified, 0 errors	
+git-issues/github-issue-1116.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-1117.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-1118-python-names.dfy	0	12 verified, 0 errors	
+git-issues/github-issue-1119-javascript-module.dfy	0	0 verified, 0 errors	
+git-issues/github-issue-1119-javascript-names.dfy	0	8 verified, 0 errors	
+git-issues/github-issue-1120-javascript-names.dfy	0	9 verified, 0 errors	
+git-issues/github-issue-1121.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-1122.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-1123-resolution.dfy	2		9,10,11,13,20
+git-issues/github-issue-1123-verification.dfy	4	7 verified, 3 errors	11,19,28
+git-issues/github-issue-1123.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-1141.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-1144.dfy	0	2 verified, 0 errors	
+git-issues/github-issue-1145.dfy	0	13 verified, 0 errors	
+git-issues/github-issue-1146.dfy	0	13 verified, 0 errors	
+git-issues/github-issue-1150.dfy	0	22 verified, 0 errors	
+git-issues/github-issue-1152.dfy	0	6 verified, 0 errors	
 git-issues/github-issue-1267.dfy	0	1 verified, 0 errors	
 git-issues/github-issue-191.dfy	2	3 verified, 0 errors	14,19
 git-issues/github-issue-199-conclusions.dfy	4	4 verified, 3 errors	30,31,39
@@ -1853,6 +1883,28 @@ git-issues/github-issue-1097.dfy	4	5 verified, 2 errors	8,22
 git-issues/github-issue-1099.dfy	4	6 verified, 3 errors	13,14,19
 git-issues/github-issue-1100.dfy	4	3 verified, 2 errors	8,22
 git-issues/github-issue-1102.dfy	4	6 verified, 2 errors	20,21
+git-issues/github-issue-1129.dfy	4	5 verified, 3 errors	25,28,31
+git-issues/github-issue-1130-invariants.dfy	4	2 verified, 2 errors	19,23
+git-issues/github-issue-1130-run.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-1130.dfy	4	7 verified, 5 errors	28,32,35,37,40
+git-issues/github-issue-1131.dfy	4	7 verified, 5 errors	59,63,67,72,76
+git-issues/github-issue-1132.dfy	4	6 verified, 3 errors	39,43,47
+git-issues/github-issue-1133.dfy	4	1 verified, 28 errors	30,31,44,45,62,64,65,77,80,96,99,100,119,120,133,134,147,148,159,160,172,173,187,188,200,201,213,214
+git-issues/github-issue-1134.dfy	4	20 verified, 28 errors	35,36,59,61,63,77,80,81,85,95,98,99,115,128,141,155,168,180,193,206,219,232,245,260,274,284,296,309
+git-issues/github-issue-1137.dfy	4	4 verified, 2 errors	28,33
+git-issues/github-issue-1135.dfy	4	13 verified, 8 errors	29,37,46,54,67,86,104,117
+git-issues/github-issue-1142.dfy	4	1 verified, 5 errors	18,28,38,48,59
+git-issues/github-issue-1154.dfy	2		24,25,26,27,28,29,32,33,37,38,39,40,44,45,46,47,48,49,50,54,55,56,57,58,59,60,61,65,66,67,69,70,71,72
+git-issues/github-issue-1160.dfy	2		22,40,41,42,43,44,45,49,50,53,54,55,59,60,61,62,63,64,65,66,67,68,72,73,74,75,76,77,81,82,83,84,85,86,87,88,89,90,91
+git-issues/github-issue-944-chars.dfy	0	11 verified, 0 errors	
+git-issues/github-issue-944-defaults.dfy	0	8 verified, 0 errors	
+git-issues/github-issue-944-downcasts.dfy	0	10 verified, 0 errors	
+git-issues/github-issue-944-functions.dfy	0	7 verified, 0 errors	
+git-issues/github-issue-944-names.dfy	0	5 verified, 0 errors	
+git-issues/github-issue-944-newtypes.dfy	0	29 verified, 0 errors	
+git-issues/github-issue-944-object.dfy	0	8 verified, 0 errors	
+git-issues/github-issue-944-static.dfy	0	15 verified, 0 errors	
+git-issues/github-issue-944-trait-fields.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-992-by-method.dfy	0	12 verified, 0 errors	
 git-issues/github-issue-992.dfy	0	176 verified, 0 errors	
 git-issues/github-issue-961.dfy	0	11 verified, 0 errors	

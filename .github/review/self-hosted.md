@@ -25,7 +25,9 @@ its slot if the worker disappears. Its post action cleans checkout outputs and
 job temporary files before stopping the keeper. An unconditional shell cleanup
 also removes temporary files if checkout or admission fails. The action is pinned
 by commit so that a historical checkout cannot replace its post script. An action
-update must also update the workflow references.
+update must also update the workflow references. A release tag keeps the pins of the
+commit it names, so `release-tag-pins.py` refuses a commit with older pins
+(`REVIEW.md`, "Release tags").
 
 After admission and before the first checkout, the pinned action clears this job's
 repository workspace, including all Git metadata and stale output. It verifies

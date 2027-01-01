@@ -1,0 +1,1 @@
+With `--additional-axioms`, the verifier knows that a loop does not change the heap if it only calls lemmas and assigns local variables, also in a method with a modifies clause (https://github.com/erniecohen/dafny/issues/1134)

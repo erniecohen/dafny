@@ -247,9 +247,14 @@ namespace Microsoft.Dafny.Compilers {
     private struct Import {
       public string Name, Path;
       public ModuleDefinition ExternModule;
+      // Whether the Go code of this package is written by hand, as for a {:compile false} module, which Dafny emits no
+      // code for, and an {:extern} module, whose Go file is passed on the command line or comes from a pre-existing
+      // package.
+      public bool IsWrittenByHand;
     }
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      this.program = program;
       RegisterGroupOwners(program);
       wr.WriteLine("// Dafny program {0} compiled into Go", program.Name);
 
@@ -420,7 +425,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         RegisterGroupExterns(group, goModuleName);
         var groupImport = CreateImport(ModuleName, null, null);
-        groupWriter = wr.NewFile($"{groupImport.Path}/{groupImport.Path}.go");
+        groupWriter = wr.NewFile(PackageFile(groupImport.Path));
         EmitModuleHeader(groupWriter);
         GroupWriters.Add(group, groupWriter);
         groupImport.Path = goModuleName + groupImport.Path;
@@ -431,7 +436,7 @@ namespace Microsoft.Dafny.Compilers {
         return groupWriter;
       }
       var import = CreateImport(ModuleName, externModule, libraryName);
-      var filename = string.Format("{0}/{0}.go", import.Path);
+      var filename = externModule == null ? PackageFile(import.Path) : string.Format("{0}/{0}.go", import.Path);
       var w = wr.NewFile(filename);
       EmitModuleHeader(w);
 
@@ -500,6 +505,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     private void AddImport(ModuleDefinition module, Import import) {
+      import.IsWrittenByHand = import.ExternModule != null || !ProgramResolver.ShouldCompile(module);
       // Import in root module
       EmitImport(import, RootImportWriter, RootImportDummyWriter);
       // Import in all subsequent modules
@@ -1092,7 +1098,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
-        var ctorStructName = name + "_" + ctor.GetCompileName(Options);
+        var ctorStructName = ConstructorStructName(name, ctor);
         wr.WriteLine();
         var wStruct = wr.NewNamedBlock("type {0} struct", ctorStructName);
         var k = 0;
@@ -1114,8 +1120,8 @@ namespace Microsoft.Dafny.Compilers {
         foreach (var formal in ctor.Formals) {
           if (!formal.IsGhost) {
             var formalName = DatatypeFieldName(formal, k);
-            if (formalName == name) {
-              // The parameter would hide the type, which the body of the function uses
+            if (formalName == name || formalName == ctorStructName) {
+              // The parameter would hide a type that the body of the function uses
               formalName += "_";
             }
 
@@ -1132,7 +1138,7 @@ namespace Microsoft.Dafny.Compilers {
         wCreateBody.WriteLine($"return {name}{{{typeDescriptorUses}{sep}{co}{ctorStructName}{{{Util.Comma(argNames)}}}}}");
 
         wr.WriteLine();
-        var wCheck = wr.NewNamedBlock("func (_this {0}) {1}() bool", name, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)));
+        var wCheck = wr.NewNamedBlock("func (_this {0}) {1}() bool", name, ConstructorCheckMethodName(ctor));
         wCheck.WriteLine("_, ok := _this.Get_().({0})", StructOfCtor(ctor));
         wCheck.WriteLine("return ok");
 
@@ -1174,7 +1180,7 @@ namespace Microsoft.Dafny.Compilers {
 
       if (dt.HasFinitePossibleValues) {
         wr.WriteLine();
-        var wSingles = wr.NewNamedBlock("func (_ {0}) AllSingletonConstructors() _dafny.Iterator", companionTypeName);
+        var wSingles = wr.NewNamedBlock("func (_ {0}) {1}() _dafny.Iterator", companionTypeName, AllSingletonConstructorsName(dt));
         wSingles.WriteLine("i := -1");
         wSingles = wSingles.NewNamedBlock("return func() (interface{{}}, bool)");
         wSingles.WriteLine("i++");
@@ -1195,7 +1201,7 @@ namespace Microsoft.Dafny.Compilers {
             var arg = dtor.CorrespondingFormals[0];
             if (!arg.IsGhost && arg.HasName) {
               wr.WriteLine();
-              var wDtor = wr.NewNamedBlock("func (_this {0}) {1}() {2}", name, FormatDatatypeDestructorName(arg.CompileName), TypeName(arg.Type, wr, arg.Origin));
+              var wDtor = wr.NewNamedBlock("func (_this {0}) {1}() {2}", name, DestructorName(dt, FormatDatatypeDestructorName(arg.CompileName)), TypeName(arg.Type, wr, arg.Origin));
               var n = dtor.EnclosingCtors.Count;
               if (n == 1) {
                 wDtor.WriteLine("return _this.Get_().({0}).{1}", StructOfCtor(dtor.EnclosingCtors[0]), DatatypeFieldName(arg));
@@ -1337,7 +1343,7 @@ namespace Microsoft.Dafny.Compilers {
       var nativeType = nt.NativeType != null ? GetNativeTypeName(nt.NativeType) : null;
       if (nt.NativeType != null) {
         var intType = $"{HelperModulePrefix}Int";
-        var wIntegerRangeBody = w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(nt))}) IntegerRange(lo {intType}, hi {intType}) {HelperModulePrefix}Iterator");
+        var wIntegerRangeBody = w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(nt))}) {IntegerRangeName(nt)}(lo {intType}, hi {intType}) {HelperModulePrefix}Iterator");
         wIntegerRangeBody.WriteLine($"iter := {HelperModulePrefix}IntegerRange(lo, hi)");
         var wIterFuncBody = wIntegerRangeBody.NewBlock($"return func() ({AnyType}, bool)");
         wIterFuncBody.WriteLine("next, ok := iter()");
@@ -1351,7 +1357,7 @@ namespace Microsoft.Dafny.Compilers {
           WriteRuntimeTypeDescriptorsFormals(nt.TypeArgs, false, out var formals, out _);
           parameters = formals.ToString();
         }
-        var wWitness = w.NewNamedBlock("func (_this *{0}) Witness({1}) {2}", FormatCompanionTypeName(IdName(nt)), parameters, retType);
+        var wWitness = w.NewNamedBlock("func (_this *{0}) {1}({2}) {3}", FormatCompanionTypeName(IdName(nt)), WitnessName(nt), parameters, retType);
         var wStmts = wWitness.Fork();
         wWitness.Write("return ");
         if (nt.NativeType == null) {
@@ -2036,7 +2042,7 @@ namespace Microsoft.Dafny.Compilers {
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var arguments = Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
             ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok)) : "";
-          return TypeName_Companion(cl, wr, tok) + $".Witness({arguments})";
+          return TypeName_Companion(cl, wr, tok) + $".{WitnessName(td)}({arguments})";
         } else {
           return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
@@ -2112,6 +2118,9 @@ namespace Microsoft.Dafny.Compilers {
       string.Format("Create_{0}_", ctorName);
     protected static string FormatDatatypeConstructorCheckName(string ctorName) =>
       string.Format("Is_{0}", ctorName);
+    private string ConstructorCheckMethodName(DatatypeCtor ctor) =>
+      HelperName(ctor.EnclosingDatatype, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)), false);
+    protected override bool StaticAndInstanceMembersShareNames => false;
     protected static string FormatDatatypeDestructorName(string dtorName) =>
       string.Format("Dtor_{0}", dtorName);
     protected static string FormatDatatypeInterfaceName(string typeName) =>
@@ -2502,7 +2511,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (boundVarType.IsRefType) {
-        if (boundVarType.IsObject || boundVarType.IsObjectQ) {
+        if (boundVarType.NormalizeExpand().IsObjectQ) {
           // Nothing more to test
         } else if (boundVarType.IsTraitType) {
           var trait = boundVarType.AsTraitType;
@@ -3019,12 +3028,13 @@ namespace Microsoft.Dafny.Compilers {
     ];
 
     /// <summary>
-    /// The runtime library is the package "dafny", so a module of that name gets another one. An extern module names
-    /// a package that exists, which may be the runtime library itself.
+    /// The runtime library is the package "dafny", and Go does not allow to import a package "main", so modules of these names get
+    /// other ones. An extern module names a package that exists, which may be the runtime library itself.
     /// </summary>
     public string PublicModuleIdProtect(ModuleDefinition module) {
       var name = module.GetCompileName(Options);
-      return name.ToLower() == "dafny" && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name);
+      return ((name.ToLower() == "dafny" || name == "main") && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name)) +
+             ModuleNameSuffix(module, 0);
     }
 
     public string PublicModuleIdProtect(string name) {
@@ -3078,7 +3088,7 @@ namespace Microsoft.Dafny.Compilers {
         Contract.Assert(!cl.EnclosingModuleDefinition.IsDefaultModule);  // default module is not marked ":extern"
         return IsLocalForeignModule(cl.EnclosingModuleDefinition) ? "" : enclosingModuleDefinitionId;
       } else {
-        if (cl.IsExtern(Options, out var qual, out _) && !(qual == null && IsAlwaysDeclared(cl))) {
+        if (UsesExternName(cl, out var qual)) {
           // No need to take into account the second argument to extern, since
           // it'll already be cl.CompileName
           if (qual != null && cl.EnclosingModuleDefinition.RecursiveGroup != null && qual != "") {
@@ -3102,10 +3112,16 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     /// <summary>
-    /// Whether the generated code declares "cl", with a capitalized name, even if it is extern
+    /// Whether Go code refers to "cl" by its extern name, qualified by "qual" if that is not null, rather than by
+    /// IdName, under which Dafny-generated Go code declares datatypes, newtypes and subset types even if they are
+    /// extern. This reads attributes rather than whether this run translates the module, as the types of a module in a
+    /// --library file are declared by that library's own translation.
     /// </summary>
-    private static bool IsAlwaysDeclared(TopLevelDecl cl) =>
-      cl is DatatypeDecl or NewtypeDecl or SubsetTypeDecl && ProgramResolver.ShouldCompile(cl);
+    private bool UsesExternName(TopLevelDecl cl, out string qual) =>
+      cl.IsExtern(Options, out qual, out _) &&
+      (qual != null || cl is not (DatatypeDecl or NewtypeDecl or SubsetTypeDecl) ||
+       !ProgramResolver.ShouldCompile(cl) ||
+       ModuleImports.GetValueOrDefault(cl.EnclosingModuleDefinition).IsWrittenByHand);
 
     private bool IsExternMemberOfExternModule(MemberDecl/*?*/ member, TopLevelDecl cl) {
       return cl is DefaultClassDecl && Attributes.Contains(cl.EnclosingModuleDefinition.Attributes, "extern") &&
@@ -3157,7 +3173,8 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         // Co-recursive call
         // Generate:  Companion_Dt_.LazyDt(func () Dt => Companion_Dt_.CreateCtor(args))
-        wr.Write("{0}.{1}({2}{3}func () {4} ", companionName, FormatLazyConstructorName(IdName(dt)),
+        var datatypeName = UsesExternName(dt, out _) ? dt.GetCompileName(Options) : IdName(dt);
+        wr.Write("{0}.{1}({2}{3}func () {4} ", companionName, FormatLazyConstructorName(datatypeName),
           typeDescriptorArguments, sep,
           TypeName(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), wr, dt.Origin));
         wr.Write("{{ return {0}.{1}({2}{3}{4}) }}", companionName, FormatDatatypeConstructorName(ctorName), typeDescriptorArguments, sep, arguments);
@@ -3236,7 +3253,7 @@ namespace Microsoft.Dafny.Compilers {
             wr.Write(").IndexInt({0}))", formal.NameForCompilation);
           } else {
             obj(wr);
-            wr.Write(".{0}()", FormatDatatypeDestructorName(dtor.CorrespondingFormals[0].CompileName));
+            wr.Write(".{0}()", DestructorName(dtor.EnclosingClass, FormatDatatypeDestructorName(dtor.CorrespondingFormals[0].CompileName)));
           }
         });
       } else if (member is SpecialField sf && sf.SpecialId != SpecialField.ID.UseIdParam) {
@@ -3256,7 +3273,7 @@ namespace Microsoft.Dafny.Compilers {
           wr = EmitCoercionIfNecessary(sf2.Type, expectedType, Token.NoToken, wr);
           obj(wr);
           // FIXME This is a pretty awful string hack.
-          wr.Write(".{0}()", FormatDatatypeConstructorCheckName(fieldName.Substring(3)));
+          wr.Write(".{0}()", HelperName(sf2.EnclosingClass, FormatDatatypeConstructorCheckName(fieldName.Substring(3)), false));
         });
       } else if (member is Function fn) {
         typeArgs = typeArgs.Where(ta => NeedsTypeDescriptor(ta.Formal)).ToList();
@@ -3712,7 +3729,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
-      wr.Write("{0}.{1}()", source, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)));
+      wr.Write("{0}.{1}()", source, ConstructorCheckMethodName(ctor));
     }
 
     protected override void EmitDestructor(Action<ConcreteSyntaxTree> source, Formal dtor, int formalNonGhostIndex,
@@ -4585,7 +4602,7 @@ namespace Microsoft.Dafny.Compilers {
 
       return (result, (wr) => {
         if (AsNativeType(type) != null) {
-          wr.Write("{0}.IntegerRange(", TypeName_Companion(type.AsNewtype, wr, tok: Token.NoToken));
+          wr.Write("{0}.{1}(", TypeName_Companion(type.AsNewtype, wr, tok: Token.NoToken), IntegerRangeName(type.AsNewtype));
         } else {
           wr.Write($"{HelperModulePrefix}IntegerRange(");
         }

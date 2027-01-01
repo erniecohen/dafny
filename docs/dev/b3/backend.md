@@ -948,8 +948,8 @@ Every Boogie attribute the lowering meets is looked up in one table
 (`Source/DafnyDriver/B3/B3Attributes.cs`, [P4](https://github.com/erniecohen/dafny/issues/121)
 M2). It lists each attribute that Dafny's translation and its prelude emit, and the
 ones Boogie interprets that they could carry. An attribute is *honored* (the lowering
-implements its meaning), *ignored* (it only names, reports, steers the search, splits
-or selects checks, or sets a limit, so ignoring it adds no fact), or *rejected*. An
+implements its meaning), *ignored* (it only names, reports, steers the search, or splits
+or selects checks, so ignoring it adds no fact), or *rejected*. An
 attribute that is not in the table is rejected, so an unknown one never passes
 silently.
 
@@ -982,6 +982,8 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:verify}` | honored | selects implementations exactly as natively |
 | `{:include_dep}` | honored | an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning |
 | `{:weight}` | honored | the solver gets a quantifier's weight, as natively; it only steers instantiation |
+| `{:timeLimit}` | honored | the wall-clock limit in seconds of each obligation of the implementation, in place of the run's, as natively; outside 1 to 600 the implementation is unsupported |
+| `{:rlimit}` | honored | the resource limit of each obligation of the implementation, in place of the run's, as natively; 0 is no limit |
 | `{:keep}` | ignored | forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens |
 | `{:id}` | ignored | names or reports a site; no fact depends on it |
 | `{:verboseName}` | ignored | names or reports a site; no fact depends on it |
@@ -1014,8 +1016,6 @@ marked `{:ignore}`, so the lowering never sees one.
 | `{:start_checking_here}` | ignored | splits, selects or focuses Boogie's checks; B3 checks every site of the implementation, so at most it checks more |
 | `{:testEntry}` | ignored | test generation only |
 | `{:testInline}` | ignored | test generation only |
-| `{:timeLimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
-| `{:rlimit}` | ignored | a per-implementation solver limit; B3 runs with the run's limits |
 | `{:builtin}` | rejected | a symbol with a solver interpretation that the lowering does not model |
 | `{:bvbuiltin}` | checked on function calls | the typed allowlist under “Bitvectors” interprets it at a matching signature |
 | `{:ignore}` | rejected | its effect on what Boogie includes is not modeled |
@@ -1431,8 +1431,8 @@ apply to the emitted program of each obligation (`B3DeadCode`):
 
 The first rule sends the solver exactly what it was sent before. The second drops whole
 goals and leaves the others unchanged. Neither helps with paths *before* a check that
-the program can take: `n` branches on conditions that are not constant still give up to
-`2^n` goals (see "Path expansion at labels").
+the program can take: `n` branches on conditions that are not constant have up to
+`2^n` paths. Where there are too many, they are joined (see "Path expansion and joins").
 
 Options that change how Boogie treats loops are not modeled: under `/loopUnroll`,
 `/kInductionDepth` (also the `{:kInductionDepth}` attribute, which is rejected as unknown),
@@ -1482,7 +1482,7 @@ An irreducible graph, which Boogie would split first, is unsupported too.
 Still outside (later milestones of P6): a labeled Boogie `break` (not emitted by Dafny), the
 two shapes above, and a loop with `yield`s.
 
-#### Path expansion at labels
+#### Path expansion and joins
 
 The [B3 resolver](../../../ThirdParty/B3/src/Ast/StmtResolver.dfy) turns an
 `if` into a `Choose` with a guard assumption on each arm. In
@@ -1492,39 +1492,82 @@ each arm and processing it with that arm's context. A labeled block puts the
 remaining statements in `BlockContinuations`. Its implicit fallthrough and
 each explicit `exit` invoke those statements with the arriving context and
 variable incarnations. The label shares syntax. Each arrival still starts a
-separate traversal of the suffix.
+separate traversal of the suffix, so a check has a goal for each path to it, and
+`n` branches in a row give it `2^n`.
 
-For example, start with `x = 0` and repeat the following block with fresh
-`b` and `Done` names. After `n` repetitions, `check (x >= n && x <= 2*n)`
-has one incoming goal for each of the `2^n` choices.
+[Issue 806](https://github.com/erniecohen/dafny/issues/806) joins the paths
+(`B3Joins`), where an obligation has more goals than `--b3-join-threshold`. `B3Joins` counts
+the goals without taking the paths. It rewrites the emitted body, after `B3DeadCode`, into one without
+branches or labels, so B3 itself is unchanged. For
 
 ```text
-var b: bool
-Done: {
-  if b { x := x + 1 exit Done } else { x := x + 2 }
-}
+x := 0
+if b { x := 1 } else { assume c }
+check x == 0 ==> c
 ```
 
-A conditional *expression* can merge those two updates in this example.
-General control flow also carries effects from assumes, havoc and calls,
-and an exit can skip checks and assignments. A general join needs the
-relation between each incoming guard, its assumptions and all live values
-as a unit. Merging the assumptions by conjunction could make a reachable
-check vacuous. Merging each value independently could invent combinations
-of states from different predecessors.
+it emits, with shorter names here,
 
-One way to support these joins is an acyclic verification pass over the
-graph left after loop cutting. For each incoming edge, keep its reachability
-condition and symbolic state. Give a join fresh names for its live values
-and constrain them by the disjunction of incoming edge conditions, with
-equalities to that edge's values in each disjunct. Keep the disjunction and
-the incoming relations as shared definitions, and process the suffix once.
-Each check must still exclude failures under every incoming disjunct that
-can reach it. In particular, the entry snapshot for `old` stays fixed,
-loop-head havoc applies only to the cut's targets, and a return, back-edge
-cut or jump must send state only to its own successor. This is a change to
-symbolic execution or to the lowering into a straight-line verification
-condition.
+```text
+x := 0
+val old := x
+var p1: bool  var p2: bool
+assume p1 ==> b
+assume p2 ==> !b
+x := 1
+val x1 := x
+x := old
+assume p2 ==> c
+var p: bool
+assume p ==> p1 || p2
+reinit x
+assume p1 ==> x == x1
+assume p2 ==> x == old
+check p ==> (x == 0 ==> c)
+```
+
+- Each arm and each join has a fresh Boolean, its *path predicate*. Every assumption
+  is made, and the check asked, only under the predicate of its place. An arm's predicate implies
+  that of the place before the branch, and the arm's guard. A join's predicate implies
+  that one of its edges was taken. These are implications, not equivalences.
+- Assignments need no predicate, since each arm's values have names of their own. An arm starts
+  with the values from before the branch.
+- A variable whose value differs between the edges and that a later line mentions gets a new
+  arbitrary value at the join, equal to each edge's value under that edge's predicate.
+- The end of a labeled block is a join too, with an edge for each `exit` to it and one
+  for its own end. A path that returns has no edge. A join with one edge adds nothing
+  but that edge's values, and code that no edge leads to is dropped.
+- Where several implicit returns lead to one postcondition's check, the check is repeated under the
+  label of each, for the paths on which that return was the last. So a failure
+  still names a return, and the number of goals is the number of returns.
+
+No failure is lost: given an execution that violates the check, let the predicates along
+its path be true and all others false, and every assumption holds while the check fails. None is
+made up: where the check's predicate is true, so is that of some edge into each join
+before it, with that edge's guard, assumptions and values, which together are one path of the
+program. In particular an assumption in one arm says nothing about the others, so
+contradictory arms do not make a later check vacuous, and values from different
+arms do not mix. The `old` values, loop cuts and havoc need nothing special: they are ordinary
+assignments by the time the body is rewritten.
+
+A joined check is one harder question in place of many easy ones. It can be undecided where every
+separate goal is proved. The program is not tried again in the other form.
+
+The default threshold is 4. It was chosen by solving every obligation with several goals, in the four
+programs of issue 806 and in the acceptance corpus, in both forms, up to about a thousand goals, and comparing
+resource units. The outcomes were the same in every pair. With two goals the joined form costs about as much as the
+expanded one, and nearly half of the obligations get dearer; with three or four it saves about a tenth; from
+five on it costs about half in the geometric mean. A few obligations
+with many goals still cost up to about twice as much joined. Lower thresholds would save another two percent
+of the total. So an obligation with at most 4 goals keeps the program it had, character for character, and
+the obligations too large to expand, up to hundreds of millions of goals, are all decided.
+
+In the acceptance corpus, joining everything (threshold 0) changes one verdict: B3 then proves the invariant of
+`git-issue-6158.dfy` at line 40 on entry, which native Boogie fails. The two programs are
+equivalent there, as the obligation has one path. Its assumptions are contradictory in both, and natively: the translation
+assumes `lsb#canCall(j)` for every `j`, outside the guard `0 < j` of the quantifier that it rewrote for a
+trigger. Whether the solver finds the contradiction depends on its random seed. The default threshold leaves
+this obligation as it was.
 
 B3 calls offer a different boundary. They check a declared precondition and
 use the postcondition; they do not infer a summary from the paths that reach
@@ -1626,7 +1669,12 @@ never goes through this broker.
 supports `csv`, `trx`, `json`, and `text`. Each requested log covers the
 whole run. CSV and TRX default to distinct files under `TestResults`.
 JSON and text default to the console. Any format accepts
-`LogFileName=<path>` after a semicolon. B3 requires a new file at that path.
+`LogFileName=<path>` after a semicolon. B3 requires a new file at that path, in an existing
+directory. An unknown format or key, an empty name, an existing file, a missing directory and
+two logs with one file name are refused with exit 1 before anything is verified. Other failures
+to write a log, such as a missing permission or a file created during the run, fail the run at
+its end, and an existing file is never overwritten. `TestRunDirectory` is accepted and has no
+effect: `LogFileName` gives the whole path.
 For a B3 invocation, the log includes implementations verified while building project dependencies, at any depth.
 These builds share the invocation's log files. Each row names its backend (`b3` or `boogie`).
 The top-level JSON `backend` remains `b3`.
@@ -1731,7 +1779,8 @@ cache stores translations, not verdicts, and is shared.
 implicit returns share a B3 check, empty labeled blocks identify the corresponding
 paths. The worker associates the label with the existing solver goal and returns
 the ID of a failed path. This leaves the postcondition checks and their solver
-contexts intact. When several paths fail the same check, the backends can select
+contexts intact, except where the paths are joined, which repeats the check for each
+implicit return (see "Path expansion and joins"). When several paths fail the same check, the backends can select
 different failing paths. An elided no-op conditional shares one goal across its arms.
 
 ## Tests
@@ -1778,7 +1827,7 @@ different failing paths. An elided no-op conditional shares one goal across its 
   natively, and writes no library; a worker that fails every obligation stops the correct
   dependency, and an explicit command-line worker overrides the dependency's. The gate
   rejects native-only options from the command line, from the root project and from the
-  dependency's library options, a project key unavailable to the command and a missing
+  dependency's library options, an unknown project key and a missing
   worker, and the modular termination library is refused. The legacy CLI still refuses a B3
   dependency.
 
@@ -1921,6 +1970,15 @@ lowering, the worker and Z3, for what Dafny's translation never emits:
   the head only, not before the loop, at the entry check or at the back edge; a global the body
   assigns is havocked at the head; and the postcondition is checked at an end reached by a goto
   (also one only the goto reaches) or a break (also out of a `while (true)`).
+- joined paths ([issue 806](https://github.com/erniecohen/dafny/issues/806)): every control that compares the
+  verdicts of the two backends runs B3 a second time with all paths joined. Beside them, 200 branches in a row have one
+  goal; which values go together after a join, what only one arm assumes, and which way a loop or a block
+  was left stay known, each with a false variant and a reachable `assert false`; a failing postcondition is
+  reported at the native return; and up to the threshold the program is the same, character for character.
+
+`Source/DafnyDriver.Test/B3JoinsTests.cs` compares the joined form with the paths it stands for, without a solver.
+An interpreter runs both over small domains, on written and on generated bodies with nested branches, choices, labels, jumps, returns
+and return labels. The check must fail in the joined form exactly where it fails on some path, and with the same labels.
 
 `git-issue-123-b3-branches.dfy` is the Dafny counterpart, run natively and under B3 against
 one expected report: `if *` and `if case` failing in one arm, a rarely reached assertion, a
@@ -1956,6 +2014,10 @@ selection or the option checks at a time. Each change must be killed by a failin
 `B3BackendTests` and then the framing's `TransportTests` after each, and restores the
 tree. The pattern of each mutation must occur exactly once in its source file, which
 `.github/review/test_b3_backend_mutations.py` checks without a build.
+[Issue 806](https://github.com/erniecohen/dafny/issues/806) adds 29 to the joins, each with its narrowest control:
+a predicate, a guard, an edge or an equality dropped, swapped or made unconditional; an arm that starts with the
+last arm's values; a live variable taken for dead; an exit without an edge, or a return with one; a return label
+dropped, swapped or out of order; and the threshold ignored or the goals miscounted.
 [Issue 792](https://github.com/erniecohen/dafny/issues/792) adds one or more at each place that passes on a
 quantifier's weight, from the lowering through B3's parser, resolver, substitution and printer: the weight
 dropped, constant, or taken from the quantifier inside. Others write the default, drop a zero, accept a weight out of

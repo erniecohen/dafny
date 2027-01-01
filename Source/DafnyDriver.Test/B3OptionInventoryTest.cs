@@ -72,6 +72,44 @@ public class B3OptionInventoryTest {
     Assert.Equal(string.Join(" ", gate), string.Join(" ", rejected));
   }
 
+  /// <summary>
+  /// Every command that takes a project has a backend option or is known never to verify, so that a command added later
+  /// has to be classified. Until then, it refuses a project that selects B3.
+  /// </summary>
+  [Fact]
+  public async Task EveryCommandWithoutABackendOptionNeverVerifies() {
+    // The documentation command reads a template, and takes no Dafny file, project or option.
+    var commands = Commands(DafnyNewCli.RootCommand).Where(command => command.Subcommands.Count == 0 && command.Name != "documentation")
+      .ToList();
+    var without = commands.Where(command => !command.Options.Contains(B3Options.VerificationBackend)).ToList();
+    Assert.Equal("audit doc extract format gc keep merge-coverage-reports release resolve status",
+      string.Join(" ", without.Select(command => command.Name).Order(StringComparer.Ordinal)));
+    Assert.All(without, command => Assert.Null(B3Options.ProjectSelectionConflict(command)));
+    Assert.All(commands.Except(without), command => Assert.False(B3Options.NeverVerifies(command), command.Name));
+
+    var directory = Directory.CreateTempSubdirectory("b3-command-");
+    try {
+      var project = Path.Combine(directory.FullName, "dfyconfig.toml");
+      foreach (var backend in new[] { "b3", "boogie" }) {
+        File.WriteAllText(project, $"[options]\nverification-backend = \"{backend}\"\n");
+        var added = new Command("added-later");
+        added.AddArgument(DafnyCommands.FilesArgument);
+        var ran = false;
+        DafnyNewCli.SetHandlerUsingDafnyOptionsContinuation(added, (_, _) => {
+          ran = true;
+          return Task.FromResult(0);
+        });
+        var output = new StringWriter();
+        var exitCode = await added.InvokeAsync([project], new WritersConsole(TextReader.Null, output, output));
+        Assert.Equal(backend == "boogie", ran);
+        Assert.Equal(backend == "boogie" ? 0 : 1, exitCode);
+        Assert.Equal(backend == "b3", output.ToString().Contains("dafny added-later does not support --verification-backend b3"));
+      }
+    } finally {
+      directory.Delete(true);
+    }
+  }
+
   [Fact]
   public void SolverReuseIsInternalToTheLanguageServer() {
     // Reusing Boogie's engine across document versions is an internal experiment. The IDE gate

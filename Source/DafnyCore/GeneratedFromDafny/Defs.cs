@@ -85,7 +85,7 @@ namespace Defs {
       return Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_T"), (i).Drop(new BigInteger(8)));
     }
     public static bool is__dafny__generated__id(Dafny.ISequence<Dafny.Rune> i) {
-      return (((((new BigInteger((i).Count)).Sign == 1) && (((i).Select(BigInteger.Zero)) == (new Dafny.Rune('_')))) && (!(Defs.__default.has__special((i).Drop(BigInteger.One))))) && ((!(i).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_self"))) && (!(i).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_Self"))))) && (!((new BigInteger((i).Count)) >= (new BigInteger(2))) || (((i).Select(BigInteger.One)) != (new Dafny.Rune('T'))));
+      return (((((new BigInteger((i).Count)).Sign == 1) && (((i).Select(BigInteger.Zero)) == (new Dafny.Rune('_')))) && (!(Defs.__default.has__special((i).Drop(BigInteger.One))))) && (!(Defs.__default.reserved__rust__never__raw).Contains((i).Drop(BigInteger.One)))) && (!((new BigInteger((i).Count)) >= (new BigInteger(2))) || (((i).Select(BigInteger.One)) != (new Dafny.Rune('T'))));
     }
     public static bool is__idiomatic__rust__id(Dafny.ISequence<Dafny.Rune> i) {
       return ((((new BigInteger((i).Count)).Sign == 1) && (!(Defs.__default.has__special(i)))) && (!(Defs.__default.reserved__rust).Contains(i))) && (!(Defs.__default.reserved__rust__need__prefix).Contains(i));
@@ -98,7 +98,7 @@ namespace Defs {
         return i;
       } else if (Defs.__default.is__tuple__builder(i)) {
         return Defs.__default.better__tuple__builder__name(i);
-      } else if (((i).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("self"))) || ((i).Equals(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Self")))) {
+      } else if ((Defs.__default.reserved__rust__never__raw).Contains(i)) {
         return Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_"), i);
       } else if ((Defs.__default.reserved__rust).Contains(i)) {
         return Dafny.Sequence<Dafny.Rune>.Concat(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("r#"), i);
@@ -463,6 +463,37 @@ namespace Defs {
         }
       }
     }
+    public static bool IsBasedOnChar(DAST._IType tpe) {
+    TAIL_CALL_START: ;
+      DAST._IType _source0 = tpe;
+      {
+        if (_source0.is_UserDefined) {
+          DAST._IResolvedType resolved0 = _source0.dtor_resolved;
+          DAST._IResolvedTypeBase kind0 = resolved0.dtor_kind;
+          if (kind0.is_Newtype) {
+            DAST._IType _0_base = kind0.dtor_baseType;
+            DAST._IType _in0 = _0_base;
+            tpe = _in0;
+            goto TAIL_CALL_START;
+          }
+        }
+      }
+      {
+        if (_source0.is_UserDefined) {
+          DAST._IResolvedType resolved1 = _source0.dtor_resolved;
+          DAST._IResolvedTypeBase kind1 = resolved1.dtor_kind;
+          if (kind1.is_SynonymType) {
+            DAST._IType _1_base = kind1.dtor_baseType;
+            DAST._IType _in1 = _1_base;
+            tpe = _in1;
+            goto TAIL_CALL_START;
+          }
+        }
+      }
+      {
+        return object.Equals(tpe, DAST.Type.create_Primitive(DAST.Primitive.create_Char()));
+      }
+    }
     public static bool IsNewtypeCopy(DAST._INewtypeRange range) {
       return ((Defs.__default.NewtypeRangeToRustType(range)).is_Some) && (((range).HasArithmeticOperations()) || ((range).is_Bool));
     }
@@ -541,10 +572,9 @@ namespace Defs {
         return Defs.__default.Panic(optText);
       }
     }
-    public static RAST._IModDecl DefaultDatatypeImpl(Dafny.ISequence<RAST._ITypeParamDecl> rTypeParamsDecls, RAST._IType datatypeType, RAST._IExpr datatypeName, Dafny.ISequence<RAST._IAssignIdentifier> structAssignments)
+    public static RAST._IModDecl DefaultDatatypeImpl(Dafny.ISequence<RAST._ITypeParamDecl> rTypeParamsDecls, RAST._IType datatypeType, RAST._IExpr body)
     {
-      Dafny.ISequence<RAST._ITypeParamDecl> _0_defaultConstrainedTypeParams = RAST.TypeParamDecl.AddConstraintsMultiple(rTypeParamsDecls, Dafny.Sequence<RAST._IType>.FromElements(RAST.__default.DefaultTrait));
-      return RAST.ModDecl.create_ImplDecl(RAST.Impl.create_ImplFor(_0_defaultConstrainedTypeParams, RAST.__default.DefaultTrait, datatypeType, Dafny.Sequence<RAST._IImplMember>.FromElements(RAST.ImplMember.create_FnDecl(RAST.__default.NoDoc, RAST.__default.NoAttr, RAST.Visibility.create_PRIV(), RAST.Fn.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("default"), Dafny.Sequence<RAST._ITypeParamDecl>.FromElements(), Dafny.Sequence<RAST._IFormal>.FromElements(), Std.Wrappers.Option<RAST._IType>.create_Some(datatypeType), Std.Wrappers.Option<RAST._IExpr>.create_Some(RAST.Expr.create_StructBuild(datatypeName, structAssignments)))))));
+      return RAST.ModDecl.create_ImplDecl(RAST.Impl.create_ImplFor(rTypeParamsDecls, RAST.__default.DefaultTrait, datatypeType, Dafny.Sequence<RAST._IImplMember>.FromElements(RAST.ImplMember.create_FnDecl(RAST.__default.NoDoc, RAST.__default.NoAttr, RAST.Visibility.create_PRIV(), RAST.Fn.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("default"), Dafny.Sequence<RAST._ITypeParamDecl>.FromElements(), Dafny.Sequence<RAST._IFormal>.FromElements(), Std.Wrappers.Option<RAST._IType>.create_Some(RAST.__default.SelfOwned), Std.Wrappers.Option<RAST._IExpr>.create_Some(body))))));
     }
     public static RAST._IModDecl AsRefDatatypeImpl(Dafny.ISequence<RAST._ITypeParamDecl> rTypeParamsDecls, RAST._IType datatypeType)
     {
@@ -630,21 +660,21 @@ namespace Defs {
     }
     public static Std.Wrappers._IOption<RAST._IModDecl> DowncastTraitDeclFor(Dafny.ISequence<RAST._ITypeParamDecl> rTypeParamsDecls, RAST._IType fullType)
     {
-      Std.Wrappers._IOption<RAST._IType> _0_valueOrError0 = (fullType).ToDowncast();
-      if ((_0_valueOrError0).IsFailure()) {
-        return (_0_valueOrError0).PropagateFailure<RAST._IModDecl>();
+      Std.Wrappers._IOption<RAST._IType> _0_valueOrErrorMydvh5w__0 = (fullType).ToDowncast();
+      if ((_0_valueOrErrorMydvh5w__0).IsFailure()) {
+        return (_0_valueOrErrorMydvh5w__0).PropagateFailure<RAST._IModDecl>();
       } else {
-        RAST._IType _1_downcast__type = (_0_valueOrError0).Extract();
+        RAST._IType _1_downcast__type = (_0_valueOrErrorMydvh5w__0).Extract();
         return Std.Wrappers.Option<RAST._IModDecl>.create_Some(RAST.ModDecl.create_TraitDecl(RAST.Trait.create(RAST.__default.NoDoc, RAST.__default.NoAttr, rTypeParamsDecls, _1_downcast__type, Dafny.Sequence<RAST._IType>.FromElements(), Dafny.Sequence<RAST._IImplMember>.FromElements(RAST.ImplMember.create_FnDecl(RAST.__default.NoDoc, RAST.__default.NoAttr, RAST.Visibility.create_PRIV(), RAST.Fn.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_is"), Dafny.Sequence<RAST._ITypeParamDecl>.FromElements(), Dafny.Sequence<RAST._IFormal>.FromElements(RAST.Formal.selfBorrowed), Std.Wrappers.Option<RAST._IType>.create_Some(RAST.Type.create_Bool()), Std.Wrappers.Option<RAST._IExpr>.create_None())), RAST.ImplMember.create_FnDecl(RAST.__default.NoDoc, RAST.__default.NoAttr, RAST.Visibility.create_PRIV(), RAST.Fn.create(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("_as"), Dafny.Sequence<RAST._ITypeParamDecl>.FromElements(), Dafny.Sequence<RAST._IFormal>.FromElements(RAST.Formal.selfBorrowed), Std.Wrappers.Option<RAST._IType>.create_Some(fullType), Std.Wrappers.Option<RAST._IExpr>.create_None()))))));
       }
     }
     public static Std.Wrappers._IOption<RAST._IModDecl> DowncastImplFor(Func<RAST._IExpr, RAST._IExpr> rcNew, Dafny.ISequence<RAST._ITypeParamDecl> rTypeParamsDecls, RAST._IType datatypeType)
     {
-      Std.Wrappers._IOption<RAST._IType> _0_valueOrError0 = (datatypeType).ToDowncast();
-      if ((_0_valueOrError0).IsFailure()) {
-        return (_0_valueOrError0).PropagateFailure<RAST._IModDecl>();
+      Std.Wrappers._IOption<RAST._IType> _0_valueOrErrorMydvh5w__0 = (datatypeType).ToDowncast();
+      if ((_0_valueOrErrorMydvh5w__0).IsFailure()) {
+        return (_0_valueOrErrorMydvh5w__0).PropagateFailure<RAST._IModDecl>();
       } else {
-        RAST._IType _1_downcast__type = (_0_valueOrError0).Extract();
+        RAST._IType _1_downcast__type = (_0_valueOrErrorMydvh5w__0).Extract();
         bool _2_isRc = (datatypeType).IsRc();
         RAST._IType _3_datatypeTypeRaw = ((_2_isRc) ? ((datatypeType).RcUnderlying()) : (datatypeType));
         RAST._IExpr _4_isBody = (((((RAST.__default.self).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("downcast_ref"))).ApplyType(Dafny.Sequence<RAST._IType>.FromElements(_3_datatypeTypeRaw))).Apply0()).Sel(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("is_some"))).Apply0();
@@ -655,11 +685,11 @@ namespace Defs {
     }
     public static Std.Wrappers._IOption<RAST._IModDecl> DowncastNotImplFor(Dafny.ISequence<RAST._ITypeParamDecl> rTypeParamsDecls, RAST._IType traitType, RAST._IType datatypeType)
     {
-      Std.Wrappers._IOption<RAST._IType> _0_valueOrError0 = (traitType).ToDowncast();
-      if ((_0_valueOrError0).IsFailure()) {
-        return (_0_valueOrError0).PropagateFailure<RAST._IModDecl>();
+      Std.Wrappers._IOption<RAST._IType> _0_valueOrErrorMydvh5w__0 = (traitType).ToDowncast();
+      if ((_0_valueOrErrorMydvh5w__0).IsFailure()) {
+        return (_0_valueOrErrorMydvh5w__0).PropagateFailure<RAST._IModDecl>();
       } else {
-        RAST._IType _1_downcast__type = (_0_valueOrError0).Extract();
+        RAST._IType _1_downcast__type = (_0_valueOrErrorMydvh5w__0).Extract();
         bool _2_isRc = (datatypeType).IsRc();
         RAST._IType _3_datatypeTypeRaw = ((_2_isRc) ? ((datatypeType).RcUnderlying()) : (datatypeType));
         RAST._IExpr _4_isBody = RAST.Expr.create_LiteralBool(false);
@@ -669,11 +699,11 @@ namespace Defs {
     }
     public static Std.Wrappers._IOption<RAST._IModDecl> DowncastImplTraitFor(Dafny.ISequence<RAST._ITypeParamDecl> rTypeParamsDecls, RAST._IType traitType, bool implementsTrait, RAST._IType datatypeType)
     {
-      Std.Wrappers._IOption<RAST._IType> _0_valueOrError0 = (traitType).ToDowncast();
-      if ((_0_valueOrError0).IsFailure()) {
-        return (_0_valueOrError0).PropagateFailure<RAST._IModDecl>();
+      Std.Wrappers._IOption<RAST._IType> _0_valueOrErrorMydvh5w__0 = (traitType).ToDowncast();
+      if ((_0_valueOrErrorMydvh5w__0).IsFailure()) {
+        return (_0_valueOrErrorMydvh5w__0).PropagateFailure<RAST._IModDecl>();
       } else {
-        RAST._IType _1_downcast__type = (_0_valueOrError0).Extract();
+        RAST._IType _1_downcast__type = (_0_valueOrErrorMydvh5w__0).Extract();
         bool _2_isRc = (datatypeType).IsRc();
         RAST._IType _3_forType = ((_2_isRc) ? ((datatypeType).RcUnderlying()) : (datatypeType));
         RAST._IType _4_resultType = traitType;
@@ -820,6 +850,9 @@ namespace Defs {
     } }
     public static Dafny.ISet<Dafny.ISequence<Dafny.Rune>> reserved__rust { get {
       return Dafny.Set<Dafny.ISequence<Dafny.Rune>>.Union(Defs.__default.reserved__rust__1, Defs.__default.reserved__rust__2);
+    } }
+    public static Dafny.ISet<Dafny.ISequence<Dafny.Rune>> reserved__rust__never__raw { get {
+      return Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("self"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("Self"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("super"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("crate"));
     } }
     public static Dafny.ISet<Dafny.ISequence<Dafny.Rune>> reserved__rust__need__prefix { get {
       return Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements(Dafny.Sequence<Dafny.Rune>.UnicodeFromString("u8"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("u16"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("u32"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("u64"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("u128"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("i8"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("i16"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("i32"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("i64"), Dafny.Sequence<Dafny.Rune>.UnicodeFromString("i128"));
@@ -1089,8 +1122,8 @@ namespace Defs {
       }
     }
     public Defs._IEnvironment ToOwned() {
-      Defs._IEnvironment _0_dt__update__tmp_h0 = this;
-      Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType> _1_dt__update_htypes_h0 = ((System.Func<Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType>>)(() => {
+      Defs._IEnvironment _0_dt__update__tmp_hMydvh5w__0 = this;
+      Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType> _1_dt__update_htypes_hMydvh5w__0 = ((System.Func<Dafny.IMap<Dafny.ISequence<Dafny.Rune>,RAST._IType>>)(() => {
         var _coll0 = new System.Collections.Generic.List<Dafny.Pair<Dafny.ISequence<Dafny.Rune>,RAST._IType>>();
         foreach (Dafny.ISequence<Dafny.Rune> _compr_0 in ((this).dtor_types).Keys.Elements) {
           Dafny.ISequence<Dafny.Rune> _2_k = (Dafny.ISequence<Dafny.Rune>)_compr_0;
@@ -1100,7 +1133,7 @@ namespace Defs {
         }
         return Dafny.Map<Dafny.ISequence<Dafny.Rune>,RAST._IType>.FromCollection(_coll0);
       }))();
-      return Defs.Environment.create((_0_dt__update__tmp_h0).dtor_names, _1_dt__update_htypes_h0, (_0_dt__update__tmp_h0).dtor_assignmentStatusKnown);
+      return Defs.Environment.create((_0_dt__update__tmp_hMydvh5w__0).dtor_names, _1_dt__update_htypes_hMydvh5w__0, (_0_dt__update__tmp_hMydvh5w__0).dtor_assignmentStatusKnown);
     }
     public static Defs._IEnvironment Empty() {
       return Defs.Environment.create(Dafny.Sequence<Dafny.ISequence<Dafny.Rune>>.FromElements(), Dafny.Map<Dafny.ISequence<Dafny.Rune>, RAST._IType>.FromElements(), Dafny.Set<Dafny.ISequence<Dafny.Rune>>.FromElements());

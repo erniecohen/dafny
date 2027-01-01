@@ -1,3 +1,8 @@
+git-issue-125-b3-visibility-joins.dfy(9,29): Warning: the B3 backend checks each assertion separately, so on method 'RevealedOnEveryBranch' it does not split or select checks by {:isolate_assertions}
+git-issue-125-b3-visibility-joins.dfy(21,29): Warning: the B3 backend checks each assertion separately, so on method 'RevealedOnOneBranch' it does not split or select checks by {:isolate_assertions}
+git-issue-125-b3-visibility-joins.dfy(30,29): Warning: the B3 backend checks each assertion separately, so on method 'LoopStartsFromTheEntryState' it does not split or select checks by {:isolate_assertions}
+git-issue-125-b3-visibility-joins.dfy(45,29): Warning: the B3 backend checks each assertion separately, so on method 'RevealInTheBodyStaysThere' it does not split or select checks by {:isolate_assertions}
+git-issue-125-b3-visibility-joins.dfy(56,29): Warning: the B3 backend checks each assertion separately, so on method 'BreakJoinsTheExit' it does not split or select checks by {:isolate_assertions}
 git-issue-125-b3-visibility-joins.dfy(14,7): Error: a postcondition could not be proved on this return path
 git-issue-125-b3-visibility-joins.dfy(11,10): Related location: this is the postcondition that could not be proved
 git-issue-125-b3-visibility-joins.dfy(25,7): Error: a postcondition could not be proved on this return path

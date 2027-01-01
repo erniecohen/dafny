@@ -1,0 +1,1 @@
+C#: a program that has a datatype with one constructor and a field named `create` now compiles (https://github.com/erniecohen/dafny/issues/1114).

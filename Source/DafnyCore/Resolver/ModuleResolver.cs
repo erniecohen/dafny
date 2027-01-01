@@ -3621,11 +3621,12 @@ namespace Microsoft.Dafny {
       }
 
       bool KeepsCtor((IndDatatypeDecl Datatype, DatatypeCtor Ctor, bool[] Used) entry) {
-        var typeParametersUsed = new HashSet<TypeParameter>();
-        if (!entry.Ctor.Formals.TrueForAll(formal => CheckCanBeConstructed(formal.Type, typeParametersUsed, true))) {
+        var typeParametersNeeded = new HashSet<TypeParameter>();
+        if (!entry.Ctor.Formals.TrueForAll(formal =>
+              CheckCanBeConstructed(formal.Type, typeParametersNeeded, typeParametersNeeded, true))) {
           return false;
         }
-        entry.Datatype.TypeParametersThatNeedValues = typeParametersUsed;
+        entry.Datatype.TypeParametersThatNeedValues = typeParametersNeeded;
         entry.Datatype.GroundingCtor = entry.Ctor;
         entry.Datatype.TypeParametersUsedInConstructionByGroundingCtor = entry.Used;
         return true;
@@ -3648,22 +3649,29 @@ namespace Microsoft.Dafny {
       // Stated differently, check that there is some constructor where no argument type goes to the same stratum.
       DatatypeCtor groundingCtor = null;
       ISet<TypeParameter> lastTypeParametersUsed = null;
+      ISet<TypeParameter> lastTypeParametersNeeded = null;
       foreach (DatatypeCtor ctor in dt.Ctors) {
         var typeParametersUsed = new HashSet<TypeParameter>();
+        var typeParametersNeeded = new HashSet<TypeParameter>();
         foreach (Formal p in ctor.Formals) {
-          if (!CheckCanBeConstructed(p.Type, typeParametersUsed, checkTypeArguments)) {
+          if (!CheckCanBeConstructed(p.Type, typeParametersUsed, typeParametersNeeded, checkTypeArguments)) {
             // the argument type (has a component which) is not yet known to be constructable
             goto NEXT_OUTER_ITERATION;
           }
+        }
+        typeParametersNeeded.UnionWith(typeParametersUsed);
+        if (Options.Get(CommonOptionBag.LegacyCircularInhabitants)) {
+          typeParametersNeeded = typeParametersUsed;
         }
         // this constructor satisfies the requirements, check to see if it is a better fit than the
         // one found so far. Here, "better" means
         //   * a ghost constructor is better than a non-ghost constructor
         //   * among those, a constructor with fewer type arguments is better
         //   * among those, the first one is preferred.
-        if (groundingCtor == null || (!groundingCtor.IsGhost && ctor.IsGhost) || typeParametersUsed.Count < lastTypeParametersUsed.Count) {
+        if (groundingCtor == null || (!groundingCtor.IsGhost && ctor.IsGhost) || typeParametersNeeded.Count < lastTypeParametersNeeded.Count) {
           groundingCtor = ctor;
           lastTypeParametersUsed = typeParametersUsed;
+          lastTypeParametersNeeded = typeParametersNeeded;
         }
 
       NEXT_OUTER_ITERATION: { }
@@ -3675,9 +3683,7 @@ namespace Microsoft.Dafny {
         for (int i = 0; i < dt.TypeArgs.Count; i++) {
           dt.TypeParametersUsedInConstructionByGroundingCtor[i] = lastTypeParametersUsed.Contains(dt.TypeArgs[i]);
         }
-        if (checkTypeArguments) {
-          dt.TypeParametersThatNeedValues = lastTypeParametersUsed;
-        }
+        dt.TypeParametersThatNeedValues = lastTypeParametersNeeded;
         return true;
       }
 
@@ -3685,7 +3691,11 @@ namespace Microsoft.Dafny {
       return false;
     }
 
-    bool CheckCanBeConstructed(Type type, ISet<TypeParameter> typeParametersUsed, bool checkTypeArguments) {
+    /// <summary>
+    /// Adds to "typeParametersUsed" the type parameters that the compiled value of "type" may use, and to
+    /// "typeParametersNeeded" the others that must have a value for "type" to have one. The two can be the same set.
+    /// </summary>
+    bool CheckCanBeConstructed(Type type, ISet<TypeParameter> typeParametersUsed, ISet<TypeParameter> typeParametersNeeded, bool checkTypeArguments) {
       type = type.NormalizeExpandKeepConstraints();
       if (type is BasicType) {
         // values of primitive types can always be constructed
@@ -3702,10 +3712,13 @@ namespace Microsoft.Dafny {
         // treat a type parameter like a ground type
         typeParametersUsed.Add((TypeParameter)cl);
         return true;
-      } else if (checkTypeArguments && cl is AbstractTypeDecl or InternalTypeSynonymDecl or NewtypeDecl or SubsetTypeDecl &&
+      } else if (checkTypeArguments &&
+                 cl is AbstractTypeDecl or InternalTypeSynonymDecl or NewtypeDecl or NonNullTypeDecl or SubsetTypeDecl { Witness: not null } &&
                  cl.TypeArgs.Count == udt.TypeArgs.Count &&
                  cl.TypeArgs.Zip(udt.TypeArgs).Any(pair => pair.First.Characteristics.IsNonempty &&
-                                                         !CheckCanBeConstructed(pair.Second, typeParametersUsed, true))) {
+                                                         !CheckCanBeConstructed(pair.Second, typeParametersNeeded, typeParametersNeeded, true))) {
+        // The other subset types are checked below through their right-hand sides. Checking both would take time
+        // exponential in the nesting of the type.
         return false;
       } else if (cl is AbstractTypeDecl) {
         // an opaque is like a ground type
@@ -3731,12 +3744,12 @@ namespace Microsoft.Dafny {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);
           if (ArrowType.IsTotalArrowTypeName(td.Name)) {
-            return CheckCanBeConstructed(udt.TypeArgs.Last(), typeParametersUsed, checkTypeArguments);
+            return CheckCanBeConstructed(udt.TypeArgs.Last(), typeParametersUsed, typeParametersNeeded, checkTypeArguments);
           } else {
             return true;
           }
         } else {
-          return CheckCanBeConstructed(td.RhsWithArgument(udt.TypeArgs), typeParametersUsed, checkTypeArguments);
+          return CheckCanBeConstructed(td.RhsWithArgument(udt.TypeArgs), typeParametersUsed, typeParametersNeeded, checkTypeArguments);
         }
       } else if (cl is TraitDecl traitDecl) {
         return traitDecl.IsReferenceTypeDecl; // null is a value for reference types
@@ -3761,10 +3774,11 @@ namespace Microsoft.Dafny {
       Contract.Assert(udt.TypeArgs.Count == dependee.TypeParametersUsedInConstructionByGroundingCtor.Length);
       var i = 0;
       foreach (var ta in udt.TypeArgs) {
-        var needsValue = checkTypeArguments && dependee.TypeParametersThatNeedValues != null
-          ? dependee.TypeParametersThatNeedValues.Contains(dependee.TypeArgs[i])
-          : dependee.TypeParametersUsedInConstructionByGroundingCtor[i];
-        if (needsValue && !CheckCanBeConstructed(ta, typeParametersUsed, checkTypeArguments)) {
+        var isUsed = dependee.TypeParametersUsedInConstructionByGroundingCtor[i];
+        // For a tuple, TypeParametersUsedInConstructionByGroundingCtor leaves out the ghost components
+        var isNeeded = isUsed || dependee is TupleTypeDecl || dependee.TypeParametersThatNeedValues?.Contains(dependee.TypeArgs[i]) == true;
+        if (isNeeded && !CheckCanBeConstructed(ta, isUsed ? typeParametersUsed : typeParametersNeeded, typeParametersNeeded, checkTypeArguments) &&
+            (isUsed || checkTypeArguments)) {
           return false;
         }
         i++;

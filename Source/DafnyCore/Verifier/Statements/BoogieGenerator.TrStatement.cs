@@ -488,6 +488,7 @@ public partial class BoogieGenerator {
           var boogieTupleLocal =
             locals.GetOrAdd(new Bpl.LocalVariable(pat.Origin, new TypedIdent(pat.Origin, nm, TrType(rhs.Type))));
           var boogieTupleReference = new Bpl.IdentifierExpr(rhs.Origin, boogieTupleLocal);
+          HavocInUnrolledLoops(boogieTupleReference, builder);
 
           void AddResultCommands(BoogieStmtListBuilder returnBuilder, Expression result) {
             Contract.Assert(pat.Expr.Type != null);
@@ -567,6 +568,16 @@ public partial class BoogieGenerator {
     }
   }
 
+  /// <summary>
+  /// A Boogie "where" clause cannot mention old($Heap), which is the heap inside an "old" expression. There, $Heap itself
+  /// has the same value (see BuildWithHeapAs).
+  /// </summary>
+  private ExpressionTranslator WhereClauseTranslator(ExpressionTranslator etran) {
+    return etran.HeapExpr is Bpl.OldExpr
+      ? etran.InHeap(new ExpressionTranslator(this, Predef, Token.NoToken, null).HeapExpr)
+      : etran;
+  }
+
   void TrVarDeclStmt(VarDeclStmt varDeclStmt, BoogieStmtListBuilder builder, Variables locals, ExpressionTranslator etran) {
 
     var newLocalIds = new List<Bpl.IdentifierExpr>();
@@ -575,7 +586,7 @@ public partial class BoogieGenerator {
       Bpl.Type varType = TrType(local.Type);
       Bpl.Expr wh = GetWhereClause(local.Origin,
         new Bpl.IdentifierExpr(local.Origin, local.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
-        local.Type, etran, IsAllocContext.Var(varDeclStmt.IsGhost, local));
+        local.Type, WhereClauseTranslator(etran), IsAllocContext.Var(varDeclStmt.IsGhost, local));
       // if needed, register definite-assignment tracking for this local
       var needDefiniteAssignmentTracking = varDeclStmt.Assign == null || varDeclStmt.Assign is AssignSuchThatStmt;
       if (varDeclStmt.Assign is AssignStatement) {
@@ -591,6 +602,9 @@ public partial class BoogieGenerator {
       }
       if (needDefiniteAssignmentTracking) {
         var defassExpr = AddDefiniteAssignmentTracker(local, locals);
+        if (defassExpr is Bpl.IdentifierExpr tracker) {
+          HavocInUnrolledLoops(tracker, builder);
+        }
         if (wh != null && defassExpr != null) {
           // make the "where" expression be "defass ==> wh", because we don't want to assume anything
           // before the variable has been assigned (for a variable that needs definite-assignment tracking
@@ -935,7 +949,7 @@ public partial class BoogieGenerator {
       Bpl.Type varType = TrType(bv.Type);
       Bpl.Expr wh = GetWhereClause(bv.Origin,
         new Bpl.IdentifierExpr(bv.Origin, bv.AssignUniqueName(CurrentDeclaration.IdGenerator), varType),
-        bv.Type, etran, IsAllocContext.Var(isGhost, bv));
+        bv.Type, WhereClauseTranslator(etran), IsAllocContext.Var(isGhost, bv));
       if (wh != null && MayHaveNoValue(bv.Type)) {
         builder.Add(TrAssumeCmd(bv.Origin, wh));
         wh = null;

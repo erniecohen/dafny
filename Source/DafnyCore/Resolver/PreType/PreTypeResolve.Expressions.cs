@@ -423,8 +423,11 @@ namespace Microsoft.Dafny {
             var targetElementPreType = CreatePreTypeProxy("multiset conversion element type");
             Constraints.AddGuardedConstraint(() => {
               if (e.E.PreType.NormalizeWrtScope() is DPreType dp) {
-                var familyDeclName = AncestorName(dp);
-                if (familyDeclName is PreType.TypeNameSet or PreType.TypeNameSeq && AncestorPreType(dp, this) is { } ancestorPreType) {
+                // a newtype's base can be a set or sequence only in the current scope, or only where the newtype is declared
+                var ancestorPreType = AncestorPreType(dp, this) is { Decl.Name: PreType.TypeNameSet or PreType.TypeNameSeq } inScope
+                  ? inScope
+                  : AncestorPreType(dp);
+                if (ancestorPreType?.Decl.Name is PreType.TypeNameSet or PreType.TypeNameSeq) {
                   Contract.Assert(ancestorPreType.Arguments.Count == 1);
                   var sourceElementPreType = ancestorPreType.Arguments[0];
                   AddSubtypeConstraint(targetElementPreType, sourceElementPreType, e.E.Origin, "expecting element type {0} (got {1})");

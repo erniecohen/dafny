@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 using System.Numerics;
+using Microsoft.Dafny.Auditor;
 
 namespace Microsoft.Dafny;
 
@@ -89,6 +91,13 @@ public class NewtypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl, Redirect
   }
 
   public override bool IsRefining { get; }
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    return base.Assumptions(this).Concat(AssumptionsWithin(Constraint, Witness));
+  }
+
+  public override IEnumerable<INode> Children =>
+    Util.IgnoreNulls<Node>(Constraint, Witness).Concat(base.Children);
 
   /// <summary>
   /// Issue 105: the clauses of a newtype header in the old syntax, "newtype N = x: B | P(x) witness w", where the

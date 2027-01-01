@@ -1507,7 +1507,7 @@ namespace Microsoft.Dafny.Compilers {
     protected abstract ConcreteSyntaxTree EmitBetaRedex(List<string> boundVars, List<Expression> arguments, List<Type> boundTypes,
       Type resultType, IOrigin resultTok, bool inLetExprBody, ConcreteSyntaxTree wr, ref ConcreteSyntaxTree wStmts);
     protected virtual void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
-      wr.Write("{0}.is_{1}", source, ctor.GetCompileName(Options));
+      wr.Write("{0}.{1}", source, ConstructorCheckName(ctor));
     }
     /// <summary>
     /// EmitDestructor is somewhat similar to following "source" with a call to EmitMemberSelect.
@@ -1734,7 +1734,7 @@ namespace Microsoft.Dafny.Compilers {
 
       return (result, (wr) => {
         if (AsNativeType(type) != null) {
-          wr.Write("{0}.IntegerRange(", IdProtect(type.AsNewtype.GetFullCompileName(Options)));
+          wr.Write("{0}.{1}(", NewtypeClassName(type), IntegerRangeName(type.AsNewtype));
         } else {
           wr.Write("{0}.IntegerRange(", GetHelperModuleName());
         }
@@ -1746,6 +1746,12 @@ namespace Microsoft.Dafny.Compilers {
       }
       );
     }
+
+    /// <summary>
+    /// The class of the newtype "type" in the target, without type arguments
+    /// </summary>
+    protected virtual string NewtypeClassName(Type type) => IdProtect(type.AsNewtype.GetFullCompileName(Options));
+
     protected abstract void EmitSingleValueGenerator(Expression e, bool inLetExprBody, string type,
       ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts);
     protected virtual void FinishModule() { }
@@ -2254,7 +2260,7 @@ namespace Microsoft.Dafny.Compilers {
       return n;  // the number of formals written
     }
 
-    protected string FormalName(Formal formal, int i) {
+    protected virtual string FormalName(Formal formal, int i) {
       Contract.Requires(formal != null);
       Contract.Ensures(Contract.Result<string>() != null);
 
@@ -4212,7 +4218,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected virtual void EmitDatatypeBoundedPool(IVariable bv, string propertySuffix, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
-      wr.Write("{0}.AllSingletonConstructors{1}", TypeName_Companion(bv.Type, wr, bv.Origin, null), propertySuffix);
+      wr.Write("{0}.{1}{2}", TypeName_Companion(bv.Type, wr, bv.Origin, null), AllSingletonConstructorsName(bv.Type.AsDatatype), propertySuffix);
     }
 
     private Expression SubstituteBound(IntBoundedPool b, List<BoundedPool> bounds, List<BoundVar> boundVars, int index, bool lowBound) {
@@ -5442,8 +5448,8 @@ namespace Microsoft.Dafny.Compilers {
         //   <prelude>   // filled via copyInstrWriters -- copies out-parameters used in letexpr to local variables
         //   ss          // translation of ss has side effect of filling the top copyInstrWriters
         var w = writer;
-        if (ss is LabeledStatement labelledStatement and (BlockLikeStmt or LoopStmt)) {
-          // Labels outside of block or loops are only useful for verification
+        if (ss is LabeledStatement labelledStatement and (BlockLikeStmt or LoopStmt or IfStmt or AlternativeStmt or NestedMatchStmt)) {
+          // Other labels are only useful for verification, because no "break" can jump out of the statement
           if (labelledStatement.Labels.Any()) {
             w = CreateLabeledCode(labelledStatement.Labels.First().AssignUniqueId(idGenerator), false, w);
           }

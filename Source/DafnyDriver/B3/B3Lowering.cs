@@ -94,6 +94,7 @@ public sealed class B3Lowering {
   private readonly bool restrictAxioms;
   private readonly IReadOnlyList<B3Availability> availability = [];
   private readonly B3Splitting splitting;
+  private readonly int joinThreshold;
 
   /// <summary>The labels some <c>goto</c> of the implementation names.</summary>
   private readonly HashSet<string> jumpTargets = [];
@@ -111,9 +112,14 @@ public sealed class B3Lowering {
   /// Use the visibility state at each check alone, as before issue 760, even where a native split shares a smaller one
   /// (<c>--legacy-b3-check-visibility</c>, for comparison and migration only).
   /// </param>
+  /// <param name="joinThreshold">
+  /// How many goals an obligation may take before its paths are joined (<see cref="B3Joins"/>); negative for any number.
+  /// </param>
   public B3Lowering(Program program, Implementation implementation, bool shareLambdaTemplates = true,
     string? nonstandardLoops = null, bool prune = true, bool pruneInfeasibleEdges = true,
-    bool legacyAxiomSelection = false, B3Splitting? splitting = null, bool legacyCheckVisibility = false) {
+    bool legacyAxiomSelection = false, B3Splitting? splitting = null, bool legacyCheckVisibility = false,
+    int joinThreshold = -1) {
+    this.joinThreshold = joinThreshold;
     this.nonstandardLoops = nonstandardLoops;
     this.splitting = splitting ?? B3Splitting.Default;
     this.implementation = implementation;
@@ -325,7 +331,10 @@ public sealed class B3Lowering {
     foreach (var axiom in included) { text.AppendLine(axiom); }
     text.AppendLine($"procedure {UnitName}() {{");
     // Without the code that no check follows: B3 would explore every path through it (issue 793).
-    foreach (var line in B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms)) { text.AppendLine(line); }
+    var body = B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms);
+    // The branches that are left join again if they give too many goals (issue 806). What the program mentions, and so
+    // the axioms and the visible definitions, was settled above.
+    foreach (var line in B3Joins.Apply(body, joinThreshold)) { text.AppendLine(line); }
     text.AppendLine("}");
     return (new B3LoweredObligation(text.ToString(), null, emitter.Symbols.Losses) {
       ReturnPaths = emitter.TracksReturnPaths ? implicitReturns : []

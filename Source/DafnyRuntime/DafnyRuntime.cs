@@ -16,7 +16,11 @@ using System.Numerics;
 using System.Collections;
 #endif
 
+// The namespaces below import those of .NET themselves, since a module of the program can have the name of a type of .NET, and
+// a namespace of that name hides the types that are imported outside of all namespaces.
 namespace DafnyAssembly {
+  using global::System;
+
   [AttributeUsage(AttributeTargets.Assembly)]
   public class DafnySourceAttribute : Attribute {
     public readonly string dafnySourceText;
@@ -25,6 +29,9 @@ namespace DafnyAssembly {
 }
 
 namespace Dafny {
+  using global::System;
+  using global::System.Collections;
+  using global::System.Numerics;
   using System.Collections.Generic;
   using System.Collections.Immutable;
   using System.Linq;
@@ -444,7 +451,13 @@ namespace Dafny {
     IMultiSet<U> DowncastClone<U>(Func<T, U> converter);
   }
 
-  public class MultiSet<T> : IMultiSet<T> {
+  // Lets MultiSet.FromIMultiSet copy a multiset of a subtype of its type argument without enumerating equal elements
+  internal interface IMultiSetMultiplicities {
+    IEnumerable<KeyValuePair<object, BigInteger>> Multiplicities { get; }  // the elements other than null
+    BigInteger OccurrencesOfNull { get; }
+  }
+
+  public class MultiSet<T> : IMultiSet<T>, IMultiSetMultiplicities {
     readonly ImmutableDictionary<T, BigInteger> dict;  // every multiplicity is positive
     readonly BigInteger occurrencesOfNull;  // stupidly, a Dictionary in .NET cannot use "null" as a key
     readonly ElementsAsObjects<T> elementsAsObjects = ElementsAsObjects<T>.Needed ? new ElementsAsObjects<T>() : null;
@@ -460,8 +473,21 @@ namespace Dafny {
     }
 
     public static MultiSet<T> FromIMultiSet(IMultiSet<T> s) {
-      return s as MultiSet<T> ?? FromCollection(s.Elements);
+      if (s is MultiSet<T> ms) {
+        return ms;
+      }
+      if (!(s is IMultiSetMultiplicities other)) {
+        return FromCollection(s.Elements);
+      }
+      var d = ImmutableDictionary<T, BigInteger>.Empty.ToBuilder();
+      foreach (var entry in other.Multiplicities) {
+        d[(T)entry.Key] = entry.Value;
+      }
+      return new MultiSet<T>(d, other.OccurrencesOfNull);
     }
+    IEnumerable<KeyValuePair<object, BigInteger>> IMultiSetMultiplicities.Multiplicities =>
+      dict.Select(entry => new KeyValuePair<object, BigInteger>(entry.Key, entry.Value));
+    BigInteger IMultiSetMultiplicities.OccurrencesOfNull => occurrencesOfNull;
     public static MultiSet<T> FromElements(params T[] values) {
       var d = ImmutableDictionary<T, BigInteger>.Empty.ToBuilder();
       var occurrencesOfNull = BigInteger.Zero;
@@ -795,7 +821,15 @@ namespace Dafny {
     IMap<UU, VV> DowncastClone<UU, VV>(Func<U, UU> keyConverter, Func<V, VV> valueConverter);
   }
 
-  public class Map<U, V> : IMap<U, V> {
+  /// <summary>
+  /// A map that can list its keys without collecting them in a set.
+  /// This is not a member of "IMap", because there can be other implementations of that interface.
+  /// </summary>
+  internal interface IKeyEnumerable<out U> {
+    IEnumerable<U> KeyElements { get; }
+  }
+
+  public class Map<U, V> : IMap<U, V>, IKeyEnumerable<U> {
     readonly ImmutableDictionary<U, V> dict;
     readonly bool hasNullKey;  // true when "null" is a key of the Map
     readonly V nullValue;  // if "hasNullKey", the value that "null" maps to
@@ -1031,6 +1065,23 @@ namespace Dafny {
         }
       }
     }
+
+    /// <summary>
+    /// The elements of "Keys", in the same order, without building that set. The order is the same because an immutable
+    /// set, like an immutable dictionary, lists its elements by hash code, and those with the same hash code in the
+    /// order in which they were added.
+    /// </summary>
+    IEnumerable<U> IKeyEnumerable<U>.KeyElements {
+      get {
+        if (hasNullKey) {
+          yield return default(U);
+        }
+        foreach (var item in dict) {
+          yield return item.Key;
+        }
+      }
+    }
+
     public ISet<V> Values {
       get {
         if (hasNullKey) {
@@ -1523,6 +1574,10 @@ namespace Dafny {
   }
 
   public partial class Helpers {
+    public static IMultiSet<T> MultiSetUpdate<T>(IMultiSet<T> m, T t, BigInteger i) {
+      return MultiSet<T>.Update(m, t, i);
+    }
+
     public static int GetHashCode<G>(G g) {
       return g == null ? 1001 : g.GetHashCode();
     }
@@ -1631,6 +1686,11 @@ namespace Dafny {
       return frall;
     }
     // Enumerating other collections
+
+    // The elements of "map.Keys", in the same order
+    public static IEnumerable<U> MapKeys<U, V>(IMap<U, V> map) {
+      return map is IKeyEnumerable<U> keys ? keys.KeyElements : map.Keys.Elements;
+    }
     public static IEnumerable<bool> AllBooleans() {
       yield return false;
       yield return true;

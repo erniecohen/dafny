@@ -1,0 +1,3 @@
+// CHECK: public static Renamed create_0\(java\.math\.BigInteger x\)
+// CHECK: public static Renamed create_Renamed\(java\.math\.BigInteger x\)
+// CHECK: public static java\.math\.BigInteger create\(java\.math\.BigInteger x\)

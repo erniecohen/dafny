@@ -1,0 +1,28 @@
+4 3
+5 3
+Create.Several.k(6) Create.Several.k(3) Create.Several.B
+(true, 2) Create.Generic.Generic(true, [false]) Create.Generic.Generic(1, [2])
+12
+300 Create.Native.Native(200, true) 100 Create.Wide.Wide(200, true)
+8 Create.Child.Child(3)
+3 3
+false 3
+8 4 true 0
+3 1truetrue
+12truefalsefalsetrue
+k 0
+34falsetrue
+56truefalse
+78123
+123truefalse
+9 2
+10 1
+21112
+7 3
+131415
+7 3
+1617
+{}
+4
+Clone.Dog.Dog
+Clone.Pair.Pair(Clone.Dog.Dog, Clone.Dog.Dog) 18

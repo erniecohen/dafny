@@ -26,6 +26,27 @@ excludes waiting for a worker slot and lowering to B3. The native backend applie
 its own limits to native assertion batches. The B3 result remains a non-success
 when any obligation exhausts its budget.
 
+An attribute of a declaration replaces the option for that declaration, larger or
+smaller, exactly as natively: `{:timeLimit N}` is N seconds, `{:rlimit N}` is N thousand
+resource units, `{:resource_limit N}` is N resource units, and 0 is no resource limit.
+`{:timeLimitMultiplier N}` multiplies the resource limit of the run if there is one, and
+its time limit otherwise. A declaration can have several implementations, such as its
+well-formedness and its correctness: the limit applies to each obligation of each of
+them, and declarations never share a budget. B3 does not store results, so a changed
+limit always takes effect. A time limit outside 1 through 600 seconds makes the
+declaration's implementations unsupported, with a message that names the attribute.
+
+B3 checks each assertion separately, so the attributes that split or select native
+assertion batches have nothing to act on: `{:split_here}`, `{:split}`, `{:focus}`,
+`{:isolate}`, `{:isolate_assertions}`, `{:vcs_split_on_every_assert}`,
+`{:selective_checking}`, `{:start_checking_here}`, `{:vcs_max_splits}`,
+`{:vcs_max_keep_going_splits}` and `{:vcs_max_cost}`. B3 accepts them and warns once for
+each declaration to verify that has any, on itself, in its specification or in its body.
+Like every warning, this one makes the command fail unless `--allow-warnings` is given.
+The attributes still take part in choosing which
+[definitions a check may use](backend.md#definition-visibility), so that B3 never uses
+one that native verification hides.
+
 B3 starts the configured Z3 with the translator's arithmetic settings for the
 implementation, including module overrides in the documented range and the fork's
 injectivity setting.
@@ -43,8 +64,15 @@ With `verify`, an explicit CLI scalar overrides the corresponding project value,
 and list values are combined project-first. This also applies to a project found by
 `--find-project`. An explicit CLI `--verification-backend boogie` overrides a B3
 project and leaves its worker settings dormant. A worker or B3 solver supplied
-directly on the CLI requires B3. Unknown or inapplicable project keys in a B3 verify
-invocation fail before proving.
+directly on the CLI requires B3.
+
+A project file can also hold options that the invoked command does not have. As natively, the
+command ignores an option of another command, such as `target` or `no-verify` with `verify`.
+B3 refuses the project before proving if such a key is an option of no command (natively a
+warning), or if it asks for something that only native verification has: an option listed
+below as "Rejected with B3", with a value other than off or empty. The same rule holds for
+`build`, `run`, `test`, `translate` and `server`, and for the project file of a dependency
+that B3 verifies.
 
 `build`, `run`, `test` and each `translate` target honor the effective selection
 in the same way. They verify the shared translation of the resolved program they then
@@ -78,8 +106,12 @@ backend arrives after the change. A server built without the B3 backend rejects 
 that selects it.
 
 The effective B3 selection is rejected with exit 1 on `measure-complexity`,
-`generate-tests` and `find-dead-code`, and by every other command that has no backend
-option.
+`generate-tests` and `find-dead-code`, which verify natively. The other commands, `resolve`,
+`format`, `doc`, `audit`, `extract`, `merge-coverage-reports` and the `cache` commands, have no
+backend option and never verify the program, so they take a project that selects B3 as they
+take any other. They need no worker or solver for it. `format`, `doc` and `extract`
+still build the project dependencies of the program (see below), and refuse a dependency
+that selects B3. A command added later is refused until it is classified.
 
 ### Project dependencies
 
@@ -142,6 +174,7 @@ Project keys use the registered option names.
 | verify, build, run, test | Explicit mapping | Explicit mapping | `--b3-worker`, `--verification-backend` |
 | verify, build, run, test | Not in PR 729 | Explicit mapping | `--legacy-b3-axiom-selection` |
 | verify, build, run, test | Not in PR 729 | Explicit mapping | `--legacy-b3-check-visibility` |
+| verify, build, run, test | Not in PR 729 | Explicit mapping | `--b3-join-threshold` |
 | verify, build, run, test | Partially mapped | Explicit mapping | `--b3-solver`, `--resource-limit`, `--solver-path`, `--verification-time-limit` |
 | verify, build, run, test | Silently ignored by the B3 prover | Explicit mapping | `--arithmetic-solver`, `--cores`, `--disable-nonlinear-arithmetic` |
 | verify | Accepted without matching B3 behavior | Rejected with B3 | `--optimize-translation-copy`, `--performance-stats`, `--persistent-translation-audit`, `--ready-module-verification`, `--release-cache-recordings`, `--translation-cache`, `--translation-global-inputs`, `--translation-workers-stress` |
@@ -159,7 +192,7 @@ Project keys use the registered option names.
 | verify, build, run, test | Shared behavior | Shared behavior | `--contextual-quantifier-domains`, `--copy-imports`, `--datatype-subset-conversions`, `--decreases-orders`, `--default-function-opacity`, `--detect-witness-matching-loops`, `--enforce-determinism`, `--extended-newtype-bases`, `--find-project`, `--function-collection-results`, `--function-extensionality-axiom`, `--function-syntax` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--general-newtypes`, `--general-traits`, `--heap-free-lambda-facts`, `--ignore-indentation`, `--in-place-translation`, `--inherited-trait-axioms`, `--inlined-body-call-permissions`, `--input-format`, `--integer-bitwise`, `--invariant-constructor-inference`, `--iterator-body-triggers`, `--json-diagnostics`, `--json-output` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--legacy-allocated-in-lambdas`, `--legacy-assumed-inhabitants`, `--legacy-auto-generated-attributes`, `--legacy-boxed-newtype-obligations`, `--legacy-calc-wellformedness`, `--legacy-circular-inhabitants`, `--legacy-decreases-order`, `--legacy-default-values`, `--legacy-definite-assignment-after-new`, `--legacy-dropped-inherited-statements`, `--legacy-early-yield-parameter-check`, `--legacy-elided-override-checks`, `--legacy-finished-iterator-validity`, `--legacy-first-phase-const-reads`, `--legacy-forall-call-conclusions`, `--legacy-function-store-locations`, `--legacy-generic-function-stores`, `--legacy-ghost-refined-constant`, `--legacy-inferred-newtype-base-conversions`, `--legacy-inherited-constructor-fields`, `--legacy-inherited-name-capture` |
-| verify, build, run, test | Shared behavior | Shared behavior | `--legacy-inherited-termination-checks`, `--legacy-iterator-body-checks`, `--legacy-iterator-ensures-state`, `--legacy-iterator-new-set`, `--legacy-label-scope`, `--legacy-label-state`, `--legacy-lambda-reads-substitution`, `--legacy-lost-refined-labels`, `--legacy-member-invariant-dependence`, `--legacy-method-reads-checks`, `--legacy-newtype-override-checks`, `--legacy-newtype-trait-boxes`, `--legacy-no-modular-termination`, `--legacy-no-unchecked-termination-warning`, `--legacy-noncanonical-map-payloads`, `--legacy-object-subset-types`, `--legacy-old-in-new-heap`, `--legacy-old-state-domains`, `--legacy-opaque-block-assignment`, `--legacy-opaque-block-frames`, `--legacy-opaque-decreases-to`, `--legacy-postcondition-self-calls`, `--legacy-reading-functions-in-datatypes`, `--legacy-recursive-module-invariants`, `--legacy-refined-assign-or-return`, `--legacy-refined-local-types`, `--legacy-refined-variable-assignment`, `--legacy-refinement-state`, `--legacy-replacement-cycles`, `--legacy-rewritten-quantifier-can-calls`, `--legacy-skeleton-modifying-calls`, `--legacy-statement-substitution`, `--legacy-stored-function-callbacks`, `--legacy-such-that-allocation`, `--legacy-total-function-values`, `--legacy-type-argument-checks`, `--legacy-type-argument-dependencies`, `--legacy-unchecked-const-proofs`, `--legacy-unchecked-declared-witnesses`, `--legacy-unchecked-duplicate-lhs`, `--legacy-unchecked-function-stores`, `--legacy-unchecked-import-binding`, `--legacy-unchecked-iterator-postconditions`, `--legacy-unchecked-member-invariant-proofs`, `--legacy-yield-frames` |
+| verify, build, run, test | Shared behavior | Shared behavior | `--legacy-inherited-termination-checks`, `--legacy-iterator-body-checks`, `--legacy-iterator-ensures-state`, `--legacy-iterator-new-set`, `--legacy-label-scope`, `--legacy-label-state`, `--legacy-lambda-reads-substitution`, `--legacy-lost-refined-labels`, `--legacy-member-invariant-dependence`, `--legacy-method-reads-checks`, `--legacy-newtype-override-checks`, `--legacy-newtype-trait-boxes`, `--legacy-no-modular-termination`, `--legacy-no-unchecked-termination-warning`, `--legacy-noncanonical-map-payloads`, `--legacy-object-subset-types`, `--legacy-old-in-new-heap`, `--legacy-old-state-domains`, `--legacy-opaque-block-assignment`, `--legacy-opaque-block-frames`, `--legacy-opaque-decreases-to`, `--legacy-postcondition-self-calls`, `--legacy-reading-functions-in-datatypes`, `--legacy-recursive-module-invariants`, `--legacy-refined-assign-or-return`, `--legacy-refined-local-types`, `--legacy-refined-variable-assignment`, `--legacy-refinement-state`, `--legacy-replacement-cycles`, `--legacy-rewritten-quantifier-can-calls`, `--legacy-skeleton-modifying-calls`, `--legacy-statement-substitution`, `--legacy-stored-function-callbacks`, `--legacy-such-that-allocation`, `--legacy-total-function-values`, `--legacy-type-argument-checks`, `--legacy-type-argument-dependencies`, `--legacy-unchecked-const-proofs`, `--legacy-unchecked-declared-witnesses`, `--legacy-unchecked-duplicate-lhs`, `--legacy-unchecked-function-stores`, `--legacy-unchecked-ghost-targets`, `--legacy-unchecked-import-binding`, `--legacy-unchecked-iterator-postconditions`, `--legacy-unchecked-member-invariant-proofs`, `--legacy-yield-frames` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--legacy-unchecked-multiset-index`, `--legacy-unchecked-newtype-multiplicity`, `--legacy-unchecked-newtype-results`, `--legacy-unchecked-refined-auto-req`, `--legacy-unchecked-replacement-contracts`, `--legacy-unchecked-type-arguments`, `--legacy-unchecked-type-variance`, `--legacy-unguarded-char`, `--legacy-unguarded-nullary-can-call`, `--legacy-unverified-refining-iterators`, `--legacy-wildcard-reads`, `--lemma-bindings`, `--library`, `--log-level`, `--log-location`, `--manual-lemma-induction`, `--manual-triggers`, `--map-comprehension-domain-triggers`, `--member-invariants`, `--modular-termination-runtime-trust`, `--modular-termination` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--modular-termination-trust`, `--pipeline-profile`, `--pipeline-profile-gc-events`, `--pipeline-profile-heap`, `--pipeline-profile-hold`, `--plugin`, `--prelude`, `--print`, `--print-mode`, `--print-ranges`, `--prune-unreachable-declarations` |
 | verify, build, run, test | Shared behavior | Shared behavior | `--opaque-block-contracts`, `--quantified-check-call-facts`, `--quantifier-syntax`, `--raw-pointers`, `--reads-clauses-on-methods`, `--recursive-modules`, `--referrers`, `--refinement-extends`, `--refinement-renaming`, `--reject-hide-reveal-arguments`, `--relax-definite-assignment`, `--resolution-threads`, `--rprint`, `--set-comprehension-emptiness` |

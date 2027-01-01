@@ -1,0 +1,8 @@
+github-issue-1132.dfy(39,30): Error: function precondition could not be proved
+github-issue-1132.dfy(9,84): Related location: this proposition could not be proved
+github-issue-1132.dfy(43,24): Error: function precondition could not be proved
+github-issue-1132.dfy(13,95): Related location: this proposition could not be proved
+github-issue-1132.dfy(47,29): Error: function precondition could not be proved
+github-issue-1132.dfy(24,8): Related location: this proposition could not be proved
+
+Dafny program verifier finished with 6 verified, 3 errors

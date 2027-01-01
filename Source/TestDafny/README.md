@@ -60,3 +60,6 @@ for individual backends:
    // https://github.com/dafny-lang/dafny/issues/4161
    // CHECK: SyntaxError: Unexpected reserved word
    ```
+
+For the internal Rust backend a failure or a different output counts only if the test is listed in `rust-tests.txt`.
+See "Tests of the Rust backend" in [the README of the tests](../IntegrationTests/TestFiles/LitTests/LitTest/README.md).

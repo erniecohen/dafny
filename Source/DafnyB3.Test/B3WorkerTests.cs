@@ -385,6 +385,120 @@ public class B3WorkerTests {
     return Assert.Single(report.Outcomes, o => o.Key == unit).Value;
   }
 
+  [Fact]
+  public async Task ReusePreservesVerdictsAndCountsInEveryOrder() {
+    var sources = new[] {
+      "function F(): int axiom F() == 1 procedure P() { check F() == 1 }",
+      "function F(): int axiom F() == 2 procedure P() { check F() == 2 }",
+      "function F(): int axiom F() == 1 procedure P() { check false }"
+    };
+    var deadline = TimeSpan.FromSeconds(30);
+    var fresh = new (Outcome Outcome, long? ResourceCount)[sources.Length];
+    async Task<(Outcome, long?)> Solve(WorkerClient client, int index) {
+      var report = await client.VerifyAsync(Request("P", sources[index]), deadline);
+      return (report.Outcomes["P"], report.ResourceCount);
+    }
+
+    await using (var client = new WorkerClient(Worker(), reuse: false)) {
+      for (var i = 0; i < sources.Length; i++) {
+        fresh[i] = await Solve(client, i);
+        Assert.Null(client.WorkerProcessId);
+      }
+    }
+    Assert.Equal([Outcome.Proved, Outcome.Proved, Outcome.Failed], fresh.Select(result => result.Outcome));
+    Assert.All(fresh, result => Assert.True(result.ResourceCount is > 0));
+
+    int[][] orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    foreach (var order in orders) {
+      await using var client = new WorkerClient(Worker());
+      Assert.Equal(fresh[order[0]], await Solve(client, order[0]));
+      var pid = Assert.IsType<int>(client.WorkerProcessId);
+      foreach (var index in order.Skip(1)) {
+        Assert.Equal(fresh[index], await Solve(client, index));
+        Assert.Equal(pid, client.WorkerProcessId);
+      }
+    }
+  }
+
+  [Fact]
+  public async Task ReuseRetiresTheProcessAtTheRequestLimit() {
+    await using var client = new WorkerClient(Worker());
+    Task<WorkerReport> Solve() =>
+      client.VerifyAsync(Request("P", "procedure P() { check true }"), TimeSpan.FromSeconds(30));
+
+    Assert.True((await Solve()).AllProved);
+    var pid = Assert.IsType<int>(client.WorkerProcessId);
+    for (var request = 1; request < Protocol.MaxWorkerRequests - 1; request++) {
+      Assert.True((await Solve()).AllProved);
+      Assert.Equal(pid, client.WorkerProcessId);
+    }
+    Assert.True((await Solve()).AllProved);
+    Assert.Null(client.WorkerProcessId);
+    Assert.True(Exited(pid));
+    Assert.True((await Solve()).AllProved);
+    var replacement = Assert.IsType<int>(client.WorkerProcessId);
+    Assert.NotEqual(pid, replacement);
+    await client.DisposeAsync();
+    Assert.True(Exited(replacement));
+  }
+
+  [Theory]
+  [InlineData("unknown-timeout", Outcome.Timeout)]
+  [InlineData("hang-check", Outcome.Timeout)]
+  [InlineData("eof-check", Outcome.ToolError)]
+  public async Task AFailedExchangeRetiresOnlyItsOwnWorker(string mode, Outcome outcome) {
+    var starts = Path.GetTempFileName();
+    try {
+      var worker = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
+        "smt-second-start", starts, mode);
+      await using var client = new WorkerClient(worker);
+      Task<WorkerReport> Solve() =>
+        client.VerifyAsync(Request("P", "procedure P() { check true }") with { ReportProgress = true },
+          TimeSpan.FromSeconds(15));
+
+      Assert.True((await Solve()).AllProved);
+      var first = Assert.IsType<int>(client.WorkerProcessId);
+      var failed = await Solve();
+      Assert.Equal(outcome, failed.Outcomes["P"]);
+      Assert.Null(client.WorkerProcessId);
+      Assert.True(Exited(first));
+      Assert.True((await Solve()).AllProved);
+      Assert.NotEqual(first, Assert.IsType<int>(client.WorkerProcessId));
+      Assert.Equal(3, File.ReadAllLines(starts).Length);
+    } finally {
+      File.Delete(starts);
+    }
+  }
+
+  [Fact]
+  public Task CancellingTheSecondRequestReapsItsProcessTree() => WithPids(async (pidsFile, pids) => {
+    var starts = Path.GetTempFileName();
+    try {
+      var worker = Worker([], B3Fixtures.Dotnet, B3Fixtures.TestDll, "smt-second-start", starts, "tree", pidsFile);
+      await using var client = new WorkerClient(worker);
+      var request = Request("P", "procedure P() { check true }");
+      var deadline = TimeSpan.FromSeconds(30);
+      Assert.True((await client.VerifyAsync(request, deadline)).AllProved);
+      var first = Assert.IsType<int>(client.WorkerProcessId);
+      using var cancel = new CancellationTokenSource();
+      var run = client.VerifyAsync(request with { RequestId = "cancelled" }, deadline, cancel.Token);
+      try {
+        pids.AddRange(await SolverAndWorker(pidsFile));
+        Assert.False(run.IsCompleted);
+        Assert.Equal(first, client.WorkerProcessId);
+      } finally {
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+      }
+      AssertAllExited(pids);
+      Assert.True(Exited(first));
+      Assert.True((await client.VerifyAsync(request with { RequestId = "after" }, deadline)).AllProved);
+      Assert.NotEqual(first, Assert.IsType<int>(client.WorkerProcessId));
+    } finally {
+      File.Delete(starts);
+    }
+  });
+
   // Issue 767: B3 parses and checks a program by recursion over its nesting, and a string literal of n
   // characters is nested n levels deep. On a pool thread's stack B3 overflowed, and the worker died, at
   // fewer than 100 levels. The worker runs B3 on a stack of its own (B3Runner.StackBytes).
@@ -785,19 +899,22 @@ public class B3WorkerTests {
   // can together exceed the original request budget. A goal the solver reports as timed out retires the session
   // (issue 756). Later goals go to at most two replacement sessions (issue 759), each of which times out too, so
   // three goals are submitted, the rest are not, and the unit is a timeout.
+  // The budget is just below the time the submitted goals take together, so that only renewing it lets the unit finish.
+  // Within one budget a loaded machine must start the worker and a solver, or replace a solver, and finish a goal.
   [Theory]
-  [InlineData("paced-incomplete", "650", Outcome.Unknown, 5)]
-  [InlineData("paced-incomplete", "1250", Outcome.Unknown, 5)] // Includes time to return the answer and finish the exchange.
-  [InlineData("paced-timeout", "1250", Outcome.Timeout, 3)]
-  public async Task SlowGoalsCanExceedTheOriginalRequestBudget(string mode, string delay, Outcome expected, int submitted) {
+  [InlineData("paced-incomplete", 1, 900, 4200, Outcome.Unknown, 5)]
+  [InlineData("paced-incomplete", 1, 1250, 6000, Outcome.Unknown, 5)] // Includes time to return the answer and finish the exchange.
+  [InlineData("paced-timeout", 3, 3000, 8700, Outcome.Timeout, 3)]
+  public async Task SlowGoalsCanExceedTheOriginalRequestBudget(string mode, int goalSeconds, int delay, int budget,
+    Outcome expected, int submitted) {
+    Assert.True(budget < submitted * delay);
     var checks = Path.GetTempFileName();
     try {
-      var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
-        "smt-" + mode, delay, checks);
+      var command = Worker(["--goal-deadline-seconds", $"{goalSeconds}"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
+        "smt-" + mode, $"{delay}", checks, $"{goalSeconds * 1000}");
       var request = Request("P", "procedure P() { check true check true check true check true check true }")
         with { ReportProgress = true };
-      // Five exchanges exceed one watchdog interval, even at the shorter delay.
-      var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(2800));
+      var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(budget));
       Assert.Equal(expected, report.Outcomes["P"]);
       Assert.False(report.AllProved);
       Assert.Equal(submitted, File.ReadAllLines(checks).Length);
@@ -875,15 +992,157 @@ public class B3WorkerTests {
     }
   }
 
-  private static bool Exited(int pid) {
+  // Issue 794 (https://github.com/erniecohen/dafny/issues/794): a killed Dafny kills nothing, so the worker notices
+  // that its input has ended, and stops itself and its solver.
+
+  /// <summary>
+  /// A worker that is busy, and the arguments of the solver that says so in a file: the solver hangs at the first check,
+  /// with a child of its own, or it has answered the only one, and B3 is exploring 2^60 paths after it.
+  /// </summary>
+  private static (string Source, WorkerCommand Worker) Busy(bool computing, string pids) {
+    var after = computing ? string.Concat(Enumerable.Repeat(" choose { } or { }", 60)) : "";
+    return ($"procedure P() {{ check true{after} }}",
+      Worker([], B3Fixtures.Dotnet, B3Fixtures.TestDll, computing ? "smt-pid-after-check" : "smt-tree", pids));
+  }
+
+  /// <summary>The processes the solver names in the file, once it has, and the worker that started the solver.</summary>
+  private static async Task<List<int>> SolverAndWorker(string file) {
+    using var wait = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+    string text;
+    while ((text = await File.ReadAllTextAsync(file, wait.Token)).Length == 0) { await Task.Delay(20, wait.Token); }
+    var pids = text.Split(',').Select(int.Parse).ToList();
+    if (!OperatingSystem.IsWindows()) {
+      using var ps = Process.Start(new ProcessStartInfo("ps") { RedirectStandardOutput = true }
+        .WithArguments(["-o", "ppid=", "-p", $"{pids[0]}"]))!;
+      pids.Add(int.Parse((await ps.StandardOutput.ReadToEndAsync(wait.Token)).Trim()));
+      Assert.True(pids[^1] > 1);
+    }
+    return pids;
+  }
+
+  /// <summary>Runs <paramref name="test"/> on a file for process ids, and stops what is left of those processes.</summary>
+  private static async Task WithPids(Func<string, List<int>, Task> test) {
+    var file = Path.GetTempFileName();
+    var pids = new List<int>();
+    try {
+      await test(file, pids);
+    } finally {
+      foreach (var pid in pids) {
+        try { using var left = Process.GetProcessById(pid); left.Kill(); } catch (Exception) { /* As it should be. */ }
+      }
+      File.Delete(file);
+    }
+  }
+
+  private static void AssertAllExited(List<int> pids) {
+    Assert.NotEmpty(pids);
+    foreach (var pid in pids) { Assert.True(Exited(pid, 20000), $"process {pid} is still running"); }
+  }
+
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(true, false)]
+  [InlineData(false, true)]
+  [InlineData(true, true)]
+  public Task NothingOutlivesAKilledClient(bool computing, bool reuse) => WithPids(async (file, pids) => {
+    var (source, worker) = Busy(computing, file);
+    var dll = B3Fixtures.TestDll;
+    var starts = Path.GetTempFileName();
+    try {
+      if (reuse) {
+        worker = Worker([], B3Fixtures.Dotnet, dll, "smt-second-start", starts,
+          computing ? "pid-after-check" : "tree", file);
+      }
+      using var client = Process.Start(new ProcessStartInfo(B3Fixtures.Dotnet) { UseShellExecute = false }
+        .WithArguments([dll, reuse ? "reuse-client" : "client", source, worker.Executable, .. worker.Arguments]))!;
+      try {
+        pids.AddRange(await SolverAndWorker(file));
+        // The control: they run for as long as the client does.
+        Assert.False(client.WaitForExit(500));
+        foreach (var pid in pids) { Assert.False(Exited(pid, 0), $"process {pid} has already exited"); }
+      } finally {
+        if (!client.HasExited) { client.Kill(); } // Leave its descendants to react to EOF.
+      }
+      AssertAllExited(pids);
+    } finally {
+      File.Delete(starts);
+    }
+  });
+
+  /// <summary>What ends a run early leaves no result: neither the end of the input, nor a second request.</summary>
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  [InlineData(true, true)]
+  public Task ARunCutShortReportsNoResult(bool computing, bool secondRequest) => WithPids(async (file, pids) => {
+    var (source, command) = Busy(computing, file);
+    using var worker = Process.Start(new ProcessStartInfo(command.Executable) {
+      UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+    }.WithArguments(command.Arguments))!;
+    try {
+      var error = worker.StandardError.ReadToEndAsync();
+      var request = Request("P", source) with { ReportProgress = true };
+      var input = worker.StandardInput.BaseStream;
+      await Protocol.WriteAsync(input, request, CancellationToken.None);
+      pids.AddRange(await SolverAndWorker(file));
+      if (computing) {
+        var frame = await Protocol.ReadAsync<Response>(worker.StandardOutput.BaseStream, CancellationToken.None);
+        Assert.Equal("goal-completed", frame!.Kind);
+      }
+      Assert.False(worker.WaitForExit(500));
+      if (secondRequest) { await Protocol.WriteAsync(input, request, CancellationToken.None); } else { input.Close(); }
+      Assert.Equal("", await worker.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(20)));
+      Assert.True(worker.WaitForExit(20000));
+      Assert.Equal(2, worker.ExitCode);
+      Assert.Equal("B3 transport request failed" + Environment.NewLine, await error);
+    } finally {
+      if (!worker.HasExited) { worker.Kill(entireProcessTree: true); }
+    }
+    AssertAllExited(pids);
+  });
+
+  /// <summary>A cancellation still ends the worker and the solver before the client returns.</summary>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public Task ACancelledClientLeavesNothingRunning(bool computing) => WithPids(async (file, pids) => {
+    var (source, worker) = Busy(computing, file);
+    using var cancel = new CancellationTokenSource();
+    var run = WorkerClient.VerifyAsync(worker, Request("P", source), TimeSpan.FromMinutes(5), cancel.Token);
+    try {
+      pids.AddRange(await SolverAndWorker(file));
+      Assert.False(run.IsCompleted);
+    } finally {
+      await cancel.CancelAsync();
+      await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+    AssertAllExited(pids);
+  });
+
+  /// <summary>The worker does not wait for the end of its input: it answers, and exits, while that is open.</summary>
+  [Theory]
+  [InlineData("check true", Outcome.Proved, 0)]
+  [InlineData("check false", Outcome.Failed, 1)]
+  public async Task TheWorkerAnswersWhileItsInputIsOpen(string statement, Outcome expected, int exitCode) {
+    var request = Request("P", $"procedure P() {{ {statement} }}");
+    var (code, output) = await RunWorker(["--protocol-v2", "--solver", B3Fixtures.Z3], JsonSerializer.Serialize(request) + "\n");
+    Assert.Equal(exitCode, code);
+    var frames = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(frame => JsonDocument.Parse(frame).RootElement).ToList();
+    Assert.Equal(["result", "complete"], frames.Select(frame => frame.GetProperty("Kind").GetString()));
+    Assert.All(frames, frame => Assert.Equal(expected.ToString(), frame.GetProperty("Outcome").GetString()));
+  }
+
+  private static bool Exited(int pid, int milliseconds = 5000) {
     try {
       using var process = Process.GetProcessById(pid);
-      return process.WaitForExit(5000);
+      return process.WaitForExit(milliseconds);
     } catch (ArgumentException) {
       return true;
     }
   }
 
+  /// <summary>Runs the worker on one input, which stays open until the worker has answered or given up.</summary>
   private static async Task<(int Code, string Output)> RunWorker(string[] arguments, string input) {
     using var worker = Process.Start(new ProcessStartInfo(B3Fixtures.Dotnet) {
       UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -892,13 +1151,17 @@ public class B3WorkerTests {
     var reading = worker.StandardOutput.ReadToEndAsync();
     try {
       await worker.StandardInput.WriteAsync(input);
-      worker.StandardInput.Close();
+      await worker.StandardInput.FlushAsync();
     } catch (IOException) {
       // A worker that rejects its arguments may exit before it reads its input: the exit code decides.
     }
-    var output = await reading;
-    await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));
-    return (worker.ExitCode, output);
+    try {
+      await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));
+      return (worker.ExitCode, await reading);
+    } finally {
+      if (!worker.HasExited) { worker.Kill(entireProcessTree: true); }
+      worker.StandardInput.BaseStream.Close();
+    }
   }
 }
 

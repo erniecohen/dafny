@@ -413,8 +413,8 @@ public partial class BoogieGenerator {
       // This is a body-less loop. Havoc the targets and then set w to false, to make the loop-invariant
       // maintenance check vaccuous.
       var bplTargets = bodySurrogate.LocalLoopTargets.ConvertAll(v => TrVar(loop.Origin, v));
-      if (bodySurrogate.UsesHeap) {
-        bplTargets.Add(etran.HeapCastToIdentifierExpr);
+      if (bodySurrogate.UsesHeap && etran.HeapExpr is Bpl.IdentifierExpr heap) {  // not old($Heap), in an "old" expression
+        bplTargets.Add(heap);
       }
       loopBodyBuilder.Add(new Bpl.HavocCmd(loop.Origin, bplTargets));
       loopBodyBuilder.Add(Bpl.Cmd.SimpleAssign(loop.Origin, w, Bpl.Expr.False));
@@ -429,6 +429,7 @@ public partial class BoogieGenerator {
     }
 
     Bpl.StmtList body = loopBodyBuilder.Collect(loop.Origin);
+    AddLoopHeapFrame(loop, invariants, body, builder, locals, etran, suffix);
     builder.Add(new Bpl.WhileCmd(loop.Origin, Bpl.Expr.True, invariants, [], body));
   }
 

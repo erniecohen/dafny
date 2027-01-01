@@ -1,0 +1,11 @@
+List.Cons(3, List.Nil)4List.Cons(6, List.Cons(5, List.Nil))6List.Cons(1, List.Cons(2, List.Nil))
+7 8 10
+true true
+13 10
+3 2 6
+7
+List.Nil
+trueList.Cons(0, List.Cons(1, List.Nil))List.Cons(3, List.Nil)List.Cons(3, List.Nil)
+List.Cons(0, List.Cons(10, List.Nil))
+30
+List.Cons(3, List.Nil)List.Cons(2, List.Nil){List.Cons(0, List.Nil)}123List.Nil

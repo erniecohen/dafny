@@ -1,13 +1,16 @@
 using DafnyB3;
 using DafnyB3.Solver;
 
-// Explicitly invoked worker. One request per process; the exit status is never a proof result by itself.
+// Explicitly invoked worker. Its client may enable a bounded sequence of v2 requests.
+// The exit status is never a proof result by itself.
 //
 //   --protocol-v1                     the transport scaffold: every obligation is Unsupported.
 //   --protocol-v2 --solver PATH [--solver-arg A]... [--rlimit N] [--goal-deadline-seconds S]
 //                                     verify one B3 procedure with the checked B3 snapshot, through a
 //                                     hardened session on exactly that solver executable, started with
 //                                     exactly those arguments (by default Z3's "-in"). No PATH lookup.
+//                                     Its input must stay open: if it ends before the answer, the client
+//                                     has gone, and the worker stops the solver and exits without a result.
 var v1 = args is ["--protocol-v1"];
 var v2 = ParseV2(args);
 if (!v1 && v2 == null) { return 2; }
@@ -20,11 +23,11 @@ try {
   if (request.Version != (v1 ? Protocol.Version : Protocol.SourceVersion)) {
     throw new ProtocolException("Request version does not match the worker mode");
   }
-  if (await Protocol.ReadAsync<Request>(input, deadline.Token) != null) {
-    throw new ProtocolException("Only one request is permitted");
-  }
   var output = Console.OpenStandardOutput();
   if (v1) {
+    if (await Protocol.ReadAsync<Request>(input, deadline.Token) != null) {
+      throw new ProtocolException("Only one request is permitted");
+    }
     var sequence = 0;
     foreach (var obligation in request.Obligations) {
       await Protocol.WriteAsync(output, new Response(Protocol.Version, request.RequestId, request.UnitId,
@@ -34,25 +37,62 @@ try {
       sequence, "complete", null, Outcome.Unsupported, request.Obligations.Length), deadline.Token);
     return 1;
   }
-  // The client owns the process watchdog during verification. Keep request admission bounded,
-  // then let each solver exchange use its own cap without a competing whole-request timer.
-  var sequenceV2 = 0;
-  async Task SendV2(string kind, string? obligation, Outcome outcome, int completed, long? resources = null,
-    int? returnPath = null) {
-    using var outputDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-    await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
-      sequenceV2++, kind, obligation, outcome, completed, resources, returnPath), outputDeadline.Token);
-  }
-  var (result, diagnostics) = await B3Runner.VerifyAsync(request.Source!, request.UnitId, v2!.Value.Solver,
-    v2.Value.Options, CancellationToken.None, request.ReportProgress
-      ? () => SendV2("goal-completed", null, Outcome.Unknown, 0).GetAwaiter().GetResult()
-      : null);
-  // Diagnostics go to standard error, which the client bounds. They are never parsed for a result.
-  Console.Error.WriteLine($"B3 unit {request.UnitId}: {result.Outcome}: {result.Reason}");
-  if (diagnostics.Length != 0) { Console.Error.Write(diagnostics); }
-  await SendV2("result", request.UnitId, result.Outcome, 0, result.ResourceCount, result.ReturnPath);
-  await SendV2("complete", null, result.Outcome, 1);
-  return result.Outcome == Outcome.Proved ? 0 : 1;
+  var reuse = Environment.GetEnvironmentVariable(Protocol.WorkerSessionVariable) == "1";
+  var served = 0;
+  do {
+    var sequenceV2 = 0;
+    async Task SendV2(string kind, string? obligation, Outcome outcome, int completed, long? resources = null,
+      int? returnPath = null) {
+      using var outputDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+      await Protocol.WriteAsync(output, new Response(Protocol.SourceVersion, request.RequestId, request.UnitId,
+        sequenceV2++, kind, obligation, outcome, completed, resources, returnPath), outputDeadline.Token);
+    }
+
+    // Monitor the pipe while B3 works, even while it is away from the solver. A reusable worker
+    // keeps this read pending after it answers, and consumes it as the next request while idle.
+    using var abandoned = new CancellationTokenSource();
+    Task<Request?>? next = null;
+    if (reuse) {
+      next = Task.Run(() => Protocol.ReadAsync<Request>(input, CancellationToken.None));
+    } else {
+      _ = Task.Run(async () => {
+        try { await input.ReadAsync(new byte[1]); } finally { await abandoned.CancelAsync(); }
+      });
+    }
+    var verification = B3Runner.VerifyAsync(request.Source!, request.UnitId, v2!.Value.Solver,
+      v2.Value.Options, abandoned.Token, request.ReportProgress
+        ? () => {
+          // Stopping the solver completes its goal, too, which is not progress.
+          if (abandoned.IsCancellationRequested) { return; }
+          SendV2("goal-completed", null, Outcome.Unknown, 0).GetAwaiter().GetResult();
+        }
+        : null);
+    if (next != null && await Task.WhenAny(next, verification) == next) {
+      // The input ended or advanced while a request was active. Let the worker stop its solver
+      // before exiting, including when the input reader itself failed.
+      await abandoned.CancelAsync();
+      try { await next; } finally { await verification; }
+    }
+    var (result, diagnostics, solverIntact) = await verification;
+    abandoned.Token.ThrowIfCancellationRequested();
+    var ready = reuse && ++served < Protocol.MaxWorkerRequests && solverIntact &&
+                result.Outcome is Outcome.Proved or Outcome.Failed;
+    if (!ready) {
+      Console.Error.WriteLine($"B3 unit {request.UnitId}: {result.Outcome}: {result.Reason}");
+      if (diagnostics.Length != 0) { Console.Error.Write(diagnostics); }
+    }
+    await SendV2("result", request.UnitId, result.Outcome, 0, result.ResourceCount, result.ReturnPath);
+    await SendV2(ready ? Protocol.WorkerReady : "complete", null, result.Outcome, 1);
+    if (!ready) { return result.Outcome == Outcome.Proved ? 0 : 1; }
+
+    var nextRequest = await next!;
+    if (nextRequest == null) { return 0; }
+    request = nextRequest;
+    Protocol.Validate(request);
+    if (request.Version != Protocol.SourceVersion) {
+      throw new ProtocolException("Request version does not match the worker mode");
+    }
+  } while (true);
 } catch (Exception) {
   // Exception text can contain arbitrary peer data. Keep the executable diagnostic fixed and bounded.
   Console.Error.WriteLine("B3 transport request failed");

@@ -503,7 +503,15 @@ complete commit range between those release tags is:
   ([#1070](https://github.com/erniecohen/dafny/issues/1070),
   [erniecohen/boogie#27](https://github.com/erniecohen/boogie/pull/27)).
 
-The last of these repairs a soundness fault that the default options reach.  Boogie infers
+The first fix of lambda lifting repairs a soundness fault that the default options reach.
+An attribute with a literal argument, such as `{:weight 3}`, on a quantifier inside a
+comprehension or lambda shifted the values of the captured variables, and Dafny proved
+false assertions.  The second needs a lambda that binds a type variable, which we have not
+seen Dafny produce.  Neither adds an axiom or an option: each changes which expression a
+parameter of a lifted lambda stands for, and only for the lambdas that were lifted wrongly.
+The test is `git-issues/git-issue-796.dfy`, and the release note is `docs/dev/news/796.fix`.
+
+The last fix also repairs a soundness fault that the default options reach.  Boogie infers
 intervals for the variables of a program with a loop and assumes them at loop heads.  For
 `x * y` with two negative lower bounds it took the product of those bounds as an upper
 bound, so a method that requires `-3.0 <= x` and `-3.0 <= y` could promise `x * y <= 9.0`,
@@ -790,6 +798,37 @@ Published builds normalize source paths, and archives omit Apple metadata and
 extended ZIP attributes.
 See https://github.com/erniecohen/dafny/issues/256.
 `.github/review/release-macos.sh` remains as a manual fallback.
+
+### Release tags
+
+A tag's release build runs the workflows of the tagged commit, and with them the
+`self-hosted-job` action that those workflows pin. A tag is never moved, so a tag on an
+older commit keeps an older admission action: its jobs may never claim priority after a
+long wait, or may compute their expected peak again on every poll and so keep a core busy
+each while they wait ([issue 1140](https://github.com/erniecohen/dafny/issues/1140)).
+
+The task `release-tag` of `maintenance.yml` therefore refuses a commit unless its workflows
+pin the same action as those at the head of `review/4.11.0`. A tag that is pushed by hand
+starts the release build too, and nothing can check it in time. Before you push one, run
+
+```sh
+python3 .github/review/release-tag-pins.py COMMIT
+```
+
+in a clone of this repository, with the script from the head of `review/4.11.0`. It exits
+with 1, and says why, if the commit must not be tagged. It changes no branch or tag.
+
+If it refuses a commit:
+
+1. Look for a later commit of `review/4.11.0` that has the current pins and for which
+   `.github/review/version.sh` prints the same version. If there is one, tag that commit.
+2. Otherwise the product has changed since. Make a branch from the commit, and in
+   `.github/workflows` replace each `self-hosted-job` step by the one that the same
+   workflow has at the head of `review/4.11.0`: the pin, and the inputs that the newer
+   action needs. Change nothing else. Run `review.yml` on the branch. The task `release-tag`
+   accepts only commits of `review/4.11.0`, so push the tag by hand, after the check above.
+
+The version stays the same in both cases: `version.sh` leaves `.github` out of the hash.
 
 ### Run pull-request checks locally
 

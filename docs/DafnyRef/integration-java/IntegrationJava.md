@@ -51,6 +51,11 @@ types of one module get different names if their names differ only in case. For 
 also on file systems that distinguish case. The default module contains the predefined type `nat`, so a type `Nat` of the default module
 is named `Nat_1`. A type declared with `{:extern}` keeps its name.
 
+A Dafny module is translated to a package with the same name. As for types, packages get different names if their names differ only in
+case. A module whose name, or the first part of whose name, is that of a class of `java.lang`, gets a name that ends in an underscore:
+the module `Math` is translated to the package `Math_`, because `Math` means the class in Java. A module declared with `{:extern}` keeps
+its name.
+
 ## **Calling Java from Dafny**
 
 Calling a Java method from Dafny requires declaring a [shim](https://en.wikipedia.org/wiki/Shim_(computing)) in Dafny that gives a name and types

@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 using Microsoft.Dafny.Auditor;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
@@ -99,6 +100,14 @@ public abstract class Declaration : NodeWithOrigin, IAttributeBearingDeclaration
       // Every assertion that no {:start_checking_here} reaches is assumed (issue 1016)
       yield return new Assumption(this, Origin, AssumptionDescription.HasSelectiveCheckingAttribute);
     }
+  }
+
+  /// <summary>
+  /// The assumptions made by the statements inside the given expressions of this declaration.
+  /// </summary>
+  protected IEnumerable<Assumption> AssumptionsWithin(params Expression?[] expressions) {
+    return Util.IgnoreNulls<Expression>(expressions).SelectMany(e => e.Descendants().Prepend(e)).OfType<Node>()
+      .SelectMany(node => node.Assumptions(this));
   }
 
   public virtual bool CanBeExported() {

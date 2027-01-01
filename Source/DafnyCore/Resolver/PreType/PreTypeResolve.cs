@@ -267,6 +267,20 @@ namespace Microsoft.Dafny {
       return PreTypeInScope(formal.PreType, formal.Type);
     }
 
+    /// <summary>
+    /// The base pre-type to use for "newtypeDecl" in the current scope. Where the current scope does not reveal
+    /// "newtypeDecl", or reveals a base type that no newtype can have (which the declaration could use only because it
+    /// was abstract there), it is the base pre-type computed in the scope of the declaration.
+    /// </summary>
+    internal PreType BasePreTypeInScope(NewtypeDecl newtypeDecl) {
+      var declared = newtypeDecl.BasePreType;
+      if (!newtypeDecl.IsRevealedInScope(Type.GetScope())) {
+        return declared;
+      }
+      var inScope = PreTypeInScope(declared, newtypeDecl.BaseType);
+      return inScope == declared || Constraints.CanBeNewtypeBase(inScope) ? inScope : declared;
+    }
+
     private static bool NamesRevealedSelfSynonym(PreType preType) {
       return preType.Normalize() is DPreType dPreType &&
              (dPreType.Decl is InternalTypeSynonymDecl selfSynonym && selfSynonym.IsRevealedInScope(Type.GetScope()) ||
@@ -326,8 +340,7 @@ namespace Microsoft.Dafny {
     public static DPreType AncestorPreType(DPreType preType, PreTypeResolver preTypeResolver = null) {
       while (preType.Decl is NewtypeDecl newtypeDecl) {
         var subst = PreType.PreTypeSubstMap(newtypeDecl.TypeArgs, preType.Arguments);
-        var declaredBase = newtypeDecl.BasePreType;
-        var basePreType = preTypeResolver?.PreTypeInScope(declaredBase, newtypeDecl.BaseType) ?? declaredBase;
+        var basePreType = preTypeResolver?.BasePreTypeInScope(newtypeDecl) ?? newtypeDecl.BasePreType;
         if (basePreType.Substitute(subst).Normalize() is DPreType baseWithSubstitution) {
           preType = baseWithSubstitution;
         } else {

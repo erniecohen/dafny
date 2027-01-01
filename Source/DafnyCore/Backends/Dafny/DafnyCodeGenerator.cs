@@ -229,7 +229,12 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       if (wr is BuilderSyntaxTree<ExprContainer> builder) {
-        return new BuilderSyntaxTree<ExprContainer>(builder.Builder.Convert(GenType(from), GenType(to)), this);
+        var fromType = GenType(from);
+        var toType = GenType(to);
+        // Types that differ may be the same in the generated code. A conversion between them would hide what it converts.
+        return fromType.Equals(toType)
+          ? wr
+          : new BuilderSyntaxTree<ExprContainer>(builder.Builder.Convert(fromType, toType), this);
       } else {
         throw new UnsupportedInvalidOperationException(tok, "coercion not in the presence of an ExprContainer");
       }
@@ -241,7 +246,7 @@ namespace Microsoft.Dafny.Compilers {
         List<DAST.TypeArgDecl> typeParams = typeParameters.Select(tp => GenTypeArgDecl(tp)).ToList();
 
         var classWriter = new ClassWriter(this, typeParams.Count > 0, builder.Class(
-          IdName(cls), moduleName, typeParams, superClasses.Select(t => GenType(t)).ToList(),
+          IdName(cls), moduleName, typeParams, superClasses.Where(t => !t.IsObject).Select(GenType).ToList(),
           ParseAttributes(cls.Attributes), GetDocString(cls))
           );
 
@@ -313,7 +318,8 @@ namespace Microsoft.Dafny.Compilers {
         if (trait.IsReferenceTypeDecl) {
           parents.Add((DAST.Type)DAST.Type.create_Object());
         }
-        foreach (var pt in trait.Traits) {
+        // "object" is not a trait in the generated code: create_Object stands for it.
+        foreach (var pt in trait.Traits.Where(parent => !parent.IsObject)) {
           var genType = GenType(pt);
 
           parents.Add(genType);
@@ -322,7 +328,8 @@ namespace Microsoft.Dafny.Compilers {
         var traitType = trait.IsReferenceTypeDecl
           ? DAST.TraitType.create_ObjectTrait()
           : TraitType.create_GeneralTrait();
-        var downcastableTraits = trait.DowncastableSubTraitsIfMonomorphized();
+        // Rust has downcasts, other than those of the runtime, only between traits that aren't reference types
+        var downcastableTraits = trait.DowncastableSubTraitsIfMonomorphized().Where(subTrait => !subTrait.IsRefType);
         var downcastableTraitTypes = downcastableTraits.Select(GenType).ToList();
         return new ClassWriter(this, typeParameters.Any(), builder.Trait(name, typeParams, parents, ParseAttributes(trait.Attributes), GetDocString(trait), traitType, downcastableTraitTypes));
       } else {
@@ -383,7 +390,7 @@ namespace Microsoft.Dafny.Compilers {
           ParseAttributes(dt.Attributes),
           GetDocString(dt),
           superTraitTypes,
-          superNegativeTraitTypes, equalitySupport);
+          superNegativeTraitTypes, equalitySupport, GenDatatypeDefault(dt));
 
         return new ClassWriter(this, typeParams.Count > 0, datatypeBuilder);
       } else {
@@ -411,7 +418,7 @@ namespace Microsoft.Dafny.Compilers {
         .Where(t => t != null).ToHashSet();
       foreach (var superClass in superClasses) {
         if (superClass.AsTraitType is { } traitDecl) {
-          var downcastableTraitTypes = traitDecl.DowncastableSubTraitsIfMonomorphized();
+          var downcastableTraitTypes = traitDecl.DowncastableSubTraitsIfMonomorphized().Where(subTrait => !subTrait.IsRefType);
           foreach (var downcastableTraitType in downcastableTraitTypes) {
             if (downcastableTraitType is { AsTraitType: { } downcastTraitDecl } &&
                 !traitDeclsNegative.Contains(downcastTraitDecl) && !traitDeclsImplemented.Contains(downcastTraitDecl)) {
@@ -467,12 +474,15 @@ namespace Microsoft.Dafny.Compilers {
         var typeParams = GenTypeParams(nt.TypeArgs);
         return new ClassWriter(this, false, builder.Newtype(
           nt.GetCompileName(Options), typeParams,
-          GenType(nt.BaseType), NativeTypeToNewtypeRange(nt, false),
+          GenNewtypeBase(nt.BaseType), NativeTypeToNewtypeRange(nt, false),
             constraint, witnessStmts, witness, ParseAttributes(nt.Attributes), GetDocString(nt), equalitySupport));
       } else {
         throw new InvalidOperationException();
       }
     }
+
+    // Conversions go through the base types one by one, which must be the types that they are at run time, not subset types
+    private DAST.Type GenNewtypeBase(Type baseType) => GenType(baseType.NormalizeExpand());
 
     protected virtual DAST.Type GenType(Type typ) {
       if (witnessTypeArguments is { } typeArguments) {
@@ -610,7 +620,7 @@ namespace Microsoft.Dafny.Compilers {
       return SupportsTraitInstanceStorage
         ? owner.Members.Concat(owner.InheritedMembers).Where(member =>
           member is Field and not ConstantField { Rhs: not null } && !member.IsGhost && !member.IsStatic)
-        : owner.Members.Where(member => member is Field and not ConstantField { Rhs: not null });
+        : owner.Members.Where(member => member is Field { IsStatic: false } and not ConstantField { Rhs: not null });
     }
 
     private string StorageName(MemberDecl field) =>
@@ -1048,9 +1058,92 @@ namespace Microsoft.Dafny.Compilers {
         return (DAST.Expression)DAST.Expression.create_Tuple(Sequence<DAST.Expression>.FromArray(
           type.TypeArgs.Select(component => DefaultExpression(component, stmts)).ToArray()));
       }
+      if (type is UserDefinedType { ResolvedClass: IndDatatypeDecl datatype } && !RustDefaultIsInType(type)) {
+        var ctor = datatype.GetGroundingCtor();
+        return (DAST.Expression)DAST.Expression.create_DatatypeValue(
+          GenType(type).dtor_resolved, Sequence<DAST.Type>.FromArray(type.TypeArgs.Select(GenType).ToArray()),
+          Sequence<Rune>.UnicodeFromString(ctor.GetCompileName(Options)), false,
+          DefaultFields(ctor, TypeParameter.SubstitutionMap(datatype.TypeArgs, type.TypeArgs), stmts));
+      }
       return newtypeDecl is not { HasDefaultOfBaseType: true } && DefaultsToNewtypeWitness(type)
         ? ConvertedZero(type) : (DAST.Expression)DAST.Expression.create_InitializationValue(GenType(type));
     }
+
+    // The grounding constructor of the datatype applied to the defaults of its fields, as in the other backends
+    private Option<DAST._IDatatypeDefault> GenDatatypeDefault(DatatypeDecl dt) {
+      // The Rust runtime declares the tuple types
+      if (dt is TupleTypeDecl || !HasDefaultExpression(dt)) {
+        return (Option<DAST._IDatatypeDefault>)Option<DAST._IDatatypeDefault>.create_None();
+      }
+      var ctor = dt.GetGroundingCtor();
+      var stmts = new List<DAST.Statement>();
+      var fields = DefaultFields(ctor, [], stmts);
+      return (Option<DAST._IDatatypeDefault>)Option<DAST._IDatatypeDefault>.create_Some(
+        DAST.DatatypeDefault.create_DatatypeDefault(
+          Sequence<Rune>.UnicodeFromString(ctor.GetCompileName(Options)),
+          Sequence<bool>.FromArray(((IndDatatypeDecl)dt).TypeParametersUsedInConstructionByGroundingCtor),
+          Sequence<DAST.Statement>.FromArray(stmts.ToArray()),
+          fields));
+    }
+
+    private ISequence<_System._ITuple2<ISequence<Rune>, DAST.Expression>> DefaultFields(DatatypeCtor ctor,
+      Dictionary<TypeParameter, Type> typeArguments, List<DAST.Statement> stmts) {
+      return Sequence<_System._ITuple2<ISequence<Rune>, DAST.Expression>>.FromArray(
+        ctor.Formals.Where(formal => !formal.IsGhost).Select(formal =>
+          _System.Tuple2<ISequence<Rune>, DAST.Expression>.create(
+            Sequence<Rune>.UnicodeFromString(GetDestructorFormalName(formal)),
+            DefaultExpression(formal.Type.Subst(typeArguments), stmts))).ToArray());
+    }
+
+    private readonly Dictionary<DatatypeDecl, bool> datatypeHasDefaultExpression = [];
+
+    // Whether a datatype gets a Rust default. Codatatypes don't.
+    private bool HasDefaultExpression(DatatypeDecl dt) {
+      if (!datatypeHasDefaultExpression.TryGetValue(dt, out var result)) {
+        datatypeHasDefaultExpression[dt] = false;
+        result = dt is IndDatatypeDecl && dt.GetGroundingCtor() is { IsGhost: false } ctor &&
+                 ctor.Formals.All(formal => formal.IsGhost || HasDefaultExpression(formal.Type));
+        datatypeHasDefaultExpression[dt] = result;
+      }
+      return result;
+    }
+
+    /// <summary>
+    /// Whether DefaultExpression(type) is Rust code that compiles, given that the type parameters have defaults.
+    /// </summary>
+    private bool HasDefaultExpression(Type type) {
+      type = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
+      if (type is not UserDefinedType udt) {
+        return true;
+      }
+      switch (udt.ResolvedClass) {
+        case TypeParameter:
+          return true;
+        case SubsetTypeDecl or NewtypeDecl:
+          return ((RedirectingTypeDecl)udt.ResolvedClass).WitnessKind switch {
+            SubsetTypeDecl.WKind.Compiled => true,
+            SubsetTypeDecl.WKind.CompiledZero => HasDefaultExpression(type.NormalizeToAncestorType()),
+            _ => false
+          };
+        case TupleTypeDecl:
+          // Rust has no default for longer tuples
+          return type.TypeArgs.Count <= 12 && type.TypeArgs.All(HasDefaultExpression);
+        case DatatypeDecl dt:
+          return HasDefaultExpression(dt) && TypeArgumentsInDefault(dt, type.TypeArgs).All(HasDefaultExpression);
+        case TraitDecl trait:
+          return trait.IsReferenceTypeDecl; // null
+        case ClassLikeDecl:
+          return true; // null
+        default:
+          // A function type, for example
+          return false;
+      }
+    }
+
+    private static IEnumerable<Type> TypeArgumentsInDefault(DatatypeDecl dt, List<Type> typeArguments) =>
+      dt is IndDatatypeDecl ind
+        ? typeArguments.Where((_, i) => ind.TypeParametersUsedInConstructionByGroundingCtor[i])
+        : [];
 
     /// <summary>
     /// Whether the default of the Rust type of "type" is a value of "type". GenType erases subset types and some newtypes,
@@ -1062,6 +1155,8 @@ namespace Microsoft.Dafny.Compilers {
       switch ((type as UserDefinedType)?.ResolvedClass) {
         case TupleTypeDecl:
           return type.TypeArgs.All(RustDefaultIsInType);
+        case IndDatatypeDecl datatype:
+          return TypeArgumentsInDefault(datatype, type.TypeArgs).All(RustDefaultIsInType);
         case NewtypeDecl { HasDefaultOfBaseType: true } newtype:
           return RustDefaultIsInType(newtype.ConcreteBaseType(type.TypeArgs));
         case NewtypeDecl newtype when !IsNewtypeErased(newtype):
@@ -1086,6 +1181,7 @@ namespace Microsoft.Dafny.Compilers {
       return (type as UserDefinedType)?.ResolvedClass switch {
         TypeParameter => true,
         TupleTypeDecl => type.TypeArgs.Any(DefaultContainsDefaultOfTypeParameter),
+        IndDatatypeDecl datatype => TypeArgumentsInDefault(datatype, type.TypeArgs).Any(DefaultContainsDefaultOfTypeParameter),
         NewtypeDecl or SubsetTypeDecl => DefaultContainsDefaultOfTypeParameter(type.NormalizeToAncestorType()),
         _ => false
       };
@@ -1158,13 +1254,15 @@ namespace Microsoft.Dafny.Compilers {
 
         if (type.NormalizeExpandKeepConstraints() is UserDefinedType udt && udt.ResolvedClass is DatatypeDecl dt &&
             DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _)) {
-          container.Builder.AddExpr((DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs));
+          container.Builder.AddExpr((DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs, false));
         } else {
           if (type.AsTopLevelTypeWithMembers == null) { // git-issues/git-issue-697g.dfy while iterating over "nat"
             AddUnsupportedFeature(tok, Feature.SubtypeConstraintsInQuantifiers);
           } else {
             container.Builder.AddExpr(
-              (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(type.AsTopLevelTypeWithMembers), typeArgs));
+              (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(type.AsTopLevelTypeWithMembers), typeArgs,
+                // A class forwards to the body of an instance member with T::m(self), where dyn T would be ambiguous
+                type.AsTopLevelTypeWithMembers is TraitDecl && member is not { IsStatic: false }));
           }
         }
       } else {
@@ -1356,7 +1454,8 @@ namespace Microsoft.Dafny.Compilers {
       inheritedMethod = GetTopMostOverriddenMemberDeclIfDifferent(method);
       var oldThisContext = thisContext;
       thisContext = null;
-      inheritedParameters = inheritedMethod is MethodOrFunction m ? GenFormals(m.Ins) : parameters;
+      // Without thisContext, so that they don't depend on the caller: a parent trait's X stays X in a class that extends it with bool
+      inheritedParameters = GenFormals(inheritedMethod is MethodOrFunction m ? m.Ins : method.Ins);
       thisContext = oldThisContext;
       witnessTypeArguments = typeArguments;
       return parameters;
@@ -1955,9 +2054,10 @@ namespace Microsoft.Dafny.Compilers {
 
             if (e.Type.NormalizeExpandKeepConstraints() is UserDefinedType udt && udt.ResolvedClass is DatatypeDecl dt &&
                 DatatypeWrapperEraser.IsErasableDatatypeWrapper(Options, dt, out _)) {
-              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs);
+              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(udt.ResolvedClass), typeArgs, false);
             } else {
-              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(e.Type.AsTopLevelTypeWithMembers), typeArgs);
+              baseExpr = (DAST.Expression)DAST.Expression.create_Companion(PathFromTopLevel(e.Type.AsTopLevelTypeWithMembers), typeArgs,
+                e.Type.AsTopLevelTypeWithMembers is TraitDecl);
             }
             break;
           default:
@@ -2237,7 +2337,7 @@ namespace Microsoft.Dafny.Compilers {
         var range = NativeTypeToNewtypeRange(newType, false);
         var newtypeBase = newType.RhsWithArgument(typeArgs);
         resolvedTypeBase = (DAST.ResolvedTypeBase)DAST.ResolvedTypeBase.create_Newtype(
-          GenType(newtypeBase), range, erasedIfNewtype);
+          GenNewtypeBase(newtypeBase), range, erasedIfNewtype);
       } else if (topLevel is TypeSynonymDecl typeSynonym) { // Also SubsetTypeDecl
         resolvedTypeBase = (DAST.ResolvedTypeBase)DAST.ResolvedTypeBase.create_SynonymType(
           GenType(typeSynonym.RhsWithArgument(typeArgs)));
@@ -2572,14 +2672,18 @@ namespace Microsoft.Dafny.Compilers {
 
         // A function-valued field is still storage, not a selected method.
         // Constructor writes must retain its assignable field lvalue.
-        if (expectedType.IsArrowType && member is Function) {
+        if (expectedType.IsArrowType && member is Function function) {
+          var formals = GetParameters(function, out var inheritedFormals, out _);
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_SelectFn(
             objExpr,
             Sequence<Rune>.UnicodeFromString(member.GetCompileName(Options)),
-            member.EnclosingClass is DatatypeDecl,
+            member.EnclosingClass is DatatypeDecl or NewtypeDecl,
             member.IsStatic,
             member.IsInstanceIndependentConstant,
-            Sequence<DAST.Type>.FromElements(expectedType.AsArrowType.Args.Select(GenType).ToArray())
+            Sequence<DAST.Type>.FromElements(expectedType.AsArrowType.Args.Select(GenType).ToArray()),
+            Sequence<DAST.Type>.FromArray(typeArgs.Where(arg => arg.Formal.Parent is not TopLevelDecl)
+              .Select(arg => GenType(arg.Actual)).ToArray()),
+            formals, inheritedFormals
           ), null, this);
         } else if (internalAccess && (member is ConstantField || member.EnclosingClass is TraitDecl)) {
           return new ExprLvalue((DAST.Expression)DAST.Expression.create_Select(

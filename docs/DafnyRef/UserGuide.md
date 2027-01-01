@@ -889,7 +889,8 @@ Since Dafny cannot prove properties about code written in other languages,
 adding tests to provide evidence that any `ensures` clauses do hold can improve assurance.
 The same considerations apply to `requires` clauses on Dafny code intended to be called from external code.
 
-* Any definition with an `assume` statement in its body.
+* Any definition with an `assume` statement, or an assign-such-that statement with `assume` (`x :| assume P(x)`), in its body
+or in any expression of it, such as a specification clause, the constraint or witness of a type, the value of a constant, or a default value.
 To improve assurance, attempt to convert it to an `assert` statement and prove that it holds.
 Such a definition will not be compilable unless the statement is also marked with `{:axiom}`.
 Alternatively, converting it to an `expect` statement will cause it to be checked at runtime.

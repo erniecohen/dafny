@@ -20,7 +20,14 @@ public static class B3Runner {
   /// </summary>
   public const int StackBytes = 256 * 1024 * 1024;
 
-  public static async Task<(UnitResult Result, string Diagnostics)> VerifyAsync(string source, string unit,
+  /// <summary>How long a cancelled run waits for B3 to stop, which it does at its next use of the solver.</summary>
+  private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(2);
+
+  /// <summary>
+  /// Verifies one unit. Cancellation ends the run at once, with the outcome Cancelled and the solver stopped, also
+  /// while B3 computes. B3 cannot be interrupted there, so its thread may outlive the call: the process must then end.
+  /// </summary>
+  public static async Task<(UnitResult Result, string Diagnostics, bool SolverIntact)> VerifyAsync(string source, string unit,
     SolverCommand solver, SolverOptions options, CancellationToken cancellationToken, Action? goalCompleted = null) {
     // B3 prints its diagnostics. The worker's standard output is the protocol channel, which is a raw
     // stream unaffected by Console.Out; keep a bounded copy of what B3 prints, for diagnostics only.
@@ -30,8 +37,10 @@ public static class B3Runner {
     OSProcessHandle.OpenBroker = () => new SolverBroker(
       () => SolverSession.StartAsync(solver, options, cancellationToken), cancellationToken, goalCompleted);
     lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
+    Task<UnitResult>? run = null;
     try {
-      var result = await DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);
+      run = DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);
+      var result = await run.WaitAsync(cancellationToken);
       SolverBroker[] brokers;
       lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
       // A unit with an interruption cannot report the cumulative count from just its last process.
@@ -50,15 +59,24 @@ public static class B3Runner {
           result = new UnitResult(Outcome.ToolError, "The solver session did not close cleanly");
         }
       }
-      return (result, printed.ToString());
+      // A failed check can be followed by a timeout in the same unit. The verdict is still Failed,
+      // and the interruption disqualifies the worker from serving another request.
+      var solverIntact = brokers is [{ Interruption: null, Session.Poisoned: false, Failure: null }];
+      return (result, printed.ToString(), solverIntact);
     } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
-      return (new UnitResult(Outcome.Cancelled, "Cancelled"), printed.ToString());
+      return (new UnitResult(Outcome.Cancelled, "Cancelled"), printed.ToString(), false);
     } finally {
-      Console.SetOut(previous);
       OSProcessHandle.OpenBroker = null;
       SolverBroker[] brokers;
-      lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); OSProcessHandle.Opened.Clear(); }
+      lock (OSProcessHandle.Opened) { brokers = OSProcessHandle.Opened.ToArray(); }
       foreach (var broker in brokers) { await broker.DisposeAsync(); }
+      // A solver that was starting when the run was cancelled is not among these. Its start fails, and stops it.
+      if (run is { IsCompleted: false }) { await Task.WhenAny(run, Task.Delay(StopGrace)); }
+      // Standard output is the protocol channel: nothing B3 still prints may reach it.
+      if (run is not { IsCompleted: false }) {
+        lock (OSProcessHandle.Opened) { OSProcessHandle.Opened.Clear(); }
+        Console.SetOut(previous);
+      }
     }
   }
 

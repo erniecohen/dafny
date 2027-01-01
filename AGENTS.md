@@ -175,7 +175,9 @@ Label its issue `needs-owner-approval` before any pull request upstream.
 - **Tags and scratch cleanup run in Actions,** in the workflow `maintenance.yml`.
   Its task `release-tag`, dispatched on `review/4.11.0`, tags a commit of that line
   whose `review.yml` push run is green with `v` and its version, and starts the
-  tag's release build.  Its task `scratch-cleanup` runs daily and deletes
+  tag's release build.  It refuses a commit that pins an old admission action; before
+  you push a tag by hand, make the same check with `.github/review/release-tag-pins.py`
+  (`REVIEW.md`, "Release tags").  Its task `scratch-cleanup` runs daily and deletes
   `scratch/**` branches older than seven days that no open pull request uses.
 - **CI skips a tree it already verified.**  `review.yml` and `obligation-proofs.yml`
   reuse a successful run of the same tree (`REVIEW.md`, "CI"), so a squash merge of a

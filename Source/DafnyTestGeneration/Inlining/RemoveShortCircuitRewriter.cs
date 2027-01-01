@@ -235,7 +235,8 @@ public class RemoveShortCircuitingRewriter : Cloner {
     foreach (var nestedMatchCase in nestedMatchStatement.Cases) {
       newCases.Add(new NestedMatchCaseStmt(nestedMatchCase.Origin, nestedMatchCase.Pat, ProcessStmtList(nestedMatchCase.Body)));
     }
-    return new NestedMatchStmt(nestedMatchStatement.Origin, noCircuits.expr, newCases, nestedMatchStatement.UsesOptionalBraces, nestedMatchStatement.Attributes);
+    return new NestedMatchStmt(nestedMatchStatement.Origin, noCircuits.expr, newCases, nestedMatchStatement.UsesOptionalBraces,
+      nestedMatchStatement.Labels, nestedMatchStatement.Attributes);
   }
 
   private Statement ClonePrintStmt(PrintStmt printStatement) {
@@ -380,7 +381,7 @@ public class RemoveShortCircuitingRewriter : Cloner {
             [new ExprRhs(c.Body)]);
           caseStmts.Add(new NestedMatchCaseStmt(new SourceOrigin(c.StartToken, c.StartToken), c.Pat, [assignStatement]));
         }
-        var matchStmt = new NestedMatchStmt(matchExpr.Origin, matchExpr.Source, caseStmts, false, matchExpr.Attributes);
+        var matchStmt = new NestedMatchStmt(matchExpr.Origin, matchExpr.Source, caseStmts, false, [], matchExpr.Attributes);
         newStmtStack.Last().Add(matchStmt);
         return identifierExpr;
       case LetOrFailExpr { Lhs: not null } letOrFailExpr:

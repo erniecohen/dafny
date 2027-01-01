@@ -35,8 +35,8 @@ D = 'ThirdParty/B3/src/'
 WC = 'Source/DafnyB3.Protocol/WorkerClient.cs'
 WP = 'Source/DafnyB3.Worker/Program.cs'
 M = [
-  ('worker-stack-thread-pool', R, 'await DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);',
-   'await Task.Run(() => Run(source, unit), cancellationToken);'),
+  ('worker-stack-thread-pool', R, 'run = DeepStack.RunAsync(() => Run(source, unit), StackBytes, cancellationToken);',
+   'run = Task.Run(() => Run(source, unit), cancellationToken);'),
   ('worker-stack-small', R, 'StackBytes = 256 * 1024 * 1024;', 'StackBytes = 1024 * 1024;'),
   ('check-becomes-assume', L, 'Line($"check {lowered}");', 'Line($"assume {lowered}");'),
   ('unlowerable-site-silent', L, 'TargetUnsupported = $"its condition is outside the supported fragment: {why}";', ''),
@@ -188,11 +188,11 @@ M = [
    '        dafnyOptions.Set(B3Options.VerificationBackend, (string)backendValue!);\n'
    '      }\n      var b3Selected = B3Options.Selected(dafnyOptions);'),
   ('options-native-invocation-accepted', B, 'if (!VerifiesWithSelectedBackend(command)) {', 'if (false) {'),
-  ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3")) {', 'Equals(projectBackend, "unused")) {'),
+  ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3") &&', 'Equals(projectBackend, "unused") &&'),
   ('options-project-worker-leaks-into-boogie', CLI,
    'var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);',
    'var useProjectValue = !scalarOverride;'),
-  ('options-unavailable-project-key-ignored', B, 'if (unavailable.Count != 0) {', 'if (false) {'),
+  ('options-unavailable-project-key-ignored', B, 'if (unknown.Count != 0) {', 'if (false) {'),
   ('options-project-choice-ignored', CLI,
    'bool Requested(Option option) => FromCli(option) || dafnyOptions.DafnyProject?.Options.ContainsKey(option.Name) == true;',
    'bool Requested(Option option) => FromCli(option);'),
@@ -202,30 +202,15 @@ M = [
   ('options-gate-bypassed', CLI,
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict) {',
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict && false) {'),
-  ('options-time-limit-unchecked', B, 'is 0 or > 600) {', 'is 700) {'),
+  ('options-time-limit-unchecked', B, 'is 0 or > B3Configuration.MaxTimeLimitSeconds) {', 'is 700) {'),
   ('options-core-count-unchecked', B, 'if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {', 'if (false) {'),
   ('options-native-batch-progress-accepted', B,
    'if (options.Get(CommonOptionBag.ProgressOption) == CommonOptionBag.ProgressLevel.Batch) {', 'if (false) {'),
   ('options-solver-override-worker-only', B, 'options.ProverOptions.Add($"PROVER_PATH={path}");',
    'options.ProverOptions.Add($"PROVER_PATH={options.Get(BoogieOptionBag.SolverPath)?.FullName}");'),
-  ('options-arithmetic-ignored', B, 'var worker = configuration.ForImplementation(implementation);',
-   'var worker = configuration.Worker;'),
-  ('options-resource-limit-ignored', B, 'if (rlimit is { } limit) { arguments.AddRange(["--rlimit", $"{limit}"]); }', ''),
-  ('worker-progress-not-requested', B, ', lowered.Program, ReportProgress: true);', ', lowered.Program);'),
-  ('worker-progress-no-overhead', WC, 'goalLimit + TimeSpan.FromSeconds(30)', 'goalLimit'),
-  ('worker-watchdog-not-armed', WC, '\n    timeout.CancelAfter(deadline);',
-   '\n    if (!request.ReportProgress) { timeout.CancelAfter(deadline); }'),
-  ('worker-watchdog-fixed', WC, '          timeout.CancelAfter(deadline);', ''),
-  ('worker-watchdog-disarmed', WC, '          timeout.CancelAfter(deadline);', '          timeout.CancelAfter(Timeout.InfiniteTimeSpan);'),
-  ('worker-watchdog-misreported', WC, 'primaryError = new ProtocolException("Worker deadline expired without goal progress or clean exit");',
-   'primaryError = new OperationCanceledException();'),
-  # Restore a fixed worker-wide timer, scaled to the regression's injected watchdog interval.
-  ('worker-fixed-request-cap', WP, 'v2.Value.Options, CancellationToken.None, request.ReportProgress',
-   'v2.Value.Options, new CancellationTokenSource(TimeSpan.FromMilliseconds(2800)).Token, request.ReportProgress'),
-  ('worker-no-solver-timeout', WP, ', TimeoutMilliseconds: (int)goalLimit.TotalMilliseconds', ''),
-  ('worker-no-exchange-grace', WP, 'goalLimit.TotalSeconds + 5', 'goalLimit.TotalSeconds'),
-  ('worker-no-exchange-cap', WP, 'new SolverOptions(exchangeDeadline, rlimit,',
-   'new SolverOptions(TimeSpan.FromHours(1), rlimit,'),
+  ('options-arithmetic-ignored', B, 'arguments.AddRange(["--solver-arg", $"{name}={value}"]);', ''),
+  ('options-resource-limit-ignored', B,
+   'if (limits.ResourceLimit != 0) { arguments.AddRange(["--rlimit", $"{limits.ResourceLimit}"]); }', ''),
   ('options-capacity-ignored', B, 'Capacity = new SemaphoreSlim(options.VcsCores, options.VcsCores)', 'Capacity = null'),
   ('options-capacity-per-module', CL, '(_, _) => request.Value',
    '(_, _) => DafnyB3.Backend.B3VerificationBackend.CreateRequest(options)'),
@@ -1120,7 +1105,7 @@ DEAD_PATHS, DEAD_GOALS = 'CodeAfterTheCheckAddsNoPaths', 'LeavingOutDeadCodeKeep
 CONSTANT_ARM, ONLY_EXCLUDED = 'AnArmExcludedByAConstantAddsNoGoals', 'ACheckThatNoPathReachesKeepsItsGoals'
 LOOP_ARM = 'ALoopArmExcludedByAConstantAddsNoGoals'
 ISSUE793_MUTATIONS = [
-  ('dead-code-kept', L, 'in B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms))', 'in emitter.Body)', DEAD_PATHS),
+  ('dead-code-kept', L, '= B3DeadCode.Remove(emitter.Body, emitter.InfeasibleArms);', '= emitter.Body;', DEAD_PATHS),
   ('dead-code-runs-on', X, 'if (block.After) { output.Add(', 'if (false) { output.Add(', DEAD_GOALS),
   ('dead-code-after-a-jump-kept', X, 'output.RemoveRange(block.List, output.Count - block.List);', '', DEAD_CODE),
   ('dead-code-statement-dropped', X, '} else if (live) {', '} else if (live && blocks.Count == 1) {', DEAD_GOALS),
@@ -1155,6 +1140,129 @@ M += [mutation[:4] for mutation in ISSUE793_MUTATIONS]
 ISSUE793_CONTROLS = {name: ('Source/DafnyDriver.Test', 'B3LoweringTests.' + control)
                      for name, _, _, _, control in ISSUE793_MUTATIONS}
 
+# Issue 806: the paths to a check join again. An interpreter runs the joined form and the paths on the same small bodies.
+J = 'Source/DafnyDriver/B3/B3Joins.cs'
+JOINS, JOIN_ORACLE = 'B3JoinsTests.AJoinKeepsEachPathsFacts', 'B3JoinsTests.TheJoinedFormFailsWhereAPathDoes'
+JOIN_THRESHOLD = 'B3JoinsTests.OnlyMoreGoalsThanTheThresholdAreJoined'
+ISSUE806_MUTATIONS = [
+  ('join-not-used', L, 'in B3Joins.Apply(body, joinThreshold))', 'in body)', 'B3LoweringTests.BranchesInARowHaveOneGoal'),
+  ('join-assumption-unguarded', J, 'if (path != null && line.StartsWith(Assume)) {', 'if (false) {', JOINS),
+  ('join-check-unguarded', J, 'new[] { path, source.Condition }', 'new[] { source.Condition }', JOINS),
+  ('join-guard-dropped', J, 'if (guard != null) { Assumption(', 'if (false) { Assumption(', JOINS),
+  ('join-guard-not-negated', J, 'i == 0 ? guard : $"!({guard})"', 'guard', JOINS),
+  ('join-outer-path-dropped', J, 'if (path != null) { Line($"{Assume}({paths[i]} ==> {path})"); }', '', JOINS),
+  ('join-disjunction-dropped', J, 'Line($"{Assume}({path} ==> ({string.Join(" || ", edges.Select(edge => edge.From.Path))}))");', '', JOINS),
+  ('join-equality-dropped', J, 'foreach (var edge in edges) { Line(', 'foreach (var edge in edges.Skip(1)) { Line(', JOINS),
+  ('join-equality-of-another-arm', J, '({name} == {edge.Values[name].Copy})', '({name} == {edges[0].Values[name].Copy})', JOINS),
+  ('join-equality-unguarded', J, '({edge.From.Path} ==> ({name} == {edge.Values[name].Copy}))', '({name} == {edge.Values[name].Copy})', JOINS),
+  ('join-values-of-the-last-arm', J, '.Distinct().Count() == 1)', '.Distinct().Any())', JOINS),
+  ('join-arm-starts-with-the-last-arms-values', J,
+   'foreach (var name in LiveAfter(before.Keys, node.Arms[i].Start)) { Restore(name, before[name]); }', '', JOINS),
+  ('join-exit-edge-omitted', J, 'edges.Add(EdgeFrom(point, joined));', '', JOINS),
+  ('join-fall-through-edge-omitted', J, 'if (List(node.Arms[0].Nodes, point) is { } end) { edges.Add(EdgeFrom(end, joined)); }',
+   'List(node.Arms[0].Nodes, point);', JOINS),
+  ('join-return-adds-an-edge', J, 'case Kind.Return:\n            return null;', 'case Kind.Return:\n            return point;', JOINS),
+  ('join-single-edge-keeps-the-wrong-value', J, 'foreach (var name in joined) { Restore(name, only.Values[name]); }', '', JOINS),
+  ('join-single-edge-loses-its-path', J, 'return only.From;', 'return new Point(null, only.From.Sources);', JOINS),
+  ('join-change-not-seen', J, 'if (Target(line) is { } target) {\n        Changed(target);', 'if (Target(line) is { } target) {', JOINS),
+  ('join-live-variable-dead', J, 'lastMention[name] > line)', 'lastMention[name] > line + 1)', JOINS),
+  ('join-return-path-dropped', J, 'point.Sources.OrderBy(source => source.Marker != null)',
+   'point.Sources.OrderBy(source => source.Marker != null).Take(1)', JOINS),
+  ('join-return-paths-swapped', J, 'if (source.Marker != null) { Line(source.Marker); }',
+   'if (source.Marker != null) { Line(point.Sources.Last(other => other.Marker != null).Marker!); }', JOINS),
+  ('join-return-path-unguarded', J, 'new[] { path, source.Condition }', 'new[] { path }', JOINS),
+  ('join-unmarked-goal-last', J, 'OrderBy(source => source.Marker != null)', 'OrderBy(source => source.Marker == null)', JOINS),
+  ('join-earlier-marker-kept', J, 'Sources = [new Source(node.Text, null)]', 'Sources = [.. point.Sources, new Source(node.Text, null)]', JOINS),
+  ('join-return-paths-of-the-first-edge', J, 'if (edges.All(edge => ReferenceEquals(edge.From.Sources, first))) { return first; }',
+   'return first;', JOINS),
+  ('join-threshold-off-by-one', J, 'Goals(nodes) <= threshold ?', 'Goals(nodes) < threshold ?', JOIN_THRESHOLD),
+  ('join-threshold-ignored', J, 'Goals(nodes) <= threshold ?', 'false ?', JOIN_THRESHOLD),
+  ('join-goals-not-multiplied', J, '(sum, arm) => sum + Count(arm.Nodes, paths)', '(sum, arm) => Count(arm.Nodes, paths)', JOIN_THRESHOLD),
+  ('join-exits-not-counted', J, 'exits[node.Text] += paths;', '', JOINS),
+]
+M += [mutation[:4] for mutation in ISSUE806_MUTATIONS]
+ISSUE806_CONTROLS = {name: ('Source/DafnyDriver.Test', control) for name, _, _, _, control in ISSUE806_MUTATIONS}
+
+# Issue 906: the settings that B3 accepted and ignored, or refused without need. Each mutant has its narrowest control.
+W = 'Source/DafnyCore/Rewriters/B3SplittingAttributeWarning.cs'
+E2E = 'Source/DafnyB3.Test'
+LIMITS = (E2E, 'B3BackendTests.ADeclarationsLimitsReachTheWorker')
+LIMIT_RANGE = (E2E, 'B3BackendTests.ATimeLimitOutsideTheRangeOfB3IsUnsupported')
+SPLITTING = (E2E, 'B3BackendTests.SplittingAttributesAreReportedOncePerDeclaration')
+OTHER_COMMAND = (E2E, 'B3BackendTests.AnUnknownOrNativeOnlyProjectOptionIsRefused')
+LOG_CHECK = (E2E, 'B3BackendTests.AnInvalidLogConfigurationIsRefusedBeforeVerification')
+ISSUE906_MUTATIONS = [
+  ('limit-time-attribute-ignored', B, 'new(implementation.GetTimeLimit(options),', 'new(options.TimeLimit,', LIMITS),
+  ('limit-resource-attribute-ignored', B, 'implementation.GetResourceLimit(options));', 'options.ResourceLimit);', LIMITS),
+  ('limit-smaller-time-wins', B, 'new(implementation.GetTimeLimit(options),',
+   'new(Math.Min(options.TimeLimit, implementation.GetTimeLimit(options)),', LIMITS),
+  ('limit-time-unbounded', B, 'TimeLimitSeconds is >= 1 and <=', 'TimeLimitSeconds is >= 1 or <=', LIMIT_RANGE),
+  ('limit-time-none-accepted', B, 'TimeLimitSeconds is >= 1 and <=', 'TimeLimitSeconds is <=', LIMIT_RANGE),
+  ('splitting-warned-natively', W, '!program.Options.Verify || !VerificationBackendOptions.SelectsB3(program.Options)',
+   '!program.Options.Verify', SPLITTING),
+  ('splitting-warned-without-verification', W, '!program.Options.Verify || ', '', SPLITTING),
+  ('splitting-in-the-body-missed', W, '        Collect(bearer.Attributes, names);', '', SPLITTING),
+  ('splitting-on-a-quantifier-warned', W, ' and not ComprehensionExpr', '', SPLITTING),
+  ('splitting-argument-count-ignored', W, ''' &&
+          arities.Contains(attribute.Args.Count)''', '', SPLITTING),
+  ('splitting-unverified-warned', W, 'if (!verify || ', 'if (', SPLITTING),
+  ('splitting-name-forgotten', W, '    ["focus"] = [0],\n', '',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.DafnyWarnsAboutTheSplittingAttributes')),
+  ('project-option-of-another-command-refused', B, 'unavailable.Where(name => !known.Contains(name))', 'unavailable',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('project-native-only-option-ignored', B, 'if (native.Count != 0) {', 'if (false) {', OTHER_COMMAND),
+  ('project-server-cache-ignored', B, 'level is not 0u)', 'false)', OTHER_COMMAND),
+  ('project-option-of-another-command-read', B, 'command.Options.Contains(option) && requested(option)', 'requested(option)',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('project-native-only-off-refused', B, 'out var value) || IsRequest(value)))', 'out var value) || true))',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('command-unclassified-accepted', B, 'NeverVerifies(command) ? null : $"dafny', 'true ? null : $"dafny',
+   ('Source/DafnyDriver.Test', 'B3OptionInventoryTest.EveryCommandWithoutABackendOptionNeverVerifies')),
+  ('command-resolve-refused', B, ' or "resolve" ||', ' ||', (E2E, 'B3BackendTests.ACommandThatNeverVerifiesTakesAB3Project')),
+  ('command-builds-b3-dependency', 'Source/DafnyDriver/B3/B3Dependencies.cs',
+   'if (invocation == null || !B3Options.VerifiesWithSelectedBackend(invocation.Command) ||', 'if (invocation == null ||',
+   (E2E, 'B3BackendTests.ACommandThatNeverVerifiesBuildsNoB3Dependency')),
+  ('ide-related-locations-dropped', B, 'information.AddAuxInfo(requires.tok, requires.Description.FailureDescription, "Related location");', '',
+   (IDE_LS, LST + 'ADiagnosticHasItsRelatedLocationsAndDefinitionsAreFound')),
+  ('ide-dependents-not-reverified', PM, 'AutomaticVerificationMode == VerifyOnMode.Change ? triggeringFile : null', 'triggeringFile',
+   (IDE_LS, LST + 'AnEditOfAnotherFileChangesTheVerdictOfItsDependent')),
+  ('logs-not-checked-before-verification', B, 'if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict) {',
+   'if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict && false) {', LOG_CHECK),
+  # The language server writes no logs, and its options may have no value for --log-format.
+  ('logs-checked-by-the-server', B, 'if (command.Name != "server" && B3VerificationLogger', 'if (B3VerificationLogger',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests.TheGateOfDafnyVerifyAppliesAndRejectionsNeverVerifyNatively')),
+  ('logs-existing-file-found-late', LOGGER, 'if (File.Exists(path) || Directory.Exists(path)) {', 'if (Directory.Exists(path)) {',
+   (E2E, 'B3BackendTests.LogsNeverOverwriteAnExistingFile')),
+  ('logs-missing-directory-found-late', LOGGER, 'if (!Directory.Exists(Path.GetDirectoryName(path))) {', 'if (false) {', LOG_CHECK),
+  ('logs-same-file-found-late', LOGGER, 'if (!paths.Add(path)) {', 'if (false) {', LOG_CHECK),
+]
+M += [mutation[:4] for mutation in ISSUE906_MUTATIONS]
+ISSUE906_CONTROLS = {name: control for name, _, _, _, control in ISSUE906_MUTATIONS}
+COMMANDS = ('Source/DafnyDriver.Test', 'B3OptionInventoryTest.EveryCommandWithoutABackendOptionNeverVerifies')
+ISSUE906_CONTROLS['options-unregistered-command-accepted'] = COMMANDS
+ISSUE906_CONTROLS['logs-replace-existing-files'] = ('Source/DafnyDriver.Test', 'B3VerificationWorkTests.ALogCreatedDuringTheRunIsNotOverwritten')
+
+# Issue 794: the worker runs only as long as its client holds its input open. Each mutant has its narrowest control.
+KILLED_CLIENT = 'B3WorkerTests.NothingOutlivesAKilledClient'
+CUT_SHORT = 'B3WorkerTests.ARunCutShortReportsNoResult'
+ISSUE794_MUTATIONS = [
+  ('input-closed-after-the-request', WC, 'if (request.Version == Protocol.Version) { stream.Close(); }', 'stream.Close();',
+   'B3WorkerTests.SlowGoalsCanExceedTheOriginalRequestBudget'),
+  ('input-never-closed', WC, 'if (request.Version == Protocol.Version) { stream.Close(); }', '', 'TransportTests'),
+  ('input-end-ignored', WP, 'finally { await abandoned.CancelAsync(); }', 'finally { }', KILLED_CLIENT),
+  ('input-end-not-passed-on', WP, 'v2.Value.Options, abandoned.Token, request.ReportProgress',
+   'v2.Value.Options, CancellationToken.None, request.ReportProgress', KILLED_CLIENT),
+  ('input-second-request-ignored', WP, 'try { await input.ReadAsync(new byte[1]); } finally { await abandoned.CancelAsync(); }',
+   'if (await input.ReadAsync(new byte[1]) == 0) { await abandoned.CancelAsync(); }', CUT_SHORT),
+  ('cut-short-result-sent', WP, '  abandoned.Token.ThrowIfCancellationRequested();\n', '', CUT_SHORT),
+  ('cut-short-goal-is-progress', WP, 'if (abandoned.IsCancellationRequested) { return; }', '', CUT_SHORT),
+  ('cut-short-waits-for-b3', R, 'await run.WaitAsync(cancellationToken);', 'await run;', KILLED_CLIENT),
+  ('cut-short-waits-without-limit', R, 'await Task.WhenAny(run, Task.Delay(StopGrace));',
+   'await Task.WhenAny(run);', KILLED_CLIENT),
+]
+M += [mutation[:4] for mutation in ISSUE794_MUTATIONS]
+ISSUE794_CONTROLS = {name: ('Source/DafnyB3.Test', control) for name, _, _, _, control in ISSUE794_MUTATIONS}
+
 # Issue 771: a conditional's guard is parenthesized, unique constants of one sort are distinct, and a program the
 # worker's B3 rejects says why on one line. Each mutant has its narrowest control.
 RUNNER = 'Source/DafnyB3.Worker/B3Runner.cs'
@@ -1182,7 +1290,7 @@ ISSUE_771_CONTROLS = {name: (relative, controls) for name, relative, _, _, contr
 
 # The faster suite first: a mutation is killed by the first suite that fails, and the rest is skipped.
 TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests'), ('Source/DafnyB3.Test', 'B3BackendTests'),
-         ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
+         ('Source/DafnyDriver.Test', 'B3JoinsTests'), ('Source/DafnyB3.Test', 'TransportTests'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeReal'), ('Source/DafnyB3.Test', 'B3WorkerTests.NativeBitVectors')]
 STACK_DEPTH_TESTS = [('Source/IntegrationTests', 'git-issue-766.dfy'), ('Source/IntegrationTests', 'git-issue-767.dfy'),
                      ('Source/DafnyB3.Test', 'B3WorkerTests.DeeplyNestedProgramsAreVerified')]
 REAL_LOWERING_TESTS = [('Source/DafnyDriver.Test', 'B3LoweringTests.AReal')]
@@ -1219,9 +1327,8 @@ OPTION_CONTROLS = {
   'options-project-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-cli-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-native-invocation-accepted': 'UnsupportedCommandsRejectDirectAndProjectSelection',
-  'options-unregistered-command-accepted': 'ProjectSelectionIsRejectedOnACommandWithoutABackendOption',
   'options-project-worker-leaks-into-boogie': 'ProjectSelectionAndScalarOverridesAreEffective',
-  'options-unavailable-project-key-ignored': 'ProjectOptionsAreGatedAfterMerging',
+  'options-unavailable-project-key-ignored': 'AnUnknownOrNativeOnlyProjectOptionIsRefused',
   'options-project-choice-ignored': 'ProjectOptionsAreGatedAfterMerging',
   'options-effective-false-rejected': 'ProjectOptionsAreGatedAfterMerging',
   'options-raw-boogie-accepted': 'UnsupportedOptionsFailBeforeVerification',
@@ -1295,11 +1402,14 @@ def test(complete=False, suites=TESTS):
 
 def main():
   only = set(sys.argv[1:])
-  # A run of only the recovery and deadline families builds and checks only their narrow controls, before and after.
+  # A run of only the recovery, deadline and join families builds and checks only their narrow controls, before and after.
   narrow = list(dict.fromkeys(
     (RECOVERY_TESTS if only & RECOVERY_CONTROLS.keys() else []) +
-    [('Source/DafnyB3.Test', DEADLINE_CONTROLS[m]) for m in sorted(only & DEADLINE_CONTROLS.keys())]))
-  restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() else TESTS + narrow
+    [('Source/DafnyB3.Test', DEADLINE_CONTROLS[m]) for m in sorted(only & DEADLINE_CONTROLS.keys())] +
+    [ISSUE806_CONTROLS[m] for m in sorted(only & ISSUE806_CONTROLS.keys())] +
+    [ISSUE906_CONTROLS[m] for m in sorted(only & ISSUE906_CONTROLS.keys())]))
+  restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() | \
+    ISSUE806_CONTROLS.keys() | ISSUE906_CONTROLS.keys() else TESTS + narrow
   if not only or any(name.startswith('worker-stack-') for name in only):
     restored_suites = restored_suites + STACK_DEPTH_TESTS
   assert build(restored_suites), 'the unmutated tree does not build'
@@ -1349,10 +1459,16 @@ def main():
       suites = [ISSUE747_CONTROLS[name]]
     if name in ISSUE788_CONTROLS:
       suites = [ISSUE788_CONTROLS[name]]
+    if name in ISSUE794_CONTROLS:
+      suites = [ISSUE794_CONTROLS[name]]
     if name in ISSUE792_CONTROLS:
       suites = [ISSUE792_CONTROLS[name]]
     if name in ISSUE793_CONTROLS:
       suites = [ISSUE793_CONTROLS[name]]
+    if name in ISSUE806_CONTROLS:
+      suites = [ISSUE806_CONTROLS[name]]
+    if name in ISSUE906_CONTROLS:
+      suites = [ISSUE906_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1380,6 +1496,8 @@ def main():
       driver_only |= name in ISSUE789_CONTROLS
       driver_only |= name in ISSUE792_CONTROLS and relative == L
       driver_only |= name in ISSUE793_CONTROLS
+      driver_only |= name in ISSUE806_CONTROLS
+      driver_only |= name in ISSUE906_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L

@@ -59,10 +59,32 @@ and their dependency metadata, and changes to the runtime and apphost packs
 can change the native host and runtime files. Zip entry timestamps and
 compression can vary independently of the extracted worker bytes.
 
-Run `python3 Scripts/check-b3-install.py <release.zip>` on the archive's target
-platform. The check extracts the zip into a fresh directory containing spaces
-and non-ASCII characters. It runs the installed apphost with a clean environment
-under a network-denying macOS sandbox or a Linux user and network namespace
-(`unshare`, with user namespaces enabled). It also exercises missing worker and
-solver files, an unlaunchable worker, and a worker that replies with the wrong
-protocol version.
+Run `python3 Scripts/check-b3-install.py <release.zip>` as a regular user on the
+archive's target platform. The check unpacks and runs the archive under a
+network-denying macOS sandbox or a Linux user and network namespace
+(`unshare`, with user namespaces enabled). It uses a fresh home and empty NuGet
+and .NET CLI caches, with only the test's control executables on `PATH`.
+
+The check proves a method from an install path containing spaces and Unicode.
+It verifies sources with spaces and Unicode in their own paths and repeats the
+proof after making the entire install tree read-only. It also requires a clear
+diagnostic and a nonzero exit for a false assertion, missing worker or solver,
+an unlaunchable executable, a damaged worker, and a protocol mismatch. The
+protocol control relays a real proof response through the same executable with
+both the matching and mismatched version. The solver controls use a working
+Z3 on `PATH` to test how explicit overrides and native solver discovery differ
+from the bundled B3 lookup.
+
+The macOS release workflow also runs this command immediately after publishing
+the worker. Run it from the original release checkout using the same SDK,
+revision, solver and release translator as the first publish.
+
+```sh
+python3 .github/review/check-b3-worker-repro.py osx-arm64 out/dafny \
+  "$revision" "$solver" out/dafny/dafny
+```
+
+The check rebuilds from `HEAD` in a clean detached worktree. It compares the
+relative file names, SHA-256 digests and permissions of the two `b3/` payloads.
+It lists every added, missing or differing file and fails if any differ. ZIP
+timestamps, compression and files outside `b3/` are outside this comparison.

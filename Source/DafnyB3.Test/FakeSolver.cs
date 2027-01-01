@@ -7,6 +7,12 @@ using System.Text;
 /// </summary>
 public static class FakeSolver {
   public static async Task<int> RunAsync(string mode, string[] rest) {
+    if (mode == "second-start") {
+      var previous = File.ReadAllLines(rest[0]).Length;
+      File.AppendAllText(rest[0], Environment.ProcessId + "\n");
+      mode = previous == 1 ? rest[1] : "success";
+      rest = rest[2..];
+    }
     var stdout = Console.OpenStandardOutput();
     var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     StreamWriter? record = mode is "record" or "slow-record" ? new StreamWriter(rest[0]) { AutoFlush = true } : null;
@@ -46,6 +52,10 @@ public static class FakeSolver {
 
     while (await stdin.ReadLineAsync() is { } command) {
       record?.WriteLine(command);
+      // Says who it is once it has answered a check: from then on, B3 may compute without it.
+      if (mode == "pid-after-check" && checks == 1 && command == "(pop 1)") {
+        File.WriteAllText(rest[0], $"{Environment.ProcessId}");
+      }
       if (command.StartsWith("(echo \"")) {
         var nonce = command["(echo \"".Length..^2];
         echoes++;
@@ -155,7 +165,7 @@ public static class FakeSolver {
         if (mode == "silent-startup") { continue; }
       } else if (command.StartsWith("(set-option :rlimit")) {
         if (mode == "error-rlimit") { response = "(error \"rlimit\")"; }
-      } else if (command == "(set-option :timeout 1000)") {
+      } else if (mode.StartsWith("paced-") && command == $"(set-option :timeout {rest[2]})") {
         timeoutConfigured = true;
       } else if (command == "(exit)") {
         if (mode == "trailing-exit") { await Line("success\nunsat"); return 0; }

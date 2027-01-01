@@ -1039,7 +1039,10 @@ namespace Microsoft.Dafny.Compilers {
     /// The type to which the value of the case "body" of a match expression of type "matchType" is converted.
     /// </summary>
     private Type CaseResultType(Expression body, Type matchType) {
-      return HasDifferentIntegerRepresentation(body.Type, matchType) || ConvertsTraitValue(body.Type, matchType) ? matchType : body.Type;
+      // The type arguments of a datatype can differ, which matters in the target languages where they cannot vary
+      return HasDifferentIntegerRepresentation(body.Type, matchType) || ConvertsTraitValue(body.Type, matchType) ||
+             body.Type.IsDatatype && Type.SameHead(body.Type, matchType) && !IsTargetSupertype(matchType, body.Type)
+        ? matchType : body.Type;
     }
 
     // Comparisons, subtraction, intersection, and map merge may discard values

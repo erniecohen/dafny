@@ -1,0 +1,135 @@
+github-issue-1160.dfy(40,60): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(41,49): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(42,59): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(43,88): Error: assignment to array element is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(44,113): Error: assignment to array element is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(45,79): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(49,4): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(50,4): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(53,75): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(54,68): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(55,71): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(59,70): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(60,76): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(61,86): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(62,85): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(63,70): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(64,90): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(65,70): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(67,75): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(72,48): Error: assignment to non-ghost field is not allowed in this context, because this is a ghost method
+github-issue-1160.dfy(73,77): Error: assignment to array element is not allowed in this context, because this is a ghost method
+github-issue-1160.dfy(74,51): Error: cannot assign to non-ghost field in a ghost context
+github-issue-1160.dfy(75,85): Error: cannot assign to array element in a ghost context
+github-issue-1160.dfy(76,87): Error: only ghost methods can be called from this context
+github-issue-1160.dfy(77,38): Error: a lemma is not allowed to make heap updates
+github-issue-1160.dfy(81,56): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(82,61): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(83,85): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(84,59): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(85,57): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(86,48): Error: a hint is not allowed to make heap updates
+github-issue-1160.dfy(87,67): Error: a forall statement is not allowed to make heap updates
+github-issue-1160.dfy(88,68): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(89,76): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(91,60): Error: a by block is not allowed to update a variable it doesn't declare
+github-issue-1160.dfy(22,44): Error: assignment to non-ghost field is not allowed in this context, because this is a ghost constructor
+github-issue-1160.dfy(66,58): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(68,75): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(90,77): Error: a by block is not allowed to make heap updates
+39 resolution/type errors detected in github-issue-1160.dfy
+github-issue-1160.dfy(40,60): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(41,49): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(42,59): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(43,88): Error: assignment to array element is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(44,113): Error: assignment to array element is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(45,79): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(49,4): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(50,4): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(53,75): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(54,68): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(55,71): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(59,70): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(60,76): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(61,86): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(62,85): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(63,70): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(64,90): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(65,70): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(67,75): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(72,48): Error: assignment to non-ghost field is not allowed in this context, because this is a ghost method
+github-issue-1160.dfy(73,77): Error: assignment to array element is not allowed in this context, because this is a ghost method
+github-issue-1160.dfy(74,51): Error: cannot assign to non-ghost field in a ghost context
+github-issue-1160.dfy(75,85): Error: cannot assign to array element in a ghost context
+github-issue-1160.dfy(76,87): Error: only ghost methods can be called from this context
+github-issue-1160.dfy(77,38): Error: a lemma is not allowed to make heap updates
+github-issue-1160.dfy(81,56): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(82,61): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(83,85): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(84,59): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(85,57): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(86,48): Error: a hint is not allowed to make heap updates
+github-issue-1160.dfy(87,67): Error: a forall statement is not allowed to make heap updates
+github-issue-1160.dfy(88,68): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(89,76): Error: a by block is not allowed to make heap updates
+github-issue-1160.dfy(91,60): Error: a by block is not allowed to update a variable it doesn't declare
+github-issue-1160.dfy(22,44): Error: assignment to non-ghost field is not allowed in this context, because this is a ghost constructor
+github-issue-1160.dfy(66,58): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(68,75): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160.dfy(90,77): Error: a by block is not allowed to make heap updates
+39 resolution/type errors detected in github-issue-1160.dfy
+github-issue-1160-unsound.dfy(14,86): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160-unsound.dfy(15,111): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160-unsound.dfy(15,114): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160-unsound.dfy(16,82): Error: assignment to non-ghost field is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160-unsound.dfy(17,112): Error: assignment to array element is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+github-issue-1160-unsound.dfy(18,96): Error: only ghost methods can be called from this context
+github-issue-1160-unsound.dfy(34,69): Error: cannot assign to non-ghost field in a ghost context
+github-issue-1160-unsound.dfy(35,97): Error: a by block is not allowed to make heap updates
+github-issue-1160-unsound.dfy(36,92): Error: a by block is not allowed to make heap updates
+github-issue-1160-unsound.dfy(37,117): Error: a by block is not allowed to make heap updates
+github-issue-1160-unsound.dfy(38,95): Error: a by block is not allowed to make heap updates
+github-issue-1160-unsound.dfy(39,85): Error: a by block is not allowed to make heap updates
+github-issue-1160-unsound.dfy(40,103): Error: a forall statement is not allowed to make heap updates
+github-issue-1160-unsound.dfy(41,82): Error: a hint is not allowed to make heap updates
+14 resolution/type errors detected in github-issue-1160-unsound.dfy
+github-issue-1160-unsound.dfy(40,68): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 34 verified, 0 errors
+github-issue-1160-unsound.dfy(40,68): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 34 verified, 0 errors
+github-issue-1160-unsound.dfy(40,68): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 34 verified, 0 errors
+00000
+github-issue-1160-valid.dfy(95,62): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(95,67): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(95,76): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(71,2): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1160-valid.dfy(72,12): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 38 verified, 0 errors
+github-issue-1160-valid.dfy(95,62): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(95,67): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(95,76): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(71,2): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1160-valid.dfy(72,12): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 38 verified, 0 errors
+github-issue-1160-valid.dfy(95,62): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(95,67): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(95,76): Warning: the ... refinement feature in statements is deprecated
+github-issue-1160-valid.dfy(71,2): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1160-valid.dfy(72,12): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 38 verified, 0 errors
+7330
+github-issue-1160-vacuity.dfy(6,54): Error: assertion might not hold
+github-issue-1160-vacuity.dfy(7,82): Error: assertion might not hold
+github-issue-1160-vacuity.dfy(8,71): Error: assertion might not hold
+github-issue-1160-vacuity.dfy(9,50): Error: assertion might not hold
+github-issue-1160-vacuity.dfy(10,52): Error: assertion might not hold
+github-issue-1160-vacuity.dfy(11,62): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 6 errors

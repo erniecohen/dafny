@@ -2382,13 +2382,17 @@ LabeledStmt<out Statement s>
       ( WhileStmt<out s>
       | ForLoopStmt<out s>
       | IfStmt<out s>
+      | MatchStmt<out s>
       | BlockStmt<out bs, out bodyStart, out bodyEnd>  (. s = bs; .)
       | OpaqueBlock<out s>
       )
       (.
          // A template such as "while ..." is wrapped in a skeleton statement. Its labels go on the wrapped statement,
          // so that the statement that refinement merges it into gets them.
-         ((LabeledStatement)(s is SkeletonStatement skeleton ? skeleton.S : s)).Labels.AddRange(labels);
+         // After a parse error, "s" may be some other statement.
+         if ((s is SkeletonStatement skeleton ? skeleton.S : s) is LabeledStatement labeled) {
+           labeled.Labels.AddRange(labels);
+         }
          s.SetOrigin(new SourceOrigin(beforeToken.Next, t, s.Origin.ReportingRange));
       .)
     | (. 
@@ -3120,7 +3124,7 @@ MatchStmt<out Statement/*!*/ s>
           CaseStmt<out c> (. cases.Add(c); .)
         }
   )
-  (. s = new NestedMatchStmt(new SourceOrigin(startToken, t), e, cases, usesOptionalBraces, attrs);
+  (. s = new NestedMatchStmt(new SourceOrigin(startToken, t), e, cases, usesOptionalBraces, [], attrs);
   .)
   .
 

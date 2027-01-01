@@ -9,7 +9,7 @@ public enum B3Disposition {
   /// <summary>The lowering implements the attribute's meaning where it occurs.</summary>
   Honored,
   /// <summary>
-  /// The attribute only names, reports, steers the search, splits or selects work, or sets a limit. Ignoring
+  /// The attribute only names, reports, steers the search, or splits or selects work. Ignoring
   /// it changes no fact the solver may use, except to make B3 check what Boogie would not.
   /// </summary>
   Ignored,
@@ -34,7 +34,6 @@ public static class B3Attributes {
   private const string Steering = "steers the solver's search or instantiation; a fact never depends on it";
   private const string Splitting =
     "splits, selects or focuses Boogie's checks; B3 checks every site of the implementation, so at most it checks more";
-  private const string Limits = "a per-implementation solver limit; B3 runs with the run's limits";
 
   public static readonly IReadOnlyDictionary<string, B3AttributeRule> Table = Rows(
     // Honored where they occur.
@@ -48,6 +47,10 @@ public static class B3Attributes {
       "an axiom becomes relevant through any symbol it mentions, as in Boogie's pruning"),
     new("weight", B3Disposition.Honored,
       "the solver gets a quantifier's weight, as natively; it only steers instantiation"),
+    new("timeLimit", B3Disposition.Honored,
+      "the wall-clock limit in seconds of each obligation of the implementation, in place of the run's, as natively; outside 1 to 600 the implementation is unsupported"),
+    new("rlimit", B3Disposition.Honored,
+      "the resource limit of each obligation of the implementation, in place of the run's, as natively; 0 is no limit"),
     // Ignored: pruning. Leaving out an axiom that Boogie would keep only weakens what the solver may use.
     new("keep", B3Disposition.Ignored, "forces Boogie's pruning to keep a declaration; B3's relevance may leave it out, which only weakens"),
     // Ignored: naming and reporting.
@@ -85,9 +88,6 @@ public static class B3Attributes {
     new("start_checking_here", B3Disposition.Ignored, Splitting),
     new("testEntry", B3Disposition.Ignored, "test generation only"),
     new("testInline", B3Disposition.Ignored, "test generation only"),
-    // Ignored: limits.
-    new("timeLimit", B3Disposition.Ignored, Limits),
-    new("rlimit", B3Disposition.Ignored, Limits),
     // Rejected.
     new("builtin", B3Disposition.Rejected, "a symbol with a solver interpretation that the lowering does not model"),
     new("bvbuiltin", B3Disposition.Rejected, "accepted only on a function call with a supported bitvector interpretation and signature"),

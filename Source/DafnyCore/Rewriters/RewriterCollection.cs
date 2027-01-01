@@ -43,6 +43,7 @@ public static class RewriterCollection {
     }
 
     result.Add(new LocalLinter(reporter));
+    result.Add(new B3SplittingAttributeWarning(reporter));
     if (!reporter.Options.Get(CommonOptionBag.IgnoreIndentation)) {
       result.Add(new PrecedenceLinter(reporter, program.Compilation));
     }

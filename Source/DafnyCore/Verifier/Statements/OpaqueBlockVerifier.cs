@@ -76,7 +76,8 @@ public static class OpaqueBlockVerifier {
 
     generator.PathAsideBlock(block.Origin, blockBuilder, builder);
 
-    if (methodCodeContext != null) {
+    // A block inside "old" is in a proof, too, and the old heap is not a variable that could be forgotten.
+    if (methodCodeContext != null && etran.HeapExpr is BoogieIdentifierExpr) {
       generator.ApplyModifiesEffect(block, beforeBlockExpressionTranslator, etran, builder, block.Modifies, true, block.IsGhost, block);
     }
     var havocTargets = assignedVariables.Select(v => new BoogieIdentifierExpr(v.Origin, v.UniqueName)).ToList();
