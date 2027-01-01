@@ -188,7 +188,7 @@ review/regression-shards
     Wide resource reporting and small-count formatting controls
     B3 transport protocol, solver shim, worker, the experimental backend end to end, and adversarial process controls
     The experimental B3 backend's lowering on Boogie programs (call outputs, dropped axioms, identity functions), and its option inventory
-    The language server verifies each project with its backend, and no verification cache crosses backends (issue 126)
+    The language server verifies each project with its backend, no verification cache crosses backends, and the B3 joins and program verification (issue 126)
     The checked B3 snapshot that the worker runs verifies
     Persistent task cache storage, lifecycle and option inventory
     Translation snapshots match default Boogie and raw solver commands
