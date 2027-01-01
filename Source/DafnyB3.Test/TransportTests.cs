@@ -207,8 +207,12 @@ public class TransportTests {
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
     Assert.True(worker.Start());
     try {
-      await worker.StandardInput.WriteAsync(input);
-      worker.StandardInput.Close();
+      try {
+        await worker.StandardInput.WriteAsync(input);
+        worker.StandardInput.Close();
+      } catch (IOException) when (argument == "--unknown") {
+        // The worker rejects its arguments without reading its input, so it may have exited already.
+      }
       var output = worker.StandardOutput.ReadToEndAsync(deadline.Token);
       var error = worker.StandardError.ReadToEndAsync(deadline.Token);
       await worker.WaitForExitAsync(deadline.Token);
