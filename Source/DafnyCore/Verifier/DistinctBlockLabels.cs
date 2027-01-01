@@ -63,7 +63,7 @@ internal static class DistinctBlockLabels {
   /// The blocks of "statements", in the order in which their labels and their jumps occur in the text. A block has
   /// either nested blocks or a jump, and both come after its label.
   /// </summary>
-  private static IEnumerable<Bpl.BigBlock> InTextOrder(Bpl.StmtList? statements) {
+  internal static IEnumerable<Bpl.BigBlock> InTextOrder(Bpl.StmtList? statements) {
     if (statements == null) {
       yield break;
     }

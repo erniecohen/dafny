@@ -144,6 +144,10 @@ namespace XUnitExtensions.Lit {
         }
 
         results.Add((outputWriter.ToString(), errorWriter.ToString()));
+        if (errorWriter.ToString() != "") {
+          // For example, TestDafny's notes about the Rust backend
+          outputHelper?.WriteLine($"Error output of the successful command:\n{errorWriter}");
+        }
       }
 
       if (ExpectFailure) {

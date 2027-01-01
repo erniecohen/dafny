@@ -1,0 +1,102 @@
+github-issue-1133.dfy(42,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-1133.dfy(60,10): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1133.dfy(30,4): Error: assertion might not hold
+github-issue-1133.dfy(31,4): Error: assertion might not hold
+github-issue-1133.dfy(44,4): Error: assertion might not hold
+github-issue-1133.dfy(45,4): Error: assertion might not hold
+github-issue-1133.dfy(62,6): Error: assertion might not hold
+github-issue-1133.dfy(64,4): Error: assertion might not hold
+github-issue-1133.dfy(65,4): Error: assertion might not hold
+github-issue-1133.dfy(77,6): Error: assertion might not hold
+github-issue-1133.dfy(80,6): Error: assertion might not hold
+github-issue-1133.dfy(96,17): Error: a precondition for this call could not be proved
+github-issue-1133.dfy(17,18): Related location: this is the precondition that could not be proved
+github-issue-1133.dfy(99,15): Error: a precondition for this call could not be proved
+github-issue-1133.dfy(17,18): Related location: this is the precondition that could not be proved
+github-issue-1133.dfy(100,6): Error: assertion might not hold
+github-issue-1133.dfy(119,4): Error: assertion might not hold
+github-issue-1133.dfy(120,4): Error: assertion might not hold
+github-issue-1133.dfy(133,4): Error: assertion might not hold
+github-issue-1133.dfy(134,4): Error: assertion might not hold
+github-issue-1133.dfy(147,4): Error: assertion might not hold
+github-issue-1133.dfy(148,4): Error: assertion might not hold
+github-issue-1133.dfy(159,4): Error: assertion might not hold
+github-issue-1133.dfy(160,4): Error: assertion might not hold
+github-issue-1133.dfy(172,4): Error: assertion might not hold
+github-issue-1133.dfy(173,4): Error: assertion might not hold
+github-issue-1133.dfy(187,4): Error: assertion might not hold
+github-issue-1133.dfy(188,4): Error: assertion might not hold
+github-issue-1133.dfy(200,4): Error: assertion might not hold
+github-issue-1133.dfy(201,4): Error: assertion might not hold
+github-issue-1133.dfy(213,4): Error: assertion might not hold
+github-issue-1133.dfy(214,4): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 28 errors
+github-issue-1133.dfy(42,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-1133.dfy(60,10): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1133.dfy(31,4): Error: assertion might not hold
+github-issue-1133.dfy(45,4): Error: assertion might not hold
+github-issue-1133.dfy(65,4): Error: assertion might not hold
+github-issue-1133.dfy(80,6): Error: assertion might not hold
+github-issue-1133.dfy(100,6): Error: assertion might not hold
+github-issue-1133.dfy(120,4): Error: assertion might not hold
+github-issue-1133.dfy(134,4): Error: assertion might not hold
+github-issue-1133.dfy(148,4): Error: assertion might not hold
+github-issue-1133.dfy(160,4): Error: assertion might not hold
+github-issue-1133.dfy(173,4): Error: assertion might not hold
+github-issue-1133.dfy(188,4): Error: assertion might not hold
+github-issue-1133.dfy(201,4): Error: assertion might not hold
+github-issue-1133.dfy(214,4): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 13 errors
+github-issue-1133.dfy(42,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-1133.dfy(60,10): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1133.dfy(31,4): Error: assertion might not hold
+github-issue-1133.dfy(45,4): Error: assertion might not hold
+github-issue-1133.dfy(65,4): Error: assertion might not hold
+github-issue-1133.dfy(80,6): Error: assertion might not hold
+github-issue-1133.dfy(100,6): Error: assertion might not hold
+github-issue-1133.dfy(120,4): Error: assertion might not hold
+github-issue-1133.dfy(134,4): Error: assertion might not hold
+github-issue-1133.dfy(148,4): Error: assertion might not hold
+github-issue-1133.dfy(160,4): Error: assertion might not hold
+github-issue-1133.dfy(173,4): Error: assertion might not hold
+github-issue-1133.dfy(188,4): Error: assertion might not hold
+github-issue-1133.dfy(201,4): Error: assertion might not hold
+github-issue-1133.dfy(214,4): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 13 errors
+github-issue-1133.dfy(42,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-1133.dfy(60,10): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1133.dfy(31,4): Error: assertion might not hold
+github-issue-1133.dfy(45,4): Error: assertion might not hold
+github-issue-1133.dfy(65,4): Error: assertion might not hold
+github-issue-1133.dfy(80,6): Error: assertion might not hold
+github-issue-1133.dfy(100,6): Error: assertion might not hold
+github-issue-1133.dfy(120,4): Error: assertion might not hold
+github-issue-1133.dfy(134,4): Error: assertion might not hold
+github-issue-1133.dfy(148,4): Error: assertion might not hold
+github-issue-1133.dfy(160,4): Error: assertion might not hold
+github-issue-1133.dfy(173,4): Error: assertion might not hold
+github-issue-1133.dfy(188,4): Error: assertion might not hold
+github-issue-1133.dfy(201,4): Error: assertion might not hold
+github-issue-1133.dfy(214,4): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 13 errors
+github-issue-1133.dfy(42,4): Warning: this loop has no body (loop frame: i, $Heap)
+github-issue-1133.dfy(60,10): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1133.dfy(31,4): Error: assertion might not hold
+github-issue-1133.dfy(45,4): Error: assertion might not hold
+github-issue-1133.dfy(65,4): Error: assertion might not hold
+github-issue-1133.dfy(80,6): Error: assertion might not hold
+github-issue-1133.dfy(100,6): Error: assertion might not hold
+github-issue-1133.dfy(120,4): Error: assertion might not hold
+github-issue-1133.dfy(134,4): Error: assertion might not hold
+github-issue-1133.dfy(148,4): Error: assertion might not hold
+github-issue-1133.dfy(160,4): Error: assertion might not hold
+github-issue-1133.dfy(173,4): Error: assertion might not hold
+github-issue-1133.dfy(188,4): Error: assertion might not hold
+github-issue-1133.dfy(201,4): Error: assertion might not hold
+github-issue-1133.dfy(214,4): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 13 errors

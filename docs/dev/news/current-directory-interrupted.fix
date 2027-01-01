@@ -1,0 +1,1 @@
+Dafny no longer fails with "Interrupted system call" when a signal arrives while it reads the current directory to print the name of a file. It reads the directory again.

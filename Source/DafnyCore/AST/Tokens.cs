@@ -81,12 +81,29 @@ public static class TokenExtensions {
     return $"{filename}({start.line},{start.col - 1})";
   }
 
+  /// <summary>
+  /// Performs a read of the file system again if a signal interrupted it. On Unix, .NET repeats most interrupted system
+  /// calls itself, but not the one that reads the current directory: that one throws "Interrupted system call".
+  /// The result is deliberately not remembered, because a process can change its current directory.
+  /// </summary>
+  internal static T RetryWhenInterrupted<T>(Func<T> read) {
+    const int interrupted = 4; // EINTR on Linux and macOS; .NET uses the error number as the HResult. Windows has no such HResult.
+    const int maximumAttempts = 10;
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return read();
+      } catch (IOException e) when (e.HResult == interrupted && attempt < maximumAttempts) {
+        // try again
+      }
+    }
+  }
+
   public static string GetRelativeFilename(DafnyOptions options, Token token) {
     if (token.Uri == null) {
       return token.Filepath ?? "unknown";
     }
 
-    var currentDirectory = Directory.GetCurrentDirectory();
+    var currentDirectory = RetryWhenInterrupted(Directory.GetCurrentDirectory);
     string filename = token.Uri.Scheme switch {
       "stdin" => "<stdin>",
       "transcript" => Path.GetFileName(token.Filepath),

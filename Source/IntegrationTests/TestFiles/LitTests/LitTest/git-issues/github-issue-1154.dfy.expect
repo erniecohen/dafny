@@ -1,0 +1,86 @@
+github-issue-1154.dfy(61,75): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(69,83): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(70,95): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(71,93): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(72,111): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(24,55): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(25,58): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(26,66): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(27,84): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(28,104): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(29,67): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(32,6): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(33,6): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(37,63): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(38,53): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(39,61): Error: cannot assign to non-ghost field in a ghost context
+github-issue-1154.dfy(40,91): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(44,67): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(45,69): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(46,67): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(47,46): Error: a hint is not allowed to make heap updates
+github-issue-1154.dfy(48,84): Error: a forall statement is not allowed to make heap updates
+github-issue-1154.dfy(49,75): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(50,65): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(54,60): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(55,58): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(56,54): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(57,62): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(58,55): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(59,53): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(60,62): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(65,61): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(66,72): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(67,50): Error: a by block is not allowed to make heap updates
+34 resolution/type errors detected in github-issue-1154.dfy
+github-issue-1154.dfy(61,75): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(69,83): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(70,95): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(71,93): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(72,111): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(24,55): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(25,58): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(26,66): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(27,84): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(28,104): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(29,67): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(32,6): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(33,6): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(37,63): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(38,53): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(39,61): Error: cannot assign to non-ghost field in a ghost context
+github-issue-1154.dfy(40,91): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(44,67): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(45,69): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(46,67): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(47,46): Error: a hint is not allowed to make heap updates
+github-issue-1154.dfy(48,84): Error: a forall statement is not allowed to make heap updates
+github-issue-1154.dfy(49,75): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(50,65): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(54,60): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(55,58): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(56,54): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(57,62): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(58,55): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(59,53): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(60,62): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(65,61): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(66,72): Error: a by block is not allowed to make heap updates
+github-issue-1154.dfy(67,50): Error: a by block is not allowed to make heap updates
+34 resolution/type errors detected in github-issue-1154.dfy
+github-issue-1154-valid.dfy(14,38): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1154-valid.dfy(41,2): Error: assertion might not hold
+github-issue-1154-valid.dfy(44,33): Error: assertion might not hold
+github-issue-1154-valid.dfy(47,21): Error: assignment might update an object not in the enclosing context's modifies clause
+github-issue-1154-valid.dfy(50,35): Error: assertion might not hold
+github-issue-1154-valid.dfy(54,33): Error: assertion might not hold
+
+Dafny program verifier finished with 23 verified, 5 errors
+github-issue-1154-valid.dfy(14,38): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-1154-valid.dfy(41,2): Error: assertion might not hold
+github-issue-1154-valid.dfy(44,33): Error: assertion might not hold
+github-issue-1154-valid.dfy(47,21): Error: assignment might update an object not in the enclosing context's modifies clause
+github-issue-1154-valid.dfy(50,35): Error: assertion might not hold
+github-issue-1154-valid.dfy(54,33): Error: assertion might not hold
+
+Dafny program verifier finished with 23 verified, 5 errors
