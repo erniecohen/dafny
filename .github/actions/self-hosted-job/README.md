@@ -14,9 +14,9 @@ failure; admission failure also removes it. Existing job-temp cleanup is separat
 
 Workflow pins follow the implementation-commit-then-caller-update procedure used
 by https://github.com/erniecohen/dafny/pull/596 and
-https://github.com/erniecohen/dafny/pull/652. Keep the
-`issue-782/admission-ageing` branch as a retained reference after squash merge:
-its history contains the pinned implementation commit. Do not delete this branch
+https://github.com/erniecohen/dafny/pull/652. Keep the branches
+`issue-782/admission-ageing` and `ci/small-job-admission` after their squash merge:
+their history contains pinned implementation commits. Do not delete a branch
 while either fork references that commit. Repository automatic branch deletion is
 disabled, and scheduled scratch cleanup applies only to `scratch/**` branches.
 
@@ -97,10 +97,16 @@ without waiting announcements the admission decisions and logs are unchanged.
 
 Waiting jobs poll independently, so without an order a job with a large expected
 peak can be refused indefinitely while later, smaller jobs take the memory it
-needs. A job refused for memory or budget therefore records its wait, and once it
-has waited long enough the other CI jobs yield to it until it fits.
+needs, and any job can wait indefinitely behind a stream of local admission
+clients. A refused job therefore records its wait, and once it has waited long
+enough the other CI jobs, and local clients that honor claims, yield to it until
+it is admitted.
 
-- **Record.** At its first memory or budget refusal the keeper atomically writes
+- **Clock.** The wait starts at the first refusal of any kind: slots, a waiting
+  local client, budget, memory, an unaccounted holder, a yield or a busy mutex.
+  Later refusals, of the same or another kind, do not restart it.
+- **Record.** At its first refusal after the peak estimate and under the mutex
+  the keeper atomically writes
   `ci-waiting.<pid>.json` in the lock directory: `pid`, `process_started` (its
   start time as `ps` prints it in the C locale and UTC), `project`, `kind`,
   `declared_mb`, `expected_mb`, `waiting_since` (the first refusal),
@@ -108,7 +114,9 @@ has waited long enough the other CI jobs yield to it until it fits.
   admission, exit, SIGTERM and SIGINT; the next job to attempt admission removes
   the record of a keeper that was killed.
 - **Claim.** A job is aged `aged-wait-s` after `waiting_since`. Under the budget
-  mutex, the oldest aged job claims priority, ties going to the lowest PID.
+  mutex, the oldest aged job claims priority, ties going to the lowest PID. It
+  claims before it checks for waiting local clients, so an unbroken stream of
+  them cannot keep it from claiming.
 - **Yield.** While a claim is in force every other CI job is refused with the
   reason `aged-waiter`, before it estimates its peak or takes a lock. It retries
   at `slot-poll-s`. Running jobs are not affected.
@@ -124,9 +132,10 @@ An aged job polls at `slot-poll-s` instead of backing off. Priority changes only
 who yields: the aged job itself passes the same local-client, slot, budget,
 memory and pressure checks as any other. Records that are malformed, dated in the
 future, or whose PID is dead or belongs to another process are ignored. Jobs
-pinned to an older action and local admission clients neither write nor honor
-these records. Use the same two values in all repositories that share a lock
-directory.
+pinned to an older action neither write nor honor these records. A local
+admission client should wait, and remove its `heavy-waiting.<pid>.json`, while a
+claim is in force; one that keeps its announcement still goes first. Use the same
+two values in all repositories that share a lock directory.
 
 ## Peak selection and headroom
 
@@ -175,13 +184,33 @@ avoids counting that RSS twice, while preventing several newly admitted jobs
 from spending the same apparent headroom before they allocate their peaks.
 The sidecar's `owner_pid` records the owning `Runner.Worker` passed to the keeper,
 so its whole job tree is measured even after the keeper is orphaned when the main
-action exits. Job steps can be siblings of the keeper. An unreadable tree
+action exits. Once a second the keeper checks that this process exists, and every 30
+seconds it runs `ps` to notice a reused PID. Job steps can be siblings of the keeper. An unreadable tree
 charges its full expected peak. An absent, invalid or dead `owner_pid` also charges
 the full expected peak, without falling back to RSS from the holder PID. Growth
 uses the same expected peak checked at admission, even when the independent registered declaration is larger. Holders
 without `expected_mb` use their declaration.
 This rule does not limit RSS or guarantee against unsampled spikes, reparented
 processes, unmanaged work or background system growth.
+
+## Small jobs
+
+A job that only merges or compares files would wait for hours behind the growth
+reserved by large jobs, and hold up everything that needs it. Such a job sets
+`expected-peak-mb` to at most 400 and `small-job` to its display name. If the rule
+above refuses it, it is still admitted when all of these hold:
+
+- **Measured small.** No completed job of the same project, kind and name in the
+  last 7 days of history peaked above 400 MiB. After one such peak, neither the
+  declaration nor this rule applies: the job's peak comes from history.
+- **Bounded together.** The expected peaks of the running small jobs, this one
+  included, total at most 1024 MiB.
+- **Room now.** Pressure is normal (1), and `available_mb - expected_peak_mb >=
+  reserve_mb`. Only the other jobs' outstanding growth is left out.
+
+Waiting local clients, priority claims, slots and the declared budget apply as
+for any job. The log says `Admitting a small job on actual free memory`, and the
+holder's sidecar has `"small": true`.
 
 ## Host-level declared budget
 

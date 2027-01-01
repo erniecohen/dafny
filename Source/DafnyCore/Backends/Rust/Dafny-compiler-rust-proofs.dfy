@@ -189,7 +189,7 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
   //     - a is_tuple_builder like ___hMake<1 or 2 digits>
   //     - a dafny-generated identifier that starts with a "_" like "_module"
   //     - A rust keyword
-  //       ==> use "r#" + rust keyword
+  //       ==> use "r#" + rust keyword, or "_" + rust keyword if it cannot be a raw identifier
   //     - Anything else
   //       ==> use "r#_" + replaceDot
   // - The reverse function is such that
@@ -230,6 +230,7 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
     ensures escapeIdent("h__w") == "h_w" // only letters and underscore
     ensures escapeIdent("h_kw") == "_h_kw" //contains special char
     ensures escapeIdent("fn") == "r#fn" // Keyword
+    ensures escapeIdent("crate") == "_crate" // Keyword that cannot be a raw identifier
   {
     assert has_special("h_kw");
   }
@@ -264,7 +265,7 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
         s
       else if |s| >= 2 && s[1] == 'T' then
         "___hMake" + s[2..] // Tuple builder
-      else if s == "_self" || s == "_Self" then
+      else if s[1..] in reserved_rust_never_raw then
         s[1..]
       else
         ReverseReplaceDots(s[1..]) // We remove the extra "_" prefix and place dots again
@@ -301,6 +302,10 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
     ensures UnescapeIdent(escapeIdent(i)) == i
   {
     assert i[0] != '_';
+    if i in reserved_rust_never_raw {
+      NeverRawInvertible(i);
+      return;
+    }
     var s := "r#" + i;
     calc {
       UnescapeIdent(escapeIdent(i));
@@ -310,7 +315,48 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
     }
   }
 
-  lemma {:rlimit 800} EscapeIdentInvertibleForIdiomaticRust(i: string)
+  lemma NeverRawInvertible(i: string)
+    requires !is_tuple_numeric(i)
+    requires !is_tuple_builder(i)
+    requires i in reserved_rust_never_raw
+    ensures UnescapeIdent(escapeIdent(i)) == i
+  {
+    assert escapeIdent(i) == "_" + i;
+  }
+
+  lemma EscapeIdiomaticRust(i: string)
+    requires !is_tuple_numeric(i)
+    requires !is_tuple_builder(i)
+    requires i !in reserved_rust
+    requires i !in reserved_rust_never_raw
+    requires is_idiomatic_rust_id(i)
+    ensures escapeIdent(i) == idiomatic_rust(i)
+  {
+  }
+
+  lemma UnescapeIdiomaticRust(s: string)
+    requires |s| == 0 || s[0] != '_'
+    requires |s| < 2 || s[0..2] != "r#"
+    ensures UnescapeIdent(s) == ReverseIdiomaticRust(s)
+  {
+  }
+
+  lemma IdiomaticRustStart(i: string)
+    requires IsDafnyEncodedId(i) // Needed to ensure i does not start with '_'
+    requires is_idiomatic_rust_id(i)
+    ensures var s := idiomatic_rust(i);
+            && (|s| == 0 || s[0] != '_')
+            && (|s| < 2 || s[0..2] != "r#")
+  {
+    var s := idiomatic_rust(i);
+    IdiomaticRustNotRsharp(i);
+    if |s| >= 2 && s[0..2] == "r#" {
+      assert s[1] == '#';
+      IdiomaticRustNotRsharp(i[1..]);
+    }
+  }
+
+  lemma EscapeIdentInvertibleForIdiomaticRust(i: string)
     requires IsDafnyEncodedId(i) // Needed to ensure i does not start with '_'
     requires !is_tuple_numeric(i)
     requires !is_tuple_builder(i)
@@ -318,19 +364,17 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
     requires is_idiomatic_rust_id(i)
     ensures UnescapeIdent(escapeIdent(i)) == i
   {
-    var s := idiomatic_rust(i);
-    IdiomaticRustNotRsharp(i);
-    assert |s| < 2 || s[0..2] != "r#" by {
-      if |s| >= 2 && s[0..2] == "r#" {
-        assert s[1] == '#';
-        IdiomaticRustNotRsharp(i[1..]);
-      }
+    if i in reserved_rust_never_raw {
+      NeverRawInvertible(i);
+      return;
     }
-    assert s[0] != '_';
+    var s := idiomatic_rust(i);
     calc {
       UnescapeIdent(escapeIdent(i));
-      UnescapeIdent(idiomatic_rust(i));
-      ReverseIdiomaticRust(idiomatic_rust(i));
+      { EscapeIdiomaticRust(i); }
+      UnescapeIdent(s);
+      { IdiomaticRustStart(i); UnescapeIdiomaticRust(s); }
+      ReverseIdiomaticRust(s);
       { IdiomaticRustInvertible(i); }
       i;
     }
@@ -349,7 +393,7 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
     var s := i;
     assert |s| >= 1 && s[0] == '_';
     assert !(|s| >= 2 && s[1] == 'T');
-    assert !(s == "_self" || s == "_Self");
+    assert s[1..] !in reserved_rust_never_raw;
     calc {
       UnescapeIdent(s);
       s;
@@ -370,7 +414,7 @@ module {:extern "DafnyToRustCompilerProofs"} DafnyToRustCompilerProofs {
     assert escapeIdent(i) == s;
     assert |s| >= 1 && s[0] == '_';
     assert !(|s| >= 2 && s[1] == 'T');
-    assert !(s == "_self" || s == "_Self");
+    assert s[1..] !in reserved_rust_never_raw;
     assert |i| > 0;
     if i[0] == '_' {
       assert i[0] == '_'; // So if i[0] is not '_'

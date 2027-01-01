@@ -1,0 +1,1 @@
+C#: a comprehension, quantifier or assign-such-that statement whose variable ranges over the keys of a map, like `set k | k in m`, no longer copies all keys into a new set first. The order of the keys stays the same (https://github.com/erniecohen/dafny/issues/1152).

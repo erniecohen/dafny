@@ -1,0 +1,10 @@
+50
+784List.Nil
+74List.Nil
+14 16
+5
+9List.Cons(1, List.Nil)etrue8
+List.Cons(3, List.Nil) Number.Of(4, true) 6
+1List.Cons(2, List.Nil)
+17
+3Named.List.Cons(1, Named.List.Nil)

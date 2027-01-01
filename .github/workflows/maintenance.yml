@@ -2,6 +2,9 @@
 #
 #   release-tag      (on demand) tags a green commit of review/4.11.0 with its version,
 #                    v<version.sh's version>, and starts the release build on that tag.
+#                    It refuses a commit whose workflows pin another self-hosted-job action
+#                    than the head of review/4.11.0 does: a tag is never moved, so its
+#                    release build could never use the current one (issue 1140).
 #   scratch-cleanup  (daily, and on demand) deletes stale scratch/** branches.
 #
 # A tag pushed with GITHUB_TOKEN starts no `push: tags` run, but a workflow_dispatch
@@ -92,7 +95,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@f37e669f0d4d15bfacf48005d838e7d34db38295
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@6b0aa49e001920f9a20f8106a46d17657665b52d
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}
@@ -129,20 +132,33 @@ jobs:
             sha=$(gh api "repos/$REPO/commits/$INPUT_COMMIT" --jq .sha) || refuse "no commit $INPUT_COMMIT here"
           fi
           echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      # Before the checkout below: the commit may be older than the script.
+      - name: Check the pinned admission action
+        id: pins
+        continue-on-error: ${{ env.DRY_RUN == 'true' }}
         if: steps.commit.outcome == 'success'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        timeout-minutes: 15
+        run: |
+          refuse() { echo "verdict=refused: $1" >> "$GITHUB_OUTPUT"; echo "::error::$1"; exit 1; }
+          why=$(python3 .github/review/release-tag-pins.py "$SHA" --line "$LINE") ||
+            refuse "${why:-the check of the pinned admission action failed; see the log}"
+          echo "$why"
+      - uses: actions/checkout@v4
+        if: steps.pins.outcome == 'success'
         with:
           ref: ${{ steps.commit.outputs.sha }}
           clean: false
       - name: Remove untracked checkout state
-        if: steps.commit.outcome == 'success'
+        if: steps.pins.outcome == 'success'
         shell: bash
         timeout-minutes: 10
         run: git clean -ffdx
       - name: Check, and tag
         id: tag
         continue-on-error: ${{ env.DRY_RUN == 'true' }}
-        if: steps.commit.outcome == 'success'
+        if: steps.pins.outcome == 'success'
         env:
           SHA: ${{ steps.commit.outputs.sha }}
         timeout-minutes: 15
@@ -214,7 +230,7 @@ jobs:
         env:
           SHA: ${{ steps.commit.outputs.sha }}
           TAG: ${{ steps.tag.outputs.tag }}
-          VERDICT: ${{ steps.tag.outputs.verdict || steps.commit.outputs.verdict }}
+          VERDICT: ${{ steps.tag.outputs.verdict || steps.pins.outputs.verdict || steps.commit.outputs.verdict }}
           RELEASE: ${{ steps.release.outputs.url }}
         timeout-minutes: 15
         run: |
@@ -277,7 +293,7 @@ jobs:
         run: |
           job_tmp=$(mktemp -d "$RUNNER_TEMP/fork-job.XXXXXX")
           echo "TMPDIR=$job_tmp" >> "$GITHUB_ENV"
-      - uses: erniecohen/dafny/.github/actions/self-hosted-job@f37e669f0d4d15bfacf48005d838e7d34db38295
+      - uses: erniecohen/dafny/.github/actions/self-hosted-job@6b0aa49e001920f9a20f8106a46d17657665b52d
         with:
           kind: ci:${{ github.workflow }}
           slots: ${{ vars.SELF_HOSTED_JOB_SLOTS }}

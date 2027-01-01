@@ -206,8 +206,8 @@ namespace Microsoft.Dafny.Compilers {
       var first = members[0];
       // An extern module's package is foreign code, not the generated group's package.
       return members.Any(member => member.IsExtern(Options, out _, out _))
-        ? "DafnyGroup_" + PublicModuleIdProtect(first.GetCompileName(Options))
-        : PublicModuleIdProtect(first.GetCompileName(Options));
+        ? "DafnyGroup_" + PublicModuleIdProtect(first)
+        : PublicModuleIdProtect(first);
     }
 
     private void RegisterGroupExterns(RecursiveModuleGroup group, string goModulePrefix) {
@@ -215,7 +215,7 @@ namespace Microsoft.Dafny.Compilers {
         if (!ExternModuleImports.ContainsKey(member) && member.IsExtern(Options, out _, out _)) {
           var args = Attributes.FindExpressions(member.Attributes, "extern");
           var library = args.Count == 2 ? (args[1] as StringLiteralExpr)?.Value as string : null;
-          var import = CreateImport(PublicModuleIdProtect(member.GetCompileName(Options)), member, library);
+          var import = CreateImport(PublicModuleIdProtect(member), member, library);
           if (GoModuleMode && GroupOwners.TryGetValue(group, out var owner) && import.Path == owner) {
             // A bare owner names the package generated alongside this group.
             // Separate clients must use the producer's recorded module prefix.
@@ -250,6 +250,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      this.program = program;
       RegisterGroupOwners(program);
       wr.WriteLine("// Dafny program {0} compiled into Go", program.Name);
 
@@ -338,7 +339,7 @@ namespace Microsoft.Dafny.Compilers {
       var wBody = wr.NewNamedBlock("func main()");
       wBody.WriteLine("defer _dafny.CatchHalt()");
 
-      var idName = IssueCreateStaticMain(mainMethod) ? "Main" : IdName(mainMethod);
+      var idName = IssueCreateStaticMain(mainMethod) ? StaticMainName : IdName(mainMethod);
 
       Coverage.EmitSetup(wBody);
       wBody.WriteLine($"{companion}.{idName}({GetHelperModuleName()}.{CharMethodQualifier}FromMainArguments(os.Args))");
@@ -353,9 +354,12 @@ namespace Microsoft.Dafny.Compilers {
       return body;
     }
 
+    // The method that this one calls can also be static in Go, so the names must differ
+    private const string StaticMainName = "StaticMain_";
+
     protected override ConcreteSyntaxTree CreateStaticMain(IClassWriter cw, string argsParameterName) {
       var wr = ((GoCodeGenerator.ClassWriter)cw).ConcreteMethodWriter;
-      return wr.NewNamedBlock("func (_this * {0}) Main({1} _dafny.Sequence)", FormatCompanionTypeName(((GoCodeGenerator.ClassWriter)cw).ClassName), argsParameterName);
+      return wr.NewNamedBlock("func (_this * {0}) {1}({2} _dafny.Sequence)", FormatCompanionTypeName(((GoCodeGenerator.ClassWriter)cw).ClassName), StaticMainName, argsParameterName);
     }
 
     private Import CreateImport(string moduleName, ModuleDefinition externModule,
@@ -408,7 +412,7 @@ namespace Microsoft.Dafny.Compilers {
           goModuleName = GoModuleMode ? DafnyRuntimeGoModule : "";
         }
       }
-      ModuleName = PublicModuleIdProtect(moduleName);
+      ModuleName = PublicModuleIdProtect(module);
       CurrentModule = module;
       if (module.RecursiveGroup is { } group) {
         ModuleName = GroupPackage(module);
@@ -417,7 +421,7 @@ namespace Microsoft.Dafny.Compilers {
         }
         RegisterGroupExterns(group, goModuleName);
         var groupImport = CreateImport(ModuleName, null, null);
-        groupWriter = wr.NewFile($"{groupImport.Path}/{groupImport.Path}.go");
+        groupWriter = wr.NewFile(PackageFile(groupImport.Path));
         EmitModuleHeader(groupWriter);
         GroupWriters.Add(group, groupWriter);
         groupImport.Path = goModuleName + groupImport.Path;
@@ -428,7 +432,7 @@ namespace Microsoft.Dafny.Compilers {
         return groupWriter;
       }
       var import = CreateImport(ModuleName, externModule, libraryName);
-      var filename = string.Format("{0}/{0}.go", import.Path);
+      var filename = externModule == null ? PackageFile(import.Path) : string.Format("{0}/{0}.go", import.Path);
       var w = wr.NewFile(filename);
       EmitModuleHeader(w);
 
@@ -436,6 +440,14 @@ namespace Microsoft.Dafny.Compilers {
       AddImport(module, import);
 
       return w;
+    }
+
+    protected override void OrganizeModules(Program program, out List<ModuleDefinition> modules) {
+      base.OrganizeModules(program, out modules);
+      // A package can refer only to packages that were emitted before it. The replacement of a module can come after a client.
+      if (program.Replacements.Count != 0 && OrderReplacementsBeforeClients(program, modules, out var ordered) == null) {
+        modules = ordered;
+      }
     }
 
     protected override void DependOnModule(Program program, ModuleDefinition module, ModuleDefinition externModule,
@@ -472,7 +484,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       var publicModuleName = module.RecursiveGroup == null
-        ? PublicModuleIdProtect(module.GetCompileName(Options)) : GroupPackage(module);
+        ? PublicModuleIdProtect(module) : GroupPackage(module);
       if (module.RecursiveGroup is { } group) {
         RegisterGroupExterns(group, goModuleName);
         externModule = null;
@@ -619,7 +631,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       if (isNewtypeWithTraits) {
         var udt = UserDefinedType.FromTopLevelDecl(classContext.Origin, classContext);
-        rtdParamWriter.Write($"value {TypeName(udt, rtdParamWriter, classContext.Origin)}");
+        rtdParamWriter.Write($"{(rtdCount == 0 ? "" : ", ")}value {TypeName(udt, rtdParamWriter, classContext.Origin)}");
       }
 
       w.WriteLine();
@@ -643,7 +655,7 @@ namespace Microsoft.Dafny.Compilers {
       if (includeString) {
         if (isNewtypeWithTraits) {
           var wString = w.NewNamedBlock("func (_this *{0}) String() string", name);
-          wString.WriteLine("return _dafny.String(_this._value)");
+          wString.WriteLine($"return _dafny.String(_this.{BoxedNewtypeValue})");
         } else {
           var wString = w.NewNamedBlock("func (*{0}) String() string", name);
           // Be consistent with other back ends, which don't fold _module into the main module
@@ -693,7 +705,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override IClassWriter CreateTrait(string name, bool isExtern, List<TypeParameter> typeParameters /*?*/,
       TraitDecl trait, List<Type> superClasses /*?*/, IOrigin tok, ConcreteSyntaxTree wr) {
-      if (trait.EnclosingModuleDefinition.RecursiveGroup != null) {
+      if (trait.EnclosingModuleDefinition.RecursiveGroup != null || !isExtern) {
         name = IdName(trait);
       }
       //
@@ -756,7 +768,7 @@ namespace Microsoft.Dafny.Compilers {
       wr.Write("func {0}(", FormatInitializerName(name));
       rtdParamWriter = wr.Fork();
       var w = wr.NewNamedBlock(") *{0}", name);
-      var parameters = classContext is NewtypeDecl { Traits: { Count: > 0 } } ? "value" : "";
+      var parameters = classContext is NewtypeDecl { Traits: { Count: > 0 } } ? $"{BoxedNewtypeValue}: value" : "";
       w.WriteLine($"_this := {name}{{{parameters}}}");
 
       w.WriteLine();
@@ -846,7 +858,8 @@ namespace Microsoft.Dafny.Compilers {
       wCtor.WriteLine();
       foreach (var p in ct.Ins) {
         if (!p.IsGhost) {
-          wCtor.WriteLine("_this.{0} = {1}", Capitalize(IdName(p)), IdName(p));
+          var field = iter.Members.First(member => member is Field && member.Name == p.Name);
+          wCtor.WriteLine("_this.{0} = {1}", IdName(field), IdName(p));
         }
       }
       wCtor.WriteLine();
@@ -1010,8 +1023,7 @@ namespace Microsoft.Dafny.Compilers {
         return null;
       }
 
-      string name = dt.EnclosingModuleDefinition.RecursiveGroup == null
-        ? Capitalize(dt.GetCompileName(Options)) : IdName(dt);
+      string name = IdName(dt);
       string companionTypeName = FormatCompanionTypeName(name);
       string dataName = FormatDatatypeInterfaceName(name);
       string ifaceName = FormatLazyInterfaceName(name);
@@ -1081,7 +1093,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
-        var ctorStructName = name + "_" + ctor.GetCompileName(Options);
+        var ctorStructName = ConstructorStructName(name, ctor);
         wr.WriteLine();
         var wStruct = wr.NewNamedBlock("type {0} struct", ctorStructName);
         var k = 0;
@@ -1103,6 +1115,10 @@ namespace Microsoft.Dafny.Compilers {
         foreach (var formal in ctor.Formals) {
           if (!formal.IsGhost) {
             var formalName = DatatypeFieldName(formal, k);
+            if (formalName == name || formalName == ctorStructName) {
+              // The parameter would hide a type that the body of the function uses
+              formalName += "_";
+            }
 
             wr.Write($"{sep}{formalName} {TypeName(formal.Type, wr, formal.Origin)}");
 
@@ -1117,7 +1133,7 @@ namespace Microsoft.Dafny.Compilers {
         wCreateBody.WriteLine($"return {name}{{{typeDescriptorUses}{sep}{co}{ctorStructName}{{{Util.Comma(argNames)}}}}}");
 
         wr.WriteLine();
-        var wCheck = wr.NewNamedBlock("func (_this {0}) {1}() bool", name, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)));
+        var wCheck = wr.NewNamedBlock("func (_this {0}) {1}() bool", name, ConstructorCheckMethodName(ctor));
         wCheck.WriteLine("_, ok := _this.Get_().({0})", StructOfCtor(ctor));
         wCheck.WriteLine("return ok");
 
@@ -1144,7 +1160,9 @@ namespace Microsoft.Dafny.Compilers {
         wDefault.Write("return ");
         var groundingCtor = dt.GetGroundingCtor();
         if (groundingCtor.IsGhost) {
-          wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin));
+          // If "dt" is an erased wrapper around a type parameter, then the placebo is one for that type parameter. The formals include
+          // its type descriptor, but not its default, since the grounding constructor does not use it.
+          wDefault.Write(ForcePlaceboValue(simplifiedType, wDefault, dt.Origin, true));
         } else if (DatatypeWrapperEraser.GetInnerTypeOfErasableDatatypeWrapper(Options, dt, out var innerType)) {
           wDefault.Write(DefaultValue(innerType, wDefault, dt.Origin));
         } else {
@@ -1157,7 +1175,7 @@ namespace Microsoft.Dafny.Compilers {
 
       if (dt.HasFinitePossibleValues) {
         wr.WriteLine();
-        var wSingles = wr.NewNamedBlock("func (_ {0}) AllSingletonConstructors() _dafny.Iterator", companionTypeName);
+        var wSingles = wr.NewNamedBlock("func (_ {0}) {1}() _dafny.Iterator", companionTypeName, AllSingletonConstructorsName(dt));
         wSingles.WriteLine("i := -1");
         wSingles = wSingles.NewNamedBlock("return func() (interface{{}}, bool)");
         wSingles.WriteLine("i++");
@@ -1178,7 +1196,7 @@ namespace Microsoft.Dafny.Compilers {
             var arg = dtor.CorrespondingFormals[0];
             if (!arg.IsGhost && arg.HasName) {
               wr.WriteLine();
-              var wDtor = wr.NewNamedBlock("func (_this {0}) {1}() {2}", name, FormatDatatypeDestructorName(arg.CompileName), TypeName(arg.Type, wr, arg.Origin));
+              var wDtor = wr.NewNamedBlock("func (_this {0}) {1}() {2}", name, DestructorName(dt, FormatDatatypeDestructorName(arg.CompileName)), TypeName(arg.Type, wr, arg.Origin));
               var n = dtor.EnclosingCtors.Count;
               if (n == 1) {
                 wDtor.WriteLine("return _this.Get_().({0}).{1}", StructOfCtor(dtor.EnclosingCtors[0]), DatatypeFieldName(arg));
@@ -1307,7 +1325,7 @@ namespace Microsoft.Dafny.Compilers {
         wDefault.WriteLine($"return {TypeName_Companion(dt, wr, dt.Origin)}.Default({typeDescriptorUses}{sep}{arguments});");
       }
 
-      EmitParentTraits(dt.Origin, name, false, dt.Traits, wr);
+      EmitParentTraits(dt.Origin, name, false, dt.ParentTypeInformation.UniqueParentTraits(), wr);
 
       return new ClassWriter(this, dt, false, name, dt.IsExtern(Options, out _, out _), null,
         wr, wr, wr, wr, staticFieldWriter, staticFieldInitWriter);
@@ -1320,7 +1338,7 @@ namespace Microsoft.Dafny.Compilers {
       var nativeType = nt.NativeType != null ? GetNativeTypeName(nt.NativeType) : null;
       if (nt.NativeType != null) {
         var intType = $"{HelperModulePrefix}Int";
-        var wIntegerRangeBody = w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(nt))}) IntegerRange(lo {intType}, hi {intType}) {HelperModulePrefix}Iterator");
+        var wIntegerRangeBody = w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(nt))}) {IntegerRangeName(nt)}(lo {intType}, hi {intType}) {HelperModulePrefix}Iterator");
         wIntegerRangeBody.WriteLine($"iter := {HelperModulePrefix}IntegerRange(lo, hi)");
         var wIterFuncBody = wIntegerRangeBody.NewBlock($"return func() ({AnyType}, bool)");
         wIterFuncBody.WriteLine("next, ok := iter()");
@@ -1334,15 +1352,20 @@ namespace Microsoft.Dafny.Compilers {
           WriteRuntimeTypeDescriptorsFormals(nt.TypeArgs, false, out var formals, out _);
           parameters = formals.ToString();
         }
-        var wWitness = w.NewNamedBlock("func (_this *{0}) Witness({1}) {2}", FormatCompanionTypeName(IdName(nt)), parameters, retType);
+        var wWitness = w.NewNamedBlock("func (_this *{0}) {1}({2}) {3}", FormatCompanionTypeName(IdName(nt)), WitnessName(nt), parameters, retType);
         var wStmts = wWitness.Fork();
         wWitness.Write("return ");
         if (nt.NativeType == null) {
           wWitness.Append(Expr(nt.Witness, false, wStmts));
           wWitness.WriteLine();
         } else {
-          TrParenExpr(nt.Witness, wWitness, false, wStmts);
-          wWitness.WriteLine(".{0}()", Capitalize(GetNativeTypeName(nt.NativeType)));
+          if (AsNativeType(nt.Witness.Type) != null) {
+            TrParenExpr(nativeType, nt.Witness, wWitness, false, wStmts);
+          } else {
+            TrParenExpr(nt.Witness, wWitness, false, wStmts);
+            wWitness.Write($".{Capitalize(nativeType)}()");
+          }
+          wWitness.WriteLine();
         }
       }
 
@@ -1364,7 +1387,7 @@ namespace Microsoft.Dafny.Compilers {
       GenerateIsMethod(nt, wr);
 
       if (nt.Traits.Count != 0) {
-        cw.InstanceFieldWriter.WriteLine($"_value {TypeName(udt, cw.InstanceFieldWriter, nt.Origin)}");
+        cw.InstanceFieldWriter.WriteLine($"{BoxedNewtypeValue} {TypeName(udt, cw.InstanceFieldWriter, nt.Origin)}");
       }
 
       return cw;
@@ -1377,7 +1400,13 @@ namespace Microsoft.Dafny.Compilers {
         var witness = new ConcreteSyntaxTree(w.RelativeIndentLevel);
         var wStmts = w.Fork();
         witness.Append(Expr(sst.Witness, false, wStmts));
-        DeclareField("Witness", false, true, true, sst.Rhs, sst.Origin, witness.ToString(), cw.ClassName, cw.StaticFieldWriter, cw.StaticFieldInitWriter, cw.ConcreteMethodWriter);
+        if (DefaultHasTypeDescriptors(sst)) {
+          WriteRuntimeTypeDescriptorsFormals(sst.TypeArgs, false, out var formals, out _);
+          w.NewNamedBlock($"func (_this *{FormatCompanionTypeName(IdName(sst))}) Witness({formals}) {TypeName(sst.Rhs, w, sst.Origin)}")
+            .WriteLine($"return {witness}");
+        } else {
+          DeclareField("Witness", false, true, true, sst.Rhs, sst.Origin, witness.ToString(), cw.ClassName, cw.StaticFieldWriter, cw.StaticFieldInitWriter, cw.ConcreteMethodWriter);
+        }
       }
       // RTD
       {
@@ -1548,11 +1577,26 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override void EmitCallToInheritedMethod(MethodOrConstructor method, TopLevelDeclWithMembers/*?*/ heir, ConcreteSyntaxTree wr,
+      ConcreteSyntaxTree wStmts, ConcreteSyntaxTree wStmtsAfterCall, Expression/*?*/ receiver = null) {
+      if (method is Method { FunctionFromWhichThisIsByMethodDecl: { OverriddenFunction: not null } function }) {
+        // The caller has the signature of the overridden function, see "CreateMethod"
+        EmitCallToInheritedFunction(function, heir, EmitReturnExpr(wr), receiver);
+      } else {
+        base.EmitCallToInheritedMethod(method, heir, wr, wStmts, wStmtsAfterCall, receiver);
+      }
+    }
+
     protected ConcreteSyntaxTree/*?*/ CreateMethod(MethodOrConstructor m, List<TypeArgumentInstantiation> typeArgs, bool createBody,
       TopLevelDecl ownerContext, string ownerName,
       ConcreteSyntaxTree abstractWriter, ConcreteSyntaxTree concreteWriter, bool forBodyInheritance, bool lookasideBody) {
       var overriddenIns = m.EnclosingClass is TraitDecl && !forBodyInheritance ? null : m.OverriddenMethod?.Original.Ins;
       var overriddenOuts = m.EnclosingClass is TraitDecl && !forBodyInheritance ? null : m.OverriddenMethod?.Original.Outs;
+      if (m is Method { FunctionFromWhichThisIsByMethodDecl: { OverriddenFunction: { Original: var original } } }) {
+        // The body of a function by method has the signature that "CreateFunction" would give to the function
+        overriddenIns = original.Ins;
+        overriddenOuts = [new Formal(m.Outs[0].Origin, m.Outs[0].Name, original.ResultType, false, false, null)];
+      }
       return CreateSubroutine(IdName(m), typeArgs, m.Ins, m.Outs, null,
         overriddenIns, overriddenOuts, null,
         m.Origin, m.IsStatic, createBody, ownerContext, ownerName, m, abstractWriter, concreteWriter, forBodyInheritance, lookasideBody);
@@ -1724,7 +1768,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void TypeArgDescriptorUse(bool isStatic, bool lookasideBody, TopLevelDeclWithMembers cl, out bool needsTypeParameter, out bool needsTypeDescriptor) {
-      if (cl is DatatypeDecl) {
+      if (cl is DatatypeDecl or NewtypeDecl) {
         needsTypeParameter = false;
         needsTypeDescriptor = true;
       } else if (cl is TraitDecl) {
@@ -1737,7 +1781,18 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      var result = new ConcreteSyntaxTree();
+      EmitCastOfElement(type, result).Write($"_dafny.ConstantDefault({key}, func () interface{{}} {{ return {value} }})");
+      return result.ToString();
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"_dafny.WithTypeKey({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"_dafny.TypeKey({descriptor})";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       var xType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
       if (xType is BoolType) {
         return "_dafny.BoolType";
@@ -1772,7 +1827,7 @@ namespace Microsoft.Dafny.Compilers {
         var tp = type.AsTypeParameter;
         Contract.Assert(tp != null);
         string th;
-        if (thisContext != null && tp.Parent is TopLevelDeclWithMembers and not TraitDecl) {
+        if (TypeDescriptorIsInReceiver(tp)) {
           th = "_this.";
         } else {
           th = "";
@@ -1822,6 +1877,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override bool SupportsStaticsInGenericClasses => false;
     protected override bool TraitRepeatsInheritedDeclarations => true;
+    protected override bool OverridesHaveOriginalSignature => true;
 
     private void FinishClass(GoCodeGenerator.ClassWriter cw) {
       // Go gets weird about zero-length structs.  In particular, it likes to
@@ -1923,6 +1979,11 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override string NativeZero(NativeType nativeType) {
+      // A bare zero becomes an int when boxed into interface{} for arrays or tuples.
+      return GetNativeTypeName(nativeType) + "(0)";
+    }
+
     protected override string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok, bool usePlaceboValue, bool constructTypeParameterDefaultsFromTypeDescriptors) {
       // When returning nil, explicitly cast the nil so that type assertions work
       string nil() {
@@ -1940,7 +2001,7 @@ namespace Microsoft.Dafny.Compilers {
         return "_dafny.ZeroReal";
       } else if (xType is BitvectorType) {
         var t = (BitvectorType)xType;
-        return t.NativeType != null ? "0" : "_dafny.Zero";
+        return t.NativeType != null ? NativeZero(t.NativeType) : "_dafny.Zero";
       } else if (xType is SetType) {
         return "_dafny.EmptySet";
       } else if (xType is MultiSetType) {
@@ -1973,19 +2034,17 @@ namespace Microsoft.Dafny.Compilers {
         return FormatDefaultTypeParameterValue(opaque);
       } else if (cl is NewtypeDecl) {
         var td = (NewtypeDecl)cl;
-        if (td.Witness != null) {
+        if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
           var arguments = Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0
-            ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok)) : "";
-          return TypeName_Companion(cl, wr, tok) + $".Witness({arguments})";
-        } else if (td.NativeType != null) {
-          return GetNativeTypeName(td.NativeType) + "(0)";
+            ? TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs).Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok)) : "";
+          return TypeName_Companion(cl, wr, tok) + $".{WitnessName(td)}({arguments})";
         } else {
-          return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is SubsetTypeDecl) {
         var td = (SubsetTypeDecl)cl;
         if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
-          return TypeName_Companion(cl, wr, tok) + ".Witness()";
+          return TypeName_Companion(cl, wr, tok) + $".Witness({DefaultTypeDescriptorArguments(udt, wr, tok)})";
         } else if (td.WitnessKind == SubsetTypeDecl.WKind.Special) {
           // WKind.Special is only used with -->, ->, and non-null types:
           Contract.Assert(ArrowType.IsPartialArrowTypeName(td.Name) || ArrowType.IsTotalArrowTypeName(td.Name) || td is NonNullTypeDecl);
@@ -1994,7 +2053,9 @@ namespace Microsoft.Dafny.Compilers {
           } else if (ArrowType.IsTotalArrowTypeName(td.Name)) {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
             // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) => rangeDefaultValue)
-            return string.Format("func ({0}) {1} {{ return {2}; }}", Util.Comma(udt.TypeArgs.GetRange(0, udt.TypeArgs.Count - 1), tp => TypeName(tp, wr, tok)), TypeName(udt.TypeArgs.Last(), wr, tok), rangeDefaultValue);
+            var signature = string.Format("func ({0}) {1}", Util.Comma(udt.TypeArgs.GetRange(0, udt.TypeArgs.Count - 1), tp => TypeName(tp, wr, tok)), TypeName(udt.TypeArgs.Last(), wr, tok));
+            // evaluate rangeDefaultValue once, since it can be a new array, and the function must always return the same one
+            return $"func () {signature} {{ _result := {rangeDefaultValue}; return {signature} {{ return _result; }}; }}()";
           } else if (((NonNullTypeDecl)td).Class is ArrayClassDecl arrayClass) {
             // non-null array type; we know how to initialize them
             return string.Format("_dafny.NewArrayWithValue(nil, {0})", Util.Comma(arrayClass.Dims, d => string.Format("_dafny.IntOf(0)")));
@@ -2002,7 +2063,7 @@ namespace Microsoft.Dafny.Compilers {
             return nil();
           }
         } else {
-          return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+          return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
         }
       } else if (cl is ClassLikeDecl or ArrowTypeDecl) {
         return nil();
@@ -2052,6 +2113,9 @@ namespace Microsoft.Dafny.Compilers {
       string.Format("Create_{0}_", ctorName);
     protected static string FormatDatatypeConstructorCheckName(string ctorName) =>
       string.Format("Is_{0}", ctorName);
+    private string ConstructorCheckMethodName(DatatypeCtor ctor) =>
+      HelperName(ctor.EnclosingDatatype, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)), false);
+    protected override bool StaticAndInstanceMembersShareNames => false;
     protected static string FormatDatatypeDestructorName(string dtorName) =>
       string.Format("Dtor_{0}", dtorName);
     protected static string FormatDatatypeInterfaceName(string typeName) =>
@@ -2135,12 +2199,12 @@ namespace Microsoft.Dafny.Compilers {
     protected string DatatypeFieldName(Formal formal, int formalNonGhostIndex) {
       // Don't rely on base.FormalName because it needlessly (for us) passes the
       // value through IdProtect when we're going to capitalize it
-      return formal.HasName ? Capitalize(formal.CompileName) : "A" + formalNonGhostIndex + "_";
+      return formal.HasName ? DatatypeFieldName(formal) : "A" + formalNonGhostIndex + "_";
     }
 
     protected string DatatypeFieldName(Formal formal) {
       Contract.Assert(formal.HasName);
-      return Capitalize(formal.CompileName);
+      return renamedFormals.Contains(formal) ? "Go__" + formal.CompileName : Capitalize(formal.CompileName);
     }
 
     // ----- Declarations -------------------------------------------------------------
@@ -2656,11 +2720,14 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    private static readonly Regex SingleQuoteEscape = new(@"^\\'$");
+
     private static string TranslateEscapes(string s, bool isChar) {
       if (isChar) {
         s = s.Replace("\\\"", "\"");
       } else {
-        s = s.Replace("\\'", "'");
+        // Go has no escape \' in a string literal
+        s = Util.ReplaceTokensWithEscapes(s, SingleQuoteEscape, _ => "'");
       }
 
       s = Util.ReplaceNullEscapesWithCharacterEscapes(s);
@@ -2693,6 +2760,26 @@ namespace Microsoft.Dafny.Compilers {
         // no truncation needed
         return wr;
       }
+    }
+
+    protected override ConcreteSyntaxTree PreventConstantFolding(Expression e0, Expression e1, ConcreteSyntaxTree left) {
+      if (AsNativeType(e0.Type) is not { } nativeType || !IsGoConstant(e0) || !IsGoConstant(e1)) {
+        return left;
+      }
+      // Go evaluates constant expressions exactly and reports an error if the value does not fit in the type
+      var wr = new ConcreteSyntaxTree();
+      wr.Write($"(func () {GetNativeTypeName(nativeType)} {{ return ");
+      wr.Append(left);
+      wr.Write(" })()");
+      return wr;
+    }
+
+    /// <summary>
+    /// Returns whether "expr" may be compiled to a Go constant expression.
+    /// </summary>
+    private static bool IsGoConstant(Expression expr) {
+      return expr.Resolved is LiteralExpr or UnaryOpExpr or BinaryExpr or ConversionExpr &&
+             expr.Resolved.SubExpressions.All(IsGoConstant);
     }
 
     protected override void EmitRotate(Expression e0, Expression e1, bool isRotateLeft, ConcreteSyntaxTree wr,
@@ -2935,6 +3022,16 @@ namespace Microsoft.Dafny.Compilers {
       "unsafe"
     ];
 
+    /// <summary>
+    /// The runtime library is the package "dafny", and Go does not allow to import a package "main", so modules of these names get
+    /// other ones. An extern module names a package that exists, which may be the runtime library itself.
+    /// </summary>
+    public string PublicModuleIdProtect(ModuleDefinition module) {
+      var name = module.GetCompileName(Options);
+      return ((name.ToLower() == "dafny" || name == "main") && !module.IsExtern(Options, out _, out _) ? "_" + name : PublicModuleIdProtect(name)) +
+             ModuleNameSuffix(module, 0);
+    }
+
     public string PublicModuleIdProtect(string name) {
       if (ReservedModuleNames.Contains(name.ToLower())) {
         return "_" + name;
@@ -2977,7 +3074,7 @@ namespace Microsoft.Dafny.Compilers {
           ModuleDefinition.InSameRecursiveGroup(CurrentModule, cl.EnclosingModuleDefinition)) {
         enclosingModuleDefinitionId = ModuleName;
       } else if (CurrentModule == cl.EnclosingModuleDefinition || cl.EnclosingModuleDefinition.IsDefaultModule) {
-        enclosingModuleDefinitionId = PublicModuleIdProtect(cl.EnclosingModuleDefinition.GetCompileName(Options));
+        enclosingModuleDefinitionId = PublicModuleIdProtect(cl.EnclosingModuleDefinition);
       } else {
         enclosingModuleDefinitionId = ModuleImports[cl.EnclosingModuleDefinition].Name;
       }
@@ -2986,7 +3083,7 @@ namespace Microsoft.Dafny.Compilers {
         Contract.Assert(!cl.EnclosingModuleDefinition.IsDefaultModule);  // default module is not marked ":extern"
         return IsLocalForeignModule(cl.EnclosingModuleDefinition) ? "" : enclosingModuleDefinitionId;
       } else {
-        if (cl.IsExtern(Options, out var qual, out _)) {
+        if (cl.IsExtern(Options, out var qual, out _) && !(qual == null && IsAlwaysDeclared(cl))) {
           // No need to take into account the second argument to extern, since
           // it'll already be cl.CompileName
           if (qual != null && cl.EnclosingModuleDefinition.RecursiveGroup != null && qual != "") {
@@ -3008,6 +3105,12 @@ namespace Microsoft.Dafny.Compilers {
         }
       }
     }
+
+    /// <summary>
+    /// Whether the generated code declares "cl", with a capitalized name, even if it is extern
+    /// </summary>
+    private static bool IsAlwaysDeclared(TopLevelDecl cl) =>
+      cl is DatatypeDecl or NewtypeDecl or SubsetTypeDecl && ProgramResolver.ShouldCompile(cl);
 
     private bool IsExternMemberOfExternModule(MemberDecl/*?*/ member, TopLevelDecl cl) {
       return cl is DefaultClassDecl && Attributes.Contains(cl.EnclosingModuleDefinition.Attributes, "extern") &&
@@ -3059,7 +3162,7 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         // Co-recursive call
         // Generate:  Companion_Dt_.LazyDt(func () Dt => Companion_Dt_.CreateCtor(args))
-        wr.Write("{0}.{1}({2}{3}func () {4} ", companionName, FormatLazyConstructorName(dt.GetCompileName(Options)),
+        wr.Write("{0}.{1}({2}{3}func () {4} ", companionName, FormatLazyConstructorName(IdName(dt)),
           typeDescriptorArguments, sep,
           TypeName(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), wr, dt.Origin));
         wr.Write("{{ return {0}.{1}({2}{3}{4}) }}", companionName, FormatDatatypeConstructorName(ctorName), typeDescriptorArguments, sep, arguments);
@@ -3138,7 +3241,7 @@ namespace Microsoft.Dafny.Compilers {
             wr.Write(").IndexInt({0}))", formal.NameForCompilation);
           } else {
             obj(wr);
-            wr.Write(".{0}()", FormatDatatypeDestructorName(dtor.GetCompileName(Options)));
+            wr.Write(".{0}()", DestructorName(dtor.EnclosingClass, FormatDatatypeDestructorName(dtor.CorrespondingFormals[0].CompileName)));
           }
         });
       } else if (member is SpecialField sf && sf.SpecialId != SpecialField.ID.UseIdParam) {
@@ -3158,13 +3261,14 @@ namespace Microsoft.Dafny.Compilers {
           wr = EmitCoercionIfNecessary(sf2.Type, expectedType, Token.NoToken, wr);
           obj(wr);
           // FIXME This is a pretty awful string hack.
-          wr.Write(".{0}()", FormatDatatypeConstructorCheckName(fieldName.Substring(3)));
+          wr.Write(".{0}()", HelperName(sf2.EnclosingClass, FormatDatatypeConstructorCheckName(fieldName.Substring(3)), false));
         });
       } else if (member is Function fn) {
         typeArgs = typeArgs.Where(ta => NeedsTypeDescriptor(ta.Formal)).ToList();
         if (typeArgs.Count == 0 && additionalCustomParameter == null) {
           var lvalue = SuffixLvalue(obj, LocalGroupPackage != null && fn.IsStatic && TypeName_Companion(objType, new ConcreteSyntaxTree(), fn.Origin, fn) == "" ? "{0}" : ".{0}", IdName(member));
-          return CoercedLvalue(lvalue, fn.GetMemberType((ArrowTypeDecl)expectedType.AsArrowType.ResolvedClass), expectedType);
+          // An overriding function has the signature of the function that it overrides
+          return CoercedLvalue(lvalue, fn.Original.GetMemberType((ArrowTypeDecl)expectedType.AsArrowType.ResolvedClass), expectedType);
         } else {
           // We need an eta conversion to adjust for the difference in arity.
           // func (a0 T0, a1 T1, ...) ResultType { return obj.F(rtd0, rtd1, ..., a0, a1, ...); }
@@ -3199,7 +3303,7 @@ namespace Microsoft.Dafny.Compilers {
           return EnclosedLvalue(
             prefixWr.ToString(),
             wr => {
-              var wCall = EmitCoercionIfNecessary(fn.ResultType, resultType, Token.NoToken, wr: wr);
+              var wCall = EmitCoercionIfNecessary(fn.Original.ResultType, resultType, Token.NoToken, wr: wr);
               obj(wCall);
               if (LocalGroupPackage == null || !fn.IsStatic || TypeName_Companion(objType, wCall, fn.Origin, fn) != "") { wCall.Write("."); }
               wCall.Write(suffix);
@@ -3217,10 +3321,12 @@ namespace Microsoft.Dafny.Compilers {
             w.Write(")");
           });
         } else if (NeedsCustomReceiverNotTrait(member)) {
-          // instance const in a newtype
-          Contract.Assert(typeArgs.Count == 0);
+          // instance const in a newtype or datatype
           lvalue = SimpleLvalue(w => {
             w.Write("{0}.{1}(", TypeName_Companion(objType, w, member.Origin, member), IdName(member));
+            var sep = "";
+            EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), member.Origin, w, ref sep);
+            w.Write(sep);
             obj(w);
             w.Write(")");
           });
@@ -3354,6 +3460,15 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override void EmitForallIndex(Expression index, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
+      if (index is not LiteralExpr && AsNativeType(index.Type) != null) {
+        // The tuple component has type "any", and its reader asserts that it holds an "int".
+        EmitExprAsNativeInt(index, false, wr.Write("int").ForkInParens(), wStmts);
+      } else {
+        EmitExprAsNativeInt(index, false, wr, wStmts);
+      }
+    }
+
     // This will probably move up to the superclass once more compilers are using dafnyRuntime.dfy
     protected void TrExprToSizeT(Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       if (expr is LiteralExpr lit) {
@@ -3374,10 +3489,11 @@ namespace Microsoft.Dafny.Compilers {
         ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var type = source.Type.NormalizeToAncestorType();
       if (type is SeqType seqType) {
+        wr = EmitCastOfElement(seqType.Arg, wr);
         TrParenExpr(source, wr, inLetExprBody, wStmts);
         wr.Write(".Select(");
         TrExprToSizeT(index, inLetExprBody, wr, wStmts);
-        wr.Write(").({0})", TypeName(seqType.Arg, wr, null));
+        wr.Write(")");
       } else if (type is MultiSetType) {
         TrParenExpr(source, wr, inLetExprBody, wStmts);
         wr.Write(".Multiplicity(");
@@ -3386,11 +3502,30 @@ namespace Microsoft.Dafny.Compilers {
       } else {
         Contract.Assert(type is MapType);
         // map or imap
+        wr = EmitCastOfElement(((MapType)type).Range, wr);
         TrParenExpr(source, wr, inLetExprBody, wStmts);
         wr.Write(".Get(");
         wr.Append(Expr(index, inLetExprBody, wStmts));
-        wr.Write(").({0})", TypeName(((MapType)type).Range, wr, null));
+        wr.Write(")");
       }
+    }
+
+    /// <summary>
+    /// Convert a value that is stored as an "interface{}" in Go, such as an element of a collection or a tuple, to its type.
+    /// The null of an interface type is a nil interface, for which a Go type assertion panics.
+    /// </summary>
+    private ConcreteSyntaxTree EmitCastOfElement(Type type, ConcreteSyntaxTree wr) {
+      type = DatatypeWrapperEraser.SimplifyType(Options, type);
+      var typeName = TypeName(type, wr, null);
+      if (typeName == AnyType) {
+        return wr.ForkInParens();
+      }
+      if (type.IsRefType && !type.IsNonNullRefType && (type.IsTraitType || type.IsArrayType)) {
+        return EmitCoercionIfNecessary(null, type, Token.NoToken, wr);
+      }
+      var w = wr.Fork();
+      wr.Write($".({typeName})");
+      return w;
     }
 
     protected override void EmitIndexCollectionUpdate(Expression source, Expression index, Expression value,
@@ -3582,7 +3717,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitConstructorCheck(string source, DatatypeCtor ctor, ConcreteSyntaxTree wr) {
-      wr.Write("{0}.{1}()", source, FormatDatatypeConstructorCheckName(ctor.GetCompileName(Options)));
+      wr.Write("{0}.{1}()", source, ConstructorCheckMethodName(ctor));
     }
 
     protected override void EmitDestructor(Action<ConcreteSyntaxTree> source, Formal dtor, int formalNonGhostIndex,
@@ -3593,9 +3728,10 @@ namespace Microsoft.Dafny.Compilers {
         source(wr);
       } else if (ctor.EnclosingDatatype is TupleTypeDecl tupleTypeDecl) {
         Contract.Assert(tupleTypeDecl.NonGhostDims != 1); // such a tuple is an erasable-wrapper type, handled above
+        wr = EmitCastOfElement(getTypeArgs()[formalNonGhostIndex], wr);
         wr.Write("(*(");
         source(wr);
-        wr.Write(").IndexInt({0})).({1})", formalNonGhostIndex, TypeName(getTypeArgs()[formalNonGhostIndex], wr, Token.NoToken));
+        wr.Write(").IndexInt({0}))", formalNonGhostIndex);
       } else {
         var dtorName = DatatypeFieldName(dtor, formalNonGhostIndex);
         wr = EmitCoercionIfNecessary(from: dtor.Type, to: bvType, tok: dtor.Origin, wr: wr);
@@ -4124,8 +4260,8 @@ namespace Microsoft.Dafny.Compilers {
     /// The class of a type with member invariants (issue 105), which the compiled types erase to, is not a subtype of
     /// "object" among Dafny's types, but in the target it is an ordinary class.
     /// </summary>
-    private static bool IsTargetSubtypeOf(Type sub, Type super) {
-      return sub.IsSubtypeOf(super, true, true) ||
+    private bool IsTargetSubtypeOf(Type sub, Type super) {
+      return sub.IsSubtypeOf(super, true, true) || ExtendsReplacedTrait(sub, super) ||
              ((super.IsObjectQ || super.IsObject) && InvariantTypeDecl.IsRawReferenceType(sub));
     }
 
@@ -4134,10 +4270,15 @@ namespace Microsoft.Dafny.Compilers {
       return Type.SameHead(type1, type2) || (type1.IsArrayType && type1.IsArrayType);
     }
 
+    /// <summary>
+    /// The field that holds the value of a boxed newtype. Its name starts with a capital letter, because other modules use it.
+    /// </summary>
+    private const string BoxedNewtypeValue = "Value_";
+
     protected override ConcreteSyntaxTree FromFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
         var w = wr.ForkInParens();
-        wr.Write("._value");
+        wr.Write($".{BoxedNewtypeValue}");
         return w;
       } else {
         return wr;
@@ -4146,30 +4287,109 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
-        wr.Write(TypeName_Initializer(type, wr, type.AsNewtype.Origin));
-        return wr.ForkInParens();
+        wr.Write(TypeName_Initializer(type.NormalizeExpand(), wr, type.AsNewtype.Origin));
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }
     }
 
+    protected override bool ConvertsTraitValues => true;
+
+    protected override string NoTypeDescriptor => "nil";
+
+    private const string UntypedFunction = "func(interface{}) interface{}";
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"func({parameter} interface{{}}) interface{{}} {{ return {body} }}";
+    }
+
+    protected override string UntypedFunctional(string parameter, string body) {
+      return $"func({parameter} {UntypedFunction}) {UntypedFunction} {{ return {body} }}";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      var body = string.Concat(cases.Select(c => c.Test == "" ? $"return {c.Result}" : $"if {c.Test} {{ return {c.Result} }}; "));
+      return $"func({parameter} interface{{}}) interface{{}} {{ {body} }}";
+    }
+
+    protected override string UntypedToFatPointer(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return base.UntypedToFatPointer(type, CastFromUntyped(type, value, wr, tok), wr, tok);
+    }
+
+    protected override string UntypedFromFatPointer(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return ToUntyped(base.UntypedFromFatPointer(type, $"({value}).(*{UserDefinedTypeName(type.AsNewtype, true)})", wr, tok));
+    }
+
+    protected override string ToUntyped(string value) {
+      return $"interface{{}}({value})";
+    }
+
+    protected override string CastFromUntyped(Type type, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      type = DatatypeWrapperEraser.SimplifyType(Options, type);
+      if (type.IsTypeParameter || type.IsObjectQ || type.IsObject) {
+        return value;
+      }
+      return type.IsTraitType
+        ? $"{TypeName_Companion(type.AsTraitType, wr, tok)}.CastTo_({value})"
+        : type.IsArrayType ? $"_dafny.ArrayCastTo({value})"
+        : $"({value}).({TypeName(type, wr, tok)})";
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      var formals = parameters.Zip(type.Args, (name, parameterType) => $"{name} {TypeName(parameterType, wr, tok)}").Comma();
+      return $"func({formals}) {TypeName(type.Result, wr, tok)} {{ return {body} }}";
+    }
+
+    protected override string FunctionValueCall(ArrowType type, string function, List<string> arguments, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{CastFromUntyped(type, function, wr, tok)}({arguments.Comma()})";
+    }
+
+    // The type parameters of the datatype are interface{} in the type of a field. Functions of two such types are different in Go.
+    protected override Type/*?*/ ConvertedFieldType(Formal formal, Type from, bool convert) {
+      return convert && formal.Type.IsArrowType ? from : formal.Type;
+    }
+
+    protected override string CastToFieldType(Formal formal, Type instantiatedType, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      if (!formal.Type.IsArrowType) {
+        return CastFromUntyped(formal.Type, value, wr, tok);
+      }
+      var result = new ConcreteSyntaxTree();
+      EmitCoercionIfNecessary(instantiatedType, formal.Type, tok, result).Write("{0}", CastFromUntyped(instantiatedType, value, wr, tok));
+      return result.ToString();
+    }
+
     protected override ConcreteSyntaxTree EmitCoercionIfNecessary(Type/*?*/ from, Type/*?*/ to, IOrigin tok, ConcreteSyntaxTree wr, Type toOrig = null) {
+      if (from != null && to != null) {
+        // Whether to box a newtype depends on the instantiated type
+        if (ChangesBoxing(from, to)) {
+          if (to.IsTraitType) {
+            return ToFatPointer(from, wr);
+          }
+          wr = FromFatPointer(to, wr);
+          var w = wr.ForkInParens();
+          wr.Write($".(*{UserDefinedTypeName(to.AsNewtype, true)})");
+          return w;
+        }
+        if (GetTraitValueConversion(from, to) == TraitValueConversionKind.Newtype) {
+          if (toOrig != null) {
+            wr = EmitCoercionIfNecessary(to, toOrig, tok, wr);
+          }
+          EmitNestedNewtypeConversion(from, to, tok, ref wr);
+          return wr;
+        }
+      }
+      if (from is { IsTypeParameter: false } && to is { IsTypeParameter: false } &&
+          GetTraitValueConversion(from, to) == TraitValueConversionKind.TypeParameter) {
+        // EmitDowncastIfNecessary has converted the value to the target type
+        from = to;
+      }
       if (toOrig != null) {
         to = toOrig;
       }
 
       if (to == null) {
         return wr;
-      }
-
-      if (from != null && from.IsTraitType && to.AsNewtype != null) {
-        wr = FromFatPointer(to, wr);
-        var w = wr.ForkInParens();
-        wr.Write($".(*{UserDefinedTypeName(to.AsNewtype, true)})");
-        return w;
-      }
-      if (from != null && from.AsNewtype != null && to.IsTraitType && (enclosingMethod != null || enclosingFunction != null)) {
-        return ToFatPointer(from, wr);
       }
 
       from = from == null ? null : DatatypeWrapperEraser.SimplifyType(Options, from);
@@ -4219,6 +4439,11 @@ namespace Microsoft.Dafny.Compilers {
         wCall.Write(')');
         wBody.WriteLine();
         return ans;
+      } else if (from != null && from.IsNumericBased(Type.NumericPersuasion.Int) &&
+                 to.IsNumericBased(Type.NumericPersuasion.Int) && AsNativeType(from) == null) {
+        // The operand is a multiplicity m[x], whose type is nat although the context expects a newtype. If "to" is a native
+        // integer type, then EmitDowncastIfNecessary emits the conversion.
+        return wr;
       } else if (to.IsTypeParameter || (from != null && EqualsUpToParameters(from, to))) {
         // do nothing
         return wr;
@@ -4240,6 +4465,11 @@ namespace Microsoft.Dafny.Compilers {
           var w = wr.Fork();
           wr.Write(")");
           return w;
+        } else if (from != null && from.IsRefType && !from.IsNonNullRefType && to.IsRefType && !to.IsNonNullRefType) {
+          // The value may be null. In an interface type, null can be a nil interface, for which a Go type assertion panics.
+          wr.Write($"func (_n {TypeName(from, wr, tok)}) {TypeName(to, wr, tok)} {{ ");
+          wr.Write($"if {HelperModulePrefix}IsDafnyNull(_n) {{ return nil }}; return _n.({TypeName(to, wr, tok)}) }}");
+          return wr.ForkInParens();
         } else {
           var w = wr.Fork();
           wr.Write(".({0})", TypeName(to, wr, tok));
@@ -4253,6 +4483,12 @@ namespace Microsoft.Dafny.Compilers {
         Error(GeneratorErrors.ErrorId.c_Go_infeasible_conversion, tok, wr, "Cannot convert from {0} to {1}", from, to);
         return wr;
       }
+    }
+
+    protected override ConcreteSyntaxTree EmitBigIntegerToNative(NativeType nativeType, ConcreteSyntaxTree wr) {
+      var w = wr.ForkInParens();
+      wr.Write($".{Capitalize(GetNativeTypeName(nativeType))}()");
+      return w;
     }
 
     protected override ConcreteSyntaxTree EmitDowncast(Type from, Type to, IOrigin tok, ConcreteSyntaxTree wr) {
@@ -4354,7 +4590,7 @@ namespace Microsoft.Dafny.Compilers {
 
       return (result, (wr) => {
         if (AsNativeType(type) != null) {
-          wr.Write("{0}.IntegerRange(", TypeName_Companion(type.AsNewtype, wr, tok: Token.NoToken));
+          wr.Write("{0}.{1}(", TypeName_Companion(type.AsNewtype, wr, tok: Token.NoToken), IntegerRangeName(type.AsNewtype));
         } else {
           wr.Write($"{HelperModulePrefix}IntegerRange(");
         }

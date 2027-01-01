@@ -1,0 +1,16 @@
+
+Dafny program verifier finished with 7 verified, 0 errors
+(3, true)
+(3, true)
+3s
+[]
+('c', 1)
+(true, 3)
+(false, 'q')
+true
+4
+5
+9
+(true, 2)
+false
+true

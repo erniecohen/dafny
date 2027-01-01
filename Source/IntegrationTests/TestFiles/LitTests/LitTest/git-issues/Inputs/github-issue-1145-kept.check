@@ -1,0 +1,5 @@
+// CHECK: public static java\.math\.BigInteger Default\(\)
+// CHECK: public static Kept create\(java\.math\.BigInteger x\)
+// CHECK: public static Kept create_Kept\(java\.math\.BigInteger x\)
+// CHECK: public static java\.math\.BigInteger create\(dafny\.DafnySequence<\? extends dafny\.CodePoint> x, boolean y\)
+// CHECK: public static java\.math\.BigInteger Default_\(java\.math\.BigInteger x\)

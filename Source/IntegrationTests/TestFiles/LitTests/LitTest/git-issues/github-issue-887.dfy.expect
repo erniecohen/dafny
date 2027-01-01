@@ -1,0 +1,150 @@
+github-issue-887.dfy(65,2): Error: assertion might not hold
+github-issue-887.dfy(73,2): Error: assertion might not hold
+github-issue-887.dfy(82,2): Error: assertion might not hold
+github-issue-887.dfy(91,2): Error: assertion might not hold
+github-issue-887.dfy(97,2): Error: assertion might not hold
+
+Dafny program verifier finished with 24 verified, 5 errors
+github-issue-887.dfy(65,2): Error: assertion might not hold
+github-issue-887.dfy(73,2): Error: assertion might not hold
+github-issue-887.dfy(82,2): Error: assertion might not hold
+github-issue-887.dfy(91,2): Error: assertion might not hold
+github-issue-887.dfy(97,2): Error: assertion might not hold
+
+Dafny program verifier finished with 24 verified, 5 errors
+github-issue-887.dfy(17,2): Error: assertion might not hold
+github-issue-887.dfy(19,2): Error: assertion might not hold
+github-issue-887.dfy(65,2): Error: assertion might not hold
+github-issue-887.dfy(73,2): Error: assertion might not hold
+github-issue-887.dfy(82,2): Error: assertion might not hold
+github-issue-887.dfy(91,2): Error: assertion might not hold
+github-issue-887.dfy(97,2): Error: assertion might not hold
+
+Dafny program verifier finished with 23 verified, 7 errors
+github-issue-887-hints.dfy(7,11): Info: Selected triggers: {P(i)}
+github-issue-887-hints.dfy(8,11): Info: Selected triggers: {Q(i)}
+github-issue-887-hints.dfy(10,9): Info: Quantifier was split into 2 parts. Better verification performance and error reporting may be obtained by splitting the quantifier in source. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-887-hints.dfy(10,9): Info: Part #0 is 'i >= 0 ==> P(i)'
+ Selected triggers: {P(i)}
+github-issue-887-hints.dfy(10,9): Info: Part #1 is 'i >= 0 ==> Q(i) ==> P(_t#0)'
+ Selected triggers: {P(_t#0), Q(i)} where _t#0 := i + 1
+github-issue-887-hints.dfy(15,9): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-887-hints.dfy(6,9): Info: class Split {
+   var x: int
+   ghost var xs: seq<int>  // non-assignable
+   ghost const _reads: set<object?>
+   ghost const _modifies: set<object?>
+   ghost var _new: set<object?>
+ 
+   constructor {:axiom} ()
+     requires forall i: int {:trigger P(i)} :: P(i)
+     requires forall i: int {:trigger Q(i)} :: Q(i)
+     ensures this.xs == []
+     ensures Valid()
+     ensures this._reads == old({})
+     ensures this._modifies == old({})
+     ensures this._new == {}
+ 
+   ghost predicate {:axiom} Valid()
+     reads this, this._reads, this._new
+     decreases this._reads + this._new + {this}
+ 
+   method {:axiom} MoveNext() returns (more: bool)
+     requires Valid()
+     modifies this, this._modifies, this._new
+     ensures fresh(this._new - old(this._new))
+     ensures null !in this._new
+     ensures more ==> Valid()
+     ensures this.xs == if more then old(this.xs) + [this.x] else old(this.xs)
+ }
+ type {:axiom} Split(==) = c: Split? | c != null /*special witness*/
+github-issue-887-hints.dfy(13,9): Info: class NoTrigger {
+   var x: int
+   ghost var xs: seq<int>  // non-assignable
+   ghost const _reads: set<object?>
+   ghost const _modifies: set<object?>
+   ghost var _new: set<object?>
+ 
+   constructor {:axiom} ()
+     ensures this.xs == []
+     ensures Valid()
+     ensures this._reads == old({})
+     ensures this._modifies == old({})
+     ensures this._new == {}
+ 
+   ghost predicate {:axiom} Valid()
+     reads this, this._reads, this._new
+     decreases this._reads + this._new + {this}
+ 
+   method {:axiom} MoveNext() returns (more: bool)
+     requires Valid()
+     modifies this, this._modifies, this._new
+     ensures fresh(this._new - old(this._new))
+     ensures null !in this._new
+     ensures more ==> Valid()
+     ensures this.xs == if more then old(this.xs) + [this.x] else old(this.xs)
+ }
+ type {:axiom} NoTrigger(==) = c: NoTrigger? | c != null /*special witness*/
+
+Dafny program verifier finished with 4 verified, 0 errors
+Compilation failed because warnings were found and --allow-warnings is false
+github-issue-887-hints.dfy(7,11): Info: Selected triggers: {P(i)}
+github-issue-887-hints.dfy(8,11): Info: Selected triggers: {Q(i)}
+github-issue-887-hints.dfy(6,9): Info: class Split {
+   var x: int
+   ghost var xs: seq<int>  // non-assignable
+   ghost const _reads: set<object?>
+   ghost const _modifies: set<object?>
+   ghost var _new: set<object?>
+ 
+   constructor {:axiom} ()
+     requires forall i: int {:trigger P(i)} :: P(i)
+     requires forall i: int {:trigger Q(i)} :: Q(i)
+     ensures this.xs == []
+     ensures Valid()
+     ensures this._reads == old({})
+     ensures this._modifies == old({})
+     ensures this._new == {}
+ 
+   ghost predicate {:axiom} Valid()
+     reads this, this._reads, this._new
+     decreases this._reads + this._new + {this}
+ 
+   method {:axiom} MoveNext() returns (more: bool)
+     requires Valid()
+     modifies this, this._modifies, this._new
+     ensures fresh(this._new - old(this._new))
+     ensures null !in this._new
+     ensures more ==> Valid()
+     ensures this.xs == if more then old(this.xs) + [this.x] else old(this.xs)
+ }
+ type {:axiom} Split(==) = c: Split? | c != null /*special witness*/
+github-issue-887-hints.dfy(13,9): Info: class NoTrigger {
+   var x: int
+   ghost var xs: seq<int>  // non-assignable
+   ghost const _reads: set<object?>
+   ghost const _modifies: set<object?>
+   ghost var _new: set<object?>
+ 
+   constructor {:axiom} ()
+     ensures this.xs == []
+     ensures Valid()
+     ensures this._reads == old({})
+     ensures this._modifies == old({})
+     ensures this._new == {}
+ 
+   ghost predicate {:axiom} Valid()
+     reads this, this._reads, this._new
+     decreases this._reads + this._new + {this}
+ 
+   method {:axiom} MoveNext() returns (more: bool)
+     requires Valid()
+     modifies this, this._modifies, this._new
+     ensures fresh(this._new - old(this._new))
+     ensures null !in this._new
+     ensures more ==> Valid()
+     ensures this.xs == if more then old(this.xs) + [this.x] else old(this.xs)
+ }
+ type {:axiom} NoTrigger(==) = c: NoTrigger? | c != null /*special witness*/
+
+Dafny program verifier finished with 4 verified, 0 errors

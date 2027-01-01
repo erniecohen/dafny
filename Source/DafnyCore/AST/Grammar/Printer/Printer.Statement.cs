@@ -37,7 +37,7 @@ namespace Microsoft.Dafny {
         return;
       }
 
-      if (stmt is LabeledStatement labelledStatement) {
+      if ((stmt is SkeletonStatement skeleton ? skeleton.S : stmt) is LabeledStatement labelledStatement) {
         for (var index = 0; index < labelledStatement.Labels.Count; index++) {
           var label = labelledStatement.Labels[index];
           if (label.Name != null) {
@@ -124,6 +124,20 @@ namespace Microsoft.Dafny {
             }
             Indent(indent);
             wr.Write("}");
+            break;
+          }
+        case OpaqueBlock opaqueBlock: {
+            wr.Write("opaque");
+            PrintFrameSpecLine("modifies", opaqueBlock.Modifies, indent + IndentAmount);
+            PrintSpec("ensures", opaqueBlock.Ensures, indent + IndentAmount);
+            var printsEnsures = opaqueBlock.Ensures.Count != 0 && printMode != PrintModes.NoGhostOrIncludes;
+            if (opaqueBlock.Modifies.Expressions.Count != 0 || printsEnsures) {
+              wr.WriteLine();
+              Indent(indent);
+            } else {
+              wr.Write(" ");
+            }
+            PrintBlockStmt(opaqueBlock, indent);
             break;
           }
         case BlockStmt blockStmt:

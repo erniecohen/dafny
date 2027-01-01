@@ -1,0 +1,7 @@
+github-issue-1142.dfy(18,2): Error: assertion might not hold
+github-issue-1142.dfy(28,2): Error: assertion might not hold
+github-issue-1142.dfy(38,2): Error: assertion might not hold
+github-issue-1142.dfy(48,2): Error: assertion might not hold
+github-issue-1142.dfy(59,15): Error: variable 'c', which is subject to definite-assignment rules, might be uninitialized here
+
+Dafny program verifier finished with 1 verified, 5 errors

@@ -1,0 +1,1 @@
+JavaScript: a class, trait or datatype with a name that generated code refers to, such as `Array` or `BigNumber`, or with the name of a module, and a parameter with such a name, no longer make a program crash or print the wrong output (https://github.com/erniecohen/dafny/issues/1120).

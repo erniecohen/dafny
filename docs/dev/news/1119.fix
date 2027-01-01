@@ -1,0 +1,1 @@
+JavaScript: parameters, variables and types can have the name `protected`, static members can have the name `prototype`, and modules can have names that JavaScript or the runtime uses, such as `Array`, `BigNumber` or `Math` (https://github.com/erniecohen/dafny/issues/1119).

@@ -188,6 +188,12 @@ public static class DafnyNewCli {
         }
       }
 
+      if (dafnyOptions.RejectedBoogieArguments) {
+        // --boogie wrote the error, and would otherwise verify without what the argument asks for
+        context.ExitCode = (int)ExitValue.PREPROCESSING_ERROR;
+        return;
+      }
+
       if (b3Selected && B3Options.ConfigureSolver(dafnyOptions) is { } solverConflict) {
         ReportBackendConflict(solverConflict);
         return;

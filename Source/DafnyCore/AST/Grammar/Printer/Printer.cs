@@ -32,7 +32,10 @@ namespace Microsoft.Dafny {
   /// <param name="ProofPreservingSource">Retain all parsed modules and isolate diagnostic print settings for proof-preserving source output.</param>
   /// <param name="CanonicalWildcards">Omit per-file generated wildcard-name comments in a retained
   /// modular certificate, whose merged source must print identically after reparsing.</param>
-  public record PrintFlags(bool UseOriginalDafnyNames = false, bool InterfaceOnly = false, bool CanonicalWildcards = false, bool ProofPreservingSource = false);
+  /// <param name="StoredText">The text is stored in a library, or compared with text or a digest stored in one, so it
+  /// must not depend on --rprint.</param>
+  public record PrintFlags(bool UseOriginalDafnyNames = false, bool InterfaceOnly = false, bool CanonicalWildcards = false, bool ProofPreservingSource = false,
+    bool StoredText = false);
 
   public partial class Printer {
     private DafnyOptions options;
@@ -89,6 +92,8 @@ NoGhost - disable printing of functions, ghost methods, and proof
         PrintMode = PrintModes.Serialization,
         DafnyPrintResolvedFile = null,
         ShowEnv = Bpl.ExecutionEngineOptions.ShowEnvironment.Never
+      } : printFlags.StoredText && original.DafnyPrintResolvedFile != null ? new DafnyOptions(original) {
+        DafnyPrintResolvedFile = null
       } : original;
 
     public static string ExprToString(DafnyOptions options, Expression expr, [CanBeNull] PrintFlags printFlags = null) {

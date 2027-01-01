@@ -1,0 +1,1 @@
+Java: a program with a module named like a class of `java.lang`, such as `Math`, or named `java`, now compiles (https://github.com/erniecohen/dafny/issues/1116).

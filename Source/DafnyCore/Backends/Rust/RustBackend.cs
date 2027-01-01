@@ -56,13 +56,14 @@ public class RustBackend : DafnyExecutableBackend {
 
   private class GroupCodeGenerator : DafnyCodeGenerator {
     public bool HasRecursiveGroups;
+    public bool HasTraitInstanceFields;
 
     public GroupCodeGenerator(DafnyOptions options, ErrorReporter reporter, string fieldPrefix,
       bool preventShadowing, bool canEmitUncompilableCode)
       : base(options, reporter, fieldPrefix, preventShadowing, canEmitUncompilableCode) { }
 
     protected override bool IncludeExternallyImportedMembers => HasRecursiveGroups;
-    protected override bool SupportsTraitInstanceStorage => HasRecursiveGroups;
+    protected override bool SupportsTraitInstanceStorage => HasRecursiveGroups || HasTraitInstanceFields;
     protected override bool UsesNativeTraitStorage => HasRecursiveGroups &&
       HasNativeTraitStorageContract(thisContext, Options);
 
@@ -218,8 +219,7 @@ public class RustBackend : DafnyExecutableBackend {
       foreach (var type in module.TopLevelDecls.OfType<TopLevelDeclWithMembers>().Where(ProgramResolver.ShouldCompile)) {
         var traitFields = type is TraitDecl ? type.Members.Concat(type.InheritedMembers) : type.InheritedMembers;
         if (traitFields.OfType<Field>().FirstOrDefault(field =>
-              !field.IsGhost && !field.IsStatic && field is not ConstantField { Rhs: not null } &&
-              ProgramResolver.ShouldCompile(field) &&
+              NeedsInstanceStorage(field) &&
               (type is not (ClassDecl or TraitDecl) ||
                type.IsExtern(Options) && !HasNativeTraitStorageContract(type, Options) ||
                field.EnclosingClass.IsExtern(Options) || field.IsExtern(Options))) is { } traitField) {
@@ -241,8 +241,20 @@ public class RustBackend : DafnyExecutableBackend {
     // extern namespace, including when their generated impls live in a container.
     // Unsupported extern forms are diagnosed by that lowering as usual.
     ((GroupCodeGenerator)codeGenerator).HasRecursiveGroups = dafnyProgram.CompileModules.Any(module => module.RecursiveGroup != null);
+    ((GroupCodeGenerator)codeGenerator).HasTraitInstanceFields = HasGeneratedTraitInstanceFields(dafnyProgram);
     ((RustCodeGenerator)DafnyCodeGenerator).Program = dafnyProgram;
     base.Compile(dafnyProgram, dafnyProgramName, output);
+  }
+
+  private static bool NeedsInstanceStorage(Field field) =>
+    !field.IsGhost && !field.IsStatic && field is not ConstantField { Rhs: not null } && ProgramResolver.ShouldCompile(field);
+
+  // The class that implements a trait stores the fields of the trait. Foreign code can't: it would need to know that storage.
+  private static bool HasGeneratedTraitInstanceFields(Program program) {
+    var owners = program.CompileModules.SelectMany(module => module.TopLevelDecls).OfType<ClassLikeDecl>()
+      .Where(type => (type is TraitDecl ? type.Members.Concat(type.InheritedMembers) : type.InheritedMembers)
+        .OfType<Field>().Any(NeedsInstanceStorage)).ToList();
+    return owners.Any(type => type is ClassDecl) && !owners.Any(type => type.IsExtern(program.Options));
   }
 
   // The annotation promises native allocation and distinctly named field hooks;
@@ -363,7 +375,7 @@ public class RustBackend : DafnyExecutableBackend {
 
     var psi = PrepareProcessStartInfo("cargo", args);
     psi.WorkingDirectory = targetDirectory;
-    var sw = outputWriter.StatusWriter();
+    await using var sw = outputWriter.StatusWriter();
     return (0 == await RunProcess(psi, sw, sw, "Error while compiling Rust files."), null);
   }
 

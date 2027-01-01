@@ -1,0 +1,1 @@
+server/symbols-type-parameter.transcript

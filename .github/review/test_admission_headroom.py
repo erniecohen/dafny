@@ -248,9 +248,116 @@ class HeadroomTests(AdmissionFixture):
         output = StringIO()
         reasons = ['memory: available_mb=1 expected_mb=2 reserve_mb=3 pressure=4', 'slots',
                    'memory: available_mb=1 expected_mb=2 reserve_mb=3 pressure=4']
-        with patch.object(admission, 'identity', side_effect=['owner'] * 6 + ['gone']), patch.object(admission, 'try_admit', side_effect=[(None, r) for r in reasons]), patch.object(admission.time, 'monotonic', side_effect=[0, 1] * 3), patch('sys.stdout', output):
+        with patch.object(admission, 'IDENTITY_REFRESH_SECONDS', 0), patch.object(admission, 'identity', side_effect=['owner'] * 6 + ['gone']), patch.object(admission, 'try_admit', side_effect=[(None, r) for r in reasons]), patch.object(admission.time, 'monotonic', side_effect=[0, 1] * 3), patch('sys.stdout', output):
             admission.hold('unused', 'unused', 1, 'owner', 1, POLICY)
         self.assertEqual(output.getvalue().count('Waiting for admission: memory:'), 2)
+
+
+class SmallJobTests(AdmissionFixture):
+    """A job declared and measured small starts on the memory that is free now (README, "Small jobs")."""
+    NAME = 'Summary (part a/b)'
+
+    def setUp(self):
+        super().setUp()
+        self.write_config(50000)
+        self.history = self.root / 'history.jsonl'
+        os.environ['ADMISSION_RSS_HISTORY'] = str(self.history)
+        self.write_rows()
+        # 5000 MiB is available, and another job has reserved 6000 MiB of growth.
+        self.stack.enter_context(patch.object(admission, 'physical_mb', return_value=5000))
+        self.stack.enter_context(patch.object(admission, 'process_tree_mb', return_value=0))
+        self.occupy('active.lock.0', 6000, expected_mb=6000)
+
+    def write_rows(self, *peaks, name=NAME, days=1, **extra):
+        rows = [dict(dict(event='end', key=f'ci:example/repo#{i}.1/{name}', t=admission.time.time() - days * 86400,
+                          project='example', kind='ci:small', samples=1, peak_mb=peak), **extra)
+                for i, peak in enumerate(peaks)]
+        self.history.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+
+    def small(self, caller=400, name=NAME):
+        output = StringIO()
+        with patch('sys.stdout', output):
+            stream, reason = admission.try_admit(self.locks / 'active.lock', 6, 'example/repo', 'ci:small', POLICY,
+                                                 caller, owner_pid=os.getpid(), small=name)
+        if stream is not None:
+            self.addCleanup(lambda: admission.release(stream) if not stream.closed else None)
+        return stream, reason, output.getvalue()
+
+    def admitted(self, **kwargs):
+        stream, reason, output = self.small(**kwargs)
+        self.assertIsNone(reason)
+        self.assertIn('Admitting a small job on actual free memory: available_mb=5000', output)
+        self.assertIs(json.loads(admission.sidecar_path(stream).read_text())['small'], True)
+        return stream
+
+    def refused(self, category='memory', **kwargs):
+        stream, reason, output = self.small(**kwargs)
+        self.assertIsNone(stream)
+        self.assertTrue(reason.startswith(category), reason)
+        self.assertNotIn('Admitting a small job', output)
+        return output
+
+    def test_small_job_passes_large_outstanding_growth_and_others_do_not(self):
+        self.denied('memory', caller=400)
+        self.admitted()
+
+    def test_declaration_is_required_and_limited(self):
+        self.refused(caller=None)
+        self.refused(caller=400.5)
+
+    def test_small_jobs_together_are_capped(self):
+        self.admitted()
+        self.admitted()
+        self.refused()  # 1200 MiB together.
+        self.admitted(caller=224)  # 1024 MiB together.
+        self.refused(caller=1)
+
+    def test_small_job_admitted_normally_counts_towards_the_cap(self):
+        with patch.object(admission, 'physical_mb', return_value=100000):
+            for _ in range(2):
+                stream, reason, output = self.small()
+                self.assertIsNone(reason)
+                self.assertNotIn('Admitting a small job', output)
+        self.refused()
+
+    def test_measured_overrun_disqualifies_the_job_and_its_declaration(self):
+        self.write_rows(100, 401, 100)
+        self.assertIn('measured 401 MB, above 400', self.refused())
+        with patch.object(admission, 'physical_mb', return_value=100000):
+            stream, _, _ = self.small()
+        data = json.loads(admission.sidecar_path(stream).read_text())
+        self.assertEqual(data['expected_mb'], 401)
+        self.assertNotIn('small', data)
+
+    def test_other_peaks_do_not_disqualify_it(self):
+        for rows in (dict(peaks=[400]), dict(peaks=[401], days=8), dict(peaks=[401], name='part a/b)'),
+                     dict(peaks=[401], name='Other'), dict(peaks=[401], project='other'),
+                     dict(peaks=[401], kind='ci:other'), dict(peaks=[401], event='tick', end=None)):
+            with self.subTest(rows=rows):
+                self.write_rows(*rows.pop('peaks'), **rows)
+                admission.release(self.admitted())
+
+    def test_only_normal_pressure_admits(self):
+        for pressure in (2, 4, None):
+            with patch.object(admission, 'pressure_level', return_value=pressure):
+                self.refused()
+
+    def test_free_memory_must_leave_the_reserve(self):
+        with patch.object(admission, 'physical_mb', return_value=499):
+            self.refused()
+        with patch.object(admission, 'physical_mb', return_value=500):
+            stream, reason, _ = self.small()
+            self.assertIsNone(reason)
+
+    def test_slots_budget_and_local_clients_still_apply(self):
+        self.write_config(6000)
+        self.refused('budget')
+        self.write_config(50000, slots=1)
+        self.refused('slots')
+        self.write_config(50000)
+        (self.locks / f'heavy-waiting.{os.getpid()}.json').write_text(
+            json.dumps(dict(pid=os.getpid(), declared_mb=1, waiting_since=admission.time.time())))
+        self.refused('local-client')
 
 
 class PeakTests(AdmissionFixture):

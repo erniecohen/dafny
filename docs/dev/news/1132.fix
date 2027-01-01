@@ -1,0 +1,1 @@
+`{:autoReq}` no longer crashes when it copies a precondition with a `match` statement, or with a `match` expression that has a constant as a pattern (https://github.com/erniecohen/dafny/issues/1132)

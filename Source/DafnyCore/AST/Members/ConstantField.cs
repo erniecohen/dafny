@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using Microsoft.Dafny.Auditor;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Microsoft.Dafny;
@@ -11,8 +12,6 @@ namespace Microsoft.Dafny;
 public class ConstantField : Field, ICallable, ICanAutoRevealDependencies, ICanVerify {
   public override string WhatKind => "const field";
   public Expression? Rhs;
-
-  public override bool IsOpaque { get; }
 
   public override bool IsMutable => false;
   public override bool IsUserMutable => false;
@@ -22,7 +21,6 @@ public class ConstantField : Field, ICallable, ICanAutoRevealDependencies, ICanV
   public ConstantField(Cloner cloner, ConstantField original) : base(cloner, original) {
     Rhs = cloner.CloneExpr(original.Rhs);
     HasStaticKeyword = original.HasStaticKeyword;
-    IsOpaque = original.IsOpaque;
   }
 
   [FilledInDuringResolution]
@@ -34,7 +32,7 @@ public class ConstantField : Field, ICallable, ICanAutoRevealDependencies, ICanV
     : base(origin, nameNode, isGhost, explicitType, attributes) {
     Contract.Requires(nameNode != null);
     this.Rhs = rhs;
-    this.IsOpaque = isOpaque;
+    this.isOpaque = isOpaque;
     HasStaticKeyword = hasStaticKeyword;
   }
 
@@ -45,7 +43,7 @@ public class ConstantField : Field, ICallable, ICanAutoRevealDependencies, ICanV
   public List<Formal> Ins { get { return []; } }
   public ModuleDefinition EnclosingModule { get { return this.EnclosingClass.EnclosingModuleDefinition; } }
   public bool MustReverify { get { return false; } }
-  public bool AllowsNontermination { get { throw new Cce.UnreachableException(); } }
+  public bool AllowsNontermination => false;
   CodeGenIdGenerator ICodeContext.CodeGenIdGenerator => CodeGenIdGenerator;
 
   public string NameRelativeToModule {
@@ -63,6 +61,10 @@ public class ConstantField : Field, ICallable, ICanAutoRevealDependencies, ICanV
     set { throw new Cce.UnreachableException(); }
   }
   public bool AllowsAllocation => true;
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    return base.Assumptions(this).Concat(AssumptionsWithin(Rhs));
+  }
 
   public override IEnumerable<INode> Children => base.Children.Concat(Rhs == null ? [] : [Rhs]);
 

@@ -1,0 +1,1 @@
+Python: a module can have the name of a module of Python, such as `copy` or `time` (its file is then `copy_.py`); types and parameters can have the names of what the generated code imports, such as `NamedTuple` or `count`; and a parameter of an instance member can have the name `self` (https://github.com/erniecohen/dafny/issues/1118).

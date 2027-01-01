@@ -73,6 +73,7 @@ public class ResolutionErrors {
     r_loop_may_not_use_modifies,
     r_decreases_forbidden_on_ghost_loops,
     r_loop_in_proof_may_not_use_modifies,
+    r_opaque_block_outside_method_may_not_use_modifies,
     r_ghost_loop_must_terminate,
     r_no_aggregate_heap_update_in_proof,
     r_unknown_bounds_for_forall,

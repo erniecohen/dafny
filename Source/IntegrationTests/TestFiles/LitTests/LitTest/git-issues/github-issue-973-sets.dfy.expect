@@ -1,0 +1,6 @@
+github-issue-973-sets.dfy(19,6): Error: set argument type must support equality (got Tr)
+github-issue-973-sets.dfy(20,6): Error: iset argument type must support equality (got Tr)
+github-issue-973-sets.dfy(21,6): Error: multiset argument type must support equality (got Tr)
+github-issue-973-sets.dfy(22,6): Error: map domain type must support equality (got Tr)
+github-issue-973-sets.dfy(28,10): Error: type parameter (T) passed to type WithSet must support equality (got Tr)
+5 resolution/type errors detected in github-issue-973-sets.dfy

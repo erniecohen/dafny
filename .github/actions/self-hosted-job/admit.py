@@ -19,9 +19,15 @@ STOPPED = 0
 POLICY_KEYS = ('reserve_mb', 'default_peak_mb', 'peak_min_samples', 'peak_history_days',
                'probe_timeout_s', 'slot_poll_s', 'memory_backoff_s')
 DEFAULT_HEAVY_WAIT_MAX_S = 14400
+# Small jobs (README, "Small jobs"): the largest declared or measured peak of one, the days of history
+# in which a larger measured peak disqualifies its name, and the most that small jobs may reserve together.
+SMALL_JOB_MB = 400
+SMALL_JOB_HISTORY_DAYS = 7
+SMALL_JOBS_TOTAL_MB = 1024
 DEFAULT_AGED_WAIT_S = 1800  # A CI job refused this long for memory or budget may claim priority.
 DEFAULT_AGED_PRIORITY_MAX_S = 3600  # One claim lasts at most this long.
 PEAK_REFRESH_SECONDS = 60  # A waiting job re-reads the peak history at most this often.
+IDENTITY_REFRESH_SECONDS = 30  # The keeper runs ps to tell a reused PID apart at most this often.
 
 
 def identity(pid):
@@ -151,10 +157,33 @@ def history_records(path):
     return records
 
 
-def expected_peak(project, kind, policy, caller=None, now=None):
-    if caller is not None:
-        return {'mb': positive_number(caller, 'expected_peak_mb'), 'source': 'caller', 'n': 0}
+def job_name(key):
+    """The job name in a sampler key `ci:<owner>/<repository>#<run>/<job name>`, or None."""
+    match = re.fullmatch(r'ci:[^#]*#[^/]*/(.+)', key, re.DOTALL)
+    return match[1] if match else None
+
+
+def overrun(project, kind, name, now):
+    """The largest completed peak above SMALL_JOB_MB of this job name in the last days, or None."""
+    peaks = [row['peak_mb'] for row in history_records(os.environ.get('ADMISSION_RSS_HISTORY'))
+             if row.get('event') == 'end' and row.get('project') == project and row.get('kind') == kind
+             and isinstance(row.get('key'), str) and job_name(row['key']) == name
+             and type(row.get('t')) in (int, float) and row['t'] >= now - SMALL_JOB_HISTORY_DAYS * 86400
+             and type(row.get('peak_mb')) in (int, float) and row['peak_mb'] > SMALL_JOB_MB]
+    return max(peaks, default=None)
+
+
+def expected_peak(project, kind, policy, caller=None, now=None, small=None):
     now = time.time() if now is None else now
+    if caller is not None:
+        peak = {'mb': positive_number(caller, 'expected_peak_mb'), 'source': 'caller', 'n': 0}
+        if not small or caller > SMALL_JOB_MB:
+            return peak
+        measured = overrun(project, kind, small, now)
+        if measured is None:
+            return dict(peak, small=True)
+        # The declaration was wrong, so it does not set the peak either: use the history below.
+        print(f'Not a small job: {small!r} measured {measured} MB, above {SMALL_JOB_MB}', flush=True)
     since = now - policy['peak_history_days'] * 86400
     ended = {}
     for row in history_records(os.environ.get('ADMISSION_RSS_HISTORY')):
@@ -190,11 +219,11 @@ class RefreshedPeak:
     def __init__(self):
         self.key, self.computed, self.peak = None, None, None
 
-    def __call__(self, project, kind, policy, caller=None):
-        key = (project, kind, caller, os.environ.get('ADMISSION_RSS_HISTORY'))
+    def __call__(self, project, kind, policy, caller=None, small=None):
+        key = (project, kind, caller, small, os.environ.get('ADMISSION_RSS_HISTORY'))
         now = self.clock()
         if self.computed is None or key != self.key or now - self.computed >= PEAK_REFRESH_SECONDS:
-            self.peak = expected_peak(project, kind, policy, caller)
+            self.peak = expected_peak(project, kind, policy, caller, small=small)
             self.key, self.computed = key, now
         return self.peak
 
@@ -323,9 +352,11 @@ def write_json(path, data):
         temporary.unlink(missing_ok=True)
 
 
-def publish(stream, project, kind, amount, expected_mb, owner_pid):
+def publish(stream, project, kind, amount, expected_mb, owner_pid, small=False):
     data = {'pid': os.getpid(), 'owner_pid': owner_pid, 'project': project, 'kind': kind or 'unknown',
             'declared_mb': amount, 'expected_mb': expected_mb, 'started': time.time()}
+    if small:
+        data['small'] = True
     write_json(sidecar_path(stream), data)
 
 
@@ -345,6 +376,28 @@ def pid_alive(pid):
     except ProcessLookupError:
         return False
     except PermissionError:
+        return True
+
+
+class Owner:
+    """The job that a keeper waits or holds a slot for.
+
+    The keeper asks once a second. Whether the PID exists needs no new process. Only telling a
+    reused PID apart needs ps, and a reuse that is noticed later only keeps the slot for longer.
+    """
+    clock = staticmethod(time.monotonic)
+
+    def __init__(self, pid, expected):
+        self.pid, self.expected, self.checked = pid, expected, None
+
+    def running(self, fresh=False):
+        if not pid_alive(self.pid):
+            return False
+        now = self.clock()
+        if fresh or self.checked is None or now - self.checked >= IDENTITY_REFRESH_SECONDS:
+            if identity(self.pid) != self.expected:
+                return False
+            self.checked = now
         return True
 
 
@@ -425,7 +478,7 @@ def phase(record, policy, now):
 
 
 class Waiter:
-    """This job's place among the CI jobs that were refused for memory or budget.
+    """This job's place among the CI jobs that were refused admission, for whatever reason.
 
     The oldest aged job claims priority for a bounded window; the others yield to it, so that the
     memory they would take drains to it. At most one job has priority, and after a window that ends
@@ -435,7 +488,11 @@ class Waiter:
 
     def __init__(self, pid=None):
         self.pid = os.getpid() if pid is None else pid
-        self.path = self.record = self.saved = self.process_started = self.total_mb = None
+        self.path = self.record = self.saved = self.process_started = self.total_mb = self.since = None
+
+    def wait(self):
+        """Start the clock at the first refusal of any kind; later refusals do not restart it."""
+        self.since = self.since or time.time()
 
     def save(self, directory):
         if self.record == self.saved:
@@ -453,16 +510,17 @@ class Waiter:
                 self.path.unlink(missing_ok=True)
             except OSError:
                 pass  # Ignored by the others as soon as this process exits.
-        self.path = self.record = self.saved = None
+        self.path = self.record = self.saved = self.since = None
 
     def refused(self, directory, policy, project, kind, amount, expected_mb):
-        """Record a memory or budget refusal, keeping the time of the first."""
+        """Publish a refusal, keeping the time of the first one."""
+        self.wait()
         now, timeout = time.time(), policy['probe_timeout_s']
         self.process_started = self.process_started or started(self.pid, timeout)
         self.total_mb = self.total_mb or physical_mb(timeout)
         # Even an idle host cannot offer more than its physical memory.
         fits = self.total_mb is not None and self.total_mb - expected_mb >= reserve_mb(policy, now)
-        self.record = dict(self.record or {'waiting_since': now, 'priority_since': None},
+        self.record = dict(self.record or {'waiting_since': self.since, 'priority_since': None},
                            pid=self.pid, process_started=self.process_started, project=project,
                            kind=kind or 'unknown', declared_mb=amount, expected_mb=expected_mb, fits=fits)
         self.save(directory)
@@ -572,8 +630,36 @@ def pool_usage(directory, candidate, timeout):
     return total, outstanding, unaccounted
 
 
+def small_reserved_mb(directory, candidate):
+    """The expected peaks of the small jobs that hold a numbered lock. Called after pool_usage has
+    found no unaccounted holder, so each occupied lock has readable metadata."""
+    total = 0
+    for path in directory.iterdir():
+        if path == Path(candidate) or not re.fullmatch(r'active\.lock\.[0-9]+', path.name):
+            continue
+        lock = try_lock(path)
+        if lock is not None:
+            lock.close()
+            continue
+        try:
+            data = json.loads(Path(str(path) + '.json').read_text())
+            if data.get('small') is True:
+                total += positive_number(data['expected_mb'], 'expected_mb')
+        except FileNotFoundError:
+            continue  # The holder has just finished.
+    return total
+
+
+def small_job_fits(policy, expected_mb, reserved_mb):
+    """Whether a small job may start although the other jobs' outstanding growth does not leave room.
+    It must fit in the memory that is free now, and all small jobs together in SMALL_JOBS_TOTAL_MB."""
+    if reserved_mb + expected_mb > SMALL_JOBS_TOTAL_MB or pressure_level(policy['probe_timeout_s']) != 1:
+        return False, None
+    return memory_healthy(policy, expected_mb, 0)
+
+
 def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=print, *, owner_pid,
-              report_ignored=print, estimate=None, waiter=None):
+              report_ignored=print, estimate=None, waiter=None, small=None):
     validate_policy(policy)
     positive_integer(slots, 'Admission slots')
     positive_integer(owner_pid, 'Owner PID')
@@ -588,9 +674,11 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
     place = waiter or Waiter()
     yielding = place.yield_reason(base.parent, policy)
     if yielding:
+        place.wait()  # Not published: whether the job fits is unknown before the estimate.
         return None, yielding
     project = os.environ.get('ADMISSION_PROJECT') or (settings[2] if settings else repository)
-    peak = (estimate or expected_peak)(project, kind, policy, caller)
+    peak = (estimate or expected_peak)(project, kind, policy, caller, **({'small': small} if small else {}))
+    is_small = peak.get('small', False)
     report_peak(f'Admission peak: project={project} kind={kind} expected_mb={peak["mb"]} '
           f'source={peak["source"]} n={peak["n"]}', flush=True)
     amount = math.ceil(peak['mb'])
@@ -599,6 +687,7 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         slots = min(slots, cap)
     mutex = try_lock(base.parent / 'budget.lock')
     if mutex is None:
+        place.wait()
         return None, 'mutex'
     stream = None
     admitted = False
@@ -609,32 +698,40 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
         return None, reason
 
     try:
+        yielding = place.yield_reason(base.parent, policy)  # Another job may have claimed meanwhile.
+        if yielding:
+            return refuse(yielding)
+        # Before the local clients: they withdraw their announcements while a claim is in force, so
+        # an aged job that waited for a moment without any could wait for ever.
+        place.claim(base.parent, policy)
         waiting, expired = waiting_local_clients(base.parent,
             policy.get('heavy_wait_max_s', DEFAULT_HEAVY_WAIT_MAX_S))
         for message in expired:
             report_ignored(message, flush=True)
         if waiting:
-            return None, waiting
-        yielding = place.yield_reason(base.parent, policy)  # Another job may have claimed meanwhile.
-        if yielding:
-            return None, yielding
-        place.claim(base.parent, policy)
+            return refuse(waiting)
         for index in range(slots):
             stream = try_lock(f'{base}.{index}')
             if stream is not None:
                 break
         if stream is None:
-            return None, 'slots'
+            return refuse('slots')
         total, outstanding, unaccounted = pool_usage(base.parent, stream.name, policy['probe_timeout_s'])
         if unaccounted:
-            return None, 'unaccounted: ' + ', '.join(Path(path).name for path in unaccounted)
+            return refuse('unaccounted: ' + ', '.join(Path(path).name for path in unaccounted))
         if settings is not None and total + amount > budget:
             return refuse('budget')
         healthy, detail = memory_healthy(policy, peak['mb'], outstanding)
+        if not healthy and is_small:
+            reserved = small_reserved_mb(base.parent, stream.name)
+            healthy, actual = small_job_fits(policy, peak['mb'], reserved)
+            if healthy:
+                print(f'Admitting a small job on actual free memory: {actual} '
+                      f'ignored_outstanding_mb={outstanding} small_reserved_mb={reserved}', flush=True)
         if not healthy:
             return refuse('memory: ' + detail)
         place.clear()
-        publish(stream, project, kind, amount, peak['mb'], owner_pid)
+        publish(stream, project, kind, amount, peak['mb'], owner_pid, is_small)
         admitted = True
         return stream, None
     finally:
@@ -645,7 +742,7 @@ def try_admit(lock, slots, repository, kind, policy, caller=None, report_peak=pr
             mutex.close()
 
 
-def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', caller=None):
+def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', caller=None, small=None):
     positive_integer(slots, 'Admission slots')
     validate_policy(policy)
     if caller is not None:
@@ -670,16 +767,18 @@ def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', call
     backoff = Backoff(policy)
     estimate = RefreshedPeak()
     waiter = Waiter()
+    owner = Owner(pid, expected)
     try:
-        while not STOPPED and identity(pid) == expected:
+        while not STOPPED and owner.running():
             stream, reason = try_admit(lock, slots, repository, kind, policy, caller, report_peak,
-                                       owner_pid=pid, report_ignored=report_ignored, estimate=estimate, waiter=waiter)
+                                       owner_pid=pid, report_ignored=report_ignored, estimate=estimate, waiter=waiter,
+                                       small=small)
             if stream is not None:
                 try:
-                    if STOPPED or identity(pid) != expected:
+                    if STOPPED or not owner.running(fresh=True):
                         return
                     Path(ready).touch()
-                    while not STOPPED and identity(pid) == expected:
+                    while not STOPPED and owner.running():
                         time.sleep(1)
                 finally:
                     release(stream)
@@ -690,7 +789,7 @@ def hold(lock, ready, pid, expected, slots, policy, kind='', repository='', call
             deadline = time.monotonic() + waiter.next_delay(backoff.delay(reason), policy)
             # No lock is retained; cancellation stays active even during long backoffs.
             while True:
-                if STOPPED or identity(pid) != expected:
+                if STOPPED or not owner.running():
                     return
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -710,10 +809,10 @@ def stop(signum, frame):
 if __name__ == '__main__':
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    args = sys.argv[1:] + [''] * 9
+    args = sys.argv[1:] + [''] * 10
     try:
         hold(args[0], args[1], int(args[2]), args[3], int(args[4]),
-             json.loads(args[5]), args[6], args[7], json.loads(args[8]) if args[8] else None)
+             json.loads(args[5]), args[6], args[7], json.loads(args[8]) if args[8] else None, args[9] or None)
         if STOPPED:
             sys.exit(128 + STOPPED)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:

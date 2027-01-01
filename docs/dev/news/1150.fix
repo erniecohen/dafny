@@ -1,0 +1,1 @@
+Go: a parameter can now have the name of a type that the function uses, such as `List: int` in a method that also uses a datatype `List`, or another name that has a meaning in the generated package, like `nil` (https://github.com/erniecohen/dafny/issues/1150).
