@@ -250,6 +250,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override void EmitHeader(Program program, ConcreteSyntaxTree wr) {
+      this.program = program;
       RegisterGroupOwners(program);
       wr.WriteLine("// Dafny program {0} compiled into Go", program.Name);
 
@@ -1092,7 +1093,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
-        var ctorStructName = name + "_" + ctor.GetCompileName(Options);
+        var ctorStructName = ConstructorStructName(name, ctor);
         wr.WriteLine();
         var wStruct = wr.NewNamedBlock("type {0} struct", ctorStructName);
         var k = 0;
@@ -1114,8 +1115,8 @@ namespace Microsoft.Dafny.Compilers {
         foreach (var formal in ctor.Formals) {
           if (!formal.IsGhost) {
             var formalName = DatatypeFieldName(formal, k);
-            if (formalName == name) {
-              // The parameter would hide the type, which the body of the function uses
+            if (formalName == name || formalName == ctorStructName) {
+              // The parameter would hide a type that the body of the function uses
               formalName += "_";
             }
 

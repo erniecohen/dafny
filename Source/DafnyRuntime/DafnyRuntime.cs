@@ -802,7 +802,15 @@ namespace Dafny {
     IMap<UU, VV> DowncastClone<UU, VV>(Func<U, UU> keyConverter, Func<V, VV> valueConverter);
   }
 
-  public class Map<U, V> : IMap<U, V> {
+  /// <summary>
+  /// A map that can list its keys without collecting them in a set.
+  /// This is not a member of "IMap", because there can be other implementations of that interface.
+  /// </summary>
+  internal interface IKeyEnumerable<out U> {
+    IEnumerable<U> KeyElements { get; }
+  }
+
+  public class Map<U, V> : IMap<U, V>, IKeyEnumerable<U> {
     readonly ImmutableDictionary<U, V> dict;
     readonly bool hasNullKey;  // true when "null" is a key of the Map
     readonly V nullValue;  // if "hasNullKey", the value that "null" maps to
@@ -1038,6 +1046,23 @@ namespace Dafny {
         }
       }
     }
+
+    /// <summary>
+    /// The elements of "Keys", in the same order, without building that set. The order is the same because an immutable
+    /// set, like an immutable dictionary, lists its elements by hash code, and those with the same hash code in the
+    /// order in which they were added.
+    /// </summary>
+    IEnumerable<U> IKeyEnumerable<U>.KeyElements {
+      get {
+        if (hasNullKey) {
+          yield return default(U);
+        }
+        foreach (var item in dict) {
+          yield return item.Key;
+        }
+      }
+    }
+
     public ISet<V> Values {
       get {
         if (hasNullKey) {
@@ -1638,6 +1663,11 @@ namespace Dafny {
       return frall;
     }
     // Enumerating other collections
+
+    // The elements of "map.Keys", in the same order
+    public static IEnumerable<U> MapKeys<U, V>(IMap<U, V> map) {
+      return map is IKeyEnumerable<U> keys ? keys.KeyElements : map.Keys.Elements;
+    }
     public static IEnumerable<bool> AllBooleans() {
       yield return false;
       yield return true;

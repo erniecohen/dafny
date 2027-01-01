@@ -2260,7 +2260,7 @@ namespace Microsoft.Dafny.Compilers {
       return n;  // the number of formals written
     }
 
-    protected string FormalName(Formal formal, int i) {
+    protected virtual string FormalName(Formal formal, int i) {
       Contract.Requires(formal != null);
       Contract.Ensures(Contract.Result<string>() != null);
 
