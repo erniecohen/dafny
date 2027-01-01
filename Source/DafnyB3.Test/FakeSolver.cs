@@ -165,7 +165,7 @@ public static class FakeSolver {
         if (mode == "silent-startup") { continue; }
       } else if (command.StartsWith("(set-option :rlimit")) {
         if (mode == "error-rlimit") { response = "(error \"rlimit\")"; }
-      } else if (command == "(set-option :timeout 1000)") {
+      } else if (mode.StartsWith("paced-") && command == $"(set-option :timeout {rest[2]})") {
         timeoutConfigured = true;
       } else if (command == "(exit)") {
         if (mode == "trailing-exit") { await Line("success\nunsat"); return 0; }

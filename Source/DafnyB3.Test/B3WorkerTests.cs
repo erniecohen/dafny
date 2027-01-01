@@ -899,19 +899,22 @@ public class B3WorkerTests {
   // can together exceed the original request budget. A goal the solver reports as timed out retires the session
   // (issue 756). Later goals go to at most two replacement sessions (issue 759), each of which times out too, so
   // three goals are submitted, the rest are not, and the unit is a timeout.
+  // The budget is just below the time the submitted goals take together, so that only renewing it lets the unit finish.
+  // Within one budget a loaded machine must start the worker and a solver, or replace a solver, and finish a goal.
   [Theory]
-  [InlineData("paced-incomplete", "650", Outcome.Unknown, 5)]
-  [InlineData("paced-incomplete", "1250", Outcome.Unknown, 5)] // Includes time to return the answer and finish the exchange.
-  [InlineData("paced-timeout", "1250", Outcome.Timeout, 3)]
-  public async Task SlowGoalsCanExceedTheOriginalRequestBudget(string mode, string delay, Outcome expected, int submitted) {
+  [InlineData("paced-incomplete", 1, 900, 4200, Outcome.Unknown, 5)]
+  [InlineData("paced-incomplete", 1, 1250, 6000, Outcome.Unknown, 5)] // Includes time to return the answer and finish the exchange.
+  [InlineData("paced-timeout", 3, 3000, 8700, Outcome.Timeout, 3)]
+  public async Task SlowGoalsCanExceedTheOriginalRequestBudget(string mode, int goalSeconds, int delay, int budget,
+    Outcome expected, int submitted) {
+    Assert.True(budget < submitted * delay);
     var checks = Path.GetTempFileName();
     try {
-      var command = Worker(["--goal-deadline-seconds", "1"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
-        "smt-" + mode, delay, checks);
+      var command = Worker(["--goal-deadline-seconds", $"{goalSeconds}"], B3Fixtures.Dotnet, B3Fixtures.TestDll,
+        "smt-" + mode, $"{delay}", checks, $"{goalSeconds * 1000}");
       var request = Request("P", "procedure P() { check true check true check true check true check true }")
         with { ReportProgress = true };
-      // Five exchanges exceed one watchdog interval, even at the shorter delay.
-      var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(2800));
+      var report = await WorkerClient.VerifyAsync(command, request, TimeSpan.FromMilliseconds(budget));
       Assert.Equal(expected, report.Outcomes["P"]);
       Assert.False(report.AllProved);
       Assert.Equal(submitted, File.ReadAllLines(checks).Length);
