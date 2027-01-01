@@ -1,0 +1,3 @@
+Check that the experimental B3 worker runs from a macOS release archive offline,
+including from a read-only installation, and compare two independent builds of
+the packaged worker.

@@ -376,6 +376,7 @@ review/binaries
     Publish with all checked bundles required
     Check it runs and verifies
     Package the B3 worker for macOS
+    Rebuild and compare the macOS B3 worker
     Verify the macOS B3 installation offline
     Cross-publish and inspect the Linux x64 archive
 review/verdict
