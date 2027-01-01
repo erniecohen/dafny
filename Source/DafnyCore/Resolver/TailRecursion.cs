@@ -67,7 +67,7 @@ class TailRecursion {
     Contract.Requires(stmts != null);
     var status = TailRecursionStatus.CanBeFollowedByAnything;
     foreach (var s in stmts) {
-      if (!s.IsGhost) {
+      if (!s.IsGhost && s is not OpaqueBlock { CompilesToNothing: true }) {
         if (s is ReturnStmt && ((ReturnStmt)s).HiddenUpdate == null) {
           return status;
         }
@@ -117,7 +117,7 @@ class TailRecursion {
         }
         return TailRecursionStatus.NotTailRecursive;
       } else if (s.Rhs is ExprRhs eRhs && eRhs.Expr.Resolved is FunctionCallExpr fce && fce.Function.ByMethodDecl == enclosingMethod) {
-        var status = ConfirmTailCall(s.Origin, enclosingMethod, fce.TypeApplication_JustFunction, [s.Lhs], reportErrors);
+        var status = ConfirmTailCall(s.Origin, enclosingMethod, fce.TypeApplication_AtEnclosingClass, fce.TypeApplication_JustFunction, [s.Lhs], reportErrors);
         if (status == TailRecursionStatus.TailCallSpent) {
           tailCall = s;
           fce.Args.ForEach(ee => DisallowRecursiveCallsInExpressions(ee, enclosingMethod));
@@ -136,7 +136,7 @@ class TailRecursion {
       var s = (CallStmt)stmt;
       if (s.Method == enclosingMethod) {
         DisallowRecursiveCallsInExpressions(s, enclosingMethod, reportErrors);
-        var status = ConfirmTailCall(s.Origin, s.Method, s.MethodSelect.TypeApplicationJustMember, s.Lhs, reportErrors);
+        var status = ConfirmTailCall(s.Origin, s.Method, s.MethodSelect.TypeApplicationAtEnclosingClass, s.MethodSelect.TypeApplicationJustMember, s.Lhs, reportErrors);
         if (status == TailRecursionStatus.TailCallSpent) {
           tailCall = s;
         }
@@ -309,7 +309,7 @@ class TailRecursion {
     expr.SubExpressions.ForEach(ee => DisallowRecursiveCallsInExpressions(ee, enclosingMethod));
   }
 
-  TailRecursionStatus ConfirmTailCall(IOrigin tok, MethodOrConstructor method, List<Type> typeApplication_JustMember, List<Expression> lhss, bool reportErrors) {
+  TailRecursionStatus ConfirmTailCall(IOrigin tok, MethodOrConstructor method, List<Type> typeApplication_AtEnclosingClass, List<Type> typeApplication_JustMember, List<Expression> lhss, bool reportErrors) {
     Contract.Requires(tok != null);
     Contract.Requires(method != null);
     Contract.Requires(typeApplication_JustMember != null);
@@ -335,7 +335,6 @@ class TailRecursion {
     }
     // Moreover, it can be considered a tail recursive call only if the type parameters are the same
     // as in the caller.
-    var classTypeParameterCount = method.EnclosingClass.TypeArgs.Count;
     Contract.Assert(typeApplication_JustMember.Count == method.TypeArgs.Count);
     for (int i = 0; i < method.TypeArgs.Count; i++) {
       var formal = method.TypeArgs[i];
@@ -349,7 +348,35 @@ class TailRecursion {
         return TailRecursionStatus.NotTailRecursive;
       }
     }
+    if (!HasSameTypeDescriptors(tok, method, method.EnclosingClass.TypeArgs, typeApplication_AtEnclosingClass, reportErrors)) {
+      return TailRecursionStatus.NotTailRecursive;
+    }
     return TailRecursionStatus.TailCallSpent;
+  }
+
+  /// <summary>
+  /// The compiled code passes a type descriptor for some type parameters of a member and of its enclosing type. A tail call
+  /// assigns the actual parameters to the formals, but not the descriptors. So, a recursive call that needs other descriptors
+  /// than its caller is not a tail call. The descriptors of a class are in the receiver, which a tail call does assign.
+  /// </summary>
+  bool HasSameTypeDescriptors(IOrigin tok, MemberDecl member, List<TypeParameter> formals, List<Type> actuals, bool reportErrors) {
+    if (!member.IsStatic && member.EnclosingClass is ClassDecl && formals == member.EnclosingClass.TypeArgs) {
+      return true;
+    }
+    Contract.Assert(formals.Count == actuals.Count);
+    for (var i = 0; i < formals.Count; i++) {
+      var formal = formals[i];
+      var hasDescriptor = formal.Characteristics.HasCompiledValue || formal.TypeBounds.Any(bound => bound.IsTraitType && !bound.IsRefType);
+      if (hasDescriptor && actuals[i].AsTypeParameter != formal) {
+        if (reportErrors) {
+          reporter.Error(MessageSource.Resolver, tok,
+            "the recursive call to '{0}' is not tail recursive because the actual type argument{1} is not the formal type parameter '{2}'",
+            member.Name, formals.Count == 1 ? "" : " " + i, formal.Name);
+        }
+        return false;
+      }
+    }
+    return true;
   }
   #endregion CheckTailRecursive
 
@@ -426,7 +453,10 @@ class TailRecursion {
     expr = expr.Resolved;
     if (expr is FunctionCallExpr) {
       var e = (FunctionCallExpr)expr;
-      var status = e.Function == enclosingFunction ? Function.TailStatus.TailRecursive : Function.TailStatus.TriviallyTailRecursive;
+      var status = e.Function != enclosingFunction ? Function.TailStatus.TriviallyTailRecursive :
+        HasSameTypeDescriptors(e.Origin, e.Function, e.Function.EnclosingClass.TypeArgs, e.TypeApplication_AtEnclosingClass, reportErrors) &&
+        HasSameTypeDescriptors(e.Origin, e.Function, e.Function.TypeArgs, e.TypeApplication_JustFunction, reportErrors)
+          ? Function.TailStatus.TailRecursive : Function.TailStatus.NotTailRecursive;
       for (var i = 0; i < e.Function.Ins.Count; i++) {
         if (!e.Function.Ins[i].IsGhost) {
           var s = CheckHasNoRecursiveCall(e.Args[i], enclosingFunction, reportErrors);

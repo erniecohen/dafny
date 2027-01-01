@@ -57,9 +57,8 @@ public class MatchStmtVerifier {
       // havoc all bound variables
       b = new BoogieStmtListBuilder(generator, generator.Options, builder.Context);
       var newLocals = new Variables();
-      Expr r = CtorInvocation(generator, mc, stmt.Source.Type, etran, newLocals, b,
-        stmt.IsGhost ? BoogieGenerator.NOALLOC : BoogieGenerator.ISALLOC);
-      locals.AddRange(newLocals.Values);
+      Expr r = CtorInvocation(generator, mc, stmt.Source.Type, etran, locals, b,
+        stmt.IsGhost ? BoogieGenerator.NOALLOC : BoogieGenerator.ISALLOC, newLocals);
 
       if (newLocals.Count != 0) {
         List<IdentifierExpr> havocIds = [];
@@ -133,12 +132,13 @@ public class MatchStmtVerifier {
   }
 
   /// <summary>
-  /// If "declareLocals" is "false", then the locals are added only if they are new, that is, if
-  /// they don't already exist in "locals".
+  /// The variables of the case are added to "locals" only if they are new. They already exist there if the match
+  /// has been translated before in the same implementation (see AddImplementationWithAttributes). They are also
+  /// collected in "caseLocals", if it is given.
   /// </summary>
   private static Expr CtorInvocation(BoogieGenerator generator, MatchCase mc, Type sourceType,
     BoogieGenerator.ExpressionTranslator etran, Variables locals, BoogieStmtListBuilder localTypeAssumptions,
-    IsAllocType isAlloc, bool declareLocals = true) {
+    IsAllocType isAlloc, Variables caseLocals = null) {
     Contract.Requires(mc != null);
     Contract.Requires(sourceType != null);
     Contract.Requires(etran != null);
@@ -157,13 +157,14 @@ public class MatchStmtVerifier {
     for (int i = 0; i < mc.Arguments.Count; i++) {
       BoundVar p = mc.Arguments[i];
       var nm = p.AssignUniqueName(generator.CurrentDeclaration.IdGenerator);
-      Variable local = declareLocals ? null : locals.GetValueOrDefault(nm);  // find previous local
+      Variable local = locals.GetValueOrDefault(nm);  // find previous local
       if (local == null) {
         local = new Microsoft.Boogie.LocalVariable(p.Origin, new TypedIdent(p.Origin, nm, generator.TrType(p.Type)));
         locals.Add(local);
       } else {
         Contract.Assert(Equals(local.TypedIdent.Type, generator.TrType(p.Type)));
       }
+      caseLocals?.Add(local);
       var pFormalType = mc.Ctor.Formals[i].Type.Subst(subst);
       var pIsAlloc = (isAlloc == BoogieGenerator.ISALLOC) ? generator.IsAllocContext.Var(p) : BoogieGenerator.NOALLOC;
       Expr wh = generator.GetWhereClause(p.Origin, new IdentifierExpr(p.Origin, local), pFormalType, etran, pIsAlloc);
@@ -218,7 +219,11 @@ public class MatchStmtVerifier {
     for (int i = me.Cases.Count; 0 <= --i;) {
       MatchCaseExpr mc = me.Cases[i];
       var b = new BoogieStmtListBuilder(boogieGenerator, boogieGenerator.Options, builder.Context);
-      Expr ct = CtorInvocation(boogieGenerator, mc, me.Source.Type, etran, locals, b, BoogieGenerator.NOALLOC, false);
+      var caseLocals = new Variables();
+      Expr ct = CtorInvocation(boogieGenerator, mc, me.Source.Type, etran, locals, b, BoogieGenerator.NOALLOC, caseLocals);
+      foreach (var local in caseLocals.Values) {
+        boogieGenerator.HavocInUnrolledLoops(new IdentifierExpr(local.tok, local), builder);
+      }
       // generate:  if (src == ctor(args)) { assume args-is-well-typed; mc.Body is well-formed; assume Result == TrExpr(case); } else ...
 
       boogieGenerator.CheckWellformedWithResult(mc.Body, wfOptions, locals, b, etran, addResultCommands);

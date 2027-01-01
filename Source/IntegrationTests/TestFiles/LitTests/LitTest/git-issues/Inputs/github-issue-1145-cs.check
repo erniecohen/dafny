@@ -1,0 +1,6 @@
+// CHECK: public static _IKept create\(BigInteger x\)
+// CHECK: public static _IKept create_Kept\(BigInteger x\)
+// CHECK: public static BigInteger create\(Dafny\.ISequence<Dafny\.Rune> x, bool y\)
+// CHECK: public static _IRenamed create_0\(BigInteger x\)
+// CHECK: public static _IRenamed create_Renamed\(BigInteger x\)
+// CHECK: public static BigInteger create\(BigInteger x\)

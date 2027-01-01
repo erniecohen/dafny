@@ -183,7 +183,7 @@ public class DooFile {
       NewLine = "\n"
     };
     var pr = new Printer(tw, dafnyProgram.Options, PrintModes.Serialization,
-      new PrintFlags(CanonicalWildcards: canonicalWildcards));
+      new PrintFlags(CanonicalWildcards: canonicalWildcards, StoredText: true));
     // afterResolver is false because we don't yet have a way to safely skip resolution
     // when reading the program back into memory.
     // It's probably worth serializing a program in a more efficient way first

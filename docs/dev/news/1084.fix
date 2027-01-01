@@ -1,0 +1,1 @@
+Rust backend: code that uses the result of a set or map comprehension, of `var x :| ...; ...` or of a lambda expression without storing it first, as in `|set x | x in s|`, now compiles (https://github.com/erniecohen/dafny/issues/1084).

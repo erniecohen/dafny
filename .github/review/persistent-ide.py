@@ -70,7 +70,8 @@ def run(name, overlay=text, directory=cache, extra=(), workspace=destination, do
             process.stdin.flush()
 
         def wait(predicate):
-            deadline = time.monotonic() + 60
+            # Only a guard against a hang: a loaded runner has needed more than a minute.
+            deadline = time.monotonic() + 300
             while time.monotonic() < deadline:
                 try:
                     message = messages.get(timeout=max(.01, deadline - time.monotonic()))

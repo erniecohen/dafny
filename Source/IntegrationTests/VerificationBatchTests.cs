@@ -300,6 +300,7 @@ public class VerificationBatchTests {
     await File.WriteAllTextAsync(source, "lemma Two(x: int) { assert x == x; assert x + 0 == x; }\n");
     try {
       var runs = new List<VerificationRun>();
+      var errors = new List<string>();
       var verifier = new CancelThenErrorVerifier(() => {
         lock (runs) { return runs.Count == 1 && runs[0].Failures.Count == runs[0].Work.Count - 1; }
       });
@@ -310,6 +311,7 @@ public class VerificationBatchTests {
       // Subscribed before the CLI, so the tool error's event reaches the CLI only after the request ends.
       using var events = compilation.Updates.Subscribe(update => {
         if (update is VerificationRunStarted started) { lock (runs) { runs.Add(started.Run); } }
+        if (update is NewDiagnostic { Diagnostic: { Level: ErrorLevel.Error } diagnostic }) { lock (runs) { errors.Add(diagnostic.Message); } }
         if (update is VerificationException) {
           Interlocked.Increment(ref heldEvents);
           requestDone.Task.Wait(TimeSpan.FromSeconds(30));
@@ -334,7 +336,11 @@ public class VerificationBatchTests {
       Assert.Equal(VerificationOutcome.Cancelled, failures[0].Outcome);
       Assert.Equal(VerificationOutcome.ToolError, failures[^1].Outcome);
       Assert.Equal(1, heldEvents);
-      Assert.Same(verifier.ToolError, error);
+      // The error is reported and ends the results; it does not escape to the observers of `dafny verify`.
+      Assert.Null(error);
+      lock (runs) {
+        Assert.Contains(errors, message => message.StartsWith("Internal error occurred during verification: " + verifier.ToolError.Message));
+      }
       Assert.False(run.IsVerified);
       Assert.True(compilation.Reporter.ErrorCount > 0);
     } finally {

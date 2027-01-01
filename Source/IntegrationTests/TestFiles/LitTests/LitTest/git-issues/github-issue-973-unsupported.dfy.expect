@@ -1,0 +1,29 @@
+
+Dafny program verifier finished with 5 verified, 0 errors
+
+Dafny program verifier did not attempt verification
+github-issue-973-unsupported.dfy(33,7): Error: converting 'Consumer<Tr>' to 'Consumer<A>' is not supported, because values of a newtype and of a trait it extends are represented differently
+Translation was aborted because errors were found
+
+Dafny program verifier did not attempt verification
+github-issue-973-unsupported.dfy(25,24): Error: converting 'Stream<A>' to 'Stream<Tr>' is not supported, because values of a newtype and of a trait it extends are represented differently
+github-issue-973-unsupported.dfy(40,24): Error: converting 'Nested<A>' to 'Nested<Tr>' is not supported, because the datatype refers to itself with different type arguments
+github-issue-973-unsupported.dfy(45,9): Error: Feature not supported for this compilation target: Iterators
+
+Dafny program verifier did not attempt verification
+github-issue-973-unsupported.dfy(25,24): Error: converting 'Stream<A>' to 'Stream<Tr>' is not supported, because values of a newtype and of a trait it extends are represented differently
+github-issue-973-unsupported.dfy(40,24): Error: converting 'Nested<A>' to 'Nested<Tr>' is not supported, because the datatype refers to itself with different type arguments
+github-issue-973-unsupported.dfy(47,8): Error: converting 'T' to 'Tr' is not supported in an iterator, because values of a newtype and of a trait it extends are represented differently
+Translation was aborted because errors were found
+
+Dafny program verifier did not attempt verification
+github-issue-973-unsupported.dfy(25,24): Error: converting 'Stream<A>' to 'Stream<Tr>' is not supported, because values of a newtype and of a trait it extends are represented differently
+github-issue-973-unsupported.dfy(40,24): Error: converting 'Nested<A>' to 'Nested<Tr>' is not supported, because the datatype refers to itself with different type arguments
+github-issue-973-unsupported.dfy(47,8): Error: converting 'T' to 'Tr' is not supported in an iterator, because values of a newtype and of a trait it extends are represented differently
+Translation was aborted because errors were found
+
+Dafny program verifier did not attempt verification
+github-issue-973-unsupported.dfy(25,24): Error: converting 'Stream<A>' to 'Stream<Tr>' is not supported, because values of a newtype and of a trait it extends are represented differently
+github-issue-973-unsupported.dfy(40,24): Error: converting 'Nested<A>' to 'Nested<Tr>' is not supported, because the datatype refers to itself with different type arguments
+github-issue-973-unsupported.dfy(47,8): Error: converting 'T' to 'Tr' is not supported in an iterator, because values of a newtype and of a trait it extends are represented differently
+Translation was aborted because errors were found

@@ -11,7 +11,7 @@ using Microsoft.BaseTypes;
 
 namespace Microsoft.Dafny.Compilers {
 
-  class PythonCodeGenerator : SinglePassCodeGenerator {
+  partial class PythonCodeGenerator : SinglePassCodeGenerator {
 
     protected override void EmitIntegerBitwise(ConversionExpr expression, bool inLetExprBody,
       ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
@@ -53,6 +53,7 @@ namespace Microsoft.Dafny.Compilers {
     private bool PythonModuleMode;
     private string PythonModuleName;
     private bool HasRecursiveGroups;
+    private bool hasReceiver;
 
     public PythonCodeGenerator(DafnyOptions options, ErrorReporter reporter) : base(options, reporter) {
       var pythonModuleName = Options.Get(PythonBackend.PythonModuleNameCliOption);
@@ -115,7 +116,7 @@ namespace Microsoft.Dafny.Compilers {
 
     // Foreign names can be dotted import paths; a generated member names the implementation file.
     private string GroupFileName(RecursiveModuleGroup group) =>
-      "_dafny_group_" + PublicModuleIdProtect(GroupMembers(group).First(module => !IsForeignGroupModule(module)).GetCompileName(Options));
+      "_dafny_group_" + FileName(GroupMembers(group).First(module => !IsForeignGroupModule(module)), PythonModuleMode);
 
     protected override string IdName(TopLevelDecl declaration) {
       var name = base.IdName(declaration);
@@ -215,7 +216,7 @@ namespace Microsoft.Dafny.Compilers {
             if (names.Count == 0) {
               continue;
             }
-            var path = (PythonModuleMode ? PythonModuleName + "." : "") + PublicModuleIdProtect(module.GetCompileName(Options));
+            var path = (PythonModuleMode ? PythonModuleName + "." : "") + FileName(module, PythonModuleMode);
             var bindings = emission.File.NewBlockPy($"if \"{path}\" in {modules}:");
             foreach (var (name, implementation) in names) {
               bindings.WriteLine("{0}[\"{1}\"].__dict__[\"{2}\"] = {3}", modules, path, name, implementation);
@@ -327,18 +328,22 @@ namespace Microsoft.Dafny.Compilers {
 
     public override void EmitCallToMain(Method mainMethod, string baseName, ConcreteSyntaxTree wr) {
       Coverage.EmitSetup(wr);
-      var moduleName = IdProtect(mainMethod.EnclosingClass.EnclosingModuleDefinition.GetCompileName(Options));
+      var mainModule = mainMethod.EnclosingClass.EnclosingModuleDefinition;
+      var moduleName = NameOfImport(mainModule);
       if (moduleName != DafnyDefaultModule) {
-        wr.WriteLine($"import {moduleName}");
+        var fileName = FileName(mainModule, PythonModuleMode);
+        var importName = NameInFile(moduleName, null);
+        wr.WriteLine($"import {fileName}{(fileName == importName ? "" : $" as {importName}")}");
       }
+      var mainClass = QualifiedName(mainMethod.EnclosingClass);
       if (UnicodeCharEnabled) {
         wr.NewBlockPy("try:")
           .WriteLine($"dafnyArgs = [{DafnyRuntimeModule}.SeqWithoutIsStrInference(map({DafnyRuntimeModule}.CodePoint, a)) for a in sys.argv]")
-          .WriteLine($"{mainMethod.EnclosingClass.GetFullCompileName(Options)}.{(IssueCreateStaticMain(mainMethod) ? "StaticMain" : IdName(mainMethod))}(dafnyArgs)");
+          .WriteLine($"{mainClass}.{(IssueCreateStaticMain(mainMethod) ? "StaticMain" : IdName(mainMethod))}(dafnyArgs)");
       } else {
         wr.NewBlockPy("try:")
         .WriteLine($"dafnyArgs = [{DafnyRuntimeModule}.Seq(a) for a in sys.argv]")
-        .WriteLine($"{mainMethod.EnclosingClass.GetFullCompileName(Options)}.{(IssueCreateStaticMain(mainMethod) ? "StaticMain" : IdName(mainMethod))}(dafnyArgs)");
+        .WriteLine($"{mainClass}.{(IssueCreateStaticMain(mainMethod) ? "StaticMain" : IdName(mainMethod))}(dafnyArgs)");
       }
       wr.NewBlockPy($"except {DafnyRuntimeModule}.HaltException as e:")
         .WriteLine($"{DafnyRuntimeModule}.print(\"[Program halted] \" + e.message + \"\\n\")")
@@ -357,62 +362,12 @@ namespace Microsoft.Dafny.Compilers {
         return;
       }
 
-      var available = modules.ToHashSet();
-      var ordered = new List<ModuleDefinition>();
-      var visited = new HashSet<ModuleDefinition>();
-      var active = new HashSet<ModuleDefinition>();
-      var cyclic = false;
-
-      void Visit(ModuleDefinition module) {
-        if (!module.CanCompile() || !available.Contains(module) || visited.Contains(module)) {
-          return;
-        }
-        var unit = module.RecursiveGroup is { } group
-          ? GroupMembers(group).Where(available.Contains).ToList()
-          : new List<ModuleDefinition> { module };
-        if (unit.Any(active.Contains)) {
-          Reporter.Error(MessageSource.Compiler, module.Origin,
-            "Python compilation dependencies contain a cycle through module '{0}' after applying replacements", module.Name);
-          cyclic = true;
-          return;
-        }
-        foreach (var member in unit) {
-          active.Add(member);
-        }
-
-        void VisitDependency(ModuleDefinition dependency) {
-          if (dependency != null) {
-            dependency = program.Replacements.GetValueOrDefault(dependency, dependency);
-            if (module.RecursiveGroup == null || module.RecursiveGroup != dependency.RecursiveGroup) {
-              Visit(dependency);
-            }
-          }
-        }
-
-        foreach (var member in unit) {
-          foreach (var declaration in member.TopLevelDecls) {
-            if (declaration is AliasModuleDecl alias) {
-              VisitDependency(alias.Dereference());
-            } else if (declaration is LiteralModuleDecl literal) {
-              VisitDependency(literal.ModuleDef);
-            }
-          }
-          // A replacement's implementation edge points back to its own compiled module.
-          if (member.Implements is { Kind: ImplementationKind.Refinement } refinement) {
-            VisitDependency(refinement.Target.Def);
-          }
-        }
-        foreach (var member in unit) {
-          active.Remove(member);
-          visited.Add(member);
-          ordered.Add(member);
-        }
+      if (OrderReplacementsBeforeClients(program, modules, out var ordered) is { } moduleOnCycle) {
+        Reporter.Error(MessageSource.Compiler, moduleOnCycle.Origin,
+          "Python compilation dependencies contain a cycle through module '{0}' after applying replacements", moduleOnCycle.Name);
+        ordered = new List<ModuleDefinition>();
       }
-
-      foreach (var module in modules) {
-        Visit(module);
-      }
-      modules = cyclic ? new List<ModuleDefinition>() : ordered;
+      modules = ordered;
     }
 
     protected override ConcreteSyntaxTree CreateModule(ModuleDefinition module, string moduleName, bool isDefault,
@@ -420,17 +375,16 @@ namespace Microsoft.Dafny.Compilers {
       string libraryName, Attributes moduleAttributes, ConcreteSyntaxTree wr) {
       var pythonModuleName = PythonModuleMode ? PythonModuleName + "." : "";
 
-      moduleName = PublicModuleIdProtect(moduleName);
+      moduleName = FileName(module, PythonModuleMode);
       if (module.RecursiveGroup is { } group) {
         if (!Groups.TryGetValue(group, out var emission)) {
           emission = new GroupEmission { File = wr.NewFile($"{GroupFileName(group)}.py") };
           Groups.Add(group, emission);
           // Import dependencies below the group, before registering its members. Siblings
           // share this file and use its local names, so they never import each other.
-          EmitImports(null, null, emission.File, includeDefaultModule: false);
+          EmitImports(null, null, emission.File, includeDefaultModule: false, module);
           foreach (var sibling in GroupMembers(group).Where(sibling => !IsForeignGroupModule(sibling))) {
-            var siblingName = PublicModuleIdProtect(sibling.GetCompileName(Options));
-            Imports.Add(pythonModuleName + siblingName, siblingName);
+            Imports.Add(pythonModuleName + FileName(sibling, PythonModuleMode), NameOfImport(sibling));
           }
         }
         emission.Modules.Add(module, wr.NewFile($"{moduleName}.py"));
@@ -439,7 +393,7 @@ namespace Microsoft.Dafny.Compilers {
       }
       // Nested extern modules should be written inside a folder
       var file = wr.NewFile($"{moduleName.Replace(".", "/")}.py");
-      EmitImports(moduleName, pythonModuleName, file, includeDefaultModule: !HasRecursiveGroups);
+      EmitImports(moduleName, pythonModuleName, file, includeDefaultModule: !HasRecursiveGroups, module);
       return file;
     }
 
@@ -469,7 +423,6 @@ namespace Microsoft.Dafny.Compilers {
         }
       }
 
-      var dependencyCompileName = IdProtect(module.GetCompileName(Options));
       if (IsForeignGroupModule(module)) {
         // Populate UrisToCompile even for a module carrying {:compile false}.
         base.ShouldCompileModule(program, module);
@@ -485,15 +438,23 @@ namespace Microsoft.Dafny.Compilers {
       // Don't import an empty module.
       // Empty modules aren't generated, so their imports aren't valid.
       if (!TranslationRecord.ModuleEmptyForCompilation(module)) {
-        Imports.Add(dependencyPythonModuleName + dependencyCompileName, dependencyCompileName);
+        // The name that an extern declaration gives is also used in the names of other extern declarations
+        var (fileName, importName) = module.IsExtern(Options) && IdProtect(module.GetCompileName(Options)) is var externName
+          ? (externName, externName)
+          : (FileName(module, dependencyPythonModuleName != ""), NameOfImport(module));
+        Imports.Add(dependencyPythonModuleName + fileName, importName);
       }
     }
 
-    private void EmitImports(string moduleName, string pythonModuleName, ConcreteSyntaxTree wr, bool includeDefaultModule = true) {
+    private void EmitImports(string moduleName, string pythonModuleName, ConcreteSyntaxTree wr, bool includeDefaultModule = true,
+      ModuleDefinition module = null) {
       wr.WriteLine("import sys");
       wr.WriteLine("from typing import Callable, Any, TypeVar, NamedTuple");
       wr.WriteLine("from math import floor");
       wr.WriteLine("from itertools import count");
+      foreach (var (origin, name) in ImportedHelpers.Where(helper => IsHidden(helper.Name, module))) {
+        wr.WriteLine($"from {origin} import {name} as {AliasPrefix}{name}");
+      }
       wr.WriteLine();
       // Don't emit `import module_` for generated modules in the DafnyRuntimePython.
       // The DafnyRuntimePython doesn't have a module.py file, so the import isn't valid.
@@ -503,13 +464,13 @@ namespace Microsoft.Dafny.Compilers {
       if (includeDefaultModule && !(DafnyRuntimeGeneratedModuleNames.Contains(moduleName))) {
         wr.WriteLine($"import {(PythonModuleMode ? PythonModuleName + "." + DafnyDefaultModule : DafnyDefaultModule)} as {DafnyDefaultModule}");
       }
-      foreach (var module in Imports) {
-        if (ForeignImports.Contains(module.Key)) {
+      foreach (var import in Imports) {
+        if (ForeignImports.Contains(import.Key)) {
           continue;
         }
-        if (module.Value.Contains(".")) {
+        if (import.Value.Contains(".")) {
           // This code branch only applies to extern modules. (ex. module {:extern "a.b.c"})
-          // If module.Value has `.`s in it, it is a nested extern module.
+          // If import.Value has `.`s in it, it is a nested extern module.
           // (Non-extern nested modules with `.`s in their names
           // will have their `.`s replaced with `_` before this code is executed,
           // ex. module M.N --> "M_N", and will not hit this branch.)
@@ -541,48 +502,48 @@ namespace Microsoft.Dafny.Compilers {
           //   This is out of scope for python-module-name, since the outer-module prefix also does not apply to externs.
           //   These are both "prefixes", and I expect any solution for python-module-name should also apply to outer-module.
           // - Modify nested extern behavior to replace `.`s with `_`s, similar to nested non-externs.
-          if (!module.Value.Equals(module.Key)) {
-            throw new NotSupportedException($"Nested extern modules cannot be used with python-module-name. Nested extern: {module.Value}");
+          if (!import.Value.Equals(import.Key)) {
+            throw new NotSupportedException($"Nested extern modules cannot be used with python-module-name. Nested extern: {import.Value}");
           }
           // Import the nested extern module directly.
           // ex. module {:extern "a.b.c"} ==> `import a.b.c`
-          wr.WriteLine($"import {module.Value}");
+          wr.WriteLine($"import {import.Value}");
         } else {
-          // Here, module.Key == [python-module-name][outer-module][module.Value].
-          // However, in the body of the generated module, Dafny-generated code only references module.Value.
-          // Alias the import to module.Value so generated code can use the module.
+          // Here, import.Key == [python-module-name][outer-module][module.Value].
+          // However, in the body of the generated module, Dafny-generated code only references import.Value.
+          // Alias the import to import.Value so generated code can use the module.
           //
           // ex. python-module-name `X.Y`, outer-module=`A.B`:
           // module `M` ==> `import X.Y.A_B_M as M`
           // module `M.N` ==> `import X.Y.A_B_M_N as M_N`
           // non-nested extern module `E` ==> `import X.Y.E as E` (outer-module prefix not applied to externs)
           // nested extern modules not supported with python-module-name/outer-module prefixes.
-          wr.WriteLine($"import {module.Key} as {module.Value}");
+          wr.WriteLine($"import {import.Key} as {NameInFile(import.Value, module)}");
         }
       }
       var foreignRoots = new ForeignImport();
-      foreach (var module in Imports.Where(module => ForeignImports.Contains(module.Key))) {
+      foreach (var import in Imports.Where(import => ForeignImports.Contains(import.Key))) {
         var node = foreignRoots;
-        foreach (var segment in module.Value.Split('.')) {
+        foreach (var segment in import.Value.Split('.')) {
           if (!node.Children.TryGetValue(segment, out var child)) {
             child = new ForeignImport();
             node.Children.Add(segment, child);
           }
           node = child;
         }
-        node.Path = module.Key;
+        node.Path = import.Key;
       }
       // An ordinary acyclic owner can share a namespace prefix with foreign
       // group children. Preserve its exports when replacing that prefix binding.
-      foreach (var module in Imports.Where(module => !ForeignImports.Contains(module.Key))) {
+      foreach (var import in Imports.Where(import => !ForeignImports.Contains(import.Key))) {
         var node = foreignRoots;
-        foreach (var segment in module.Value.Split('.')) {
+        foreach (var segment in import.Value.Split('.')) {
           if (!node.Children.TryGetValue(segment, out node)) {
             break;
           }
         }
         if (node != null) {
-          node.Path ??= module.Key;
+          node.Path ??= import.Key;
         }
       }
       if (foreignRoots.Children.Count > 0) {
@@ -604,7 +565,7 @@ namespace Microsoft.Dafny.Compilers {
       if (moduleName != null) {
         wr.WriteLine();
         wr.WriteLine($"# Module: {moduleName}");
-        Imports.Add(pythonModuleName + moduleName, moduleName);
+        Imports.Add(pythonModuleName + moduleName, NameOfImport(module));
       }
     }
 
@@ -622,6 +583,24 @@ namespace Microsoft.Dafny.Compilers {
         }
       }
       return name;
+    }
+
+    // Python evaluates the base classes of a class when it reaches the class statement, so the traits that a type extends
+    // come before it. A trait is emitted without base classes, so a declaration moves only where the program would fail.
+    protected override IEnumerable<TopLevelDecl> DeclarationsInEmissionOrder(ModuleDefinition module) {
+      var emitted = new HashSet<TopLevelDecl>();
+      foreach (var declaration in module.TopLevelDecls) {
+        if (declaration is TopLevelDeclWithMembers type and not TraitDecl) {
+          foreach (var parent in type.ParentTypeInformation?.UniqueParentTraits() ?? []) {
+            if (parent.AsTraitType is { IsObjectTrait: false } trait && trait.EnclosingModuleDefinition == module && emitted.Add(trait)) {
+              yield return trait;
+            }
+          }
+        }
+        if (emitted.Add(declaration)) {
+          yield return declaration;
+        }
+      }
     }
 
     protected override IClassWriter CreateClass(string moduleName, bool isExtern, string/*?*/ fullPrintName,
@@ -672,7 +651,7 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     protected override ConcreteSyntaxTree CreateIterator(IteratorDecl iter, ConcreteSyntaxTree wr) {
-      var cw = (ClassWriter)CreateClass(PublicModuleIdProtect(iter.EnclosingModuleDefinition.GetCompileName(Options)), false,
+      var cw = (ClassWriter)CreateClass(NameOfImport(iter.EnclosingModuleDefinition), false,
         iter.FullName, iter.TypeArgs, iter, null, iter.Origin, wr);
       var constructorWriter = cw.ConstructorWriter;
       var w = cw.MethodWriter;
@@ -696,7 +675,7 @@ namespace Microsoft.Dafny.Compilers {
       var args = nonNullIns.Select(IdName).Prepend("self").Comma();
       var wCtor = w.NewBlockPy($"def {IdName(ct)}({args}):");
       foreach (var p in nonNullIns) {
-        wCtor.WriteLine("self.{0} = {0}", IdName(p));
+        wCtor.WriteLine("self.{0} = {1}", FormalName(p, 0), IdName(p));
       }
       wCtor.WriteLine("self._iter = self.TheIterator()");
 
@@ -727,7 +706,7 @@ namespace Microsoft.Dafny.Compilers {
       if (dt.HasFinitePossibleValues) {
         btw.WriteLine($"@{DafnyRuntimeModule}.classproperty");
         var w = btw.NewBlockPy(
-          $"def AllSingletonConstructors(cls):");
+          $"def {AllSingletonConstructorsName(dt)}(cls):");
         var values = dt.Ctors.Select(ctor =>
           ctor.IsGhost
           ? ForcePlaceboValue(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), w, dt.Origin)
@@ -736,7 +715,7 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       btw.WriteLine($"@classmethod");
-      var wDefault = btw.NewBlockPy($"def default(cls, {UsedTypeParameters(dt, true).Comma(FormatDefaultTypeParameterValue)}):");
+      var wDefault = btw.NewBlockPy($"def {DefaultName(dt)}(cls, {UsedTypeParameters(dt, true).Comma(FormatDefaultTypeParameterValue)}):");
       var groundingCtor = dt.GetGroundingCtor();
       if (groundingCtor.IsGhost) {
         wDefault.WriteLine($"return lambda: {ForcePlaceboValue(UserDefinedType.FromTopLevelDecl(dt.Origin, dt), wDefault, dt.Origin)}");
@@ -783,17 +762,22 @@ namespace Microsoft.Dafny.Compilers {
           w.NewBlockPy($"def {destructor}(self):")
             .WriteLine($"return self._get().{destructor}");
         }
+        foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
+          w.WriteLine("@property");
+          w.NewBlockPy($"def {ConstructorCheckName(ctor)}(self) -> bool:")
+            .WriteLine($"return self._get().{ConstructorCheckName(ctor)}");
+        }
       }
 
       foreach (var ctor in dt.Ctors.Where(ctor => !ctor.IsGhost)) {
         // Class-level fields don't work in all python version due to metaclasses.
         // Adding a more restrictive type would be desirable, but Python expects their definition to precede this.
         var argListX = dt.TypeArgs.Where(NeedsTypeDescriptor)
-          .Select(tp => $"('{IdProtect(tp.GetCompileName(Options))}', Any)");
+          .Select(tp => $"('{IdProtect(tp.GetCompileName(Options))}', {Helper("Any")})");
         var argListY = ctor.Destructors.Where(d => !d.IsGhost)
-          .Select(d => $"('{IdProtect(d.GetCompileName(Options))}', Any)");
+          .Select(d => $"('{IdProtect(d.CorrespondingFormals[0].CompileName)}', {Helper("Any")})");
         var argList = argListX.Concat(argListY).Comma();
-        var namedtuple = $"NamedTuple('{IdProtect(ctor.GetCompileName(Options))}', [{argList}])";
+        var namedtuple = $"{Helper("NamedTuple")}('{IdProtect(ctor.GetCompileName(Options))}', [{argList}])";
         var header = $"class {DtCtorDeclarationName(ctor)}({DtT}, {namedtuple}):";
         var constructor = wr.NewBlockPy(header, close: BlockStyle.Newline);
         DatatypeFieldsAndConstructor(ctor, constructor);
@@ -802,7 +786,7 @@ namespace Microsoft.Dafny.Compilers {
         // def is_Ctor0(self) -> bool:
         //   return isinstance(self, Dt_Ctor0) }
         btw.WriteLine("@property");
-        btw.NewBlockPy($"def is_{ctor.GetCompileName(Options)}(self) -> bool:")
+        btw.NewBlockPy($"def {ConstructorCheckName(ctor)}(self) -> bool:")
           .WriteLine($"return isinstance(self, {DtCtorDeclarationName(ctor)})");
       }
 
@@ -843,15 +827,20 @@ namespace Microsoft.Dafny.Compilers {
       wr.NewBlockPy("def __eq__(self, __o: object) -> bool:")
         .WriteLine($"return isinstance(__o, {DtCtorDeclarationName(ctor)}){suffix}");
 
+      // The named tuple also contains the type descriptors, which are not part of the value. Equal type descriptors can be
+      // different objects, so they must not take part in the hash.
+      var hash = dt.TypeArgs.Any(NeedsTypeDescriptor)
+        ? $"hash(({string.Concat(ctor.Formals.Where(f => !f.IsGhost).Select(f => $"self.{IdProtect(f.CompileName)}, "))}))"
+        : "super().__hash__()";
       wr.NewBlockPy("def __hash__(self) -> int:")
-        .WriteLine("return super().__hash__()");
+        .WriteLine($"return {hash}");
     }
 
     private string DtCtorDeclarationName(DatatypeCtor ctor, bool full = false) {
       var dt = ctor.EnclosingDatatype;
       var local = !IsForeignGroupModule(dt.EnclosingModuleDefinition) &&
         (!full || dt.EnclosingModuleDefinition.RecursiveGroup is { } group && group == enclosingModule?.RecursiveGroup);
-      return $"{(local ? IdName(dt) : dt.GetFullCompileName(Options))}_{ctor.GetCompileName(Options)}";
+      return local ? $"{IdName(dt)}_{ctor.GetCompileName(Options)}" : QualifiedName(dt, "_" + ctor.GetCompileName(Options));
     }
 
     protected IClassWriter DeclareType(TopLevelDecl d, SubsetTypeDecl.WKind witnessKind, Expression witness, ConcreteSyntaxTree wr) {
@@ -861,15 +850,16 @@ namespace Microsoft.Dafny.Compilers {
       var w = cw.MethodWriter;
       var udt = UserDefinedType.FromTopLevelDecl(d.Origin, d);
       var genericNewtype = d is NewtypeDecl && Options.Get(CommonOptionBag.ExtendedNewtypeBases) && d.TypeArgs.Count != 0;
-      var parameters = genericNewtype ? d.TypeArgs.Where(NeedsTypeDescriptor).Comma(FormatDefaultTypeParameterValue) : "";
+      var hasDescriptors = genericNewtype || (d is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType));
+      var parameters = hasDescriptors ? d.TypeArgs.Where(NeedsTypeDescriptor).Comma(FormatDefaultTypeParameterValue) : "";
       w.WriteLine("@staticmethod");
-      var block = w.NewBlockPy($"def default({parameters}):");
+      var block = w.NewBlockPy($"def {DefaultName(d)}({parameters}):");
       var wStmts = block.Fork();
-      block.Write(genericNewtype ? "return lambda: " : "return ");
+      block.Write(hasDescriptors ? "return lambda: " : "return ");
       if (witnessKind == SubsetTypeDecl.WKind.Compiled) {
         block.Append(Expr(witness, false, wStmts));
       } else {
-        block.Write(TypeInitializationValue(udt, block, d.Origin, false, genericNewtype));
+        block.Write(TypeInitializationValue(udt, block, d.Origin, false, hasDescriptors));
       }
       block.WriteLine();
 
@@ -987,8 +977,17 @@ namespace Microsoft.Dafny.Compilers {
       }
     }
 
+    protected override bool DestructorsAreFields => true;
+
+    private string DefaultName(TopLevelDecl type) => HelperName(type, "default", true);
+
     protected override string CompanionMemberIdName(MemberDecl member) {
-      if (member.EnclosingClass is NewtypeDecl && member.OverriddenMember != null) {
+      if (member is Method { FunctionFromWhichThisIsByMethodDecl: { } function }) {
+        // This is the body of the function, so callers use the name of the function
+        return CompanionMemberIdName(function);
+      }
+      if (member is { OverriddenMember: not null, EnclosingClass: NewtypeDecl } || NeedsInstanceForwarder(member)) {
+        // The type also has an instance member with the ordinary name
         return "_Companion_" + IdName(member);
       }
       return base.CompanionMemberIdName(member);
@@ -1062,7 +1061,9 @@ namespace Microsoft.Dafny.Compilers {
         wr.Write(sep + "self");
         sep = ", ";
       }
+      hasReceiver = !isStatic;
       WriteFormals(sep, formals, wr);
+      hasReceiver = false;
     }
 
     private ConcreteSyntaxTree CreateFunction(string name, List<TypeArgumentInstantiation> typeArgs,
@@ -1079,13 +1080,25 @@ namespace Microsoft.Dafny.Compilers {
     }
 
     // Unlike the other compilers, we use lambdas to model type descriptors here.
-    protected override string TypeDescriptor(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
+    protected override bool KeepsConstantDefaults => true;
+
+    protected override string ConstantDefaultOnce(TopLevelDeclWithMembers enclosingType, Type type, string key, string value, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{DafnyRuntimeModule}.constant_default({key}, lambda: {value})";
+    }
+
+    protected override string WithTypeKey(string descriptor, string key) => $"{DafnyRuntimeModule}.KeyedTypeDescriptor({descriptor}, {key})";
+    protected override string TypeKeyOfDescriptor(string descriptor) => $"{DafnyRuntimeModule}.type_key({descriptor})";
+
+    protected override string TypeDescriptorWithoutKey(Type type, ConcreteSyntaxTree wr, IOrigin tok) {
       Contract.Requires(type != null);
       Contract.Requires(tok != null);
       Contract.Requires(wr != null);
 
       var simplifiedType = DatatypeWrapperEraser.SimplifyTypeAndTrimSubsetTypes(Options, type);
       return simplifiedType switch {
+        // the default of a total arrow type is a function that returns the default of the result type
+        UserDefinedType { ResolvedClass: SubsetTypeDecl } arrow when ArrowType.IsTotalArrowTypeName(arrow.Name) =>
+          $"{DafnyDefaults}.function({TypeDescriptor(arrow.TypeArgs.Last(), wr, tok)})",
         var x when x.IsBuiltinArrowType => $"{DafnyDefaults}.pointer",
         // unresolved proxy; just treat as bool, since no particular type information is apparently needed for this type
         BoolType or TypeProxy => $"{DafnyDefaults}.bool",
@@ -1095,6 +1108,8 @@ namespace Microsoft.Dafny.Compilers {
         SeqType or SetType or MultiSetType or MapType => TypeHelperName(simplifiedType.NormalizeExpandKeepConstraints()),
         UserDefinedType udt => udt.ResolvedClass switch {
           TypeParameter tp => TypeParameterDescriptor(tp),
+          // the default is an empty array
+          NonNullTypeDecl { Class: ArrayClassDecl } => $"(lambda: {TypeInitializationValue(simplifiedType, wr, tok, false, true)})",
           ClassLikeDecl or NonNullTypeDecl => $"{DafnyDefaults}.pointer",
           DatatypeDecl => DatatypeDescriptor(udt, udt.TypeArgs, udt.Origin),
           NewtypeDecl or SubsetTypeDecl => CustomDescriptor(udt),
@@ -1104,7 +1119,7 @@ namespace Microsoft.Dafny.Compilers {
       };
 
       string TypeParameterDescriptor(TypeParameter typeParameter) {
-        if ((thisContext != null && typeParameter.Parent is TopLevelDeclWithMembers and not TraitDecl) || typeParameter.Parent is IteratorDecl) {
+        if (TypeDescriptorIsInReceiver(typeParameter) || typeParameter.Parent is IteratorDecl) {
           return $"self.{typeParameter.GetCompileName(Options)}";
         }
         if (thisContext != null && thisContext.ParentFormalTypeParametersToActuals.TryGetValue(typeParameter, out var instantiatedTypeParameter)) {
@@ -1114,14 +1129,16 @@ namespace Microsoft.Dafny.Compilers {
       }
 
       string CustomDescriptor(UserDefinedType userDefinedType) {
-        var descriptor = $"{TypeName_UDT(FullTypeName(userDefinedType), userDefinedType, wr, userDefinedType.Origin)}.default";
+        var descriptor = $"{TypeName_UDT(FullTypeName(userDefinedType), userDefinedType, wr, userDefinedType.Origin)}.{DefaultName(userDefinedType.ResolvedClass)}";
         if (userDefinedType.ResolvedClass is NewtypeDecl declaration &&
             Options.Get(CommonOptionBag.ExtendedNewtypeBases) && declaration.TypeArgs.Count != 0) {
           var arguments = TypeArgumentInstantiation.ListFromClass(declaration, userDefinedType.TypeArgs)
-            .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
+            .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
           return $"{descriptor}({arguments})";
         }
-        return descriptor;
+        return userDefinedType.ResolvedClass is SubsetTypeDecl subsetType && DefaultHasTypeDescriptors(subsetType)
+          ? $"{descriptor}({DefaultTypeDescriptorArguments(userDefinedType, wr, tok)})"
+          : descriptor;
       }
 
       string DatatypeDescriptor(UserDefinedType udt, List<Type> typeArgs, IOrigin tok) {
@@ -1130,7 +1147,7 @@ namespace Microsoft.Dafny.Compilers {
         if (dt is TupleTypeDecl) {
           w.Write($"{DafnyDefaults}.tuple(");
         } else {
-          w.Write($"{TypeName_UDT(FullTypeName(udt), udt, wr, tok)}.default(");
+          w.Write($"{TypeName_UDT(FullTypeName(udt), udt, wr, tok)}.{DefaultName(dt)}(");
         }
         EmitTypeDescriptorsActuals(UsedTypeParameters(dt, typeArgs, true), tok, w, true);
         w.Write(")");
@@ -1199,19 +1216,23 @@ namespace Microsoft.Dafny.Compilers {
       throw new Cce.UnreachableException();
     }
 
-    private string FullName(TopLevelDecl decl) {
+    private string FullName(TopLevelDecl decl, string suffix = "") {
       if (IsForeignGroupModule(decl.EnclosingModuleDefinition)) {
         return string.Join('.', decl.EnclosingModuleDefinition.GetCompileName(Options).Split('.').Select(PublicModuleIdProtect)
-          .Append(base.IdName(decl)));
+          .Append(base.IdName(decl) + suffix));
       }
       if (decl.EnclosingModuleDefinition.RecursiveGroup is { } group && group == enclosingModule?.RecursiveGroup) {
-        return IdName(decl);
+        return IdName(decl) + suffix;
       }
-      var segments = new List<string> { IdProtect(decl.GetCompileName(Options)) };
+      var name = IdProtect(decl.GetCompileName(Options)) + suffix;
       if (decl.EnclosingModuleDefinition != enclosingModule) {
-        segments = decl.EnclosingModuleDefinition.GetCompileName(Options).Split('.').Select(PublicModuleIdProtect).Concat(segments).ToList();
+        return $"{NameInFile(NameOfImport(decl.EnclosingModuleDefinition), enclosingModule)}.{name}";
       }
-      return string.Join('.', segments);
+      return LocalDeclarationName(name);
+    }
+
+    protected override string NativeZero(NativeType nativeType) {
+      return "int(0)";
     }
 
     protected override string TypeInitializationValue(Type type, ConcreteSyntaxTree wr, IOrigin tok,
@@ -1251,7 +1272,8 @@ namespace Microsoft.Dafny.Compilers {
               case SubsetTypeDecl td:
                 switch (td.WitnessKind) {
                   case SubsetTypeDecl.WKind.Compiled:
-                    return TypeName_UDT(FullName(cl), udt, wr, udt.Origin) + ".default()";
+                    return TypeName_UDT(FullName(cl), udt, wr, udt.Origin) +
+                           (DefaultHasTypeDescriptors(td) ? $".default({DefaultTypeDescriptorArguments(udt, wr, tok)})()" : ".default()");
                   case SubsetTypeDecl.WKind.Special:
                     if (ArrowType.IsPartialArrowTypeName(td.Name)) {
                       return "None";
@@ -1267,30 +1289,32 @@ namespace Microsoft.Dafny.Compilers {
                       constructTypeParameterDefaultsFromTypeDescriptors);
                     // The final TypeArg contains the result type
                     var arguments = udt.TypeArgs.SkipLast(1).Comma((_, i) => idGenerator.FreshId("x"));
-                    return $"(lambda {arguments}: {rangeDefaultValue})";
+                    // Evaluate the default result once, outside the function, because it can allocate and a function gives
+                    // equal results for equal arguments.
+                    var result = idGenerator.FreshId("_result");
+                    return $"(lambda {result}: lambda {arguments}: {result})({rangeDefaultValue})";
                   default:
-                    return TypeInitializationValue(td.RhsWithArgument(udt.TypeArgs), wr, tok, usePlaceboValue,
-                      constructTypeParameterDefaultsFromTypeDescriptors);
+                    return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
                 }
 
               case NewtypeDecl td:
-                if (td.Witness != null) {
+                if (td.WitnessKind == SubsetTypeDecl.WKind.Compiled) {
                   var name = TypeName_UDT(FullName(cl), udt, wr, udt.Origin);
                   if (Options.Get(CommonOptionBag.ExtendedNewtypeBases) && td.TypeArgs.Count != 0) {
                     var arguments = TypeArgumentInstantiation.ListFromClass(td, udt.TypeArgs)
-                      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptor(ta.Actual, wr, tok));
-                    return $"{name}.default({arguments})()";
+                      .Where(ta => NeedsTypeDescriptor(ta.Formal)).Comma(ta => TypeDescriptorForFormal(ta.Formal, ta.Actual, wr, tok));
+                    return $"{name}.{DefaultName(td)}({arguments})()";
                   }
-                  return name + ".default()";
+                  return $"{name}.{DefaultName(td)}()";
                 } else {
-                  return TypeInitializationValue(td.ConcreteBaseType(udt.TypeArgs), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
+                  return WitnessLessInitializationValue(udt, wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
                 }
 
               case DatatypeDecl dt:
                 var relevantTypeArgs = UsedTypeParameters(dt, udt.TypeArgs, true).ConvertAll(ta => ta.Actual);
                 return dt is TupleTypeDecl
                   ? $"({relevantTypeArgs.Comma(arg => DefaultValue(arg, wr, tok, constructTypeParameterDefaultsFromTypeDescriptors))}{(relevantTypeArgs.Count == 1 ? "," : "")})"
-                  : $"{FullName(cl)}.default({relevantTypeArgs.Comma(arg => TypeDescriptor(arg, wr, tok))})()";
+                  : $"{FullName(cl)}.{DefaultName(dt)}({relevantTypeArgs.Comma(arg => TypeDescriptor(arg, wr, tok))})()";
 
               case TypeParameter tp:
                 return constructTypeParameterDefaultsFromTypeDescriptors
@@ -1335,7 +1359,7 @@ namespace Microsoft.Dafny.Compilers {
       needsTypeDescriptor = false;
       needsTypeParameter = false;
       switch (cl) {
-        case DatatypeDecl:
+        case DatatypeDecl or NewtypeDecl:
           needsTypeDescriptor = true;
           break;
         case TraitDecl:
@@ -1349,7 +1373,7 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override bool DeclareFormal(string prefix, string name, Type type, IOrigin tok, bool isInParam, ConcreteSyntaxTree wr) {
       if (isInParam) {
-        wr.Write($"{prefix}{name}");
+        wr.Write($"{prefix}{(hasReceiver ? NameBesideSelf(name) : name)}");
         return true;
       } else {
         return false;
@@ -1464,7 +1488,7 @@ namespace Microsoft.Dafny.Compilers {
       var lowWr = new ConcreteSyntaxTree();
       string argumentRemainder;
       if (endVarName == null) {
-        iterator = "count";
+        iterator = Helper("count");
         argumentRemainder = goingUp ? "" : "-1, -1";
       } else {
         iterator = "range";
@@ -1477,6 +1501,8 @@ namespace Microsoft.Dafny.Compilers {
 
       return lowWr;
     }
+
+    protected override string BooleanNegationOperator => "not ";
 
     protected override ConcreteSyntaxTree CreateWhileLoop(out ConcreteSyntaxTree guardWriter, ConcreteSyntaxTree wr) {
       wr.Write("while ");
@@ -1650,7 +1676,7 @@ namespace Microsoft.Dafny.Compilers {
       if (truncate) {
         wr = EmitBitvectorTruncation(bv, null, true, wr);
       }
-      tr(e0, wr, inLetExprBody, wStmts);
+      tr(e0, wr.ForkInParens(), inLetExprBody, wStmts);
       wr.Write($" {op} ");
       if (!firstOp) {
         wr = wr.ForkInParens().Write($"{bv.Width} - ");
@@ -1684,30 +1710,15 @@ namespace Microsoft.Dafny.Compilers {
       };
     }
 
-
-    private readonly HashSet<string> ReservedModuleNames = [
-      "itertools",
-      "math",
-      "typing",
-      "sys"
-    ];
-
-    private string PublicModuleIdProtect(string name) {
-      if (ReservedModuleNames.Contains(name)) {
-        return "_" + name;
-      }
-      return IdProtect(name);
-    }
-
     protected override string FullTypeName(UserDefinedType udt, MemberDecl member = null) {
       if (udt is ArrowType) {
         //TODO: Add deeper types
-        return "Callable";
+        return Helper("Callable");
       }
 
       var cl = udt.ResolvedClass;
       return cl switch {
-        TypeParameter => $"TypeVar(\'{IdProtect(cl.GetCompileName(Options))}\')",
+        TypeParameter => $"{Helper("TypeVar")}(\'{IdProtect(cl.GetCompileName(Options))}\')",
         ArrayClassDecl => DafnyArrayClass,
         TupleTypeDecl => "tuple",
         _ => FullName(cl)
@@ -1730,7 +1741,7 @@ namespace Microsoft.Dafny.Compilers {
     void EmitDatatypeValue(DatatypeDecl dt, DatatypeCtor ctor, bool isCoCall, string typeDescriptorArguments, string arguments,
       ConcreteSyntaxTree wr, bool qualifiedName = true) {
       if (isCoCall) {
-        wr.Write($"{FullName(dt)}__Lazy(lambda: ");
+        wr.Write($"{FullName(dt, "__Lazy")}(lambda: ");
         var end = wr.Fork();
         wr.Write(")");
         wr = end;
@@ -1764,7 +1775,7 @@ namespace Microsoft.Dafny.Compilers {
           compiledName = "items";
           break;
         case SpecialField.ID.Floor:
-          preString = "floor(";
+          preString = $"{Helper("floor")}(";
           postString = ")";
           break;
         case SpecialField.ID.IsLimit:
@@ -1809,16 +1820,20 @@ namespace Microsoft.Dafny.Compilers {
         case DatatypeDestructor dd: {
             var dest = dd.EnclosingClass switch {
               TupleTypeDecl => $"[{dd.CorrespondingFormals[0].NameForCompilation}]",
-              _ => $".{IdProtect(dd.GetCompileName(Options))}"
+              // Use the name of the formal, like the declaration does. The name of the member has a prefix if it is also the name
+              // of the datatype.
+              _ => $".{IdProtect(dd.CorrespondingFormals[0].CompileName)}"
             };
             return SuffixLvalue(obj, dest);
           }
         case ConstantField cf:
-          var protectedName = IdProtect(NonglobalVariable.SanitizeName(cf.Name));
-          var compiledNameConstantField = (protectedName.Length > 0 && internalAccess ? InternalFieldPrefix : "") + protectedName;
+          // An extern constant is not declared here. Its name in the target is the one that it has in Dafny.
+          var nameOfConstant = cf.IsExtern(Options) ? NonglobalVariable.SanitizeName(cf.Name) : cf.GetCompileName(Options);
+          // The backing field is declared without protecting the name
+          var compiledNameConstantField = internalAccess ? InternalFieldPrefix + nameOfConstant : IdProtect(nameOfConstant);
           return SpecialOrConstantField(obj, objType, member, typeArgs, cf, compiledNameConstantField);
         case SpecialField sf: {
-            GetSpecialFieldInfo(sf.SpecialId, sf.IdParam, objType, out var compiledName, out _, out _);
+            GetSpecialFieldInfo(sf.SpecialId, IdParamInTarget(sf), objType, out var compiledName, out _, out _);
             if (sf.EnclosingClass is DatatypeDecl && sf.SpecialId == SpecialField.ID.UseIdParam) {
               // Datatype discriminators are boolean properties. Their value does
               // not depend on default descriptors for the datatype's parameters.
@@ -1843,7 +1858,7 @@ namespace Microsoft.Dafny.Compilers {
                 .Comma();
               w.Write($"lambda {args}: ");
               obj(w);
-              w.Write($".{IdName(fn)}(");
+              w.Write($".{(additionalCustomParameter != null ? CompanionMemberIdName(fn) : IdName(fn))}(");
               var sep = "";
               EmitTypeDescriptorsActuals(ForTypeDescriptors(typeArgs, member.EnclosingClass, member, false), fn.Origin, w, ref sep);
               if (additionalCustomParameter != null) {
@@ -1953,9 +1968,19 @@ namespace Microsoft.Dafny.Compilers {
       var range = $"range({Expr(expr.N, inLetExprBody, wStmts)})";
       wr.Write(DafnySeqMakerFunction);
       if (expr.Initializer is LambdaExpr lam) {
-        valueExpression = Expr(lam.Body, inLetExprBody, wStmts);
+        var wBodyStmts = new ConcreteSyntaxTree();
+        valueExpression = Expr(lam.Body, inLetExprBody, wBodyStmts);
         var binder = IdProtect(lam.BoundVars[0].GetOrCreateCompileName(currentIdGenerator));
-        wr.Write($"([{valueExpression} for {binder} in {range}])");
+        if (!wBodyStmts.Nodes.Any()) {
+          wr.Write($"([{valueExpression} for {binder} in {range}])");
+        } else {
+          // The translation of the body needs statements, which can use the bound variable. So they have to be in its scope.
+          var functionName = ProtectedFreshId("_seqInit");
+          var wBody = wStmts.NewBlockPy($"def {functionName}({binder}):", close: BlockStyle.Newline);
+          wBody.Append(wBodyStmts);
+          EmitReturnExpr(wBody).Append(valueExpression);
+          wr.Write($"(tuple(map({functionName}, {range})))");
+        }
       } else {
         valueExpression = Expr(expr.Initializer, inLetExprBody, wStmts);
         wr.Write($"(tuple(map({valueExpression}, {range})))");
@@ -2040,10 +2065,30 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree ToFatPointer(Type type, ConcreteSyntaxTree wr) {
       if (type.HasFatPointer) {
         wr.Write(FullName(type.AsNewtype));
-        return wr.ForkInParens();
+        return EmitBoxedNewtypeArguments(type, wr);
       } else {
         return wr;
       }
+    }
+
+    protected override bool ConvertsTraitValues => true;
+
+    protected override string NoTypeDescriptor => "None";
+
+    protected override string UntypedLambda(string parameter, string body) {
+      return $"(lambda {parameter}: {body})";
+    }
+
+    protected override string UntypedCases(string parameter, List<(string Test, string Result)> cases) {
+      return UntypedLambda(parameter, string.Concat(cases.Select(c => c.Test == "" ? c.Result : $"{c.Result} if {c.Test} else ")));
+    }
+
+    protected override string FunctionValue(ArrowType type, List<string> parameters, string body, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"(lambda {parameters.Comma()}: {body})";
+    }
+
+    protected override string ConvertUntypedSequence(SeqType to, string value, string converter, ConcreteSyntaxTree wr, IOrigin tok) {
+      return $"{DafnySeqMakerFunction}(map({converter}, ({value}).Elements))";
     }
 
     protected override void EmitUnaryExpr(ResolvedUnaryOp op, Expression expr, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
@@ -2267,9 +2312,9 @@ namespace Microsoft.Dafny.Compilers {
           (pre, post) = ("int(", ")");
         } else if (toType.IsCharType) {
           if (UnicodeCharEnabled) {
-            (pre, post) = ($"{DafnyRuntimeModule}.CodePoint(chr(floor(", ")))");
+            (pre, post) = ($"{DafnyRuntimeModule}.CodePoint(chr({Helper("floor")}(", ")))");
           } else {
-            (pre, post) = ("chr(floor(", "))");
+            (pre, post) = ($"chr({Helper("floor")}(", "))");
           }
         }
       }

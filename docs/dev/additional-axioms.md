@@ -627,6 +627,49 @@ moves.
 cast with the option off (1 error) and on (verifies, in both resolvers), and the
 same program with `assert false` after the proof, which must still fail.
 
+## Functions that a newtype inherits from its base newtype (#991)
+
+[Issue 991](https://github.com/erniecohen/dafny/issues/991): under `--general-traits=full`, `QQ` inherits `Q.F` as its
+implementation of `Tr.F`:
+
+```dafny
+trait Tr { function F(): int }
+newtype Q extends Tr = x: int | 0 <= x < 100 { function F(): int { this as int } }
+newtype QQ extends Tr = q: Q | q < 50
+lemma Plain(q: QQ) { assert (q as Tr).F() == q as int; }
+```
+
+The override axiom of `Q.F` is about trait values made from a `Q`, and no axiom is about those made from a `QQ`, so
+the assertion fails. With the option, the override axiom is emitted for `QQ` too, with the inherited function applied
+to the converted receiver:
+
+```boogie
+forall $fuel, this :: { Tr.F($fuel, $Box(this as QQ)) }
+  Tr.F#canCall($Box(this as QQ)) && $Is(this, QQ)
+  ==> (Tr.F#canCall(...) ==> Q.F#canCall(this as Q)) && Tr.F($fuel, $Box(this as QQ)) == Q.F($fuel, this as Q)
+```
+
+It is the axiom of a declared override (if `QQ` has type parameters, `$Is(this, QQ)` is in the trigger too), with two
+differences. `Q.F#canCall` is not an alternative antecedent, because
+it says nothing about membership in `QQ`. There is no trigger on the term `Q.F`, because that term does not mention
+`QQ`: it would create the trait terms of every derived newtype. If `Tr.F` has no fuel parameter and `Q.F` does, the
+second instance of #103 is emitted too.
+
+**Derivation.** `Tr.F` on a value of `QQ` runs `Q.F` on its base value: compiled code dispatches so, and the
+override check of issue 991 establishes the contract of `Tr.F` from that of `Q.F` under this reading. The trait value
+of a `QQ` is tagged with `QQ` (issue 825), so it is not the trait value of a `Q` or of another newtype, and no other
+override axiom is about it. In a model without this axiom, `Tr.F` can be redefined at those values as the right-hand
+side says; the redefinition keeps every other axiom, because `Tr.F` is constrained there only by its contract, which
+the check has proved. Termination of the definition follows from the `decreases` part of that check.
+
+**Cost.** One more quantifier for each inherited function of a newtype that extends a trait of its base newtype. A
+program without one is not changed. The three positive lemmas of the regression test cost 11,316, 15,610 and 11,736
+resource units with the axiom (Z3 5.1.0); without it they fail, at 10,773, 15,188 and 11,247.
+
+**Controls.** `git-issues/github-issue-991.dfy` runs `Inputs/github-issue-991-axiom.dfy` with the option off (each
+lemma fails) and on (a plain, a heap-reading and an opaque function verify), and in both cases `assert false` after a
+use of each axiom must fail.
+
 ## Call permissions of the checked conjuncts of an inlined body (#198)
 
 https://github.com/erniecohen/dafny/issues/198. With
@@ -800,6 +843,47 @@ Negative cases retain failures for missing preconditions, missing witnesses,
 opaque definitions, inactive disjunction/conditional branches, a wrong selected
 value, and `assert false` after the predicate has been triggered. Both resolvers
 run with the option off and on under pinned Z3 5.1.0 and 4.12.1.
+
+## Call permissions of a type's constraint (#1067)
+
+For a variable of a subset type or newtype over a number, `bool` or bitvector type, the translator assumes the
+type's constraint itself, where other types get a symbolic `$Is`. With the shared option it also assumes
+`CanCallAssumption(constraint)`, so that the bodies of the functions that the constraint calls are available. The place
+is `GetWhereClause`, which serves parameters, locals, fields, quantified variables and function results. The change
+ports upstream pull request 6978. With the option off the emitted program is unchanged; types with member invariants
+(#105) had this conjunct before, in both modes, and get it once.
+
+### Derivation
+
+The well-formedness of a constraint is checked at the declaration for every value of the base type, so each call that
+the constraint evaluates satisfies the precondition of its function, for any value. That check justifies the
+`#canCall` facts, under the guards that `CanCallAssumption` keeps. For a subset type the same fact is already an axiom:
+its `$Is` axiom gives the base type, the `#canCall`s and the constraint for every value of which `$Is` holds. The where
+clause states the same for a value that is not boxed. An ill-formed constraint is reported at its declaration. Opacity,
+fuel and export sets limit what a permitted call shows, as before.
+
+The definition of a function can be used for a value only if it is not circular. A constraint that reaches its own type
+through calls is rejected: in a module by the resolver, as a circular dependency, and across modules by the rule that
+an implementation of a member of another module's trait is a leaf or has a global bound.
+
+`{:termination false}` on the trait turns the second check off, and Dafny warns that calls through it are not checked.
+Then a type whose constraint calls through the trait can be contradictory: `x is T` may mean that `x` is not a `T`.
+Such a program proves `false` also without the option, which is the unchecked assumption of #211, but there a proof must
+mention the called function. With the option the variable of the type is enough. `--modular-termination` rejects the
+program in both cases.
+
+### Controls
+
+- `git-issues/github-issue-1067-constraint.dfy`: subset types over `int`, a newtype, `bool` and bitvectors, type
+  parameters, functions with preconditions, opaque, unexported and refined functions. Each positive fails without the
+  option. `assert false` fails in each family, also after the constraint is mentioned, and in the case that the
+  constraint does not evaluate a call.
+- `git-issues/github-issue-1067-constraint-newtypes.dfy`: the same for newtypes over `bool` and bitvectors and with type
+  parameters, which need the refreshed resolver.
+- `git-issues/github-issue-1067-constraint-termination.dfy`: a type whose constraint depends on the type through a
+  dispatched call is rejected.
+
+The first two run with the option off, and with it on under pinned Z3 5.1.0 and 4.12.1.
 
 ## Body permissions of heap-free lambdas in every heap (own option)
 

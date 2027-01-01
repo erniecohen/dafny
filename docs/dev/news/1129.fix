@@ -1,0 +1,1 @@
+A `match` statement in the constraint or the witness of a subset type (for example, in an `assert ... by`) no longer crashes the resolver (https://github.com/erniecohen/dafny/issues/1129)

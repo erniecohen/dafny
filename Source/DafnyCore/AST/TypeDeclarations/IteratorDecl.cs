@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
 using JetBrains.Annotations;
+using Microsoft.Dafny.Auditor;
 using Microsoft.Dafny.Compilers;
 
 namespace Microsoft.Dafny;
@@ -38,6 +39,37 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
     body = null!;
   }
 
+  /// <summary>
+  /// The body, before the members. After resolution the clauses of the iterator are reached through the members that
+  /// Dafny declares for it (the constructor, Valid and MoveNext), which share them, so listing them here would visit
+  /// them twice, which <see cref="NodeExtensions.Descendants"/> does not notice.
+  /// </summary>
+  public override IEnumerable<INode> Children => Util.IgnoreNulls<Node>(Body).Concat(base.Children);
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    foreach (var a in base.Assumptions(this)) {
+      yield return a;
+    }
+
+    if (Body != null) {
+      foreach (var node in new INode[] { Body }.Concat(Body.Descendants())) {
+        foreach (var a in (node as Node)?.Assumptions(this) ?? []) {
+          yield return a;
+        }
+      }
+    }
+
+    // The members that Dafny declares for the iterator share its clauses (see Children), but they are marked {:axiom}, and
+    // that is all that most reports say about them.
+    var clauses = new[] { Requires, Ensures, YieldRequires, YieldEnsures }.SelectMany(clause => clause).Select(e => e.E)
+      .Concat(Reads.Expressions!.Concat(Modifies.Expressions!).Select(e => e.E))
+      .Concat(Decreases.Expressions!)
+      .Concat(Ins.Select(formal => formal.DefaultValue));
+    foreach (var a in AssumptionsWithin(clauses.ToArray())) {
+      yield return a;
+    }
+  }
+
   public bool SignatureIsOmitted => SignatureEllipsis != null;
   public IOrigin? SignatureEllipsis;
   public List<Field> OutsFields;
@@ -46,9 +78,15 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
   [FilledInDuringResolution] public SpecialField Member_Modifies = null!;
   [FilledInDuringResolution] public SpecialField Member_Reads = null!;
   [FilledInDuringResolution] public SpecialField Member_New = null!;
+  /// <summary>
+  /// A ghost field for the verifier only, which records whether the iterator has finished. It is not among the Members,
+  /// so no program can name it. See BoogieGenerator.FinishIterator.
+  /// </summary>
+  [FilledInDuringResolution] public SpecialField FinishedField = null!;
   [FilledInDuringResolution] public Constructor Member_Init = null!;  // created during registration phase of resolution;
   [FilledInDuringResolution] public Predicate Member_Valid = null!;  // created during registration phase of resolution;
   [FilledInDuringResolution] public Method Member_MoveNext = null!;  // created during registration phase of resolution;
+  public const string YieldCountName = "_yieldCount";
   public LocalVariable YieldCountVariable;
 
   [SyntaxConstructor]
@@ -77,7 +115,7 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
     OutsHistoryFields = [];
     DecreasesFields = [];
 
-    YieldCountVariable = new LocalVariable(origin, "_yieldCount", new EverIncreasingType(), true);
+    YieldCountVariable = new LocalVariable(origin, YieldCountName, new EverIncreasingType(), true);
     YieldCountVariable.type = YieldCountVariable.SafeSyntacticType;  // resolve YieldCountVariable here
   }
 
@@ -423,6 +461,10 @@ public class IteratorDecl : ClassDecl, IMethodCodeContext, ICanVerify, ICodeCont
       members.Add(field.Name, field);
       Members.Add(field);
     }
+    FinishedField = new SpecialField(Origin, "_finished", SpecialField.ID.UseIdParam, "_finished", true, true, false,
+      Type.Bool, null);
+    FinishedField.EnclosingClass = this; // resolve here
+    FinishedField.InheritVisibility(this);
 
     // finally, add special variables to hold the components of the (explicit or implicit) decreases clause
     new InferDecreasesClause(resolver).FillInDefaultDecreases(this, false);

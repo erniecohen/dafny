@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using Microsoft.Dafny.Auditor;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Microsoft.Dafny;
@@ -15,6 +16,10 @@ public abstract class DatatypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl
   void ObjectInvariant() {
     Contract.Invariant(Cce.NonNullElements(Ctors));
     Contract.Invariant(1 <= Ctors.Count);
+  }
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    return base.Assumptions(this).Concat(AssumptionsWithin(Ctors.SelectMany(ctor => ctor.Formals).Select(formal => formal.DefaultValue).ToArray()));
   }
 
   public override IEnumerable<INode> Children => Ctors.Concat(base.Children);
@@ -55,10 +60,7 @@ public abstract class DatatypeDecl : TopLevelDeclWithMembers, RevealableTypeDecl
   public TopLevelDecl AsTopLevelDecl => this;
   public TypeDeclSynonymInfo SynonymInfo { get; set; }
 
-  public bool ContainsHide {
-    get => throw new NotSupportedException();
-    set => throw new NotSupportedException();
-  }
+  public bool ContainsHide { get; set; }
 
   bool ICodeContext.IsGhost { get { return true; } }
   List<TypeParameter> ICodeContext.TypeArgs { get { return TypeArgs; } }

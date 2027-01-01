@@ -1,0 +1,1 @@
+Inside `old`, a let-such-that expression `var o :| P(o); E` now needs a witness that is allocated in the old state, since `E` is checked for such a witness only. A newer object was accepted, and proved `false`. The hidden option `--legacy-old-state-domains` restores the old, unsound rule, for comparison and migration only.

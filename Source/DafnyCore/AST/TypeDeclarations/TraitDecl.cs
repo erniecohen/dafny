@@ -26,6 +26,13 @@ public class TraitDecl : ClassLikeDecl {
   public override bool IsReferenceTypeDecl => NonNullTypeDecl != null;
 
   /// <summary>
+  /// Whether a value of this trait records the newtype it was converted from, so that the "this" of a member of the
+  /// trait is not replaced by the unconverted value (see Substituter).  False under the hidden
+  /// --legacy-newtype-override-checks.  Set together with IsReferenceTypeDecl, before any substitution.
+  /// </summary>
+  [FilledInDuringResolution] public bool ValuesRecordNewtype { get; internal set; }
+
+  /// <summary>
   /// This constructor creates a TraitDecl object. However, before the object really functions as a TraitDecl, it is necessary
   /// to call SetUpAsReferenceType, which sets .NonNullTypeDecl (if necessary) and calls NewSelfSynonym().
   /// </summary>
@@ -48,7 +55,7 @@ public class TraitDecl : ClassLikeDecl {
     }
   }
 
-  // Given a trait declaration, returns the list of traits that this trait can downcast to,
+  // Given a trait declaration, returns the list of traits, direct subtraits or not, that this trait can downcast to,
   // using its type parameters only (no run-time information about the type available)
   // Used in backends that apply monomorphization
   public List<Type> DowncastableSubTraitsIfMonomorphized() {
@@ -59,12 +66,23 @@ public class TraitDecl : ClassLikeDecl {
       if (parentTrait is UserDefinedType { TypeArgs: var parentTypeArguments }) {
         var downcastType = CanDowncastIfMonomorphized(parentTypeArguments, subTrait);
         if (downcastType != null) {
-          downcastableTraits.Add(downcastType);
+          Add(downcastType);
+          // A value can be tested for being a subtrait of the subtrait as well
+          var instantiation = TypeParameter.SubstitutionMap(subTrait.TypeArgs, downcastType.TypeArgs);
+          foreach (var indirect in subTrait.DowncastableSubTraitsIfMonomorphized()) {
+            Add(indirect.Subst(instantiation));
+          }
         }
       }
     }
 
     return downcastableTraits;
+
+    void Add(Type type) {
+      if (!downcastableTraits.Any(other => other.Equals(type))) {
+        downcastableTraits.Add(type);
+      }
+    }
   }
 
   /// When traits generics are monomorphized, i.e. they are simply instantiated for every type for which they are used,

@@ -1,0 +1,10 @@
+github-issue-1053.dfy(36,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-1053.dfy(45,6): Error: assertion might not hold
+
+Dafny program verifier finished with 8 verified, 2 errors
+github-issue-1053.dfy(36,4): Error: cannot prove termination; try supplying a decreases clause for the loop
+github-issue-1053.dfy(45,6): Error: assertion might not hold
+github-issue-1053.dfy(36,4): Error: decreases expression might not decrease
+github-issue-1053.dfy(45,6): Error: assertion might not hold
+
+Dafny program verifier finished with 11 verified, 4 errors

@@ -1,0 +1,26 @@
+github-issue-1000.dfy(33,90): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Reader' may contain functions that read the heap
+github-issue-1000.dfy(34,103): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+github-issue-1000.dfy(35,111): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+github-issue-1000.dfy(36,96): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Subset' may contain functions that read the heap
+github-issue-1000.dfy(37,91): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Seq' may contain functions that read the heap
+github-issue-1000.dfy(38,114): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Growing<int>' may contain functions that read the heap
+github-issue-1000.dfy(39,80): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Pack' may contain functions that read the heap
+github-issue-1000.dfy(31,40): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'Reader' may contain functions that read the heap
+github-issue-1000.dfy(42,48): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'ObjectFunction' may contain a function that takes an argument from which it can reach a 'Constant' object, which may be the one that holds the function, without reading the heap
+github-issue-1000.dfy(65,37): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'T' may contain functions that read the heap
+github-issue-1000.dfy(76,7): Related location: refining module
+10 resolution/type errors detected in github-issue-1000.dfy
+
+Dafny program verifier finished with 4 verified, 0 errors
+github-issue-1000-constant.dfy(14,55): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'T' may contain a function that takes an argument from which it can reach a 'C' object, which may be the one that holds the function, without reading the heap
+1 resolution/type errors detected in github-issue-1000-constant.dfy
+
+Dafny program verifier finished with 3 verified, 0 errors
+github-issue-1000-memory.dfy(19,15): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'T' may contain functions that read the heap
+github-issue-1000-memory.dfy(14,41): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'T' may contain functions that read the heap
+2 resolution/type errors detected in github-issue-1000-memory.dfy
+
+Dafny program verifier finished with 4 verified, 0 errors
+github-issue-1000-replaceable.dfy(18,17): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'T' may contain functions that read the heap
+github-issue-1000-replaceable.dfy(13,63): Error: To prevent the creation of non-terminating functions, this store is disallowed: type 'T' may contain functions that read the heap
+2 resolution/type errors detected in github-issue-1000-replaceable.dfy

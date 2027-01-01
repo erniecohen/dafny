@@ -18,18 +18,23 @@ namespace Microsoft.Dafny {
 
     public override Expression Substitute(Expression expr) {
       if (expr is FunctionCallExpr e) {
-        var receiver = Substitute(e.Receiver);
+        var receiver = SubstituteReceiver(e.Receiver);
         var newArgs = SubstituteExprList(e.Args);
         var typeApplicationAtEnclosingClass = e.TypeApplication_AtEnclosingClass;
-        Function function;
+        var function = e.Function;
         if ((e.Function.EnclosingClass == Tr || Tr.InheritedMembers.Contains(e.Function)) &&
-            e.Receiver.Resolved is ThisExpr && receiver.Resolved is ThisExpr &&
-            Impl.Members.Find(m => m.OverriddenMember == e.Function) is { } f) {
-          receiver = new ThisExpr((TopLevelDeclWithMembers)f.EnclosingClass);
-          function = (Function)f;
-          typeApplicationAtEnclosingClass = receiver.Type.AsParentType(Impl).TypeArgs.ToList();
-        } else {
-          function = e.Function;
+            e.Receiver.Resolved is ThisExpr && receiver.Resolved is ThisExpr) {
+          if (Impl.Members.Find(m => m.OverriddenMember == e.Function) is { } f) {
+            receiver = new ThisExpr((TopLevelDeclWithMembers)f.EnclosingClass);
+            function = (Function)f;
+            typeApplicationAtEnclosingClass = receiver.Type.AsParentType(Impl).TypeArgs.ToList();
+          } else if (Impl is NewtypeDecl newtype &&
+                     newtype.InheritedOverrides.Find(entry => entry.Overriding.Overrides(e.Function)) is { } inherited) {
+            // Impl inherits its version of the function from a base type
+            function = (Function)inherited.Overriding;
+            receiver = InheritedReceiver(newtype, function, receiver);
+            typeApplicationAtEnclosingClass = receiver.Type.TypeArgs.ToList();
+          }
         }
         return new FunctionCallExpr(e.Origin, e.NameNode, receiver, e.OpenParen, e.CloseParen, newArgs, e.AtLabel) {
           Function = function,
@@ -40,6 +45,14 @@ namespace Microsoft.Dafny {
         };
       }
       return base.Substitute(expr);
+    }
+
+    /// <summary>
+    /// The receiver of "member", which "newtype" inherits from a base type, for the receiver "self" of type "newtype".
+    /// </summary>
+    public static Expression InheritedReceiver(NewtypeDecl newtype, MemberDecl member, Expression self) {
+      var types = InheritedNewtypeOverride.ReceiverTypes(newtype, (TopLevelDeclWithMembers)member.EnclosingClass);
+      return types!.Aggregate(self, (receiver, type) => new ConversionExpr(newtype.Origin, receiver, type) { Type = type });
     }
   }
 }

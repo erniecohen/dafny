@@ -1,0 +1,4 @@
+// CHECK: Kept\(list _dafny\.Int, Elsewhere m_Other\.Elsewhere, Small uint8, Even _dafny\.Int, Nil _dafny\.Int, os _dafny\.Int\) _dafny\.Int
+// CHECK: var Cons _dafny\.Int
+// CHECK: Renamed\(List_0 _dafny\.Int, Cell_0 _dafny\.Int, nil_0 _dafny\.Int\)
+// CHECK: Create_Cons_\(List_ _dafny\.Int\)

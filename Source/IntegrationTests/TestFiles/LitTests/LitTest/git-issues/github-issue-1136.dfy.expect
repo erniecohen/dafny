@@ -1,0 +1,144 @@
+github-issue-1136.dfy(50,7): Warning: assume keyword in assign-such-that statement has no {:axiom} annotation
+github-issue-1136.dfy(17,46): Warning: assume statement has no {:axiom} annotation
+github-issue-1136.dfy(64,45): Warning: SubsetType: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(23,19): Warning: Constant: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(32,40): Warning: DefaultValueAndBody: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(33,2): Warning: DefaultValueAndBody: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(50,4): Warning: SuchThat: Definition has assign-such-that statement with `assume` in body. Possible mitigation: Remove the `assume` and prove that there is such a value.
+github-issue-1136.dfy(49,19): Warning: SuchThat: Definition has assign-such-that statement with `assume {:axiom}` in body. Possible mitigation: Remove the `assume` and prove that there is such a value.
+github-issue-1136.dfy(13,50): Warning: NewtypeWitness: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(15,38): Warning: NewtypeConstraint: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(17,46): Warning: SubsetWitness: Definition has `assume` statement in body. Possible mitigation: Replace with `assert` and prove or add `{:axiom}`.
+github-issue-1136.dfy(19,57): Warning: SubsetGhostWitness: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(21,34): Warning: SubsetConstraint: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(26,21): Warning: Datatype: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(27,39): Warning: Datatype: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(29,19): Warning: Member: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(38,12): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(43,11): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(41,18): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(42,17): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(39,9): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(40,12): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(44,13): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(37,29): Warning: Iterator: Definition has `assume {:axiom}` statement in body. Possible mitigation: Replace with `assert` and prove.
+github-issue-1136.dfy(37,9): Warning: _ctor: Declaration has explicit `{:axiom}` attribute. Possible mitigation: Provide a proof or test.
+github-issue-1136.dfy(37,9): Warning: Valid: Declaration has explicit `{:axiom}` attribute. Possible mitigation: Provide a proof or test.
+github-issue-1136.dfy(37,9): Warning: MoveNext: Declaration has explicit `{:axiom}` attribute. Possible mitigation: Provide a proof or test.
+Dafny auditor completed with 25 findings
+
+Dafny program verifier did not attempt verification
+github-issue-1136.dfy(50,7): Warning: assume keyword in assign-such-that statement has no {:axiom} annotation
+github-issue-1136.dfy(17,46): Warning: assume statement has no {:axiom} annotation
+# Module `OnlySubsetType`
+
+## Type `SubsetType`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+# Default module
+
+## Top level
+
+### Member `Constant`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+### Member `DefaultValueAndBody`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+### Member `SuchThat`
+
+* Definition has assign-such-that statement with `assume` in body. MUST remove the `assume` and prove that there is such a value.
+
+* Definition has assign-such-that statement with `assume {:axiom}` in body. SHOULD remove the `assume` and prove that there is such a value.
+
+## Type `NewtypeWitness`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+## Type `NewtypeConstraint`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+## Type `SubsetWitness`
+
+* Definition has `assume` statement in body. MUST replace with `assert` and prove or add `{:axiom}`.
+
+## Type `SubsetGhostWitness`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+## Type `SubsetConstraint`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+## Type `Datatype`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+### Member `Member`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+## Type `Iterator`
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+### Member `_ctor`
+
+* Declaration has explicit `{:axiom}` attribute. SHOULD provide a proof or test.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+### Member `Valid`
+
+* Declaration has explicit `{:axiom}` attribute. SHOULD provide a proof or test.
+
+### Member `MoveNext`
+
+* Declaration has explicit `{:axiom}` attribute. SHOULD provide a proof or test.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+* Definition has `assume {:axiom}` statement in body. SHOULD replace with `assert` and prove.
+
+Dafny auditor completed with 25 findings
+
+Dafny program verifier did not attempt verification
+
+Dafny program verifier finished with 1 verified, 0 errors
+CLI: Error: cannot build a library under --modular-termination: github-issue-1136-witness.dfy(1,50) has an assumption that 'dafny audit' reports: Definition has assume {:axiom} statement in body. A library built with --modular-termination records that its own program was completely verified; build it without --no-verify, --boogie arguments, {:verify false}, {:only}, decreases *, assumptions (anything 'dafny audit' reports, bodyless members, --allow-axioms) or {:extern}, and with every verification task succeeding
+Translation was aborted because errors were found
+
+Dafny program verifier finished with 1 verified, 0 errors
+CLI: Error: cannot build a library under --modular-termination: github-issue-1136-such-that.dfy(2,15) has an assumption that 'dafny audit' reports: Definition has assign-such-that statement with assume {:axiom} in body. A library built with --modular-termination records that its own program was completely verified; build it without --no-verify, --boogie arguments, {:verify false}, {:only}, decreases *, assumptions (anything 'dafny audit' reports, bodyless members, --allow-axioms) or {:extern}, and with every verification task succeeding
+Translation was aborted because errors were found

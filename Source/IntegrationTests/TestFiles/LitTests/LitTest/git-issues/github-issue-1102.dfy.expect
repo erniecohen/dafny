@@ -1,0 +1,4 @@
+github-issue-1102.dfy(20,16): Error: assertion might not hold
+github-issue-1102.dfy(21,10): Error: assertion might not hold
+
+Dafny program verifier finished with 6 verified, 2 errors

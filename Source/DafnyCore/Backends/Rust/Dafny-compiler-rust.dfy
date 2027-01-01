@@ -589,14 +589,26 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       var name := escapeName(t.name);
       var traitFullType := R.TIdentifier(name).Apply(typeParams);
       var traitFullExpr := R.Identifier(name).ApplyType(typeParams);
-      var implBody, implBodyImplementingOtherTraits := GenClassImplBody(
-        t.body, true,
-        UserDefined(
-          ResolvedType(
-            fullPath, [],
-            ResolvedTypeBase.Trait(t.traitType), t.attributes,
-            [], [])),
-        typeParamsSeq);
+      // A trait with static methods is not dyn compatible, so these are methods of the type dyn Test instead
+      var instanceItems := [];
+      var staticItems := [];
+      for i := 0 to |t.body| {
+        match t.body[i] {
+          case Method(m) =>
+            if !m.isStatic {
+              instanceItems := instanceItems + [t.body[i]];
+            } else if m.hasBody {
+              staticItems := staticItems + [t.body[i]];
+            }
+        }
+      }
+      var traitType := UserDefined(
+        ResolvedType(
+          fullPath, [],
+          ResolvedTypeBase.Trait(t.traitType), t.attributes,
+          [], []));
+      var implBody, implBodyImplementingOtherTraits := GenClassImplBody(instanceItems, true, traitType, typeParamsSeq);
+      var staticMethods, _ := GenClassImplBody(staticItems, false, traitType, typeParamsSeq);
       if t.traitType.GeneralTrait? { // Cloning is boxed
         // fn _clone(&self) -> Box<dyn Test>;
         implBody := implBody + [
@@ -695,6 +707,9 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
             implBody
           ))];
       s := s + downcastDefinition;
+      if |staticMethods| > 0 {
+        s := s + [R.ImplDecl(R.Impl(rTypeParamsDecls, R.DynType(traitFullType), staticMethods))];
+      }
       if t.traitType.GeneralTrait? {
         s := s + [
           /*impl Clone for Box<dyn Test> {
@@ -941,14 +956,19 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
                      R.Block(
                        //"The newtype is marked as transparent",
                        R.std.MSel("mem").MSel("transmute").AsExpr().Apply1(R.Identifier("o")))))))]))];
-      if c.range.HasArithmeticOperations() {
+      // Collection operations use runtime methods through Deref.
+      if c.range.HasArithmeticOperations() && CollectionBaseType(c.base).None? {
         s := s + [
           OpsImpl('+', rTypeParamsDecls, resultingType, newtypeName),
           OpsImpl('-', rTypeParamsDecls, resultingType, newtypeName),
-          OpsImpl('*', rTypeParamsDecls, resultingType, newtypeName),
-          OpsImpl('/', rTypeParamsDecls, resultingType, newtypeName),
           PartialOrdImpl(rTypeParamsDecls, resultingType, newtypeName)
         ];
+        if !IsBasedOnChar(c.base) {
+          s := s + [
+            OpsImpl('*', rTypeParamsDecls, resultingType, newtypeName),
+            OpsImpl('/', rTypeParamsDecls, resultingType, newtypeName)
+          ];
+        }
       }
       if c.range.Bool? {
         s := s + [
@@ -1054,6 +1074,34 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           rTypeParamsDeclsWithHash,
           datatypeType,
           hashImplBody)];
+    }
+
+    method GenDatatypeDefault(
+      default: DatatypeDefault,
+      datatypeName: string,
+      datatypeType: R.Type,
+      rTypeParamsDecls: seq<R.TypeParamDecl>
+    ) returns (s: R.ModDecl)
+      modifies this
+    {
+      var constrainedTypeParams := [];
+      for i := 0 to |rTypeParamsDecls| {
+        var typeParam := rTypeParamsDecls[i];
+        if i < |default.readsDefaultOf| && default.readsDefaultOf[i] {
+          typeParam := typeParam.AddConstraints([R.DefaultTrait]);
+        }
+        constrainedTypeParams := constrainedTypeParams + [typeParam];
+      }
+      var stmts, _, env := GenStmts(default.stmts, NoSelf, Environment.Empty(), false, None);
+      var assignments: seq<R.AssignIdentifier> := [];
+      for i := 0 to |default.fields| {
+        var value, _, _ := GenExpr(default.fields[i].1, NoSelf, env, OwnershipOwned);
+        assignments := assignments + [R.AssignIdentifier(escapeVar(default.fields[i].0), value)];
+      }
+      s := DefaultDatatypeImpl(
+        constrainedTypeParams,
+        datatypeType,
+        stmts.Then(R.StructBuild(R.Identifier(datatypeName).FSel(escapeName(default.ctorName)), assignments)));
     }
 
     method GenDatatype(c: Datatype, path: seq<Ident>) returns (s: seq<R.ModDecl>)
@@ -1447,9 +1495,6 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         hashImplBodyCases := hashImplBodyCases + extraCases;
         coerceImplBodyCases := coerceImplBodyCases + extraCases;
       }
-      var defaultConstrainedTypeParams := R.TypeParamDecl.AddConstraintsMultiple(
-        rTypeParamsDecls, [R.DefaultTrait]
-      );
       var printImplBody := R.Match(
         R.self,
         printImplBodyCases);
@@ -1497,34 +1542,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         s := s + impls;
       }
 
+      match c.defaultValue {
+        case Some(default) => {
+          var defaultImpl := GenDatatypeDefault(default, datatypeName, datatypeType, rTypeParamsDecls);
+          s := s + [defaultImpl];
+        }
+        case None =>
+      }
+
       if |c.ctors| > 0 {
-        var structName := R.Identifier(datatypeName).FSel(escapeName(c.ctors[0].name));
-        var structAssignments: seq<R.AssignIdentifier> := [];
-        for i := 0 to |c.ctors[0].args| {
-          var dtor := c.ctors[0].args[i];
-          structAssignments := structAssignments + [
-            R.AssignIdentifier(
-              escapeVar(dtor.formal.name),
-              R.std.MSel("default").MSel("Default").AsExpr().FSel("default").Apply0())
-          ];
-        }
-
-        // Implementation of Default trait when c supports equality
-        if false && cIsAlwaysEq { // We don't emit default because datatype defaults are broken.
-          // - There should be no default when an argument is a lambda
-          // - There is no possiblity to define witness for datatypes so that we know if it's (0) or (00)
-          // - General traits don't have defaults but can be wrapped in datatypes and datatypes are assumed to have default values always
-          // Default values are not used in --enforce-determinism anyway, only placebos values are useful and they are implemented with
-          // a custom option type.
-          // Leaving this code here for when datatypes' defaults will be fixed
-          s := s +
-          [ DefaultDatatypeImpl(
-              rTypeParamsDecls,
-              datatypeType,
-              structName,
-              structAssignments)];
-        }
-
         // Implementation of AsRef trait
         s := s + [
           AsRefDatatypeImpl(
@@ -1772,7 +1798,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
             if recursiveForeign && !forTrait && !m.hasBody &&
                (!m.overridingPath.Some? ||
                 !(exists item <- body :: (match item case Method(other) =>
-                  other.hasBody && other.overridingPath == m.overridingPath))) {
+                                            other.hasBody && other.overridingPath == m.overridingPath))) {
               continue;
             }
             match m.overridingPath {
@@ -2194,10 +2220,16 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           var onTypeExprs := GenTypeArgs(onTypeArgs, GenTypeContext.default());
           var onExpr, recOwnership, recIdents;
           if (base.Trait? && base.traitType.ObjectTrait?) || base.Class? {
-            // First we own a pointer, then we read it
-            onExpr, recOwnership, recIdents := GenExpr(on, selfIdent, env, OwnershipOwned);
-            onExpr := read_macro.Apply1(onExpr);
-            readIdents := readIdents + recIdents;
+            if on.IsThisUpcast() && selfIdent.IsSelf() && selfIdent.dafnyType.UserDefined? && selfIdent.dafnyType.resolved.kind.Trait? {
+              // The body of a trait doesn't know the size of self, so it cannot convert it, and it implements the parent trait
+              onExpr := R.self;
+              readIdents := readIdents + {"self"};
+            } else {
+              // First we own a pointer, then we read it
+              onExpr, recOwnership, recIdents := GenExpr(on, selfIdent, env, OwnershipOwned);
+              onExpr := read_macro.Apply1(onExpr);
+              readIdents := readIdents + recIdents;
+            }
           } else if base.Trait? && base.traitType.GeneralTrait? {
             // General traits borrow their self, from a Box<dyn TraitName>
             // The underlying type is a Box<dyn TraitName>, self: Datatype or Rc<Datatype>
@@ -2236,7 +2268,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           var renderedName := GetMethodName(on, name);
           // Pointers in the role of "self" must be converted to borrowed versions.
           match on {
-            case Companion(_, _) | ExternCompanion(_) => {
+            case Companion(_, _, _) | ExternCompanion(_) => {
               onExpr := onExpr.FSel(renderedName);
             }
             case _ => {
@@ -2573,6 +2605,28 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       }
     }
 
+    static method TranslateStringEscapes(literal: string) returns (result: string) {
+      if '\\' !in literal {
+        return literal;
+      }
+
+      result := "";
+      var start := 0;
+      var afterBackslash := false;
+      for i := 0 to |literal|
+        invariant 0 <= start <= i
+      {
+        var c := literal[i];
+        if afterBackslash && c == 'U' {
+          result := result + literal[start..i] + "u";
+          start := i + 1;
+        }
+        // A backslash that is itself escaped does not start another escape.
+        afterBackslash := !afterBackslash && c == '\\';
+      }
+      result := result + literal[start..];
+    }
+
     method GenExprLiteral(
       e: Expression,
       selfIdent: SelfInfo,
@@ -2638,7 +2692,11 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           return;
         }
         case Literal(StringLiteral(l, verbatim)) => {
-          r := R.dafny_runtime.MSel(string_of).AsExpr().Apply1(R.LiteralString(l, binary := false, verbatim := verbatim));
+          var characters := l;
+          if !verbatim {
+            characters := TranslateStringEscapes(l);
+          }
+          r := R.dafny_runtime.MSel(string_of).AsExpr().Apply1(R.LiteralString(characters, binary := false, verbatim := verbatim));
           r, resultingOwnership := FromOwned(r, expectedOwnership);
           readIdents := {};
           return;
@@ -2724,6 +2782,34 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
       out := FromPrimitive(r, Primitive(Primitive.Int), typ, env);
     }
 
+    // The conversion of an int literal to a native type becomes a literal without a type
+    // (see ExpressionOptimization), on which Rust can't call a method.
+    method AscribeLiteral(r: R.Expr, typ: Type) returns (out: R.Expr)
+      modifies this
+    {
+      out := r;
+      match r {
+        case Call(obj, arguments) =>
+          if && obj == R.dafny_runtime.MSel("truncate!").AsExpr()
+             && |arguments| == 2
+             && arguments[0].Call?
+             && arguments[0].obj == R.dafny_runtime.MSel("int!").AsExpr() {
+            var tpe := GenType(typ, GenTypeContext.default());
+            out := R.TypeAscription(r, tpe);
+          }
+        case _ =>
+      }
+    }
+
+    // A shift by the full width, which Dafny defines to be 0, is out of range for the operators << and >> of Rust.
+    // "amount" is a u32.
+    method GenShift(name: string, left: R.Expr, leftType: Type, amount: R.Expr) returns (r: R.Expr)
+      modifies this
+    {
+      r := AscribeLiteral(left, leftType);
+      r := r.Sel(name).Apply1(amount).Sel("unwrap_or").Apply1(R.LiteralInt("0"));
+    }
+
     method GenExprBinary(
       e: Expression,
       selfIdent: SelfInfo,
@@ -2748,6 +2834,19 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         else OwnershipOwned;
       var left, _, recIdentsL := GenExpr(lExpr, selfIdent, env, expectedLeftOwnership);
       var right, _, recIdentsR := GenExpr(rExpr, selfIdent, env, expectedRightOwnership);
+
+      if op.SeqProperPrefix? || op.SeqPrefix? || op.Subset? || op.ProperSubset? || op.Submultiset? || op.ProperSubmultiset? {
+        var leftBase := CollectionBaseType(lType);
+        var rightBase := CollectionBaseType(rType);
+        if leftBase.Some? && leftBase.value != lType {
+          var converted, _ := GenExprConvertTo(left, OwnershipOwned, lType, leftBase.value, env, OwnershipOwned);
+          left := converted;
+        }
+        if rightBase.Some? && rightBase.value != rType {
+          var converted, _ := GenExprConvertTo(right, OwnershipOwned, rType, rightBase.value, env, OwnershipOwned);
+          right := converted;
+        }
+      }
 
       match op {
         case In() => {
@@ -2844,13 +2943,21 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
                 }
               }
               case Div(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_div").Apply1(right);
               case Plus(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_add").Apply1(right);
               case Times(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_mul").Apply1(right);
               case Minus(true) =>
+                left := AscribeLiteral(left, lType);
                 r := left.Sel("wrapping_sub").Apply1(right);
+              case BitwiseShiftLeft() =>
+                r := GenShift("checked_shl", left, lType, right);
+              case BitwiseShiftRight() =>
+                r := GenShift("checked_shr", left, lType, right);
               case EuclidianDiv() => {
                 r := R.dafny_runtime.MSel("euclidian_division").AsExpr().Apply([left, right]);
               }
@@ -2867,7 +2974,12 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           }
         }
       }
-      r, resultingOwnership := FromOwned(r, expectedOwnership);
+      var collectionBase := CollectionBaseType(resType);
+      if becomesLeftCallsRight && collectionBase.Some? && IsNewtype(resType.RemoveSynonyms()) {
+        r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionBase.value, resType, env, expectedOwnership);
+      } else {
+        r, resultingOwnership := FromOwned(r, expectedOwnership);
+      }
       readIdents := recIdentsL + recIdentsR;
       return;
     }
@@ -3016,10 +3128,18 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         }
         // Now r is of type unwrappedFromType.value
         if toTpe == Primitive(Char) {
-          r, resultingOwnership := FromOwnership(
-            R.dafny_runtime.MSel(DafnyChar).AsExpr().Apply1(
-              R.TypeAscription(r, DafnyCharUnderlying)
-            ), exprOwnership, expectedOwnership);
+          if exprOwnership == OwnershipBorrowed {
+            r := match r { case UnaryOp("&", underlying, _) => underlying case _ => r.Clone() };
+          }
+          if charType.UTF16? {
+            r := R.TypeAscription(r, R.U16);
+          } else if unwrappedFromType.value.Expand() == R.Type.U8 {
+            r := R.TypeAscription(r, DafnyCharUnderlying);
+          } else {
+            // Rust converts only u8 to char directly
+            r := R.std.MSel("primitive").MSel("char").AsExpr().FSel("from_u32").Apply1(R.TypeAscription(r, R.U32)).Sel("unwrap").Apply0();
+          }
+          r, resultingOwnership := FromOwned(R.dafny_runtime.MSel(DafnyChar).AsExpr().Apply1(r), expectedOwnership);
           return;
         }
         if toTpe.IsPrimitiveInt() {
@@ -3514,7 +3634,9 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
     }
 
     /** Takes a lambda like 'move |x: &T| Y' and makes it into a
-        Rc::new(move |x: &T| Y) as Rc<dyn Fn(&_) -> _> */
+        Rc::new(move |x: &T| Y) as Rc<dyn Fn(&_) -> _>
+        If the lambda declares its result type, then the cast uses it in place of the last _,
+        because Rust does not infer it where a method is called on the result of the lambda. */
     method LambdaWrapRc(rInput: R.Expr) returns (r: R.Expr)
       requires rInput.Lambda?
     {
@@ -3528,7 +3650,8 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
         typeShapeArgs := typeShapeArgs + [typeShapeArg];
       }
 
-      var typeShape := R.DynType(R.FnType(typeShapeArgs, R.TIdentifier("_")));
+      var resultShape := if rInput.retType.Some? then rInput.retType.value else R.TIdentifier("_");
+      var typeShape := R.DynType(R.FnType(typeShapeArgs, resultShape));
       if syncType.Sync? {
         typeShape := R.IntersectionType(typeShape, SyncSendType);
       }
@@ -3567,7 +3690,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           readIdents := {};
           return;
         }
-        case Companion(path, typeArgs) => {
+        case Companion(path, typeArgs, isTrait) => {
           r := GenPathExpr(path);
           if |typeArgs| > 0 {
             var typeExprs := [];
@@ -3576,6 +3699,11 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
               typeExprs := typeExprs + [typeExpr];
             }
             r := r.ApplyType(typeExprs);
+          }
+          if isTrait {
+            var traitTypeArgs := GenTypeArgs(typeArgs, GenTypeContext.default());
+            var traitTpe := GenPathType(path);
+            r := R.ExprFromType(R.RawType("<" + R.DynType(traitTpe.Apply(traitTypeArgs)).ToString(R.IND) + ">"));
           }
           if expectedOwnership == OwnershipBorrowed {
             resultingOwnership := OwnershipBorrowed;
@@ -3878,6 +4006,15 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           readIdents := exprIdents + indexIdents + valueIdents;
           return;
         }
+        case MultisetUpdate(expr, index, value, collectionType, exprType) => {
+          var exprR, _, exprIdents := GenExpr(expr, selfIdent, env, OwnershipAutoBorrowed);
+          var indexR, _, indexIdents := GenExpr(index, selfIdent, env, OwnershipBorrowed);
+          var valueR, _, valueIdents := GenExpr(value, selfIdent, env, OwnershipBorrowed);
+          r := exprR.Sel("update_count").Apply([indexR, valueR]);
+          r, resultingOwnership := GenExprConvertTo(r, OwnershipOwned, collectionType, exprType, env, expectedOwnership);
+          readIdents := exprIdents + indexIdents + valueIdents;
+          return;
+        }
         case This() => {
           match selfIdent {
             case ThisTyped(id, dafnyType) => {
@@ -3981,7 +4118,7 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           r, resultingOwnership := FromOwned(r, expectedOwnership);
           return;
         }
-        case SelectFn(on, field, isDatatype, isStatic, isConstant, arguments) => {
+        case SelectFn(on, field, isDatatype, isStatic, isConstant, arguments, typeArgs, formals, inheritedFormals) => {
           // Transforms a function member into a lambda
           var onExpr, onOwned, recIdents := GenExpr(on, selfIdent, env, OwnershipBorrowed);
 
@@ -4010,10 +4147,17 @@ module {:extern "DCOMP"} DafnyToRustCompiler {
           if isConstant {
             body := body.Apply0();
           }
+          if |typeArgs| > 0 {
+            var typeExprs := GenTypeArgs(typeArgs, GenTypeContext.default());
+            body := body.ApplyType(typeExprs);
+          }
+          // The declaration decides whether a parameter is borrowed. In H<U>(u: U), it is, also if U is bool.
+          var rFormals := GenParams(formals, inheritedFormals);
           var onExprArgs := [];
           for i := 0 to |args| {
             var (name, ty) := args[i];
-            var rIdent, _, _ := GenIdent(name, selfIdent, lEnv, if !isConstant && ty.CanReadWithoutClone() then OwnershipOwned else OwnershipBorrowed);
+            var owned := !isConstant && i < |rFormals| && !rFormals[i].tpe.Borrowed?;
+            var rIdent, _, _ := GenIdent(name, selfIdent, lEnv, if owned then OwnershipOwned else OwnershipBorrowed);
             onExprArgs := onExprArgs + [rIdent];
           }
           body := body.Apply(onExprArgs);

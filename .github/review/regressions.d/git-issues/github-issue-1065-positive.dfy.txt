@@ -1,0 +1,3 @@
+# Facts of Std.Ordinal at 0, 1 and equal arguments that hold after the repair
+# (https://github.com/erniecohen/dafny/issues/1065).
+git-issues/github-issue-1065-positive.dfy

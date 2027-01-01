@@ -3,6 +3,7 @@
 
 #nullable disable
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Microsoft.Boogie;
 using Microsoft.Dafny;
@@ -22,7 +23,7 @@ public static class InliningTranslator {
   /// </summary>
   public static bool TranslateForFutureInlining(Program dafnyProgram, DafnyOptions options, out Microsoft.Boogie.Program boogieProgram) {
     boogieProgram = null;
-    // Substitute all :testInline-annotated functions with function-by-methods and remove all opaque attributes
+    // Substitute all :testEntry- and :testInline-annotated functions with function-by-methods
     new AddByMethodRewriter(new ConsoleErrorReporter(options), ShouldProcessForInlining).PreResolve(dafnyProgram);
     // Remove short-circuiting expressions from method and byMethod bodies
     new RemoveShortCircuitingRewriter(ShouldProcessForInlining).PreResolve(dafnyProgram);
@@ -32,6 +33,11 @@ public static class InliningTranslator {
 #pragma warning restore VSTHRD002
     if (dafnyProgram.Reporter.HasErrors) {
       return false;
+    }
+    // Make opaque functions and constants transparent, after resolution, since reveal_F() resolves only while F is opaque
+    foreach (var member in dafnyProgram.RawModules().SelectMany(module => module.TopLevelDecls)
+               .OfType<TopLevelDeclWithMembers>().SelectMany(decl => decl.Members)) {
+      member.MakeTransparent();
     }
     // Change by-method function calls to method calls
     new FunctionCallToMethodCallRewriter(ShouldProcessForInlining).PostResolve(dafnyProgram);

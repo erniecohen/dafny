@@ -548,4 +548,97 @@ public class RuntimeTest {
     Assert.Equal('a', a[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     Assert.Equal('a', a[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
   }
+
+  // A key whose hash code is given. It counts how often a hash code is asked for.
+  private sealed class Key {
+    public static int Hashes;
+    private readonly int id;
+    private readonly int hash;
+    public Key(int id, int hash) {
+      this.id = id;
+      this.hash = hash;
+    }
+    public override bool Equals(object? other) {
+      return other is Key key && key.id == id;
+    }
+    public override int GetHashCode() {
+      Hashes++;
+      return hash;
+    }
+  }
+
+  private static void CheckMapKeys<U, V>(IMap<U, V> map) {
+    var keys = Helpers.MapKeys(map).ToList();
+    Assert.Equal(map.Count, keys.Count);
+    Assert.Equal(map.Keys.Elements.ToList(), keys);
+  }
+
+  [Fact]
+  public void MapKeysHaveTheOrderOfTheSet() {
+    var random = new Random(1152);
+    for (var round = 0; round < 200; round++) {
+      // Few hash codes, so that most keys share theirs with others
+      var hashes = 1 + round % 5;
+      IMap<Key?, int> map = Map<Key?, int>.Empty;
+      for (var step = 0; step < 40; step++) {
+        var id = random.Next(30);
+        var key = id == 0 ? null : new Key(id, (id * 7 % hashes) - 2);
+        if (random.Next(3) == 0) {
+          map = Map<Key?, int>.Subtract(map, Set<Key?>.FromElements(key));
+        } else {
+          map = Map<Key?, int>.Update(map, key, step);
+        }
+        CheckMapKeys(map);
+      }
+    }
+  }
+
+  [Fact]
+  public void MapKeysListsNullFirst() {
+    var map = Map<string?, int>.FromElements(new Pair<string?, int>("a", 1), new Pair<string?, int>(null, 2));
+    Assert.Equal(new[] { null, "a" }, Helpers.MapKeys(map).ToArray());
+    CheckMapKeys(map);
+    CheckMapKeys(Map<string?, int>.FromElements(new Pair<string?, int>(null, 2)));
+    CheckMapKeys(Map<string?, int>.Empty);
+  }
+
+  [Fact]
+  public void MapKeysMakesNoCopy() {
+    const int count = 100;
+    IMap<Key, int> map = Map<Key, int>.FromCollection(
+      Enumerable.Range(0, count).Select(i => (IPair<Key, int>)new Pair<Key, int>(new Key(i, i), i)));
+    Key.Hashes = 0;
+    Assert.Equal(count, Helpers.MapKeys(map).Count());
+    Assert.Equal(0, Key.Hashes);
+    // The set of the keys hashes each of them
+    Assert.Equal(count, map.Keys.Elements.Count());
+    Assert.True(Key.Hashes >= count);
+  }
+
+  [Fact]
+  public void MapKeysOfACovariantMap() {
+    var strings = Map<string, string>.FromElements(new Pair<string, string>("a", "b"), new Pair<string, string>("c", "d"));
+    IMap<object, object> objects = strings;
+    CheckMapKeys(objects);
+    Assert.Same(strings, objects);
+  }
+
+  // An implementation of "IMap" that the runtime does not know
+  private sealed class OtherMap : IMap<int, int> {
+    public int Count => 2;
+    public long LongCount => 2;
+    public Dafny.ISet<int> Keys => Set<int>.FromElements(4, 3);
+    public Dafny.ISet<int> Values => Set<int>.FromElements(0);
+    public IEnumerable<IPair<int, int>> ItemEnumerable => Keys.Elements.Select(key => new Pair<int, int>(key, 0));
+    public bool Contains<G>(G t) => t is 3 or 4;
+    public bool EqualsObjObj(IMap<object, object> other) => false;
+    public IMap<UU, VV> DowncastClone<UU, VV>(Func<int, UU> keyConverter, Func<int, VV> valueConverter) {
+      throw new NotSupportedException();
+    }
+  }
+
+  [Fact]
+  public void MapKeysOfAnotherImplementation() {
+    CheckMapKeys(new OtherMap());
+  }
 }

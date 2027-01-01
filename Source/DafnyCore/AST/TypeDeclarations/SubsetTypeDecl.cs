@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using Microsoft.Dafny.Auditor;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Microsoft.Dafny;
@@ -13,6 +14,11 @@ public class SubsetTypeDecl : TypeSynonymDecl, RedirectingTypeDecl, ICanAutoReve
   public enum WKind { CompiledZero, Compiled, Ghost, OptOut, Special }
   public WKind WitnessKind;
   public Expression? Witness;  // non-null iff WitnessKind is Compiled or Ghost
+
+  /// <summary>
+  /// Set under --legacy-object-subset-types. See Type.IncludesEveryObject.
+  /// </summary>
+  [FilledInDuringResolution] public bool LegacyObjectSubsetType;
 
   private bool? constraintIsCompilable = null;
   [FilledInDuringResolution]
@@ -43,6 +49,10 @@ public class SubsetTypeDecl : TypeSynonymDecl, RedirectingTypeDecl, ICanAutoReve
   }
 
   public override Type Rhs => Var.Type;
+
+  public override IEnumerable<Assumption> Assumptions(Declaration decl) {
+    return base.Assumptions(this).Concat(AssumptionsWithin(Constraint, Witness));
+  }
 
   public override IEnumerable<INode> Children =>
     base.Children.Concat(new[] { Constraint }).Concat(

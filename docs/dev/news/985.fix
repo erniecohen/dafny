@@ -1,0 +1,1 @@
+Code that needs the default value or the target type of an abstract type of a replaceable module now compiles for all compilers. The C# compiler no longer needs the option `--cs-replacement-types` for this (https://github.com/erniecohen/dafny/issues/985).

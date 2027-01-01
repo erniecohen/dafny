@@ -616,8 +616,8 @@ namespace DAST {
     public static _IType create_MapBuilder(DAST._IType key, DAST._IType @value) {
       return new Type_MapBuilder(key, @value);
     }
-    public static _IType create_Arrow(Dafny.ISequence<DAST._IType> args, DAST._IType result) {
-      return new Type_Arrow(args, result);
+    public static _IType create_Arrow(Dafny.ISequence<DAST._IType> @args, DAST._IType result) {
+      return new Type_Arrow(@args, result);
     }
     public static _IType create_Primitive(DAST._IPrimitive _a0) {
       return new Type_Primitive(_a0);
@@ -1325,8 +1325,8 @@ namespace DAST {
   public class Type_Arrow : Type {
     public readonly Dafny.ISequence<DAST._IType> _args;
     public readonly DAST._IType _result;
-    public Type_Arrow(Dafny.ISequence<DAST._IType> args, DAST._IType result) : base() {
-      this._args = args;
+    public Type_Arrow(Dafny.ISequence<DAST._IType> @args, DAST._IType result) : base() {
+      this._args = @args;
       this._result = result;
     }
     public override _IType DowncastClone() {
@@ -2451,9 +2451,9 @@ namespace DAST {
   public class Attribute : _IAttribute {
     public readonly Dafny.ISequence<Dafny.Rune> _name;
     public readonly Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _args;
-    public Attribute(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> args) {
+    public Attribute(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> @args) {
       this._name = name;
-      this._args = args;
+      this._args = @args;
     }
     public _IAttribute DowncastClone() {
       if (this is _IAttribute dt) { return dt; }
@@ -2487,11 +2487,11 @@ namespace DAST {
     public static Dafny.TypeDescriptor<DAST._IAttribute> _TypeDescriptor() {
       return _TYPE;
     }
-    public static _IAttribute create(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> args) {
-      return new Attribute(name, args);
+    public static _IAttribute create(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> @args) {
+      return new Attribute(name, @args);
     }
-    public static _IAttribute create_Attribute(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> args) {
-      return create(name, args);
+    public static _IAttribute create_Attribute(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> @args) {
+      return create(name, @args);
     }
     public bool is_Attribute { get { return true; } }
     public Dafny.ISequence<Dafny.Rune> dtor_name {
@@ -3477,6 +3477,7 @@ namespace DAST {
     Dafny.ISequence<DAST._IAttribute> dtor_attributes { get; }
     Dafny.ISequence<DAST._IType> dtor_superTraitTypes { get; }
     Dafny.ISequence<DAST._IType> dtor_superTraitNegativeTypes { get; }
+    Std.Wrappers._IOption<DAST._IDatatypeDefault> dtor_defaultValue { get; }
     _IDatatype DowncastClone();
   }
   public class Datatype : _IDatatype {
@@ -3491,7 +3492,8 @@ namespace DAST {
     public readonly Dafny.ISequence<DAST._IAttribute> _attributes;
     public readonly Dafny.ISequence<DAST._IType> _superTraitTypes;
     public readonly Dafny.ISequence<DAST._IType> _superTraitNegativeTypes;
-    public Datatype(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<Dafny.Rune> enclosingModule, Dafny.ISequence<DAST._ITypeArgDecl> typeParams, Dafny.ISequence<DAST._IDatatypeCtor> ctors, Dafny.ISequence<DAST._IMethod> body, bool isCo, DAST._IEqualitySupport equalitySupport, Dafny.ISequence<DAST._IAttribute> attributes, Dafny.ISequence<DAST._IType> superTraitTypes, Dafny.ISequence<DAST._IType> superTraitNegativeTypes) {
+    public readonly Std.Wrappers._IOption<DAST._IDatatypeDefault> _defaultValue;
+    public Datatype(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<Dafny.Rune> enclosingModule, Dafny.ISequence<DAST._ITypeArgDecl> typeParams, Dafny.ISequence<DAST._IDatatypeCtor> ctors, Dafny.ISequence<DAST._IMethod> body, bool isCo, DAST._IEqualitySupport equalitySupport, Dafny.ISequence<DAST._IAttribute> attributes, Dafny.ISequence<DAST._IType> superTraitTypes, Dafny.ISequence<DAST._IType> superTraitNegativeTypes, Std.Wrappers._IOption<DAST._IDatatypeDefault> defaultValue) {
       this._name = name;
       this._docString = docString;
       this._enclosingModule = enclosingModule;
@@ -3503,14 +3505,15 @@ namespace DAST {
       this._attributes = attributes;
       this._superTraitTypes = superTraitTypes;
       this._superTraitNegativeTypes = superTraitNegativeTypes;
+      this._defaultValue = defaultValue;
     }
     public _IDatatype DowncastClone() {
       if (this is _IDatatype dt) { return dt; }
-      return new Datatype(_name, _docString, _enclosingModule, _typeParams, _ctors, _body, _isCo, _equalitySupport, _attributes, _superTraitTypes, _superTraitNegativeTypes);
+      return new Datatype(_name, _docString, _enclosingModule, _typeParams, _ctors, _body, _isCo, _equalitySupport, _attributes, _superTraitTypes, _superTraitNegativeTypes, _defaultValue);
     }
     public override bool Equals(object other) {
       var oth = other as DAST.Datatype;
-      return oth != null && object.Equals(this._name, oth._name) && object.Equals(this._docString, oth._docString) && object.Equals(this._enclosingModule, oth._enclosingModule) && object.Equals(this._typeParams, oth._typeParams) && object.Equals(this._ctors, oth._ctors) && object.Equals(this._body, oth._body) && this._isCo == oth._isCo && object.Equals(this._equalitySupport, oth._equalitySupport) && object.Equals(this._attributes, oth._attributes) && object.Equals(this._superTraitTypes, oth._superTraitTypes) && object.Equals(this._superTraitNegativeTypes, oth._superTraitNegativeTypes);
+      return oth != null && object.Equals(this._name, oth._name) && object.Equals(this._docString, oth._docString) && object.Equals(this._enclosingModule, oth._enclosingModule) && object.Equals(this._typeParams, oth._typeParams) && object.Equals(this._ctors, oth._ctors) && object.Equals(this._body, oth._body) && this._isCo == oth._isCo && object.Equals(this._equalitySupport, oth._equalitySupport) && object.Equals(this._attributes, oth._attributes) && object.Equals(this._superTraitTypes, oth._superTraitTypes) && object.Equals(this._superTraitNegativeTypes, oth._superTraitNegativeTypes) && object.Equals(this._defaultValue, oth._defaultValue);
     }
     public override int GetHashCode() {
       ulong hash = 5381;
@@ -3526,6 +3529,7 @@ namespace DAST {
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._attributes));
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._superTraitTypes));
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._superTraitNegativeTypes));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._defaultValue));
       return (int) hash;
     }
     public override string ToString() {
@@ -3552,10 +3556,12 @@ namespace DAST {
       s += Dafny.Helpers.ToString(this._superTraitTypes);
       s += ", ";
       s += Dafny.Helpers.ToString(this._superTraitNegativeTypes);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._defaultValue);
       s += ")";
       return s;
     }
-    private static readonly DAST._IDatatype theDefault = create(Dafny.Sequence<Dafny.Rune>.Empty, Dafny.Sequence<Dafny.Rune>.Empty, Dafny.Sequence<Dafny.Rune>.Empty, Dafny.Sequence<DAST._ITypeArgDecl>.Empty, Dafny.Sequence<DAST._IDatatypeCtor>.Empty, Dafny.Sequence<DAST._IMethod>.Empty, false, DAST.EqualitySupport.Default(), Dafny.Sequence<DAST._IAttribute>.Empty, Dafny.Sequence<DAST._IType>.Empty, Dafny.Sequence<DAST._IType>.Empty);
+    private static readonly DAST._IDatatype theDefault = create(Dafny.Sequence<Dafny.Rune>.Empty, Dafny.Sequence<Dafny.Rune>.Empty, Dafny.Sequence<Dafny.Rune>.Empty, Dafny.Sequence<DAST._ITypeArgDecl>.Empty, Dafny.Sequence<DAST._IDatatypeCtor>.Empty, Dafny.Sequence<DAST._IMethod>.Empty, false, DAST.EqualitySupport.Default(), Dafny.Sequence<DAST._IAttribute>.Empty, Dafny.Sequence<DAST._IType>.Empty, Dafny.Sequence<DAST._IType>.Empty, Std.Wrappers.Option<DAST._IDatatypeDefault>.Default());
     public static DAST._IDatatype Default() {
       return theDefault;
     }
@@ -3563,11 +3569,11 @@ namespace DAST {
     public static Dafny.TypeDescriptor<DAST._IDatatype> _TypeDescriptor() {
       return _TYPE;
     }
-    public static _IDatatype create(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<Dafny.Rune> enclosingModule, Dafny.ISequence<DAST._ITypeArgDecl> typeParams, Dafny.ISequence<DAST._IDatatypeCtor> ctors, Dafny.ISequence<DAST._IMethod> body, bool isCo, DAST._IEqualitySupport equalitySupport, Dafny.ISequence<DAST._IAttribute> attributes, Dafny.ISequence<DAST._IType> superTraitTypes, Dafny.ISequence<DAST._IType> superTraitNegativeTypes) {
-      return new Datatype(name, docString, enclosingModule, typeParams, ctors, body, isCo, equalitySupport, attributes, superTraitTypes, superTraitNegativeTypes);
+    public static _IDatatype create(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<Dafny.Rune> enclosingModule, Dafny.ISequence<DAST._ITypeArgDecl> typeParams, Dafny.ISequence<DAST._IDatatypeCtor> ctors, Dafny.ISequence<DAST._IMethod> body, bool isCo, DAST._IEqualitySupport equalitySupport, Dafny.ISequence<DAST._IAttribute> attributes, Dafny.ISequence<DAST._IType> superTraitTypes, Dafny.ISequence<DAST._IType> superTraitNegativeTypes, Std.Wrappers._IOption<DAST._IDatatypeDefault> defaultValue) {
+      return new Datatype(name, docString, enclosingModule, typeParams, ctors, body, isCo, equalitySupport, attributes, superTraitTypes, superTraitNegativeTypes, defaultValue);
     }
-    public static _IDatatype create_Datatype(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<Dafny.Rune> enclosingModule, Dafny.ISequence<DAST._ITypeArgDecl> typeParams, Dafny.ISequence<DAST._IDatatypeCtor> ctors, Dafny.ISequence<DAST._IMethod> body, bool isCo, DAST._IEqualitySupport equalitySupport, Dafny.ISequence<DAST._IAttribute> attributes, Dafny.ISequence<DAST._IType> superTraitTypes, Dafny.ISequence<DAST._IType> superTraitNegativeTypes) {
-      return create(name, docString, enclosingModule, typeParams, ctors, body, isCo, equalitySupport, attributes, superTraitTypes, superTraitNegativeTypes);
+    public static _IDatatype create_Datatype(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<Dafny.Rune> enclosingModule, Dafny.ISequence<DAST._ITypeArgDecl> typeParams, Dafny.ISequence<DAST._IDatatypeCtor> ctors, Dafny.ISequence<DAST._IMethod> body, bool isCo, DAST._IEqualitySupport equalitySupport, Dafny.ISequence<DAST._IAttribute> attributes, Dafny.ISequence<DAST._IType> superTraitTypes, Dafny.ISequence<DAST._IType> superTraitNegativeTypes, Std.Wrappers._IOption<DAST._IDatatypeDefault> defaultValue) {
+      return create(name, docString, enclosingModule, typeParams, ctors, body, isCo, equalitySupport, attributes, superTraitTypes, superTraitNegativeTypes, defaultValue);
     }
     public bool is_Datatype { get { return true; } }
     public Dafny.ISequence<Dafny.Rune> dtor_name {
@@ -3623,6 +3629,97 @@ namespace DAST {
     public Dafny.ISequence<DAST._IType> dtor_superTraitNegativeTypes {
       get {
         return this._superTraitNegativeTypes;
+      }
+    }
+    public Std.Wrappers._IOption<DAST._IDatatypeDefault> dtor_defaultValue {
+      get {
+        return this._defaultValue;
+      }
+    }
+  }
+
+  public interface _IDatatypeDefault {
+    bool is_DatatypeDefault { get; }
+    Dafny.ISequence<Dafny.Rune> dtor_ctorName { get; }
+    Dafny.ISequence<bool> dtor_readsDefaultOf { get; }
+    Dafny.ISequence<DAST._IStatement> dtor_stmts { get; }
+    Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, DAST._IExpression>> dtor_fields { get; }
+    _IDatatypeDefault DowncastClone();
+  }
+  public class DatatypeDefault : _IDatatypeDefault {
+    public readonly Dafny.ISequence<Dafny.Rune> _ctorName;
+    public readonly Dafny.ISequence<bool> _readsDefaultOf;
+    public readonly Dafny.ISequence<DAST._IStatement> _stmts;
+    public readonly Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, DAST._IExpression>> _fields;
+    public DatatypeDefault(Dafny.ISequence<Dafny.Rune> ctorName, Dafny.ISequence<bool> readsDefaultOf, Dafny.ISequence<DAST._IStatement> stmts, Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, DAST._IExpression>> fields) {
+      this._ctorName = ctorName;
+      this._readsDefaultOf = readsDefaultOf;
+      this._stmts = stmts;
+      this._fields = fields;
+    }
+    public _IDatatypeDefault DowncastClone() {
+      if (this is _IDatatypeDefault dt) { return dt; }
+      return new DatatypeDefault(_ctorName, _readsDefaultOf, _stmts, _fields);
+    }
+    public override bool Equals(object other) {
+      var oth = other as DAST.DatatypeDefault;
+      return oth != null && object.Equals(this._ctorName, oth._ctorName) && object.Equals(this._readsDefaultOf, oth._readsDefaultOf) && object.Equals(this._stmts, oth._stmts) && object.Equals(this._fields, oth._fields);
+    }
+    public override int GetHashCode() {
+      ulong hash = 5381;
+      hash = ((hash << 5) + hash) + 0;
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._ctorName));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._readsDefaultOf));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._stmts));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._fields));
+      return (int) hash;
+    }
+    public override string ToString() {
+      string s = "DAST.DatatypeDefault.DatatypeDefault";
+      s += "(";
+      s += Dafny.Helpers.ToString(this._ctorName);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._readsDefaultOf);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._stmts);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._fields);
+      s += ")";
+      return s;
+    }
+    private static readonly DAST._IDatatypeDefault theDefault = create(Dafny.Sequence<Dafny.Rune>.Empty, Dafny.Sequence<bool>.Empty, Dafny.Sequence<DAST._IStatement>.Empty, Dafny.Sequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, DAST._IExpression>>.Empty);
+    public static DAST._IDatatypeDefault Default() {
+      return theDefault;
+    }
+    private static readonly Dafny.TypeDescriptor<DAST._IDatatypeDefault> _TYPE = new Dafny.TypeDescriptor<DAST._IDatatypeDefault>(DAST.DatatypeDefault.Default());
+    public static Dafny.TypeDescriptor<DAST._IDatatypeDefault> _TypeDescriptor() {
+      return _TYPE;
+    }
+    public static _IDatatypeDefault create(Dafny.ISequence<Dafny.Rune> ctorName, Dafny.ISequence<bool> readsDefaultOf, Dafny.ISequence<DAST._IStatement> stmts, Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, DAST._IExpression>> fields) {
+      return new DatatypeDefault(ctorName, readsDefaultOf, stmts, fields);
+    }
+    public static _IDatatypeDefault create_DatatypeDefault(Dafny.ISequence<Dafny.Rune> ctorName, Dafny.ISequence<bool> readsDefaultOf, Dafny.ISequence<DAST._IStatement> stmts, Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, DAST._IExpression>> fields) {
+      return create(ctorName, readsDefaultOf, stmts, fields);
+    }
+    public bool is_DatatypeDefault { get { return true; } }
+    public Dafny.ISequence<Dafny.Rune> dtor_ctorName {
+      get {
+        return this._ctorName;
+      }
+    }
+    public Dafny.ISequence<bool> dtor_readsDefaultOf {
+      get {
+        return this._readsDefaultOf;
+      }
+    }
+    public Dafny.ISequence<DAST._IStatement> dtor_stmts {
+      get {
+        return this._stmts;
+      }
+    }
+    public Dafny.ISequence<_System._ITuple2<Dafny.ISequence<Dafny.Rune>, DAST._IExpression>> dtor_fields {
+      get {
+        return this._fields;
       }
     }
   }
@@ -3704,10 +3801,10 @@ namespace DAST {
     public readonly Dafny.ISequence<Dafny.Rune> _docString;
     public readonly Dafny.ISequence<DAST._IDatatypeDtor> _args;
     public readonly bool _hasAnyArgs;
-    public DatatypeCtor(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<DAST._IDatatypeDtor> args, bool hasAnyArgs) {
+    public DatatypeCtor(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<DAST._IDatatypeDtor> @args, bool hasAnyArgs) {
       this._name = name;
       this._docString = docString;
-      this._args = args;
+      this._args = @args;
       this._hasAnyArgs = hasAnyArgs;
     }
     public _IDatatypeCtor DowncastClone() {
@@ -3748,11 +3845,11 @@ namespace DAST {
     public static Dafny.TypeDescriptor<DAST._IDatatypeCtor> _TypeDescriptor() {
       return _TYPE;
     }
-    public static _IDatatypeCtor create(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<DAST._IDatatypeDtor> args, bool hasAnyArgs) {
-      return new DatatypeCtor(name, docString, args, hasAnyArgs);
+    public static _IDatatypeCtor create(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<DAST._IDatatypeDtor> @args, bool hasAnyArgs) {
+      return new DatatypeCtor(name, docString, @args, hasAnyArgs);
     }
-    public static _IDatatypeCtor create_DatatypeCtor(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<DAST._IDatatypeDtor> args, bool hasAnyArgs) {
-      return create(name, docString, args, hasAnyArgs);
+    public static _IDatatypeCtor create_DatatypeCtor(Dafny.ISequence<Dafny.Rune> name, Dafny.ISequence<Dafny.Rune> docString, Dafny.ISequence<DAST._IDatatypeDtor> @args, bool hasAnyArgs) {
+      return create(name, docString, @args, hasAnyArgs);
     }
     public bool is_DatatypeCtor { get { return true; } }
     public Dafny.ISequence<Dafny.Rune> dtor_name {
@@ -4872,8 +4969,8 @@ namespace DAST {
     public static _IStatement create_Foreach(Dafny.ISequence<Dafny.Rune> boundName, DAST._IType boundType, DAST._IExpression over, Dafny.ISequence<DAST._IStatement> body) {
       return new Statement_Foreach(boundName, boundType, over, body);
     }
-    public static _IStatement create_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> args, Std.Wrappers._IOption<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>> outs) {
-      return new Statement_Call(@on, callName, typeArgs, args, outs);
+    public static _IStatement create_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> @args, Std.Wrappers._IOption<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>> outs) {
+      return new Statement_Call(@on, callName, typeArgs, @args, outs);
     }
     public static _IStatement create_Return(DAST._IExpression expr) {
       return new Statement_Return(expr);
@@ -5270,11 +5367,11 @@ namespace DAST {
     public readonly Dafny.ISequence<DAST._IType> _typeArgs;
     public readonly Dafny.ISequence<DAST._IExpression> _args;
     public readonly Std.Wrappers._IOption<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>> _outs;
-    public Statement_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> args, Std.Wrappers._IOption<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>> outs) : base() {
+    public Statement_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> @args, Std.Wrappers._IOption<Dafny.ISequence<Dafny.ISequence<Dafny.Rune>>> outs) : base() {
       this._on = @on;
       this._callName = callName;
       this._typeArgs = typeArgs;
-      this._args = args;
+      this._args = @args;
       this._outs = outs;
     }
     public override _IStatement DowncastClone() {
@@ -5535,8 +5632,8 @@ namespace DAST {
     public static _IAssignLhs create_Ident(Dafny.ISequence<Dafny.Rune> ident) {
       return new AssignLhs_Ident(ident);
     }
-    public static _IAssignLhs create_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> field, bool isConstant) {
-      return new AssignLhs_Select(expr, field, isConstant);
+    public static _IAssignLhs create_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> @field, bool isConstant) {
+      return new AssignLhs_Select(expr, @field, isConstant);
     }
     public static _IAssignLhs create_Index(DAST._IExpression expr, Dafny.ISequence<DAST._IExpression> indices) {
       return new AssignLhs_Index(expr, indices);
@@ -5608,9 +5705,9 @@ namespace DAST {
     public readonly DAST._IExpression _expr;
     public readonly Dafny.ISequence<Dafny.Rune> _field;
     public readonly bool _isConstant;
-    public AssignLhs_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> field, bool isConstant) : base() {
+    public AssignLhs_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> @field, bool isConstant) : base() {
       this._expr = expr;
-      this._field = field;
+      this._field = @field;
       this._isConstant = isConstant;
     }
     public override _IAssignLhs DowncastClone() {
@@ -7029,10 +7126,12 @@ namespace DAST {
     bool is_IntRange { get; }
     bool is_UnboundedIntRange { get; }
     bool is_Quantifier { get; }
+    bool is_MultisetUpdate { get; }
     DAST._ILiteral dtor_Literal_a0 { get; }
     Dafny.ISequence<Dafny.Rune> dtor_name { get; }
     Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> dtor_Companion_a0 { get; }
     Dafny.ISequence<DAST._IType> dtor_typeArgs { get; }
+    bool dtor_isTrait { get; }
     Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> dtor_ExternCompanion_a0 { get; }
     Dafny.ISequence<DAST._IExpression> dtor_Tuple_a0 { get; }
     Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> dtor_path { get; }
@@ -7078,6 +7177,8 @@ namespace DAST {
     bool dtor_isStatic { get; }
     bool dtor_isConstant { get; }
     Dafny.ISequence<DAST._IType> dtor_arguments { get; }
+    Dafny.ISequence<DAST._IFormal> dtor_formals { get; }
+    Dafny.ISequence<DAST._IFormal> dtor_inheritedFormals { get; }
     DAST._ICollKind dtor_collKind { get; }
     Dafny.ISequence<DAST._IExpression> dtor_indices { get; }
     bool dtor_isArray { get; }
@@ -7125,8 +7226,8 @@ namespace DAST {
     public static _IExpression create_Ident(Dafny.ISequence<Dafny.Rune> name) {
       return new Expression_Ident(name);
     }
-    public static _IExpression create_Companion(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _a0, Dafny.ISequence<DAST._IType> typeArgs) {
-      return new Expression_Companion(_a0, typeArgs);
+    public static _IExpression create_Companion(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _a0, Dafny.ISequence<DAST._IType> typeArgs, bool isTrait) {
+      return new Expression_Companion(_a0, typeArgs, isTrait);
     }
     public static _IExpression create_ExternCompanion(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _a0) {
       return new Expression_ExternCompanion(_a0);
@@ -7134,8 +7235,8 @@ namespace DAST {
     public static _IExpression create_Tuple(Dafny.ISequence<DAST._IExpression> _a0) {
       return new Expression_Tuple(_a0);
     }
-    public static _IExpression create_New(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> path, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> args) {
-      return new Expression_New(path, typeArgs, args);
+    public static _IExpression create_New(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> path, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> @args) {
+      return new Expression_New(path, typeArgs, @args);
     }
     public static _IExpression create_NewUninitArray(Dafny.ISequence<DAST._IExpression> dims, DAST._IType typ) {
       return new Expression_NewUninitArray(dims, typ);
@@ -7206,11 +7307,11 @@ namespace DAST {
     public static _IExpression create_MapItems(DAST._IExpression expr) {
       return new Expression_MapItems(expr);
     }
-    public static _IExpression create_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> field, DAST._IFieldMutability fieldMutability, DAST._ISelectContext selectContext, DAST._IType isfieldType) {
-      return new Expression_Select(expr, field, fieldMutability, selectContext, isfieldType);
+    public static _IExpression create_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> @field, DAST._IFieldMutability fieldMutability, DAST._ISelectContext selectContext, DAST._IType isfieldType) {
+      return new Expression_Select(expr, @field, fieldMutability, selectContext, isfieldType);
     }
-    public static _IExpression create_SelectFn(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> field, bool onDatatype, bool isStatic, bool isConstant, Dafny.ISequence<DAST._IType> arguments) {
-      return new Expression_SelectFn(expr, field, onDatatype, isStatic, isConstant, arguments);
+    public static _IExpression create_SelectFn(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> @field, bool onDatatype, bool isStatic, bool isConstant, Dafny.ISequence<DAST._IType> arguments, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IFormal> formals, Dafny.ISequence<DAST._IFormal> inheritedFormals) {
+      return new Expression_SelectFn(expr, @field, onDatatype, isStatic, isConstant, arguments, typeArgs, formals, inheritedFormals);
     }
     public static _IExpression create_Index(DAST._IExpression expr, DAST._ICollKind collKind, Dafny.ISequence<DAST._IExpression> indices) {
       return new Expression_Index(expr, collKind, indices);
@@ -7221,8 +7322,8 @@ namespace DAST {
     public static _IExpression create_TupleSelect(DAST._IExpression expr, BigInteger index, DAST._IType fieldType) {
       return new Expression_TupleSelect(expr, index, fieldType);
     }
-    public static _IExpression create_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> args) {
-      return new Expression_Call(@on, callName, typeArgs, args);
+    public static _IExpression create_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> @args) {
+      return new Expression_Call(@on, callName, typeArgs, @args);
     }
     public static _IExpression create_Lambda(Dafny.ISequence<DAST._IFormal> @params, DAST._IType retType, Dafny.ISequence<DAST._IStatement> body) {
       return new Expression_Lambda(@params, retType, body);
@@ -7233,8 +7334,8 @@ namespace DAST {
     public static _IExpression create_IIFE(Dafny.ISequence<Dafny.Rune> ident, DAST._IType typ, DAST._IExpression @value, DAST._IExpression iifeBody) {
       return new Expression_IIFE(ident, typ, @value, iifeBody);
     }
-    public static _IExpression create_Apply(DAST._IExpression expr, Dafny.ISequence<DAST._IExpression> args) {
-      return new Expression_Apply(expr, args);
+    public static _IExpression create_Apply(DAST._IExpression expr, Dafny.ISequence<DAST._IExpression> @args) {
+      return new Expression_Apply(expr, @args);
     }
     public static _IExpression create_TypeTest(DAST._IExpression @on, Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> dType, Dafny.ISequence<Dafny.Rune> variant) {
       return new Expression_TypeTest(@on, dType, variant);
@@ -7271,6 +7372,9 @@ namespace DAST {
     }
     public static _IExpression create_Quantifier(DAST._IType elemType, DAST._IExpression collection, bool is__forall, DAST._IExpression lambda) {
       return new Expression_Quantifier(elemType, collection, is__forall, lambda);
+    }
+    public static _IExpression create_MultisetUpdate(DAST._IExpression expr, DAST._IExpression indexExpr, DAST._IExpression @value, DAST._IType collectionType, DAST._IType exprType) {
+      return new Expression_MultisetUpdate(expr, indexExpr, @value, collectionType, exprType);
     }
     public bool is_Literal { get { return this is Expression_Literal; } }
     public bool is_Ident { get { return this is Expression_Ident; } }
@@ -7323,6 +7427,7 @@ namespace DAST {
     public bool is_IntRange { get { return this is Expression_IntRange; } }
     public bool is_UnboundedIntRange { get { return this is Expression_UnboundedIntRange; } }
     public bool is_Quantifier { get { return this is Expression_Quantifier; } }
+    public bool is_MultisetUpdate { get { return this is Expression_MultisetUpdate; } }
     public DAST._ILiteral dtor_Literal_a0 {
       get {
         var d = this;
@@ -7347,7 +7452,14 @@ namespace DAST {
         if (d is Expression_Companion) { return ((Expression_Companion)d)._typeArgs; }
         if (d is Expression_New) { return ((Expression_New)d)._typeArgs; }
         if (d is Expression_DatatypeValue) { return ((Expression_DatatypeValue)d)._typeArgs; }
+        if (d is Expression_SelectFn) { return ((Expression_SelectFn)d)._typeArgs; }
         return ((Expression_Call)d)._typeArgs;
+      }
+    }
+    public bool dtor_isTrait {
+      get {
+        var d = this;
+        return ((Expression_Companion)d)._isTrait;
       }
     }
     public Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> dtor_ExternCompanion_a0 {
@@ -7401,7 +7513,8 @@ namespace DAST {
         if (d is Expression_Convert) { return ((Expression_Convert)d)._value; }
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._value; }
         if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._value; }
-        return ((Expression_IIFE)d)._value;
+        if (d is Expression_IIFE) { return ((Expression_IIFE)d)._value; }
+        return ((Expression_MultisetUpdate)d)._value;
       }
     }
     public DAST._IResolvedType dtor_datatypeType {
@@ -7502,21 +7615,24 @@ namespace DAST {
         if (d is Expression_TupleSelect) { return ((Expression_TupleSelect)d)._expr; }
         if (d is Expression_BetaRedex) { return ((Expression_BetaRedex)d)._expr; }
         if (d is Expression_Apply) { return ((Expression_Apply)d)._expr; }
-        return ((Expression_Is)d)._expr;
+        if (d is Expression_Is) { return ((Expression_Is)d)._expr; }
+        return ((Expression_MultisetUpdate)d)._expr;
       }
     }
     public DAST._IExpression dtor_indexExpr {
       get {
         var d = this;
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._indexExpr; }
-        return ((Expression_MapUpdate)d)._indexExpr;
+        if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._indexExpr; }
+        return ((Expression_MultisetUpdate)d)._indexExpr;
       }
     }
     public DAST._IType dtor_collectionType {
       get {
         var d = this;
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._collectionType; }
-        return ((Expression_MapUpdate)d)._collectionType;
+        if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._collectionType; }
+        return ((Expression_MultisetUpdate)d)._collectionType;
       }
     }
     public DAST._IType dtor_exprType {
@@ -7524,7 +7640,8 @@ namespace DAST {
         var d = this;
         if (d is Expression_SeqUpdate) { return ((Expression_SeqUpdate)d)._exprType; }
         if (d is Expression_MapUpdate) { return ((Expression_MapUpdate)d)._exprType; }
-        return ((Expression_ArrayLen)d)._exprType;
+        if (d is Expression_ArrayLen) { return ((Expression_ArrayLen)d)._exprType; }
+        return ((Expression_MultisetUpdate)d)._exprType;
       }
     }
     public DAST._IType dtor_elemType {
@@ -7654,6 +7771,18 @@ namespace DAST {
       get {
         var d = this;
         return ((Expression_SelectFn)d)._arguments;
+      }
+    }
+    public Dafny.ISequence<DAST._IFormal> dtor_formals {
+      get {
+        var d = this;
+        return ((Expression_SelectFn)d)._formals;
+      }
+    }
+    public Dafny.ISequence<DAST._IFormal> dtor_inheritedFormals {
+      get {
+        var d = this;
+        return ((Expression_SelectFn)d)._inheritedFormals;
       }
     }
     public DAST._ICollKind dtor_collKind {
@@ -7888,23 +8017,26 @@ namespace DAST {
   public class Expression_Companion : Expression {
     public readonly Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _a0;
     public readonly Dafny.ISequence<DAST._IType> _typeArgs;
-    public Expression_Companion(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _a0, Dafny.ISequence<DAST._IType> typeArgs) : base() {
+    public readonly bool _isTrait;
+    public Expression_Companion(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _a0, Dafny.ISequence<DAST._IType> typeArgs, bool isTrait) : base() {
       this._a0 = _a0;
       this._typeArgs = typeArgs;
+      this._isTrait = isTrait;
     }
     public override _IExpression DowncastClone() {
       if (this is _IExpression dt) { return dt; }
-      return new Expression_Companion(_a0, _typeArgs);
+      return new Expression_Companion(_a0, _typeArgs, _isTrait);
     }
     public override bool Equals(object other) {
       var oth = other as DAST.Expression_Companion;
-      return oth != null && object.Equals(this._a0, oth._a0) && object.Equals(this._typeArgs, oth._typeArgs);
+      return oth != null && object.Equals(this._a0, oth._a0) && object.Equals(this._typeArgs, oth._typeArgs) && this._isTrait == oth._isTrait;
     }
     public override int GetHashCode() {
       ulong hash = 5381;
       hash = ((hash << 5) + hash) + 2;
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._a0));
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._typeArgs));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._isTrait));
       return (int) hash;
     }
     public override string ToString() {
@@ -7913,6 +8045,8 @@ namespace DAST {
       s += Dafny.Helpers.ToString(this._a0);
       s += ", ";
       s += Dafny.Helpers.ToString(this._typeArgs);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._isTrait);
       s += ")";
       return s;
     }
@@ -7975,10 +8109,10 @@ namespace DAST {
     public readonly Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> _path;
     public readonly Dafny.ISequence<DAST._IType> _typeArgs;
     public readonly Dafny.ISequence<DAST._IExpression> _args;
-    public Expression_New(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> path, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> args) : base() {
+    public Expression_New(Dafny.ISequence<Dafny.ISequence<Dafny.Rune>> path, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> @args) : base() {
       this._path = path;
       this._typeArgs = typeArgs;
-      this._args = args;
+      this._args = @args;
     }
     public override _IExpression DowncastClone() {
       if (this is _IExpression dt) { return dt; }
@@ -8784,9 +8918,9 @@ namespace DAST {
     public readonly DAST._IFieldMutability _fieldMutability;
     public readonly DAST._ISelectContext _selectContext;
     public readonly DAST._IType _isfieldType;
-    public Expression_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> field, DAST._IFieldMutability fieldMutability, DAST._ISelectContext selectContext, DAST._IType isfieldType) : base() {
+    public Expression_Select(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> @field, DAST._IFieldMutability fieldMutability, DAST._ISelectContext selectContext, DAST._IType isfieldType) : base() {
       this._expr = expr;
-      this._field = field;
+      this._field = @field;
       this._fieldMutability = fieldMutability;
       this._selectContext = selectContext;
       this._isfieldType = isfieldType;
@@ -8832,21 +8966,27 @@ namespace DAST {
     public readonly bool _isStatic;
     public readonly bool _isConstant;
     public readonly Dafny.ISequence<DAST._IType> _arguments;
-    public Expression_SelectFn(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> field, bool onDatatype, bool isStatic, bool isConstant, Dafny.ISequence<DAST._IType> arguments) : base() {
+    public readonly Dafny.ISequence<DAST._IType> _typeArgs;
+    public readonly Dafny.ISequence<DAST._IFormal> _formals;
+    public readonly Dafny.ISequence<DAST._IFormal> _inheritedFormals;
+    public Expression_SelectFn(DAST._IExpression expr, Dafny.ISequence<Dafny.Rune> @field, bool onDatatype, bool isStatic, bool isConstant, Dafny.ISequence<DAST._IType> arguments, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IFormal> formals, Dafny.ISequence<DAST._IFormal> inheritedFormals) : base() {
       this._expr = expr;
-      this._field = field;
+      this._field = @field;
       this._onDatatype = onDatatype;
       this._isStatic = isStatic;
       this._isConstant = isConstant;
       this._arguments = arguments;
+      this._typeArgs = typeArgs;
+      this._formals = formals;
+      this._inheritedFormals = inheritedFormals;
     }
     public override _IExpression DowncastClone() {
       if (this is _IExpression dt) { return dt; }
-      return new Expression_SelectFn(_expr, _field, _onDatatype, _isStatic, _isConstant, _arguments);
+      return new Expression_SelectFn(_expr, _field, _onDatatype, _isStatic, _isConstant, _arguments, _typeArgs, _formals, _inheritedFormals);
     }
     public override bool Equals(object other) {
       var oth = other as DAST.Expression_SelectFn;
-      return oth != null && object.Equals(this._expr, oth._expr) && object.Equals(this._field, oth._field) && this._onDatatype == oth._onDatatype && this._isStatic == oth._isStatic && this._isConstant == oth._isConstant && object.Equals(this._arguments, oth._arguments);
+      return oth != null && object.Equals(this._expr, oth._expr) && object.Equals(this._field, oth._field) && this._onDatatype == oth._onDatatype && this._isStatic == oth._isStatic && this._isConstant == oth._isConstant && object.Equals(this._arguments, oth._arguments) && object.Equals(this._typeArgs, oth._typeArgs) && object.Equals(this._formals, oth._formals) && object.Equals(this._inheritedFormals, oth._inheritedFormals);
     }
     public override int GetHashCode() {
       ulong hash = 5381;
@@ -8857,6 +8997,9 @@ namespace DAST {
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._isStatic));
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._isConstant));
       hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._arguments));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._typeArgs));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._formals));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._inheritedFormals));
       return (int) hash;
     }
     public override string ToString() {
@@ -8873,6 +9016,12 @@ namespace DAST {
       s += Dafny.Helpers.ToString(this._isConstant);
       s += ", ";
       s += Dafny.Helpers.ToString(this._arguments);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._typeArgs);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._formals);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._inheritedFormals);
       s += ")";
       return s;
     }
@@ -8998,11 +9147,11 @@ namespace DAST {
     public readonly DAST._ICallName _callName;
     public readonly Dafny.ISequence<DAST._IType> _typeArgs;
     public readonly Dafny.ISequence<DAST._IExpression> _args;
-    public Expression_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> args) : base() {
+    public Expression_Call(DAST._IExpression @on, DAST._ICallName callName, Dafny.ISequence<DAST._IType> typeArgs, Dafny.ISequence<DAST._IExpression> @args) : base() {
       this._on = @on;
       this._callName = callName;
       this._typeArgs = typeArgs;
-      this._args = args;
+      this._args = @args;
     }
     public override _IExpression DowncastClone() {
       if (this is _IExpression dt) { return dt; }
@@ -9154,9 +9303,9 @@ namespace DAST {
   public class Expression_Apply : Expression {
     public readonly DAST._IExpression _expr;
     public readonly Dafny.ISequence<DAST._IExpression> _args;
-    public Expression_Apply(DAST._IExpression expr, Dafny.ISequence<DAST._IExpression> args) : base() {
+    public Expression_Apply(DAST._IExpression expr, Dafny.ISequence<DAST._IExpression> @args) : base() {
       this._expr = expr;
-      this._args = args;
+      this._args = @args;
     }
     public override _IExpression DowncastClone() {
       if (this is _IExpression dt) { return dt; }
@@ -9562,6 +9711,53 @@ namespace DAST {
       s += Dafny.Helpers.ToString(this._is__forall);
       s += ", ";
       s += Dafny.Helpers.ToString(this._lambda);
+      s += ")";
+      return s;
+    }
+  }
+  public class Expression_MultisetUpdate : Expression {
+    public readonly DAST._IExpression _expr;
+    public readonly DAST._IExpression _indexExpr;
+    public readonly DAST._IExpression _value;
+    public readonly DAST._IType _collectionType;
+    public readonly DAST._IType _exprType;
+    public Expression_MultisetUpdate(DAST._IExpression expr, DAST._IExpression indexExpr, DAST._IExpression @value, DAST._IType collectionType, DAST._IType exprType) : base() {
+      this._expr = expr;
+      this._indexExpr = indexExpr;
+      this._value = @value;
+      this._collectionType = collectionType;
+      this._exprType = exprType;
+    }
+    public override _IExpression DowncastClone() {
+      if (this is _IExpression dt) { return dt; }
+      return new Expression_MultisetUpdate(_expr, _indexExpr, _value, _collectionType, _exprType);
+    }
+    public override bool Equals(object other) {
+      var oth = other as DAST.Expression_MultisetUpdate;
+      return oth != null && object.Equals(this._expr, oth._expr) && object.Equals(this._indexExpr, oth._indexExpr) && object.Equals(this._value, oth._value) && object.Equals(this._collectionType, oth._collectionType) && object.Equals(this._exprType, oth._exprType);
+    }
+    public override int GetHashCode() {
+      ulong hash = 5381;
+      hash = ((hash << 5) + hash) + 51;
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._expr));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._indexExpr));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._value));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._collectionType));
+      hash = ((hash << 5) + hash) + ((ulong)Dafny.Helpers.GetHashCode(this._exprType));
+      return (int) hash;
+    }
+    public override string ToString() {
+      string s = "DAST.Expression.MultisetUpdate";
+      s += "(";
+      s += Dafny.Helpers.ToString(this._expr);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._indexExpr);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._value);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._collectionType);
+      s += ", ";
+      s += Dafny.Helpers.ToString(this._exprType);
       s += ")";
       return s;
     }

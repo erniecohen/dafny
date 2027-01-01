@@ -1,0 +1,6 @@
+github-issue-1123-resolution.dfy(9,25): Error: continue label must designate a loop: L
+github-issue-1123-resolution.dfy(10,22): Error: label shadows an enclosing label
+github-issue-1123-resolution.dfy(11,39): Error: break label is undefined or not in scope: L
+github-issue-1123-resolution.dfy(13,10): Error: break label is undefined or not in scope: L
+github-issue-1123-resolution.dfy(20,23): Error: ghost-context break statement is not allowed to break out of non-ghost structure
+5 resolution/type errors detected in github-issue-1123-resolution.dfy

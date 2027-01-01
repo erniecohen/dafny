@@ -293,6 +293,10 @@ module MissingPredicateParens2 {
   }
 }
 
+// ---------------------- label before an invalid while statement -----------------------------------
+
+method IncompleteLabeledWhile() { label L: while } // error: invalid WhileStmt
+
 // ---------------------- invalid newtype definition -----------------------------------
 
 newtype T {} // error: newtype is expected to have an '='
