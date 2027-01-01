@@ -6,7 +6,7 @@ dafny0/ArrayElementInit.dfy	4	9 verified, 14 errors	13,19,39,66,86,88,102,110,11
 dafny0/ArrayElementInitCompile.dfy	0	18 verified, 0 errors	
 dafny0/ArrayElementInitERR.dfy	4	9 verified, 14 errors	13,19,39,66,86,88,102,110,113,139,144,152,154,158
 dafny0/ArrayElementInitResolution.dfy	2		16,23,38,55,64,79,86,99,116,126
-dafny0/AsIs-Resolve.dfy	2		23,24,25,26,27,28,32,33,34,35,36,37,49,50,52,58,59,61,67,68,70,76,77,79,91,92,94,100,101,103,109,110,117,118,128,129,130,137,138,139,148,149,150,157,158,159,183,185,193,196,201,204,211,212,213,220,221,229,230,231,232,234,235,238,247,248,270,273,280,283,306,308
+dafny0/AsIs-Resolve.dfy	2		23,24,25,26,27,28,32,33,34,35,36,37,49,50,52,58,59,61,67,68,70,76,77,79,91,92,94,100,101,103,109,110,117,118,128,129,130,137,138,139,148,149,150,157,158,159,183,185,193,196,201,204,211,212,213,220,221,229,230,231,232,234,235,238,247,248,270,273,280,283,306,308,322,323,324,325,327,328,338,339,349,359,360,370
 dafny0/AsIs-SimplifiedExpanded-Resolve.dfy	2		405
 dafny0/AsIs-UnusedTypeParameters.dfy	2		38,43,56,61
 dafny0/AsIs-Verify.dfy	2		20
@@ -58,6 +58,7 @@ dafny0/DTypes.dfy	4	20 verified, 7 errors	18,56,121,127,137,156,179
 dafny0/DatatypeConstructorNames.dfy	2		4,5,6,7,8,9
 dafny0/DatatypeUpdate.dfy	4	5 verified, 2 errors	67,69
 dafny0/DatatypeUpdateResolution.dfy	2		13,14,18,20,29,53,55,61,63,70,71,72
+dafny0/DatatypeValues.dfy	0	3 verified, 0 errors	
 dafny0/Datatypes.dfy	4	29 verified, 15 errors	82,170,172,201,204,225,297,298,349,356,377,493,495
 dafny0/DecreasesTo0.dfy	4	4 verified, 13 errors	24,28,32,36,40,44,56,60,62,71,72,73,80
 dafny0/DecreasesTo1.dfy	4	2 verified, 12 errors	21,25,29,41,51,59,71,75,79,86,87,88
@@ -1396,6 +1397,8 @@ git-issues/git-issue-6789.dfy	0	14 verified, 0 errors
 git-issues/git-issue-684.dfy	0	0 verified, 0 errors	
 git-issues/git-issue-686.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-686a.dfy	2		10,19
+git-issues/git-issue-6937.dfy	4	2 verified, 3 errors	11,16,31
+git-issues/git-issue-6958-go.dfy	1		
 git-issues/git-issue-697.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-697b.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-697c.dfy	2		21,22,26
