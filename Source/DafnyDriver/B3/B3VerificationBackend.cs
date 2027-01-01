@@ -506,20 +506,30 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     if (lowering.Unsupported != null) {
       return new B3VerificationResult(name, implementation.tok, lowering.Unsupported, []);
     }
-    var worker = configuration.ForImplementation(implementation, limits);
-    var deadline = WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(limits.TimeLimitSeconds));
-    var results = new List<B3ObligationResult>();
-    foreach (var obligation in lowering.Obligations) {
-      cancellationToken.ThrowIfCancellationRequested();
-      var lowered = await DeepStack.RunAsync(() => lowering.Lower(obligation.Index), LoweringStackBytes,
-        cancellationToken);
-      if (lowered.Program == null) {
-        results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, lowered.Unsupported));
-        continue;
-      }
-      results.Add(await ProveAsync(worker, deadline, obligation, lowering, lowered, cancellationToken));
+    // Hold a slot until the worker is disposed, including between obligations while it is idle.
+    if (configuration.Capacity is { } capacity) {
+      await capacity.WaitAsync(cancellationToken);
     }
-    return new B3VerificationResult(name, implementation.tok, null, results);
+    try {
+      var worker = configuration.ForImplementation(implementation, limits);
+      var deadline = WorkerClient.GoalProgressDeadline(TimeSpan.FromSeconds(limits.TimeLimitSeconds));
+      await using var client = new WorkerClient(worker,
+        reuse: Environment.GetEnvironmentVariable("DAFNY_B3_DISABLE_WORKER_REUSE") != "1");
+      var results = new List<B3ObligationResult>();
+      foreach (var obligation in lowering.Obligations) {
+        cancellationToken.ThrowIfCancellationRequested();
+        var lowered = await DeepStack.RunAsync(() => lowering.Lower(obligation.Index), LoweringStackBytes,
+          cancellationToken);
+        if (lowered.Program == null) {
+          results.Add(new B3ObligationResult(obligation, Outcome.Unsupported, lowered.Unsupported));
+          continue;
+        }
+        results.Add(await ProveAsync(client, deadline, obligation, lowering, lowered, cancellationToken));
+      }
+      return new B3VerificationResult(name, implementation.tok, null, results);
+    } finally {
+      configuration.Capacity?.Release();
+    }
   }
 
   /// <summary>
@@ -537,7 +547,7 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     return set.Count == 0 ? null : $"the B3 backend does not model {string.Join(", ", set)}";
   }
 
-  private async Task<B3ObligationResult> ProveAsync(WorkerCommand worker, TimeSpan deadline, B3Obligation obligation,
+  private async Task<B3ObligationResult> ProveAsync(WorkerClient client, TimeSpan deadline, B3Obligation obligation,
     B3Lowering lowering, B3LoweredObligation lowered, CancellationToken cancellationToken) {
     var request = new Request(Protocol.SourceVersion, Guid.NewGuid().ToString("N"), B3Lowering.UnitName,
       [B3Lowering.UnitName], lowered.Program, ReportProgress: true);
@@ -554,11 +564,8 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
       return new B3ObligationResult(obligation, Outcome.Unsupported,
         $"its B3 program needs a request of {bytes} bytes, over the worker's limit of {Protocol.MaxFrameBytes}");
     }
-    if (configuration.Capacity is { } capacity) {
-      await capacity.WaitAsync(cancellationToken);
-    }
     try {
-      var report = await WorkerClient.VerifyAsync(worker, request, deadline, cancellationToken);
+      var report = await client.VerifyAsync(request, deadline, cancellationToken);
       var outcome = report.Outcomes[B3Lowering.UnitName];
       if (report.ReturnPath is int path && path >= 0 && path < lowered.ReturnPaths.Count) {
         obligation = obligation with { Site = lowered.ReturnPaths[path] };
@@ -573,8 +580,6 @@ public sealed class B3VerificationWork(DafnyOptions options, B3Configuration con
     } catch (Exception error) when (error is IOException or InvalidOperationException
                                       or System.ComponentModel.Win32Exception or AggregateException) {
       return new B3ObligationResult(obligation, Outcome.ToolError, $"the worker failed: {error.Message}");
-    } finally {
-      configuration.Capacity?.Release();
     }
   }
 

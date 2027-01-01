@@ -60,7 +60,9 @@ lemma {:neverVerify} HasNeverVerifyAttribute(p: nat, q: nat)
     public IProjectDatabase Projects => Server.GetRequiredService<IProjectDatabase>();
 
     protected DafnyLanguageServerTestBase(ITestOutputHelper output, LogLevel dafnyLogLevel = LogLevel.Information)
-      : base(new JsonRpcTestOptions(CreateLoggerFactory(dafnyLogLevel))) {
+      // The library cancels every request 50 seconds after a test starts, which the first test of a run can exceed
+      // on a busy machine.
+      : base(new JsonRpcTestOptions(CreateLoggerFactory(dafnyLogLevel)).WithCancellationTimeout(TimeSpan.FromMinutes(3))) {
       this.output = new WriterFromOutputHelper(output);
       logger = CreateLoggerFactory(dafnyLogLevel).CreateLogger("default");
     }
