@@ -117,6 +117,82 @@ b3-solver = {Toml(Solver)}
     Assert.Equal(new[] { 3 }, errors.Select(e => e.Range.Start.Line).Distinct().ToArray());
   }
 
+  /// <summary>
+  /// An edit of a file reaches the verdicts of the open file of the project that depends on it, with or without an
+  /// include, and no verdict of the earlier version is kept.
+  /// </summary>
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task AnEditOfAnotherFileChangesTheVerdictOfItsDependent(bool included) {
+    // Every file of the project is verified on a change, not only the changed one.
+    await SetUp(options => options.Set(ProjectManager.Verification, VerifyOnMode.ChangeProject));
+    var directory = GetFreshTempPath();
+    // The project file names both files: with either backend, an edit of a file of another project has no effect here.
+    var project = "includes = [\"*.dfy\"]\n" + B3Project();
+    var projectFile = CreateTestDocument(project, Path.Combine(directory, DafnyProject.FileName));
+    await client.OpenDocumentAndWaitAsync(projectFile, CancellationToken);
+    var library = CreateTestDocument("module Lib {\n  function F(): int { 1 }\n}\n", Path.Combine(directory, "lib.dfy"));
+    await client.OpenDocumentAndWaitAsync(library, CancellationToken);
+    var root = CreateTestDocument((included ? "include \"lib.dfy\"\n" : "\n") +
+      "module Root {\n  import Lib\n  method M() { assert Lib.F() == 1; }\n  method Vacuous() { assert false; }\n}\n",
+      Path.Combine(directory, "root.dfy"));
+    await client.OpenDocumentAndWaitAsync(root, CancellationToken);
+    async Task<int[]> Lines(PublishedVerificationStatus dependent) {
+      // The version of the dependent does not change, so its new verdict is awaited first.
+      bool IsFinished(FileVerificationStatus status) => status.Uri == root.Uri &&
+        status.NamedVerifiables.Any(v => v.NameRange.Start.Line == 3 && v.Status == dependent) &&
+        status.NamedVerifiables.Any(v => v.NameRange.Start.Line == 4 && v.Status == PublishedVerificationStatus.Error);
+      while (!IsFinished(await verificationStatusReceiver.AwaitNextNotificationAsync(CancellationToken))) { }
+      return (await Errors(root)).Select(e => {
+        Assert.DoesNotContain("does not support", e.Message);
+        return e.Range.Start.Line;
+      }).Distinct().Order().ToArray();
+    }
+
+    // Only the vacuity control fails, then the dependent assertion too, and then again only the control.
+    Assert.Equal([4], await Lines(PublishedVerificationStatus.Correct));
+    ApplyChange(ref library, new Range(1, 22, 1, 23), "2");
+    Assert.Equal([3, 4], await Lines(PublishedVerificationStatus.Error));
+    ApplyChange(ref library, new Range(1, 22, 1, 23), "1");
+    Assert.Equal([4], await Lines(PublishedVerificationStatus.Correct));
+  }
+
+  /// <summary>
+  /// A B3 diagnostic carries the location of the declaration that it is about, as a native one does, and the editor's
+  /// lookups work on the program of a B3 project.
+  /// </summary>
+  [Fact]
+  public async Task ADiagnosticHasItsRelatedLocationsAndDefinitionsAreFound() {
+    const string source = """
+      function Double(x: int): int { 2 * x }
+      method Callee(x: int)
+        requires x > 0
+      { }
+      method Caller() {
+        Callee(Double(0));
+      }
+      """;
+    async Task<(Diagnostic Error, LocationOrLocationLink Definition, TextDocumentItem Document)> Results(string project) {
+      var (_, document) = await Open(project, source);
+      return (Assert.Single(await Errors(document)), (await RequestDefinition(document, new Position(5, 10))).Single(), document);
+    }
+
+    var b3 = await Results(B3Project());
+    var related = b3.Error.RelatedInformation!.First();
+    Assert.Equal(b3.Document.Uri, related.Location.Uri);
+    Assert.Equal(2, related.Location.Range.Start.Line);
+    Assert.Equal(new Range(0, 9, 0, 15), b3.Definition.Location!.Range);
+    Assert.Equal(b3.Document.Uri, b3.Definition.Location.Uri);
+
+    // Control: natively, the same program has the same error, related location and definition.
+    var native = await Results(NativeProject);
+    Assert.Equal(native.Error.Range, b3.Error.Range);
+    Assert.Equal(native.Error.Message, b3.Error.Message);
+    Assert.Equal(native.Error.RelatedInformation!.First().Location.Range, related.Location.Range);
+    Assert.Equal(native.Definition.Location!.Range, b3.Definition.Location.Range);
+  }
+
   [Fact]
   public async Task ChangingTheProjectBackendChangesTheVerdictSource() {
     var (project, document) = await Open(B3Project(), BackendWitness);

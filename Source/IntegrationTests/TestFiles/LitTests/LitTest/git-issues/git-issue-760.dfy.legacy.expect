@@ -1,3 +1,6 @@
+git-issue-760.dfy(93,29): Warning: the B3 backend checks each assertion separately, so on method 'SplitIsolated' it does not split or select checks by {:isolate_assertions}
+git-issue-760.dfy(102,29): Warning: the B3 backend checks each assertion separately, so on method 'ReturnIsolated' it does not split or select checks by {:isolate_assertions}
+git-issue-760.dfy(116,29): Warning: the B3 backend checks each assertion separately, so on method 'SplitIsolatedVacuity' it does not split or select checks by {:isolate_assertions}
 git-issue-760.dfy(63,2): Error: assertion might not hold
 git-issue-760.dfy(76,4): Error: assertion might not hold
 git-issue-760.dfy(120,2): Error: assertion might not hold

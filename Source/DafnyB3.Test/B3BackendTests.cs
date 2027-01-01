@@ -645,12 +645,51 @@ public class B3BackendTests {
     Assert.Equal(direct, project);
   }
 
-  [Fact]
-  public async Task ProjectSelectionIsRejectedOnACommandWithoutABackendOption() {
-    using var files = new ProjectFixture();
-    var selected = await Run(["resolve", "dfyconfig.toml"], files.Path);
-    Assert.Equal(1, selected.ExitCode);
-    Assert.Contains("dafny resolve does not support --verification-backend b3", selected.Output);
+  /// <summary>
+  /// A command that never verifies takes a project that selects B3 as it takes a native one. The worker does not exist,
+  /// and the program does not verify, so either verifier would show.
+  /// </summary>
+  [Theory]
+  [InlineData("resolve", "dfyconfig.toml")]
+  [InlineData("audit", "dfyconfig.toml")]
+  [InlineData("format", "--check", "dfyconfig.toml")]
+  [InlineData("doc", "dfyconfig.toml", "--output", "pages")]
+  [InlineData("extract", "Source", "extracted.bpl", "dfyconfig.toml")]
+  [InlineData("cache", "status", "dfyconfig.toml", "--cache-dir", "cache")]
+  public async Task ACommandThatNeverVerifiesTakesAB3Project(params string[] arguments) {
+    using var files = new ProjectFixture("module Source { method M() { assert false; } }\n");
+    files.WriteProject("boogie", worker: false);
+    var native = await Run(arguments, files.Path);
+    Assert.Equal(0, native.ExitCode);
+    files.WriteProject("b3", "b3-worker = \"absent-worker.dll\"");
+    Assert.Equal(native, await Run(arguments, files.Path));
+    // Control: a command that verifies refuses the same project.
+    var verify = await Run(["verify", "dfyconfig.toml"], files.Path);
+    Assert.Equal(1, verify.ExitCode);
+    Assert.Contains("requires --b3-worker", verify.Output);
+  }
+
+  /// <summary>
+  /// The project dependency of a command that never verifies: resolve and audit do not verify it either, and take it.
+  /// The others would build its library, which needs a verification, so they refuse one that selects B3.
+  /// </summary>
+  [Theory]
+  [InlineData(true, "resolve", "input.dfy")]
+  [InlineData(true, "audit", "input.dfy")]
+  [InlineData(false, "format", "--check", "input.dfy")]
+  [InlineData(false, "doc", "input.dfy", "--output", "pages")]
+  [InlineData(false, "extract", "Root", "extracted.bpl", "input.dfy")]
+  public async Task ACommandThatNeverVerifiesBuildsNoB3Dependency(bool accepted, params string[] arguments) {
+    using var root = new ProjectFixture(UsesLibrary);
+    using var dependency = new ProjectFixture(ProvableLibrary);
+    root.WriteProject("b3");
+    dependency.WriteProject("b3");
+    var library = Path.Combine(dependency.Path, "dfyconfig.toml");
+    var run = await Run([.. arguments, "--library", library, "--standard-libraries:false"], root.Path);
+    Assert.Equal(accepted, run.ExitCode == 0);
+    Assert.Equal(!accepted, run.Output.Contains("Building a project dependency with --verification-backend b3 is unsupported"));
+    Assert.DoesNotContain("verified,", run.Output);
+    Assert.Empty(Libraries(root, dependency));
   }
 
   /// <summary>
@@ -827,7 +866,8 @@ public class B3BackendTests {
     Assert.Contains(",Verified,", contents);
     var second = await Run(arguments, files.Path);
     Assert.Equal(1, second.ExitCode);
-    Assert.Contains("*** Error:", second.Output);
+    Assert.Contains("'status.csv' already exists", second.Output);
+    Assert.DoesNotContain("verified,", second.Output);
     Assert.Equal(contents, File.ReadAllText(path));
   }
 
@@ -910,10 +950,48 @@ public class B3BackendTests {
     Assert.Equal(0, disabled.ExitCode);
     Assert.EndsWith("1 verified, 0 errors", disabled.Output.Trim());
 
-    files.WriteProject("b3", "no-verify = true");
-    var wrongCommand = await Run(["verify", "dfyconfig.toml"], files.Path);
-    Assert.Equal(1, wrongCommand.ExitCode);
-    Assert.Contains("project options unavailable to dafny verify: no-verify", wrongCommand.Output);
+  }
+
+  /// <summary>
+  /// A project option of another command is ignored, as natively: the invoked command verifies as without it. An off
+  /// value of a native-only option of another command is ignored too.
+  /// </summary>
+  [Theory]
+  [InlineData("verify", "no-verify = true")]
+  [InlineData("verify", "target = \"js\"\ncoverage-report = \"coverage\"\nverify-on = \"Never\"")]
+  [InlineData("verify", "cache-verification = 0")]
+  [InlineData("build", "filter-symbol = \"Absent\"")]
+  [InlineData("build", "persistent-translation = false")]
+  public async Task AProjectOptionOfAnotherCommandIsIgnoredAsNatively(string command, string option) {
+    using var files = new ProjectFixture(Runnable);
+    string[] arguments = [command, "dfyconfig.toml"];
+    files.WriteProject("b3");
+    var without = await Run(arguments, files.Path);
+    Assert.Equal(0, without.ExitCode);
+    Assert.Contains("verified, 0 errors", without.Output);
+    files.WriteProject("b3", option);
+    Assert.Equal(without, await Run(arguments, files.Path));
+    var native = await Run([.. arguments, "--verification-backend", "boogie"], files.Path);
+    Assert.Equal(without, native);
+    // Vacuity: the program is still verified, and a false one still fails.
+    File.WriteAllText(Path.Combine(files.Path, "input.dfy"), Runnable.Replace("ensures y == x + 1", "ensures y == x + 2"));
+    Assert.Equal(4, (await Run(arguments, files.Path)).ExitCode);
+  }
+
+  /// <summary>An option of no command, and one that only native verification supports, are refused before verification.</summary>
+  [Theory]
+  [InlineData("verify", "nonsense = true", "unknown project options: nonsense")]
+  [InlineData("build", "nonsense = true", "unknown project options: nonsense")]
+  [InlineData("verify", "cache-verification = 2", "only native verification supports: cache-verification")]
+  [InlineData("build", "persistent-translation = true", "only native verification supports: persistent-translation")]
+  [InlineData("build", "filter-position = \"input.dfy:1\"", "only native verification supports: filter-position")]
+  public async Task AnUnknownOrNativeOnlyProjectOptionIsRefused(string command, string option, string diagnostic) {
+    using var files = new ProjectFixture(Runnable);
+    files.WriteProject("b3", option);
+    var run = await Run([command, "dfyconfig.toml"], files.Path);
+    Assert.Equal(1, run.ExitCode);
+    Assert.Contains(diagnostic, run.Output);
+    Assert.DoesNotContain("verified,", run.Output);
   }
 
   [Fact]
@@ -1174,7 +1252,8 @@ public class B3BackendTests {
   [InlineData("", "isolate-assertions = true", null, "cannot be combined with --isolate-assertions")]
   [InlineData("boogie = [\"/normalizeDeclarationOrder:1\"]", "", null, "cannot be combined with --boogie")]
   [InlineData("b3-worker = \"absent-worker.dll\"", "", null, "requires --b3-worker")]
-  [InlineData("no-verify = true", "", null, "project options unavailable to dafny verify: no-verify")]
+  [InlineData("nonsense = true", "", null, "unknown project options: nonsense")]
+  [InlineData("cache-verification = 2", "", null, "only native verification supports: cache-verification")]
   [InlineData("", "", "--bprint", "cannot be combined with --bprint")]
   [InlineData("", "", "--modular-termination", "cannot build a library with a modular termination record")]
   public async Task AProjectDependencyIsGatedForB3(string dependencyExtra, string rootExtra, string? cliOption,
@@ -1277,6 +1356,125 @@ public class B3BackendTests {
     Assert.Contains("89", arguments);
     Assert.Contains("2", arguments);
     Assert.Contains("report-progress=True", arguments);
+  }
+
+  /// <summary>
+  /// The run asks for 20 seconds and 89 resource units. A declaration's own limit reaches the worker in its place, larger
+  /// or smaller, in the units of the native backend (issue 906).
+  /// </summary>
+  [Theory]
+  [InlineData("", "20", "89")]
+  [InlineData("{:timeLimit 7}", "7", "89")]
+  [InlineData("{:timeLimit 21}", "21", "89")]
+  [InlineData("{:rlimit 3}", "20", "3000")]
+  [InlineData("{:resource_limit 3}", "20", "3")]
+  [InlineData("{:resource_limit \"2e3\"}", "20", "2000")]
+  [InlineData("{:resource_limit 0}", "20", null)]
+  [InlineData("{:timeLimitMultiplier 2}", "20", "178")]
+  [InlineData("{:timeLimit 7} {:rlimit 3}", "7", "3000")]
+  [InlineData("@TimeLimit(7)", "7", "89")]
+  [InlineData("@ResourceLimit(\"3\")", "20", "3")]
+  public async Task ADeclarationsLimitsReachTheWorker(string attribute, string seconds, string? resources) {
+    var declaration = attribute.StartsWith('@') ? $"{attribute} method M" : $"method {attribute} M";
+    using var files = new ProjectFixture($"{declaration}(x: int) requires x > 1 {{ assert x > 0; }}");
+    var probe = Path.Combine(files.Path, "worker-probe");
+    await Run(["verify", "dfyconfig.toml", "--b3-worker", B3Fixtures.TestDll, "--verification-time-limit", "20",
+      "--resource-limit", "89"], files.Path, workerProbe: probe);
+    var arguments = File.ReadAllLines(probe);
+    Assert.Equal(seconds, Assert.Single(Following("--goal-deadline-seconds")));
+    Assert.Equal(resources, Following("--rlimit").SingleOrDefault());
+
+    IEnumerable<string> Following(string name) => arguments.Zip(arguments.Skip(1))
+      .Where(pair => pair.First == name).Select(pair => pair.Second);
+  }
+
+  /// <summary>
+  /// The attribute wins over the option in both directions, and only for its own declaration, on both backends:
+  /// 100 units are never enough for this proof, and 100 million are.
+  /// </summary>
+  [Theory]
+  [InlineData("{:resource_limit 100}", "100000000", "M")]
+  [InlineData("{:resource_limit 100000000}", "100", "N")]
+  [InlineData("{:rlimit 100000}", "100", "N")]
+  public async Task ADeclarationsResourceLimitWinsOverTheOptionAsNatively(string attribute, string option, string exhausted) {
+    var source = $$"""
+      method {{attribute}} M(x: int) requires x > 1 { assert x > 0; }
+      method N(x: int) requires x > 1 { assert x > 0; }
+      """;
+    foreach (var backend in new[] { null, "b3" }) {
+      var run = await Verify(source, backend, ["--resource-limit", option]);
+      Assert.Equal(4, run.ExitCode);
+      Assert.Contains("1 verified, 0 errors, 1 out of resource", run.Output);
+      Assert.Contains($"input.dfy({(exhausted == "M" ? 1 : 2)},", run.Output);
+      Assert.DoesNotContain($"input.dfy({(exhausted == "M" ? 2 : 1)},", run.Output);
+    }
+  }
+
+  /// <summary>B3 always runs with a time limit, so it refuses what it cannot apply, and only for that declaration.</summary>
+  [Theory]
+  [InlineData("{:timeLimit 0}", 0)]
+  [InlineData("{:timeLimit 601}", 601)]
+  [InlineData("{:timeLimitMultiplier 21}", 630)]
+  public async Task ATimeLimitOutsideTheRangeOfB3IsUnsupported(string attribute, int seconds) {
+    var source = $$"""
+      method {{attribute}} M(x: int) requires x > 1 { assert x > 0; }
+      method {:timeLimit 600} N(x: int) requires x > 1 { assert x > 0; }
+      """;
+    var native = await Verify(source, null);
+    Assert.Equal(0, native.ExitCode);
+    var run = await Verify(source, "b3", ["--verification-time-limit", "30"]);
+    Assert.Equal(4, run.ExitCode);
+    Assert.Contains($"{{:timeLimit}} or {{:timeLimitMultiplier}} gives a time limit of {seconds} seconds", run.Output);
+    Assert.Contains("requires one between 1 and 600 seconds", run.Output);
+    Assert.Contains("1 verified", run.Output);
+  }
+
+  /// <summary>
+  /// One warning for each declaration with attributes that split or select checks, wherever they are in it, and none for
+  /// another declaration, for one that is not verified, for the native backend, or without verification.
+  /// </summary>
+  [Fact]
+  public async Task SplittingAttributesAreReportedOncePerDeclaration() {
+    const string source = """
+      method {:isolate_assertions} {:vcs_max_splits 4} M(x: int) requires x > 1 {
+        assert {:split_here} x > 0;
+        if x > 5 { assert {:split_here} x > 4 by { assert {:focus} x > 3; } }
+      }
+      @IsolateAssertions
+      lemma L() {}
+      function F(x: int): (r: int) requires x > 1 ensures {:split_here} r > 1 { x }
+      function G(x: int): int { x } by method { assert {:split_here} x == x; return x; }
+      class C {
+        method {:selective_checking} N() { assert {:start_checking_here} true; }
+      }
+      method {:vcs_max_splits} Plain(s: seq<int>) requires forall i {:split} :: 0 <= i < |s| ==> s[i] > 0 && s[i] < 9 { assert |s| >= 0; }
+      least predicate P(x: int) { x == 0 || P(x - 1) }
+      least lemma {:isolate_assertions} Least(x: int) requires P(x) {}
+      method {:verify false} {:isolate_assertions} Skipped() { assert {:split_here} true; }
+      module {:verify false} Off { method {:isolate_assertions} Skipped() {} }
+      """;
+    string[] expected = [
+      "input.dfy(1,49): Warning: the B3 backend checks each assertion separately, so on method 'M' it does not split or select checks by {:focus}, {:isolate_assertions}, {:split_here}, {:vcs_max_splits}",
+      "input.dfy(6,6): Warning: the B3 backend checks each assertion separately, so on lemma 'L' it does not split or select checks by {:isolate_assertions}",
+      "input.dfy(7,9): Warning: the B3 backend checks each assertion separately, so on function 'F' it does not split or select checks by {:split_here}",
+      "input.dfy(8,9): Warning: the B3 backend checks each assertion separately, so on function 'G' it does not split or select checks by {:split_here}",
+      "input.dfy(14,34): Warning: the B3 backend checks each assertion separately, so on least lemma 'Least' it does not split or select checks by {:isolate_assertions}",
+      "input.dfy(10,31): Warning: the B3 backend checks each assertion separately, so on method 'C.N' it does not split or select checks by {:selective_checking}, {:start_checking_here}"
+    ];
+    var b3 = await Verify(source, "b3");
+    Assert.Equal(expected, Warnings(b3.Output));
+    // As for any other warning, --allow-warnings decides the exit code.
+    Assert.Equal(2, b3.ExitCode);
+    var allowed = await Verify(source, "b3", ["--allow-warnings"]);
+    Assert.Equal(0, allowed.ExitCode);
+    Assert.Equal(expected, Warnings(allowed.Output));
+    Assert.Empty(Warnings((await Verify(source, null)).Output));
+
+    using var files = new ProjectFixture(source);
+    var build = await Run(["build", "dfyconfig.toml", "--no-verify"], files.Path);
+    Assert.Empty(Warnings(build.Output));
+
+    static IEnumerable<string> Warnings(string output) => output.Split('\n').Where(line => line.Contains("Warning: the B3 backend"));
   }
 
   [Theory]
@@ -1441,8 +1639,37 @@ public class B3BackendTests {
     var path = Path.Combine(files.Path, "status.csv");
     var contents = File.ReadAllText(path);
     var second = await Run(["verify", "dfyconfig.toml", "--log-format", "json;LogFileName=status.csv"], files.Path);
-    Assert.Equal(4, second.ExitCode);
+    Assert.Equal(1, second.ExitCode);
+    Assert.Contains("'status.csv' already exists", second.Output);
+    Assert.DoesNotContain("verified,", second.Output);
     Assert.Equal(contents, File.ReadAllText(path));
+  }
+
+  /// <summary>A log that cannot be written is refused before verification, from the command line and from the project.</summary>
+  [Theory]
+  [InlineData("xml", "unsupported B3 verification logger config: xml")]
+  [InlineData("csv;Nope=1", "unsupported B3 verification logger config: csv;Nope=1")]
+  [InlineData("csv;LogFileName", "unknown parameter")]
+  [InlineData("csv;LogFileName=", "LogFileName must be nonempty")]
+  [InlineData("trx;LogFileName=absent/status.trx", "directory of the B3 verification log 'absent/status.trx' does not exist")]
+  [InlineData("json;LogFileName=.", "'.' already exists")]
+  [InlineData("csv;LogFileName=status.log|text;LogFileName=status.log", "two B3 verification logs have the same file 'status.log'")]
+  public async Task AnInvalidLogConfigurationIsRefusedBeforeVerification(string formats, string diagnostic) {
+    using var files = new ProjectFixture(Runnable);
+    var logs = formats.Split('|');
+    foreach (var command in new[] { "verify", "build" }) {
+      files.WriteProject("b3");
+      var direct = await Run([command, "dfyconfig.toml", .. logs.SelectMany(log => new[] { "--log-format", log })], files.Path);
+      Assert.Equal(1, direct.ExitCode);
+      Assert.Contains(diagnostic, direct.Output);
+      Assert.DoesNotContain("verified,", direct.Output);
+      files.WriteProject("b3", $"log-format = [{string.Join(", ", logs.Select(log => $"\"{log}\""))}]");
+      Assert.Equal(direct, await Run([command, "dfyconfig.toml"], files.Path));
+    }
+    Assert.False(File.Exists(Path.Combine(files.Path, "status.log")));
+    // Control: a run without the log verifies.
+    files.WriteProject("b3");
+    Assert.Equal(0, (await Run(["verify", "dfyconfig.toml"], files.Path)).ExitCode);
   }
 
   private static JsonElement[] ReadLog(string directory, string name) {

@@ -1,3 +1,7 @@
+git-issue-125-b3-visibility.dfy(9,29): Warning: the B3 backend checks each assertion separately, so on method 'EarlierQueryAndLearnedFact' it does not split or select checks by {:isolate_assertions}
+git-issue-125-b3-visibility.dfy(16,29): Warning: the B3 backend checks each assertion separately, so on method 'NestedScope' it does not split or select checks by {:isolate_assertions}
+git-issue-125-b3-visibility.dfy(25,29): Warning: the B3 backend checks each assertion separately, so on method 'OpaqueBeforeReveal' it does not split or select checks by {:isolate_assertions}
+git-issue-125-b3-visibility.dfy(29,29): Warning: the B3 backend checks each assertion separately, so on method 'OpaqueAfterReveal' it does not split or select checks by {:isolate_assertions}
 git-issue-125-b3-visibility.dfy(13,2): Error: assertion might not hold
 git-issue-125-b3-visibility.dfy(22,2): Error: assertion might not hold
 git-issue-125-b3-visibility.dfy(26,2): Error: assertion might not hold

@@ -1,0 +1,1 @@
+The experimental B3 backend checks `--log-format` before verification: an unknown format or key, an existing file, a missing directory and two logs with one file name are errors at once.

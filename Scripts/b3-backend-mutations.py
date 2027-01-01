@@ -188,11 +188,11 @@ M = [
    '        dafnyOptions.Set(B3Options.VerificationBackend, (string)backendValue!);\n'
    '      }\n      var b3Selected = B3Options.Selected(dafnyOptions);'),
   ('options-native-invocation-accepted', B, 'if (!VerifiesWithSelectedBackend(command)) {', 'if (false) {'),
-  ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3")) {', 'Equals(projectBackend, "unused")) {'),
+  ('options-unregistered-command-accepted', CLI, 'Equals(projectBackend, "b3") &&', 'Equals(projectBackend, "unused") &&'),
   ('options-project-worker-leaks-into-boogie', CLI,
    'var useProjectValue = !scalarOverride && !(backendPath && overridingBackendToBoogie);',
    'var useProjectValue = !scalarOverride;'),
-  ('options-unavailable-project-key-ignored', B, 'if (unavailable.Count != 0) {', 'if (false) {'),
+  ('options-unavailable-project-key-ignored', B, 'if (unknown.Count != 0) {', 'if (false) {'),
   ('options-project-choice-ignored', CLI,
    'bool Requested(Option option) => FromCli(option) || dafnyOptions.DafnyProject?.Options.ContainsKey(option.Name) == true;',
    'bool Requested(Option option) => FromCli(option);'),
@@ -202,30 +202,15 @@ M = [
   ('options-gate-bypassed', CLI,
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict) {',
    'if (hasBackendOption && B3Options.CapabilityConflict(dafnyOptions, command, Requested) is { } conflict && false) {'),
-  ('options-time-limit-unchecked', B, 'is 0 or > 600) {', 'is 700) {'),
+  ('options-time-limit-unchecked', B, 'is 0 or > B3Configuration.MaxTimeLimitSeconds) {', 'is 700) {'),
   ('options-core-count-unchecked', B, 'if (options.Get(BoogieOptionBag.Cores) > int.MaxValue) {', 'if (false) {'),
   ('options-native-batch-progress-accepted', B,
    'if (options.Get(CommonOptionBag.ProgressOption) == CommonOptionBag.ProgressLevel.Batch) {', 'if (false) {'),
   ('options-solver-override-worker-only', B, 'options.ProverOptions.Add($"PROVER_PATH={path}");',
    'options.ProverOptions.Add($"PROVER_PATH={options.Get(BoogieOptionBag.SolverPath)?.FullName}");'),
-  ('options-arithmetic-ignored', B, 'var worker = configuration.ForImplementation(implementation);',
-   'var worker = configuration.Worker;'),
-  ('options-resource-limit-ignored', B, 'if (rlimit is { } limit) { arguments.AddRange(["--rlimit", $"{limit}"]); }', ''),
-  ('worker-progress-not-requested', B, ', lowered.Program, ReportProgress: true);', ', lowered.Program);'),
-  ('worker-progress-no-overhead', WC, 'goalLimit + TimeSpan.FromSeconds(30)', 'goalLimit'),
-  ('worker-watchdog-not-armed', WC, '\n    timeout.CancelAfter(deadline);',
-   '\n    if (!request.ReportProgress) { timeout.CancelAfter(deadline); }'),
-  ('worker-watchdog-fixed', WC, '          timeout.CancelAfter(deadline);', ''),
-  ('worker-watchdog-disarmed', WC, '          timeout.CancelAfter(deadline);', '          timeout.CancelAfter(Timeout.InfiniteTimeSpan);'),
-  ('worker-watchdog-misreported', WC, 'primaryError = new ProtocolException("Worker deadline expired without goal progress or clean exit");',
-   'primaryError = new OperationCanceledException();'),
-  # Restore a fixed worker-wide timer, scaled to the regression's injected watchdog interval.
-  ('worker-fixed-request-cap', WP, 'v2.Value.Options, abandoned.Token, request.ReportProgress',
-   'v2.Value.Options, new CancellationTokenSource(TimeSpan.FromMilliseconds(2800)).Token, request.ReportProgress'),
-  ('worker-no-solver-timeout', WP, ', TimeoutMilliseconds: (int)goalLimit.TotalMilliseconds', ''),
-  ('worker-no-exchange-grace', WP, 'goalLimit.TotalSeconds + 5', 'goalLimit.TotalSeconds'),
-  ('worker-no-exchange-cap', WP, 'new SolverOptions(exchangeDeadline, rlimit,',
-   'new SolverOptions(TimeSpan.FromHours(1), rlimit,'),
+  ('options-arithmetic-ignored', B, 'arguments.AddRange(["--solver-arg", $"{name}={value}"]);', ''),
+  ('options-resource-limit-ignored', B,
+   'if (limits.ResourceLimit != 0) { arguments.AddRange(["--rlimit", $"{limits.ResourceLimit}"]); }', ''),
   ('options-capacity-ignored', B, 'Capacity = new SemaphoreSlim(options.VcsCores, options.VcsCores)', 'Capacity = null'),
   ('options-capacity-per-module', CL, '(_, _) => request.Value',
    '(_, _) => DafnyB3.Backend.B3VerificationBackend.CreateRequest(options)'),
@@ -1198,6 +1183,65 @@ ISSUE806_MUTATIONS = [
 M += [mutation[:4] for mutation in ISSUE806_MUTATIONS]
 ISSUE806_CONTROLS = {name: ('Source/DafnyDriver.Test', control) for name, _, _, _, control in ISSUE806_MUTATIONS}
 
+# Issue 906: the settings that B3 accepted and ignored, or refused without need. Each mutant has its narrowest control.
+W = 'Source/DafnyCore/Rewriters/B3SplittingAttributeWarning.cs'
+E2E = 'Source/DafnyB3.Test'
+LIMITS = (E2E, 'B3BackendTests.ADeclarationsLimitsReachTheWorker')
+LIMIT_RANGE = (E2E, 'B3BackendTests.ATimeLimitOutsideTheRangeOfB3IsUnsupported')
+SPLITTING = (E2E, 'B3BackendTests.SplittingAttributesAreReportedOncePerDeclaration')
+OTHER_COMMAND = (E2E, 'B3BackendTests.AnUnknownOrNativeOnlyProjectOptionIsRefused')
+LOG_CHECK = (E2E, 'B3BackendTests.AnInvalidLogConfigurationIsRefusedBeforeVerification')
+ISSUE906_MUTATIONS = [
+  ('limit-time-attribute-ignored', B, 'new(implementation.GetTimeLimit(options),', 'new(options.TimeLimit,', LIMITS),
+  ('limit-resource-attribute-ignored', B, 'implementation.GetResourceLimit(options));', 'options.ResourceLimit);', LIMITS),
+  ('limit-smaller-time-wins', B, 'new(implementation.GetTimeLimit(options),',
+   'new(Math.Min(options.TimeLimit, implementation.GetTimeLimit(options)),', LIMITS),
+  ('limit-time-unbounded', B, 'TimeLimitSeconds is >= 1 and <=', 'TimeLimitSeconds is >= 1 or <=', LIMIT_RANGE),
+  ('limit-time-none-accepted', B, 'TimeLimitSeconds is >= 1 and <=', 'TimeLimitSeconds is <=', LIMIT_RANGE),
+  ('splitting-warned-natively', W, '!program.Options.Verify || !VerificationBackendOptions.SelectsB3(program.Options)',
+   '!program.Options.Verify', SPLITTING),
+  ('splitting-warned-without-verification', W, '!program.Options.Verify || ', '', SPLITTING),
+  ('splitting-in-the-body-missed', W, '        Collect(bearer.Attributes, names);', '', SPLITTING),
+  ('splitting-on-a-quantifier-warned', W, ' and not ComprehensionExpr', '', SPLITTING),
+  ('splitting-argument-count-ignored', W, ''' &&
+          arities.Contains(attribute.Args.Count)''', '', SPLITTING),
+  ('splitting-unverified-warned', W, 'if (!verify || ', 'if (', SPLITTING),
+  ('splitting-name-forgotten', W, '    ["focus"] = [0],\n', '',
+   ('Source/DafnyDriver.Test', 'B3LoweringTests.DafnyWarnsAboutTheSplittingAttributes')),
+  ('project-option-of-another-command-refused', B, 'unavailable.Where(name => !known.Contains(name))', 'unavailable',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('project-native-only-option-ignored', B, 'if (native.Count != 0) {', 'if (false) {', OTHER_COMMAND),
+  ('project-server-cache-ignored', B, 'level is not 0u)', 'false)', OTHER_COMMAND),
+  ('project-option-of-another-command-read', B, 'command.Options.Contains(option) && requested(option)', 'requested(option)',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('project-native-only-off-refused', B, 'out var value) || IsRequest(value)))', 'out var value) || true))',
+   (E2E, 'B3BackendTests.AProjectOptionOfAnotherCommandIsIgnoredAsNatively')),
+  ('command-unclassified-accepted', B, 'NeverVerifies(command) ? null : $"dafny', 'true ? null : $"dafny',
+   ('Source/DafnyDriver.Test', 'B3OptionInventoryTest.EveryCommandWithoutABackendOptionNeverVerifies')),
+  ('command-resolve-refused', B, ' or "resolve" ||', ' ||', (E2E, 'B3BackendTests.ACommandThatNeverVerifiesTakesAB3Project')),
+  ('command-builds-b3-dependency', 'Source/DafnyDriver/B3/B3Dependencies.cs',
+   'if (invocation == null || !B3Options.VerifiesWithSelectedBackend(invocation.Command) ||', 'if (invocation == null ||',
+   (E2E, 'B3BackendTests.ACommandThatNeverVerifiesBuildsNoB3Dependency')),
+  ('ide-related-locations-dropped', B, 'information.AddAuxInfo(requires.tok, requires.Description.FailureDescription, "Related location");', '',
+   (IDE_LS, LST + 'ADiagnosticHasItsRelatedLocationsAndDefinitionsAreFound')),
+  ('ide-dependents-not-reverified', PM, 'AutomaticVerificationMode == VerifyOnMode.Change ? triggeringFile : null', 'triggeringFile',
+   (IDE_LS, LST + 'AnEditOfAnotherFileChangesTheVerdictOfItsDependent')),
+  ('logs-not-checked-before-verification', B, 'if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict) {',
+   'if (command.Name != "server" && B3VerificationLogger.ConfigurationConflict(options) is { } logConflict && false) {', LOG_CHECK),
+  # The language server writes no logs, and its options may have no value for --log-format.
+  ('logs-checked-by-the-server', B, 'if (command.Name != "server" && B3VerificationLogger', 'if (B3VerificationLogger',
+   (IDE_UNIT, 'B3IdeVerificationBackendsTests.TheGateOfDafnyVerifyAppliesAndRejectionsNeverVerifyNatively')),
+  ('logs-existing-file-found-late', LOGGER, 'if (File.Exists(path) || Directory.Exists(path)) {', 'if (Directory.Exists(path)) {',
+   (E2E, 'B3BackendTests.LogsNeverOverwriteAnExistingFile')),
+  ('logs-missing-directory-found-late', LOGGER, 'if (!Directory.Exists(Path.GetDirectoryName(path))) {', 'if (false) {', LOG_CHECK),
+  ('logs-same-file-found-late', LOGGER, 'if (!paths.Add(path)) {', 'if (false) {', LOG_CHECK),
+]
+M += [mutation[:4] for mutation in ISSUE906_MUTATIONS]
+ISSUE906_CONTROLS = {name: control for name, _, _, _, control in ISSUE906_MUTATIONS}
+COMMANDS = ('Source/DafnyDriver.Test', 'B3OptionInventoryTest.EveryCommandWithoutABackendOptionNeverVerifies')
+ISSUE906_CONTROLS['options-unregistered-command-accepted'] = COMMANDS
+ISSUE906_CONTROLS['logs-replace-existing-files'] = ('Source/DafnyDriver.Test', 'B3VerificationWorkTests.ALogCreatedDuringTheRunIsNotOverwritten')
+
 # Issue 794: the worker runs only as long as its client holds its input open. Each mutant has its narrowest control.
 KILLED_CLIENT = 'B3WorkerTests.NothingOutlivesAKilledClient'
 CUT_SHORT = 'B3WorkerTests.ARunCutShortReportsNoResult'
@@ -1283,9 +1327,8 @@ OPTION_CONTROLS = {
   'options-project-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-cli-backend-ignored': 'ProjectSelectionAndScalarOverridesAreEffective',
   'options-native-invocation-accepted': 'UnsupportedCommandsRejectDirectAndProjectSelection',
-  'options-unregistered-command-accepted': 'ProjectSelectionIsRejectedOnACommandWithoutABackendOption',
   'options-project-worker-leaks-into-boogie': 'ProjectSelectionAndScalarOverridesAreEffective',
-  'options-unavailable-project-key-ignored': 'ProjectOptionsAreGatedAfterMerging',
+  'options-unavailable-project-key-ignored': 'AnUnknownOrNativeOnlyProjectOptionIsRefused',
   'options-project-choice-ignored': 'ProjectOptionsAreGatedAfterMerging',
   'options-effective-false-rejected': 'ProjectOptionsAreGatedAfterMerging',
   'options-raw-boogie-accepted': 'UnsupportedOptionsFailBeforeVerification',
@@ -1363,8 +1406,10 @@ def main():
   narrow = list(dict.fromkeys(
     (RECOVERY_TESTS if only & RECOVERY_CONTROLS.keys() else []) +
     [('Source/DafnyB3.Test', DEADLINE_CONTROLS[m]) for m in sorted(only & DEADLINE_CONTROLS.keys())] +
-    [ISSUE806_CONTROLS[m] for m in sorted(only & ISSUE806_CONTROLS.keys())]))
-  restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() | ISSUE806_CONTROLS.keys() else TESTS + narrow
+    [ISSUE806_CONTROLS[m] for m in sorted(only & ISSUE806_CONTROLS.keys())] +
+    [ISSUE906_CONTROLS[m] for m in sorted(only & ISSUE906_CONTROLS.keys())]))
+  restored_suites = narrow if only and only <= RECOVERY_CONTROLS.keys() | DEADLINE_CONTROLS.keys() | \
+    ISSUE806_CONTROLS.keys() | ISSUE906_CONTROLS.keys() else TESTS + narrow
   if not only or any(name.startswith('worker-stack-') for name in only):
     restored_suites = restored_suites + STACK_DEPTH_TESTS
   assert build(restored_suites), 'the unmutated tree does not build'
@@ -1422,6 +1467,8 @@ def main():
       suites = [ISSUE793_CONTROLS[name]]
     if name in ISSUE806_CONTROLS:
       suites = [ISSUE806_CONTROLS[name]]
+    if name in ISSUE906_CONTROLS:
+      suites = [ISSUE906_CONTROLS[name]]
     if name in ISSUE_771_CONTROLS:
       suites = ISSUE_771_CONTROLS[name][1]
     if name.startswith('bv-'):
@@ -1450,6 +1497,7 @@ def main():
       driver_only |= name in ISSUE792_CONTROLS and relative == L
       driver_only |= name in ISSUE793_CONTROLS
       driver_only |= name in ISSUE806_CONTROLS
+      driver_only |= name in ISSUE906_CONTROLS
       driver_only |= name in ISSUE747_CONTROLS and relative in (L, B)
       driver_only |= name == 'witness-axioms-by-mention'
       driver_only |= name in ISSUE_771_CONTROLS and ISSUE_771_CONTROLS[name][0] == L
