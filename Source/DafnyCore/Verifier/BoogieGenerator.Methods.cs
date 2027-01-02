@@ -904,7 +904,7 @@ namespace Microsoft.Dafny {
       // depends on an added invariant (ProofDependsOnAddedInvariants), and in a body to which
       // the refining module adds a statement that may change the state of the inherited code (RefinementChangesState)
       builder.Add(Boogie.Cmd.SimpleAssign(m.Origin, new Boogie.IdentifierExpr(m.Origin, "$_reverifyPost", Boogie.Type.Bool),
-        BecameRaw(m) || ProofDependsOnAddedInvariants(m, options) || RefinementChangesState(m) ? Boogie.Expr.True : Boogie.Expr.False));
+        m.MustReverify || BecameRaw(m) || ProofDependsOnAddedInvariants(m, options) || RefinementChangesState(m) ? Boogie.Expr.True : Boogie.Expr.False));
       // register output parameters with definite-assignment trackers
 
       var beforeOutTrackers = DefiniteAssignmentTrackers;
@@ -1048,6 +1048,7 @@ namespace Microsoft.Dafny {
     public static bool MustVerifyCopy(Declaration copy, DafnyOptions options) {
       return copy is MemberDecl member &&
              (MustReverifyInheritedOverrideCheck(member, options) || MustCheckInheritedConstructorFields(member, options)) ||
+             copy is Function { MustReverify: true } ||
              MustReverifyInheritedNewtypeOverrides(copy, options) ||
              MustCheckInheritedTermination(copy, options) || MustCheckAddedInvariants(copy, options);
     }

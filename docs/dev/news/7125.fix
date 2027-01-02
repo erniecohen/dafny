@@ -1,0 +1,1 @@
+Fix unsoundness: if a class with `{:autocontracts}` declares its own `Repr`, the field must now be a ghost field that is not a constant, if the attribute adds assignments to it, and the assignments are checked against its type. A `Repr` that is not a finite set is now an error, and no longer a crash. The hidden option `--legacy-autocontracts` restores the old, unsound rules.

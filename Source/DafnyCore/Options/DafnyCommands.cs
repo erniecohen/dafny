@@ -225,6 +225,7 @@ public static class DafnyCommands {
     CommonOptionBag.LegacyRefinementState,
     CommonOptionBag.LegacyUncheckedTypeArguments,
     CommonOptionBag.LegacyResolverChecks,
+    CommonOptionBag.LegacyAutocontracts,
     CommonOptionBag.LegacyUncheckedDuplicateLhs,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyRefinedAssignOrReturn,

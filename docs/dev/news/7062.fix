@@ -1,0 +1,1 @@
+In compiled Python code, the body of an iterator without `yield` runs at the first call of `MoveNext`, as in the other target languages, and no longer when the iterator is created. Also, `MoveNext` no longer returns false if the body raises a Python `TypeError`.

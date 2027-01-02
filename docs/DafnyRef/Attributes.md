@@ -47,6 +47,8 @@ From the user's perspective, what needs to be done is simply:
 * mark the class with `{:autocontracts}`
 * declare a function (or predicate) called `Valid()`
 
+The class may also declare `Repr`. It must then be a ghost field whose type is a finite set of objects,
+and it must not be a constant if AutoContracts adds assignments to it, as described below.
 
 AutoContracts will then:
 
@@ -105,6 +107,15 @@ be added.
    if (A != null) { Repr := Repr + {A}; }
    if (F != null) { Repr := Repr + {F} + F.Repr; }
 ```
+
+If a trait is marked with `{:autocontracts}`, and its `Valid()` has no body, or it has no `Valid()`, then
+the trait gets a `Valid()` without a body, and the types that extend the trait define the predicate.
+
+All that AutoContracts adds is verified. If a refining module adds a field to the class, then `Valid()`, and
+the bodies of the methods and constructors, may get more conjuncts and assignments in that module. They are then
+verified again, as are the inherited proofs that depend on them. If the new field refers to an object that has a
+`Repr`, then an inherited constructor does not initialize the field, so the refining module may have to declare that
+constructor too.
 
 ### 11.1.2. `{:nativeType}` {#sec-nativetype}
 The `{:nativeType}` attribute is only recognized by a `newtype` declaration
