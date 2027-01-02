@@ -1673,6 +1673,8 @@ git-issues/github-issue-569-witness-race.dfy	0	7 verified, 0 errors
 git-issues/github-issue-5814.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-618-positive.dfy	0	5 verified, 0 errors	
 git-issues/github-issue-618.dfy	4		
+git-issues/github-issue-7086-legacy.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-7086.dfy	4	1 verified, 6 errors	11,17,21,25,29,35
 git-issues/github-issue-7089-legacy.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-7089.dfy	4	9 verified, 5 errors	21,28,35,42,48
 git-issues/github-issue-709-reach.dfy	4	17 verified, 1 error	65

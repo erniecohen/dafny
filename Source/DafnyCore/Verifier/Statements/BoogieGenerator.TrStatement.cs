@@ -470,7 +470,7 @@ public partial class BoogieGenerator {
             var variableReference = new Bpl.IdentifierExpr(boogieLocal.tok, boogieLocal);
             builder.Add(new Bpl.HavocCmd(dafnyLocal.Origin, [variableReference]));
             var wh = GetWhereClause(dafnyLocal.Origin, variableReference, dafnyLocal.Type, etran,
-              IsAllocContext.Var(varDeclPattern.IsGhost, dafnyLocal));
+              etran.AllocationOfLocals(IsAllocContext.Var(varDeclPattern.IsGhost, dafnyLocal)));
             if (wh != null) {
               var assumption = TrAssumeCmd(dafnyLocal.Origin, wh);
               if (MayHaveNoValue(dafnyLocal.Type)) {

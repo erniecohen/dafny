@@ -1,0 +1,9 @@
+github-issue-7086.dfy(42,48): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+github-issue-7086.dfy(11,23): Error: assertion might not hold
+github-issue-7086.dfy(17,23): Error: assertion might not hold
+github-issue-7086.dfy(21,15): Error: assertion might not hold
+github-issue-7086.dfy(25,15): Error: assertion might not hold
+github-issue-7086.dfy(29,15): Error: assertion might not hold
+github-issue-7086.dfy(35,50): Error: cannot establish the existence of LHS values that satisfy the such-that predicate. Note, no trigger was found for the such-that predicate, which may be the reason the proof failed. To give a trigger explicitly, use the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+
+Dafny program verifier finished with 1 verified, 6 errors

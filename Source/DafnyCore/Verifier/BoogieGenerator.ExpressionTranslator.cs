@@ -291,6 +291,13 @@ namespace Microsoft.Dafny {
       /// </summary>
       public bool RestrictsOldDomains => InPreviousState && !options.Get(CommonOptionBag.LegacyOldStateDomains);
 
+      /// <summary>
+      /// What a statement inside an "old" expression may assume of the values of its local variables. They are values
+      /// of the enclosing code, which need not be allocated in the previous state that this translator translates in.
+      /// </summary>
+      public IsAllocType AllocationOfLocals(IsAllocType inCurrentState) =>
+        InPreviousState && !options.Get(CommonOptionBag.LegacyHeapAssumptions) ? NOALLOC : inCurrentState;
+
       public ExpressionTranslator WithLayer(Boogie.Expr layerArgument) {
         // different layer and 0 fuel amount.
         Contract.Requires(layerArgument != null);

@@ -3164,3 +3164,15 @@ a function's name without arguments. The clause of a `by method` is that of its 
 
 The change only rejects programs; it assumes nothing. The regressions are `github-issue-7154.dfy` and
 `github-issue-7154-legacy.dfy`; the rule is in the section on decreases clauses of the reference manual.
+
+## Local variables of statements in `old` (issue 1169, upstream issue 7086)
+
+A statement in an expression, such as `old(assert A by { var (y, z) := (c, 0); } e)`, is translated with the old heap as
+its heap. What such a statement assigns to local variables by way of a pattern was assumed to be allocated in that heap.
+But the values are those of the current state: `c` may have been allocated since. The assumption then contradicts
+that `c` was fresh.
+
+In such a statement, these variables are now only assumed to have their types (`AllocationOfLocals` in the expression
+translator). The other local variables of these statements, which are ghost, already were.
+
+The kind is **assumes less**. The regressions are `github-issue-7086.dfy` and `github-issue-7086-legacy.dfy`.
