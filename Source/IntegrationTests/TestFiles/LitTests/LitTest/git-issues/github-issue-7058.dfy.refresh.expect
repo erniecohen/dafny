@@ -1,0 +1,29 @@
+github-issue-7058.dfy(22,10): Error: call might violate context's modifies clause
+github-issue-7058.dfy(22,10): Error: a precondition for this call could not be proved
+github-issue-7058.dfy(14,13): Related location: this is the precondition that could not be proved
+github-issue-7058.dfy(35,7): Error: insufficient reads clause to call
+github-issue-7058.dfy(35,7): Error: a precondition for this call could not be proved
+github-issue-7058.dfy(27,13): Related location: this is the precondition that could not be proved
+github-issue-7058.dfy(42,11): Error: decreases clause might not decrease
+github-issue-7058.dfy(42,11): Error: a precondition for this call could not be proved
+github-issue-7058.dfy(39,13): Related location: this is the precondition that could not be proved
+github-issue-7058.dfy(49,10): Error: decreases clause might not decrease
+github-issue-7058.dfy(49,10): Error: a precondition for this call could not be proved
+github-issue-7058.dfy(46,13): Related location: this is the precondition that could not be proved
+github-issue-7058.dfy(62,13): Error: decreases clause might not decrease
+github-issue-7058.dfy(62,13): Error: a precondition for this call could not be proved
+github-issue-7058.dfy(57,13): Related location: this is the precondition that could not be proved
+github-issue-7058.dfy(103,16): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+github-issue-7058.dfy(113,2): Error: decreases expression might not decrease
+github-issue-7058.dfy(114,16): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+github-issue-7058.dfy(182,16): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+github-issue-7058.dfy(194,16): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+github-issue-7058.dfy(205,2): Error: decreases expression might not decrease
+github-issue-7058.dfy(206,16): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+
+Dafny program verifier finished with 24 verified, 17 errors

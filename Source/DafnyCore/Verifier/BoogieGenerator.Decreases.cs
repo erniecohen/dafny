@@ -84,7 +84,8 @@ public partial class BoogieGenerator {
                             Dictionary<IVariable, Expression> directSubstMap,
                             Dictionary<TypeParameter, Type> typeMap,
                             ExpressionTranslator etranCurrent, bool oldCaller, BoogieStmtListBuilder builder, bool inferredDecreases, string hint,
-                            ExpressionTranslator etranCallee = null, bool nonincrease = false, bool modularCheck = false) {
+                            ExpressionTranslator etranCallee = null, bool nonincrease = false, bool modularCheck = false,
+                            Func<Expr, Expr> underCalleePrecondition = null, bool calleeGivesContext = false) {
     Contract.Requires(tok != null);
     Contract.Requires(Cce.NonNullElements(contextDecreases));
     Contract.Requires(Cce.NonNullElements(calleeDecreases));
@@ -92,6 +93,7 @@ public partial class BoogieGenerator {
     Contract.Requires(etranCurrent != null);
     Contract.Requires(builder != null);
     etranCallee ??= etranCurrent;
+    underCalleePrecondition ??= canCall => canCall;
 
     // A refinement can change a global/callback bound or a callee's dispatch effect. The base
     // did not necessarily establish this modular obligation, even if it checked the same body.
@@ -141,8 +143,9 @@ public partial class BoogieGenerator {
       // types are of one family; the diagnostic below uses e0direct either way.
       newExpressions.Add(UseTraitRankDecreases ? e0 : e0direct);
       toks.Add(new NestedOrigin(tok, e1.Origin, "this decreases clause was not satisfied"));
-      canCalls = BplAnd(canCalls, etranCurrent.CanCallAssumptionForVerification(e1));
-      canCalls = BplAnd(canCalls, etranCallee.CanCallAssumptionForVerification(e0direct));
+      var contextCanCall = etranCurrent.CanCallAssumptionForVerification(e1);
+      canCalls = BplAnd(canCalls, calleeGivesContext ? underCalleePrecondition(contextCanCall) : contextCanCall);
+      canCalls = BplAnd(canCalls, underCalleePrecondition(etranCallee.CanCallAssumptionForVerification(e0direct)));
       callee.Add(etranCallee.TrExpr(e0));
       caller.Add(etranCurrent.TrExpr(e1));
     }
@@ -242,7 +245,8 @@ public partial class BoogieGenerator {
   void CheckModularTermination(IOrigin tok, ICodeContext codeContext, MemberDecl callee, Expression receiverReplacement,
                                Dictionary<IVariable, Expression> substMap, Dictionary<IVariable, Expression> directSubstMap,
                                Dictionary<TypeParameter, Type> typeMap, ExpressionTranslator etranCurrent,
-                               BoogieStmtListBuilder builder, ExpressionTranslator etranCallee) {
+                               BoogieStmtListBuilder builder, ExpressionTranslator etranCallee,
+                               Func<Expr, Expr> underCalleePrecondition = null) {
     if (!ModularTerminationActive || codeContext is not ICallable caller) {
       return;
     }
@@ -287,7 +291,8 @@ public partial class BoogieGenerator {
       AtMost(tok, callerBound, calleeBound, out contextBound, out comparedBound);
     }
     CheckCallTermination(tok, contextBound, comparedBound, null, receiverReplacement, substMap, directSubstMap, typeMap,
-      etranCurrent, oldCaller, builder, false, hint, etranCallee, nonincrease, modularCheck: true);
+      etranCurrent, oldCaller, builder, false, hint, etranCallee, nonincrease, modularCheck: true,
+      underCalleePrecondition: underCalleePrecondition);
   }
 
   /// <summary>
@@ -519,7 +524,7 @@ public partial class BoogieGenerator {
   void CheckCallbackArguments(IOrigin tok, ICodeContext codeContext, MemberDecl callee, List<Expression> args,
                               Expression receiverReplacement, Dictionary<IVariable, Expression> substMap,
                               Dictionary<TypeParameter, Type> typeMap, ExpressionTranslator etranCurrent,
-                              BoogieStmtListBuilder builder) {
+                              BoogieStmtListBuilder builder, Func<Expr, Expr> underCalleePrecondition = null) {
     CheckBoundedArguments(tok, callee, args, receiverReplacement, substMap, typeMap, etranCurrent, builder);
     if (!ModularTerminationActive || codeContext is not ICallable caller ||
         callee is not ICallable callable) {
@@ -544,7 +549,7 @@ public partial class BoogieGenerator {
       CheckCallTermination(tok, contextBound, comparedBound, null, null, new Dictionary<IVariable, Expression>(),
         new Dictionary<IVariable, Expression>(), new Dictionary<TypeParameter, Type>(), etranCurrent, false, builder, false,
         $"modular termination: the 'decreases {{:callback}}' bound of '{formal.Name}' must not exceed that of the parameter it is passed for",
-        nonincrease: true, modularCheck: true);
+        nonincrease: true, modularCheck: true, underCalleePrecondition: underCalleePrecondition, calleeGivesContext: true);
     }
   }
 

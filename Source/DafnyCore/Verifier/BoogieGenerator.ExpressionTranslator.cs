@@ -2692,6 +2692,9 @@ namespace Microsoft.Dafny {
             List<Boogie.Expr> args = FunctionInvocationArguments(e, null, null);
             Boogie.Expr canCallFuncAppl = new Boogie.NAryExpr(BoogieGenerator.GetToken(expr), new Boogie.FunctionCall(canCallFuncID), args);
             var add = cco != null && cco.MakeAllowance(e.Function) ? Boogie.Expr.Or(TrExpr(MakeAllowance(e, cco)), canCallFuncAppl) : canCallFuncAppl;
+            if (cco is { RestrictsCalls: true }) {
+              add = BoogieGenerator.WhereCallIsPossible(e, this, cco, add);
+            }
             r = BplAnd(r, add);
           }
           return r;
@@ -2746,7 +2749,7 @@ namespace Microsoft.Dafny {
           return CanCallAssumption(e.E, cco);
         } else if (expr is OldExpr) {
           var e = (OldExpr)expr;
-          return OldAt(e.AtLabel).CanCallAssumption(e.Expr, cco);
+          return OldAt(e.AtLabel).CanCallAssumption(e.Expr, cco?.InOld());
         } else if (expr is UnchangedExpr) {
           var e = (UnchangedExpr)expr;
           Boogie.Expr be = Boogie.Expr.True;
@@ -2903,18 +2906,34 @@ namespace Microsoft.Dafny {
       public readonly bool SelfCallAllowanceAlsoForOverride;
       public readonly bool AnyArguments; // the self-call allowance covers calls with any arguments
 
+      // Whether the can-call facts are only about arguments that have the types of the parameters, that are allocated in
+      // the state of the call, if that is an old one, and for which the precondition holds. See CanCallsHoldAnywhere.
+      public bool RestrictsCalls { get; init; }
+      public bool InOldState { get; private init; }
+
+      public CanCallOptions InOld() {
+        return !RestrictsCalls || InOldState ? this :
+          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, ArrowAllocationFacts, AnyArguments) {
+            RestrictsCalls = true, InOldState = true
+          };
+      }
+
       public bool MakeAllowance(Function f) {
         return f == EnclosingFunction || (SelfCallAllowanceAlsoForOverride && f == EnclosingFunction.OverriddenFunction);
       }
 
       public CanCallOptions WithArrowAllocationFacts() {
         return ArrowAllocationFacts ? this :
-          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, true, AnyArguments);
+          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, true, AnyArguments) {
+            RestrictsCalls = RestrictsCalls, InOldState = InOldState
+          };
       }
 
       public CanCallOptions WithoutArrowAllocationFacts() {
         return ArrowAllocationFacts ?
-          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, false, AnyArguments) : this;
+          new CanCallOptions(SkipIsA, EnclosingFunction, SelfCallAllowanceAlsoForOverride, false, AnyArguments) {
+            RestrictsCalls = RestrictsCalls, InOldState = InOldState
+          } : this;
       }
 
       public CanCallOptions(bool skipIsA, Function enclosingFunction, bool selfCallAllowanceAlsoForOverride = false,

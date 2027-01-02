@@ -3220,3 +3220,29 @@ the precondition is not needed, and the axiom is unchanged. This also holds for 
 similar fault for function values (`f.reads`) was fixed before.
 
 The kind is **assumes less**. The regressions are `github-issue-7081.dfy` and `github-issue-7081-legacy.dfy`.
+
+## Calls in clauses that are not known to be well-formed (issue 1169, upstream issue 7058)
+
+The verifier may use the definition of a function only for a call that is allowed. For the functions in a `reads`,
+`modifies` or `decreases` clause of a callee, this was assumed when the clause was checked at a call, which is before the
+precondition of the callee is checked. Likewise for a loop: for a later invariant before the earlier ones
+were checked, and for the `decreases` clause before the invariants were. For a function that is defined only under its
+precondition, such as `F(x) == F(x) + 1` for `x <= 0`, that is a contradiction, from which the precondition itself
+was then proved. So a method with `requires 0 < x modifies G(F(x))` could be called with `0`, which proves `false`.
+
+For a call, these assumptions are now made under the precondition of the callee. They are needed where that holds,
+so nothing that verifies depends on the rest. A function without a precondition can be called for all arguments that have
+the types of its parameters; `CanCallsHoldAnywhere` finds the clauses in which only such calls occur, and for those the
+assumption is made as before. A call that a refining module inherits also keeps the assumption, since its precondition was
+checked in the refined module.
+
+For a loop, all earlier invariants would be the condition. That is expensive in some
+proofs. So instead, each call in an invariant other than the first, or in the `decreases` clause, is assumed to be
+allowed if the receiver is not null, the arguments have the types of the parameters (and, in `old`, are allocated in that state), as far as
+this is not known from the types alone, and the precondition of the function holds (`WhereCallIsPossible`). This is so
+everywhere, since a precondition is well-formed for all arguments of these types. If `CanCallsHoldAnywhere` finds that this
+does not suffice for an expression, such as one with a `match` or a lambda, then the invariants are the condition.
+Programs in which these clauses call no functions have the same Boogie output.
+
+The kind is **assumes less**.
+The regressions are `github-issue-7058.dfy`, `github-issue-7058-arguments.dfy` and `github-issue-7058-legacy.dfy`.

@@ -1,0 +1,17 @@
+github-issue-7058-arguments.dfy(35,10): Error: call might violate context's modifies clause
+github-issue-7058-arguments.dfy(35,10): Error: a precondition for this call could not be proved
+github-issue-7058-arguments.dfy(29,13): Related location: this is the precondition that could not be proved
+github-issue-7058-arguments.dfy(45,13): Error: call might violate context's modifies clause
+github-issue-7058-arguments.dfy(45,13): Error: a precondition for this call could not be proved
+github-issue-7058-arguments.dfy(39,13): Related location: this is the precondition that could not be proved
+github-issue-7058-arguments.dfy(55,10): Error: call might violate context's modifies clause
+github-issue-7058-arguments.dfy(55,10): Error: a precondition for this call could not be proved
+github-issue-7058-arguments.dfy(49,13): Related location: this is the precondition that could not be proved
+github-issue-7058-arguments.dfy(61,16): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+github-issue-7058-arguments.dfy(71,16): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+github-issue-7058-arguments.dfy(83,14): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+
+Dafny program verifier finished with 8 verified, 9 errors

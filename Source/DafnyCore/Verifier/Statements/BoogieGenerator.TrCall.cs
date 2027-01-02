@@ -297,6 +297,32 @@ public partial class BoogieGenerator {
 
     var directSub = new Substituter(null, directSubstMap, tySubst);
 
+    // A call statement that is inherited is not checked again, see below
+    var callIsFree = (assertionOnlyFilter != null && !assertionOnlyFilter(tok.ReportingRange.StartToken)) ||
+      (module != currentModule && tok.IsInherited(currentModule) && !MustReverifyInheritedCode);
+
+    // The "reads", "modifies" and "decreases" clauses of the callee are well-formed only where its precondition holds,
+    // and that is checked only at the call command, after the checks of these clauses. So until then, the functions in
+    // them can be called only if the precondition holds.
+    Bpl.Expr calleePrecondition = null;
+    Bpl.Expr UnderCalleePrecondition(Bpl.Expr canCall) {
+      if (canCall is Bpl.LiteralExpr { IsTrue: true } || callee.Req.Count == 0 || callIsFree ||
+          options.Get(CommonOptionBag.LegacyHeapAssumptions)) {
+        return canCall;
+      }
+      if (calleePrecondition == null) {
+        var preconditionEtran = method is TwoStateLemma ? etran.WithOld(etran.OldAt(atLabel)) : etran;
+        var precondition = callee.Req.Select(req => Substitute(req.E, receiver, substMap, tySubst)).Aggregate((a, b) => Expression.CreateAnd(a, b));
+        builder.Add(TrAssumeCmd(tok, preconditionEtran.CanCallAssumptionForVerification(precondition)));
+        calleePrecondition = preconditionEtran.TrExpr(precondition);
+      }
+      return BplImp(calleePrecondition, canCall);
+    }
+    void CheckCalleeFrame(List<FrameExpression> frame, Bpl.IdentifierExpr enclosingFrame, ProofObligationDescription desc) =>
+      CheckFrameSubset(tok, frame, receiver, substMap, etran, enclosingFrame,
+        (t, e, d, q) => builder.Add(Assert(t, e, d, builder.Context, q)),
+        (t, e) => builder.Add(TrAssumeCmd(t, frame.TrueForAll(fe => CanCallsHoldAnywhere(fe.E)) ? e : UnderCalleePrecondition(e))), desc, null);
+
     // Check that the reads clause of a subcall is a subset of the current reads frame,
     // but support the optimization that we don't define a reads frame at all if it's `reads *`. 
     if (etran.readsFrame != null) {
@@ -306,8 +332,7 @@ public partial class BoogieGenerator {
 
       // ... but that substitution isn't needed for frames passed to CheckFrameSubset
       var readsSubst = new Substituter(null, new Dictionary<IVariable, Expression>(), tySubst);
-      CheckFrameSubset(tok, callee.Reads.Expressions.ConvertAll(readsSubst.SubstFrameExpr),
-        receiver, substMap, etran, etran.ReadsFrame(tok), builder, desc, null);
+      CheckCalleeFrame(callee.Reads.Expressions.ConvertAll(readsSubst.SubstFrameExpr), etran.ReadsFrame(tok), desc);
     }
 
     // substitute actual args for parameters in description expression frames...
@@ -322,9 +347,7 @@ public partial class BoogieGenerator {
       );
       // ... but that substitution isn't needed for frames passed to CheckFrameSubset
       var modifiesSubst = new Substituter(null, new(), tySubst);
-      CheckFrameSubset(
-        tok, callee.Mod.Expressions.ConvertAll(modifiesSubst.SubstFrameExpr),
-        receiver, substMap, etran, etran.ModifiesFrame(tok), builder, desc, null);
+      CheckCalleeFrame(callee.Mod.Expressions.ConvertAll(modifiesSubst.SubstFrameExpr), etran.ModifiesFrame(tok), desc);
       CheckIteratorWrites(tok, "call", callee.Mod.Expressions.ConvertAll(modifiesSubst.SubstFrameExpr),
         receiver, substMap, builder, etran);
     }
@@ -346,17 +369,17 @@ public partial class BoogieGenerator {
         var calleeEtran = method is TwoStateLemma && atLabel != null ? etran.WithOld(etran.OldAt(atLabel)) : null;
         var callerEtran = builder.Context.CallerTerminationTranslator ?? etran;
         CheckCallTermination(InheritedTerminationOrigin(tok, method), contextDecreases, calleeDecreases, null, receiver, substMap, directSubstMap, tySubst, callerEtran, oldCaller, builder, codeContext.InferredDecreases, null,
-          calleeEtran ?? etran);
+          calleeEtran ?? etran, underCalleePrecondition: calleeDecreases.TrueForAll(e => CanCallsHoldAnywhere(e)) ? null : UnderCalleePrecondition);
       }
     }
     // Under --modular-termination, a co-call (a call of a prefix lemma from a greatest or least lemma's body) gets
     // the check of the global bounds too: the bounds order calls across modules, which no cluster sees.
     if (codeContext != null) {
       CheckModularTermination(tok, codeContext, callee, receiver, substMap, directSubstMap, tySubst,
-        builder.Context.CallerTerminationTranslator ?? etran, builder, etran);
+        builder.Context.CallerTerminationTranslator ?? etran, builder, etran, UnderCalleePrecondition);
       if (callee.Ins.Count == Args.Count) {
         CheckCallbackArguments(tok, codeContext, callee, Args, receiver, substMap, tySubst,
-          builder.Context.CallerTerminationTranslator ?? etran, builder);
+          builder.Context.CallerTerminationTranslator ?? etran, builder, UnderCalleePrecondition);
       }
     }
 
@@ -392,9 +415,7 @@ public partial class BoogieGenerator {
     var calleeName = MethodName(callee, isCoCall ? MethodTranslationKind.CoCall : MethodTranslationKind.Call);
     var call = Call(builder.Context, tok, calleeName, ins, outs);
     proofDependencies?.AddProofDependencyId(call, tok, new CallDependency(cs));
-    if (
-      (assertionOnlyFilter != null && !assertionOnlyFilter(tok.ReportingRange.StartToken)) ||
-      (module != currentModule && tok.IsInherited(currentModule) && !MustReverifyInheritedCode)) {
+    if (callIsFree) {
       // The call statement is inherited, so the refined module already checked that the precondition holds.  Note,
       // preconditions are not allowed to be strengthened, except if they use a predicate whose body has been strengthened.
       // But if the callee sits in a different module, then any predicate it uses will be treated as opaque (that is,

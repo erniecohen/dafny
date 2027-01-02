@@ -242,12 +242,32 @@ public partial class BoogieGenerator {
       invariants.Add(new Bpl.AssumeCmd(freeInvariant.tok, freeInvariant));
     }
     BoogieStmtListBuilder invDefinednessBuilder = new BoogieStmtListBuilder(this, options, builder.Context);
+    // An invariant is well-formed only where the preceding ones hold, and the decreases clause only where all of them hold.
+    // None of that is known before the loop. So there, and at the end of the body, the assumptions are only about calls
+    // whose arguments have the types of the parameters and satisfy the precondition. Expressions for which that is not
+    // enough get those invariants as antecedents instead.
+    var guardCanCalls = !options.Get(CommonOptionBag.LegacyHeapAssumptions) && loop.Invariants.Count != 0;
+    bool HasCanCall(Expression e) => etran.CanCallAssumptionForVerification(e) is not Bpl.LiteralExpr { IsTrue: true };
+    bool NeedsGuard(Expression e) => !CanCallsHoldAnywhere(e, true) && HasCanCall(e);
+    var restrictedCalls = guardCanCalls ? new CanCallOptions(false, null) { RestrictsCalls = true } : null;
+    var conjoinedInvariants = !guardCanCalls ? null : loop.Invariants.Select(inv => inv.E).Aggregate((a, b) => Expression.CreateAnd(a, b));
+    var guardInvariantCanCalls = guardCanCalls && loop.Invariants.Skip(1).Any(inv => NeedsGuard(inv.E));
+    var guardDecreasesCanCalls = guardCanCalls && theDecreases.Any(e => NeedsGuard(e));
+    Bpl.Expr DecreasesCanCall(Expression e) => guardDecreasesCanCalls
+      ? BplImp(etran.TrExpr(conjoinedInvariants), etran.CanCallAssumptionForVerification(e))
+      : etran.CanCallAssumptionForVerification(e, restrictedCalls);
+    if (guardInvariantCanCalls || guardDecreasesCanCalls) {
+      builder.Add(TrAssumeCmd(loop.Origin, BplImp(w, etran.CanCallAssumptionForVerification(conjoinedInvariants))));
+    }
     foreach (AttributedExpression loopInv in loop.Invariants) {
       var (errorMessage, successMessage) = CustomErrorMessage(loopInv.Attributes);
       TrStmt_CheckWellformed(loopInv.E, invDefinednessBuilder, locals, etran, false);
       invDefinednessBuilder.Add(TrAssumeCmdWithDependencies(etran, loopInv.E.Origin, loopInv.E, "loop invariant"));
 
-      builder.Add(TrAssumeCmd(loopInv.E.Origin, BplImp(w, etran.CanCallAssumptionForVerification(loopInv.E))));
+      if (!guardInvariantCanCalls) {
+        var canCallOptions = guardCanCalls && loopInv != loop.Invariants[0] ? restrictedCalls : null;
+        builder.Add(TrAssumeCmd(loopInv.E.Origin, BplImp(w, etran.CanCallAssumptionForVerification(loopInv.E, canCallOptions))));
+      }
       invariants.Add(TrAssumeCmd(loopInv.E.Origin, BplImp(w, etran.CanCallAssumptionForVerification(loopInv.E))));
       var lowering = options.Get(CommonOptionBag.ConsistentObligationChecks)
         ? LowerProposition(builder.Context, loopInv.E, etran) : null;
@@ -277,7 +297,7 @@ public partial class BoogieGenerator {
     }
     // check definedness of decreases clause
     foreach (Expression e in theDecreases) {
-      builder.Add(TrAssumeCmd(e.Origin, Bpl.Expr.Imp(w, etran.CanCallAssumptionForVerification(e))));
+      builder.Add(TrAssumeCmd(e.Origin, Bpl.Expr.Imp(w, DecreasesCanCall(e))));
       TrStmt_CheckWellformed(e, invDefinednessBuilder, locals, etran, true);
     }
     if (codeContext is IMethodCodeContext) {
@@ -381,6 +401,10 @@ public partial class BoogieGenerator {
         List<Bpl.Expr> oldBfs = RecordDecreasesValue(theDecreases, loopBodyBuilder, locals, etran, "$decr$" + suffix);
         // time for the actual loop body
         bodyTr(loopBodyBuilder, updatedFrameEtran);
+        if (guardDecreasesCanCalls) {
+          // whether the invariants are maintained is checked only after the termination check
+          loopBodyBuilder.Add(TrAssumeCmd(loop.Origin, etran.CanCallAssumptionForVerification(conjoinedInvariants)));
+        }
         // check definedness of decreases expressions
         var toks = new List<IOrigin>();
         var decrs = new List<Expr>();
@@ -397,7 +421,7 @@ public partial class BoogieGenerator {
           initDecrsDafny.Add(DecreasesByExpr.WithOrderOf(e, eInit));
           decrs.Add(etran.TrExpr(e));
           // need to add can calls again because the actual loop body updates the variables
-          loopBodyBuilder.Add(TrAssumeCmd(e.Origin, BplImp(w, etran.CanCallAssumptionForVerification(e))));
+          loopBodyBuilder.Add(TrAssumeCmd(e.Origin, BplImp(w, DecreasesCanCall(e))));
         }
         if (includeTerminationCheck) {
           AddComment(loopBodyBuilder, loop, "loop termination check");
