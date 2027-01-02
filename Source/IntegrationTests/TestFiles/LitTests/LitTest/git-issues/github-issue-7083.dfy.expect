@@ -1,0 +1,4 @@
+github-issue-7083.dfy(49,2): Error: assertion might not hold
+github-issue-7083.dfy(59,2): Error: assertion might not hold
+
+Dafny program verifier finished with 8 verified, 2 errors

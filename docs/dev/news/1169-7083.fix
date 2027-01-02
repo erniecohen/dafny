@@ -1,0 +1,1 @@
+Fix unsoundness ("false" was provable): a function that overrides one of a trait with a stronger precondition is now assumed to be equal to it only where the precondition of the trait's function holds (https://github.com/erniecohen/dafny/issues/1169). The hidden option `--legacy-heap-assumptions` restores the old, unsound rule, for migration and comparison only.

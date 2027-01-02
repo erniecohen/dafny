@@ -1517,7 +1517,7 @@ namespace Microsoft.Dafny {
     ///   axiom (forall $heap: HeapType, typeArgs: Ty, this: ref, x#0: int, fuel: LayerType ::
     ///     { J.F(fuel, $heap, G(typeArgs), this, x#0), C.F(fuel, $heap, typeArgs, this, x#0) }
     ///     { J.F(fuel, $heap, G(typeArgs), this, x#0), $Is(this, C) }
-    ///     C.F#canCall(args) || (J.F#canCall(args) && $Is(this, C))
+    ///     C.F#canCall(args) || (J.F#canCall(args) && $Is(this, C))    // only the latter if J.F has a precondition
     ///     ==>
     ///     (J.F#canCall(args) ==> C.F#canCall(args)) &&
     ///     J.F(fuel, $heap, G(typeArgs), this, x#0) == C.F(fuel, $heap, typeArgs, this, x#0));
@@ -1687,7 +1687,10 @@ namespace Microsoft.Dafny {
 
       // ante := C.F#canCall(args) || (J.F#canCall(args) && $Is(this, C))
       // For an inherited function, C.F#canCall(args) does not say that "this" is a value of the newtype.
-      var ante = inheritedReceiver == null
+      // If J.F has a precondition, C.F#canCall(args) does not say that J.F can be called: the one of C.F may be weaker.
+      // Then nothing relates the two functions. In particular, C.F may read more than the "reads" clause of J.F allows,
+      // which the override check compares with that of C.F only where the precondition of J.F holds.
+      var ante = inheritedReceiver == null && (f.Req.Count == 0 || options.Get(CommonOptionBag.LegacyHeapAssumptions))
         ? BplOr(canCallOverridingFunc, BplAnd(canCallFunc, isOfSubtype))
         : BplAnd(canCallFunc, isOfSubtype);
 

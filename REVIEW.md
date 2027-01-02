@@ -3191,3 +3191,18 @@ The axiom for a function that does not read the heap had these conditions.
 
 The kind is **assumes less**. Proofs can need more resources, as allocation must be known before the axiom applies.
 The regressions are `github-issue-7155.dfy` and `github-issue-7155-legacy.dfy`.
+
+## Overrides with a weaker precondition (issue 1169, upstream issue 7083)
+
+The override axiom says that `J.F` and its override `C.F` are equal for a receiver of class `C`, if `C.F` can be called, or if
+`J.F` can be called and the receiver is a `C`. If `C.F` has a weaker precondition than `J.F`, it can be called where `J.F`
+cannot. The `reads` clause of `C.F` is compared with that of `J.F` only where the precondition of `J.F` holds. So for the
+other arguments `C.F` can read more, the axiom made it equal to `J.F`, and the frame axiom of `J.F` said that its
+value does not change.
+
+If `J.F` has a precondition, the axiom now needs that `J.F` can be called. Without one, every call of `C.F` is one of
+`J.F` too, and the axiom is unchanged. Checking the `reads` clause under the precondition of `C.F` instead would
+reject overrides that are fine for every caller.
+
+The kind is **assumes less**. What is lost: an assertion that mentions only `c.F(x)`, for a `c: C`, gives nothing about
+`(c as J).F(x)` until that is mentioned. The regressions are `github-issue-7083.dfy` and `github-issue-7083-legacy.dfy`.
