@@ -36,11 +36,16 @@ namespace Microsoft.Dafny {
 
     private FunctionCallSubstituter OverrideSubstituter(Dictionary<IVariable, Expression> substMap,
       Dictionary<TypeParameter, Type> typeMap, TopLevelDecl trait, TopLevelDecl implementation) {
-      return new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)trait, (TopLevelDeclWithMembers)implementation);
+      return new FunctionCallSubstituter(substMap, typeMap, (TraitDecl)trait, (TopLevelDeclWithMembers)implementation,
+        options.Get(CommonOptionBag.LegacyResolverChecks));
     }
 
     private void AddInheritedNewtypeOverrides(NewtypeDecl newtype) {
-      foreach (var entry in newtype.InheritedOverrides) {
+      // The prefix lemmas of inherited extreme lemmas are checked where those in the base type are
+      var prefixLemmas = newtype.InheritedOverrides
+        .Where(entry => entry is { Overriding: ExtremeLemma, Overridden: ExtremeLemma } && MustCheckPrefixOverride(((ExtremeLemma)entry.Overriding).PrefixLemma))
+        .Select(entry => new InheritedNewtypeOverride(((ExtremeLemma)entry.Overriding).PrefixLemma, ((ExtremeLemma)entry.Overridden).PrefixLemma));
+      foreach (var entry in newtype.InheritedOverrides.Concat(prefixLemmas)) {
         if (!VisibleInScope(entry.Overriding) || !VisibleInScope(entry.Overridden)) {
           // The module being verified does not know the members; the check is made with the newtype's module.
           continue;
@@ -102,6 +107,9 @@ namespace Microsoft.Dafny {
       var module = newtype.EnclosingModuleDefinition;
       if (options.Get(CommonOptionBag.LegacyElidedOverrideChecks) || !newtype.Origin.IsInherited(module)) {
         return false;
+      }
+      if (entry is { Overriding: PrefixLemma overriding, Overridden: PrefixLemma overridden }) {
+        entry = new InheritedNewtypeOverride(overriding.ExtremeLemma, overridden.ExtremeLemma);
       }
       var baseEntry = (newtype.CardinalityRefinementBase as NewtypeDecl)?.InheritedOverrides
         .Find(candidate => candidate.Overriding.Name == entry.Overriding.Name);

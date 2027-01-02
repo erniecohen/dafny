@@ -685,18 +685,20 @@ public class CalculationStep : ProofObligationDescription {
 
 public class EnsuresStronger : ProofObligationDescription {
   public override string SuccessDescription =>
-    "the method provides a postcondition equal to or more detailed than in its parent trait";
+    $"the {subject} provides a postcondition equal to or more detailed than in its parent trait";
 
   public override string FailureDescription =>
-    "the method must provide an equal or more detailed postcondition than in its parent trait";
+    $"the {subject} must provide an equal or more detailed postcondition than in its parent trait";
 
   public override string ShortDescription => "ensures stronger";
 
   public override bool ProvedOutsideUserCode => true;
 
   private readonly Expression expr;
+  private readonly string subject;
 
-  public EnsuresStronger(Expression expr) {
+  public EnsuresStronger(Expression expr, string subject = "method") {
+    this.subject = subject;
     this.expr = expr;
   }
 
@@ -707,18 +709,20 @@ public class EnsuresStronger : ProofObligationDescription {
 
 public class RequiresWeaker : ProofObligationDescription {
   public override string SuccessDescription =>
-    "the method provides a precondition equal to or more permissive than in its parent trait";
+    $"the {subject} provides a precondition equal to or more permissive than in its parent trait";
 
   public override string FailureDescription =>
-    "the method must provide an equal or more permissive precondition than in its parent trait";
+    $"the {subject} must provide an equal or more permissive precondition than in its parent trait";
 
   public override string ShortDescription => "requires weaker";
 
   public override bool ProvedOutsideUserCode => true;
 
   private readonly Expression expr;
+  private readonly string subject;
 
-  public RequiresWeaker(Expression expr) {
+  public RequiresWeaker(Expression expr, string subject = "method") {
+    this.subject = subject;
     this.expr = expr;
   }
 

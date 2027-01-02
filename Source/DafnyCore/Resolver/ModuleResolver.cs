@@ -3364,6 +3364,9 @@ namespace Microsoft.Dafny {
             var classMethod = (Method)member;
             var traitMethod = (Method)baseMember;
             classMethod.OverriddenMethod = traitMethod;
+            if (classMethod is ExtremeLemma extremeLemma && !Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+              extremeLemma.PrefixLemma.OverriddenMethod = ((ExtremeLemma)traitMethod).PrefixLemma;
+            }
 
             CheckOverride_MethodParameters(classMethod, traitMethod, cl.ParentFormalTypeParametersToActuals);
 

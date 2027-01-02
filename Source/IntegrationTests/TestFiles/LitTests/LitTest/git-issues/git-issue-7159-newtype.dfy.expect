@@ -1,0 +1,4 @@
+git-issue-7159-newtype.dfy(28,14): Error: the prefix lemma must provide an equal or more permissive precondition than in its parent trait
+git-issue-7159-newtype.dfy(36,8): Error: newtype 'Derived' inherits prefix lemma 'L#' from newtype 'Base' as its implementation of 'T.L#': the prefix lemma must provide an equal or more permissive precondition than in its parent trait
+
+Dafny program verifier finished with 5 verified, 2 errors

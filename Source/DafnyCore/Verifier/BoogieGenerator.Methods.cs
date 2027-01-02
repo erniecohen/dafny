@@ -215,7 +215,13 @@ namespace Microsoft.Dafny {
       if (m is ExtremeLemma) {
         // Let the CoCall and Impl forms to use m.PrefixLemma signature and specification (and
         // note that m.PrefixLemma.Body == m.Body.
+        var checkOverride = OverrideCheckInVerificationScope(m);
         m = ((ExtremeLemma)m).PrefixLemma;
+        if (checkOverride && MustCheckPrefixOverride((PrefixLemma)m)) {
+          var prefixOverrideCheck = AddMethod(m, MethodTranslationKind.OverrideCheck);
+          sink.AddTopLevelDeclaration(prefixOverrideCheck);
+          AddMethodOverrideCheckImpl(m, prefixOverrideCheck);
+        }
         sink.AddTopLevelDeclaration(AddMethod(m, MethodTranslationKind.CoCall));
         if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
           sink.AddTopLevelDeclaration(AddMethod(m, MethodTranslationKind.CoCall, publishCheckedRequires: true));
@@ -233,6 +239,16 @@ namespace Microsoft.Dafny {
       }
       Reset();
       this.fuelContext = oldFuelContext;
+    }
+
+    /// <summary>
+    /// Whether the specification of "prefixLemma" must be checked against that of the prefix lemma it overrides, in
+    /// addition to the same check for the two extreme lemmas.  A recursive call through the trait relies on the
+    /// specification of the overridden prefix lemma.  Without such recursion, the check for the extreme lemmas is enough:
+    /// the specification of the overridden prefix lemma follows from that of its extreme lemma.
+    /// </summary>
+    private static bool MustCheckPrefixOverride(PrefixLemma prefixLemma) {
+      return prefixLemma.OverriddenMethod is { } overridden && ModuleDefinition.InSameSCC(prefixLemma, overridden);
     }
 
     private void AddAllocationAxiom(Boogie.Declaration fieldDeclaration, Field f, TopLevelDeclWithMembers c, bool is_array = false) {
@@ -923,7 +939,8 @@ namespace Microsoft.Dafny {
       proofDependencies.SetCurrentDefinition(proc.VerboseName, m);
       currentModule = m.EnclosingClass.EnclosingModuleDefinition;
       codeContext = m;
-      reverifyInheritedOverrideCheck = inheritedOverrideCheck?.Reverify ?? MustReverifyInheritedOverrideCheck(m, options);
+      reverifyInheritedOverrideCheck = inheritedOverrideCheck?.Reverify ??
+                                       MustReverifyInheritedOverrideCheck(m is PrefixLemma prefixLemma ? prefixLemma.ExtremeLemma : m, options);
       IsAllocContext = new IsAllocContext(options, m.IsGhost);
 
       List<Variable> inParams = Boogie.Formal.StripWhereClauses(proc.InParams);
@@ -1801,9 +1818,16 @@ namespace Microsoft.Dafny {
           : TrSplitExpr(new BodyTranslationContext(false), subEn, etran, false, out _)).Where(s => s.IsChecked)) {
           builder.Add(TrAssumeCmd(m.OverriddenMethod.Origin, etran.CanCallAssumptionForVerification(subEn)));
           var constraint = Expression.CreateImplies(allOverrideEns, subEn);
-          builder.Add(Assert(m.Origin, s.E, new EnsuresStronger(constraint), builder.Context));
+          builder.Add(Assert(m.Origin, s.E, new EnsuresStronger(constraint, OverrideCheckSubject(m)), builder.Context));
         }
       }
+    }
+
+    /// <summary>
+    /// The errors of the check for a prefix lemma are reported at the extreme lemma, which has a check of its own.
+    /// </summary>
+    private string OverrideCheckSubject(MethodOrConstructor m) {
+      return (inheritedOverrideCheck?.Entry.Overriding ?? m) is PrefixLemma ? "prefix lemma" : "method";
     }
 
     private void AddMethodOverrideReqsChk(MethodOrConstructor m, BoogieStmtListBuilder builder, ExpressionTranslator etran,
@@ -1831,7 +1855,7 @@ namespace Microsoft.Dafny {
           : TrSplitExpr(new BodyTranslationContext(false), req.E, etran, false, out _)).Where(s => s.IsChecked)) {
           builder.Add(TrAssumeCmd(m.Origin, etran.CanCallAssumptionForVerification(req.E)));
           var constraint = Expression.CreateImplies(allTraitReqs, req.E);
-          builder.Add(Assert(m.Origin, s.E, new RequiresWeaker(constraint), builder.Context));
+          builder.Add(Assert(m.Origin, s.E, new RequiresWeaker(constraint, OverrideCheckSubject(m)), builder.Context));
         }
       }
     }
