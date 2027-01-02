@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 
 namespace Microsoft.Dafny;
 
@@ -392,14 +393,37 @@ public class AutoContractsRewriter : IRewriter {
   /// module, because the class did not have the field there, or was not marked with {:autocontracts}, or the type of
   /// the field had no Repr or Valid().
   /// </summary>
-  private static bool IsNewSubobject(Tuple<Field, Field, Function> subobject) {
+  private bool IsNewSubobject(Tuple<Field, Field, Function> subobject) {
     var sayYes = true;
-    if (BoogieGenerator.RefinementBaseCounterpart(subobject.Item1) is not Field { Type.IsRefType: true } baseField ||
+    if (BoogieGenerator.RefinementBaseCounterpart(subobject.Item1) is not Field baseField ||
         !(Attributes.ContainsBool(baseField.EnclosingClass.Attributes, "autocontracts", ref sayYes) && sayYes)) {
       return true;
     }
-    var (baseRepr, baseValid) = FindReprAndValid(baseField);
-    return subobject.Item2 != null && (baseRepr == null || (subobject.Item3 != null && baseValid == null));
+    // The scope of the module does not include the types of its refinement base
+    var baseScope = ScopeOf(baseField.EnclosingClass.EnclosingModuleDefinition);
+    Type.PushScope(baseScope);
+    try {
+      if (!baseField.Type.IsRefType) {
+        return true;
+      }
+      var (baseRepr, baseValid) = FindReprAndValid(baseField);
+      return subobject.Item2 != null && (baseRepr == null || (subobject.Item3 != null && baseValid == null));
+    } finally {
+      Type.PopScope(baseScope);
+    }
+  }
+
+  /// <summary>
+  /// The scope in which this rewriter processed "module", which was resolved before.
+  /// </summary>
+  private VisibilityScope ScopeOf(ModuleDefinition module) {
+    var scope = new VisibilityScope();
+    scope.Augment(module.VisibilityScope);
+    scope.Augment(systemModuleManager.SystemModule.VisibilityScope);
+    foreach (var import in module.TopLevelDecls.OfType<ModuleDecl>().Where(decl => decl is not ModuleExportDecl)) {
+      scope.Augment(import.AccessibleSignature().VisibilityScope);
+    }
+    return scope;
   }
 
   void AddSubobjectReprs(IOrigin tok, IOrigin endCurlyTok, List<Tuple<Field, Field, Function>> subobjects, BlockLikeStmt block, int hoverTextFromHere,

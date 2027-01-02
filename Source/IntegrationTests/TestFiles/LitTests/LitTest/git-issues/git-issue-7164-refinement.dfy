@@ -201,3 +201,54 @@ module Initialized {
     assert false; // error
   }
 }
+
+// The refining module mentions the class, so the inherited Valid() gets conjuncts for new fields only, and p is not new
+abstract module Mentioned refines Base {
+  class {:autocontracts} C {
+    var p: Plain?
+
+    ghost predicate Valid() {
+      true
+    }
+  }
+
+  lemma IsValid(c: C)
+    requires c.Repr == {c, c.p} && c.p != null
+    ensures c.Valid() || c.Repr == {}
+  { // fine, also in MentionedRefinement
+  }
+}
+
+module MentionedRefinement refines Mentioned {
+  class Plain ... {
+    ghost var Repr: set<object?>
+
+    ghost predicate Valid() {
+      false
+    }
+  }
+
+  class C ... {
+  }
+}
+
+// A postcondition of the inherited predicate
+module Postcondition refines Base {
+  class {:autocontracts} C {
+    ghost predicate Valid()
+      ensures Repr == {this} ==> Valid() // error (in PostconditionRefinement): cell need not be in Repr
+    {
+      true
+    }
+  }
+}
+
+module PostconditionRefinement refines Postcondition {
+  class C ... {
+    var cell: Cell?
+  }
+}
+
+// Nothing changes here, so nothing is verified again
+module Unchanged refines Exact {
+}

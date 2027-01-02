@@ -1428,7 +1428,7 @@ git-issues/git-issue-7125-type.dfy	2		6,12
 git-issues/git-issue-7125.dfy	2		10,19,22
 git-issues/git-issue-7126.dfy	4	16 verified, 3 errors	30,56,106
 git-issues/git-issue-7164-legacy.dfy	0	13 verified, 0 errors	
-git-issues/git-issue-7164-refinement.dfy	4	35 verified, 6 errors	42,64,108,136,171,201
+git-issues/git-issue-7164-refinement.dfy	4	39 verified, 7 errors	42,64,108,136,171,201,238
 git-issues/git-issue-7164.dfy	4	7 verified, 4 errors	17,28,57
 git-issues/git-issue-716.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-731.dfy	0	3 verified, 0 errors	
