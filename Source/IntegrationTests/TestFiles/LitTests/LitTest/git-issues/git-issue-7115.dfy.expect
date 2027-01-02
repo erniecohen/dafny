@@ -1,0 +1,4 @@
+git-issue-7115.dfy(11,17): Error: a greatest lemma is not allowed in a datatype with a destructor named '_k'
+git-issue-7115.dfy(16,21): Error: a greatest predicate is not allowed in a datatype with a destructor named '_k'
+git-issue-7115.dfy(18,18): Error: a least predicate is not allowed in a datatype with a destructor named '_k'
+3 resolution/type errors detected in git-issue-7115.dfy
