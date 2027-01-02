@@ -1,1 +1,1 @@
-The compiler to Python no longer generates invalid code, or code that computes another value, for a `match`, a comprehension or an assign-such-that `var` expression that is followed by more of the expression, such as `(var k :| k in s; (y: int) => y + k)(1)`.
+The compiler to Python no longer generates code that computes another value for an assign-such-that `var` expression that is followed by more of the expression, such as `(var k :| k in s; (y: int) => y + k)(1)`.

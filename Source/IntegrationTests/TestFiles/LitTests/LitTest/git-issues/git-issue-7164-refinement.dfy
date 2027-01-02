@@ -250,5 +250,5 @@ module PostconditionRefinement refines Postcondition {
 }
 
 // Nothing changes here, so nothing is verified again
-module Unchanged refines Exact {
+abstract module Unchanged refines Mentioned {
 }

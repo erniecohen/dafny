@@ -1,6 +1,7 @@
 // RUN: %testDafnyForEachCompiler "%s"
 
-// A let-such-that, a match or a comprehension is compiled to the call of a local function, and more code may follow the call
+// A let-such-that is compiled to the call of a local function, and more code may follow the call.  The match and the
+// comprehension are controls.
 
 datatype E = A(x: int) | B
 
