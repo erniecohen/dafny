@@ -793,18 +793,7 @@ module Std.Collections.Seq {
     requires Y: forall j :: 0 <= j < |ys| ==> f.requires(ys[j])
     ensures Map(f, xs + ys) == Map(f, xs) + Map(f, ys)
   {
-    if |xs| == 0 {
-      assert xs + ys == ys;
-    } else {
-      calc {
-        Map(f, reveal X, Y; xs + ys);
-        { assert (xs + ys)[0] == xs[0]; assert (xs + ys)[1..] == xs[1..] + ys; }
-        Map(f, [xs[0]]) + Map(f, xs[1..] + ys);
-        Map(f, [xs[0]]) + Map(f, reveal X; xs[1..]) + Map(f, reveal Y; ys);
-        {assert [(xs + ys)[0]] + xs[1..] + ys == xs + ys;}
-        Map(f, xs) + Map(f, ys);
-      }
-    }
+    reveal X, Y;
   }
 
   lemma {:induction false} LemmaMapPartialFunctionDistributesOverConcat<T, R>(f: T --> R, xs: seq<T>, ys: seq<T>)
