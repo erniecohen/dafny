@@ -198,8 +198,8 @@ namespace Microsoft.Dafny {
       // the statement of a statement expression, which may run in another heap.
       var condition = stmt.Expr;
       if (options.Get(CommonOptionBag.StatementExpressionConclusions) && !etran.UsesOldHeap &&
-          statementExpressionDepth == 0 && StatementConclusionSubstituter.Applies(condition)) {
-        condition = StatementConclusionSubstituter.Rewrite(condition, true);
+          statementExpressionDepth == 0 && StatementConclusionSubstituter.Applies(condition, options)) {
+        condition = StatementConclusionSubstituter.Rewrite(condition, true, options);
       }
       if (options.Get(CommonOptionBag.ConsistentObligationChecks)) {
         var lowering = LowerProposition(proofBuilder.Context, condition, etran,

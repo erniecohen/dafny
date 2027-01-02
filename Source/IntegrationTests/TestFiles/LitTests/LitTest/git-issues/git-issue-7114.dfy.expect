@@ -1,0 +1,10 @@
+git-issue-7114.dfy(9,24): Error: assertion might not hold
+git-issue-7114.dfy(15,2): Error: a postcondition could not be proved on this return path
+git-issue-7114.dfy(13,25): Related location: this is the postcondition that could not be proved
+git-issue-7114.dfy(21,17): Error: a postcondition could not be proved on this return path
+git-issue-7114.dfy(19,12): Related location: this is the postcondition that could not be proved
+git-issue-7114.dfy(25,43): Error: assertion might not hold
+git-issue-7114.dfy(29,19): Error: assertion might not hold
+git-issue-7114.dfy(44,32): Error: assertion might not hold
+
+Dafny program verifier finished with 1 verified, 6 errors

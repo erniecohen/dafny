@@ -53,17 +53,18 @@ public class StmtExpr : Expression, ICanFormat, ICloneable<StmtExpr> {
   /// S is executed.
   /// This method should be called only after successful resolution of the expression.
   /// </summary>
-  public Expression GetStatementConclusion() {
-    return GetStatementConclusion(S);
+  public Expression GetStatementConclusion(DafnyOptions options) {
+    return GetStatementConclusion(S, options);
   }
 
-  private Expression GetStatementConclusion(Statement statement) {
+  private Expression GetStatementConclusion(Statement statement, DafnyOptions options) {
     switch (statement) {
       // this is one place where we actually investigate what kind of statement .S is
       case PredicateStmt stmt:
         return stmt.Expr;
       case CalcStmt stmt:
-        return stmt.Result;
+        // with at most one line, no step is checked, and "x < x" need not hold
+        return stmt.Steps.Count > 1 || options.Get(CommonOptionBag.LegacyResolverChecks) ? stmt.Result : CreateBoolLiteral(Origin, true);
       case ForallStmt:
         return CreateBoolLiteral(Origin, true);  // one could wrap a `forall` expression around the `ensures` clause, but "true" is conservative and much simpler :)
       case HideRevealStmt:
@@ -71,7 +72,7 @@ public class StmtExpr : Expression, ICanFormat, ICloneable<StmtExpr> {
       case AssignStatement:
         return CreateBoolLiteral(Origin, true);  // one could use the postcondition of the method, suitably instantiated, but "true" is conservative and much simpler :)
       case BlockByProofStmt stmt:
-        return GetStatementConclusion(stmt.Body);
+        return GetStatementConclusion(stmt.Body, options);
       case VarDeclStmt:
         return CreateBoolLiteral(Origin, true);  // the call of a lemma whose results are bound (see LetExpr.LemmaBinding); "true" is conservative
       default:

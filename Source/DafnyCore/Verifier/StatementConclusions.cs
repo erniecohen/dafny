@@ -29,13 +29,15 @@ namespace Microsoft.Dafny;
 /// </summary>
 internal class StatementConclusionSubstituter : Substituter {
   private bool positive;
+  private readonly DafnyOptions options;
   // Subexpressions whose polarity is the opposite of their parent's: the operand of a negation,
   // the antecedent of an implication and the range of a universal quantifier.
   private readonly HashSet<Expression> negated = new(ReferenceEqualityComparer.Instance);
 
-  private StatementConclusionSubstituter(bool positive)
+  private StatementConclusionSubstituter(bool positive, DafnyOptions options)
     : base(null, new Dictionary<IVariable, Expression>(), new Dictionary<TypeParameter, Type>()) {
     this.positive = positive;
+    this.options = options;
   }
 
   /// <summary>
@@ -43,23 +45,23 @@ internal class StatementConclusionSubstituter : Substituter {
   /// polarity of "expr" itself; it chooses between "C ==> E" and "C && E" and does not affect
   /// soundness, since both equal E wherever C holds.
   /// </summary>
-  public static Expression Rewrite(Expression expr, bool positive) {
-    return new StatementConclusionSubstituter(positive).Substitute(expr);
+  public static Expression Rewrite(Expression expr, bool positive, DafnyOptions options) {
+    return new StatementConclusionSubstituter(positive, options).Substitute(expr);
   }
 
   /// <summary>
   /// Whether "expr" has a boolean statement expression that Rewrite would replace.
   /// </summary>
-  public static bool Applies(Expression expr) {
+  public static bool Applies(Expression expr, DafnyOptions options) {
     if (IsOpaque(expr)) {
       return false;
     }
     // A statement whose conclusion is the literal true (a call, reveal, hide or forall statement)
     // adds nothing, and does not by itself call for a rewrite.
-    if (expr is StmtExpr { E.Type.IsBoolType: true } stmtExpr && !LiteralExpr.IsTrue(stmtExpr.GetStatementConclusion())) {
+    if (expr is StmtExpr { E.Type.IsBoolType: true } stmtExpr && !LiteralExpr.IsTrue(stmtExpr.GetStatementConclusion(options))) {
       return true;
     }
-    return expr.SubExpressions.Any(Applies);
+    return expr.SubExpressions.Any(child => Applies(child, options));
   }
 
   /// <summary>
@@ -84,7 +86,7 @@ internal class StatementConclusionSubstituter : Substituter {
         case StmtExpr { E.Type.IsBoolType: true } stmtExpr: {
             var body = Substitute(stmtExpr.E);
             var polarity = positive;
-            var conclusion = Substitute(stmtExpr.GetStatementConclusion());
+            var conclusion = Substitute(stmtExpr.GetStatementConclusion(options));
             positive = polarity;
             if (LiteralExpr.IsTrue(conclusion)) {
               return body;
