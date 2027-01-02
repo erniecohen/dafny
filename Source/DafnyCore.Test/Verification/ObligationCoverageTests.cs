@@ -29,6 +29,7 @@ public class ObligationCoverageTests {
     ["TranslateBinaryExpr.cs"]="value-translation",
     ["BoogieGenerator.Types.cs"]="type-witness-conversion",
     ["BoogieGenerator.ExpressionTranslator.cs"]="value-permission-translation",
+    ["BoogieGenerator.CanCallsHoldAnywhere.cs"]="value-permission-translation",
     ["BoogieGenerator.Methods.cs"]="method-override-contracts",
     ["BoogieGenerator.InheritedNewtypeOverrides.cs"]="method-override-contracts",
     ["BoogieGenerator.DataTypes.cs"]="datatype-constructors",
