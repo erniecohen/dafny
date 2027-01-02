@@ -58,6 +58,7 @@ namespace Microsoft.Dafny;
 /// </summary>
 public class AutoContractsRewriter : IRewriter {
   private readonly SystemModuleManager systemModuleManager;
+  private bool Legacy => Reporter.Options.Get(CommonOptionBag.LegacyAutocontracts);
   public AutoContractsRewriter(Program program, ErrorReporter reporter)
     : base(reporter) {
     Contract.Requires(reporter != null);
@@ -223,8 +224,12 @@ public class AutoContractsRewriter : IRewriter {
       if (member is Function && member.Name == "Valid" && !member.IsStatic) {
         var valid = (Function)member;
         var validConjuncts = new List<Expression>();
-        if (valid.IsGhost && valid.ResultType.IsBoolType) {
-          if (valid.RefinementBase == null) {
+        // A Valid() without a body in a trait stays without one, since the types that extend the trait override it
+        if (valid.IsGhost && valid.ResultType.IsBoolType && (Legacy || !(cl is TraitDecl && valid.Body == null))) {
+          // The conjuncts for the inherited fields are in the inherited body, if there is one.  (If the whole class is a
+          // copy, the members have no RefinementBase, and the conjuncts are added once more.)
+          var inheritsBody = valid.RefinementBase != null && (Legacy || valid.RefinementBase is Function { Body: not null });
+          if (!inheritsBody) {
             var c0 = BinBoolExpr(tok, BinaryExpr.ResolvedOpcode.InSet, self, Repr);  // this in Repr
             var c1 = BinBoolExpr(tok, BinaryExpr.ResolvedOpcode.NotInSet, new LiteralExpr(tok) { Type = systemModuleManager.ObjectQ() }, Repr);  // null !in Repr
             var c = BinBoolExpr(tok, BinaryExpr.ResolvedOpcode.And, c0, c1);
@@ -232,7 +237,7 @@ public class AutoContractsRewriter : IRewriter {
           }
 
           foreach (var ff in subobjects) {
-            if (ff.Item1.RefinementBase != null) {
+            if (ff.Item1.RefinementBase != null && (inheritsBody || Legacy)) {
               // the field has been inherited from a refined module, so don't include it here
               continue;
             }

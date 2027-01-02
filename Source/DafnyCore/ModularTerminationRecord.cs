@@ -888,6 +888,7 @@ public static class ModularTerminationRecords {
     CommonOptionBag.LegacyOpaqueDecreasesTo,
     CommonOptionBag.LegacyRefinementState,
     CommonOptionBag.LegacyUncheckedTypeArguments,
+    CommonOptionBag.LegacyAutocontracts,
     CommonOptionBag.LegacyUncheckedDuplicateLhs,
     CommonOptionBag.LegacyRefinedLocalTypes,
     CommonOptionBag.LegacyRefinedAssignOrReturn,

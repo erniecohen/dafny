@@ -3128,3 +3128,17 @@ graph to one module.
 
 The regression is `autoRevealDependencies/shared-access-paths.dfy`; the unit tests are `AccessibleMemberTests`; the release
 note is `docs/dev/news/shared-access-paths.fix`.
+
+## What `{:autocontracts}` adds to a class (upstream issues 7125, 7126 and 7164)
+
+`AutoContractsRewriter` adds code to a resolved class, so nothing that the resolver checks is checked for the added
+code. Three rules made `false` provable. They now differ as follows; the hidden option `--legacy-autocontracts`
+restores the old rules.
+
+**A `Valid()` without a body in a trait.** The attribute gave it a body, also if it had declared the predicate itself.
+The definition axiom of the trait then said `Valid()` iff the added conjuncts hold, while the override axiom of a type
+that extends the trait said that it is the body there, which need only imply the postcondition `this in Repr`. Now such a
+predicate stays without a body. This only weakens: there is one axiom less. A class
+is not affected, since nothing overrides its members. A body that the user writes in the trait, or in a refinement of it, still gets
+the conjuncts; in the second case all of them, not just those for the fields that the refining module adds,
+because the refinement base has no body that could have the others.
