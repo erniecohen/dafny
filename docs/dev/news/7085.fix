@@ -1,0 +1,1 @@
+Fix unsoundness in compiled C# code: `seq(n, j => i0 + 1)` used the index in place of a parameter of the program with the name `i0`. Also, in all target languages, parameters named like `match0`, `disjunctiveMatch0`, `arr0` or `x0` no longer clash with temporary variables of the generated code.

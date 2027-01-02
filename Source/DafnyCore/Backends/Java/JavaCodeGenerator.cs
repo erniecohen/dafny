@@ -3616,7 +3616,7 @@ namespace Microsoft.Dafny.Compilers {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
             // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) -> result), where "result" is rangeDefaultValue.
             // Evaluate that value once, outside the lambda, because it can allocate and a function gives equal results for equal arguments.
-            var arguments = Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("x")}");
+            var arguments = Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("_x")}");
             var result = idGenerator.FreshId("_result");
             return $"{DafnyHelpersClass}.<{BoxedTypeName(udt.TypeArgs.Last(), wr, udt.Origin)}, {BoxedTypeName(xType, wr, udt.Origin)}>Let" +
                    $"({rangeDefaultValue}, {result} -> (({arguments}) -> {result}))";
