@@ -1110,6 +1110,15 @@ public partial class BoogieGenerator {
       BplOr(new Bpl.NAryExpr(f.Tok, canCall, f0argsCanCall), fwf0));
     */
 
+    if (!options.Get(CommonOptionBag.LegacyHeapAssumptions) && f.Reads.Expressions.Exists(fe => UsesHeap(fe.E))) {
+      // A "reads" clause that depends on the heap says what the function reads only where the precondition holds.
+      // For other arguments, two heaps can agree on it and not agree on what it stands for in the second one.
+      var preconditionEtran = prevH == null ? etran0 : new ExpressionTranslator(this, Predef, h0, prevH, f);
+      foreach (var req in ConjunctsOf(f.Req)) {
+        wellFormed = BplAnd(wellFormed, preconditionEtran.TrExpr(req.E));
+      }
+    }
+
     var fn = new Bpl.FunctionCall(new Bpl.IdentifierExpr(f.Origin, f.FullSanitizedName, TrType(f.ResultType)));
     var F0 = new Bpl.NAryExpr(f.Origin, fn, f0args);
     var F1 = new Bpl.NAryExpr(f.Origin, fn, f1args);

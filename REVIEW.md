@@ -3206,3 +3206,17 @@ reject overrides that are fine for every caller.
 
 The kind is **assumes less**. What is lost: an assertion that mentions only `c.F(x)`, for a `c: C`, gives nothing about
 `(c as J).F(x)` until that is mentioned. The regressions are `github-issue-7083.dfy` and `github-issue-7083-legacy.dfy`.
+
+## Frame axioms and preconditions (issue 1169, upstream issue 7081)
+
+The frame axiom of a function says that its value is the same in two heaps that agree on what its `reads` clause denotes
+in the first one. If the clause depends on the heap, as in `requires c.b reads if c.b then {c} else {}`, this is right only
+if the precondition holds in the first heap. Where `c.b` is false, the clause is empty, and the two heaps can differ in `c.b`
+and `c.x`. The axiom only asked that the function can be called in one of the two heaps, which is enough to
+make two different values equal by way of a heap in which the function cannot be called.
+
+The axiom now also needs the precondition in the first heap if a `reads` clause depends on the heap. Otherwise
+the precondition is not needed, and the axiom is unchanged. This also holds for two-state functions. The
+similar fault for function values (`f.reads`) was fixed before.
+
+The kind is **assumes less**. The regressions are `github-issue-7081.dfy` and `github-issue-7081-legacy.dfy`.

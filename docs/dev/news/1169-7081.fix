@@ -1,0 +1,1 @@
+Fix unsoundness ("false" was provable): if the `reads` clause of a function depends on the heap, two states that agree on it give the same value of the function only if the precondition holds in the first of them (https://github.com/erniecohen/dafny/issues/1169). The hidden option `--legacy-heap-assumptions` restores the old, unsound rule, for migration and comparison only.
