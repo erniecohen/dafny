@@ -4263,7 +4263,8 @@ namespace Microsoft.Dafny.Compilers {
       ConcreteSyntaxTree bodyWr;
       if (goingUp) {
         if (endVarName == null) {
-          wr.Write("");
+          // Java rejects a statement that follows a loop whose condition is absent or a constant expression
+          wr.Write("java.lang.Boolean.TRUE");
         } else if (nativeType == null) {
           wr.Write($"{loopIndex.GetOrCreateCompileName(currentIdGenerator)}.compareTo({endVarName}) < 0");
         } else if (0 <= nativeType.LowerBound) {
@@ -4278,7 +4279,8 @@ namespace Microsoft.Dafny.Compilers {
         }
       } else {
         if (endVarName == null) {
-          wr.Write("");
+          // Java rejects a statement that follows a loop whose condition is absent or a constant expression
+          wr.Write("java.lang.Boolean.TRUE");
         } else if (nativeType == null) {
           wr.Write($"{endVarName}.compareTo({loopIndex.GetOrCreateCompileName(currentIdGenerator)}) < 0");
         } else if (0 <= nativeType.LowerBound) {

@@ -102,7 +102,10 @@ public class ForLoopStmt : OneBodyLoopStmt, ICloneable<ForLoopStmt>, ICanFormat 
     if (s.Body != null) {
       s.Body.ResolveGhostness(resolver, reporter, s.IsGhost, codeContext,
         proofContext, allowAssumptionVariables, inConstructorInitializationPhase);
-      if (s.Body.IsGhost) {
+      // A loop that may be infinite must stay in the compiled program.
+      var mayBeInfinite = s.Decreases.Expressions!.Exists(e => e is WildcardExpr) ||
+                          (s.End == null && s.Decreases.Expressions.Count == 0);
+      if (s.Body.IsGhost && !mayBeInfinite) {
         s.IsGhost = true;
       }
     }

@@ -1,0 +1,1 @@
+Fix unsoundness (code that the verifier takes to be unreachable could run): a `for` loop with the bound `*` and no `decreases` clause, or with `decreases *`, was ghost if its body was, so that the compiled program did not have this infinite loop. Also, the Java code for a loop with the bound `*` now compiles if a statement follows the loop.
