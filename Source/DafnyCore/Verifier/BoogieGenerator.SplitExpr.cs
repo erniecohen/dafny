@@ -616,7 +616,7 @@ namespace Microsoft.Dafny {
             splits.Add(ToSplitExprInfo(SplitExprInfo.K.Free, fr));
           } else {
             // inline this body
-            var typeSpecializedBody = GetSubstitutedBody(fexp, f);
+            var typeSpecializedBody = GetSubstitutedBody(fexp, f, etran);
             var typeSpecializedResultType = f.ResultType.Subst(fexp.GetTypeArgumentSubstitutions());
 
             // recurse on body
@@ -732,15 +732,21 @@ namespace Microsoft.Dafny {
       }
     }
 
-    private Expression GetSubstitutedBody(FunctionCallExpr fexp, Function f) {
+    private Expression GetSubstitutedBody(FunctionCallExpr fexp, Function f, ExpressionTranslator etran) {
       Contract.Requires(fexp != null);
       Contract.Requires(f != null);
+      // The receiver and the arguments are evaluated in the current state, also where the body of a two-state function
+      // uses them in an "old" expression. So fix the state of those that depend on it.
+      var legacy = options.Get(CommonOptionBag.LegacyHeapAssumptions);
+      Expression InCurrentState(Expression e) =>
+        f is TwoStateFunction && !legacy && UsesHeap(e) ? new BoogieWrapper(etran.TrExpr(e), e.Type) : e;
+
       var substMap = new Dictionary<IVariable, Expression>();
       Contract.Assert(fexp.Args.Count == f.Ins.Count);
       for (int i = 0; i < f.Ins.Count; i++) {
         Formal p = f.Ins[i];
         var formalType = p.Type.Subst(fexp.GetTypeArgumentSubstitutions());
-        Expression arg = fexp.Args[i];
+        Expression arg = InCurrentState(fexp.Args[i]);
         arg = new BoxingCastExpr(arg, Cce.NonNull(arg.Type), formalType);
         arg.Type = formalType;  // resolve here
         substMap.Add(p, arg);
@@ -750,7 +756,7 @@ namespace Microsoft.Dafny {
         var pp = (PrefixPredicate)f;
         body = PrefixSubstitution(pp, body);
       }
-      body = Substitute(body, fexp.Receiver, substMap, fexp.GetTypeArgumentSubstitutions(), fexp.AtLabel);
+      body = Substitute(body, InCurrentState(fexp.Receiver), substMap, fexp.GetTypeArgumentSubstitutions(), fexp.AtLabel, legacy);
       return body;
     }
 

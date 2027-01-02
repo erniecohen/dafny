@@ -5116,6 +5116,12 @@ both preceding and subsequent parameters, but there may not be any
 dependent cycle between the parameters and their default-value
 expressions.
 
+In a default value of a two-state function or lemma, `old` denotes the
+previous state of the call, which is the state at `L` for a call `F@L(...)`.
+The other parameters that the default value mentions stand for the values of the
+arguments, which are evaluated in the current state, also where a parameter is
+mentioned inside `old`.
+
 The [well-formedness](#sec-assertion-batches) of default-value expressions is checked independent
 of the precondition of the enclosing declaration. For a function, the
 parameter default-value expressions may only read what the function's

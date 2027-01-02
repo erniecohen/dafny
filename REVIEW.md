@@ -3246,3 +3246,23 @@ Programs in which these clauses call no functions have the same Boogie output.
 
 The kind is **assumes less**.
 The regressions are `github-issue-7058.dfy`, `github-issue-7058-arguments.dfy` and `github-issue-7058-legacy.dfy`.
+
+## Arguments and labels of two-state calls (issue 1169, upstream issue 7162)
+
+In `F@L(c)`, the previous state of `F` is the one at `L`. Three places that replace the parameters of `F` in an
+expression used the wrong state:
+
+- A default value, as in `twostate predicate F(c: Cell, y: bool := old(allocated(c)))`, used the old state of the caller
+  for `old`, `unchanged`, `fresh` and calls of two-state functions. It now uses the state at `L`.
+- An argument is a value of the current state. If a default value has the parameter inside of `old`, as in
+  `y: int := old(c.data + x)`, then the argument for `x` was evaluated in the old state. Such an argument, or receiver, is now
+  bound to a variable outside of the default value, unless it is a literal, a variable or `this`.
+- The same happened when the body of a two-state function was inlined. With `{ old(c.data == x) }` as the body of `Was`,
+  `c.data := 8; assert Was(c, c.data);` verified if `c.data` was 7, and this proves `false`. Arguments that
+  depend on the heap are now translated in the current state before they are put into the body.
+
+An expression `var x :| P; E` also has the previous state among the arguments of the function that stands for it, and this
+argument is now the state at the label too.
+
+The assertions are now about the right states; there is no new axiom. The regressions are `github-issue-7162.dfy` and
+`github-issue-7162-legacy.dfy`; the rule is in the section on default values of the reference manual.

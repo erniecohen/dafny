@@ -15,7 +15,9 @@ namespace Microsoft.Dafny {
     protected Expression receiverReplacement { get; }
     public Dictionary<IVariable, Expression> substMap { get; }
     public Dictionary<TypeParameter, Type> typeMap { get; }
+    // If non-null, the label of the two-state call that is expanded. Its state is the previous one of the substituted expression.
     protected readonly Label oldHeapLabel;
+    public bool LegacyLetSuchThatLabels { get; init; } // for migration only: leave the label out of let-such-that expressions
     [CanBeNull] protected readonly SystemModuleManager SystemModuleManager; // if non-null, substitutions into FunctionCallExpr's will be wrapped
 
     public static readonly Substituter EMPTY = new Substituter(null, new Dictionary<IVariable, Expression>(), new Dictionary<TypeParameter, Type>());
@@ -35,7 +37,7 @@ namespace Microsoft.Dafny {
     /// TraitTypeOfThis): the translation of the selection makes the conversion that the selected member needs.
     /// The "this" in the reads clauses of the built-in members of arrow types has no type, so it does not count as resolved.
     /// </summary>
-    protected Expression SubstituteReceiver(Expression receiver) {
+    protected virtual Expression SubstituteReceiver(Expression receiver) {
       return receiverReplacement != null && receiver.WasResolved() && receiver.Resolved is ThisExpr thisExpr
         ? ReplaceThis(thisExpr)
         : Substitute(receiver);
@@ -477,7 +479,9 @@ namespace Microsoft.Dafny {
 
       } else if (expr is BoogieGenerator.BoogieFunctionCall) {
         var e = (BoogieGenerator.BoogieFunctionCall)expr;
-        bool anythingChanged = false;
+        // the heap at the label takes the place of the old heap
+        var labelOldHeap = e.UsesOldHeap && oldHeapLabel != null;
+        bool anythingChanged = labelOldHeap;
         var newTyArgs = new List<Type>();
         foreach (var arg in e.TyArgs) {
           var newArg = arg.Subst(typeMap);
@@ -495,7 +499,8 @@ namespace Microsoft.Dafny {
           newArgs.Add(newArg);
         }
         if (anythingChanged) {
-          newExpr = new BoogieGenerator.BoogieFunctionCall(e.Origin, e.FunctionName, e.UsesHeap, e.UsesOldHeap, e.HeapAtLabels, newArgs, newTyArgs,
+          newExpr = new BoogieGenerator.BoogieFunctionCall(e.Origin, e.FunctionName, e.UsesHeap,
+            e.UsesOldHeap && !labelOldHeap, labelOldHeap ? [oldHeapLabel, .. e.HeapAtLabels] : e.HeapAtLabels, newArgs, newTyArgs,
             e.DeclaredArgTypes, e.DeclaredResultType);
         }
 
@@ -580,7 +585,8 @@ namespace Microsoft.Dafny {
         // keep copies of the substitution maps so we can reuse them at desugaring time
         var newSubstMap = new Dictionary<IVariable, Expression>(substMap);
         var newTypeMap = new Dictionary<TypeParameter, Type>(typeMap);
-        return new BoogieGenerator.SubstLetExpr(letExpr.Origin, newLHSs, [rhs], body, letExpr.Exact, letExpr, newSubstMap, newTypeMap, newBounds);
+        return new BoogieGenerator.SubstLetExpr(letExpr.Origin, newLHSs, [rhs], body, letExpr.Exact, letExpr, newSubstMap, newTypeMap,
+          LegacyLetSuchThatLabels ? null : oldHeapLabel, newBounds);
       }
     }
 

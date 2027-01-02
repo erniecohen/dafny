@@ -27,6 +27,7 @@ public abstract class DefaultValueExpression : ConcreteSyntaxExpression {
   private Formal formal;
   private Expression receiver;
   private Dictionary<IVariable, Expression> substMap;
+  public Label/*?*/ AtLabel; // the label of the two-state call, if any
 
   protected abstract Dictionary<TypeParameter, Type> GetTypeMap();
 
@@ -50,6 +51,7 @@ public abstract class DefaultValueExpression : ConcreteSyntaxExpression {
     formal = cloner.CloneFormal(original.formal, true);
     receiver = cloner.CloneExpr(original.receiver);
     substMap = original.substMap;
+    AtLabel = cloner.CloneLabel(original.AtLabel, true);
   }
 
   public void FillIn(ModuleResolver resolver, Dictionary<DefaultValueExpression, WorkProgress> visited) {
@@ -69,21 +71,38 @@ public abstract class DefaultValueExpression : ConcreteSyntaxExpression {
 
     visited.Add(this, WorkProgress.BeingVisited);
     var typeMap = GetTypeMap();
-    var s = new DefaultValueSubstituter(resolver, visited, this.receiver, this.substMap, typeMap);
-    this.ResolvedExpression = s.Substitute(this.formal.DefaultValue);
+    var s = new DefaultValueSubstituter(resolver, visited, this.receiver, this.substMap, typeMap, this.AtLabel);
+    this.ResolvedExpression = s.SubstituteDefaultValue(this.formal.DefaultValue);
     visited[this] = WorkProgress.Done;
   }
 
   class DefaultValueSubstituter : Substituter {
     private ModuleResolver resolver;
     private Dictionary<DefaultValueExpression, DefaultValueExpression.WorkProgress> visited;
+    private readonly bool legacy;
+    private bool insideOld;
+    private readonly List<CasePattern<BoundVar>> argumentVariables = [];
+    private readonly List<Expression> arguments = [];
+
     public DefaultValueSubstituter(ModuleResolver resolver, Dictionary<DefaultValueExpression, DefaultValueExpression.WorkProgress> visited,
-      Expression /*?*/ receiverReplacement, Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap)
-      : base(receiverReplacement, substMap, typeMap) {
+      Expression /*?*/ receiverReplacement, Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap, Label/*?*/ atLabel)
+      : base(receiverReplacement, new Dictionary<IVariable, Expression>(substMap), typeMap,
+        resolver.Options.Get(CommonOptionBag.LegacyHeapAssumptions) ? null : atLabel) {
       Contract.Requires(resolver != null);
       Contract.Requires(visited != null);
       this.resolver = resolver;
       this.visited = visited;
+      legacy = resolver.Options.Get(CommonOptionBag.LegacyHeapAssumptions);
+    }
+
+    /// <summary>
+    /// The actual parameters are evaluated in the state of the call, also where the default value uses the formal parameter
+    /// in an "old" expression. So bind those to variables, outside of the default value.
+    /// </summary>
+    public Expression SubstituteDefaultValue(Expression defaultValue) {
+      var result = Substitute(defaultValue);
+      return arguments.Count == 0 ? result
+        : new LetExpr(defaultValue.Origin, argumentVariables, arguments, result, true) { Type = result.Type };
     }
 
     public override Expression Substitute(Expression expr) {
@@ -91,7 +110,35 @@ public abstract class DefaultValueExpression : ConcreteSyntaxExpression {
         dve.FillIn(resolver, visited);
         Contract.Assert(dve.ResolvedExpression != null); // postcondition of FillIn
       }
-      return base.Substitute(expr);
+      var wasInsideOld = insideOld;
+      insideOld |= expr is OldExpr;
+      var result = base.Substitute(expr);
+      insideOld = wasInsideOld;
+      return expr is IdentifierExpr or ThisExpr ? InCurrentState(expr, result) : result;
+    }
+
+    protected override Expression SubstituteReceiver(Expression receiver) {
+      var result = base.SubstituteReceiver(receiver);
+      return receiver.WasResolved() && receiver.Resolved is ThisExpr ? InCurrentState(receiver.Resolved, result) : result;
+    }
+
+    /// <summary>
+    /// The actual parameter "actual" of "formal", bound to a variable if "old" would change its value.
+    /// </summary>
+    private Expression InCurrentState(Expression formal, Expression actual) {
+      if (!insideOld || legacy || actual.Resolved is IdentifierExpr or ThisExpr or LiteralExpr or StaticReceiverExpr) {
+        return actual;
+      }
+      var variable = new BoundVar(formal.Origin, formal is IdentifierExpr { Name: var name } ? name : "receiver", actual.Type);
+      var pattern = new CasePattern<BoundVar>(formal.Origin, variable);
+      pattern.AssembleExpr(null);
+      argumentVariables.Add(pattern);
+      arguments.Add(actual);
+      var result = new IdentifierExpr(formal.Origin, variable);
+      if (formal is IdentifierExpr identifierExpr) {
+        substMap[identifierExpr.Var] = result;
+      }
+      return result;
     }
   }
 }

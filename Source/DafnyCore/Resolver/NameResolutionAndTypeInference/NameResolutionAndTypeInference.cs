@@ -3220,7 +3220,7 @@ namespace Microsoft.Dafny {
         var typeMap = s.MethodSelect.TypeArgumentSubstitutionsAtMemberDeclaration();
         // resolve arguments
         ResolveActualParameters(s.Bindings, callee.Ins, s.Origin, callee, resolutionContext, typeMap,
-          callee.IsStatic ? null : s.Receiver);
+          callee.IsStatic ? null : s.Receiver, s.MethodSelect.AtLabel);
         // type check the out-parameter arguments (in-parameters were type checked as part of ResolveActualParameters)
         for (int i = 0; i < callee.Outs.Count && i < s.Lhs.Count; i++) {
           var outFormal = callee.Outs[i];
@@ -3251,7 +3251,7 @@ namespace Microsoft.Dafny {
     /// This method should be called only once. That is, bindings.arguments is required to be null on entry to this method.
     /// </summary>
     internal void ResolveActualParameters(ActualBindings bindings, List<Formal> formals, IOrigin callTok, object context, ResolutionContext resolutionContext,
-      Dictionary<TypeParameter, Type> typeMap, Expression/*?*/ receiver) {
+      Dictionary<TypeParameter, Type> typeMap, Expression/*?*/ receiver, Label/*?*/ atLabel = null) {
       Contract.Requires(bindings != null);
       Contract.Requires(formals != null);
       Contract.Requires(callTok != null);
@@ -3383,7 +3383,9 @@ namespace Microsoft.Dafny {
           // Note, in the following line, "substMap" is passed in, but it hasn't been fully filled in until the
           // end of this foreach loop. Still, that's soon enough, because DefaultValueExpression won't use it
           // until FillInDefaultValueExpressions at the end of Pass 0 of the Resolver.
-          var n = new DefaultValueExpressionType(callTok, formal, receiver, substMap, typeMap) { Type = formal.Type.Subst(typeMap) };
+          var n = new DefaultValueExpressionType(callTok, formal, receiver, substMap, typeMap) {
+            Type = formal.Type.Subst(typeMap), AtLabel = atLabel
+          };
           allDefaultValueExpressions.Add(n);
           actuals.Add(n);
           substMap.Add(formal, n);
@@ -6079,7 +6081,7 @@ namespace Microsoft.Dafny {
               TypeApplication_JustFunction = mse.TypeApplicationJustMember
             };
             var typeMap = BuildTypeArgumentSubstitute(mse.TypeArgumentSubstitutionsAtMemberDeclaration());
-            ResolveActualParameters(rr.Bindings, callee.Ins, e.Origin, callee, resolutionContext, typeMap, callee.IsStatic ? null : mse.Obj);
+            ResolveActualParameters(rr.Bindings, callee.Ins, e.Origin, callee, resolutionContext, typeMap, callee.IsStatic ? null : mse.Obj, atLabel);
             rr.Type = callee.ResultType.Subst(typeMap);
             if (errorCount == reporter.Count(ErrorLevel.Error)) {
               Contract.Assert(!(mse.Obj is StaticReceiverExpr) || callee.IsStatic);  // this should have been checked already
@@ -6218,7 +6220,7 @@ namespace Microsoft.Dafny {
         Dictionary<TypeParameter, Type> subst = BuildTypeArgumentSubstitute(typeMap);
 
         // type check the arguments
-        ResolveActualParameters(e.Bindings, function.Ins, e.Origin, function, resolutionContext, subst, function.IsStatic ? null : e.Receiver);
+        ResolveActualParameters(e.Bindings, function.Ins, e.Origin, function, resolutionContext, subst, function.IsStatic ? null : e.Receiver, e.AtLabel);
 
         e.Type = function.ResultType.Subst(subst).NormalizeExpand();
       }

@@ -5171,13 +5171,16 @@ namespace Microsoft.Dafny {
       public LetExpr orgExpr;
       public Dictionary<IVariable, Expression> substMap;
       public Dictionary<TypeParameter, Type> typeMap;
+      public Label oldHeapLabel;
 
       public SubstLetExpr(IOrigin origin, List<CasePattern<BoundVar>> lhss, List<Expression> rhss, Expression body, bool exact,
-         LetExpr orgExpr, Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap, List<BoundedPool>/*?*/ constraintBounds)
+         LetExpr orgExpr, Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, Type> typeMap,
+         Label/*?*/ oldHeapLabel, List<BoundedPool>/*?*/ constraintBounds)
         : base(origin, lhss, rhss, body, exact) {
         this.orgExpr = orgExpr;
         this.substMap = substMap;
         this.typeMap = typeMap;
+        this.oldHeapLabel = oldHeapLabel;
         this.Constraint_Bounds = constraintBounds;
       }
     }
@@ -5788,11 +5791,13 @@ namespace Microsoft.Dafny {
     }
 
     public static Expression Substitute(Expression expr, Expression receiverReplacement, Dictionary<IVariable, Expression/*!*/>/*!*/ substMap,
-      Dictionary<TypeParameter, Type> typeMap = null, Label oldLabel = null) {
+      Dictionary<TypeParameter, Type> typeMap = null, Label oldLabel = null, bool legacyLetSuchThatLabels = false) {
       Contract.Requires(expr != null);
       Contract.Requires(Cce.NonNullDictionaryAndValues(substMap));
       Contract.Ensures(Contract.Result<Expression>() != null);
-      var s = new Substituter(receiverReplacement, substMap, typeMap ?? new Dictionary<TypeParameter, Type>(), oldLabel);
+      var s = new Substituter(receiverReplacement, substMap, typeMap ?? new Dictionary<TypeParameter, Type>(), oldLabel) {
+        LegacyLetSuchThatLabels = legacyLetSuchThatLabels
+      };
       return s.Substitute(expr);
     }
 

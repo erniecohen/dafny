@@ -1,0 +1,9 @@
+github-issue-7162.dfy(21,2): Error: assertion might not hold
+github-issue-7162.dfy(55,2): Error: assertion might not hold
+github-issue-7162.dfy(68,2): Error: assertion might not hold
+github-issue-7162.dfy(82,12): Error: assertion might not hold
+github-issue-7162.dfy(73,53): Related location: this proposition could not be proved
+github-issue-7162.dfy(98,19): Error: assertion might not hold
+github-issue-7162.dfy(89,45): Related location: this proposition could not be proved
+
+Dafny program verifier finished with 15 verified, 5 errors

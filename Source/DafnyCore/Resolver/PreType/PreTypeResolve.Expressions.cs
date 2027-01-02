@@ -2159,7 +2159,7 @@ namespace Microsoft.Dafny {
       var typeMap = mse.PreTypeArgumentSubstitutionsAtMemberDeclaration();
       var preTypeMap = BuildPreTypeArgumentSubstitute(
           typeMap.Keys.ToDictionary(tp => tp, tp => typeMap[tp]));
-      ResolveActualParameters(rr.Bindings, callee.Ins, origin, callee, resolutionContext, preTypeMap, callee.IsStatic ? null : mse.Obj);
+      ResolveActualParameters(rr.Bindings, callee.Ins, origin, callee, resolutionContext, preTypeMap, callee.IsStatic ? null : mse.Obj, atLabel);
       rr.PreType = Type2PreType(callee.ResultType).Substitute(preTypeMap);
       if (errorCount == ErrorCount) {
         Contract.Assert(!(mse.Obj is StaticReceiverExpr) || callee.IsStatic);  // this should have been checked already
