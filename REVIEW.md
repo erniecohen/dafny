@@ -3190,6 +3190,7 @@ allocated in `h`, that `h` is a good heap and, for a two-state function, that `h
 The axiom for a function that does not read the heap had these conditions.
 
 The kind is **assumes less**. Proofs can need more resources, as allocation must be known before the axiom applies.
+In the standard library, `Seq.LemmaMapDistributesOverConcat` went over its limit, and has a simpler proof now.
 The regressions are `github-issue-7155.dfy` and `github-issue-7155-legacy.dfy`.
 
 ## Overrides with a weaker precondition (issue 1169, upstream issue 7083)
