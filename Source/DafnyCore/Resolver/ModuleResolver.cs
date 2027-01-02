@@ -1095,9 +1095,11 @@ namespace Microsoft.Dafny {
       var module = new ModuleDefinition(SourceOrigin.NoToken, new Name(name + ".Abs"), [], ModuleKindEnum.Abstract, true, null, null, null);
       module.Height = height;
       module.FacadeOf = origin.ModuleDef;
+      var cloner = new AbstractSignatureCloner(origin.VisibilityScope, SystemModuleManager.SystemModule,
+        SystemModuleManager.GetBuiltinTypeIdentities());
       foreach (var kv in origin.TopLevels) {
         if (!(kv.Value is NonNullTypeDecl or DefaultClassDecl)) {
-          var clone = CloneDeclarationForAbstractSignature(origin.VisibilityScope, kv.Value, module, moduleSignatures, name);
+          var clone = CloneDeclarationForAbstractSignature(cloner, kv.Value, module, moduleSignatures, name);
           module.SourceDecls.Add(clone);
         }
       }
@@ -1105,7 +1107,7 @@ namespace Microsoft.Dafny {
       // Registration regenerates prefix members from their extreme declarations.
       var defaultClassDecl = new DefaultClassDecl(module,
         origin.StaticMembers.Values.Where(member => member is not PrefixPredicate and not PrefixLemma).ToList());
-      module.DefaultClass = (DefaultClassDecl)CloneDeclarationForAbstractSignature(origin.VisibilityScope, defaultClassDecl, module, moduleSignatures, name);
+      module.DefaultClass = (DefaultClassDecl)CloneDeclarationForAbstractSignature(cloner, defaultClassDecl, module, moduleSignatures, name);
 
       var sig = module.RegisterTopLevelDecls(this, true);
       sig.Refines = origin.Refines;
@@ -1114,7 +1116,10 @@ namespace Microsoft.Dafny {
 
       var good = module.Resolve(sig, this);
       if (good && reporter.Count(ErrorLevel.Error) == errCount) {
-        module.SuccessfullyResolved = true;
+        if (!Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+          cloner.ReportReboundNames(origin, sig, reporter);
+        }
+        module.SuccessfullyResolved = reporter.Count(ErrorLevel.Error) == errCount;
       }
 
       /* A bug we ran into was that cloning done for abstract modules,
@@ -1138,7 +1143,7 @@ namespace Microsoft.Dafny {
       return sig;
     }
 
-    TopLevelDecl CloneDeclarationForAbstractSignature(VisibilityScope scope, TopLevelDecl d, ModuleDefinition newParent,
+    TopLevelDecl CloneDeclarationForAbstractSignature(AbstractSignatureCloner cloner, TopLevelDecl d, ModuleDefinition newParent,
       Dictionary<ModuleDefinition, ModuleSignature> mods, string name) {
       Contract.Requires(d != null);
       Contract.Requires(newParent != null);
@@ -1167,8 +1172,7 @@ namespace Microsoft.Dafny {
           CardinalityViewOf = copy
         };
       } else {
-        return new AbstractSignatureCloner(scope, SystemModuleManager.SystemModule,
-          SystemModuleManager.GetBuiltinTypeIdentities()).CloneDeclaration(d, newParent);
+        return cloner.CloneDeclaration(d, newParent);
       }
     }
 

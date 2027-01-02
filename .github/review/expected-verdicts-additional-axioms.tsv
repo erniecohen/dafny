@@ -1432,6 +1432,7 @@ git-issues/git-issue-7159.dfy	4	33 verified, 4 errors	52,60,67,136
 git-issues/git-issue-716.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-7160-positive.dfy	4	14 verified, 2 errors	106,116
 git-issues/git-issue-7160.dfy	4	4 verified, 4 errors	15,20,24,32
+git-issues/git-issue-7161.dfy	2		27,29,37,46,65
 git-issues/git-issue-731.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-731b.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-747-newtype-bool.dfy	4	2 verified, 2 errors	22,27
