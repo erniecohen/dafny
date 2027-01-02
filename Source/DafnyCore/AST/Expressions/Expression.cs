@@ -791,17 +791,25 @@ public abstract class Expression : NodeWithOrigin {
   /// </summary>
   public static Expression WrapResolvedCall(FunctionCallExpr call, SystemModuleManager systemModuleManager) {
     // Wrap the resolved call in the usual unresolved structure, in case the expression is cloned and re-resolved.
-    var receiverType = (UserDefinedType)call.Receiver.Type.NormalizeExpand();
-    var subst = TypeParameter.SubstitutionMap(receiverType.ResolvedClass.TypeArgs, receiverType.TypeArgs);
-    subst = ModuleResolver.AddParentTypeParameterSubstitutions(subst, receiverType);
+    Dictionary<TypeParameter, Type> subst;
+    if (call.Receiver.Type.NormalizeExpand() is UserDefinedType receiverType) {
+      subst = TypeParameter.SubstitutionMap(receiverType.ResolvedClass.TypeArgs, receiverType.TypeArgs);
+      subst = ModuleResolver.AddParentTypeParameterSubstitutions(subst, receiverType);
+    } else {
+      // A function of a built-in type has no type parameters, but the result type of RotateLeft is a SelfType
+      subst = new();
+      if (call.Function.ResultType is SelfType selfType) {
+        subst.Add(selfType.TypeArg, call.Receiver.Type);
+      }
+    }
     var exprDotName = new ExprDotName(call.Origin, call.Receiver, call.Function.NameNode, call.TypeApplication_JustFunction) {
       Type = ModuleResolver.SelectAppropriateArrowTypeForFunction(call.Function, subst, systemModuleManager)
     };
 
-    subst = TypeParameter.SubstitutionMap(call.Function.TypeArgs, call.TypeApplication_JustFunction);
+    var resultSubst = TypeParameter.SubstitutionMap(call.Function.TypeArgs, call.TypeApplication_JustFunction);
     return new ApplySuffix(call.Origin, null, exprDotName, new ActualBindings(call.Args).ArgumentBindings, call.CloseParen) {
       ResolvedExpression = call,
-      Type = call.Function.ResultType.Subst(subst)
+      Type = call.Function.ResultType is SelfType ? call.Receiver.Type : call.Function.ResultType.Subst(resultSubst)
     };
   }
 

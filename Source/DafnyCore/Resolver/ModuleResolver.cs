@@ -2359,6 +2359,25 @@ namespace Microsoft.Dafny {
       }
     }
 
+    /// <summary>
+    /// Create the version for the prefix lemma of "condition", a resolved postcondition of a greatest lemma or a resolved
+    /// precondition of a least lemma. Also return the calls and equalities that it replaces by their prefix versions.
+    /// </summary>
+    private (Expression Condition, HashSet<Expression> FriendlyCalls) CreatePrefixLemmaSpecification(Expression condition, ExtremeLemma lemma) {
+      var isCoContext = lemma is GreatestLemma;
+      var friendlyCalls = new HashSet<Expression>();
+      if (Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+        CollectFriendlyCallsInExtremeLemmaSpecification(condition, true, friendlyCalls, isCoContext, lemma);
+        var k = lemma.PrefixLemma.K;
+        var cloner = new LegacyExtremeLemmaSpecificationCloner(friendlyCalls, new IdentifierExpr(k.Origin, k.Name), reporter, isCoContext);
+        return (cloner.CloneExpr(condition), friendlyCalls);
+      }
+      // The substitution shares what it does not change with its source, so give it a copy.
+      var copy = new Cloner(false, true).CloneExpr(condition);
+      CollectFriendlyCallsInExtremeLemmaSpecification(copy, true, friendlyCalls, isCoContext, lemma);
+      return (ExtremeLemmaSpecificationSubstituter.Copy(copy, friendlyCalls, lemma, reporter, SystemModuleManager, isCoContext), friendlyCalls);
+    }
+
     private void FillInPostConditionsAndBodiesOfPrefixLemmas(List<TopLevelDecl> declarations) {
       foreach (var com in ModuleDefinition.AllExtremeLemmas(declarations)) {
         var prefixLemma = com.PrefixLemma;
@@ -2373,11 +2392,7 @@ namespace Microsoft.Dafny {
           // compute the postconditions of the prefix lemma
           Contract.Assume(prefixLemma.Ens.Count == 0); // these are not supposed to have been filled in before
           foreach (var p in com.Ens) {
-            var coConclusions = new HashSet<Expression>();
-            CollectFriendlyCallsInExtremeLemmaSpecification(p.E, true, coConclusions, true, com);
-            var subst = new ExtremeLemmaSpecificationSubstituter(coConclusions, new IdentifierExpr(k.Origin, k.Name),
-              this.reporter, true);
-            var post = subst.CloneExpr(p.E);
+            var (post, coConclusions) = CreatePrefixLemmaSpecification(p.E, com);
             prefixLemma.Ens.Add(new AttributedExpression(post));
             foreach (var e in coConclusions) {
               if (e is FunctionCallExpr fce) {
@@ -2402,11 +2417,7 @@ namespace Microsoft.Dafny {
           // compute the preconditions of the prefix lemma
           Contract.Assume(prefixLemma.Req.Count == 0); // these are not supposed to have been filled in before
           foreach (var p in com.Req) {
-            var antecedents = new HashSet<Expression>();
-            CollectFriendlyCallsInExtremeLemmaSpecification(p.E, true, antecedents, false, com);
-            var subst = new ExtremeLemmaSpecificationSubstituter(antecedents, new IdentifierExpr(k.Origin, k.Name),
-              this.reporter, false);
-            var pre = subst.CloneExpr(p.E);
+            var (pre, antecedents) = CreatePrefixLemmaSpecification(p.E, com);
             prefixLemma.Req.Add(new AttributedExpression(pre, p.Label, null));
             foreach (var e in antecedents) {
               var fce = (FunctionCallExpr)e; // we expect "antecedents" to contain only FunctionCallExpr's

@@ -5,7 +5,7 @@ using System.Diagnostics.Contracts;
 namespace Microsoft.Dafny;
 
 /// <summary>
-/// Subclass of Cloner that collects some common functionality between ExtremeLemmaSpecificationSubstituter and
+/// Subclass of Cloner that collects some common functionality between LegacyExtremeLemmaSpecificationCloner and
 /// ExtremeLemmaBodyCloner.
 /// </summary>
 abstract class ExtremeCloner : Cloner {

@@ -1,0 +1,6 @@
+git-issue-7160-positive.dfy(106,0): Error: a postcondition could not be proved on this return path
+git-issue-7160-positive.dfy(105,13): Related location: this is the postcondition that could not be proved
+git-issue-7160-positive.dfy(8,48): Related location: this proposition could not be proved
+git-issue-7160-positive.dfy(116,2): Error: assertion might not hold
+
+Dafny program verifier finished with 14 verified, 2 errors

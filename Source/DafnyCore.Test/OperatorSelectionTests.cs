@@ -193,7 +193,7 @@ public class OperatorSelectionTests {
       new SubstitutingCloner(new Dictionary<IVariable, IVariable>(), false),
       new ClonerButIVariablesAreKeptOnce(), QuantifiedVariableDomainCloner.Instance,
       QuantifiedVariableRangeCloner.Instance,
-      new ExtremeLemmaSpecificationSubstituter(new HashSet<Expression>(), k, reporter, false)
+      new LegacyExtremeLemmaSpecificationCloner(new HashSet<Expression>(), k, reporter, false)
     };
     foreach (var cloner in cloners) {
       var clone = Assert.IsType<OperatorSyntaxExpr>(cloner.CloneExpr(op));

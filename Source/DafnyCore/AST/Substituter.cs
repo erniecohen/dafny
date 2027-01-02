@@ -381,7 +381,7 @@ namespace Microsoft.Dafny {
         }
 
       } else if (expr is LetExpr letExpr) {
-        newExpr = LetExpr(letExpr);
+        newExpr = SubstituteLet(letExpr);
       } else if (expr is NestedMatchExpr nestedMatchExpr) {
         var src = Substitute(nestedMatchExpr.Source);
         bool anythingChanged = src != nestedMatchExpr.Source;
@@ -527,7 +527,10 @@ namespace Microsoft.Dafny {
       }
     }
 
-    private Expression LetExpr(LetExpr letExpr) {
+    /// <summary>
+    /// Return the result of the substitution, or null if it changes nothing.
+    /// </summary>
+    protected virtual Expression SubstituteLet(LetExpr letExpr) {
       if (letExpr.Exact) {
         var rhss = new List<Expression>();
         bool anythingChanged = false;
