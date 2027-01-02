@@ -119,16 +119,16 @@ public class DefaultValueExpressionType : DefaultValueExpression, ICloneable<Def
 }
 
 public class DefaultValueExpressionPreType : DefaultValueExpression, ICloneable<DefaultValueExpressionPreType> {
-  private Dictionary<TypeParameter, PreType> preTypeMap;
+  private readonly Func<Dictionary<TypeParameter, Type>> getTypeMap;
 
   public DefaultValueExpressionPreType(IOrigin origin, Formal formal,
-    Expression/*?*/ receiver, Dictionary<IVariable, Expression> substMap, Dictionary<TypeParameter, PreType> preTypeMap)
+    Expression/*?*/ receiver, Dictionary<IVariable, Expression> substMap, Func<Dictionary<TypeParameter, Type>> getTypeMap)
     : base(origin, formal, receiver, substMap) {
-    this.preTypeMap = preTypeMap;
+    this.getTypeMap = getTypeMap;
   }
 
   public DefaultValueExpressionPreType(Cloner cloner, DefaultValueExpressionPreType original) : base(cloner, original) {
-    preTypeMap = original.preTypeMap;
+    getTypeMap = original.getTypeMap;
   }
 
   public DefaultValueExpressionPreType Clone(Cloner cloner) {
@@ -136,8 +136,6 @@ public class DefaultValueExpressionPreType : DefaultValueExpression, ICloneable<
   }
 
   protected override Dictionary<TypeParameter, Type> GetTypeMap() {
-    return preTypeMap.ToDictionary(
-      x => x.Key,
-      x => PreType2TypeUtil.PreType2FixedType(x.Value));
+    return getTypeMap();
   }
 }

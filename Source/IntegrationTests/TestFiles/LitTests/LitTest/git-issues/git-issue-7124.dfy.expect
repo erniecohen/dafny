@@ -1,0 +1,7 @@
+git-issue-7124.dfy(66,28): Warning: Could not find a trigger for this quantifier. Without a trigger, the quantifier may cause brittle verification. To silence this warning, add an explicit trigger using the {:trigger} attribute. For more information, see the section on quantifier instantiation rules in the reference manual.
+git-issue-7124.dfy(39,2): Error: assertion might not hold
+git-issue-7124.dfy(46,2): Error: assertion might not hold
+git-issue-7124.dfy(53,2): Error: assertion might not hold
+git-issue-7124.dfy(61,2): Error: assertion might not hold
+
+Dafny program verifier finished with 5 verified, 4 errors

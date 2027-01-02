@@ -2159,7 +2159,8 @@ namespace Microsoft.Dafny {
       var typeMap = mse.PreTypeArgumentSubstitutionsAtMemberDeclaration();
       var preTypeMap = BuildPreTypeArgumentSubstitute(
           typeMap.Keys.ToDictionary(tp => tp, tp => typeMap[tp]));
-      ResolveActualParameters(rr.Bindings, callee.Ins, origin, callee, resolutionContext, preTypeMap, callee.IsStatic ? null : mse.Obj);
+      ResolveActualParameters(rr.Bindings, callee.Ins, origin, callee, resolutionContext, preTypeMap, callee.IsStatic ? null : mse.Obj,
+        () => rr.TypeArgumentSubstitutionsWithParents());
       rr.PreType = Type2PreType(callee.ResultType).Substitute(preTypeMap);
       if (errorCount == ErrorCount) {
         Contract.Assert(!(mse.Obj is StaticReceiverExpr) || callee.IsStatic);  // this should have been checked already
@@ -2621,7 +2622,8 @@ namespace Microsoft.Dafny {
       }
       if (complain && ctor != null) {
         var subst = PreType.PreTypeSubstMap(datatypeDecl.TypeArgs, gt);
-        ResolveActualParameters(dtv.Bindings, ctor.Formals, dtv.Origin, ctor, resolutionContext, subst, null);
+        ResolveActualParameters(dtv.Bindings, ctor.Formals, dtv.Origin, ctor, resolutionContext, subst, null,
+          () => TypeParameter.SubstitutionMap(datatypeDecl.TypeArgs, dtv.InferredTypeArgs));
       } else {
         // still resolve the expressions
         foreach (var binding in dtv.Bindings.ArgumentBindings) {

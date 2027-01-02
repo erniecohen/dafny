@@ -1421,6 +1421,8 @@ git-issues/git-issue-7113.dfy	4	1 verified, 7 errors	13,22,32,36,51,77,98
 git-issues/git-issue-7114.dfy	4	1 verified, 6 errors	9,15,21,25,29,44
 git-issues/git-issue-7115.dfy	2		11,16,18
 git-issues/git-issue-7116.dfy	4	2 verified, 2 errors	16,22
+git-issues/git-issue-7124-binding.dfy	4	4 verified, 1 error	35
+git-issues/git-issue-7124.dfy	4	5 verified, 4 errors	39,46,53,61
 git-issues/git-issue-7153-nonghost.dfy	2		6,11
 git-issues/git-issue-7153.dfy	2		9,16,21,26,31,39,48
 git-issues/git-issue-7158-bodies.dfy	2		22,30

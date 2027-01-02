@@ -143,7 +143,7 @@ namespace Microsoft.Dafny {
           PreTypeApplicationJustMember = callSelection.PreTypeApplicationJustMember
         };
         ResolveActualParameters(result.Bindings, lemma.Ins, applySuffix.Origin, lemma, resolutionContext, typeMap,
-          lemma.IsStatic ? null : result.Receiver);
+          lemma.IsStatic ? null : result.Receiver, () => result.TypeArgumentSubstitutionsWithParents());
         result.PreType = DeclaredPreType(lemma.Outs[i]).Substitute(typeMap);
         results.Add(result);
       }
