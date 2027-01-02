@@ -1,0 +1,5 @@
+git-issue-7119.dfy(21,64): Error: decreases clause might not decrease (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7119.dfy(26,66): Error: decreases clause might not decrease (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7119.dfy(31,71): Error: decreases clause might not decrease (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+
+Dafny program verifier finished with 5 verified, 3 errors

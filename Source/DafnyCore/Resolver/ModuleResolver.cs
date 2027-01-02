@@ -1897,7 +1897,8 @@ namespace Microsoft.Dafny {
           foreach (var m in module.CallGraph.GetSCC(repr)) {
             var f = m as Function;
             if (f != null && f.Body != null) {
-              var checker = new CoCallResolution(f, dealsWithCodatatypes, Options.Get(CommonOptionBag.ExtendedNewtypeBases));
+              var checker = new CoCallResolution(f, dealsWithCodatatypes, Options.Get(CommonOptionBag.ExtendedNewtypeBases),
+                Options.Get(CommonOptionBag.LegacyResolverChecks));
               checker.CheckCoCalls(f.Body);
               coCandidates.AddRange(checker.FinalCandidates);
               hasIntraClusterCallsInDestructiveContexts |= checker.HasIntraClusterCallsInDestructiveContexts;

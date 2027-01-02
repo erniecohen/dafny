@@ -1,0 +1,4 @@
+git-issue-7120-typetest.dfy(13,41): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120-typetest.dfy(20,57): Error: decreases clause might not decrease (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+
+Dafny program verifier finished with 2 verified, 2 errors

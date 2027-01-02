@@ -9,14 +9,18 @@ class CoCallResolution {
   readonly Function currentFunction;
   readonly bool dealsWithCodatatypes;
   readonly bool extendedNewtypeBases;
+  // Accept a recursive call in the contexts that were not recognized as destructive, for migration only.
+  readonly bool legacy;
+  private bool inAbstemiousArgument;
   public bool HasIntraClusterCallsInDestructiveContexts = false;
   public readonly List<CoCallInfo> FinalCandidates = [];
 
-  public CoCallResolution(Function currentFunction, bool dealsWithCodatatypes, bool extendedNewtypeBases = false) {
+  public CoCallResolution(Function currentFunction, bool dealsWithCodatatypes, bool extendedNewtypeBases = false, bool legacy = false) {
     Contract.Requires(currentFunction != null);
     this.currentFunction = currentFunction;
     this.dealsWithCodatatypes = dealsWithCodatatypes;
     this.extendedNewtypeBases = extendedNewtypeBases;
+    this.legacy = legacy;
   }
 
   /// <summary>
@@ -85,6 +89,12 @@ class CoCallResolution {
       }
     } else if (expr is MemberSelectExpr) {
       var e = (MemberSelectExpr)expr;
+      if (!legacy && e.Member is not (DatatypeDestructor or DatatypeDiscriminator) && MayContainCodata(e.Obj.Type)) {
+        // The value of any other member, like a constant, is computed from the object, and the computation may
+        // destruct the object indefinitely.
+        CheckCoCalls(e.Obj, int.MaxValue, null, coCandidates);
+        return;
+      }
       if (e.Member.EnclosingClass is CoDatatypeDecl) {
         int dl = destructionLevel == int.MaxValue ? int.MaxValue : destructionLevel + 1;
         CheckCoCalls(e.Obj, dl, coContext, coCandidates);
@@ -110,7 +120,7 @@ class CoCallResolution {
       }
     } else if (expr is NestedMatchExpr) {
       var e = (NestedMatchExpr)expr;
-      if (extendedNewtypeBases) {
+      if (extendedNewtypeBases || !legacy) {
         // Matching a codata source is destructive. Do not first record a source
         // call as guarded and later overwrite it while traversing it again.
         CheckCoCalls(e.Source, int.MaxValue, null, coCandidates);
@@ -143,13 +153,23 @@ class CoCallResolution {
       if (!Attributes.ContainsBool(e.Function.Attributes, "abstemious", ref abstemious)) {
         abstemious = false;
       }
+      if (!legacy && !e.Function.IsStatic) {
+        CheckCoCalls(e.Receiver, MayContainCodata(e.Receiver.Type) ? int.MaxValue : 0, null, coCandidates);
+      }
       Contract.Assert(e.Args.Count == e.Function.Ins.Count);
       for (var i = 0; i < e.Args.Count; i++) {
         var arg = e.Args[i];
         if (!NewtypeOperationView.IsCoDatatype(e.Function.Ins[i].Type, extendedNewtypeBases)) {
           CheckCoCalls(arg, int.MaxValue, null, coCandidates);
         } else if (abstemious) {
+          // The check of a function that is declared abstemious is not complete: the function may pass its argument to
+          // other functions, and an override of it may destruct the argument. For a co-recursive call in the
+          // argument, the verifier checks that the result of the call is known to be a value of its type. For any
+          // other call of the cluster there is no such check, so that call is taken to be destructed indefinitely.
+          var enclosingInAbstemiousArgument = inAbstemiousArgument;
+          inAbstemiousArgument = true;
           CheckCoCalls(arg, 0, coContext, coCandidates);
+          inAbstemiousArgument = enclosingInAbstemiousArgument;
         } else {
           // don't you wish the callee were abstemious
           CheckCoCalls(arg, int.MaxValue, null, coCandidates, e.Function);
@@ -158,6 +178,7 @@ class CoCallResolution {
       // Second, investigate the possibility that this call itself may be a candidate co-call
       if (e.Name != "requires" && ModuleDefinition.InSameSCC(currentFunction, e.Function)) {
         // This call goes to another function in the same recursive cluster
+        var isCandidate = false;
         if (destructionLevel != 0 && GuaranteedCoCtors(e.Function, extendedNewtypeBases) <= destructionLevel) {
           // a potentially destructive context
           HasIntraClusterCallsInDestructiveContexts = true;  // this says we found an intra-cluster call unsuitable for recursion, if there were any co-recursive calls
@@ -198,6 +219,10 @@ class CoCallResolution {
         } else {
           // e.CoCall is not filled in here, but will be filled in when the list of candidates are processed
           coCandidates.Add(new CoCallInfo(e, coContext));
+          isCandidate = true;
+        }
+        if (!legacy && inAbstemiousArgument && !isCandidate) {
+          HasIntraClusterCallsInDestructiveContexts = true;
         }
       }
       return;
@@ -241,15 +266,71 @@ class CoCallResolution {
       var e = (ApplyExpr)expr;
       CheckCoCalls(e.Function, int.MaxValue, null, coCandidates);
       foreach (var ee in e.Args) {
-        CheckCoCalls(ee, destructionLevel, null, coCandidates);
+        // the applied function may destruct its arguments
+        CheckCoCalls(ee, !legacy && MayContainCodata(ee.Type) ? int.MaxValue : destructionLevel, null, coCandidates);
       }
       return;
     }
 
     // Default handling:
     foreach (var ee in expr.SubExpressions) {
-      CheckCoCalls(ee, destructionLevel, null, coCandidates);
+      var level = !legacy && IsDestructedBy(ee, expr) ? int.MaxValue : destructionLevel;
+      CheckCoCalls(ee, level, null, coCandidates);
     }
+  }
+
+  /// <summary>
+  /// Returns "true" if the value of "expr" may depend on all of "operand", a subexpression of "expr" that is not
+  /// treated separately in CheckCoCalls. It doesn't if "expr" just stores "operand" in its value or selects a part of it.
+  /// For example, whether a set contains a codatatype value depends on all of that value.
+  /// </summary>
+  private bool IsDestructedBy(Expression operand, Expression expr) {
+    if (operand.Type == null || !MayContainCodata(operand.Type)) {
+      return false;
+    }
+    switch (expr) {
+      case DatatypeValue or MemberSelectExpr or DisplayExpression or SetComprehension or SeqConstructionExpr or
+        MapDisplayExpr or MultiSetFormingExpr or StmtExpr or ParensExpression or ConversionExpr:
+        return false;
+      case SeqSelectExpr select:
+        return select.Seq.Type.NormalizeToAncestorType().AsSeqType == null;
+      case SeqUpdateExpr update:
+        return operand != update.Value && update.Seq.Type.NormalizeToAncestorType().AsSeqType == null;
+      case UnaryOpExpr unary:
+        return unary.ResolvedOp != UnaryOpExpr.ResolvedOpcode.SeqLength;
+      case BinaryExpr binary:
+        return binary.ResolvedOp is not (BinaryExpr.ResolvedOpcode.Concat or BinaryExpr.ResolvedOpcode.Union or
+          BinaryExpr.ResolvedOpcode.MultiSetUnion);
+      default:
+        return true;
+    }
+  }
+
+  private static bool MayContainCodata(Type type) {
+    return MayContainCodata(type, []);
+  }
+
+  private static bool MayContainCodata(Type type, HashSet<TopLevelDecl> visited) {
+    type = type.NormalizeToAncestorType();
+    if (type.IsRefType || type.IsBoolType || type.IsCharType || type.IsNumericBased() || type.IsBitVectorType ||
+        type.IsBigOrdinalType) {
+      return false;
+    }
+    if (type is CollectionType) {
+      return type.TypeArgs.Any(argument => MayContainCodata(argument, visited));
+    }
+    if (type.AsIndDatatype is { } datatype) {
+      if (type.TypeArgs.Any(argument => MayContainCodata(argument, visited))) {
+        return true;
+      }
+      return visited.Add(datatype) && datatype.Ctors.Any(ctor => ctor.Formals.Any(formal =>
+        // the type arguments have been considered above
+        formal.Type.NormalizeExpand().AsTypeParameter is not { } parameter || !datatype.TypeArgs.Contains(parameter)
+          ? MayContainCodata(formal.Type, visited)
+          : false));
+    }
+    // a codatatype, or a type whose values are not known here
+    return true;
   }
 
   public static int GuaranteedCoCtors(Function function, bool extendedNewtypeBases = false) {
