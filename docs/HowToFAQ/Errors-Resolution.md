@@ -561,7 +561,8 @@ method m() {
 If the condition of a `if` or `match` statement is a ghost expression, then the whole statement is
 considered ghost. And then the statement can contain no substatements that are forbidden to be ghost.
 `return` and `yield` stastements are never ghost, so they cannot appear in a statement whose guarding
-value is ghost.
+value is ghost. They are not allowed in a statement expression either, because the evaluation of an
+expression cannot leave the enclosing method.
 
 ## **Error: cannot assign to _var_ in a ghost context** {#r_no_assign_to_var_in_ghost}
 
