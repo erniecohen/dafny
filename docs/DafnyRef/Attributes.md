@@ -958,8 +958,8 @@ Silences warnings about this assertion being involved in a proof using contradic
 ## 11.5. Attributes on variable declarations
 
 ### 11.5.1. `{:assumption}` {#sec-assumption}
-This attribute can only be placed on a local ghost bool
-variable of a method. Its declaration cannot have a rhs, but it is
+This attribute can only be placed on a local ghost
+variable of a method, whose type must be `bool` and not a subset type of it. Its declaration cannot have a rhs, but it is
 allowed to participate as the lhs of exactly one assignment of the
 form: `b := b && expr;`. Such a variable declaration translates in the
 Boogie output to a declaration followed by an `assume b` command.

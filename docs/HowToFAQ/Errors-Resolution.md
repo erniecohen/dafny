@@ -600,7 +600,8 @@ method m() {
 }
 ```
 
-Variables marked with `{:assumption}` must have bool type.
+Variables marked with `{:assumption}` must have type `bool`. A subset type of `bool` is not allowed,
+because it may not contain `true`, the initial value of the variable.
 See [the reference manual](#../DafnyRef/DafnyRef#sec-assumption) for more detail on the use of this attribute.
 
 
