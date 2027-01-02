@@ -683,10 +683,11 @@ namespace Microsoft.Dafny.Compilers {
       wMoveNext.NewBlockPy("try:")
         .WriteLine("next(self._iter)")
         .WriteLine("return True");
-      wMoveNext.NewBlockPy("except (StopIteration, TypeError) as e:")
+      wMoveNext.NewBlockPy("except StopIteration:")
         .WriteLine("return False");
 
-      return w.NewBlockPy("def TheIterator(self):");
+      // A Python function is a generator only if it contains a "yield", which the body of the iterator may not
+      return w.NewBlockPy("def TheIterator(self):").WriteLine("if False: yield");
     }
 
     protected override IClassWriter DeclareDatatype(DatatypeDecl dt, ConcreteSyntaxTree wr) {
