@@ -3819,7 +3819,9 @@ either co-recursive or recursive. Calls that are classified as co-recursive are 
 termination checks. If some intra-cluster call is in a destructive context, where an operation may
 look at any part of its result, then no call in the cluster is co-recursive. Examples of such
 operations are equality (also of collections), set membership, a type test, a pattern match, and
-any member of the co-datatype other than a destructor.
+any member of the co-datatype other than a destructor. A function that is compiled and has a `reads`
+clause makes no co-recursive calls either, because the heap may change before such a call
+is evaluated.
 
 A co-recursive call is a suspended value while its defining constructor's fields
 are checked. Its full result type cannot be assumed to justify those same field

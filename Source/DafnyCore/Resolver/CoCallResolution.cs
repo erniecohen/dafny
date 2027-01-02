@@ -197,7 +197,7 @@ class CoCallResolution {
           } else {
             e.CoCall = FunctionCallExpr.CoCallResolution.NoBecauseIsNotGuarded;
           }
-        } else if (e.Function.Reads.Expressions.Count != 0) {
+        } else if (e.Function.Reads.Expressions.Count != 0 || (!legacy && EvaluationReadsHeap)) {
           // this call is disqualified from being a co-call, because of side effects
           if (!dealsWithCodatatypes) {
             e.CoCall = FunctionCallExpr.CoCallResolution.No;
@@ -278,6 +278,13 @@ class CoCallResolution {
       CheckCoCalls(ee, level, null, coCandidates);
     }
   }
+
+  /// <summary>
+  /// The compiled code evaluates the arguments of a co-constructor that hosts a co-recursive call when they are first
+  /// used. By then, the heap that "currentFunction" reads may have changed.
+  /// </summary>
+  private bool EvaluationReadsHeap =>
+    currentFunction.Reads.Expressions.Count != 0 && (!currentFunction.IsGhost || currentFunction.ByMethodBody != null);
 
   /// <summary>
   /// Returns "true" if the value of "expr" may depend on all of "operand", a subexpression of "expr" that is not
