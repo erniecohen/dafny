@@ -19,8 +19,8 @@ method Nested(d: D, match0: int, x0: int, arg0: int, x1: int) returns (r: int) {
   }
 }
 
-function Seq(i0: int, i1: int, i2: int): seq<int> {
-  seq(3, j => i0 + i1 + i2)
+function Seq(i0: int, arr0: int, dim0: int): seq<int> {
+  seq(3, j => i0 + arr0 + dim0)
 }
 
 method SeqInMethod(i0: int, arr0: int, dim0: nat) returns (s: seq<int>) {
@@ -37,9 +37,9 @@ method Main() {
   var r := Disjunctive(1, 42);
   var s := Nested(C(A(7), A(8)), 1, 42, 100, 1000);
   print r, " ", s, "\n";
-  assert Seq(1, 2, 3)[0] == 6;
+  assert Seq(1, 2, 4)[0] == 7;
   var q := SeqInMethod(10, 20, 30);
-  print Seq(1, 2, 3), " ", q, "\n";
+  print Seq(1, 2, 4), " ", q, "\n";
   var a := ArrowArray(1, 2);
   print a, "\n";
 }
