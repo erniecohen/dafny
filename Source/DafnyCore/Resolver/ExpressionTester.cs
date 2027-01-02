@@ -287,6 +287,12 @@ public class ExpressionTester {
       return isCompilable;
 
     } else if (expr is NestedMatchExpr nestedMatchExpr) {
+      var ghostTest = nestedMatchExpr.Cases.Select(kase => FindGhostTest(kase.Pat)).FirstOrDefault(pattern => pattern != null);
+      if (ghostTest != null) {
+        ReportError(ErrorId.none, ghostTest.Origin,
+          "match expression is not compilable, because this pattern tests the value of a ghost constructor argument");
+        isCompilable = false;
+      }
       foreach (var kase in nestedMatchExpr.Cases) {
         MakeGhostAsNeeded(kase.Pat, false);
       }
@@ -739,6 +745,7 @@ public class ExpressionTester {
       return UsesSpecFeatures(e.Test) || UsesSpecFeatures(e.Thn) || UsesSpecFeatures(e.Els);
     } else if (expr is NestedMatchExpr nestedMatchExpr) {
       return nestedMatchExpr.Cases.SelectMany(caze => caze.Pat.DescendantsAndSelf.OfType<IdPattern>().Where(id => id.Ctor != null)).Any(id => id.Ctor.IsGhost)
+             || nestedMatchExpr.Cases.Any(caze => FindGhostTest(caze.Pat) != null)
              || expr.SubExpressions.Any(child => UsesSpecFeatures(child));
     } else if (expr is MatchExpr) {
       MatchExpr me = (MatchExpr)expr;
@@ -817,5 +824,30 @@ public class ExpressionTester {
   /// </summary>
   public static MC FirstCaseThatDependsOnGhostCtor<MC>(List<MC> cases) where MC : MatchCase {
     return cases.FirstOrDefault(kees => kees.Ctor.IsGhost, null);
+  }
+
+  /// <summary>
+  /// Return the first part of "pattern" that tests a ghost constructor argument, or a part of one, or null if there
+  /// is none. Compiled code does not have the value to test. Binding a variable is not a test, and neither is the
+  /// constructor of a datatype that has only one.
+  /// </summary>
+  public static ExtendedPattern FindGhostTest(ExtendedPattern pattern, bool inGhostArgument = false) {
+    switch (pattern) {
+      case DisjunctivePattern disjunctivePattern:
+        return disjunctivePattern.Alternatives.Select(alternative => FindGhostTest(alternative, inGhostArgument))
+          .FirstOrDefault(test => test != null);
+      case LitPattern:
+        return inGhostArgument ? pattern : null;
+      case IdPattern { Ctor: { } ctor } idPattern:
+        if (inGhostArgument && ctor.EnclosingDatatype.Ctors.Count != 1) {
+          return pattern;
+        }
+        return (idPattern.Arguments ?? []).Zip(ctor.Formals, (argument, formal) =>
+          FindGhostTest(argument, inGhostArgument || formal.IsGhost)).FirstOrDefault(test => test != null);
+      case IdPattern { ResolvedLit: not null }:
+        return inGhostArgument ? pattern : null;
+      default:
+        return null;
+    }
   }
 }

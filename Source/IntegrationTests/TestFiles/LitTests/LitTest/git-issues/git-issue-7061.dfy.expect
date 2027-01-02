@@ -1,0 +1,10 @@
+git-issue-7061.dfy(16,22): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+git-issue-7061.dfy(17,22): Error: assignment to non-ghost variable is not allowed in this context, because the statement is in a ghost context; e.g., it may be guarded by a specification-only expression
+git-issue-7061.dfy(23,7): Error: ghost variables such as a are allowed only in specification contexts. a was inferred to be ghost based on its declaration or initialization.
+git-issue-7061.dfy(28,9): Error: match expression is not compilable, because this pattern tests the value of a ghost constructor argument
+git-issue-7061.dfy(34,9): Error: match expression is not compilable, because this pattern tests the value of a ghost constructor argument
+git-issue-7061.dfy(40,9): Error: match expression is not compilable, because this pattern tests the value of a ghost constructor argument
+git-issue-7061.dfy(46,14): Error: match expression is not compilable, because this pattern tests the value of a ghost constructor argument
+git-issue-7061.dfy(77,13): Error: match expression is not compilable, because this pattern tests the value of a ghost constructor argument
+git-issue-7061.dfy(84,30): Error: match expression is not compilable, because this pattern tests the value of a ghost constructor argument
+9 resolution/type errors detected in git-issue-7061.dfy

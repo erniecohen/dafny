@@ -1415,6 +1415,8 @@ git-issues/git-issue-698b.dfy	0	3 verified, 0 errors
 git-issues/git-issue-701.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-703-infinite-reads.dfy	0	15 verified, 0 errors
 git-issues/git-issue-705.dfy	0	0 verified, 0 errors	
+git-issues/git-issue-7061-run.dfy	0	3 verified, 0 errors	
+git-issues/git-issue-7061.dfy	2		16,17,23,28,34,40,46,77,84
 git-issues/git-issue-7113.dfy	4	1 verified, 7 errors	13,22,32,36,51,77,98
 git-issues/git-issue-7114.dfy	4	1 verified, 6 errors	9,15,21,25,29,44
 git-issues/git-issue-7153-nonghost.dfy	2		6,11

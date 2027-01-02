@@ -1,0 +1,1 @@
+A compiled `match` that tests the value of a ghost constructor argument, against a literal, a constant or a constructor, is now rejected, or is ghost if it is a statement. Before, the compiled code ignored the test (https://github.com/erniecohen/dafny/issues/1170).

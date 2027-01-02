@@ -149,7 +149,8 @@ public class NestedMatchStmt : LabeledStatement, ICloneable<NestedMatchStmt>, IC
     var hasGhostPattern = Cases.
       SelectMany(caze => caze.Pat.DescendantsAndSelf)
       .OfType<IdPattern>().Any(idPattern => idPattern.Ctor != null && idPattern.Ctor.IsGhost);
-    IsGhost = mustBeErasable || ExpressionTester.UsesSpecFeatures(Source) || hasGhostPattern;
+    IsGhost = mustBeErasable || ExpressionTester.UsesSpecFeatures(Source) || hasGhostPattern ||
+      Cases.Any(kase => ExpressionTester.FindGhostTest(kase.Pat) != null);
 
     foreach (var kase in Cases) {
       ExpressionTester.MakeGhostAsNeeded(kase.Pat, IsGhost);
