@@ -325,7 +325,37 @@ class AgedPriorityTests(AgeingFixture):
         self.refused('budget', self.job(501), SMALL)
         self.assertEqual(self.record(501), dict(
             pid=501, process_started='start 501', project='example', kind='ci:small', declared_mb=3400,
-            expected_mb=SMALL, waiting_since=START, priority_since=None, fits=True))
+            expected_mb=SMALL, waiting_since=START, priority_since=None, priority_until=None, fits=True))
+
+    def test_claim_carries_the_end_of_its_own_window(self):
+        policy = dict(POLICY, aged_priority_max_s=600)
+        job, other = self.job(501), self.job(502)
+        client = self.client()
+        self.refused('local-client', job, SMALL, policy=policy)
+        self.now += AGED
+        self.refused('local-client', job, SMALL, policy=policy)
+        self.assertEqual(self.record(501)['priority_until'], self.now + 600)
+        client.unlink()
+        self.now += 599  # The reader's own bound is longer, and does not count.
+        self.refused('aged-waiter', other, SMALL)
+        self.now += 1
+        self.admitted(other, SMALL)
+
+    def test_record_without_or_with_an_invalid_end(self):
+        self.write()  # As an older version writes it: the reader's bound applies.
+        self.refused('aged-waiter', self.job(502), SMALL)
+        self.now += WINDOW
+        admission.release(self.admitted(self.job(502), SMALL))
+        for changes in (dict(priority_until=self.now - 5), dict(priority_until='later'), dict(priority_until=True),
+                        dict(priority_until=float('inf'))):
+            with self.subTest(changes):
+                self.write(**changes)
+                self.assertEqual(admission.waiting_ci_jobs(self.locks, 502, self.now), [])
+                admission.release(self.admitted(self.job(502), SMALL))
+        self.write(priority_until=self.now + 1)
+        self.refused('aged-waiter', self.job(502), SMALL)
+        self.write(priority_since=None, priority_until=self.now + 1)
+        self.assertEqual(admission.waiting_ci_jobs(self.locks, 502, self.now), [])
 
     def test_job_refused_only_for_slots_ages_and_goes_first(self):
         self.write_config(budget=10**6, slots=1)

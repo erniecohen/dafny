@@ -1,0 +1,3 @@
+A waiting local admission client that could not start even after the running jobs
+end no longer holds back self-hosted CI jobs that fit. The record of a job that
+claims priority now says when the claim ends (`priority_until`).
