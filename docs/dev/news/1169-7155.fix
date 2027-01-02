@@ -1,0 +1,1 @@
+Fix unsoundness ("false" was provable): the result of a function with a `reads` clause is assumed to be allocated in a state only if the arguments are allocated in that state (https://github.com/erniecohen/dafny/issues/1169). The hidden option `--legacy-heap-assumptions` restores the old, unsound rule, for migration and comparison only.

@@ -3176,3 +3176,18 @@ In such a statement, these variables are now only assumed to have their types (`
 translator). The other local variables of these statements, which are ghost, already were.
 
 The kind is **assumes less**. The regressions are `github-issue-7086.dfy` and `github-issue-7086-legacy.dfy`.
+
+## When the result of a function is allocated (issue 1169, upstream issue 7155)
+
+The consequence axiom of a function says that its result is allocated in a heap `h` if the function can be called. For a
+function that reads the heap, this used `F#canCall(h, args)` only, on the ground that it says everything about the
+arguments. It does not say that the arguments are allocated in `h`: for `function Id(c: Cell): Cell reads {}`, the frame
+axiom relates `Id(c)` in the current heap and in an earlier one, in which `c` was not allocated. So `old(allocated(c))`
+held for a new `c`, which is a contradiction.
+
+The part of the axiom about allocation now also needs that the arguments whose types can have references are
+allocated in `h`, that `h` is a good heap and, for a two-state function, that `h` is the previous heap or a successor of it.
+The axiom for a function that does not read the heap had these conditions.
+
+The kind is **assumes less**. Proofs can need more resources, as allocation must be known before the axiom applies.
+The regressions are `github-issue-7155.dfy` and `github-issue-7155-legacy.dfy`.

@@ -1680,6 +1680,8 @@ git-issues/github-issue-7089.dfy	4	9 verified, 5 errors	21,28,35,42,48
 git-issues/github-issue-709-reach.dfy	4	17 verified, 1 error	65
 git-issues/github-issue-7154-legacy.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-7154.dfy	2		14,28,42,48,53,70
+git-issues/github-issue-7155-legacy.dfy	0	1 verified, 0 errors	
+git-issues/github-issue-7155.dfy	4	3 verified, 4 errors	46,54,62,70
 git-issues/github-issue-7163-function.dfy	4	1 verified, 1 error	15
 git-issues/github-issue-7163-legacy.dfy	0	3 verified, 0 errors	
 git-issues/github-issue-7163.dfy	4	9 verified, 3 errors	12,19,27

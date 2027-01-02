@@ -145,6 +145,7 @@ public partial class BoogieGenerator {
     }
 
     Bpl.Expr parametersIsAlloc = Bpl.Expr.True;
+    Bpl.Expr argumentsAllocated = Bpl.Expr.True; // the part of "parametersIsAlloc" about allocation
     if (!f.IsStatic) {
       var bvThis = new Bpl.BoundVariable(f.Origin, new Bpl.TypedIdent(f.Origin, etran.This, TrReceiverType(f)));
       formals.Add(bvThis);
@@ -156,6 +157,7 @@ public partial class BoogieGenerator {
       Bpl.Expr wh = GetWhereClause(f.Origin, bvThisIdExpr, thisType, f is TwoStateFunction ? etranHeap.Old : etranHeap, ISALLOC, true);
       if (wh != null) {
         parametersIsAlloc = BplAnd(parametersIsAlloc, wh);
+        argumentsAllocated = BplAnd(argumentsAllocated, wh);
       }
     }
     foreach (Formal p in f.Ins) {
@@ -167,6 +169,10 @@ public partial class BoogieGenerator {
       var wh = GetWhereClause(p.Origin, formal, p.Type, p.IsOld ? etranHeap.Old : etranHeap, ISALLOC);
       if (wh != null) {
         parametersIsAlloc = BplAnd(parametersIsAlloc, wh);
+      }
+      if (p.Type.MayInvolveReferences) {
+        argumentsAllocated = BplAnd(argumentsAllocated,
+          GetWhereClause(p.Origin, formal, p.Type, p.IsOld ? etranHeap.Old : etranHeap, ISALLOC, true) ?? Bpl.Expr.True);
       }
     }
 
@@ -224,8 +230,16 @@ public partial class BoogieGenerator {
         Bpl.Expr ante = canCall;
         Bpl.Trigger applicationTrigger = null;
         if (readsHeap) {
-          // all parameters are included in the CanCall, so that's the only antecedent we need
           Contract.Assert(formals.Contains(bvHeap));
+          if (!options.Get(CommonOptionBag.LegacyHeapAssumptions)) {
+            // All parameters are included in the CanCall, but it does not say that they are allocated in the heap. It also
+            // holds for the function in a state before its arguments were allocated, for example by way of F#requires.
+            ante = BplAnd(ante, argumentsAllocated);
+            ante = BplAnd(ante, FunctionCall(f.Origin, BuiltinFunction.IsGoodHeap, null, etranHeap.HeapExpr));
+            if (f is TwoStateFunction) {
+              ante = BplAnd(ante, HeapSameOrSucc(etranHeap.Old.HeapExpr, etranHeap.HeapExpr));
+            }
+          }
         } else {
           // CanCall does not include the heap parameter but, since we will quantify over a heap, we need to
           // make sure the other parameters are connected to that heap
