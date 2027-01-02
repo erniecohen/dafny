@@ -3142,3 +3142,13 @@ predicate stays without a body. This only weakens: there is one axiom less. A cl
 is not affected, since nothing overrides its members. A body that the user writes in the trait, or in a refinement of it, still gets
 the conjuncts; in the second case all of them, not just those for the fields that the refining module adds,
 because the refinement base has no body that could have the others.
+
+**A `Repr` that the class declares.** The added statements assign the union of `Repr` and the new objects.
+The union had the type of the field, so the translation found no reason to check that it is a value of that type:
+for `set<C>` it may contain other objects, and for `set<object>` it may contain `null`. Its type is now `set<object?>`, and the
+assignment is checked as any other. This asserts more, and only if the declared type is not `set<object?>`, so
+the solver input of other programs does not change. The type of `Repr - old(Repr)` in the postcondition is corrected in
+the same way. Two restrictions are new errors, because the added code cannot be right without them: the
+field must be ghost, since the added assignments are, and it must not be a constant if there are added
+assignments. A `Repr` that is not a finite set always led to a crash or to other errors; now it is an error in any case,
+also with the option.

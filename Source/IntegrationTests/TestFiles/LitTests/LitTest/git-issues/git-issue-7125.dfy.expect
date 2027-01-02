@@ -1,0 +1,4 @@
+git-issue-7125.dfy(10,6): Error: a class with {:autocontracts} requires its field 'Repr' to be ghost
+git-issue-7125.dfy(19,2): Error: {:autocontracts} adds assignments to the field 'Repr' here, so the field must not be a constant
+git-issue-7125.dfy(22,9): Error: {:autocontracts} adds assignments to the field 'Repr' here, so the field must not be a constant
+3 resolution/type errors detected in git-issue-7125.dfy

@@ -1423,6 +1423,9 @@ git-issues/git-issue-7065.dfy	0	2 verified, 0 errors
 git-issues/git-issue-7085.dfy	0	6 verified, 0 errors	
 git-issues/git-issue-7090-run.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-7090.dfy	2		8,15,22
+git-issues/git-issue-7125-assignments.dfy	4	9 verified, 3 errors	13,41,64
+git-issues/git-issue-7125-type.dfy	2		6,12
+git-issues/git-issue-7125.dfy	2		10,19,22
 git-issues/git-issue-7126.dfy	4	16 verified, 3 errors	30,56,106
 git-issues/git-issue-716.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-731.dfy	0	3 verified, 0 errors	
