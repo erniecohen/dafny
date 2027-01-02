@@ -1880,10 +1880,10 @@ namespace Microsoft.Dafny {
     private Implementation AddImplementationWithAttributes(CanVerifyOrigin tok, Procedure proc, List<Variable> inParams,
       List<Variable> outParams, Variables localVariables, StmtList stmts, QKeyValue kv) {
       if (addedInvariantChecks != 0 || codeContext is MemberDecl member && BecameRaw(member) ||
-          ProofDependsOnAddedInvariants(codeContext, options)) {
+          codeContext is { MustReverify: true } || ProofDependsOnAddedInvariants(codeContext, options)) {
         // Issue 105: the implementation checks a conjunct that the refining module added, at an inherited site, or
-        // verifies again a member that became raw or whose proof depends on an added invariant, so the pipeline
-        // verifies it even where it belongs to a copy
+        // verifies again a member that became raw or whose proof depends on an added invariant, or on what
+        // {:autocontracts} added, so the pipeline verifies it even where it belongs to a copy
         tok = new CanVerifyOrigin(tok.CanVerify) { IsReverifiedInheritedCheck = true };
       }
       addedInvariantChecks = 0;
@@ -2251,7 +2251,8 @@ namespace Microsoft.Dafny {
     /// than assumed on the grounds that the base module already checked them.  Issue 105: a member that became raw
     /// in the refining module is verified again in full (BecameRaw), and so is a proof that depends on which values a
     /// type with an added invariant has (ProofDependsOnAddedInvariants).  Issue 902: so is a body to which the refining
-    /// module adds a statement that may change the state of the inherited code (RefinementChangesState).
+    /// module adds a statement that may change the state of the inherited code (RefinementChangesState).  So is a
+    /// Valid() or a body to which {:autocontracts} added something for the fields of the refining module (MustReverify).
     /// </summary>
     bool MustReverifyInheritedCode => reverifyInheritedOverrideCheck || codeContext is { MustReverify: true } ||
                                       codeContext is MemberDecl member && BecameRaw(member) ||

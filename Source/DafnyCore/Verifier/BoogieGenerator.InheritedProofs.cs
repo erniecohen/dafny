@@ -9,11 +9,13 @@ namespace Microsoft.Dafny {
     /// <summary>
     /// Whether the refinement base's proof of "context" may not hold in the module of "context", because the module adds
     /// invariants to a type, so that the type has fewer values, and the proof may depend on which values it has
-    /// (InheritedProofDependence).  The assertions that "context" inherits are then checked again.
+    /// (InheritedProofDependence).  The assertions that "context" inherits are then checked again.  So they are if the
+    /// proof may depend on the body of a Valid() to which {:autocontracts} adds conjuncts in the module.
     /// </summary>
     public static bool ProofDependsOnAddedInvariants(ICallable context, DafnyOptions options) {
       if (context is not { EnclosingModule: { Implements: not null } module } ||
-          !options.Get(CommonOptionBag.MemberInvariants) || !AddsInvariantConjuncts(module, options)) {
+          !(options.Get(CommonOptionBag.MemberInvariants) && AddsInvariantConjuncts(module, options)) &&
+          !ExtendsInheritedPredicate(module)) {
         return false;
       }
       return InheritedProofDependences.GetValue(module, m => new InheritedProofDependence(m, options)).OfProof(context);
@@ -26,6 +28,29 @@ namespace Microsoft.Dafny {
       return module is { Implements: not null } && options.Get(CommonOptionBag.MemberInvariants) &&
              AddsInvariantConjuncts(module, options) &&
              InheritedProofDependences.GetValue(module, m => new InheritedProofDependence(m, options)).HasAddedInvariant(type);
+    }
+
+    private static readonly ConditionalWeakTable<ModuleDefinition, StrongBox<bool>> ExtendsInheritedPredicateCache = new();
+
+    /// <summary>
+    /// Whether {:autocontracts} adds something in "module" to a member that "module" inherits, because "module" adds
+    /// fields to the class, or may have done so in the module to which "module" binds an import of its refinement base.
+    /// The only other change that a refinement makes to an inherited definition is to give it a body.
+    /// </summary>
+    private static bool ExtendsInheritedPredicate(ModuleDefinition module) {
+      return ExtendsInheritedPredicateCache.GetValue(module, _ => new StrongBox<bool>(
+        module.Implements != null &&
+        (BindsAbstractImport(module) ? InheritedProofDependence.VisibleModules(module) : [module])
+        .SelectMany(visible => visible.TopLevelDecls).OfType<TopLevelDeclWithMembers>()
+        .SelectMany(type => type.Members).Any(IsExtendedCopy))).Value;
+    }
+
+    /// <summary>
+    /// Whether {:autocontracts} added something to "member", which a refining module inherits, in that module.
+    /// </summary>
+    private static bool IsExtendedCopy(MemberDecl member) {
+      return member is Function { MustReverify: true } or MethodOrConstructor { MustReverify: true } &&
+             RefinementBaseCounterpart(member) != null;
     }
 
     /// <summary>
@@ -57,6 +82,9 @@ namespace Microsoft.Dafny {
     /// is equal to its overrides, for the values of the types that declare them, so it brings all the overrides in the
     /// module and the modules it imports, and an override brings the function it overrides.  In the same way, a trait
     /// brings the types that extend it, and a prefix predicate the least or greatest predicate it is made from.
+    ///
+    /// {:autocontracts} adds conjuncts to the body of an inherited Valid() for the fields that the refining module adds
+    /// to the class.  A proof depends on them if the code, as above, includes that Valid().
     /// </summary>
     private class InheritedProofDependence(ModuleDefinition module, DafnyOptions options) {
       private readonly Dictionary<ICallable, bool> proofs = new();
@@ -64,6 +92,8 @@ namespace Microsoft.Dafny {
       private readonly HashSet<Declaration> independent = [];
       private readonly List<TopLevelDeclWithMembers> visibleTypes = VisibleModules(module)
         .SelectMany(visible => visible.TopLevelDecls).OfType<TopLevelDeclWithMembers>().Distinct().ToList();
+      private readonly bool addsInvariants = options.Get(CommonOptionBag.MemberInvariants) && AddsInvariantConjuncts(module, options);
+      private readonly bool bindsAbstractImport = BindsAbstractImport(module);
       private ILookup<Function, Function> overrides;
 
       /// <summary>
@@ -88,7 +118,7 @@ namespace Microsoft.Dafny {
       /// "module", its submodules, the modules it imports, and so on.  Some of their declarations may not be visible in
       /// "module", which only makes the answer more conservative.
       /// </summary>
-      private static HashSet<ModuleDefinition> VisibleModules(ModuleDefinition module) {
+      public static HashSet<ModuleDefinition> VisibleModules(ModuleDefinition module) {
         var modules = new HashSet<ModuleDefinition> { module };
         var worklist = new Queue<ModuleDefinition>(modules);
         while (worklist.Count != 0) {
@@ -114,6 +144,22 @@ namespace Microsoft.Dafny {
           InvariantTypeDecl invariantType => invariantType.Owner,
           _ => decl
         };
+      }
+
+      /// <summary>
+      /// Whether the body of "function" has conjuncts that the body known to the refinement base did not have.  In a
+      /// module to which "module" binds an import, they may come from any refinement that leads to that module.
+      /// </summary>
+      private bool IsExtended(Function function) {
+        if (function.EnclosingClass.EnclosingModuleDefinition == module) {
+          return IsExtendedCopy(function);
+        }
+        for (MemberDecl member = function; bindsAbstractImport && member != null; member = RefinementBaseCounterpart(member)) {
+          if (IsExtendedCopy(member)) {
+            return true;
+          }
+        }
+        return false;
       }
 
       public bool OfProof(ICallable context) {
@@ -197,6 +243,7 @@ namespace Microsoft.Dafny {
           while (!found && worklist.Count != 0) {
             switch (worklist.Dequeue()) {
               case Function function:
+                found = found || dependence.IsExtended(function);
                 AddSpecification(function);
                 Add(function.Body);
                 AddOverridden(function, function.OverriddenFunction);
@@ -255,7 +302,7 @@ namespace Microsoft.Dafny {
           var type = (TopLevelDeclWithMembers)function.EnclosingClass;
           var retained = function.OverriddenFunction.EnclosingClass.TypeArgs
             .Select(formal => type.ParentFormalTypeParametersToActuals[formal].AsTypeParameter).ToList();
-          found = found || type.TypeArgs.Any(parameter => !retained.Contains(parameter));
+          found = found || dependence.addsInvariants && type.TypeArgs.Any(parameter => !retained.Contains(parameter));
           Add(function);
         }
 

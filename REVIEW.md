@@ -3152,3 +3152,28 @@ the same way. Two restrictions are new errors, because the added code cannot be 
 field must be ghost, since the added assignments are, and it must not be a constant if there are added
 assignments. A `Repr` that is not a finite set always led to a crash or to other errors; now it is an error in any case,
 also with the option.
+
+**Verification of the added conjuncts.** A generated `Valid()`, and one that a refining module inherits, are copies to
+the verifier, which it does not check. But the added conjunct `F.Valid()` may have a precondition that does not hold,
+and the definition axiom needs the body to be well-formed; a generated predicate may also override one of a trait with
+another specification. And if the refining module adds a field, or gives the type of a field a `Repr` or `Valid()`,
+then the inherited predicate gets new conjuncts, and the inherited methods and constructors get new assignments, while
+everything that was proved about them in the refinement base was taken over. For example, a lemma of the base that derives
+`Valid()` from its definition was assumed to hold for the stronger one. Now
+
+- `Function.MustReverify` is set for a generated `Valid()` with conjuncts, and for an inherited one with new conjuncts;
+  it is then checked as if it were declared in the module, including its override check and its postconditions;
+- `MustReverify` is set for an inherited method or constructor with new assignments, which checks its whole body and
+  its inherited postconditions;
+- the inherited proofs of the module that may depend on the body of such a `Valid()` are checked again. This uses
+  `InheritedProofDependence`, which already exists for added class invariants: it follows the code that a proof
+  mentions. A module that binds an abstract import to a module with such a predicate is treated in the same way.
+
+This only asserts more. A module without a class that is marked with the attribute is not affected, nor is a refinement
+that adds no field that the attribute uses. `IsNewSubobject` decides that by a comparison with the counterpart
+of the field in the refinement base. The inherited constructor of a class with a new field of such a type
+now fails, rightly, unless the refining module initializes the field: the field has an arbitrary value.
+
+The tests are `git-issue-7125.dfy`, `git-issue-7125-type.dfy`, `git-issue-7125-assignments.dfy`, `git-issue-7126.dfy`,
+`git-issue-7164.dfy` and `git-issue-7164-refinement.dfy`. `git-issue-7164-legacy.dfy` has proofs of `false` that only
+the option accepts.

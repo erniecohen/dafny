@@ -181,24 +181,7 @@ public class AutoContractsRewriter : IRewriter {
         } else if (Attributes.ContainsBool(field.Attributes, "autocontracts", ref sayYes) && !sayYes) {
           // ignore this field
         } else if (field.Type.IsRefType) {
-          var rcl = (ClassLikeDecl)((UserDefinedType)field.Type.NormalizeExpand()).ResolvedClass;
-          Field rRepr = null;
-          Function rValid = null;
-          foreach (var memb in rcl.Members) {
-            if (memb is Field { Name: "Repr" } f) {
-              var t = f.Type.AsSetType;
-              if (t != null && t.Arg.IsObjectQ) {
-                rRepr = f;
-              }
-            } else if (memb is Function { IsStatic: false, Name: "Valid" } fn) {
-              if (fn.Ins.Count == 0 && fn.ResultType.IsBoolType) {
-                rValid = fn;
-              }
-            }
-            if (rRepr != null && rValid != null) {
-              break;
-            }
-          }
+          var (rRepr, rValid) = FindReprAndValid(field);
           subobjects.Add(new Tuple<Field, Field, Function>(field, rRepr, rValid));
         }
       } else if (member is Function { IsStatic: false, Name: "Valid" } validFunction) {
@@ -280,6 +263,12 @@ public class AutoContractsRewriter : IRewriter {
               sep = "\n";
             }
           }
+          // The user did not write a generated Valid(), and the refinement base did not check the new conjuncts that are
+          // added to an inherited one
+          valid.MustReverify = !Legacy && validConjuncts.Count != 0 &&
+            (BoogieGenerator.RefinementBaseCounterpart(valid) is Function { Body: not null }
+              ? subobjects.Exists(ff => IsNewSubobject(ff) && !(inheritsBody && ff.Item1.RefinementBase != null))
+              : valid.Origin.IsCopy);
           for (int i = validConjuncts.Count; 0 <= --i;) {
             var c = validConjuncts[i];
             valid.Body = BinBoolExpr(tok, BinaryExpr.ResolvedOpcode.And, c, valid.Body);
@@ -303,7 +292,7 @@ public class AutoContractsRewriter : IRewriter {
             sbs.AppendStmt(s);
           }
           AddSubobjectReprs(tok, ctor.EndToken, subobjects, sbs, n, implicitSelf, Repr);
-          CheckAddedStatements(ctor, ReprField, n != sbs.Body.Count);
+          CheckAddedStatements(ctor, ReprField, subobjects, n != sbs.Body.Count);
         }
 
       } else if (member is MethodOrConstructor && !member.IsStatic && Valid != null) {
@@ -351,7 +340,7 @@ public class AutoContractsRewriter : IRewriter {
         if (addStatementsToUpdateRepr && m.Body != null) {
           var methodBody = (BlockStmt)m.Body;
           AddSubobjectReprs(tok, methodBody.EndToken, subobjects, methodBody, methodBody.Body.Count, implicitSelf, Repr);
-          CheckAddedStatements(m, ReprField, subobjects.Count != 0);
+          CheckAddedStatements(m, ReprField, subobjects, subobjects.Count != 0);
         }
       }
     }
@@ -360,11 +349,57 @@ public class AutoContractsRewriter : IRewriter {
   /// <summary>
   /// Statements that assign to "reprField" were added to the body of "method" if "added" holds.
   /// </summary>
-  private void CheckAddedStatements(MethodOrConstructor method, Field reprField, bool added) {
-    if (added && !Legacy && reprField is ConstantField) {
+  private void CheckAddedStatements(MethodOrConstructor method, Field reprField, List<Tuple<Field, Field, Function>> subobjects,
+    bool added) {
+    if (!added || Legacy) {
+      return;
+    }
+    if (reprField is ConstantField) {
       Reporter.Error(MessageSource.Rewriter, method.Origin,
         "{:autocontracts} adds assignments to the field 'Repr' here, so the field must not be a constant");
     }
+    // The refinement base did not prove an inherited body with the new statements
+    method.MustReverify = BoogieGenerator.RefinementBaseCounterpart(method) != null && subobjects.Exists(IsNewSubobject);
+  }
+
+  /// <summary>
+  /// Returns the members Repr and Valid() of the type of "field", which is a reference type, or null if it has none that
+  /// {:autocontracts} can use.
+  /// </summary>
+  private static (Field Repr, Function Valid) FindReprAndValid(Field field) {
+    Field rRepr = null;
+    Function rValid = null;
+    foreach (var memb in ((ClassLikeDecl)((UserDefinedType)field.Type.NormalizeExpand()).ResolvedClass).Members) {
+      if (memb is Field { Name: "Repr" } f) {
+        var t = f.Type.AsSetType;
+        if (t != null && t.Arg.IsObjectQ) {
+          rRepr = f;
+        }
+      } else if (memb is Function { IsStatic: false, Name: "Valid" } fn) {
+        if (fn.Ins.Count == 0 && fn.ResultType.IsBoolType) {
+          rValid = fn;
+        }
+      }
+      if (rRepr != null && rValid != null) {
+        break;
+      }
+    }
+    return (rRepr, rValid);
+  }
+
+  /// <summary>
+  /// Whether {:autocontracts} adds something for the field "subobject" that it did not add in the refinement base of the
+  /// module, because the class did not have the field there, or was not marked with {:autocontracts}, or the type of
+  /// the field had no Repr or Valid().
+  /// </summary>
+  private static bool IsNewSubobject(Tuple<Field, Field, Function> subobject) {
+    var sayYes = true;
+    if (BoogieGenerator.RefinementBaseCounterpart(subobject.Item1) is not Field { Type.IsRefType: true } baseField ||
+        !(Attributes.ContainsBool(baseField.EnclosingClass.Attributes, "autocontracts", ref sayYes) && sayYes)) {
+      return true;
+    }
+    var (baseRepr, baseValid) = FindReprAndValid(baseField);
+    return subobject.Item2 != null && (baseRepr == null || (subobject.Item3 != null && baseValid == null));
   }
 
   void AddSubobjectReprs(IOrigin tok, IOrigin endCurlyTok, List<Tuple<Field, Field, Function>> subobjects, BlockLikeStmt block, int hoverTextFromHere,
