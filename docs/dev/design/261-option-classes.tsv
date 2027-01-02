@@ -160,6 +160,7 @@ legacy-unchecked-multiset-index	miss	miss	miss	false | true
 legacy-unchecked-newtype-multiplicity	miss	miss	miss	false | true	
 legacy-unchecked-duplicate-lhs	miss	miss	miss	false | true	
 legacy-unchecked-type-arguments	miss	miss	miss	false | true	
+legacy-resolver-checks	miss	miss	miss	false | true	
 legacy-unchecked-type-variance	miss	miss	miss	false | true	
 legacy-unguarded-char	miss	miss	miss	false | true	
 legacy-refined-assign-or-return	miss	miss	miss	false | true	
