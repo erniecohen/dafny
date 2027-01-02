@@ -665,8 +665,10 @@ namespace Microsoft.Dafny {
         return bound;  // nothing to substitute
       } else if (bound is AllocFreeBoundedPool) {
         return bound;  // nothing to substitute
-      } else if (bound is ExplicitAllocatedBoundedPool) {
-        return bound;  // nothing to substitute
+      } else if (bound is ExplicitAllocatedBoundedPool allocatedPool) {
+        return new ExplicitAllocatedBoundedPool(allocatedPool.BoundVariableType.Subst(typeMap)) {
+          LegacyFinite = allocatedPool.LegacyFinite
+        };
       } else if (bound is AssignSuchThatStmt.WiggleWaggleBound) {
         return bound;  // nothing to substitute
       } else if (bound is SpecialAllocIndependenceAllocatedBoundedPool) {

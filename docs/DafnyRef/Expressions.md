@@ -1448,7 +1448,8 @@ If a finite set was specified ("set" keyword used), Dafny must be able to prove 
 result is finite otherwise the set comprehension expression will not be
 accepted. A datatype-rank comparison, such as `d < upper`, does not
 establish a finite bound: there can be infinitely many datatype values below
-one rank. Use another finite bound, such as `d in aFiniteSet`, when the
+one rank. `allocated(x)` is a finite bound if the type of `x` has finitely many allocated
+values, like a reference type, but not if it is, for example, a sequence type. Use another finite bound, such as `d in aFiniteSet`, when the
 result type is not itself a finite carrier. The same restriction applies
 to finite map comprehensions. Infinite `iset` and `imap` comprehensions do
 not need this bound. The result carrier itself must be finite for this
