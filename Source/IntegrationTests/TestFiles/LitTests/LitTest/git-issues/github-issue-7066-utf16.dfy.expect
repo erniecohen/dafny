@@ -1,0 +1,4 @@
+CLI: Warning: the option unicode-char has been deprecated.
+github-issue-7066-utf16.dfy(9,2): Error: assertion might not hold
+
+Dafny program verifier finished with 0 verified, 1 error

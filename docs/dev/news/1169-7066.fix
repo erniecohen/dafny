@@ -1,0 +1,1 @@
+A character outside of the basic multilingual plane, such as an emoji, in a verbatim string (`@"..."`) is now one character, as in other strings. It was two, so that true assertions were reported as errors (https://github.com/erniecohen/dafny/issues/1169).

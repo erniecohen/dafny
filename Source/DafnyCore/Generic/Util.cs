@@ -350,8 +350,8 @@ namespace Microsoft.Dafny {
     public static IEnumerable<int> UnescapedCharacters(bool unicodeChars, string p, bool isVerbatimString) {
       if (isVerbatimString) {
         foreach (var s in TokensWithEscapes(p, true)) {
-          if (s == "\"\"") {
-            yield return '"';
+          if (unicodeChars && s.Length == 2) {
+            yield return char.ConvertToUtf32(s[0], s[1]);
           } else {
             foreach (var c in s) {
               yield return c;
@@ -395,17 +395,15 @@ namespace Microsoft.Dafny {
     public static IEnumerable<string> TokensWithEscapes(string p, bool isVerbatimString) {
       Contract.Requires(p != null);
       if (isVerbatimString) {
-        var skipNext = false;
-        foreach (var ch in p) {
-          if (skipNext) {
-            skipNext = false;
+        for (var i = 0; i < p.Length; i++) {
+          if (p[i] == '"') {
+            yield return "\"";
+            i++; // the second character of ""
+          } else if (char.IsSurrogatePair(p, i)) {
+            yield return p[i..(i + 2)];
+            i++;
           } else {
-            if (ch == '"') {
-              skipNext = true;
-              yield return "\"";
-            } else {
-              yield return ch.ToString();
-            }
+            yield return p[i].ToString();
           }
         }
       } else {

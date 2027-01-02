@@ -3266,3 +3266,13 @@ argument is now the state at the label too.
 
 The assertions are now about the right states; there is no new axiom. The regressions are `github-issue-7162.dfy` and
 `github-issue-7162-legacy.dfy`; the rule is in the section on default values of the reference manual.
+
+## Characters of verbatim strings (issue 1169, upstream issue 7066)
+
+With `--unicode-char`, a character outside of the basic multilingual plane is one `char`. In a verbatim string such as
+`@"😀"` the verifier and the compilers took it as two characters, each half of a surrogate pair, so that
+`@"😀" == "😀"` failed to verify. The two branches for verbatim strings in `Util` now keep such a pair together, as those for
+other strings do. With `--unicode-char:false` the character is still two. No option restores the old behaviour.
+
+The regressions are `github-issue-7066.dfy`, which also runs the program with each compiler, and
+`github-issue-7066-utf16.dfy`.
