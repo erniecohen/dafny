@@ -1,14 +1,14 @@
 // RUN: %exits-with 4 %verify "%s" > "%t"
 // RUN: %exits-with 4 %verify --type-system-refresh=false --general-newtypes=false --general-traits=legacy "%s" >> "%t"
-// RUN: %exits-with 4 %verify --legacy-calc-wellformedness "%s" >> "%t"
+// RUN: %exits-with 4 %verify --legacy-calc-wellformedness --legacy-resolver-checks "%s" >> "%t"
 // RUN: %verify "%S/Inputs/git-issue-808-positive.dfy" >> "%t"
 // RUN: %verify --legacy-calc-wellformedness "%S/Inputs/git-issue-808-positive.dfy" >> "%t"
 // RUN: %diff "%s.expect" "%t"
 // Regression (https://github.com/erniecohen/dafny/issues/808): in a calculation that concludes with
 // "<==", the verifier assumed that the first line is well-formed and never checked it, which proved
 // false.  Each Bad method below must be rejected.  The hidden --legacy-calc-wellformedness restores the
-// old, unsound order, under which Bad verifies.  Calculations whose lines are all well-formed
-// still verify (Inputs/git-issue-808-positive.dfy).  See also git-issue-6784.dfy.
+// old, unsound order; Bad, which has no "<==" step, verifies only with --legacy-resolver-checks as well.
+// Well-formed calculations still verify (Inputs/git-issue-808-positive.dfy).  See also git-issue-6784.dfy.
 
 function G(n: nat): int
   requires n < 100

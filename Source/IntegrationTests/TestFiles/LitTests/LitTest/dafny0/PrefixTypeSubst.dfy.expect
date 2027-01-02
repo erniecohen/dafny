@@ -589,7 +589,7 @@ class MyClass<A, B> {
   }
   /***
   lemma {:axiom} /*{:_inductionTrigger P#[_k](u, v)}*/ /*{:_induction _k}*/ L#<U, V>[_k: ORDINAL](u: U, v: V)
-    ensures P#[_k](u, v)
+    ensures P#<U, V>[_k](u, v)
     decreases _k
   {
     if 0 < _k.Offset {

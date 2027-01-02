@@ -59,6 +59,14 @@ class ExtremeLemmaSpecificationSubstituter : Substituter {
           ReportPrefixVersion(e, isEquality ? "==" : "!=");
           return new TernaryExpr(e.Origin, op, CreateK(), Substitute(e.E0), Substitute(e.E1)) { Type = Type.Bool };
         }
+      case StaticReceiverExpr: {
+          var receiver = (StaticReceiverExpr)base.Substitute(expr);
+          // The type may use the name "C?", and we'd prefer it read "C"
+          if (receiver.Type.Normalize() is UserDefinedType { ResolvedClass: ClassLikeDecl cl } type && type.Name != cl.Name) {
+            receiver.Type = new UserDefinedType(type.Origin, cl.Name, cl, type.TypeArgs);
+          }
+          return receiver;
+        }
       default:
         return base.Substitute(expr);
     }

@@ -2045,6 +2045,8 @@ pull request 6785, by Fabio Madge.
 The change asserts no new fact. The hidden `--legacy-calc-wellformedness` option
 restores the old order. `git-issue-6784.dfy` is the upstream test; `git-issue-808.dfy`
 adds the option, the legacy resolver, and controls.
+Since issue 1170, a calculation concludes `<==` only if a step uses it, so the
+reproducer is accepted only with `--legacy-resolver-checks` as well.
 
 ## Definite assignment after `new;` (issue 809)
 
