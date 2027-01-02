@@ -559,6 +559,8 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy rule that does not check everywhere that a ':-' statement assigns to its first left-hand side only once, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedTypeArguments = new("--legacy-unchecked-type-arguments", () => false,
     "Use the legacy, unsound rule that compiles a type test, or a bound variable whose values come from a collection or an equality, although the values need not have the type arguments of the tested type, which cannot be checked at run time, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyHeapAssumptions = new("--legacy-heap-assumptions", () => false,
+    "Use the legacy, unsound rules about heaps and specifications that were corrected together in issue 1169, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
     "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
@@ -1337,6 +1339,7 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyLabelScope, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyLabelState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyOldInNewHeap, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyHeapAssumptions, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorEnsuresState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyFinishedIteratorValidity, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyIteratorNewSet, OptionScope.Cli);

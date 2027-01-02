@@ -3128,3 +3128,14 @@ graph to one module.
 
 The regression is `autoRevealDependencies/shared-access-paths.dfy`; the unit tests are `AccessibleMemberTests`; the release
 note is `docs/dev/news/shared-access-paths.fix`.
+
+## Elements of an array whose type is a synonym (issue 1169, upstream issue 7089)
+
+For `a[i] := M();` the result of the call is checked against the element type of the array. That type was taken from the
+type arguments of `a`'s type as it is written. For `type Same<X, Y> = array<Y>`, the first type argument of `Same<int, nat>`
+is not the element type, and in the legacy resolver's types even `type Array<X> = array<X>` could lose the check. So `-1`
+could be stored in an array of `nat`, which then proves `false`. A synonym without type parameters crashed Dafny.
+
+The type is now expanded first. The kind is **asserts more**, and nothing new is assumed. The hidden
+`--legacy-heap-assumptions` option restores the old rule (but not the crash), here and in the following sections about
+issue 1169. The regressions are `github-issue-7089.dfy` and `github-issue-7089-legacy.dfy`.

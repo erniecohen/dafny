@@ -60,6 +60,9 @@ public partial class BoogieGenerator {
     builder.Add(new CommentCmd("TrCallStmt: Before ProcessCallStmt"));
     ProcessCallStmt(s, tySubst, actualReceiver, bLhss, lhsTypes, builder, locals, etran);
     builder.Add(new CommentCmd("TrCallStmt: After ProcessCallStmt"));
+    // The type of the array may be a synonym, whose type arguments are not those of the array
+    Type ElementType(Type arrayType) =>
+      (options.Get(CommonOptionBag.LegacyHeapAssumptions) && arrayType.TypeArgs.Count != 0 ? arrayType : arrayType.NormalizeExpand()).TypeArgs[0];
     for (int i = 0; i < lhsBuilders.Count; i++) {
       var lhs = s.Lhs[i];
       Type lhsType, rhsTypeConstraint;
@@ -77,11 +80,11 @@ public partial class BoogieGenerator {
       } else if (lhs is SeqSelectExpr) {
         var e = (SeqSelectExpr)lhs;
         lhsType = null;  // for arrays, always make sure the value assigned is boxed
-        rhsTypeConstraint = e.Seq.Type.TypeArgs[0];
+        rhsTypeConstraint = ElementType(e.Seq.Type);
       } else {
         var e = (MultiSelectExpr)lhs;
         lhsType = null;  // for arrays, always make sure the value assigned is boxed
-        rhsTypeConstraint = e.Array.Type.TypeArgs[0];
+        rhsTypeConstraint = ElementType(e.Array.Type);
       }
 
       Bpl.Expr bRhs = bLhss[i];  // the RHS (bRhs) of the assignment to the actual call-LHS (lhs) was a LHS (bLhss[i]) in the Boogie call statement
