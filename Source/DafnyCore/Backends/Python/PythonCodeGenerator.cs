@@ -1500,7 +1500,8 @@ namespace Microsoft.Dafny.Compilers {
       bodyWr = EmitContinueLabel(labels, bodyWr);
       TrStmtList(body, bodyWr);
 
-      return lowWr;
+      // Going down, "-1" follows the expression, which may have operators that bind less tightly than "-"
+      return goingUp ? lowWr : lowWr.ForkInParens();
     }
 
     protected override string BooleanNegationOperator => "not ";
