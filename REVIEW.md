@@ -3139,3 +3139,15 @@ could be stored in an array of `nat`, which then proves `false`. A synonym witho
 The type is now expanded first. The kind is **asserts more**, and nothing new is assumed. The hidden
 `--legacy-heap-assumptions` option restores the old rule (but not the crash), here and in the following sections about
 issue 1169. The regressions are `github-issue-7089.dfy` and `github-issue-7089-legacy.dfy`.
+
+## Labeled preconditions of two-state declarations (issue 1169, upstream issue 7163)
+
+`reveal P;` assumes the precondition with the label `P`. The expression was translated when the declaration was entered,
+with the heap written as `$Heap`. If the `reveal` is inside `old(...)`, Boogie's `old` around the whole then also applied to
+that `$Heap`. So `requires P: c.x == 1` of a two-state lemma gave `old(c.x) == 1`.
+
+The precondition is now translated with the heaps named: the current heap of the precondition is the one on entry to the
+body, and its previous heap is the one that is the parameter of the two-state declaration. The same is done for two-state
+functions, where only the legacy resolver allows such a `reveal`. One-state methods and lemmas were right, since
+their preconditions are about the old state. The assumption is another one, which was checked at the call; there is no new
+axiom. The regressions are `github-issue-7163.dfy`, `github-issue-7163-function.dfy` and `github-issue-7163-legacy.dfy`.

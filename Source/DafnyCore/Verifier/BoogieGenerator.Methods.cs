@@ -2157,7 +2157,7 @@ namespace Microsoft.Dafny {
           comment = null;
           if (p.Label != null && kind == MethodTranslationKind.Implementation) {
             // don't include this precondition here, but record it for later use
-            p.Label.E = (m is TwoStateLemma ? ordinaryEtran : etran.Old).TrExpr(p.E);
+            p.Label.E = (m is TwoStateLemma ? ordinaryEtran.ForLabeledTwoStatePrecondition() : etran.Old).TrExpr(p.E);
           } else {
             foreach (var s in TrSplitExprForMethodSpec(new BodyTranslationContext(m.ContainsHide), p.E, etran,
                        kind)) {

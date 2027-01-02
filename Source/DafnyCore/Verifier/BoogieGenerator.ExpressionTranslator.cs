@@ -247,6 +247,14 @@ namespace Microsoft.Dafny {
         return new ExpressionTranslator(BoogieGenerator, Predef, heapAt, This, applyLimited_CurrentFunction, layerInterCluster, layerIntraCluster, scope, readsFrame, modifiesFrame, stripLits, selfCallAllowance);
       }
 
+      /// <summary>
+      /// Returns the translator for a labeled precondition of a two-state lemma or function, given the one for its body.
+      /// "reveal" assumes the precondition wherever it occurs, also in an "old" expression, where $Heap is set to the
+      /// previous state for the time of the statement. So the current state has to be given by the parameter that holds it.
+      /// </summary>
+      public ExpressionTranslator ForLabeledTwoStatePrecondition() =>
+        options.Get(CommonOptionBag.LegacyHeapAssumptions) ? this : WithHeapVariable("current$Heap").WithOld(Old);
+
       public bool UsesOldHeap {
         get {
           return HeapExpr is Boogie.OldExpr || (HeapExpr is Boogie.IdentifierExpr ide && ide.Name.StartsWith("$Heap_at_"));
