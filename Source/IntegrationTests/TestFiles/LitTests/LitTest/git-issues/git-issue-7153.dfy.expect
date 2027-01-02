@@ -1,0 +1,9 @@
+git-issue-7153.dfy(9,29): Error: return statement is not allowed in a statement expression
+git-issue-7153.dfy(16,29): Error: return statement is not allowed in a statement expression
+git-issue-7153.dfy(21,29): Error: return statement is not allowed in a statement expression
+git-issue-7153.dfy(26,29): Error: return statement is not allowed in a statement expression
+git-issue-7153.dfy(31,37): Error: return statement is not allowed in a statement expression
+git-issue-7153.dfy(31,58): Error: return statement is not allowed in a statement expression
+git-issue-7153.dfy(39,24): Error: return statement is not allowed in a statement expression
+git-issue-7153.dfy(48,42): Error: return statement is not allowed in a statement expression
+8 resolution/type errors detected in git-issue-7153.dfy

@@ -1,0 +1,1 @@
+Soundness fix: a `return` statement is no longer allowed in a statement expression. It could leave the enclosing lemma or method before later checks, such as those of the rest of a postcondition, which were then not reported. The hidden option `--legacy-resolver-checks` restores the old rule, for migration and comparison only (https://github.com/erniecohen/dafny/issues/1170).

@@ -237,14 +237,14 @@ namespace Microsoft.Dafny {
 
     /// <summary>
     /// Whether the refining module that copied "declaration" from its refinement base must verify some check of it
-    /// itself, because the module adds invariants to a type that the copy may convert to (AddsInvariantConjuncts).
+    /// itself, because the module adds invariants to a type that the copy may convert to (AddsInvariantConjuncts), or
+    /// conjuncts to a predicate that the copy may use (ExtendsInheritedPredicate).
     /// </summary>
     public static bool MustCheckAddedInvariants(Declaration declaration, DafnyOptions options) {
-      if (!options.Get(CommonOptionBag.MemberInvariants)) {
-        return false;
-      }
       var module = EnclosingModule(declaration);
-      return module != null && declaration.Origin.IsInherited(module) && AddsInvariantConjuncts(module, options);
+      return module != null && declaration.Origin.IsInherited(module) &&
+             (options.Get(CommonOptionBag.MemberInvariants) && AddsInvariantConjuncts(module, options) ||
+              ExtendsInheritedPredicate(module));
     }
 
     private static ModuleDefinition EnclosingModule(Declaration declaration) {

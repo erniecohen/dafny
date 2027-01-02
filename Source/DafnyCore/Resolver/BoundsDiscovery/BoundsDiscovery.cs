@@ -78,6 +78,8 @@ namespace Microsoft.Dafny {
 
       private ErrorReporter Reporter => resolver.Reporter;
 
+      private bool LegacyFiniteAllocated => resolver.Options.Get(CommonOptionBag.LegacyResolverChecks);
+
       public BoundsDiscoveryVisitor(ModuleResolver resolver) {
         this.resolver = resolver;
       }
@@ -88,7 +90,7 @@ namespace Microsoft.Dafny {
 
       protected override bool VisitOneStatement(Statement stmt, BoundsDiscoveryContext context) {
         if (stmt is ForallStmt forallStmt) {
-          forallStmt.Bounds = DiscoverBestBounds_MultipleVars(forallStmt.BoundVars, forallStmt.Range, true);
+          forallStmt.Bounds = DiscoverBestBounds_MultipleVars(forallStmt.BoundVars, forallStmt.Range, true, LegacyFiniteAllocated);
           RecordLegacyUncheckedTypeArguments(forallStmt.Bounds, resolver.Options);
           if (forallStmt.Body == null) {
             Reporter.Warning(MessageSource.Resolver, ErrorRegistry.NoneId, forallStmt.Origin, "this forall statement has no body");
@@ -100,7 +102,7 @@ namespace Microsoft.Dafny {
               var ide = (IdentifierExpr)lhs.Resolved;  // successful resolution implies all LHS's are IdentifierExpr's
               varLhss.Add(ide.Var);
             }
-            assignSuchThatStmt.Bounds = DiscoverBestBounds_MultipleVars(varLhss, assignSuchThatStmt.Expr, true);
+            assignSuchThatStmt.Bounds = DiscoverBestBounds_MultipleVars(varLhss, assignSuchThatStmt.Expr, true, LegacyFiniteAllocated);
             RecordLegacyUncheckedTypeArguments(assignSuchThatStmt.Bounds, resolver.Options);
           }
         } else if (stmt is OneBodyLoopStmt oneBodyLoopStmt) {
@@ -229,7 +231,7 @@ namespace Microsoft.Dafny {
             Contract.Assert(false);  // otherwise, unexpected ComprehensionExpr
           }
           if (whereToLookForBounds != null) {
-            e.Bounds = DiscoverBestBounds_MultipleVars_AllowReordering(e.BoundVars, whereToLookForBounds, polarity);
+            e.Bounds = DiscoverBestBounds_MultipleVars_AllowReordering(e.BoundVars, whereToLookForBounds, polarity, LegacyFiniteAllocated);
             RecordLegacyUncheckedTypeArguments(e.Bounds, resolver.Options);
             if (!context.AllowedToDependOnAllocationState) {
               foreach (var bv in BoundedPool.MissingBounds(e.BoundVars, e.Bounds,
@@ -293,7 +295,7 @@ namespace Microsoft.Dafny {
     /// If no bound is found for a variable "v", then the bound for "v" in the returned list is set to "null".
     /// </summary>
     public static List<BoundedPool> DiscoverBestBounds_MultipleVars<VT>(List<VT> bvars, Expression expr,
-      bool polarity) where VT : IVariable {
+      bool polarity, bool legacyFiniteAllocated = false) where VT : IVariable {
       Contract.Requires(bvars != null);
       Contract.Requires(expr != null);
       Contract.Ensures(Contract.Result<List<BoundedPool>>() != null);
@@ -302,16 +304,16 @@ namespace Microsoft.Dafny {
         var c = GetImpliedTypeConstraint(bv, bv.Type);
         expr = polarity ? Expression.CreateAnd(c, expr, false) : Expression.CreateImplies(c, expr, false);
       }
-      var bests = DiscoverAllBounds_Aux_MultipleVars(bvars, expr, polarity, conjunctCount);
+      var bests = DiscoverAllBounds_Aux_MultipleVars(bvars, expr, polarity, conjunctCount, legacyFiniteAllocated);
       return bests;
     }
 
     public static List<BoundedPool> DiscoverBestBounds_MultipleVars_AllowReordering<VT>(List<VT> bvars, Expression expr,
-      bool polarity) where VT : IVariable {
+      bool polarity, bool legacyFiniteAllocated = false) where VT : IVariable {
       Contract.Requires(bvars != null);
       Contract.Requires(expr != null);
       Contract.Ensures(Contract.Result<List<BoundedPool>>() != null);
-      var bounds = DiscoverBestBounds_MultipleVars(bvars, expr, polarity);
+      var bounds = DiscoverBestBounds_MultipleVars(bvars, expr, polarity, legacyFiniteAllocated);
       if (bvars.Count > 1) {
         // It may be helpful to try all permutations (or, better yet, to use an algorithm that keeps track of the dependencies
         // and discovers good bounds more efficiently). However, all permutations would be expensive. Therefore, we try just one
@@ -320,7 +322,7 @@ namespace Microsoft.Dafny {
         // than two bound variables.
         var bvarsMissyElliott = new List<VT>(bvars);  // make a copy
         bvarsMissyElliott.Reverse();  // and then flip it and reverse it, Ti esrever dna ti pilf nwod gnaht ym tup I
-        var boundsMissyElliott = DiscoverBestBounds_MultipleVars(bvarsMissyElliott, expr, polarity);
+        var boundsMissyElliott = DiscoverBestBounds_MultipleVars(bvarsMissyElliott, expr, polarity, legacyFiniteAllocated);
         // Figure out which one seems best
         var meBetter = 0;
         for (int i = 0; i < bvars.Count; i++) {
@@ -350,7 +352,7 @@ namespace Microsoft.Dafny {
     /// The last "conjunctCount" conjuncts of "expr" are those of the constraint. The ones before them come from the types.
     /// </summary>
     private static List<BoundedPool> DiscoverAllBounds_Aux_MultipleVars<VT>(List<VT> bvars, Expression expr,
-      bool polarity, int conjunctCount) where VT : IVariable {
+      bool polarity, int conjunctCount, bool legacyFiniteAllocated) where VT : IVariable {
       Contract.Requires(bvars != null);
       Contract.Requires(expr != null);
       Contract.Ensures(Contract.Result<List<BoundedPool>>() != null);
@@ -362,7 +364,7 @@ namespace Microsoft.Dafny {
       // Note, in the following loop, it's important to go backwards, because DiscoverAllBounds_Aux_SingleVar assumes "knownBounds" has been
       // filled in for higher-indexed variables.
       for (var j = bvars.Count; 0 <= --j;) {
-        var bounds = DiscoverAllBounds_Aux_SingleVar(bvars, j, expr, polarity, knownBounds, out _);
+        var bounds = DiscoverAllBounds_Aux_SingleVar(bvars, j, expr, polarity, knownBounds, out _, legacyFiniteAllocated);
         knownBounds[j] = BoundedPool.GetBest(bounds);
 #if DEBUG_PRINT
         if (knownBounds[j] is IntBoundedPool) {
@@ -396,7 +398,8 @@ namespace Microsoft.Dafny {
     /// that is not bounded.
     /// </summary>
     private static List<BoundedPool> DiscoverAllBounds_Aux_SingleVar<VT>(List<VT> bvars, int j, Expression expr,
-      bool polarity, List<BoundedPool> knownBounds, out bool constraintConsistsSolelyOfRangeConstraints) where VT : IVariable {
+      bool polarity, List<BoundedPool> knownBounds, out bool constraintConsistsSolelyOfRangeConstraints,
+      bool legacyFiniteAllocated = false) where VT : IVariable {
       Contract.Requires(bvars != null);
       Contract.Requires(0 <= j && j < bvars.Count);
       Contract.Requires(expr != null);
@@ -446,7 +449,7 @@ namespace Microsoft.Dafny {
               if (unary.ResolvedOp == UnaryOpExpr.ResolvedOpcode.BoolNot) {
                 bounds.Add(new ExactBoundedPool(Expression.CreateBoolLiteral(Token.NoToken, false)) { Source = source.Position });
               } else if (unary.ResolvedOp == UnaryOpExpr.ResolvedOpcode.Allocated) {
-                bounds.Add(new ExplicitAllocatedBoundedPool());
+                bounds.Add(new ExplicitAllocatedBoundedPool(bv.Type) { LegacyFinite = legacyFiniteAllocated });
               }
             }
           }

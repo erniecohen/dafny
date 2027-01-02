@@ -1,0 +1,1 @@
+Soundness fix: a datatype with a destructor named `_k` can no longer have an extreme predicate or lemma, because in the prefix predicate or lemma the name would refer to the implicit parameter `_k`. The hidden option `--legacy-resolver-checks` restores the old rule, for migration and comparison only (https://github.com/erniecohen/dafny/issues/1170).

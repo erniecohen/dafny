@@ -259,10 +259,6 @@ namespace Microsoft.Dafny {
           if (iter.Body != null) {
             visitor.Visit(iter.Body, false);
           }
-        } else if (d is ClassLikeDecl cl) {
-          foreach (var parentTrait in cl.Traits) {
-            visitor.VisitType(cl.Origin, parentTrait, false);
-          }
         } else if (d is DatatypeDecl dt) {
           foreach (var ctor in dt.Ctors) {
             CheckAttributes(ctor.Attributes, visitor);
@@ -311,6 +307,12 @@ namespace Microsoft.Dafny {
         }
 
         if (d is TopLevelDeclWithMembers topLevelDeclWithMembers) {
+          // Any of these declarations can have parent traits, and inherits members that rely on the characteristics
+          if (d is ClassLikeDecl || !reporter.Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+            foreach (var parentTrait in topLevelDeclWithMembers.Traits) {
+              visitor.VisitType(d.Origin, parentTrait, false);
+            }
+          }
           foreach (var member in topLevelDeclWithMembers.Members) {
             CheckAttributes(member.Attributes, visitor);
             if (member is Field field) {
@@ -325,10 +327,17 @@ namespace Microsoft.Dafny {
               if (function.Body != null) {
                 visitor.Visit(function.Body, function.IsGhost);
               }
+              if (function.ByMethodDecl is { Body: { } byMethodBody } &&
+                  !reporter.Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+                visitor.Visit(byMethodBody, false);
+              }
             } else if (member is MethodOrConstructor method) {
               CheckFormals(method.Ins, method.IsGhost, visitor);
               CheckFormals(method.Outs, method.IsGhost, visitor);
               CheckSpecification(method.Req, method.Mod, method.Ens, method.Decreases, visitor);
+              if (!reporter.Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+                CheckSpecification([], method.Reads, [], null, visitor);
+              }
               if (method.Body != null) {
                 visitor.Visit(method.Body, method.IsGhost);
               }

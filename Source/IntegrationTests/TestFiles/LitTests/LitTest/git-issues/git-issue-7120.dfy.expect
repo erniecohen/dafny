@@ -1,0 +1,13 @@
+git-issue-7120.dfy(28,48): Error: cannot prove termination; try supplying a decreases clause (note that calls cannot be co-recursive in this context)
+git-issue-7120.dfy(31,64): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(35,67): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(39,79): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(43,79): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(47,63): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(51,73): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(55,49): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(59,75): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(63,65): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+git-issue-7120.dfy(68,71): Error: cannot prove termination; try supplying a decreases clause (note that a call can be co-recursive only if all intra-cluster calls are in non-destructive contexts)
+
+Dafny program verifier finished with 6 verified, 11 errors

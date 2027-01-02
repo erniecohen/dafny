@@ -15,7 +15,7 @@ dafny0/AsIsAgain.dfy	4	7 verified, 11 errors	60,62,64,66,68,119,123,128,139,143,
 dafny0/AssumptionVariables0.dfy	2		7,8,16,18,28,32,54,62,70,106,116,117
 dafny0/AssumptionVariables1.dfy	0	2 verified, 0 errors	
 dafny0/AttributeChecks.dfy	2		19,29,43,53,68,78,85,96,103,104,106,107,110,111,112,113,119,120,121,122,128,129,131,137,138,139,140,155,156,158,164,165,166,167,168,173,174,175,177,182,183,184,186,191,192,193,194,195,201,202,204,209,210,211,213,218,219,220,221,222,223,224,229,230,231,232,235,240,242,243,246,251,257,258,262,263,265,266,269,270,271,274,275,276,279,280,281,282,283,284,288,290,291,295,298,300,301,304,306,307,311,313,314,316,317,318,320,321,323,324,327,328,329,330,331,332,335,336,337,338,339,340,344,350,393,394,395,404,408,412,414,416,426,427,428,429,436,437,445,449,454,455,464,465,474,475,484,485,486,487,496,497,498,499,509,515,516,521,522,527,528,533,534
-dafny0/AutoContracts.dfy	4	36 verified, 9 errors	17,50,79
+dafny0/AutoContracts.dfy	4	37 verified, 9 errors	17,50,79
 dafny0/AutoReq.dfy	4	30 verified, 8 errors	13,25,38,40,45,247
 dafny0/Backticks.dfy	4	12 verified, 2 errors	38,77
 dafny0/BadFunction.dfy	4	1 verified, 1 error	9
@@ -207,7 +207,7 @@ dafny0/ResolutionErrors6.dfy	2		31,44,71,123,124,126,147,157,158,164,165,177,181
 dafny0/ResolutionErrors7.dfy	2		16,17,18,19,20,21,38,40,41,42,50,52,53,54,67,71,76,77,101,106,108,109,113,117,120,125,127,134,140,155,165,167,170,172,175,183,188,190,192,193,202,211,229,230,231,232,233,237,238,242,243,244,245,246,250,251,254,258,263,266,283,287,291,317,323,324,331,338,344,350,365
 dafny0/ResolutionErrors8.dfy	2		47,61,68,97,98,99,100,105,106,107,108,113,114,115,116,117,136,137,138,143,144,145,146,155,156,157,158,159,160,161,162,177,178,179,184,185,186,187,195,196,197,198,199,200,201,202,218,219,220,226,227,228,229,238,239,243,245,264,301,303,305,307,317,321,327,328,330,347,348,349,350,363,372,380,395,418
 dafny0/ResolutionErrors9.dfy	2		9,13,14,15,20,22,23,24,26,30,40,41,42,43,44,45,49,58,59,61,62,85,86,99,104,105,129,208,209,210,212,213,214,215,216,217
-dafny0/RestrictedBoundedPools.dfy	2		78,83,88,93,98,113,123,133,155,170,182,188,194,206,224,228,242,247,252,258,277,278,292
+dafny0/RestrictedBoundedPools.dfy	2		78,83,88,93,98,113,123,133,155,164,170,182,188,194,206,224,228,242,247,252,258,277,278,292
 dafny0/ResultInTypeNewtype.dfy	4	3 verified, 87 errors	9,12,18,20,22,24,26,31,35,40,44,50,55,58,64,66,68,70,72,76,81,84,90,92,94,96,98,102,107,110,116,118,120,122,124,130,132,134,136,142,144,148,153,156,162,164,168,173,178,180,184,186,192,194,196,198,203,208,210,214,216,222,224,226,228,233,238,240,248,250,252,254,260,262,269,276,282,288,290,296,298,300,310,312,314,316
 dafny0/ResultInTypeSubsetType.dfy	4	3 verified, 87 errors	9,12,18,20,22,24,26,31,35,40,44,50,55,58,64,66,68,70,72,76,81,84,90,92,94,96,98,102,107,110,116,118,120,122,124,130,132,134,136,142,144,148,153,156,162,164,168,173,178,180,184,186,192,194,196,198,203,208,210,214,216,222,224,226,228,233,238,240,248,250,252,254,260,262,269,276,282,288,290,296,298,300,310,312,314,316
 dafny0/ReturnErrors.dfy	2		32,38,43
@@ -238,7 +238,7 @@ dafny0/TriggerInPredicate.dfy	0	0 verified, 0 errors
 dafny0/Tuples.dfy	4	0 verified, 2 errors	22,24
 dafny0/Twostate-Functions.dfy	4	18 verified, 13 errors	11,18,23,66,68,92,97,129,147,164,167,183,186
 dafny0/Twostate-Resolution.dfy	2		13,25,28,31,32,93,97,106,107,122,123,124,125,126,129,130,132,133,136,137,138,139,142,143,147,165,166,167,183,184,218,229,230,242,243,244,246,248,264,265,267,268,405,415,418,445,452,453,459,482,483,488,496,497,500,501,502,508,515,535,536,537,538,558,559,560,561
-dafny0/Twostate-Verification.dfy	4	65 verified, 42 errors	6,12,37,41,56,58,74,271,277,313,337,359,361,384,386,391,393,398,412,414,420,422,447,451,466,470,558,561,564,567,579,582,593,596,599,602,613,616,619,622,635,659
+dafny0/Twostate-Verification.dfy	4	66 verified, 42 errors	6,12,37,41,56,58,74,271,277,313,337,359,361,384,386,391,393,398,412,414,420,422,447,451,466,470,558,561,564,567,579,582,593,596,599,602,613,616,619,622,635,659
 dafny0/TypeAdjustments.dfy	4	19 verified, 47 errors	23,25,27,40,105,107,133,135,137,154,156,158,203,228,243,247,251,294,316,376,387,409,423,437,453,464,481,496,497,508,540,566
 dafny0/TypeAntecedents.dfy	4	5 verified, 3 errors	35,58,66
 dafny0/TypeConstraints.dfy	2		42,49,56,65,77,80,81,94,102,136,147,149,176,424,426,429,431,450,452,455,457,542,559
@@ -1415,7 +1415,47 @@ git-issues/git-issue-698b.dfy	0	3 verified, 0 errors
 git-issues/git-issue-701.dfy	0	1 verified, 0 errors	
 git-issues/git-issue-703-infinite-reads.dfy	0	15 verified, 0 errors
 git-issues/git-issue-705.dfy	0	0 verified, 0 errors	
+git-issues/git-issue-7061-run.dfy	0	3 verified, 0 errors	
+git-issues/git-issue-7061.dfy	2		16,17,23,28,34,40,46,77,84
+git-issues/git-issue-7062-exceptions.dfy	0	5 verified, 0 errors	
+git-issues/git-issue-7062.dfy	0	3 verified, 0 errors	
+git-issues/git-issue-7063.dfy	0	1 verified, 0 errors	
+git-issues/git-issue-7064.dfy	0	1 verified, 0 errors	
+git-issues/git-issue-7065.dfy	0	2 verified, 0 errors	
+git-issues/git-issue-7085.dfy	0	6 verified, 0 errors	
+git-issues/git-issue-7087.dfy	4	2 verified, 2 errors	15,18
+git-issues/git-issue-7090-run.dfy	0	3 verified, 0 errors	
+git-issues/git-issue-7090.dfy	2		8,15,22
+git-issues/git-issue-7113.dfy	4	1 verified, 7 errors	13,22,32,36,51,77,98
+git-issues/git-issue-7114.dfy	4	1 verified, 6 errors	9,15,21,25,29,44
+git-issues/git-issue-7115.dfy	2		11,16,18
+git-issues/git-issue-7116.dfy	4	2 verified, 2 errors	16,22
+git-issues/git-issue-7117.dfy	2		12,17
+git-issues/git-issue-7119.dfy	4	5 verified, 3 errors	21,26,31
+git-issues/git-issue-7120-typetest.dfy	4	2 verified, 2 errors	13,20
+git-issues/git-issue-7120.dfy	4	6 verified, 11 errors	28,31,35,39,43,47,51,55,59,63,68
+git-issues/git-issue-7121.dfy	4	3 verified, 1 error	21
+git-issues/git-issue-7123-finite.dfy	2		25,26,27,28,29,30,31
+git-issues/git-issue-7123.dfy	4	3 verified, 1 error	25
+git-issues/git-issue-7124-binding.dfy	4	4 verified, 1 error	35
+git-issues/git-issue-7124.dfy	4	5 verified, 4 errors	39,46,53,61
+git-issues/git-issue-7125-assignments.dfy	4	9 verified, 3 errors	13,41,64
+git-issues/git-issue-7125-type.dfy	2		6,12
+git-issues/git-issue-7125.dfy	2		10,19,22
+git-issues/git-issue-7126.dfy	4	16 verified, 3 errors	30,56,106
+git-issues/git-issue-7153-nonghost.dfy	2		6,11
+git-issues/git-issue-7153.dfy	2		9,16,21,26,31,39,48
+git-issues/git-issue-7158-bodies.dfy	2		22,30
+git-issues/git-issue-7158.dfy	2		24,25,26,27,28,30,32,33,34,36,37,38,47,48
+git-issues/git-issue-7159-newtype.dfy	4	5 verified, 2 errors	28,36
+git-issues/git-issue-7159.dfy	4	33 verified, 4 errors	52,60,67,136
+git-issues/git-issue-7164-legacy.dfy	0	13 verified, 0 errors	
+git-issues/git-issue-7164-refinement.dfy	4	39 verified, 7 errors	42,64,108,136,171,201,238
+git-issues/git-issue-7164.dfy	4	7 verified, 4 errors	17,28,57
 git-issues/git-issue-716.dfy	0	1 verified, 0 errors	
+git-issues/git-issue-7160-positive.dfy	4	14 verified, 2 errors	106,116
+git-issues/git-issue-7160.dfy	4	4 verified, 4 errors	15,20,24,32
+git-issues/git-issue-7161.dfy	2		27,29,37,46,65
 git-issues/git-issue-731.dfy	0	3 verified, 0 errors	
 git-issues/git-issue-731b.dfy	0	2 verified, 0 errors	
 git-issues/git-issue-747-newtype-bool.dfy	4	2 verified, 2 errors	22,27

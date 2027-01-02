@@ -1,0 +1,6 @@
+git-issue-7159.dfy(52,14): Error: the prefix lemma must provide an equal or more permissive precondition than in its parent trait
+git-issue-7159.dfy(60,17): Error: the prefix lemma must provide an equal or more detailed postcondition than in its parent trait
+git-issue-7159.dfy(67,14): Error: prefix lemma's (possibly automatically generated) decreases clause must be below or equal to that in the trait
+git-issue-7159.dfy(136,14): Error: the prefix lemma must provide an equal or more permissive precondition than in its parent trait
+
+Dafny program verifier finished with 33 verified, 4 errors

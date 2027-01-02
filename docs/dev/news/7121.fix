@@ -1,0 +1,1 @@
+Soundness fix: a recursive call in the argument of an `{:abstemious}` function of a trait no longer counts as productive unless it is co-recursive, because an override of the function need not be abstemious. The hidden option `--legacy-resolver-checks` restores the old rule, for migration and comparison only (https://github.com/erniecohen/dafny/issues/1170).

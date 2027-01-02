@@ -1,0 +1,7 @@
+git-issue-7161.dfy(27,13): Error: module 'HiddenAlias' cannot be imported abstractly, because 'P.T' refers to a declaration that the import doesn't see by that name, and would there refer to a different declaration
+git-issue-7161.dfy(29,43): Error: module 'HiddenAlias' cannot be imported abstractly, because 'P.N' refers to a declaration that the import doesn't see by that name, and would there refer to a different declaration
+git-issue-7161.dfy(37,47): Error: module 'HiddenConstructor' cannot be imported abstractly, because 'P.B' refers to a declaration that the import doesn't see by that name, and would there refer to a different declaration
+git-issue-7161.dfy(37,57): Error: module 'HiddenConstructor' cannot be imported abstractly, because 'P.B' refers to a declaration that the import doesn't see by that name, and would there refer to a different declaration
+git-issue-7161.dfy(46,47): Error: module 'HiddenConstInPattern' cannot be imported abstractly, because 'N' refers to a declaration that the import doesn't see by that name, and would there refer to a different declaration
+git-issue-7161.dfy(65,43): Error: module 'HiddenAbstractImport' cannot be imported abstractly, because 'P.N' refers to a declaration that the import doesn't see by that name, and would there refer to a different declaration
+6 resolution/type errors detected in git-issue-7161.dfy

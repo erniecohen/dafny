@@ -381,7 +381,7 @@ namespace Microsoft.Dafny {
         }
 
       } else if (expr is LetExpr letExpr) {
-        newExpr = LetExpr(letExpr);
+        newExpr = SubstituteLet(letExpr);
       } else if (expr is NestedMatchExpr nestedMatchExpr) {
         var src = Substitute(nestedMatchExpr.Source);
         bool anythingChanged = src != nestedMatchExpr.Source;
@@ -527,7 +527,10 @@ namespace Microsoft.Dafny {
       }
     }
 
-    private Expression LetExpr(LetExpr letExpr) {
+    /// <summary>
+    /// Return the result of the substitution, or null if it changes nothing.
+    /// </summary>
+    protected virtual Expression SubstituteLet(LetExpr letExpr) {
       if (letExpr.Exact) {
         var rhss = new List<Expression>();
         bool anythingChanged = false;
@@ -662,8 +665,10 @@ namespace Microsoft.Dafny {
         return bound;  // nothing to substitute
       } else if (bound is AllocFreeBoundedPool) {
         return bound;  // nothing to substitute
-      } else if (bound is ExplicitAllocatedBoundedPool) {
-        return bound;  // nothing to substitute
+      } else if (bound is ExplicitAllocatedBoundedPool allocatedPool) {
+        return new ExplicitAllocatedBoundedPool(allocatedPool.BoundVariableType.Subst(typeMap)) {
+          LegacyFinite = allocatedPool.LegacyFinite
+        };
       } else if (bound is AssignSuchThatStmt.WiggleWaggleBound) {
         return bound;  // nothing to substitute
       } else if (bound is SpecialAllocIndependenceAllocatedBoundedPool) {

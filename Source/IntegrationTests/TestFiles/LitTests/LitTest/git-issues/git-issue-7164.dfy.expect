@@ -1,0 +1,7 @@
+git-issue-7164.dfy(17,23): Error: function precondition could not be proved
+git-issue-7164.dfy(10,15): Related location: this proposition could not be proved
+git-issue-7164.dfy(28,23): Error: predicate's (possibly automatically generated) decreases clause must be below or equal to that in the trait
+git-issue-7164.dfy(28,23): Error: the function must provide an equal or more detailed postcondition than in its parent trait
+git-issue-7164.dfy(57,2): Error: assertion might not hold
+
+Dafny program verifier finished with 7 verified, 4 errors

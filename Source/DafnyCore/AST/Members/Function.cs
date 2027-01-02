@@ -292,7 +292,13 @@ public class Function : MethodOrFunction, TypeParameter.ParentType, ICallable, I
     get { return _inferredDecr; }
   }
   ModuleDefinition IASTVisitorContext.EnclosingModule { get { return EnclosingClass.EnclosingModuleDefinition; } }
-  bool ICodeContext.MustReverify { get { return false; } }
+
+  /// <summary>
+  /// Whether {:autocontracts} added to the body of this Valid(), which it generated or a refining module inherits.  The
+  /// module must then verify it, although the user did not write it in that module.
+  /// </summary>
+  [FilledInDuringResolution] public bool MustReverify;
+  bool ICodeContext.MustReverify => MustReverify;
 
   [Pure]
   public bool IsFuelAware() {

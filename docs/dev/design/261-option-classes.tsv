@@ -88,6 +88,7 @@ legacy-allocated-in-lambdas	miss	miss	miss	false | true
 legacy-assumed-inhabitants	miss	miss	miss	false | true	
 legacy-allow-unsound-bv-solver	miss	miss	miss	false | true	
 legacy-auto-generated-attributes	miss	miss	miss	false | true	
+legacy-autocontracts	miss	miss	miss	false | true	
 legacy-b3-axiom-selection	miss	miss	miss	false | true	
 legacy-b3-check-visibility	miss	miss	miss	false | true	
 legacy-boogie-library-check	miss	miss	miss	false | true	
@@ -160,6 +161,7 @@ legacy-unchecked-multiset-index	miss	miss	miss	false | true
 legacy-unchecked-newtype-multiplicity	miss	miss	miss	false | true	
 legacy-unchecked-duplicate-lhs	miss	miss	miss	false | true	
 legacy-unchecked-type-arguments	miss	miss	miss	false | true	
+legacy-resolver-checks	miss	miss	miss	false | true	
 legacy-unchecked-type-variance	miss	miss	miss	false | true	
 legacy-unguarded-char	miss	miss	miss	false | true	
 legacy-refined-assign-or-return	miss	miss	miss	false | true	

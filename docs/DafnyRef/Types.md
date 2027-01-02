@@ -3816,7 +3816,12 @@ each successive piece of a co-datatype value after a finite amount of work. This
 condition is satisfied if every co-recursive call is syntactically guarded by a constructor
 of a co-datatype, which is the criterion Dafny uses to classify intra-cluster calls as being
 either co-recursive or recursive. Calls that are classified as co-recursive are exempt from
-termination checks.
+termination checks. If some intra-cluster call is in a destructive context, where an operation may
+look at any part of its result, then no call in the cluster is co-recursive. Examples of such
+operations are equality (also of collections), set membership, a type test, a pattern match, and
+any member of the co-datatype other than a destructor. A function that is compiled and has a `reads`
+clause makes no co-recursive calls either, because the heap may change before such a call
+is evaluated.
 
 A co-recursive call is a suspended value while its defining constructor's fields
 are checked. Its full result type cannot be assumed to justify those same field
@@ -4084,6 +4089,11 @@ need to unfold a datatype instance very far (perhaps just one destructor call)
 to prove a relevant property. Knowing this is the case can aid the proofs of
 properties about the function. The attribute `{:abstemious}` can be applied to
 a function definition to indicate this.
+
+A co-recursive call can occur in the argument of an abstemious function that is applied in a
+productive position. Any other recursive call in such an argument, like one of a function with a
+postcondition, is taken to be in a destructive context, because the function, or an override
+of it, may still use all of its argument.
 
 _TODO: Say more about the effect of this attribute and when it should be applied
 (and likely, correct the paragraph above)._

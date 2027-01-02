@@ -3616,7 +3616,7 @@ namespace Microsoft.Dafny.Compilers {
             var rangeDefaultValue = TypeInitializationValue(udt.TypeArgs.Last(), wr, tok, usePlaceboValue, constructTypeParameterDefaultsFromTypeDescriptors);
             // return the lambda expression ((Ty0 x0, Ty1 x1, Ty2 x2) -> result), where "result" is rangeDefaultValue.
             // Evaluate that value once, outside the lambda, because it can allocate and a function gives equal results for equal arguments.
-            var arguments = Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("x")}");
+            var arguments = Util.Comma(udt.TypeArgs.Count - 1, i => $"{BoxedTypeName(udt.TypeArgs[i], wr, udt.Origin)} {idGenerator.FreshId("_x")}");
             var result = idGenerator.FreshId("_result");
             return $"{DafnyHelpersClass}.<{BoxedTypeName(udt.TypeArgs.Last(), wr, udt.Origin)}, {BoxedTypeName(xType, wr, udt.Origin)}>Let" +
                    $"({rangeDefaultValue}, {result} -> (({arguments}) -> {result}))";
@@ -4263,7 +4263,8 @@ namespace Microsoft.Dafny.Compilers {
       ConcreteSyntaxTree bodyWr;
       if (goingUp) {
         if (endVarName == null) {
-          wr.Write("");
+          // Java rejects a statement that follows a loop whose condition is absent or a constant expression
+          wr.Write("java.lang.Boolean.TRUE");
         } else if (nativeType == null) {
           wr.Write($"{loopIndex.GetOrCreateCompileName(currentIdGenerator)}.compareTo({endVarName}) < 0");
         } else if (0 <= nativeType.LowerBound) {
@@ -4278,7 +4279,8 @@ namespace Microsoft.Dafny.Compilers {
         }
       } else {
         if (endVarName == null) {
-          wr.Write("");
+          // Java rejects a statement that follows a loop whose condition is absent or a constant expression
+          wr.Write("java.lang.Boolean.TRUE");
         } else if (nativeType == null) {
           wr.Write($"{endVarName}.compareTo({loopIndex.GetOrCreateCompileName(currentIdGenerator)}) < 0");
         } else if (0 <= nativeType.LowerBound) {
@@ -4329,6 +4331,13 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitApplyExpr(Type functionType, IOrigin tok, Expression function, List<Expression> arguments, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       wr = EmitCoercionIfNecessary(NativeObjectType, functionType.AsArrowType.Result, tok, wr);
+      if (IsFunctionMemberValue(function)) {
+        // The function is a method reference or a lambda expression, or a choice between them.  Java allows these only
+        // where the context gives their type, and the receiver of a call does not.
+        var arrowType = functionType.AsArrowType;
+        var typeArguments = arrowType.TypeArgs.Comma(type => BoxedTypeName(type, wr, tok));
+        wr.Write($"java.util.Objects.<{DafnyFunctionIface(arrowType.Arity)}<{typeArguments}>>requireNonNull");
+      }
       TrParenExpr(function, wr, inLetExprBody, wStmts);
       wr.Write(".apply");
       var parameterTypes = functionType.AsArrowType.Args;
@@ -4338,6 +4347,18 @@ namespace Microsoft.Dafny.Compilers {
         wArgument = EmitCoercionIfNecessary(argument.Type, NativeObjectType, argument.Origin, wArgument);
         EmitExpr(argument, inLetExprBody, wArgument, wStmts);
       });
+    }
+
+    /// <summary>
+    /// Whether the value of "expr" is, or can be, a member function that is not applied, such as "C.F".
+    /// </summary>
+    private static bool IsFunctionMemberValue(Expression expr) {
+      return Expression.StripParens(expr.Resolved) switch {
+        MemberSelectExpr select => select.Member is Function,
+        ITEExpr ite => IsFunctionMemberValue(ite.Thn) || IsFunctionMemberValue(ite.Els),
+        StmtExpr stmtExpr => IsFunctionMemberValue(stmtExpr.E),
+        _ => false
+      };
     }
 
     protected override bool NeedsCastFromTypeParameter => true;

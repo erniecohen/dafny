@@ -196,6 +196,20 @@ public class CalcStmt : Statement, ICloneable<CalcStmt>, ICanFormat {
     return alternativeOp;
   }
 
+  /// <summary>
+  /// Returns the operator that relates the first line to the last one. It is the composition of the operators of the
+  /// steps that are checked. The operator after the last line belongs to the dummy step, so it does not count, and the
+  /// main operator counts only if some step uses it. A calculation with at most one line has no step that is
+  /// checked; its Result is then not to be relied on.
+  /// </summary>
+  public CalcOp GetResultOp(DafnyOptions options) {
+    Contract.Requires(Op != null);
+    if (options.Get(CommonOptionBag.LegacyResolverChecks)) {
+      return StepOps.Aggregate(Op, (op0, op1) => op1 == null ? op0 : op0.ResultOp(op1));
+    }
+    return StepOps.SkipLast(1).Select(op => op ?? Op).DefaultIfEmpty(Op).Aggregate((op0, op1) => op0.ResultOp(op1));
+  }
+
   public List<Expression> Lines;    // Last line is dummy, in order to form a proper step with the dangling hint
   public List<BlockStmt> Hints;     // Hints[i] comes after line i; block statement is used as a container for multiple sub-hints
   public CalcOp UserSuppliedOp;     // may be null, if omitted by the user

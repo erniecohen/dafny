@@ -559,6 +559,10 @@ true - All class instances are raw pointers and need to be manually deallocated"
     "Use the legacy rule that does not check everywhere that a ':-' statement assigns to its first left-hand side only once, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyUncheckedTypeArguments = new("--legacy-unchecked-type-arguments", () => false,
     "Use the legacy, unsound rule that compiles a type test, or a bound variable whose values come from a collection or an equality, although the values need not have the type arguments of the tested type, which cannot be checked at run time, for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyResolverChecks = new("--legacy-resolver-checks", () => false,
+    "Use the legacy, unsound rules of the resolver for calc statements, statement expressions, type characteristics, prefix predicates and lemmas, the types of default arguments, abstract imports, co-recursive calls, assumption variables, and bounds given by 'allocated', for migration and comparison only.") { IsHidden = true };
+  public static readonly Option<bool> LegacyAutocontracts = new("--legacy-autocontracts", () => false,
+    "Use the legacy, unsound rule that {:autocontracts} gives a body to a predicate 'Valid' without one in a trait, accepts a field 'Repr' that is not ghost or does not have the type that the added assignments need, and does not verify what it adds to a generated or inherited 'Valid', for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyOldInNewHeap = new("--legacy-old-in-new-heap", () => false,
     "Use the legacy, unsound rule that in the check of a lambda expression, in the update of a forall statement and in the modifies clause of an opaque block, 'old' denotes the current state, for migration and comparison only.") { IsHidden = true };
   public static readonly Option<bool> LegacyRefinedLocalTypes = new("--legacy-refined-local-types", () => false,
@@ -1344,6 +1348,8 @@ NoGhost - disable printing of functions, ghost methods, and proof
     OptionRegistry.RegisterOption(LegacyOpaqueDecreasesTo, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinementState, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedTypeArguments, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyResolverChecks, OptionScope.Cli);
+    OptionRegistry.RegisterOption(LegacyAutocontracts, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyUncheckedDuplicateLhs, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyStatementSubstitution, OptionScope.Cli);
     OptionRegistry.RegisterOption(LegacyRefinedLocalTypes, OptionScope.Cli);

@@ -16,15 +16,23 @@ namespace Microsoft.Dafny {
     /// Resolve the actual arguments given in "bindings". Then, check that there is exactly one
     /// actual for each formal, and impose assignable constraints.
     /// "typeMap" is applied to the type of each formal.
+    /// "getTypeMap" gives the types that correspond to the pre-types in "typeMap". It is called after type inference. It may
+    /// be omitted if no formal has a default value.
     /// This method should be called only once. That is, bindings.arguments is required to be null on entry to this method.
     /// </summary>
     internal void ResolveActualParameters(ActualBindings bindings, List<Formal> formals, IOrigin callTok, object context, ResolutionContext opts,
-      Dictionary<TypeParameter, PreType> typeMap, Expression/*?*/ receiver) {
+      Dictionary<TypeParameter, PreType> typeMap, Expression/*?*/ receiver,
+      System.Func<Dictionary<TypeParameter, Type>>/*?*/ getTypeMap = null) {
       Contract.Requires(bindings != null);
       Contract.Requires(formals != null);
       Contract.Requires(callTok != null);
       Contract.Requires(context is MethodOrConstructor || context is Function || context is DatatypeCtor || context is ArrowType);
       Contract.Requires(typeMap != null);
+
+      if (getTypeMap == null || resolver.Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+        // This loses the subset types among the type arguments.
+        getTypeMap = () => typeMap.ToDictionary(x => x.Key, x => PreType2TypeUtil.PreType2FixedType(x.Value));
+      }
 
       string whatKind;
       string name;
@@ -139,7 +147,7 @@ namespace Microsoft.Dafny {
           // Note, in the following line, "substMap" is passed in, but it hasn't been fully filled in until the
           // end of this foreach loop. Still, that's soon enough, because DefaultValueExpression won't use it
           // until FillInDefaultValueExpressions at the end of Pass 0 of the Resolver.
-          var n = new DefaultValueExpressionPreType(callTok, formal, receiver, substMap, typeMap) { PreType = formal.PreType.Substitute(typeMap) };
+          var n = new DefaultValueExpressionPreType(callTok, formal, receiver, substMap, getTypeMap) { PreType = formal.PreType.Substitute(typeMap) };
           resolver.allDefaultValueExpressions.Add(n);
           actuals.Add(n);
           substMap.Add(formal, n);

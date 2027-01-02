@@ -1,0 +1,1 @@
+Soundness fix: a `calc` statement with at most one line, which checks no step, has no conclusion when it is used in an expression. Before, `calc < { x; }` in an expression gave `x < x`. The hidden option `--legacy-resolver-checks` restores the old conclusion, for migration and comparison only (https://github.com/erniecohen/dafny/issues/1170).

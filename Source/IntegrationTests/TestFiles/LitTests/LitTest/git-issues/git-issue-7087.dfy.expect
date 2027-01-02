@@ -1,0 +1,4 @@
+git-issue-7087.dfy(15,23): Error: cannot prove termination; try supplying a decreases clause (note that only functions without side effects can be called co-recursively)
+git-issue-7087.dfy(18,36): Error: cannot prove termination; try supplying a decreases clause (note that only functions without side effects can be called co-recursively)
+
+Dafny program verifier finished with 2 verified, 2 errors

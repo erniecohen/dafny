@@ -1095,9 +1095,11 @@ namespace Microsoft.Dafny {
       var module = new ModuleDefinition(SourceOrigin.NoToken, new Name(name + ".Abs"), [], ModuleKindEnum.Abstract, true, null, null, null);
       module.Height = height;
       module.FacadeOf = origin.ModuleDef;
+      var cloner = new AbstractSignatureCloner(origin.VisibilityScope, SystemModuleManager.SystemModule,
+        SystemModuleManager.GetBuiltinTypeIdentities());
       foreach (var kv in origin.TopLevels) {
         if (!(kv.Value is NonNullTypeDecl or DefaultClassDecl)) {
-          var clone = CloneDeclarationForAbstractSignature(origin.VisibilityScope, kv.Value, module, moduleSignatures, name);
+          var clone = CloneDeclarationForAbstractSignature(cloner, kv.Value, module, moduleSignatures, name);
           module.SourceDecls.Add(clone);
         }
       }
@@ -1105,7 +1107,7 @@ namespace Microsoft.Dafny {
       // Registration regenerates prefix members from their extreme declarations.
       var defaultClassDecl = new DefaultClassDecl(module,
         origin.StaticMembers.Values.Where(member => member is not PrefixPredicate and not PrefixLemma).ToList());
-      module.DefaultClass = (DefaultClassDecl)CloneDeclarationForAbstractSignature(origin.VisibilityScope, defaultClassDecl, module, moduleSignatures, name);
+      module.DefaultClass = (DefaultClassDecl)CloneDeclarationForAbstractSignature(cloner, defaultClassDecl, module, moduleSignatures, name);
 
       var sig = module.RegisterTopLevelDecls(this, true);
       sig.Refines = origin.Refines;
@@ -1114,7 +1116,10 @@ namespace Microsoft.Dafny {
 
       var good = module.Resolve(sig, this);
       if (good && reporter.Count(ErrorLevel.Error) == errCount) {
-        module.SuccessfullyResolved = true;
+        if (!Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+          cloner.ReportReboundNames(origin, sig, reporter);
+        }
+        module.SuccessfullyResolved = reporter.Count(ErrorLevel.Error) == errCount;
       }
 
       /* A bug we ran into was that cloning done for abstract modules,
@@ -1138,7 +1143,7 @@ namespace Microsoft.Dafny {
       return sig;
     }
 
-    TopLevelDecl CloneDeclarationForAbstractSignature(VisibilityScope scope, TopLevelDecl d, ModuleDefinition newParent,
+    TopLevelDecl CloneDeclarationForAbstractSignature(AbstractSignatureCloner cloner, TopLevelDecl d, ModuleDefinition newParent,
       Dictionary<ModuleDefinition, ModuleSignature> mods, string name) {
       Contract.Requires(d != null);
       Contract.Requires(newParent != null);
@@ -1167,8 +1172,7 @@ namespace Microsoft.Dafny {
           CardinalityViewOf = copy
         };
       } else {
-        return new AbstractSignatureCloner(scope, SystemModuleManager.SystemModule,
-          SystemModuleManager.GetBuiltinTypeIdentities()).CloneDeclaration(d, newParent);
+        return cloner.CloneDeclaration(d, newParent);
       }
     }
 
@@ -1893,7 +1897,8 @@ namespace Microsoft.Dafny {
           foreach (var m in module.CallGraph.GetSCC(repr)) {
             var f = m as Function;
             if (f != null && f.Body != null) {
-              var checker = new CoCallResolution(f, dealsWithCodatatypes, Options.Get(CommonOptionBag.ExtendedNewtypeBases));
+              var checker = new CoCallResolution(f, dealsWithCodatatypes, Options.Get(CommonOptionBag.ExtendedNewtypeBases),
+                Options.Get(CommonOptionBag.LegacyResolverChecks));
               checker.CheckCoCalls(f.Body);
               coCandidates.AddRange(checker.FinalCandidates);
               hasIntraClusterCallsInDestructiveContexts |= checker.HasIntraClusterCallsInDestructiveContexts;
@@ -2359,6 +2364,25 @@ namespace Microsoft.Dafny {
       }
     }
 
+    /// <summary>
+    /// Create the version for the prefix lemma of "condition", a resolved postcondition of a greatest lemma or a resolved
+    /// precondition of a least lemma. Also return the calls and equalities that it replaces by their prefix versions.
+    /// </summary>
+    private (Expression Condition, HashSet<Expression> FriendlyCalls) CreatePrefixLemmaSpecification(Expression condition, ExtremeLemma lemma) {
+      var isCoContext = lemma is GreatestLemma;
+      var friendlyCalls = new HashSet<Expression>();
+      if (Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+        CollectFriendlyCallsInExtremeLemmaSpecification(condition, true, friendlyCalls, isCoContext, lemma);
+        var k = lemma.PrefixLemma.K;
+        var cloner = new LegacyExtremeLemmaSpecificationCloner(friendlyCalls, new IdentifierExpr(k.Origin, k.Name), reporter, isCoContext);
+        return (cloner.CloneExpr(condition), friendlyCalls);
+      }
+      // The substitution shares what it does not change with its source, so give it a copy.
+      var copy = new Cloner(false, true).CloneExpr(condition);
+      CollectFriendlyCallsInExtremeLemmaSpecification(copy, true, friendlyCalls, isCoContext, lemma);
+      return (ExtremeLemmaSpecificationSubstituter.Copy(copy, friendlyCalls, lemma, reporter, SystemModuleManager, isCoContext), friendlyCalls);
+    }
+
     private void FillInPostConditionsAndBodiesOfPrefixLemmas(List<TopLevelDecl> declarations) {
       foreach (var com in ModuleDefinition.AllExtremeLemmas(declarations)) {
         var prefixLemma = com.PrefixLemma;
@@ -2373,11 +2397,7 @@ namespace Microsoft.Dafny {
           // compute the postconditions of the prefix lemma
           Contract.Assume(prefixLemma.Ens.Count == 0); // these are not supposed to have been filled in before
           foreach (var p in com.Ens) {
-            var coConclusions = new HashSet<Expression>();
-            CollectFriendlyCallsInExtremeLemmaSpecification(p.E, true, coConclusions, true, com);
-            var subst = new ExtremeLemmaSpecificationSubstituter(coConclusions, new IdentifierExpr(k.Origin, k.Name),
-              this.reporter, true);
-            var post = subst.CloneExpr(p.E);
+            var (post, coConclusions) = CreatePrefixLemmaSpecification(p.E, com);
             prefixLemma.Ens.Add(new AttributedExpression(post));
             foreach (var e in coConclusions) {
               if (e is FunctionCallExpr fce) {
@@ -2402,11 +2422,7 @@ namespace Microsoft.Dafny {
           // compute the preconditions of the prefix lemma
           Contract.Assume(prefixLemma.Req.Count == 0); // these are not supposed to have been filled in before
           foreach (var p in com.Req) {
-            var antecedents = new HashSet<Expression>();
-            CollectFriendlyCallsInExtremeLemmaSpecification(p.E, true, antecedents, false, com);
-            var subst = new ExtremeLemmaSpecificationSubstituter(antecedents, new IdentifierExpr(k.Origin, k.Name),
-              this.reporter, false);
-            var pre = subst.CloneExpr(p.E);
+            var (pre, antecedents) = CreatePrefixLemmaSpecification(p.E, com);
             prefixLemma.Req.Add(new AttributedExpression(pre, p.Label, null));
             foreach (var e in antecedents) {
               var fce = (FunctionCallExpr)e; // we expect "antecedents" to contain only FunctionCallExpr's
@@ -3353,6 +3369,9 @@ namespace Microsoft.Dafny {
             var classMethod = (Method)member;
             var traitMethod = (Method)baseMember;
             classMethod.OverriddenMethod = traitMethod;
+            if (classMethod is ExtremeLemma extremeLemma && !Options.Get(CommonOptionBag.LegacyResolverChecks)) {
+              extremeLemma.PrefixLemma.OverriddenMethod = ((ExtremeLemma)traitMethod).PrefixLemma;
+            }
 
             CheckOverride_MethodParameters(classMethod, traitMethod, cl.ParentFormalTypeParametersToActuals);
 

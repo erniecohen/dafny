@@ -942,6 +942,9 @@ checked that its methods have compatible signatures, that all the classes and
 datatypes with their constructors and fields in the abstract one are present
 in the concrete one, that the specifications are compatible, etc.
 
+It is an error if a name in an exported declaration of the imported module would refer
+to a different declaration in the abstract import, which sees only what is exported.
+
 A module that includes an abstract import must be declared `abstract`.
 
 ## 4.7. Module Ordering and Dependencies {#sec-module-ordering}

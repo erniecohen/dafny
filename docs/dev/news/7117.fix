@@ -1,0 +1,1 @@
+Soundness fix: an `{:assumption}` variable must have type `bool`, and no longer can have a subset type of `bool`, which may not contain the initial value `true`. The hidden option `--legacy-resolver-checks` restores the old rule, for migration and comparison only (https://github.com/erniecohen/dafny/issues/1170).

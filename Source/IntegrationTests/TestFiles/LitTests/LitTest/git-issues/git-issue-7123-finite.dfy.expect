@@ -1,0 +1,8 @@
+git-issue-7123-finite.dfy(25,25): Error: the result of a set comprehension must be finite, but Dafny's heuristics can't figure out how to produce a bounded set of values for 'p'
+git-issue-7123-finite.dfy(26,20): Error: the result of a set comprehension must be finite, but Dafny's heuristics can't figure out how to produce a bounded set of values for 'p'
+git-issue-7123-finite.dfy(27,21): Error: the result of a set comprehension must be finite, but Dafny's heuristics can't figure out how to produce a bounded set of values for 'p'
+git-issue-7123-finite.dfy(28,21): Error: the result of a set comprehension must be finite, but Dafny's heuristics can't figure out how to produce a bounded set of values for 'p'
+git-issue-7123-finite.dfy(29,22): Error: the result of a set comprehension must be finite, but Dafny's heuristics can't figure out how to produce a bounded set of values for 'p'
+git-issue-7123-finite.dfy(30,22): Error: the result of a set comprehension must be finite, but Dafny's heuristics can't figure out how to produce a bounded set of values for 'p'
+git-issue-7123-finite.dfy(31,26): Error: the result of a set comprehension must be finite, but Dafny's heuristics can't figure out how to produce a bounded set of values for 'p'
+7 resolution/type errors detected in git-issue-7123-finite.dfy

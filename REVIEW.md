@@ -2045,6 +2045,8 @@ pull request 6785, by Fabio Madge.
 The change asserts no new fact. The hidden `--legacy-calc-wellformedness` option
 restores the old order. `git-issue-6784.dfy` is the upstream test; `git-issue-808.dfy`
 adds the option, the legacy resolver, and controls.
+Since issue 1170, a calculation concludes `<==` only if a step uses it, so the
+reproducer is accepted only with `--legacy-resolver-checks` as well.
 
 ## Definite assignment after `new;` (issue 809)
 
@@ -3128,3 +3130,94 @@ graph to one module.
 
 The regression is `autoRevealDependencies/shared-access-paths.dfy`; the unit tests are `AccessibleMemberTests`; the release
 note is `docs/dev/news/shared-access-paths.fix`.
+
+## Checks of the resolver (issue 1170)
+
+These are faults that were reported upstream, mostly with a fix. Each fix below was checked against this line's own code
+and differs from the proposed one where that was incomplete or rejected more than it must. Those that change what is
+accepted or proved have one common opt-out, the hidden option `--legacy-resolver-checks`, which restores the old output.
+The kind is **soundness**, on by default. Except where stated, a fix only weakens: it removes an assumption, rejects a
+program or adds a proof obligation.
+
+- **calc (7113, 7114).** The conclusion of a `calc` statement composes the operators of the steps that are checked. The main
+  operator counts only if a step uses it. In an expression, a `calc` statement with at most one line concludes nothing.
+- **return in a statement expression (7153).** It is rejected, because the verifier did not report failures in the
+  code after it. A `return` in the statements of a lemma, like those of a hint, is checked against the postcondition and stays.
+- **Type characteristics (7158).** They are checked for the type arguments of the parent traits of every kind of type, in
+  by-method bodies, and in the `reads` clauses of methods.
+- **Prefix predicates and lemmas (7115, 7116, 7160, 7159).** A destructor named `_k` conflicts with the implicit parameter.
+  The specification of a prefix lemma is now a substitution into the resolved specification of the extreme lemma, not a
+  copy that is resolved again. This **asserts other facts** than before where the two differed; they are those that the
+  extreme lemma states. A prefix lemma that a call through a trait can reach in its own cluster gets an override check.
+- **Default arguments (7124).** An omitted argument is instantiated with the type arguments of the call, not with their
+  base types. This too **asserts other facts** than before, those of the declaration.
+- **Abstract imports (7161).** A name that would refer to another declaration in the abstract import is an error.
+- **Co-recursion (7119, 7120, 7121).** An intra-cluster call whose result may be looked at without bound makes all calls of
+  its cluster ordinary recursive calls, which must terminate. `CoCallResolution` now takes each operation on a value
+  that may contain codata to be such, unless it is known to only store the value or to select a part of it. For a
+  co-recursive call, the verifier checks in addition that its result is known to be of its type before it is used
+  (issues 159 and 163). That check does not apply to the other calls of the cluster, so an argument of an abstemious function
+  must not contain one. With this rule it does not matter what the syntactic checks of abstemious functions miss,
+  and an override of an abstemious function need not be abstemious.
+- **Assumption variables (7117)** must have type `bool`, not a subset type.
+- **Allocated values (7123).** `allocated(x)` bounds `x` finitely only for a type with finitely many allocated values:
+  reference types, `bool`, `char` and bitvectors, and sets and non-recursive datatypes of these. So
+  `dafny0/RestrictedBoundedPools.dfy` has one more error.
+
+- **Co-recursion and the heap (7087).** A compiled function with a `reads` clause makes no co-recursive calls, because the
+  compiled code would evaluate them, and the other arguments of their constructor, when the heap may have changed.
+
+One fix has no option, since it concerns only compiled code: a compiled match cannot test the value of a ghost constructor
+argument (7061).
+
+The regressions are the tests `git-issues/git-issue-<number>*.dfy` with the numbers above; the release notes are
+`docs/dev/news/<number>.fix`.
+
+## What `{:autocontracts}` adds to a class (upstream issues 7125, 7126 and 7164)
+
+`AutoContractsRewriter` adds code to a resolved class, so nothing that the resolver checks is checked for the added
+code. Three rules made `false` provable. They now differ as follows; the hidden option `--legacy-autocontracts`
+restores the old rules.
+
+**A `Valid()` without a body in a trait.** The attribute gave it a body, also if it had declared the predicate itself.
+The definition axiom of the trait then said `Valid()` iff the added conjuncts hold, while the override axiom of a type
+that extends the trait said that it is the body there, which need only imply the postcondition `this in Repr`. Now such a
+predicate stays without a body. This only weakens: there is one axiom less. A class
+is not affected, since nothing overrides its members. A body that the user writes in the trait, or in a refinement of it, still gets
+the conjuncts; in the second case all of them, not just those for the fields that the refining module adds,
+because the refinement base has no body that could have the others.
+
+**A `Repr` that the class declares.** The added statements assign the union of `Repr` and the new objects.
+The union had the type of the field, so the translation found no reason to check that it is a value of that type:
+for `set<C>` it may contain other objects, and for `set<object>` it may contain `null`. Its type is now `set<object?>`, and the
+assignment is checked as any other. This asserts more, and only if the declared type is not `set<object?>`, so
+the solver input of other programs does not change. The type of `Repr - old(Repr)` in the postcondition is corrected in
+the same way. Two restrictions are new errors, because the added code cannot be right without them: the
+field must be ghost, since the added assignments are, and it must not be a constant if there are added
+assignments. A `Repr` that is not a finite set always led to a crash or to other errors; now it is an error in any case,
+also with the option.
+
+**Verification of the added conjuncts.** A generated `Valid()`, and one that a refining module inherits, are copies to
+the verifier, which it does not check. But the added conjunct `F.Valid()` may have a precondition that does not hold,
+and the definition axiom needs the body to be well-formed; a generated predicate may also override one of a trait with
+another specification. And if the refining module adds a field, or gives the type of a field a `Repr` or `Valid()`,
+then the inherited predicate gets new conjuncts, and the inherited methods and constructors get new assignments, while
+everything that was proved about them in the refinement base was taken over. For example, a lemma of the base that derives
+`Valid()` from its definition was assumed to hold for the stronger one. Now
+
+- `Function.MustReverify` is set for a generated `Valid()` with conjuncts, and for an inherited one with new conjuncts;
+  it is then checked as if it were declared in the module, including its override check and its postconditions;
+- `MustReverify` is set for an inherited method or constructor with new assignments, which checks its whole body and
+  its inherited postconditions;
+- the inherited proofs of the module that may depend on the body of such a `Valid()` are checked again. This uses
+  `InheritedProofDependence`, which already exists for added class invariants: it follows the code that a proof
+  mentions. A module that binds an abstract import to a module with such a predicate is treated in the same way.
+
+This only asserts more. A module without a class that is marked with the attribute is not affected, nor is a refinement
+that adds no field that the attribute uses. `IsNewSubobject` decides that by a comparison with the counterpart
+of the field in the refinement base. The inherited constructor of a class with a new field of such a type
+now fails, rightly, unless the refining module initializes the field: the field has an arbitrary value.
+
+The tests are `git-issue-7125.dfy`, `git-issue-7125-type.dfy`, `git-issue-7125-assignments.dfy`, `git-issue-7126.dfy`,
+`git-issue-7164.dfy` and `git-issue-7164-refinement.dfy`. `git-issue-7164-legacy.dfy` has proofs of `false` that only
+the option accepts.

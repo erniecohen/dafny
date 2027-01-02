@@ -1,0 +1,1 @@
+Soundness fix: a `calc` statement whose main operator, such as `<`, is not used by any of its steps, or that has an operator before its final hint, no longer concludes more than its steps prove. The hidden option `--legacy-resolver-checks` restores the old conclusion, for migration and comparison only (https://github.com/erniecohen/dafny/issues/1170).

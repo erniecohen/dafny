@@ -1,0 +1,1 @@
+Soundness fix: if a greatest or least lemma can call itself through the trait lemma that it overrides, the verifier now checks that the specification of its prefix lemma conforms to that of the prefix lemma in the trait. The hidden option `--legacy-resolver-checks` restores the old rule, for migration and comparison only (https://github.com/erniecohen/dafny/issues/1170).
