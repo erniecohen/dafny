@@ -20,8 +20,29 @@ class DetectUnsoundFunctionReferencesVisitor : ResolverBottomUpVisitor {
     visitor.Visit(function.Decreases.Expressions);
   }
 
+  /// <summary>
+  /// The "decreases" clause of a method or lemma is evaluated to decide whether a call to it terminates, so, like that of
+  /// a function, it is not allowed to use what the method or lemma is needed to prove.
+  /// </summary>
+  public static void CheckDecreases(MethodOrConstructor method, ModuleResolver resolver) {
+    var visitor = new DetectUnsoundFunctionReferencesVisitor(resolver, method) { doDecreasesChecks = true };
+    visitor.Visit(method.Decreases.Expressions);
+  }
+
+  protected override void VisitOneStmt(Statement stmt) {
+    if (doDecreasesChecks && !resolver.Options.Get(CommonOptionBag.LegacyHeapAssumptions) &&
+        stmt is CallStmt callStmt && ModuleDefinition.InSameSCC(context, callStmt.Method)) {
+      var msg = context == callStmt.Method
+        ? $"a decreases clause is not allowed to call the enclosing {context.WhatKind}"
+        : $"the decreases clause of {context.WhatKind} '{context.NameRelativeToModule}' is not allowed to call '{callStmt.Method}', " +
+          "because they are mutually recursive";
+      resolver.reporter.Error(MessageSource.Resolver, callStmt.Origin, msg);
+    }
+  }
+
   protected override void VisitOneExpr(Expression expr) {
-    if (!doDecreasesChecks && expr is MemberSelectExpr { Member: Function fn } && ModuleDefinition.InSameSCC(context, fn)) {
+    // A function's own decreases clause is also visited with !doDecreasesChecks
+    if ((!doDecreasesChecks || context is MethodOrConstructor) && expr is MemberSelectExpr { Member: Function fn } && ModuleDefinition.InSameSCC(context, fn)) {
       resolver.reporter.Error(MessageSource.Resolver, expr.Origin,
         "cannot use naked function in recursive setting. Possible solution: eta expansion.");
     }

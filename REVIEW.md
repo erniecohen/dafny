@@ -3151,3 +3151,16 @@ body, and its previous heap is the one that is the parameter of the two-state de
 functions, where only the legacy resolver allows such a `reveal`. One-state methods and lemmas were right, since
 their preconditions are about the old state. The assumption is another one, which was checked at the call; there is no new
 axiom. The regressions are `github-issue-7163.dfy`, `github-issue-7163-function.dfy` and `github-issue-7163-legacy.dfy`.
+
+## Recursion through the `decreases` clause of a method or lemma (issue 1169, upstream issue 7154)
+
+The `decreases` clause of a function is not allowed to call a function of the same strongly connected component of the call
+graph. There was no such check for methods and lemmas. So a function `F` and a lemma `L` with `decreases F(x)` could each
+use the other's `ensures false`: the facts about `F(x)` were available in the clause that is there to justify them.
+
+The `decreases` clauses of methods, constructors and lemmas now get the same check. It also covers calls in the statements
+of a statement expression, such as `decreases assert A by { L(x); } x`, which were not checked in functions either, and
+a function's name without arguments. The clause of a `by method` is that of its function, and is not checked twice.
+
+The change only rejects programs; it assumes nothing. The regressions are `github-issue-7154.dfy` and
+`github-issue-7154-legacy.dfy`; the rule is in the section on decreases clauses of the reference manual.

@@ -1,0 +1,7 @@
+github-issue-7154.dfy(53,34): Error: the decreases clause of function 'Statement' is not allowed to call 'Calls', because they are mutually recursive
+github-issue-7154.dfy(14,13): Error: the decreases clause of lemma 'L' is not allowed to call 'F', because they are mutually recursive
+github-issue-7154.dfy(28,21): Error: cannot use naked function in recursive setting. Possible solution: eta expansion.
+github-issue-7154.dfy(42,14): Error: the decreases clause of twostate lemma 'TL' is not allowed to call 'TF', because they are mutually recursive
+github-issue-7154.dfy(48,33): Error: a decreases clause is not allowed to call the enclosing lemma
+github-issue-7154.dfy(70,13): Error: the decreases clause of greatest lemma 'E' is not allowed to call 'H', because they are mutually recursive
+6 resolution/type errors detected in github-issue-7154.dfy

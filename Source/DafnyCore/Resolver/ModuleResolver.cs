@@ -1801,6 +1801,12 @@ namespace Microsoft.Dafny {
       foreach (var function in ModuleDefinition.AllFunctions(declarations)) {
         DetectUnsoundFunctionReferencesVisitor.Check(function, this);
       }
+      if (!Options.Get(CommonOptionBag.LegacyHeapAssumptions)) {
+        // The same holds for a "decreases" clause of a method or lemma. That of a by-method is its function's.
+        foreach (var method in ModuleDefinition.AllCallables(declarations).OfType<MethodOrConstructor>().Where(m => m is not Method { IsByMethod: true })) {
+          DetectUnsoundFunctionReferencesVisitor.CheckDecreases(method, this);
+        }
+      }
 
       // An inductive datatype is allowed to be defined as an empty type. For example, in
       //     predicate P(x: int) { false }

@@ -136,6 +136,10 @@ recursive) call to a function or method, Dafny checks that the effective
 `decreases` clause of the callee is strictly smaller than the effective
 `decreases` clause of the caller.
 
+A `decreases` clause is not allowed to call the function, method or lemma that it belongs
+to, or one that is mutually recursive with it. This includes calls in the proof of an
+`assert ... by` in the clause.
+
  What does "strictly smaller" mean? Dafny provides a built-in
  well-founded order for every type and, in some cases, between types. For
  example, the Boolean `false` is strictly smaller than `true`, the

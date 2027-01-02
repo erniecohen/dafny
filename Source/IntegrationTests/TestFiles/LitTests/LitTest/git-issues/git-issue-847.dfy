@@ -39,7 +39,7 @@ trait O extends object {
   least lemma l1()
     requires ag()
     ensures forall o: O | o in rep :: o.level() < level()
-    decreases level()
+    decreases level() // error: level and l1 are mutually recursive, as l1 calls level in its specification
   {}
 
   ghost function fr(): set<O>
