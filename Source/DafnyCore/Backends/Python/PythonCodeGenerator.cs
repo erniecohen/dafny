@@ -1858,7 +1858,7 @@ namespace Microsoft.Dafny.Compilers {
                 .Where(f => !f.IsGhost)
                 .Select(_ => ProtectedFreshId("_eta"))
                 .Comma();
-              w.Write($"lambda {args}: ");
+              w.Write($"(lambda {args}: ");
               obj(w);
               w.Write($".{(additionalCustomParameter != null ? CompanionMemberIdName(fn) : IdName(fn))}(");
               var sep = "";
@@ -1870,7 +1870,7 @@ namespace Microsoft.Dafny.Compilers {
               if (args.Length > 0) {
                 w.Write(sep);
               }
-              w.Write(args + ")");
+              w.Write(args + "))");
             });
           }
         default:

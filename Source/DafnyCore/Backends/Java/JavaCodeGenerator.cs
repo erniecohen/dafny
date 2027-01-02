@@ -4329,6 +4329,13 @@ namespace Microsoft.Dafny.Compilers {
 
     protected override void EmitApplyExpr(Type functionType, IOrigin tok, Expression function, List<Expression> arguments, bool inLetExprBody, ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       wr = EmitCoercionIfNecessary(NativeObjectType, functionType.AsArrowType.Result, tok, wr);
+      if (IsFunctionMemberValue(function)) {
+        // The function is a method reference or a lambda expression, or a choice between them.  Java allows these only
+        // where the context gives their type, and the receiver of a call does not.
+        var arrowType = functionType.AsArrowType;
+        var typeArguments = arrowType.TypeArgs.Comma(type => BoxedTypeName(type, wr, tok));
+        wr.Write($"java.util.Objects.<{DafnyFunctionIface(arrowType.Arity)}<{typeArguments}>>requireNonNull");
+      }
       TrParenExpr(function, wr, inLetExprBody, wStmts);
       wr.Write(".apply");
       var parameterTypes = functionType.AsArrowType.Args;
@@ -4338,6 +4345,18 @@ namespace Microsoft.Dafny.Compilers {
         wArgument = EmitCoercionIfNecessary(argument.Type, NativeObjectType, argument.Origin, wArgument);
         EmitExpr(argument, inLetExprBody, wArgument, wStmts);
       });
+    }
+
+    /// <summary>
+    /// Whether the value of "expr" is, or can be, a member function that is not applied, such as "C.F".
+    /// </summary>
+    private static bool IsFunctionMemberValue(Expression expr) {
+      return Expression.StripParens(expr.Resolved) switch {
+        MemberSelectExpr select => select.Member is Function,
+        ITEExpr ite => IsFunctionMemberValue(ite.Thn) || IsFunctionMemberValue(ite.Els),
+        StmtExpr stmtExpr => IsFunctionMemberValue(stmtExpr.E),
+        _ => false
+      };
     }
 
     protected override bool NeedsCastFromTypeParameter => true;

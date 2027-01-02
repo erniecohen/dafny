@@ -1,0 +1,1 @@
+A member function that is used as a value and applied at once, such as `(C.F)(1)` or `(if b then C.F else C.G)(1)`, no longer leads to wrong Python code if it has type parameters, and no longer to Java code that does not compile.
