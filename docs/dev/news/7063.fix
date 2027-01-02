@@ -1,0 +1,1 @@
+Fix unsoundness in compiled Python code: a loop `for i := E downto ...` started at a wrong index if `E` compiles to an operator that binds less tightly than `-`, such as `(a | b) as int` or `if c then 2 else 4`.

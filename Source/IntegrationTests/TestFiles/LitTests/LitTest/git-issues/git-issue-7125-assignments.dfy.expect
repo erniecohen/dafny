@@ -1,0 +1,5 @@
+git-issue-7125-assignments.dfy(13,2): Error: value of expression (of type 'set<object?>') is not known to be an instance of type 'set<WrongElement>'
+git-issue-7125-assignments.dfy(41,9): Error: value of expression (of type 'set<object?>') is not known to be an instance of type 'set<object>'
+git-issue-7125-assignments.dfy(64,2): Error: assertion might not hold
+
+Dafny program verifier finished with 9 verified, 3 errors

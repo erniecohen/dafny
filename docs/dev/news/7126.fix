@@ -1,0 +1,1 @@
+Fix unsoundness ("false" was provable): `{:autocontracts}` gave a body to a `Valid()` without one in a trait, which could contradict the `Valid()` of a type that extends the trait. The hidden option `--legacy-autocontracts` restores the old, unsound rules of `{:autocontracts}`, for migration and comparison only.

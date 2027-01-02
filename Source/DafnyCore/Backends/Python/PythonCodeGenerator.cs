@@ -683,10 +683,11 @@ namespace Microsoft.Dafny.Compilers {
       wMoveNext.NewBlockPy("try:")
         .WriteLine("next(self._iter)")
         .WriteLine("return True");
-      wMoveNext.NewBlockPy("except (StopIteration, TypeError) as e:")
+      wMoveNext.NewBlockPy("except StopIteration:")
         .WriteLine("return False");
 
-      return w.NewBlockPy("def TheIterator(self):");
+      // A Python function is a generator only if it contains a "yield", which the body of the iterator may not
+      return w.NewBlockPy("def TheIterator(self):").WriteLine("if False: yield");
     }
 
     protected override IClassWriter DeclareDatatype(DatatypeDecl dt, ConcreteSyntaxTree wr) {
@@ -1499,7 +1500,8 @@ namespace Microsoft.Dafny.Compilers {
       bodyWr = EmitContinueLabel(labels, bodyWr);
       TrStmtList(body, bodyWr);
 
-      return lowWr;
+      // Going down, "-1" follows the expression, which may have operators that bind less tightly than "-"
+      return goingUp ? lowWr : lowWr.ForkInParens();
     }
 
     protected override string BooleanNegationOperator => "not ";
@@ -1856,7 +1858,7 @@ namespace Microsoft.Dafny.Compilers {
                 .Where(f => !f.IsGhost)
                 .Select(_ => ProtectedFreshId("_eta"))
                 .Comma();
-              w.Write($"lambda {args}: ");
+              w.Write($"(lambda {args}: ");
               obj(w);
               w.Write($".{(additionalCustomParameter != null ? CompanionMemberIdName(fn) : IdName(fn))}(");
               var sep = "";
@@ -1868,7 +1870,7 @@ namespace Microsoft.Dafny.Compilers {
               if (args.Length > 0) {
                 w.Write(sep);
               }
-              w.Write(args + ")");
+              w.Write(args + "))");
             });
           }
         default:
@@ -2041,14 +2043,14 @@ namespace Microsoft.Dafny.Compilers {
     protected override ConcreteSyntaxTree CreateIIFE0(Type resultType, IOrigin resultTok, ConcreteSyntaxTree wr,
         ConcreteSyntaxTree wStmts) {
       var functionName = ProtectedFreshId("_iife");
-      wr.WriteLine($"{functionName}()");
+      wr.Write($"{functionName}()");
       return wStmts.NewBlockPy($"def {functionName}():");
     }
 
     protected override ConcreteSyntaxTree CreateIIFE1(int source, Type resultType, IOrigin resultTok, string bvName,
         ConcreteSyntaxTree wr, ConcreteSyntaxTree wStmts) {
       var functionName = ProtectedFreshId("_iife");
-      wr.WriteLine($"{functionName}({source})");
+      wr.Write($"{functionName}({source})");
       return wStmts.NewBlockPy($"def {functionName}({bvName}):");
     }
 

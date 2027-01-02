@@ -1650,6 +1650,7 @@ AutoContracts then
 ```
   except, if `A` or `F` is declared with `{:autocontracts false}`, then the implication will not
 be added.
+  A `Valid()` without a body in a trait stays without one.
 - For every constructor, inserts
 <!-- %no-check -->
 ```dafny

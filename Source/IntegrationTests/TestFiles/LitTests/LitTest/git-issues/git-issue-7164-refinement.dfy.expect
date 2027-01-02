@@ -1,0 +1,24 @@
+git-issue-7164-refinement.dfy(42,20): Error: function precondition could not be proved
+git-issue-7164-refinement.dfy(12,17): Related location: this proposition could not be proved
+git-issue-7164-refinement.dfy(48,7): Related location: refining module
+git-issue-7164-refinement.dfy(64,2): Error: a postcondition could not be proved on this return path
+git-issue-7164-refinement.dfy(63,19): Related location: this is the postcondition that could not be proved
+git-issue-7164-refinement.dfy(56,20): Related location: this proposition could not be proved
+git-issue-7164-refinement.dfy(74,7): Related location: refining module
+git-issue-7164-refinement.dfy(108,4): Error: a postcondition could not be proved on this return path
+git-issue-7164-refinement.dfy(108,11): Related location: this is the postcondition that could not be proved
+git-issue-7164-refinement.dfy(117,7): Related location: refining module
+git-issue-7164-refinement.dfy(136,2): Error: a postcondition could not be proved on this return path
+git-issue-7164-refinement.dfy(135,22): Related location: this is the postcondition that could not be proved
+git-issue-7164-refinement.dfy(140,7): Related location: refining module
+git-issue-7164-refinement.dfy(171,2): Error: a postcondition could not be proved on this return path
+git-issue-7164-refinement.dfy(170,19): Related location: this is the postcondition that could not be proved
+git-issue-7164-refinement.dfy(153,20): Related location: this proposition could not be proved
+git-issue-7164-refinement.dfy(159,7): Related location: refining module
+git-issue-7164-refinement.dfy(201,4): Error: assertion might not hold
+git-issue-7164-refinement.dfy(238,20): Error: a postcondition could not be proved on this return path
+git-issue-7164-refinement.dfy(239,38): Related location: this is the postcondition that could not be proved
+git-issue-7164-refinement.dfy(246,7): Related location: refining module
+git-issue-7164-refinement.dfy(246,7): Related location: refining module
+
+Dafny program verifier finished with 39 verified, 7 errors

@@ -56,7 +56,7 @@ public partial class BoogieGenerator {
         var canCalls = ensEtran.CanCallAssumptionForVerification(ensures.E, new CanCallOptions(true, f));
         generator.AddEnsures(ens, generator.FreeEnsures(ensures.E.Origin, canCalls, null, true));
         foreach (var s in splits) {
-          if (s.IsChecked && !s.Tok.IsInherited(generator.currentModule)) {
+          if (s.IsChecked && (!s.Tok.IsInherited(generator.currentModule) || generator.MustReverifyInheritedCode)) {
             generator.AddEnsures(ens, generator.EnsuresWithDependencies(s.Tok, false, ensures.E, s.E, errorMessage, successMessage, null));
           }
         }
